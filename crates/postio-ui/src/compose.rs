@@ -758,7 +758,14 @@ pub fn fold_quote(body: &str) -> Option<QuoteFold> {
     if quoted == 0 {
         return None;
     }
-    let (start, attribution) = *starts.iter().rev().nth(trailing + quoted)?;
+    // A rich reply's `to_text` puts a blank line between the attribution and its quote.
+    let gap = starts
+        .iter()
+        .rev()
+        .skip(trailing + quoted)
+        .take_while(|(_, line)| line.trim().is_empty())
+        .count();
+    let (start, attribution) = *starts.iter().rev().nth(trailing + quoted + gap)?;
     let said = attribution.trim_end().strip_suffix(':')?;
     if !said.ends_with("wrote") {
         return None;
@@ -1171,6 +1178,13 @@ mod frame_tests {
         draft.body.html = Some("<p><b>One</b></p>".to_owned());
         assert_eq!(summary(&draft), "Rich text \u{b7} 1 word");
 
+        // As `to_text` writes a rich reply: a blank line between the attribution and its quote.
+        draft.body.text = Some("\n\nOn 2026-06-02, Ada wrote:\n\n> Three quoted words".to_owned());
+        assert_eq!(
+            summary(&draft),
+            "Rich text \u{b7} 0 words",
+            "a rich reply's quote"
+        );
         let reply = "\n\nOn 2026-06-02, Ada wrote:\n> Three quoted words";
         draft.body.text = Some(reply.to_owned());
         assert_eq!(
