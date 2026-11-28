@@ -142,7 +142,6 @@ pub fn strikethrough_and_inline_code_mark_the_selection() {
         composer.status()
     );
 
-    // No drain between: the compositor's answer to a second primary-selection claim clears it.
     composer.test_select_body(1, 1, 4);
     composer.dispatch(CommandId::InlineCode);
     drain();

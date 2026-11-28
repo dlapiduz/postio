@@ -65,7 +65,6 @@ pub trait ComposerSurface {
     fn redo(&self);
     fn can_undo(&self) -> bool;
     fn format(&self, format: Format);
-    /// `false` for a command this surface does not answer; the composer then says where it is.
     fn command(&self, _id: postio_core::CommandId) -> bool {
         false
     }

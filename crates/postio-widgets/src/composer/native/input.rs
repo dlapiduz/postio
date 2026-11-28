@@ -201,7 +201,6 @@ impl Inner {
         conversion_before(&text, selection.head.offset as usize, typed)
     }
 
-    /// `None` where nothing typed converts: a selection, or inside inline code.
     fn typing_line(&self, selection: &Selection) -> Option<String> {
         if !selection.is_collapsed()
             || postio_ui::editor::format::format_state(&self.document.borrow(), selection)

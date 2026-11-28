@@ -237,8 +237,6 @@ pub fn conversion_before(block_text: &str, caret: usize, typed: Typed) -> Option
         })
 }
 
-/// A GFM autolink ending where `end` is, with the offset its address ends at: trailing punctuation
-/// is the sentence's, not the address's.
 pub fn autolink_before(block_text: &str, end: usize) -> Option<(usize, Conversion)> {
     let before: String = block_text.chars().take(end).collect();
     let word = before
