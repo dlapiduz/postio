@@ -621,14 +621,7 @@ pub fn unquoted_note(source: &postio_model::Message) -> Option<&'static str> {
 }
 
 pub fn summary(draft: &postio_model::Draft) -> String {
-    let words = draft
-        .body
-        .text
-        .as_deref()
-        .map(|text| postio_model::signature::split(text).0)
-        .unwrap_or_default()
-        .split_whitespace()
-        .count();
+    let words = draft.body.text.as_deref().map_or(0, written_words);
     let kind = if draft.body.html.is_some() {
         "Rich text"
     } else {
@@ -639,6 +632,28 @@ pub fn summary(draft: &postio_model::Draft) -> String {
         count => format!("{count} words"),
     };
     format!("{kind} \u{b7} {words}")
+}
+
+/// The length of the person's own message: a count that grows with the quote or with a drawn
+/// bullet says something untrue about it.
+fn written_words(text: &str) -> usize {
+    use postio_model::signature::split;
+    // Split twice: a signature sits either below the quote or above it.
+    let above = split(text).0;
+    let unquoted = fold_quote(above).map(|fold| fold.written);
+    let written = split(unquoted.as_deref().unwrap_or(above)).0;
+    let marker = |word: &&str| {
+        !word.chars().any(char::is_alphanumeric)
+            || word
+                .strip_suffix('.')
+                .is_some_and(|number| number.chars().all(|c| c.is_ascii_digit()))
+            || matches!(*word, "[x]" | "[X]")
+    };
+    written
+        .lines()
+        .flat_map(|line| line.split_whitespace().skip_while(marker))
+        .filter(|word| word.chars().any(char::is_alphanumeric))
+        .count()
 }
 
 pub fn subtitle(summary: &str, note: &str) -> String {
@@ -1146,7 +1161,7 @@ mod frame_tests {
     }
 
     #[test]
-    fn the_subtitle_counts_the_words_that_will_be_sent_and_says_which_kind() {
+    fn the_subtitle_counts_the_words_the_person_wrote_and_says_which_kind() {
         let mut draft = Draft::new(AccountId::UNASSIGNED);
         assert_eq!(summary(&draft), "Plain text \u{b7} 0 words");
         draft.body.text = Some("Hi Ada,\n\nThe sheet is attached.".to_owned());
@@ -1155,6 +1170,26 @@ mod frame_tests {
         assert_eq!(summary(&draft), "Plain text \u{b7} 1 word");
         draft.body.html = Some("<p><b>One</b></p>".to_owned());
         assert_eq!(summary(&draft), "Rich text \u{b7} 1 word");
+
+        let reply = "\n\nOn 2026-06-02, Ada wrote:\n> Three quoted words";
+        draft.body.text = Some(reply.to_owned());
+        assert_eq!(
+            summary(&draft),
+            "Rich text \u{b7} 0 words",
+            "the quote is not mine"
+        );
+        draft.body.text = Some(format!("- milk\n- \n\n1. [x] oat\n\nPlan\n===={reply}"));
+        assert_eq!(
+            summary(&draft),
+            "Rich text \u{b7} 3 words",
+            "bullets, numbers, task boxes and underlines are drawn, not written"
+        );
+        draft.body.text = Some(format!("Thanks\n\n-- \nAda{reply}"));
+        assert_eq!(
+            summary(&draft),
+            "Rich text \u{b7} 1 word",
+            "nor the signature"
+        );
     }
 
     #[test]

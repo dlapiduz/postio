@@ -263,7 +263,7 @@ Reply in the open message puts Send where Reply was.
 | State | What the composer shows |
 |---|---|
 | Empty (new message) | "New message", "Plain text · 0 words"; the caret in To; an empty editor on the dialog's surface. Send is live: sending with no recipient is refused with its reason |
-| Reply, reply all, forward | The title names it; recipients as chips; "Re:" on the subject; the thread's labels with "from the thread"; the caret above the quote, folded to one "▸ Quoted message" line in muted ink on a hairline rule. The subtitle counts what will be sent, the quote included |
+| Reply, reply all, forward | The title names it; recipients as chips; "Re:" on the subject; the thread's labels with "from the thread"; the caret above the quote, folded to one "▸ Quoted message" line in muted ink on a hairline rule. The subtitle counts the words the person wrote: not the quote, the signature or a drawn marker |
 | Attachments | "Attachments" under the editor, in the column, then each file's name, its size and its remove button (shot 32) |
 | Invalid recipient | The warning line under the editor ("Grac in To does not look like an address"); Send stays live and asks before sending |
 | Sending | Not a state of the dialog: Send writes the Outbox and closes it at once (local-first); the list's toast says what happened |
