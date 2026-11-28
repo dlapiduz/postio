@@ -254,6 +254,11 @@ const CASES: &[(&str, fn())] = &[
         composer_native_render::the_reply_quote_is_one_unit_no_caret_enters as fn(),
     ),
     (
+        "composer_native_render::the_persons_words_stand_apart_from_the_reply_as_the_reader_spaces_paragraphs",
+        composer_native_render::the_persons_words_stand_apart_from_the_reply_as_the_reader_spaces_paragraphs
+            as fn(),
+    ),
+    (
         "composer_native_basic::the_native_surface_holds_the_document_it_was_given",
         composer_native_basic::the_native_surface_holds_the_document_it_was_given as fn(),
     ),
