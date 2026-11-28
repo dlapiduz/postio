@@ -166,7 +166,9 @@ impl FocusController {
         if contacts.merge.is_some() {
             return match id {
                 CommandId::Back => Some(self.contact_merge_later()),
-                CommandId::ContactShowMail => Some(self.contact_merge_now()),
+                CommandId::ContactShowMail | CommandId::ContactJoin => {
+                    Some(self.contact_merge_now())
+                }
                 CommandId::SuggestionDismiss => Some(self.contact_merge_not_the_same()),
                 CommandId::NextMessage => Some(self.contact_merge_step(1)),
                 CommandId::PrevMessage => Some(self.contact_merge_step(-1)),
