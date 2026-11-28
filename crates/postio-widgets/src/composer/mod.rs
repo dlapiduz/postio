@@ -3296,6 +3296,12 @@ impl Composer {
         self.undo_edit();
     }
 
+    pub fn body_reads_as(&self) -> Option<String> {
+        let body = self.imp().body.widget();
+        (body.accessible_role() == gtk::AccessibleRole::TextBox && body.is::<gtk::AccessibleText>())
+            .then(|| format!("text box: {}", native::a11y::BODY))
+    }
+
     pub fn marks_lit(&self) -> Vec<&'static str> {
         self.imp()
             .format_toggles
