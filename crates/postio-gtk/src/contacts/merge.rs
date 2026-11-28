@@ -122,17 +122,26 @@ fn sheet_plate(sheet: &MergeSheetView, hooks: &MergeHooks) -> gtk::Box {
     column.append(&result);
 
     let foot = gtk::Box::new(gtk::Orientation::Horizontal, S2);
-    foot.add_css_class("focus-merge-foot");
-    let said = gtk::Label::new(Some(&sheet.foot));
-    said.add_css_class("dim-label");
-    said.set_hexpand(true);
-    said.set_xalign(0.0);
-    said.set_wrap(true);
-    foot.append(&said);
+    foot.add_css_class(FOOT);
+    let taught = gtk::Box::new(gtk::Orientation::Vertical, S1);
+    taught.set_hexpand(true);
+    taught.set_valign(gtk::Align::Center);
+    if let Some(choose) = &sheet.choose {
+        taught.append(&keyed_line(&[
+            keyhint::cap(&choose.key).upcast(),
+            dim(&choose.label),
+        ]));
+    }
+    taught.append(&keyed_line(&[
+        dim(&sheet.undo.label),
+        keyhint::cap(&sheet.undo.key).upcast(),
+        dim(&format!("\u{b7} {}", sheet.foot_rest)),
+    ]));
+    foot.append(&taught);
     for (spec, command, primary) in [
         (&sheet.not_same, CommandId::SuggestionDismiss, false),
         (&sheet.later, CommandId::Back, false),
-        (&sheet.merge, CommandId::ContactShowMail, true),
+        (&sheet.merge, CommandId::ContactJoin, true),
     ] {
         foot.append(&foot_button(spec, command, primary, hooks));
     }
@@ -140,11 +149,27 @@ fn sheet_plate(sheet: &MergeSheetView, hooks: &MergeHooks) -> gtk::Box {
     column
 }
 
+fn dim(words: &str) -> gtk::Widget {
+    let label = gtk::Label::new(Some(words));
+    label.add_css_class("dim-label");
+    label.set_xalign(0.0);
+    label.set_wrap(true);
+    label.upcast()
+}
+
+fn keyed_line(parts: &[gtk::Widget]) -> gtk::Box {
+    let line = gtk::Box::new(gtk::Orientation::Horizontal, S1);
+    for part in parts {
+        line.append(part);
+    }
+    line
+}
+
 fn card_button(index: usize, card: &MergeCard, hooks: &MergeHooks) -> gtk::Button {
     let one = gtk::Button::new();
     one.add_css_class("focus-merge-card");
     if card.kept {
-        one.add_css_class("focus-merge-card-kept");
+        one.add_css_class(KEPT);
     }
     let column = gtk::Box::new(gtk::Orientation::Vertical, S2);
     let head = gtk::Box::new(gtk::Orientation::Horizontal, S2);
@@ -212,6 +237,48 @@ pub fn texts(sheet: &gtk::Widget) -> Vec<String> {
 }
 
 const POSITION: &str = "focus-merge-position";
+const KEPT: &str = "focus-merge-card-kept";
+const FOOT: &str = "focus-merge-foot";
+
+fn first_with_class(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    let mut stack = vec![root.clone()];
+    while let Some(widget) = stack.pop() {
+        if widget.has_css_class(class) {
+            return Some(widget);
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    None
+}
+
+pub fn kept_card(sheet: &gtk::Widget) -> Option<gtk::Widget> {
+    first_with_class(sheet, KEPT)
+}
+
+pub fn foot_keys(sheet: &gtk::Widget) -> Vec<String> {
+    let Some(foot) = first_with_class(sheet, FOOT) else {
+        return Vec::new();
+    };
+    let mut keys = Vec::new();
+    let mut stack = vec![foot];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>()
+            && label.has_css_class("postio-keyhint")
+        {
+            keys.push(label.text().to_string());
+        }
+        let mut child = widget.last_child();
+        while let Some(previous) = child {
+            child = previous.prev_sibling();
+            stack.push(previous);
+        }
+    }
+    keys
+}
 
 pub fn position(sheet: &gtk::Widget) -> Option<String> {
     let mut stack = vec![sheet.clone()];

@@ -198,7 +198,7 @@ async fn a_pair_the_user_said_is_two_people_is_not_found_again() {
             .unwrap();
     }
     let (a, b) = ids(&connection).await;
-    contacts.dismiss(a, b).await.unwrap();
+    contacts.dismiss(&[(a, b)]).await.unwrap();
     assert!(contacts.discovered_pairs(10).await.unwrap().is_empty());
 }
 

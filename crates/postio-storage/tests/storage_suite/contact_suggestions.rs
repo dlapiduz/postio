@@ -163,7 +163,7 @@ async fn a_dismissed_pair_stays_dismissed_through_mail_and_joins() {
     let [a, b] = [found[0].people[0].id, found[0].people[1].id];
     let people_before = contacts.count(ContactView::Everyone).await.expect("count");
 
-    contacts.dismiss(a, b).await.expect("dismiss");
+    contacts.dismiss(&[(a, b)]).await.expect("dismiss");
     assert!(offered(&connection).await.is_empty());
     assert_eq!(
         contacts.count(ContactView::Everyone).await.expect("count"),

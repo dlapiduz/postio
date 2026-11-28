@@ -494,7 +494,8 @@ commands! {
     ContactsToggleDeleted => "contacts_toggle_deleted",
     ContactsSuggestions => "contacts_suggestions",
     SuggestionDismiss {
-        pair: Option<(ContactId, ContactId)> = None,
+        pairs: Vec<(ContactId, ContactId)> = Vec::new(),
+        again: bool = false,
     } => "suggestion_dismiss",
     ContactGroupNew {
         action: ContactGroupNewAction = ContactGroupNewAction::Ask,
