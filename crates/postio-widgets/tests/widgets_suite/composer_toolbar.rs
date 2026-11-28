@@ -296,6 +296,10 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
     pump();
     let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
     assert!(bold.is_visible());
+    let allocated = Instant::now() + postio_test_support::scaled(SETTLE_DEADLINE);
+    while !caps_in(&bold).is_empty() && Instant::now() < allocated {
+        glib::MainContext::default().iteration(false);
+    }
     assert!(
         caps_in(&bold).is_empty(),
         "a column too narrow for the caps keeps the icons"
