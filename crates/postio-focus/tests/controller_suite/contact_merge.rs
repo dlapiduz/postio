@@ -269,14 +269,38 @@ fn return_merges_into_the_kept_record_and_shows_the_next_group() {
 }
 
 #[test]
+fn m_merges_under_the_sheet_as_return_does() {
+    let mut focus = mac();
+    review(&mut focus);
+    let effects = run(&mut focus, CommandId::ContactJoin);
+    assert!(
+        matches!(&posted(&effects)[..], [Command::ContactJoin { .. }]),
+        "one merge is posted: {effects:?}"
+    );
+    assert_eq!(sheet(&effects).unwrap().cards[0].name, "Ben Adeyemi");
+}
+
+#[test]
 fn n_says_they_are_two_people_and_moves_on() {
     let mut focus = mac();
     review(&mut focus);
     let effects = run(&mut focus, CommandId::SuggestionDismiss);
-    let [Command::SuggestionDismiss { pair: Some((a, b)) }] = &posted(&effects)[..] else {
-        panic!("one dismissal is posted: {effects:?}");
+    let [
+        Command::SuggestionDismiss {
+            pairs,
+            again: false,
+        },
+    ] = &posted(&effects)[..]
+    else {
+        panic!("one dismissal, one undo, is posted: {effects:?}");
     };
-    assert_eq!((a.get(), b.get()), (1, 2));
+    assert_eq!(
+        pairs
+            .iter()
+            .map(|(a, b)| (a.get(), b.get()))
+            .collect::<Vec<_>>(),
+        [(1, 2)]
+    );
     assert_eq!(sheet(&effects).unwrap().cards[0].name, "Ben Adeyemi");
 }
 

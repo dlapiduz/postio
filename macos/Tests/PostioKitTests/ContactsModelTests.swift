@@ -217,11 +217,11 @@ struct ContactsModelTests {
         #expect(model.apply(.focusContactMerge(view: Self.sheet())) == .redraw)
         #expect(model.merge?.title == "These 2 look like the same person")
         model.keep(cardAt: 1)
-        model.choose(Self.sheet().merge, command: "contact_show_mail")
+        model.choose(Self.sheet().merge, command: "contact_join")
         model.choose(Self.sheet().notSame, command: "suggestion_dismiss")
         model.choose(Self.sheet().later, command: "back")
         #expect(engine.kept == [1])
-        #expect(engine.invoked == ["contact_show_mail", "suggestion_dismiss", "back"])
+        #expect(engine.invoked == ["contact_join", "suggestion_dismiss", "back"])
         model.apply(.focusContactMerge(view: nil))
         #expect(model.merge == nil)
     }
