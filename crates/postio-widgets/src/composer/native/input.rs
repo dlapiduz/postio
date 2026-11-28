@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use postio_body::{DocPosition, EditIntent, Selection};
 use postio_ui::editor::keys::{KeyEdit, key_edit};
-use postio_ui::editor::markdown::{Typed, conversion_before};
+use postio_ui::editor::markdown::{Typed, autolink_before, conversion_before};
 
 use super::Inner;
 
@@ -174,13 +174,39 @@ impl Inner {
             };
             if let Some(conversion) = self.conversion(Typed::Text) {
                 self.dispatch(EditIntent::Convert(conversion));
+            } else if c.is_whitespace() {
+                self.autolink();
             }
         }
     }
 
+    fn autolink(&self) {
+        let head = self.selection_now().head;
+        let Some(text) = self.typing_line(&Selection::caret(head.clone())) else {
+            return;
+        };
+        let Some((end, conversion)) = autolink_before(&text, head.offset as usize - 1) else {
+            return;
+        };
+        let address_end = Selection::caret(DocPosition::new(head.path.clone(), end as u32));
+        self.dispatch_at(address_end, EditIntent::Convert(conversion));
+        let after_the_space = Selection::caret(head);
+        self.place(&after_the_space);
+        *self.selection.borrow_mut() = after_the_space;
+    }
+
     fn conversion(&self, typed: Typed) -> Option<postio_body::Conversion> {
         let selection = self.selection_now();
-        if !selection.is_collapsed() {
+        let text = self.typing_line(&selection)?;
+        conversion_before(&text, selection.head.offset as usize, typed)
+    }
+
+    /// `None` where nothing typed converts: a selection, or inside inline code.
+    fn typing_line(&self, selection: &Selection) -> Option<String> {
+        if !selection.is_collapsed()
+            || postio_ui::editor::format::format_state(&self.document.borrow(), selection)
+                .inline_code
+        {
             return None;
         }
         let projection = self.projection.borrow();
@@ -191,7 +217,6 @@ impl Inner {
         let to = self
             .buffer
             .iter_at_offset((line.text_start + line.len) as i32);
-        let text = self.buffer.slice(&from, &to, true);
-        conversion_before(&text, selection.head.offset as usize, typed)
+        Some(self.buffer.slice(&from, &to, true).to_string())
     }
 }

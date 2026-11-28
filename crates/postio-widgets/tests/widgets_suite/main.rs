@@ -20,6 +20,7 @@ mod composer_autosave;
 mod composer_confirms;
 mod composer_document;
 mod composer_focus;
+mod composer_formatting;
 mod composer_host;
 mod composer_inline_image;
 mod composer_markdown;
@@ -244,6 +245,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes",
         composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes as fn(),
+    ),
+    (
+        "composer_formatting::typed_inline_sequences_become_their_marks",
+        composer_formatting::typed_inline_sequences_become_their_marks as fn(),
+    ),
+    (
+        "composer_formatting::a_typed_address_becomes_a_link_and_one_undo_leaves_the_words",
+        composer_formatting::a_typed_address_becomes_a_link_and_one_undo_leaves_the_words as fn(),
+    ),
+    (
+        "composer_formatting::strikethrough_and_inline_code_mark_the_selection",
+        composer_formatting::strikethrough_and_inline_code_mark_the_selection as fn(),
     ),
     (
         "composer_native_render::each_block_and_mark_is_drawn_by_its_tag",

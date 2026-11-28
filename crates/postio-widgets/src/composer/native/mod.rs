@@ -305,6 +305,18 @@ impl ComposerSurface for NativeSurface {
         });
     }
 
+    fn command(&self, id: postio_core::CommandId) -> bool {
+        use postio_body::Mark;
+        use postio_core::CommandId;
+        let intent = match id {
+            CommandId::Strikethrough => EditIntent::ToggleMark(Mark::Strikethrough),
+            CommandId::InlineCode => EditIntent::ToggleMark(Mark::Code),
+            _ => return false,
+        };
+        self.inner.dispatch(intent);
+        true
+    }
+
     fn create_link(&self, href: &str) -> bool {
         let allowed = ["http://", "https://", "mailto:"]
             .iter()

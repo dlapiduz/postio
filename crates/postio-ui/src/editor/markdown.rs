@@ -237,6 +237,35 @@ pub fn conversion_before(block_text: &str, caret: usize, typed: Typed) -> Option
         })
 }
 
+/// A GFM autolink ending where `end` is, with the offset its address ends at: trailing punctuation
+/// is the sentence's, not the address's.
+pub fn autolink_before(block_text: &str, end: usize) -> Option<(usize, Conversion)> {
+    let before: String = block_text.chars().take(end).collect();
+    let word = before
+        .rsplit(char::is_whitespace)
+        .next()
+        .filter(|word| !word.is_empty())?;
+    let address = word.trim_end_matches(['.', ',', ':', ';', '!', '?', '\'', '"', ')']);
+    let href = if address.starts_with("https://") || address.starts_with("http://") {
+        Href::parse(address)?
+    } else if address.starts_with("www.") && address.len() > 4 {
+        Href::parse(&format!("http://{address}"))?
+    } else {
+        return None;
+    };
+    let address_end = chars(&before) - chars(word) + chars(address);
+    Some((
+        address_end as usize,
+        Conversion {
+            trigger_len: chars(address),
+            kind: ConversionKind::Link {
+                href,
+                label: (0, chars(address)),
+            },
+        },
+    ))
+}
+
 fn chars(text: &str) -> u32 {
     text.chars().count() as u32
 }
@@ -356,6 +385,13 @@ fn wrapped(before: &str, marker: &str, marks: Vec<Mark>) -> Option<Conversion> {
     if content.is_empty() || content.contains(marker) {
         return None;
     }
+    let flanked =
+        !content.starts_with(char::is_whitespace) && !content.ends_with(char::is_whitespace);
+    let underscore_inside_a_word =
+        character == '_' && inner[..open].ends_with(char::is_alphanumeric);
+    if !flanked || underscore_inside_a_word {
+        return None;
+    }
     Some(Conversion {
         trigger_len: chars(content) + 2 * width as u32,
         kind: ConversionKind::Wrap {
@@ -443,6 +479,27 @@ mod tests {
             (Marker::Autolink, _) => ("https://example.com/ ".to_owned(), Typed::Text),
             (marker, trigger) => panic!("no example for {marker:?} {trigger:?}"),
         }
+    }
+
+    #[test]
+    fn an_address_links_up_to_its_trailing_punctuation() {
+        let (end, conversion) =
+            autolink_before("see https://example.com/plan.", 29).expect("an address");
+        assert_eq!(end, 28);
+        assert_eq!(conversion.trigger_len, 24);
+        assert!(
+            autolink_before("see example.com", 15).is_none(),
+            "no scheme, no www"
+        );
+        assert!(autolink_before("www.example.com", 15).is_some());
+    }
+
+    #[test]
+    fn a_marker_converts_only_where_it_flanks_its_words() {
+        assert_eq!(kind("snake_case_", Typed::Text), None, "`_` inside a word");
+        assert_eq!(kind("2 * 3 *", Typed::Text), None, "a spaced asterisk");
+        assert!(kind("a _b_", Typed::Text).is_some());
+        assert!(kind("a*b*", Typed::Text).is_some(), "`*` may be intraword");
     }
 
     #[test]

@@ -1475,6 +1475,7 @@ impl Composer {
             CommandId::ToggleMarkdownSource if self.is_open() => self.toggle_markdown_source(),
             CommandId::AttachRemoteImage if self.is_open() => self.attach_remote(None),
             id if self.is_open() && self.imp().source.is_shown() && self.edit_source(id) => {}
+            id if self.is_open() && self.imp().body.command(id) => {}
             id if self.is_open() && WAITS_FOR_MARKDOWN.contains(&id) => {
                 let keymap = self.keymap_now();
                 let key = hints::key(&keymap, CommandId::ToggleMarkdownSource).unwrap_or_default();
