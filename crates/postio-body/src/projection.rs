@@ -189,7 +189,6 @@ impl Projection {
         self.lines_of(self.units_over(range))
     }
 
-    /// The offset each top-level block over `range` ends at, before its separating newline.
     pub fn block_ends_in(&self, range: Range<u32>) -> impl Iterator<Item = u32> + '_ {
         self.units_over(range)
             .map(|u| self.starts[u] + self.units[u].len)

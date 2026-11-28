@@ -634,14 +634,11 @@ pub fn summary(draft: &postio_model::Draft) -> String {
     format!("{kind} \u{b7} {words}")
 }
 
-/// The length of the person's own message: a count that grows with the quote or with a drawn
-/// bullet says something untrue about it.
 fn written_words(text: &str) -> usize {
     use postio_model::signature::split;
-    // Split twice: a signature sits either below the quote or above it.
-    let above = split(text).0;
-    let unquoted = fold_quote(above).map(|fold| fold.written);
-    let written = split(unquoted.as_deref().unwrap_or(above)).0;
+    let above_a_signature_below = split(text).0;
+    let unquoted = fold_quote(above_a_signature_below).map(|fold| fold.written);
+    let written = split(unquoted.as_deref().unwrap_or(above_a_signature_below)).0;
     let marker = |word: &&str| {
         !word.chars().any(char::is_alphanumeric)
             || word
@@ -758,14 +755,16 @@ pub fn fold_quote(body: &str) -> Option<QuoteFold> {
     if quoted == 0 {
         return None;
     }
-    // A rich reply's `to_text` puts a blank line between the attribution and its quote.
-    let gap = starts
+    let blank_after_attribution = starts
         .iter()
         .rev()
         .skip(trailing + quoted)
         .take_while(|(_, line)| line.trim().is_empty())
         .count();
-    let (start, attribution) = *starts.iter().rev().nth(trailing + quoted + gap)?;
+    let (start, attribution) = *starts
+        .iter()
+        .rev()
+        .nth(trailing + quoted + blank_after_attribution)?;
     let said = attribution.trim_end().strip_suffix(':')?;
     if !said.ends_with("wrote") {
         return None;
@@ -1178,7 +1177,6 @@ mod frame_tests {
         draft.body.html = Some("<p><b>One</b></p>".to_owned());
         assert_eq!(summary(&draft), "Rich text \u{b7} 1 word");
 
-        // As `to_text` writes a rich reply: a blank line between the attribution and its quote.
         draft.body.text = Some("\n\nOn 2026-06-02, Ada wrote:\n\n> Three quoted words".to_owned());
         assert_eq!(
             summary(&draft),

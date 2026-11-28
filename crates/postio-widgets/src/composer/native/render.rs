@@ -7,8 +7,7 @@ use postio_body::{LineKind, Run};
 use super::Inner;
 
 const INDENT: i32 = 24;
-// The reader's paragraph margin (`treatment.css`), so a draft is spaced as it will be read.
-const PARAGRAPH_GAP: i32 = 12;
+const READER_PARAGRAPH_MARGIN: i32 = 12;
 const HEADING_SCALE: [f64; 6] = [1.6, 1.35, 1.2, 1.1, 1.0, 0.9];
 
 pub(super) fn tags() -> gtk::TextTagTable {
@@ -63,7 +62,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder().name("rule").editable(false).build());
     add(gtk::TextTag::builder()
         .name("block-end")
-        .pixels_below_lines(PARAGRAPH_GAP)
+        .pixels_below_lines(READER_PARAGRAPH_MARGIN)
         .build());
     for depth in 1..=6 {
         add(gtk::TextTag::builder()
@@ -140,12 +139,10 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
             _ => {}
         }
     }
-    // A paragraph attribute is read from its line's first character, so the whole last line
-    // carries it; an empty one takes its newline.
     for end in projection.block_ends_in(range.clone()) {
-        let mut line = buffer.iter_at_offset(end as i32);
-        line.set_line_offset(0);
-        let from = line.offset() as u32;
+        let mut paragraph_attributes_are_read_from_its_start = buffer.iter_at_offset(end as i32);
+        paragraph_attributes_are_read_from_its_start.set_line_offset(0);
+        let from = paragraph_attributes_are_read_from_its_start.offset() as u32;
         tag("block-end", from, end.max(from + 1));
     }
     for line in projection.lines_in(range) {

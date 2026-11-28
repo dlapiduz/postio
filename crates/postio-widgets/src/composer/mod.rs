@@ -2933,7 +2933,6 @@ impl Composer {
             }
         }));
 
-        // A column too narrow for every cap keeps the icons; the tooltips still name the keys.
         let bin = adw::BreakpointBin::new();
         bin.set_width_request(TOOLBAR_ICONS_ONLY);
         bin.set_height_request(26);
@@ -3504,7 +3503,6 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 6] = [
     ),
 ];
 
-// Measured with every default cap at the 15 px body size: under it the row would widen the column.
 const TOOLBAR_WITH_CAPS: i32 = 720;
 const TOOLBAR_ICONS_ONLY: i32 = 360;
 
@@ -3515,8 +3513,6 @@ const TOOLS: [(CommandId, &str); 4] = [
     (CommandId::ToggleMarkdownSource, "text-x-generic-symbolic"),
 ];
 
-/// The key is taught inside the control it runs, from the keymap in force; `None` draws the icon
-/// alone.
 fn toolbar_face(button: &gtk::Button, icon: &str, key: Option<&str>) {
     let face = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
     face.append(&gtk::Image::from_icon_name(icon));

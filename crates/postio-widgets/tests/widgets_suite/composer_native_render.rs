@@ -24,7 +24,6 @@ pub(crate) fn tags_at(surface: &NativeSurface, needle: &str) -> Vec<String> {
         .tags()
         .iter()
         .filter_map(|tag| tag.name().map(|n| n.to_string()))
-        // Spacing is `space_below`'s question.
         .filter(|name| name != "block-end")
         .collect();
     names.sort();

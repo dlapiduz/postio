@@ -898,13 +898,11 @@ fn stage(
             let composer = composing(window)?;
             if !settle_until(|| {
                 window.compose_dialog().is_some_and(|dialog| {
-                    // The WebView draws the quote in its own process; the native surface has
-                    // no script to ask and draws what the document holds.
-                    let drawn = composer.test_body_eval(
+                    let drawn_by_web_process = composer.test_body_eval(
                         "document.querySelector('details.postio-quote') ? 'y' : 'n'",
                     );
                     shown_with_class(&dialog, "focus-compose-labels")
-                        && matches!(drawn.as_str(), "y" | "")
+                        && matches!(drawn_by_web_process.as_str(), "y" | "")
                         && composer
                             .document()
                             .blocks
