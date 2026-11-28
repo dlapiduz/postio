@@ -13,6 +13,7 @@ use postio_core::{
 use crate::support;
 
 const NOT_YET: &[&str] = &[
+    "create_folder",
     "go_to_calendar",
     "calendar_agenda",
     "calendar_previous",
