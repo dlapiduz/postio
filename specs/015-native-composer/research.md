@@ -221,10 +221,22 @@ patch counts buffer operations through a small `PatchStats` returned from
 **Why not time it.** CLAUDE.md gates budgets as counts; a clock is flaky on
 shared machines.
 
-## R10 — Reply quote **Open (Q2)**
+## R10 — Reply quote **A ships; B spiked (2026-11-28)**
 
 `Block::Quoted` holds sanitised rich HTML. Options are in the spec's Q2. The
 projection treats it as one `Run::Atomic` either way, so step 1 is unaffected.
+
+- **A** (`native/quoted.rs`): the quote's text in a read-only, tinted range,
+  folded to three lines; a click opens it, Backspace after it deletes it
+  whole, one undo gives it back.
+- **B, the spike** (not kept): a `BodyView` on a `GtkTextChildAnchor` at the
+  quote's first character, the rest of its range hidden. It draws, in light
+  and dark. Its height is fixed: following the content needs the rendered
+  height fed back and the fold rebuilt around it. Its selection is its own,
+  a screen reader meets it as a separate object, and every reply runs a
+  second render pipeline.
+- Screens of both are on #2266 for the maintainer. Q2 stays A until they
+  choose B.
 
 ## R11 — Accessibility
 

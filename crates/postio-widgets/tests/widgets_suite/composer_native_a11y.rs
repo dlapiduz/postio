@@ -54,6 +54,11 @@ pub fn every_formatting_command_on_the_toolbar_has_a_name() {
         html: None,
     };
     composer.open(draft);
+    assert_eq!(
+        composer.body_reads_as().as_deref(),
+        Some("text box: Message body"),
+        "a screen reader meets one named text box"
+    );
     let toolbar = crate::support_compose::find(composer.upcast_ref(), "postio-compose-toolbar")
         .expect("the toolbar");
     let mut child = toolbar.first_child();

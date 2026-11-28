@@ -1,6 +1,6 @@
 use gtk::prelude::*;
 
-pub(super) const BODY: &str = "Message body";
+pub(in crate::composer) const BODY: &str = "Message body";
 
 pub(super) fn name_view(view: &gtk::TextView) {
     view.update_property(&[gtk::accessible::Property::Label(BODY)]);

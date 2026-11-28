@@ -24,6 +24,7 @@ pub(crate) fn tags_at(surface: &NativeSurface, needle: &str) -> Vec<String> {
         .tags()
         .iter()
         .filter_map(|tag| tag.name().map(|n| n.to_string()))
+        .filter(|name| name != "block-end")
         .collect();
     names.sort();
     names
@@ -96,4 +97,43 @@ pub fn the_reply_quote_is_one_unit_no_caret_enters() {
         !buffer.iter_at_offset(10).can_insert(true),
         "the quote is not editable"
     );
+}
+
+fn space_below(surface: &NativeSurface, needle: &str) -> i32 {
+    let buffer = surface.view().buffer();
+    let text = buffer.slice(&buffer.start_iter(), &buffer.end_iter(), true);
+    let at = text
+        .find(needle)
+        .unwrap_or_else(|| panic!("{needle:?} is not in {text:?}"));
+    let mut line = buffer.iter_at_offset(text[..at].chars().count() as i32);
+    line.set_line_offset(0);
+    line.tags()
+        .iter()
+        .filter(|tag| tag.is_pixels_below_lines_set())
+        .map(|tag| tag.pixels_below_lines())
+        .max()
+        .unwrap_or_else(|| surface.view().pixels_below_lines())
+}
+
+pub fn the_persons_words_stand_apart_from_the_reply_as_the_reader_spaces_paragraphs() {
+    let surface = surface(Document {
+        blocks: vec![
+            Block::Paragraph(vec![t("Pasted below:")]),
+            Block::List {
+                kind: ListKind::Bullet,
+                items: vec![
+                    ListItem::new(vec![Block::Paragraph(vec![t("milk")])]),
+                    ListItem::new(vec![Block::Paragraph(vec![t("oat")])]),
+                ],
+            },
+            Block::Paragraph(vec![t("On 2026-06-02, Ada wrote:")]),
+            Block::Quoted(postio_body::quote_of(None, "first\nsecond", "quote")),
+        ],
+    });
+    let gap = 12;
+    assert_eq!(space_below(&surface, "Pasted below:"), gap, "a paragraph");
+    assert_eq!(space_below(&surface, "milk"), 0, "items sit together");
+    assert_eq!(space_below(&surface, "oat"), gap, "and the list ends");
+    assert_eq!(space_below(&surface, "On 2026"), gap, "the attribution");
+    assert_eq!(space_below(&surface, "first"), 0, "inside the quote");
 }

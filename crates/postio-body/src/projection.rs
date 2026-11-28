@@ -189,6 +189,11 @@ impl Projection {
         self.lines_of(self.units_over(range))
     }
 
+    pub fn block_ends_in(&self, range: Range<u32>) -> impl Iterator<Item = u32> + '_ {
+        self.units_over(range)
+            .map(|u| self.starts[u] + self.units[u].len)
+    }
+
     pub fn position_of(&self, offset: u32) -> DocPosition {
         if self.units.is_empty() {
             return DocPosition::default();

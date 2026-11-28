@@ -1,0 +1,24 @@
+# What a screen reader is given by the native composer (spec 015 US3
+# scenario 5, SC-007): the body it lands in is a text box named
+# "Message body" that speaks through GtkAccessibleText, so the text, the
+# caret and the selection reach it. Each formatting command's name is
+# `composer_native_a11y`'s case; a film cannot hear.
+#
+# On the native surface by its preset until spec 015's step 4.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/015-native-composer US3" }
+preset = "native-composer"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.reads_as = "text box: Message body" }
+expect  = "A reply opens with the caret in the body, which a screen reader announces as the message body, a text box."
+
+[[step]]
+type    = "Thanks"
+check   = { keyboard.field = "body", app.focus.composer.reads_as = "text box: Message body" }
+expect  = "What is typed lands in the same text box; the screen reader keeps reading the body, not a web page inside it."

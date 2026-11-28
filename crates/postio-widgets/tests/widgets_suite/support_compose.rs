@@ -244,8 +244,14 @@ pub struct Window {
 
 impl Default for Window {
     fn default() -> Self {
+        Self::sized(1280, 800)
+    }
+}
+
+impl Window {
+    pub fn sized(width: i32, height: i32) -> Self {
         let adw_window = adw::Window::new();
-        adw_window.set_default_size(1280, 800);
+        adw_window.set_default_size(width, height);
         let pane = gtk::Box::new(gtk::Orientation::Vertical, 0);
         adw_window.set_content(Some(&pane));
         let window: gtk::Window = adw_window.upcast();

@@ -7,6 +7,7 @@ use postio_body::{LineKind, Run};
 use super::Inner;
 
 const INDENT: i32 = 24;
+const READER_PARAGRAPH_MARGIN: i32 = 12;
 const HEADING_SCALE: [f64; 6] = [1.6, 1.35, 1.2, 1.1, 1.0, 0.9];
 
 pub(super) fn tags() -> gtk::TextTagTable {
@@ -59,6 +60,10 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .invisible(true)
         .build());
     add(gtk::TextTag::builder().name("rule").editable(false).build());
+    add(gtk::TextTag::builder()
+        .name("block-end")
+        .pixels_below_lines(READER_PARAGRAPH_MARGIN)
+        .build());
     for depth in 1..=6 {
         add(gtk::TextTag::builder()
             .name(format!("list-{depth}"))
@@ -133,6 +138,12 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
             },
             _ => {}
         }
+    }
+    for end in projection.block_ends_in(range.clone()) {
+        let mut paragraph_attributes_are_read_from_its_start = buffer.iter_at_offset(end as i32);
+        paragraph_attributes_are_read_from_its_start.set_line_offset(0);
+        let from = paragraph_attributes_are_read_from_its_start.offset() as u32;
+        tag("block-end", from, end.max(from + 1));
     }
     for line in projection.lines_in(range) {
         let end = line.text_start + line.len;

@@ -1,7 +1,7 @@
 //! The composer's native surface: a `GtkTextView` over `postio_body::project`, never the record.
 //! Nothing writes its buffer but the patch of `apply`'s result (ADR 0039).
 
-mod a11y;
+pub(super) mod a11y;
 mod clipboard;
 mod history;
 mod image;

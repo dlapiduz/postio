@@ -6605,6 +6605,10 @@ impl FocusWindow {
                 serde_json::json!(composer.draft().body.text.is_some()),
             );
             app.insert(
+                "focus.composer.reads_as".to_owned(),
+                serde_json::json!(composer.body_reads_as()),
+            );
+            app.insert(
                 "focus.composer.marks".to_owned(),
                 serde_json::json!(composer.marks_lit().join(" ")),
             );
