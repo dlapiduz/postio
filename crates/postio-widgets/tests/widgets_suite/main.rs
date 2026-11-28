@@ -668,6 +668,10 @@ const CASES: &[(&str, fn())] = &[
         composer_toolbar::the_toolbar_offers_attaching_a_file as fn(),
     ),
     (
+        "composer_toolbar::each_formatting_button_shows_its_key_from_the_keymap",
+        composer_toolbar::each_formatting_button_shows_its_key_from_the_keymap as fn(),
+    ),
+    (
         "composer_tracking_notice::replying_to_a_tracking_link_shows_the_notice_and_a_same_domain_link_does_not",
         composer_tracking_notice::replying_to_a_tracking_link_shows_the_notice_and_a_same_domain_link_does_not as fn(),
     ),

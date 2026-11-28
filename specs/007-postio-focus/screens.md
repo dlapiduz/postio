@@ -250,7 +250,8 @@ Reply in the open message puts Send where Reply was.
   values in ink 12 px after it.
 - **Formatting toolbar.** The composer's icon buttons, the shared 26 px
   ghost, in one row under the fields, its first button at the column's left
-  edge. The paperclip and "Attach another" are hidden: Attach is a verb in
+  edge. Each shows its keycap beside its icon; a column under 720 px (the
+  1024 × 768 dialog) keeps the icons alone and the tooltips name the keys. The paperclip and "Attach another" are hidden: Attach is a verb in
   the action row, and one control for one verb is the rule.
 - **Editor.** On the dialog's surface, reading its ground, inks, accent and
   hairlines from probes styled with the dialog's roles, as the open
