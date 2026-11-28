@@ -685,7 +685,6 @@ mod tests {
     }
 
     use std::net::TcpListener;
-    use std::time::Instant;
 
     const SHORT: Duration = Duration::from_millis(400);
 
@@ -720,26 +719,30 @@ mod tests {
     }
 
     #[test]
-    fn https_to_a_host_that_never_handshakes_gives_up_in_time() {
+    fn https_to_a_host_that_never_handshakes_gives_up_by_its_own_deadline() {
         let listener = TcpListener::bind(("127.0.0.1", 0)).unwrap();
         let port = listener.local_addr().unwrap().port();
+        let (done, gave_up) = std::sync::mpsc::channel::<()>();
+        // Held until the client gives up, so only the client's own deadline can end the handshake.
         let held = std::thread::spawn(move || {
             let (socket, _) = listener.accept().unwrap();
-            // POSTIO-NOT-A-WAIT: the held socket is the subject; the client gives up in under 1.2 s
-            std::thread::sleep(Duration::from_millis(1500));
+            let _ = gave_up.recv_timeout(postio_test_support::patience());
             drop(socket);
         });
 
-        let started = Instant::now();
         // The handshake is lazy: it runs on the first read or write.
         let mut stream = connect_https("127.0.0.1", port, &CancelToken::new(), SHORT)
             .expect("the connect itself succeeds");
-        assert!(stream.write_all(b"GET / HTTP/1.1\r\n\r\n").is_err() || stream.flush().is_err());
-        assert!(
-            started.elapsed() < Duration::from_millis(1200),
-            "took {:?}",
-            started.elapsed()
-        );
+        let err = stream
+            .write_all(b"GET / HTTP/1.1\r\n\r\n")
+            .and_then(|()| stream.flush())
+            .expect_err("a peer that never answers fails the handshake");
+        let _ = done.send(());
         held.join().unwrap();
+        assert_eq!(err.kind(), io::ErrorKind::TimedOut, "{err}");
+        assert!(
+            err.to_string().ends_with(&format!("after {SHORT:?}")),
+            "the deadline asked for, not the default one: {err}"
+        );
     }
 }
