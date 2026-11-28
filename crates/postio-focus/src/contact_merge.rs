@@ -290,18 +290,17 @@ impl FocusController {
             return Vec::new();
         };
         let group = sheet.groups.remove(0);
-        let mut commands = Vec::new();
+        let mut pairs = Vec::new();
         for (index, a) in group.people.iter().enumerate() {
             for b in &group.people[index + 1..] {
-                commands.push(Command::SuggestionDismiss {
-                    pair: Some((a.id, b.id)),
-                });
+                pairs.push((a.id, b.id));
             }
         }
         let mut steps = self.merge_advance();
-        for command in commands {
-            steps.extend(self.verbs.post(command));
-        }
+        steps.extend(self.verbs.post(Command::SuggestionDismiss {
+            pairs,
+            again: false,
+        }));
         steps
     }
 

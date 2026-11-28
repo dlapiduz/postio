@@ -1990,17 +1990,30 @@ impl ContactRepository<'_> {
     }
 
     /// Kept as the pair of preferred addresses, so it outlives a join on either side.
-    pub async fn dismiss(&self, a: ContactId, b: ContactId) -> Result<()> {
+    pub async fn dismiss(&self, pairs: &[(ContactId, ContactId)]) -> Result<()> {
+        self.dismissals(
+            pairs,
+            "INSERT INTO contact_join_dismissals (address_low, address_high)
+             VALUES (?1, ?2) ON CONFLICT DO NOTHING",
+        )
+        .await
+    }
+
+    pub async fn undismiss(&self, pairs: &[(ContactId, ContactId)]) -> Result<()> {
+        self.dismissals(
+            pairs,
+            "DELETE FROM contact_join_dismissals WHERE address_low = ?1 AND address_high = ?2",
+        )
+        .await
+    }
+
+    async fn dismissals(&self, pairs: &[(ContactId, ContactId)], statement: &str) -> Result<()> {
         sql::in_scope(self.connection, |transaction| async move {
-            let pa = fields(&transaction, a).await?.preferred.get();
-            let pb = fields(&transaction, b).await?.preferred.get();
-            sql::execute(
-                &transaction,
-                "INSERT INTO contact_join_dismissals (address_low, address_high)
-                 VALUES (?1, ?2) ON CONFLICT DO NOTHING",
-                bind![pa.min(pb), pa.max(pb)],
-            )
-            .await?;
+            for (a, b) in pairs {
+                let pa = fields(&transaction, *a).await?.preferred.get();
+                let pb = fields(&transaction, *b).await?.preferred.get();
+                sql::execute(&transaction, statement, bind![pa.min(pb), pa.max(pb)]).await?;
+            }
             Ok(())
         })
         .await

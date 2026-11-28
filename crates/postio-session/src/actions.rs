@@ -461,19 +461,30 @@ impl Actions {
                 self.rules_follow_people().await;
                 vec![applied]
             }
-            // Not an undo unit: it hides a suggestion and touches nobody.
-            Command::SuggestionDismiss { pair } => {
-                let (a, b) =
-                    pair.ok_or_else(|| CommandError::rejected("Choose a suggestion first"))?;
+            Command::SuggestionDismiss { pairs, again } => {
+                if pairs.is_empty() {
+                    return Err(CommandError::rejected("Choose a suggestion first"));
+                }
                 let (connection, _permit) = self.connect().await?;
-                ContactRepository::new(&connection)
-                    .dismiss(a, b)
-                    .await
-                    .map_err(contact_failure)?;
-                events.emit(Event::ContactsChanged {
-                    names_changed: false,
-                });
-                Vec::new()
+                let contacts = ContactRepository::new(&connection);
+                if *again {
+                    contacts.undismiss(pairs).await
+                } else {
+                    contacts.dismiss(pairs).await
+                }
+                .map_err(contact_failure)?;
+                vec![contacts_applied(
+                    if *again {
+                        UndoKind::SuggestedAgain
+                    } else {
+                        UndoKind::KeptApart
+                    },
+                    false,
+                    vec![Command::SuggestionDismiss {
+                        pairs: pairs.clone(),
+                        again: !again,
+                    }],
+                )]
             }
             Command::ContactGroupNew { action } => vec![self.new_group(action).await?],
             Command::ContactGroupRename { group, name } => {
@@ -6753,29 +6764,42 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn a_dismissal_hides_the_pair_and_is_not_an_undo() {
+        async fn not_the_same_hides_the_group_and_one_undo_suggests_it_again() {
             let world = world().await;
             let a = person(&world, "Ada Lovelace", &["ada@work.example"]).await;
             let b = person(&world, "Ada Lovelace", &["ada@home.example"]).await;
-            world
-                .run(Command::SuggestionDismiss { pair: Some((a, b)) })
-                .await
-                .expect("dismiss");
-            let events = world.drained().await;
-            assert_eq!(changed(&events), Some(false), "no name moved");
-            assert!(
-                !events
-                    .iter()
-                    .any(|e| matches!(e, Event::ActionCompleted { undoable: true, .. })),
-                "nothing to take back: {events:?}"
-            );
-            let connection = world.database.connect().await.expect("a connection");
-            assert!(
+            let c = person(&world, "Ada Lovelace", &["ada@club.example"]).await;
+            let suggested = async || {
+                let connection = world.database.connect().await.expect("a connection");
                 ContactRepository::new(&connection)
                     .suggestions(10)
                     .await
                     .expect("suggestions")
-                    .is_empty()
+                    .len()
+            };
+            let before = suggested().await;
+            assert!(before > 0, "the three are suggested to begin with");
+            world
+                .run(Command::SuggestionDismiss {
+                    pairs: vec![(a, b), (a, c), (b, c)],
+                    again: false,
+                })
+                .await
+                .expect("dismiss");
+            let events = world.drained().await;
+            assert_eq!(changed(&events), Some(false), "no name moved");
+            assert_eq!(suggested().await, 0, "the group is not suggested");
+            assert_eq!(
+                world.actions.peek_description().as_deref(),
+                Some("Marked as not the same person"),
+                "one undo waits for the whole group"
+            );
+
+            world.run(Command::Undo).await.expect("undo");
+            assert_eq!(suggested().await, before, "undo suggests them again");
+            assert!(
+                world.actions.peek_description().is_none(),
+                "and the one undo took it all back"
             );
         }
 
