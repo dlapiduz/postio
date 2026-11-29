@@ -150,8 +150,8 @@ is a guard and says so.
 
 - [ ] T061 [US6] ⛔ 014 Registry: **Red:** 014's T054 cases for the Held rows and `Context::TablePicker`. **Green:** register them. (014 T054)
 - [ ] T062 [US6] ⛔ 014 Picker frame keys `picker_choose_0` to `9`, with the guard that the four existing pickers ignore them. (014 T055)
-- [ ] T063 [US6] ⛔ 014 **Red:** native-composer cases for 014 US1's scenarios 1 to 7 in `composer_formatting.rs` and `storyboards/compose/formatting-inline.toml` red. **Green:** inline typing rows of `contracts/sequences.md`. (014 T057)
-- [ ] T064 [US6] ⛔ 014 Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
+- [x] T063 [US6] **Red:** native-composer cases for 014 US1's scenarios 1 to 7 in `composer_formatting.rs` and `storyboards/compose/formatting-inline.toml` red. **Green:** inline typing rows of `contracts/sequences.md`. (014 T057)
+- [x] T064 [US6] Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
 - [ ] T065 [US6] ⛔ 014 **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
 - [ ] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
 - [ ] T067 [US6] ⛔ 014 The code language picker's words and picker. (014 T061)
