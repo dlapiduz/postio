@@ -417,24 +417,29 @@ impl AgendaView {
             if !version.location.is_empty() {
                 side.append(&line_label(&version.location, "focus-calendar-card-line"));
             }
-            let button = postio_widgets::widgets::button::button(
+            let button = postio_widgets::widgets::keycap::KeycapButton::new(
+                Some(keep),
                 &version.keep.label,
+                "focus-calendar-keep",
+                false,
+            );
+            button.set_key(Some(&version.keep.key));
+            postio_widgets::widgets::button::style(
+                &button.widget(),
                 postio_widgets::widgets::button::Kind::Secondary,
                 postio_widgets::widgets::button::Size::Small,
             );
-            button.update_property(&[gtk::accessible::Property::Label(&format!(
-                "{}: {}",
-                version.keep.label, version.heading
-            ))]);
+            button
+                .widget()
+                .update_property(&[gtk::accessible::Property::Label(&format!(
+                    "{}: {}",
+                    version.keep.label, version.heading
+                ))]);
             let act = Rc::clone(&self.act);
-            button.connect_clicked(move |_| act(keep));
+            button.connect_clicked(move || act(keep));
             let line = gtk::Box::new(gtk::Orientation::Horizontal, S2);
             line.set_margin_top(S2);
-            line.append(&button);
-            line.append(&postio_widgets::widgets::keyhint::chip(
-                &version.keep,
-                "focus-calendar-card-key",
-            ));
+            line.append(&button.widget());
             side.append(&line);
             sides.append(&side);
         }

@@ -1506,42 +1506,6 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     Some(started)
 }
 
-#[cfg(test)]
-mod tests {
-    use super::chrome_faces;
-
-    #[test]
-    fn the_chrome_faces_are_found_under_the_system_font_roots() {
-        let root = tempfile::tempdir().unwrap();
-        let sans = root.path().join("adwaita-sans-fonts");
-        let mono = root.path().join("adwaita-mono-fonts");
-        let other = root.path().join("dejavu");
-        for dir in [&sans, &mono, &other] {
-            std::fs::create_dir_all(dir).unwrap();
-        }
-        for file in [
-            sans.join("AdwaitaSans-Regular.ttf"),
-            sans.join("AdwaitaSans-Italic.ttf"),
-            mono.join("AdwaitaMono-Bold.ttf"),
-            other.join("DejaVuSans.ttf"),
-        ] {
-            std::fs::write(file, b"font").unwrap();
-        }
-        let names: Vec<String> = chrome_faces(&[root.path().to_path_buf()])
-            .iter()
-            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
-            .collect();
-        assert_eq!(
-            names,
-            [
-                "AdwaitaMono-Bold.ttf",
-                "AdwaitaSans-Italic.ttf",
-                "AdwaitaSans-Regular.ttf"
-            ]
-        );
-    }
-}
-
 async fn conflict_on_design_review(store: postio_storage::Store) -> Result<(), String> {
     use postio_storage::repository::{CalendarRepository, ChangeKind, ChangeState};
     let connection = store.connect().await.map_err(|error| error.to_string())?;
@@ -1581,4 +1545,40 @@ async fn conflict_on_design_review(store: postio_storage::Store) -> Result<(), S
         .hold_theirs(change, theirs.as_bytes(), "\"2\"")
         .await
         .map_err(|error| error.to_string())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::chrome_faces;
+
+    #[test]
+    fn the_chrome_faces_are_found_under_the_system_font_roots() {
+        let root = tempfile::tempdir().unwrap();
+        let sans = root.path().join("adwaita-sans-fonts");
+        let mono = root.path().join("adwaita-mono-fonts");
+        let other = root.path().join("dejavu");
+        for dir in [&sans, &mono, &other] {
+            std::fs::create_dir_all(dir).unwrap();
+        }
+        for file in [
+            sans.join("AdwaitaSans-Regular.ttf"),
+            sans.join("AdwaitaSans-Italic.ttf"),
+            mono.join("AdwaitaMono-Bold.ttf"),
+            other.join("DejaVuSans.ttf"),
+        ] {
+            std::fs::write(file, b"font").unwrap();
+        }
+        let names: Vec<String> = chrome_faces(&[root.path().to_path_buf()])
+            .iter()
+            .map(|p| p.file_name().unwrap().to_string_lossy().into_owned())
+            .collect();
+        assert_eq!(
+            names,
+            [
+                "AdwaitaMono-Bold.ttf",
+                "AdwaitaSans-Italic.ttf",
+                "AdwaitaSans-Regular.ttf"
+            ]
+        );
+    }
 }

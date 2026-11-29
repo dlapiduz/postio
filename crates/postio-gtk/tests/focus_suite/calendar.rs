@@ -469,12 +469,11 @@ pub fn an_event_changed_in_both_places_opens_on_both_and_keep_this_one_keeps_it(
                 .await
         );
         support::keys(&window, &["Return"]);
-        let keeps = || -> Vec<gtk::Button> {
+        let keeps = || -> Vec<gtk::Label> {
             support::descendants(&window)
                 .into_iter()
-                .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
-                .filter(|button| button.is_mapped())
-                .filter(|button| button.label().as_deref() == Some("Keep this one"))
+                .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+                .filter(|label| label.is_mapped() && label.text() == "Keep this one")
                 .collect()
         };
         assert!(
@@ -491,7 +490,7 @@ pub fn an_event_changed_in_both_places_opens_on_both_and_keep_this_one_keeps_it(
             assert!(said.iter().any(|text| text == wanted), "{wanted}: {said:?}");
         }
 
-        support::click(&window, &keeps()[1], 1);
+        support::keys(&window, &["s"]);
 
         let database = fixture.database.clone();
         assert!(

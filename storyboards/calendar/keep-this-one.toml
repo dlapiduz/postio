@@ -24,9 +24,9 @@ key     = "e"
 check   = { view = "calendar", app.focus.calendar.view = "agenda" }
 
 [[step]]
-key     = "j"
+key     = "k"
 check   = { app.focus.calendar.cursor = { changed = true } }
-expect  = "The ring is on Design review, which shows the mark of a change still waiting."
+expect  = "The ring moves up from Dentist, the next event, to Design review."
 
 [[step]]
 id      = "both"

@@ -292,7 +292,7 @@ impl Actions {
     ) -> Result<(), CommandError> {
         if let Some(changed) = self.calendar_verb(command).await? {
             events.emit(Event::CalendarChanged);
-            if recording.records().await {
+            if !changed.inverse.is_empty() && recording.records().await {
                 let entry = UndoEntry::bulk(changed.kind, 1, changed.inverse);
                 self.record_undo(entry, changed.lasts, events).await;
             }

@@ -111,6 +111,10 @@ impl SettingsPanel {
             }
         });
         line.append(&reminder);
+        let show = gtk::Label::new(Some("Show"));
+        show.add_css_class("dim-label");
+        show.set_valign(gtk::Align::Center);
+        line.append(&show);
         let changed = self.calendars_changed();
         line.append(&switch_the_answer_redraws(
             row.shown,
