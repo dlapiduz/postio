@@ -41,6 +41,49 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
     reclaim_disk(wiring);
     empty_junk_and_trash(wiring);
     remind(wiring);
+    sync_calendars(wiring);
+}
+
+const CALENDARS_EVERY: std::time::Duration = std::time::Duration::from_secs(15 * 60);
+
+pub fn sync_calendars(wiring: &Wiring) {
+    let database = wiring.database.clone();
+    let secrets = wiring.secrets.clone();
+    let connector = wiring.calendars.clone();
+    let events = wiring.events.clone();
+    let Some(changed) = wiring.events.subscribe("calendar-sync") else {
+        return;
+    };
+    wiring.runtime.spawn(async move {
+        loop {
+            let synced = postio_session::calendar_sync::sync_all(
+                &database,
+                secrets.as_ref(),
+                connector.as_ref(),
+                chrono::Utc::now(),
+                &chrono::Local,
+            )
+            .await;
+            if synced != postio_sync::caldav::Synced::default() {
+                events.emit(postio_core::Event::CalendarChanged);
+            }
+            let heard = async {
+                loop {
+                    match changed.next().await {
+                        Some(postio_core::Event::CalendarChanged) => return true,
+                        Some(_) => {}
+                        None => return false,
+                    }
+                }
+            };
+            tokio::select! {
+                () = tokio::time::sleep(CALENDARS_EVERY) => {}
+                heard = heard => if !heard {
+                    return;
+                },
+            }
+        }
+    });
 }
 
 const PLAN_AHEAD: chrono::Duration = chrono::Duration::days(2);

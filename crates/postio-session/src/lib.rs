@@ -12,6 +12,7 @@ mod attachment_text;
 pub mod auto_empty;
 pub mod blocking;
 pub mod calendar;
+pub mod calendar_sync;
 pub mod checkup;
 pub mod diag;
 pub mod egress;
@@ -227,6 +228,7 @@ pub struct Wiring {
     /// in the application. A part, like `discovery`, so a demo or a test
     /// answers without dialing.
     pub images: Arc<dyn attaching::Fetcher>,
+    pub calendars: Arc<dyn calendar_sync::Connector>,
 }
 
 #[derive(Clone, Debug)]
@@ -269,6 +271,7 @@ impl Wiring {
             filing: postio_runtime::FilingSlot::default(),
             focus: focus::FocusSettings::default(),
             images: Arc::new(attaching::HttpFetcher),
+            calendars: Arc::new(calendar_sync::Webdav),
         }
     }
 

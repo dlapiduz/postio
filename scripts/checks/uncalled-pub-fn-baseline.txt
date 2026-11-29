@@ -103,5 +103,6 @@ with_html                         # crates/postio-model/src/account.rs:188
 with_internal_date                # crates/postio-account/src/backend/message.rs:638
 with_user_names                   # crates/postio-ui/src/reader/header.rs:162 -- the To and Cc names of the reader header (FR-032); the Mac window reads the sender the list statement already names
 fail_next                         # crates/postio-dav/src/fake.rs -- sync's calendar cases (specs/017-calendar T034) queue faults with it
-sync_account                      # crates/postio-sync/src/caldav.rs -- the host's poll (specs/017-calendar T034, wired with T036's account switch) calls it
 utf16_of                          # crates/postio-body/src/projection.rs -- the Mac's NSTextView surface (specs/015-native-composer T053) converts offsets with it
+turn_off                          # crates/postio-storage/src/repository/calendar.rs -- Settings > Calendars' switch (spec 017 T036), the next task on feature/calendar
+turn_on                           # crates/postio-storage/src/repository/calendar.rs -- Settings > Calendars' switch and typed address (spec 017 T036), the next task on feature/calendar

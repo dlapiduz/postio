@@ -529,7 +529,6 @@ impl CalendarRepository<'_> {
         Ok(CalendarId::new(id))
     }
 
-    /// The accounts whose calendars sync, with the address typed for one the preset table lacks.
     pub async fn synced_accounts(&self) -> Result<Vec<(AccountId, Option<String>)>> {
         sql::all(
             self.connection,
@@ -551,7 +550,6 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
-    /// Leaves the account's calendars and events in place; only their syncing stops.
     pub async fn turn_off(&self, account: AccountId) -> Result<()> {
         sql::execute(
             self.connection,

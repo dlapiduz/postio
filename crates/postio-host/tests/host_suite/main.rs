@@ -14,6 +14,7 @@ mod backend_choice;
 mod calendar_agenda;
 mod calendar_privacy;
 mod calendar_reminders;
+mod calendar_sync;
 mod e2e;
 mod gnupg_keyring;
 mod key_import;
