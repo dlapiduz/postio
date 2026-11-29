@@ -734,7 +734,12 @@ pub async fn prune_settled_operations(
     let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
     let mut removed = 0;
     for account in accounts {
-        removed += queue.prune_settled(account.id, before).await?;
+        removed += queue
+            .prune_settled(
+                account.id,
+                postio_model::chrono_bridge::to_timestamp(before),
+            )
+            .await?;
     }
     Ok(removed)
 }

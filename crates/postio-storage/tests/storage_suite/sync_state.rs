@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_storage::Connection;
 use postio_storage::sql::bind;
 
@@ -7,8 +6,11 @@ use postio_model::{Generation, MailboxId, MailboxStatus, ModSeq, ResyncPlan, Syn
 use postio_storage::repository::SyncStateRepository;
 use postio_storage::test_support;
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn insert_message(connection: &Connection, mailbox: MailboxId, uid: u32) {
@@ -44,7 +46,7 @@ async fn sync_state_round_trips_through_the_database() {
     state.generation = Some(Generation::new(1_707_000_000));
     state.uid_next = Some(Uid::new(4_412));
     state.highest_mod_seq = Some(ModSeq::new(90_210));
-    state.complete_full_sync(postio_model::chrono_bridge::to_timestamp(at(9)));
+    state.complete_full_sync(at(9));
 
     states.save(&state).await.expect("save");
 
@@ -158,10 +160,7 @@ async fn observing_persists_what_the_server_reported() {
         .expect("observe");
 
     assert_eq!(returned.uid_next, Some(Uid::new(4_412)));
-    assert_eq!(
-        returned.last_seen_at,
-        Some(postio_model::chrono_bridge::to_timestamp(at(9)))
-    );
+    assert_eq!(returned.last_seen_at, Some(at(9)));
     assert!(!returned.has_synced(), "selected is not synchronized");
     assert_eq!(states.get(inbox).await.expect("get"), Some(returned));
 }

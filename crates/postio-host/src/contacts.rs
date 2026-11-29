@@ -767,7 +767,9 @@ async fn introduction(
     };
     Some(postio_model::Introduction {
         details,
-        last_at: Some(postio_model::chrono_bridge::to_timestamp(received)),
+        last_at: Some(postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_timestamp(received),
+        )),
         with,
     })
 }

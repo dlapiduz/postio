@@ -17,11 +17,7 @@ async fn a_store_with_a_secret(directory: &std::path::Path, key: &Subkey) -> std
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     let messages = MessageRepository::new(&connection);
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.subject = Some(SECRET_SUBJECT.to_owned());
     let id = messages.create(&mut message).await.expect("create");
     messages
@@ -167,11 +163,7 @@ async fn the_whole_test_suite_runs_against_an_encrypted_store() {
     let database = test_support::temp().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.subject = Some(SECRET_SUBJECT.to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)

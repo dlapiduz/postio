@@ -705,7 +705,7 @@ async fn read_matches(
                         name: name.clone(),
                     },
                     passage: Some(whole(name, marks)),
-                    when,
+                    when: when.map(postio_model::chrono_bridge::from_timestamp),
                 },
             });
         }
@@ -721,7 +721,7 @@ async fn read_matches(
                         location: file.location.clone(),
                     },
                     passage: postio_search::passage::cut(&file.text, &words, FirstLine::Any),
-                    when,
+                    when: when.map(postio_model::chrono_bridge::from_timestamp),
                 },
             });
         }
@@ -729,7 +729,7 @@ async fn read_matches(
             let own = body.own_match(&words, FirstLine::Avoided);
             let has_own = own.is_some() || !in_files.is_empty();
             if let Some(mut own) = own {
-                own.when = when;
+                own.when = when.map(postio_model::chrono_bridge::from_timestamp);
                 found.push(ConversationMatch {
                     message: Some(member.id),
                     to: to.clone(),

@@ -169,7 +169,11 @@ pub(crate) async fn enumerate(
         .await?
         .is_some_and(|state| state.has_synced());
     SyncStateRepository::new(connection)
-        .observe(mailbox.id, &server_status, now)
+        .observe(
+            mailbox.id,
+            &server_status,
+            postio_model::chrono_bridge::to_timestamp(now),
+        )
         .await?;
 
     let highest_uid = selected.uid_next.get().saturating_sub(1);
@@ -177,7 +181,7 @@ pub(crate) async fn enumerate(
 
     if highest_uid < 1 {
         SyncStateRepository::new(connection)
-            .complete_full_sync(mailbox.id, now)
+            .complete_full_sync(mailbox.id, postio_model::chrono_bridge::to_timestamp(now))
             .await?;
         return Ok(report);
     }
@@ -318,7 +322,7 @@ pub(crate) async fn enumerate(
     }
 
     SyncStateRepository::new(connection)
-        .complete_full_sync(mailbox.id, now)
+        .complete_full_sync(mailbox.id, postio_model::chrono_bridge::to_timestamp(now))
         .await?;
     if first_sync {
         rethread_orphans(connection, mailbox).await;

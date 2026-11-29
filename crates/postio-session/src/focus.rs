@@ -494,14 +494,19 @@ pub(crate) const SWEEP_WINDOW: u32 = 50;
 pub(crate) async fn sweep_window(
     connection: &postio_storage::Connection,
     inbox: postio_model::MailboxId,
-    after: &mut Option<(chrono::DateTime<chrono::Utc>, postio_model::MessageId)>,
+    after: &mut Option<(jiff::Timestamp, postio_model::MessageId)>,
 ) -> Result<Vec<postio_model::Message>, postio_storage::Error> {
     let messages = postio_storage::repository::MessageRepository::new(connection);
     let window = messages
         .focus_inbox_window(inbox, *after, SWEEP_WINDOW)
         .await?;
     if let Some(last) = window.last() {
-        *after = Some((last.1, last.0));
+        *after = Some((
+            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+                last.1,
+            )),
+            last.0,
+        ));
     }
     let mut rows = Vec::with_capacity(window.len());
     for (id, _) in window {

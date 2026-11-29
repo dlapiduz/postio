@@ -86,7 +86,12 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
             };
             let database = postio_storage::test_support::memory().await;
             let report = postio_storage::seed::seed_conversations(&database, 11, shape).await;
-            postio_storage::seed::stamp_synced(&database, &report, today()).await;
+            postio_storage::seed::stamp_synced(
+                &database,
+                &report,
+                postio_model::chrono_bridge::to_timestamp(today()),
+            )
+            .await;
             let connection = database.connect().await.expect("a connection");
             postio_index::index::ensure_schema(&connection)
                 .await
@@ -143,10 +148,20 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
                         12,
                     )
                     .await;
-                    postio_storage::seed::stamp_synced(&database, &second, today()).await;
+                    postio_storage::seed::stamp_synced(
+                        &database,
+                        &second,
+                        postio_model::chrono_bridge::to_timestamp(today()),
+                    )
+                    .await;
                 }
                 Seed::Outbox => {
-                    postio_storage::seed::queue_one_to_send(&database, account, today()).await;
+                    postio_storage::seed::queue_one_to_send(
+                        &database,
+                        account,
+                        postio_model::chrono_bridge::to_timestamp(today()),
+                    )
+                    .await;
                 }
                 Seed::DraftLeftOver => {
                     postio_storage::seed::leave_a_draft(&database, account).await;
@@ -687,7 +702,7 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<
                 object: object.into_bytes(),
                 title: title.to_owned(),
                 location: place.to_owned(),
-                starts_at: start,
+                starts_at: postio_model::chrono_bridge::to_timestamp(start),
                 recurs: false,
                 status: postio_model::calendar::EventStatus::Confirmed,
                 my_partstat: None,
@@ -699,8 +714,8 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<
             .set_occurrences(
                 event,
                 &[StoredOccurrence {
-                    start,
-                    end,
+                    start: postio_model::chrono_bridge::to_timestamp(start),
+                    end: postio_model::chrono_bridge::to_timestamp(end),
                     all_day: false,
                     floating: false,
                     recurrence_id: None,
@@ -771,7 +786,7 @@ pub async fn empty_demo() -> (Store, AccountId) {
                 reason: postio_storage::repository::FilterReason::Promotion,
                 source: None,
                 layer: postio_storage::repository::FilterLayer::Header,
-                decided_at: at,
+                decided_at: postio_model::chrono_bridge::to_timestamp(at),
             })
             .await
             .expect("a decision");
@@ -1104,7 +1119,10 @@ pub async fn treatment_demo(database: &Store, account: AccountId, screen: &str) 
     if newsletter {
         // A newsletter carries no marker: `None` would take a dismissal
         // back, so the day says it is gone.
-        markers.dismiss(id, Some(today())).await.expect("no card");
+        markers
+            .dismiss(id, Some(postio_model::chrono_bridge::to_timestamp(today())))
+            .await
+            .expect("no card");
     } else {
         markers
             .replace(&marker(
@@ -1313,7 +1331,14 @@ pub async fn demo() -> (Store, AccountId) {
         record_correspondents(&connection, &message)
             .await
             .expect("its correspondents");
-        digests.hold(id, "Newsletters", at).await.expect("held");
+        digests
+            .hold(
+                id,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(at),
+            )
+            .await
+            .expect("held");
         newsletter_ids.push(id);
     }
     // One transaction for the whole run: every window of the every-command pass seeds a store.
@@ -1343,7 +1368,11 @@ pub async fn demo() -> (Store, AccountId) {
         .expect("commit");
     let due = today - chrono::Duration::minutes(9);
     let delivery = digests
-        .deliver("Newsletters", due, due)
+        .deliver(
+            "Newsletters",
+            postio_model::chrono_bridge::to_timestamp(due),
+            postio_model::chrono_bridge::to_timestamp(due),
+        )
         .await
         .expect("delivered")
         .expect("a delivery");
@@ -1408,7 +1437,7 @@ pub async fn demo() -> (Store, AccountId) {
         .set_summary(
             delivery,
             &serde_json::to_string(&summary).expect("it serialises"),
-            due,
+            postio_model::chrono_bridge::to_timestamp(due),
         )
         .await
         .expect("a summary");
@@ -1438,7 +1467,7 @@ pub async fn demo() -> (Store, AccountId) {
                     .expect("a reason"),
                 source: source.map(str::to_owned),
                 layer: postio_storage::repository::FilterLayer::Header,
-                decided_at: at,
+                decided_at: postio_model::chrono_bridge::to_timestamp(at),
             })
             .await
             .expect("a decision");
@@ -1869,8 +1898,10 @@ pub fn marker(message: MessageId, ask: &Ask, today: DateTime<Utc>) -> Marker {
             Marker {
                 kind: MarkerKind::Invite,
                 source: MarkerSource::Calendar,
-                starts_at: Some(starts),
-                ends_at: Some(starts + chrono::Duration::minutes(*minutes)),
+                starts_at: Some(postio_model::chrono_bridge::to_timestamp(starts)),
+                ends_at: Some(postio_model::chrono_bridge::to_timestamp(
+                    starts + chrono::Duration::minutes(*minutes),
+                )),
                 ..blank
             }
         }
@@ -1883,7 +1914,9 @@ pub fn marker(message: MessageId, ask: &Ask, today: DateTime<Utc>) -> Marker {
             kind: MarkerKind::Todo,
             span: Some((0, sentence.len() as u32)),
             excerpt: Some((*sentence).to_owned()),
-            due_at: Some(midnight + chrono::Duration::days(*days) + chrono::Duration::hours(17)),
+            due_at: Some(postio_model::chrono_bridge::to_timestamp(
+                midnight + chrono::Duration::days(*days) + chrono::Duration::hours(17),
+            )),
             ..blank
         },
     }
@@ -2286,7 +2319,8 @@ mod tests {
             let Some(named) = weekday_named(words) else {
                 continue;
             };
-            let date = date.expect("a dated marker").date_naive();
+            let date = postio_model::chrono_bridge::from_timestamp(date.expect("a dated marker"))
+                .date_naive();
             assert_eq!(
                 date.weekday(),
                 named,

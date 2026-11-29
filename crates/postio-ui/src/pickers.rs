@@ -8,6 +8,7 @@ pub const SNOOZE_TITLE: &str = "Snooze until";
 pub const REMIND_TITLE: &str = "Remind me if no one replies by";
 pub const LABEL_TITLE: &str = "Labels";
 pub const MOVE_TITLE: &str = "Move to folder";
+pub const NEW_FOLDER_TITLE: &str = "New folder";
 
 pub const DATE_PLACEHOLDER: &str = "Or type a date: \u{201c}tue 9am\u{201d}";
 
@@ -68,10 +69,15 @@ pub fn remind_footnote(now: DateTime<Local>) -> String {
 
 pub const LABEL_FILTER: &str = "Filter, or type a new label";
 pub const MOVE_FILTER: &str = "Filter folders";
+pub const NEW_FOLDER_FIELD: &str = "Name the new folder";
 pub const APPLIED: &str = "\u{2713} applied";
 
 pub fn create_label(name: &str) -> String {
     format!("Create label \u{201c}{}\u{201d}", name.trim())
+}
+
+pub fn create_folder(name: &str) -> String {
+    format!("Create folder \u{201c}{}\u{201d}", name.trim())
 }
 
 pub fn label_footnote(keymap: &Keymap) -> String {
@@ -100,6 +106,18 @@ pub fn move_footnote(keymap: &Keymap) -> String {
     said.join(" \u{b7} ")
 }
 
+pub fn new_folder_footnote(keymap: &Keymap) -> String {
+    let mut said = Vec::new();
+    match crate::hints::key(keymap, CommandId::PickerConfirm) {
+        Some(key) => said.push(format!("{key} makes the folder")),
+        None => said.push("The folder is made in this account".to_owned()),
+    }
+    if let Some(key) = crate::hints::key(keymap, CommandId::Undo) {
+        said.push(format!("{key} undoes."));
+    }
+    said.join(" \u{b7} ")
+}
+
 pub fn filtered<'a>(names: impl IntoIterator<Item = &'a str>, filter: &str) -> Vec<usize> {
     let wanted = filter.trim().to_lowercase();
     names
@@ -113,6 +131,11 @@ pub fn filtered<'a>(names: impl IntoIterator<Item = &'a str>, filter: &str) -> V
 pub fn offers_create<'a>(names: impl IntoIterator<Item = &'a str>, filter: &str) -> bool {
     let wanted = filter.trim().to_lowercase();
     !wanted.is_empty() && !names.into_iter().any(|name| name.to_lowercase() == wanted)
+}
+
+pub fn offers_folder<'a>(names: impl IntoIterator<Item = &'a str>, filter: &str) -> bool {
+    offers_create(names, filter)
+        && !postio_model::MailboxRole::guess_from_name(filter.trim()).is_special()
 }
 
 pub fn applied_labels(

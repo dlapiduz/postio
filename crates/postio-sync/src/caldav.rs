@@ -208,14 +208,22 @@ async fn pull<Z: TimeZone + Sync>(
                     }
                 }
                 calendars
-                    .set_synced(calendar.id, changes.token.as_deref(), now)
+                    .set_synced(
+                        calendar.id,
+                        changes.token.as_deref(),
+                        postio_model::chrono_bridge::to_timestamp(now),
+                    )
                     .await
                     .map_err(stored)?;
                 return Ok(());
             }
             Err(DavError::TokenExpired) => {
                 calendars
-                    .set_synced(calendar.id, None, now)
+                    .set_synced(
+                        calendar.id,
+                        None,
+                        postio_model::chrono_bridge::to_timestamp(now),
+                    )
                     .await
                     .map_err(stored)?;
             }
@@ -242,7 +250,11 @@ async fn pull<Z: TimeZone + Sync>(
     synced.fetched += fetch_and_keep(connection, backend, calendar, &rest, now, zone).await?;
     let token = backend.changes(&calendar.href, None).await?.token;
     calendars
-        .set_synced(calendar.id, token.as_deref(), now)
+        .set_synced(
+            calendar.id,
+            token.as_deref(),
+            postio_model::chrono_bridge::to_timestamp(now),
+        )
         .await
         .map_err(stored)?;
     Ok(())

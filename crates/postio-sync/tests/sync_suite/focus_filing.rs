@@ -223,7 +223,10 @@ async fn a_filtered_arrival_is_archived_with_its_reason_and_the_move_queued() {
         "with its reason and its layer"
     );
     let queued = OperationQueueRepository::new(&world.connection)
-        .pending(world.account.id, chrono::Utc::now())
+        .pending(
+            world.account.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        )
         .await
         .expect("a read");
     let operations: Vec<Operation> = queued.into_iter().map(|queued| queued.operation).collect();
@@ -506,8 +509,10 @@ async fn waiting_on_the_old_message(world: &World) -> postio_model::ThreadId {
         .set(
             thread,
             anchor,
-            chrono::Utc::now() + chrono::TimeDelta::days(1),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now() + chrono::TimeDelta::days(1),
+            ),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         )
         .await
         .expect("a reminder");
@@ -576,7 +581,10 @@ async fn a_reply_to_a_surfaced_reminder_settles_it() {
         .expect("a read")
         .expect("the reminder");
     reminders
-        .fire(standing.id, chrono::Utc::now())
+        .fire(
+            standing.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        )
         .await
         .expect("fired");
     world.deliver(reply(1, 0, "Old <old@example.org>")).await;
@@ -684,7 +692,7 @@ async fn mail_the_person_archived_by_hand_is_not_filtered_on_another_machine() {
         &[(world.inbox.id, vec![row.id])].into_iter().collect(),
         archive.id,
         postio_storage::actions::Relocation::Move,
-        chrono::Utc::now(),
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
     )
     .await
     .expect("archived");

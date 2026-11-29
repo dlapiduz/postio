@@ -49,7 +49,7 @@ pub fn with_filtering_the_empty_inbox_counts_what_was_filtered_today() {
                     reason: FilterReason::Promotion,
                     source: None,
                     layer: FilterLayer::Header,
-                    decided_at: chrono::Utc::now(),
+                    decided_at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
                 })
                 .await
                 .expect("recorded");

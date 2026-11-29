@@ -15,7 +15,7 @@ postio-extract 100
 postio-ffi 2477
 postio-focus 601
 postio-gmail 43
-postio-gtk 1558
+postio-gtk 1552
 postio-host 578
 postio-index 541
 postio-jmap 46

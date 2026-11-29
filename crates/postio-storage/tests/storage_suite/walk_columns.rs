@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::{
     AccountId, Attachment, BlobId, BodyState, ContentIdentity, EmailAddress, Label, MailboxId,
     Message, MessageId,
@@ -82,11 +81,7 @@ fn attachment(position: usize, stored: bool) -> Attachment {
 }
 
 fn message(account: AccountId, mailbox: MailboxId) -> Message {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut message = Message::new(account, mailbox, jiff::Timestamp::now());
     message.subject = Some("Atlas budget".into());
     message.from = vec![address("Ada")];
     message.sender = Some(address("Assistant"));
@@ -126,11 +121,7 @@ async fn the_walk_columns_follow_every_write() {
     assert_eq!(columns[0].attachments, 2);
     assert_kept(&connection, "a message with people, labels and files").await;
 
-    let mut bare = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut bare = Message::new(account.id, inbox, jiff::Timestamp::now());
     messages
         .create(&mut bare)
         .await

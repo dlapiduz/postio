@@ -1,8 +1,6 @@
 //! Keyed by address, never by the header's words, so a forged display name cannot borrow a trusted
 //! one; a deleted person lends their name to nothing.
 
-use chrono::{TimeZone, Utc};
-
 use postio_model::{Account, ContactId, EmailAddress, MailboxId, Message, MessageId, Thread};
 use postio_storage::Connection;
 use postio_storage::repository::{
@@ -19,12 +17,11 @@ async fn from(
     (name, email): (&str, &str),
     day: u32,
 ) -> MessageId {
-    let at = Utc.with_ymd_and_hms(2026, 3, day, 12, 0, 0).unwrap();
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at),
-    );
+    let at = jiff::civil::datetime(2026, 3, day as i8, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
+    let mut message = Message::new(account.id, inbox, at);
     message.from = vec![EmailAddress::new(Some(name), email)];
     message.subject = Some(subject.into());
     let id = MessageRepository::new(connection)

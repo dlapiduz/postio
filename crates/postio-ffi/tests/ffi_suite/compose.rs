@@ -913,7 +913,10 @@ async fn a_draft_saved_on_this_machine_is_queued_for_the_server_too() {
     let queued = {
         let connection = database.connect().await.expect("a connection");
         postio_storage::repository::OperationQueueRepository::new(&connection)
-            .pending(account, Utc::now())
+            .pending(
+                account,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("a read of the queue")
     };

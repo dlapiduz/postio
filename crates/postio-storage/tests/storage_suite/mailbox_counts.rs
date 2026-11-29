@@ -1,8 +1,6 @@
 //! `mailboxes.total_count` feeds the message list's row total, and zero means the list asks for no
 //! pages. Triggers on `messages` maintain it, so each test goes through a caller and reads the
 //! cached row without recounting (`postio-qhz.7`).
-
-use chrono::{TimeZone, Utc};
 use postio_storage::Connection;
 
 use postio_model::{
@@ -21,14 +19,8 @@ async fn cached(connection: &Connection, mailbox: MailboxId) -> (u32, u32, u32) 
 }
 
 async fn a_message(account: &Account, mailbox: MailboxId, uid: u32, flags: &[Flag]) -> Message {
-    let at = Utc
-        .timestamp_opt(1_770_000_000 + i64::from(uid), 0)
-        .unwrap();
-    let mut message = Message::new(
-        account.id,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at),
-    );
+    let at = jiff::Timestamp::from_second(1_770_000_000 + i64::from(uid)).unwrap();
+    let mut message = Message::new(account.id, mailbox, at);
     message.subject = Some(format!("Message {uid}"));
     message.flags = flags.iter().cloned().collect::<FlagSet>();
     message.server.uid = Some(Uid::new(uid));
@@ -376,11 +368,7 @@ async fn the_draft_counts_cost_the_same_however_much_mail_the_account_has() {
     .await;
 
     for _ in 0..400 {
-        let mut message = postio_model::Message::new(
-            account,
-            inbox.id,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = postio_model::Message::new(account, inbox.id, jiff::Timestamp::now());
         MessageRepository::new(&connection)
             .create(&mut message)
             .await
@@ -429,7 +417,7 @@ async fn retrying_a_failed_draft_moves_it_to_the_outbox_and_lowers_what_needs_yo
         .expect("get")
         .expect("the draft");
     drafts
-        .queue_send(&mut failed, chrono::Utc::now())
+        .queue_send(&mut failed, jiff::Timestamp::now())
         .await
         .expect("send it again");
 
@@ -462,13 +450,13 @@ async fn a_failed_send_keeps_the_reason_the_composer_shows() {
     draft.subject = "Re: the contract".to_owned();
     drafts.save(&mut draft).await.expect("save");
     let queued = drafts
-        .queue_send(&mut draft, chrono::Utc::now())
+        .queue_send(&mut draft, jiff::Timestamp::now())
         .await
         .expect("send");
 
     let queue = OperationQueueRepository::new(&connection);
     queue
-        .mark_failed(queued.id, chrono::Utc::now(), "550 mailbox unavailable")
+        .mark_failed(queued.id, jiff::Timestamp::now(), "550 mailbox unavailable")
         .await
         .expect("the server refuses it");
     drafts

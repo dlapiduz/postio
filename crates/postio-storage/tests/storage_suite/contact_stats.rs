@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactId, ContactKind, EmailAddress, MailboxId, Message, MessageId, RECENT, month_key,
 };
@@ -7,12 +5,15 @@ use postio_storage::repository::{ContactRepository, MessageRepository};
 use postio_storage::test_support::counting::{counted_async, unbounded};
 use postio_storage::{Checkout, test_support};
 
-pub(crate) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+pub(crate) fn at(year: i32, month: u32, day: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(year as i16, month as i8, day as i8, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 pub(crate) fn stamp(year: i32, month: u32, day: u32) -> jiff::Timestamp {
-    postio_model::chrono_bridge::to_timestamp(at(year, month, day))
+    at(year, month, day)
 }
 
 pub(crate) async fn setup() -> (postio_storage::Store, Checkout, Account, MailboxId) {
@@ -26,16 +27,12 @@ pub(crate) async fn mail(
     connection: &Checkout,
     account: &Account,
     inbox: MailboxId,
-    when: DateTime<Utc>,
+    when: jiff::Timestamp,
     from: &str,
     to: &str,
     read: bool,
 ) -> MessageId {
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(when),
-    );
+    let mut message = Message::new(account.id, inbox, when);
     message.from = vec![EmailAddress::new(None::<String>, from)];
     message.to = vec![EmailAddress::new(None::<String>, to)];
     if read {
@@ -293,11 +290,7 @@ async fn old_mail_is_folded_into_the_months_the_ring_and_the_opened_count() {
     let (_database, connection, account, inbox) = setup().await;
     let me = account.address.address.clone();
     for (day, read) in [(3u32, true), (9, false), (21, true)] {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(2026, 2, day)),
-        );
+        let mut message = Message::new(account.id, inbox, at(2026, 2, day));
         message.from = vec![EmailAddress::new(None::<String>, "ada@example.org")];
         message.to = vec![EmailAddress::new(None::<String>, me.clone())];
         if read {
@@ -342,7 +335,7 @@ async fn a_card_costs_the_statements_and_rows_of_the_addresses_not_of_the_mail()
             &connection,
             &account,
             inbox,
-            at(2026, 1, 1) + chrono::Duration::days(i64::from(day)),
+            at(2026, 1, 1) + jiff::SignedDuration::from_hours(24 * (i64::from(day))),
             "busy@example.org",
             &me,
             day % 2 == 0,

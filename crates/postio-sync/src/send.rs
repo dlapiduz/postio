@@ -321,7 +321,7 @@ async fn answer(
             &Operation::SetFlags {
                 flags: FlagSet::from_iter([Flag::Answered]),
             },
-            Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
         )
         .await?;
     Ok(())
@@ -533,7 +533,12 @@ async fn remind_on_the_conversation(connection: &Connection, job: &SendJob, copy
         return;
     };
     if let Err(error) = postio_storage::repository::ReminderRepository::new(connection)
-        .set(thread, copy.id, due, Utc::now())
+        .set(
+            thread,
+            copy.id,
+            postio_model::chrono_bridge::to_timestamp(due),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
     {
         tracing::warn!(%error, "could not set a sent message's reminder");
@@ -578,7 +583,7 @@ async fn label_members(
                 job.account,
                 OperationTarget::Message(member),
                 &Operation::SetFlags { flags: added },
-                at,
+                postio_model::chrono_bridge::to_timestamp(at),
             )
             .await?;
     }

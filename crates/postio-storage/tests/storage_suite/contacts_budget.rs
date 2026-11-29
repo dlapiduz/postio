@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::{EmailAddress, Message};
 use postio_storage::Connection;
 use postio_storage::repository::ContactRepository;
@@ -33,9 +32,10 @@ fn message(account: &postio_model::Account, inbox: postio_model::MailboxId) -> M
     let mut message = Message::new(
         account.id,
         inbox,
-        postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 3, 1, 0, 0, 0).unwrap(),
-        ),
+        jiff::civil::datetime(2026, 3, 1, 0, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
     );
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.to = vec![

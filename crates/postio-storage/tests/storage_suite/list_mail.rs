@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::{EmailAddress, MailboxRole, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{ListMail, MailboxRepository, MessageRepository, SweepRepository};
@@ -16,9 +15,10 @@ async fn file(
     let mut message = Message::new(
         account.id,
         mailbox,
-        postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap(),
-        ),
+        jiff::civil::datetime(2026, 9, 26, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
     );
     message.list_id = list.map(str::to_owned);
     message.from = vec![EmailAddress::new(None::<String>, from)];

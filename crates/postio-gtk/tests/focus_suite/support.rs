@@ -438,7 +438,7 @@ impl Fixture {
                     .expect("a reason the store has"),
                 source: source.map(str::to_owned),
                 layer: postio_storage::repository::FilterLayer::Header,
-                decided_at: at,
+                decided_at: postio_model::chrono_bridge::to_timestamp(at),
             })
             .await
             .expect("a decision");

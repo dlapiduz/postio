@@ -322,7 +322,7 @@ impl From<BackfillCandidate> for BodyRequest {
             size: candidate.size,
             text_size: candidate.text_size,
             rank: crate::order::sync_priority(candidate.mailbox_role),
-            received_at: candidate.received_at,
+            received_at: postio_model::chrono_bridge::from_timestamp(candidate.received_at),
             want: Want::Text,
         }
     }

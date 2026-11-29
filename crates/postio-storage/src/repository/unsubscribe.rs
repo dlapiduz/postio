@@ -4,7 +4,7 @@
 use postio_model::UnsubscribeActivation;
 use postio_model::ids::{AccountId, UnsubscribeActivationId};
 
-use super::timestamp_from_millis;
+use super::from_millis;
 
 use crate::error::Result;
 use crate::sql::{self, RowExt as _, bind};
@@ -62,7 +62,7 @@ fn read_activation(row: &Row) -> Result<UnsubscribeActivation> {
         id: UnsubscribeActivationId::new(row.col(0)?),
         account_id: AccountId::new(row.col(1)?),
         list_identifier: row.col(2)?,
-        activated_at: timestamp_from_millis(row.col(3)?),
+        activated_at: from_millis(row.col(3)?),
     })
 }
 
@@ -70,7 +70,6 @@ fn read_activation(row: &Row) -> Result<UnsubscribeActivation> {
 mod tests {
     use super::*;
     use crate::test_support;
-    use chrono::Utc;
 
     #[tokio::test]
     async fn an_activation_round_trips_and_lists_newest_first() {
@@ -84,12 +83,12 @@ mod tests {
         let mut first = UnsubscribeActivation::new(
             account,
             "list-id.old-newsletter.example.com",
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::Duration::minutes(2)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(2),
         );
         let mut second = UnsubscribeActivation::new(
             account,
             "new-newsletter.example.com",
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
         );
         log.record(&mut first).await.expect("record");
         log.record(&mut second).await.expect("record");
@@ -121,15 +120,12 @@ mod tests {
             .expect("second account");
         let log = UnsubscribeRepository::new(&connection);
 
-        let mut mine = UnsubscribeActivation::new(
-            mine_account,
-            "mine.example.com",
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut mine =
+            UnsubscribeActivation::new(mine_account, "mine.example.com", jiff::Timestamp::now());
         let mut theirs = UnsubscribeActivation::new(
             theirs_owner.id,
             "theirs.example.com",
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
         );
         log.record(&mut mine).await.expect("record");
         log.record(&mut theirs).await.expect("record");

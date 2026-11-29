@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_model::listing::MarkerKind;
 use postio_model::{
     AccountId, Draft, EmailAddress, Line, MailboxId, Message, MessageBody, MessageId, RfcMessageId,
@@ -10,8 +9,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support::{self, counting::counted_async};
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap() + chrono::TimeDelta::minutes(minutes)
+fn at(minutes: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 21, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minutes)
 }
 
 struct Seed<'a> {
@@ -29,11 +32,7 @@ impl Seed<'_> {
         sender: &str,
         minutes: i64,
     ) -> MessageId {
-        let mut message = Message::new(
-            self.account,
-            self.inbox,
-            postio_model::chrono_bridge::to_timestamp(at(minutes)),
-        );
+        let mut message = Message::new(self.account, self.inbox, at(minutes));
         message.rfc_message_id = Some(RfcMessageId::new(format!("<{id}@example.com>")));
         message.in_reply_to =
             replying_to.map(|id| RfcMessageId::new(format!("<{id}@example.com>")));
@@ -99,10 +98,7 @@ async fn the_members_come_in_date_order_with_the_line_each_has_to_show() {
         Line::Preview("Preview of c".to_owned()),
         "no body yet: the preview"
     );
-    assert_eq!(
-        members[0].at,
-        postio_model::chrono_bridge::to_timestamp(at(10))
-    );
+    assert_eq!(members[0].at, at(10));
     assert_eq!(members[0].from.as_ref().unwrap().address, "ben@example.com");
     assert!(!members[0].own);
     assert!(members[1].own, "sent from the account's address");
@@ -147,11 +143,7 @@ async fn answers_is_set_only_for_a_parent_that_is_not_the_previous_member() {
     seed.member("a", None, "ana", 10).await;
     seed.member("b", Some("a"), "ben", 20).await;
     seed.member("c", Some("b"), "ada", 30).await;
-    let mut fourth = Message::new(
-        seed.account,
-        seed.inbox,
-        postio_model::chrono_bridge::to_timestamp(at(40)),
-    );
+    let mut fourth = Message::new(seed.account, seed.inbox, at(40));
     fourth.rfc_message_id = Some(RfcMessageId::new("<d@example.com>"));
     fourth.in_reply_to = Some(RfcMessageId::new("<A@Example.com>"));
     let fourth = MessageRepository::new(&connection)
@@ -234,10 +226,10 @@ async fn the_unsent_reply_is_found_by_the_thread_it_is_in() {
         text: Some("Thanks Ana,\n\nI will look at it tomorrow.".to_owned()),
         html: None,
     };
-    draft.created_at = postio_model::chrono_bridge::to_timestamp(at(60));
-    draft.updated_at = postio_model::chrono_bridge::to_timestamp(at(61));
+    draft.created_at = at(60);
+    draft.updated_at = at(61);
     let mut elsewhere = Draft::new(seed.account);
-    elsewhere.updated_at = postio_model::chrono_bridge::to_timestamp(at(90));
+    elsewhere.updated_at = at(90);
     let drafts = DraftRepository::new(&connection);
     let id = drafts.save(&mut draft).await.expect("a draft");
     drafts.save(&mut elsewhere).await.expect("a draft");
@@ -250,10 +242,7 @@ async fn the_unsent_reply_is_found_by_the_thread_it_is_in() {
 
     assert_eq!(found.id, id);
     assert_eq!(found.first_words, "Thanks Ana, I will look at it tomorrow.");
-    assert_eq!(
-        found.updated_at,
-        postio_model::chrono_bridge::to_timestamp(at(61))
-    );
+    assert_eq!(found.updated_at, at(61));
 }
 
 async fn cost_of_reading(count: usize) -> (postio_storage::test_support::counting::Counts, usize) {

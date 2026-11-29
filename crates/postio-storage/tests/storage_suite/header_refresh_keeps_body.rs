@@ -1,7 +1,5 @@
 //! Content is immutable for an IMAP message, so a header refresh of a known row must keep a body
 //! already fetched, or the pane says "Downloading" again (#1982).
-
-use chrono::{TimeZone, Utc};
 use postio_model::{
     AccountId, Attachment, BlobId, BodyState, Flag, MailboxId, Message, MessageId, ModSeq,
     RemoteId, RfcMessageId, Uid, UidValidity,
@@ -9,18 +7,12 @@ use postio_model::{
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support::{self, counting};
 
-fn at(seconds: i64) -> chrono::DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 fn header_fetch(account: AccountId, mailbox: MailboxId, n: u32, mod_seq: u64) -> Message {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(i64::from(n))),
-    );
+    let mut message = Message::new(account, mailbox, at(i64::from(n)));
     message.subject = Some(format!("Tide gate {n}"));
     message.rfc_message_id = Some(RfcMessageId::new(format!("<tide-{n}@example.com>")));
     message.server.uid = Some(Uid::new(n));

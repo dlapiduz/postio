@@ -2,7 +2,6 @@
 //! filed by another app or before Focus first opened) reads what has none at the current one, so a
 //! newer classifier makes every message due again.
 
-use chrono::{DateTime, Utc};
 use postio_model::{MailboxId, MessageId};
 
 use super::messages::placeholders;
@@ -42,7 +41,7 @@ impl<'a> FocusClassifiedRepository<'a> {
     pub async fn pending_bodies(
         &self,
         inbox: MailboxId,
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
         version: u32,
         limit: u32,
     ) -> Result<Vec<MessageId>> {
@@ -109,7 +108,7 @@ impl<'a> FocusClassifiedRepository<'a> {
     pub async fn bodies_to_classify(
         &self,
         messages: &[MessageId],
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
         version: u32,
     ) -> Result<Vec<MessageId>> {
         if messages.is_empty() {

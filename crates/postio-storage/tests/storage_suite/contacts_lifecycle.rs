@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactSource, ContactState, ContactView, EmailAddress, MailboxId, Message, PersonEdit,
 };
@@ -7,8 +5,12 @@ use postio_storage::Connection;
 use postio_storage::repository::ContactRepository;
 use postio_storage::test_support;
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 fn address(email: &str) -> EmailAddress {
@@ -35,11 +37,7 @@ async fn from(
     email: &str,
     day: i64,
 ) {
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(day)),
-    );
+    let mut message = Message::new(account.id, inbox, at(day));
     message.from = vec![EmailAddress::new(Some(name), email)];
     ContactRepository::new(connection)
         .record_message(&message, std::slice::from_ref(&account.address))

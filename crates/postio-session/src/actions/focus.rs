@@ -67,13 +67,21 @@ impl Actions {
                     .as_ref()
                     .is_some_and(|reminder| reminder.fired_at.is_some());
                 previous
-                    .entry(standing.as_ref().map(|reminder| reminder.due_at))
+                    .entry(
+                        (standing.as_ref().map(|reminder| reminder.due_at))
+                            .map(postio_model::chrono_bridge::from_timestamp),
+                    )
                     .or_default()
                     .push(*anchor);
                 match at {
                     Some(due) => {
                         reminders
-                            .set(*thread, *anchor, due, now)
+                            .set(
+                                *thread,
+                                *anchor,
+                                postio_model::chrono_bridge::to_timestamp(due),
+                                postio_model::chrono_bridge::to_timestamp(now),
+                            )
                             .await
                             .map_err(store_failure)?;
                     }
@@ -255,11 +263,19 @@ impl Actions {
             })?;
         let transaction = connection.transaction().await.map_err(store_failure)?;
         DraftRepository::new(&transaction)
-            .queue_send_at(&mut draft, now, until)
+            .queue_send_at(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(now),
+                postio_model::chrono_bridge::to_timestamp(until),
+            )
             .await
             .map_err(store_failure)?;
         MarkerRepository::new(&transaction)
-            .answer(row.id, Some(pending), Some(until))
+            .answer(
+                row.id,
+                Some(pending),
+                Some(postio_model::chrono_bridge::to_timestamp(until)),
+            )
             .await
             .map_err(store_failure)?;
         transaction.commit().await.map_err(store_failure)?;
@@ -342,7 +358,7 @@ impl Actions {
                     .as_ref()
                     .map(|held| (held.object.as_slice(), held.etag.as_deref())),
                 before.as_ref().and_then(|held| held.href.as_deref()),
-                now,
+                postio_model::chrono_bridge::to_timestamp(now),
             )
             .await
             .map_err(store_failure)?;
@@ -379,7 +395,10 @@ impl Actions {
             return Ok(Vec::new());
         }
         DraftRepository::new(connection)
-            .discard(draft.id, Utc::now())
+            .discard(
+                draft.id,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .map_err(store_failure)?;
         let Some(invitation) = draft.in_reply_to else {
@@ -487,7 +506,10 @@ impl Actions {
                     continue;
                 }
                 markers
-                    .dismiss(row.id, dismissed.then_some(now))
+                    .dismiss(
+                        row.id,
+                        dismissed.then_some(postio_model::chrono_bridge::to_timestamp(now)),
+                    )
                     .await
                     .map_err(store_failure)?;
                 touched.push(row.id);
@@ -609,7 +631,10 @@ impl Actions {
                 let mut marking: BTreeMap<Option<FilterReason>, Vec<&Message>> = BTreeMap::new();
                 for row in &rows {
                     if !decisions
-                        .restore(row.id, restored.then_some(now))
+                        .restore(
+                            row.id,
+                            restored.then_some(postio_model::chrono_bridge::to_timestamp(now)),
+                        )
                         .await
                         .map_err(store_failure)?
                     {
@@ -638,7 +663,7 @@ impl Actions {
                         account,
                         rows,
                         *reason,
-                        now,
+                        postio_model::chrono_bridge::to_timestamp(now),
                     )
                     .await
                     .map_err(store_failure)?;
@@ -650,7 +675,7 @@ impl Actions {
                         &moved,
                         destination,
                         postio_storage::actions::Relocation::Move,
-                        now,
+                        postio_model::chrono_bridge::to_timestamp(now),
                     )
                     .await
                     .map_err(store_failure)?;
@@ -821,9 +846,15 @@ impl Actions {
                 // Unmarked for the account's other machines too (#2076), before the move clears
                 // what the server knows it by.
                 let unmarked: Vec<&Message> = rows.iter().collect();
-                postio_storage::actions::mark_filtered(&transaction, account, &unmarked, None, now)
-                    .await
-                    .map_err(store_failure)?;
+                postio_storage::actions::mark_filtered(
+                    &transaction,
+                    account,
+                    &unmarked,
+                    None,
+                    postio_model::chrono_bridge::to_timestamp(now),
+                )
+                .await
+                .map_err(store_failure)?;
                 if !moved.is_empty() {
                     postio_storage::actions::relocate(
                         &transaction,
@@ -831,7 +862,7 @@ impl Actions {
                         &moved,
                         inbox,
                         postio_storage::actions::Relocation::Move,
-                        now,
+                        postio_model::chrono_bridge::to_timestamp(now),
                     )
                     .await
                     .map_err(store_failure)?;
@@ -903,7 +934,10 @@ impl Actions {
         };
         let (connection, _permit) = self.connect().await?;
         if !DigestRepository::new(&connection)
-            .archive_delivery(delivery, Utc::now())
+            .archive_delivery(
+                delivery,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .map_err(store_failure)?
         {
@@ -971,7 +1005,11 @@ impl Actions {
             let digests = DigestRepository::new(&connection);
             for row in &rows {
                 digests
-                    .hold(row.id, &name, now)
+                    .hold(
+                        row.id,
+                        &name,
+                        postio_model::chrono_bridge::to_timestamp(now),
+                    )
                     .await
                     .map_err(store_failure)?;
             }

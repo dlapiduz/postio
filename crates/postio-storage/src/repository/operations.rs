@@ -4,7 +4,6 @@
 //! The vocabulary belongs to [`postio_model::Operation`]; `op_type` carries no `CHECK` so adding an
 //! operation needs no migration.
 
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, MailboxId, MessageId, Operation, OperationId, OperationRange, OperationState,
     OperationTarget, RemoteId,
@@ -28,9 +27,9 @@ pub struct QueuedOperation {
     pub state: OperationState,
     pub attempts: u32,
     pub last_error: Option<String>,
-    pub next_attempt_at: Option<DateTime<Utc>>,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub next_attempt_at: Option<jiff::Timestamp>,
+    pub created_at: jiff::Timestamp,
+    pub updated_at: jiff::Timestamp,
     /// Snapshotted for message-target rows: the local half of a Move or Delete nulls the live row's
     /// coordinates in the same transaction (#289). The backend's own identity (#543); `None` for
     /// non-message targets and never-uploaded messages, where the drainer falls back to the live
@@ -63,7 +62,7 @@ impl<'a> OperationQueueRepository<'a> {
         account_id: AccountId,
         target: OperationTarget,
         operation: &Operation,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<QueuedOperation> {
         self.enqueue_inner(account_id, target, operation, at, None)
             .await
@@ -78,8 +77,8 @@ impl<'a> OperationQueueRepository<'a> {
         account_id: AccountId,
         target: OperationTarget,
         operation: &Operation,
-        at: DateTime<Utc>,
-        not_before: DateTime<Utc>,
+        at: jiff::Timestamp,
+        not_before: jiff::Timestamp,
     ) -> Result<QueuedOperation> {
         self.enqueue_inner(account_id, target, operation, at, Some(not_before))
             .await
@@ -90,8 +89,8 @@ impl<'a> OperationQueueRepository<'a> {
         account_id: AccountId,
         target: OperationTarget,
         operation: &Operation,
-        at: DateTime<Utc>,
-        next_attempt_at: Option<DateTime<Utc>>,
+        at: jiff::Timestamp,
+        next_attempt_at: Option<jiff::Timestamp>,
     ) -> Result<QueuedOperation> {
         let account_id = require_persisted(account_id.get(), "account")?;
         sql::in_scope(self.connection, |scope| async move {
@@ -171,7 +170,7 @@ impl<'a> OperationQueueRepository<'a> {
         account_id: AccountId,
         set: &MessageSet,
         operation: &Operation,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<Option<OperationRange>> {
         let account_id = require_persisted(account_id.get(), "account")?;
         let payload = encode(operation)?;
@@ -246,7 +245,7 @@ impl<'a> OperationQueueRepository<'a> {
         account_id: AccountId,
         ids: &[MessageId],
         operation: &Operation,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<()> {
         if ids.is_empty() {
             return Ok(());
@@ -335,7 +334,7 @@ impl<'a> OperationQueueRepository<'a> {
     pub async fn pending(
         &self,
         account_id: AccountId,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Result<Vec<QueuedOperation>> {
         let mut statement = sql::statement(
             self.connection,
@@ -449,23 +448,33 @@ impl<'a> OperationQueueRepository<'a> {
         Ok(())
     }
 
-    pub async fn mark_in_flight(&self, id: OperationId, at: DateTime<Utc>) -> Result<()> {
+    pub async fn mark_in_flight(&self, id: OperationId, at: jiff::Timestamp) -> Result<()> {
         self.set_state(id, OperationState::InFlight, at, None, false)
             .await
     }
 
-    pub async fn mark_done(&self, id: OperationId, at: DateTime<Utc>) -> Result<()> {
+    pub async fn mark_done(&self, id: OperationId, at: jiff::Timestamp) -> Result<()> {
         self.set_state(id, OperationState::Done, at, None, false)
             .await
     }
 
-    pub async fn mark_failed(&self, id: OperationId, at: DateTime<Utc>, error: &str) -> Result<()> {
+    pub async fn mark_failed(
+        &self,
+        id: OperationId,
+        at: jiff::Timestamp,
+        error: &str,
+    ) -> Result<()> {
         self.set_state(id, OperationState::Failed, at, Some(error), true)
             .await
     }
 
     /// The backoff schedule is the drainer's; this records the decision.
-    pub async fn defer(&self, id: OperationId, retry_at: DateTime<Utc>, error: &str) -> Result<()> {
+    pub async fn defer(
+        &self,
+        id: OperationId,
+        retry_at: jiff::Timestamp,
+        error: &str,
+    ) -> Result<()> {
         sql::in_scope(self.connection, |scope| async move {
             let changed = sql::execute(
                 &scope,
@@ -497,7 +506,7 @@ impl<'a> OperationQueueRepository<'a> {
     pub async fn requeue_in_flight(
         &self,
         account_id: AccountId,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<usize> {
         let changed = sql::execute(
             self.connection,
@@ -538,7 +547,7 @@ impl<'a> OperationQueueRepository<'a> {
     pub async fn prune_settled(
         &self,
         account_id: AccountId,
-        before: DateTime<Utc>,
+        before: jiff::Timestamp,
     ) -> Result<usize> {
         let removed = sql::execute(
             self.connection,
@@ -554,7 +563,7 @@ impl<'a> OperationQueueRepository<'a> {
         &self,
         id: OperationId,
         state: OperationState,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
         error: Option<&str>,
         count_attempt: bool,
     ) -> Result<()> {

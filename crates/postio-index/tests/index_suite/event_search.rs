@@ -31,7 +31,7 @@ async fn event(
             object: Vec::new(),
             title: document.title.clone(),
             location: document.location.clone(),
-            starts_at: start,
+            starts_at: postio_model::chrono_bridge::to_timestamp(start),
             recurs: false,
             status: EventStatus::Confirmed,
             my_partstat: None,
@@ -43,8 +43,8 @@ async fn event(
         .set_occurrences(
             id,
             &[StoredOccurrence {
-                start,
-                end: start + Duration::minutes(30),
+                start: postio_model::chrono_bridge::to_timestamp(start),
+                end: postio_model::chrono_bridge::to_timestamp(start + Duration::minutes(30)),
                 all_day: false,
                 floating: false,
                 recurrence_id: None,

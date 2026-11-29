@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::listing::{InviteAnswer, MarkerKind};
 use postio_model::{Message, MessageId};
 use postio_storage::Connection;
@@ -7,19 +6,19 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(hour: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 29, 0, 0, 0).unwrap() + TimeDelta::hours(hour)
+fn at(hour: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 29, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(hour)
 }
 
 async fn messages(connection: &Connection, count: i64) -> Vec<MessageId> {
     let (account, inbox) = test_support::account_with_inbox(connection).await;
     let mut ids = Vec::new();
     for hour in 0..count {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(hour)),
-        );
+        let mut message = Message::new(account.id, inbox, at(hour));
         ids.push(
             MessageRepository::new(connection)
                 .create(&mut message)
@@ -42,7 +41,7 @@ fn invitation(message: MessageId) -> Marker {
         span: None,
         excerpt: None,
         starts_at: Some(at(10)),
-        ends_at: Some(at(10) + TimeDelta::minutes(45)),
+        ends_at: Some(at(10) + jiff::SignedDuration::from_mins(45)),
         due_at: None,
         invite: Some(InviteIdentity {
             uid: "roadmap-review@calendar.example".to_owned(),
@@ -114,7 +113,7 @@ async fn an_invitation_update_replaces_its_marker_and_a_dismissal_stands() {
 
     let mut moved = invitation(message);
     moved.starts_at = Some(at(11));
-    moved.ends_at = Some(at(11) + TimeDelta::minutes(45));
+    moved.ends_at = Some(at(11) + jiff::SignedDuration::from_mins(45));
     moved.invite = Some(InviteIdentity {
         uid: "roadmap-review@calendar.example".to_owned(),
         sequence: 1,
@@ -400,11 +399,7 @@ async fn dismissals_are_counted_per_sender_and_kind() {
         (1, "ada@example.com"),
         (2, "grace@example.com"),
     ] {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(hour)),
-        );
+        let mut message = Message::new(account.id, inbox, at(hour));
         message.from = vec![postio_model::EmailAddress::new(None::<String>, sender)];
         ids.push(
             MessageRepository::new(&connection)

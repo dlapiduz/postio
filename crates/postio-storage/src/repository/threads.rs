@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
 use postio_model::listing::{MarkerKind, MarkerSummary, MarkerWhen};
 use postio_model::mime::preview;
 use postio_model::thread_view::before_attribution;
@@ -18,7 +17,7 @@ use postio_model::{
 use super::messages::{
     LIST_COLUMNS, MessageListRow, list_columns_of, placeholders, read_list_row, read_list_row_at,
 };
-use super::{from_millis, require_persisted, timestamp_from_millis, to_millis};
+use super::{from_millis, require_persisted, to_millis};
 
 use crate::error::{Error, Result};
 use crate::repository::MessageRepository;
@@ -36,7 +35,7 @@ pub enum ThreadOrder {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThreadCursor {
-    pub last_at: DateTime<Utc>,
+    pub last_at: jiff::Timestamp,
     /// Which id depends on the list: the thread's in an account-scoped list, the representative
     /// message's in a folder-scoped one; only compared against the column it came from.
     pub id: i64,
@@ -87,7 +86,7 @@ fn enabled_account(alias: &str) -> String {
     )
 }
 
-fn sort_key(cursor: ThreadCursor) -> (DateTime<Utc>, i64) {
+fn sort_key(cursor: ThreadCursor) -> (jiff::Timestamp, i64) {
     (cursor.last_at, cursor.id)
 }
 
@@ -159,8 +158,8 @@ pub struct ThreadListRow {
     pub unread_count: u32,
     pub has_attachments: bool,
     pub is_flagged: bool,
-    pub first_at: DateTime<Utc>,
-    pub last_at: DateTime<Utc>,
+    pub first_at: jiff::Timestamp,
+    pub last_at: jiff::Timestamp,
     /// A reply filed in Archive is not what the Inbox row should show. `None` only when every
     /// message is hidden.
     pub latest: Option<MessageListRow>,
@@ -540,7 +539,7 @@ impl<'a> ThreadRepository<'a> {
     pub async fn focus_position(
         &self,
         inboxes: &[(AccountId, MailboxId)],
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<u32> {
         if inboxes.is_empty() {
             return Ok(0);
@@ -1199,11 +1198,7 @@ impl<'a> ThreadRepository<'a> {
         for partner in partners {
             row.has_attachments |= partner.thread.has_attachments;
             row.is_flagged |= partner.thread.is_flagged;
-            row.first_at = row
-                .first_at
-                .min(postio_model::chrono_bridge::from_timestamp(
-                    partner.thread.first_at,
-                ));
+            row.first_at = row.first_at.min(partner.thread.first_at);
         }
         Ok(row)
     }
@@ -2256,7 +2251,7 @@ impl<'a> ThreadRepository<'a> {
                     id: listed.id,
                     from: listed.from,
                     own: row.col(21)?,
-                    at: postio_model::chrono_bridge::to_timestamp(listed.received_at),
+                    at: listed.received_at,
                     seen: listed.seen,
                     has_attachments: listed.has_attachments,
                     line,
@@ -2388,7 +2383,7 @@ impl<'a> ThreadRepository<'a> {
             self.connection,
             "INSERT OR REPLACE INTO thread_mutes (account_id, rfc_message_id, muted_at, replies_since)
              VALUES (?1, ?2, ?3, 0)",
-            bind![account.get(), claim, to_millis(Utc::now())],
+            bind![account.get(), claim, to_millis(jiff::Timestamp::now())],
         )
         .await?;
         Ok(())
@@ -2575,7 +2570,7 @@ impl<'a> ThreadRepository<'a> {
                 bind![
                     account.get(),
                     RfcMessageId::new(&own).folded(),
-                    to_millis(Utc::now())
+                    to_millis(jiff::Timestamp::now())
                 ],
             )
             .await?;
@@ -2637,7 +2632,7 @@ impl<'a> ThreadRepository<'a> {
             Ok(ThreadDraft {
                 id: DraftId::new(row.col(0)?),
                 first_words: preview(&words).unwrap_or_default(),
-                updated_at: timestamp_from_millis(row.col(3)?),
+                updated_at: from_millis(row.col(3)?),
             })
         })
         .await
@@ -2827,9 +2822,7 @@ async fn recompute_in(connection: &Connection, id: ThreadId) -> Result<()> {
 
 fn read_marker_summary(row: &Row, first: usize) -> Result<MarkerSummary> {
     let time = |index: usize| -> Result<Option<jiff::Timestamp>> {
-        Ok(row
-            .col::<Option<i64>>(first + index)?
-            .map(timestamp_from_millis))
+        Ok(row.col::<Option<i64>>(first + index)?.map(from_millis))
     };
     let when = match (time(1)?, time(2)?, time(3)?) {
         (Some(starts_at), Some(ends_at), _) => Some(MarkerWhen::Event { starts_at, ends_at }),
@@ -2852,8 +2845,7 @@ fn read_marker_summary(row: &Row, first: usize) -> Result<MarkerSummary> {
             .transpose()?,
         cancelled: state == Some(super::InviteState::Cancelled),
         clash: None,
-        moved_from: (row.col::<Option<i64>>(first + 7)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
+        moved_from: (row.col::<Option<i64>>(first + 7)?.map(from_millis)),
         notice: row.col::<String>(first + 9)? == "notice",
     })
 }
@@ -2871,8 +2863,8 @@ fn read_thread_offset(row: &Row, offset: usize) -> Result<Thread> {
         unread_count: row.col(offset + 4)?,
         has_attachments: row.col(offset + 5)?,
         is_flagged: row.col(offset + 6)?,
-        first_at: timestamp_from_millis(row.col(offset + 7)?),
-        last_at: timestamp_from_millis(row.col(offset + 8)?),
+        first_at: from_millis(row.col(offset + 7)?),
+        last_at: from_millis(row.col(offset + 8)?),
     })
 }
 
@@ -2889,7 +2881,7 @@ fn read_thread(row: &Row) -> Result<Thread> {
         unread_count: row.col(4)?,
         has_attachments: row.col(5)?,
         is_flagged: row.col(6)?,
-        first_at: timestamp_from_millis(row.col(7)?),
-        last_at: timestamp_from_millis(row.col(8)?),
+        first_at: from_millis(row.col(7)?),
+        last_at: from_millis(row.col(8)?),
     })
 }

@@ -3,7 +3,6 @@
 //! The rules are config; this is what they have done so far. What leaves the inbox is a message
 //! with a hold whose delivery is not archived ([`super::focus_excludes`]).
 
-use chrono::{DateTime, Utc};
 use postio_model::ids::{DeliveryId, MessageId};
 
 use super::to_millis;
@@ -16,8 +15,8 @@ use crate::store::Connection;
 pub struct OpenDelivery {
     pub id: DeliveryId,
     pub rule: String,
-    pub due_at: DateTime<Utc>,
-    pub delivered_at: DateTime<Utc>,
+    pub due_at: jiff::Timestamp,
+    pub delivered_at: jiff::Timestamp,
     pub count: u32,
     /// Statements and references as JSON, once written; the row's line comes from it.
     pub summary: Option<String>,
@@ -34,7 +33,7 @@ impl<'a> DigestRepository<'a> {
     }
 
     /// A message is held once, by the first rule that matched it. Answers whether it was held.
-    pub async fn hold(&self, message: MessageId, rule: &str, at: DateTime<Utc>) -> Result<bool> {
+    pub async fn hold(&self, message: MessageId, rule: &str, at: jiff::Timestamp) -> Result<bool> {
         let held = sql::execute(
             self.connection,
             "INSERT OR IGNORE INTO digest_holds (message_id, rule, held_at) VALUES (?1, ?2, ?3)",
@@ -137,7 +136,7 @@ impl<'a> DigestRepository<'a> {
 
     /// `None` when nothing waits: the next delivery is the first due time after it, and with
     /// nothing waiting there is none. A seek on `idx_digest_holds_rule`.
-    pub async fn waiting_since(&self, rule: &str) -> Result<Option<DateTime<Utc>>> {
+    pub async fn waiting_since(&self, rule: &str) -> Result<Option<jiff::Timestamp>> {
         let since: Option<i64> = sql::first(
             self.connection,
             Self::explain_waiting_since(),
@@ -158,8 +157,8 @@ impl<'a> DigestRepository<'a> {
     pub async fn deliver(
         &self,
         rule: &str,
-        due_at: DateTime<Utc>,
-        delivered_at: DateTime<Utc>,
+        due_at: jiff::Timestamp,
+        delivered_at: jiff::Timestamp,
     ) -> Result<Option<DeliveryId>> {
         sql::in_scope(self.connection, |transaction| async move {
             let waiting = sql::exists(
@@ -313,7 +312,7 @@ impl<'a> DigestRepository<'a> {
         &self,
         delivery: DeliveryId,
         summary: &str,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<bool> {
         let written = sql::execute(
             self.connection,
@@ -379,7 +378,11 @@ impl<'a> DigestRepository<'a> {
     }
 
     /// Its row leaves the inbox, and its holds keep nothing out of it.
-    pub async fn archive_delivery(&self, delivery: DeliveryId, at: DateTime<Utc>) -> Result<bool> {
+    pub async fn archive_delivery(
+        &self,
+        delivery: DeliveryId,
+        at: jiff::Timestamp,
+    ) -> Result<bool> {
         let archived = sql::execute(
             self.connection,
             "UPDATE digest_deliveries SET archived_at = ?2 WHERE id = ?1",

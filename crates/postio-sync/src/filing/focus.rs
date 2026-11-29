@@ -280,7 +280,11 @@ impl FocusFiling {
         if holding {
             for (message, rule) in plan.holds {
                 DigestRepository::new(transaction)
-                    .hold(message, rule.as_str(), now)
+                    .hold(
+                        message,
+                        rule.as_str(),
+                        postio_model::chrono_bridge::to_timestamp(now),
+                    )
                     .await?;
                 effects.held.push(message);
             }
@@ -297,7 +301,7 @@ impl FocusFiling {
                     reason: stored,
                     source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
                     layer: stored_layer(reason.layer),
-                    decided_at: now,
+                    decided_at: postio_model::chrono_bridge::to_timestamp(now),
                 })
                 .await?;
             marking
@@ -314,7 +318,14 @@ impl FocusFiling {
         }
         // Queued before the moves so the server moves messages that already say why (#2076).
         for ((account, reason), messages) in &marking {
-            actions::mark_filtered(transaction, *account, messages, Some(*reason), now).await?;
+            actions::mark_filtered(
+                transaction,
+                *account,
+                messages,
+                Some(*reason),
+                postio_model::chrono_bridge::to_timestamp(now),
+            )
+            .await?;
         }
         for ((account, archive), by_source) in &leaving {
             actions::relocate(
@@ -323,7 +334,7 @@ impl FocusFiling {
                 by_source,
                 *archive,
                 Relocation::Move,
-                now,
+                postio_model::chrono_bridge::to_timestamp(now),
             )
             .await?;
         }
@@ -410,9 +421,13 @@ async fn answer_reminders(
             continue;
         }
         if reminder.fired_at.is_some() {
-            reminders.settle(reminder.id, now).await?;
+            reminders
+                .settle(reminder.id, postio_model::chrono_bridge::to_timestamp(now))
+                .await?;
         } else {
-            reminders.cancel(reminder.id, now).await?;
+            reminders
+                .cancel(reminder.id, postio_model::chrono_bridge::to_timestamp(now))
+                .await?;
         }
     }
     Ok(())
@@ -502,7 +517,7 @@ mod tests {
                     reason: stored_reason(kind),
                     source: None,
                     layer: stored_layer(Layer::Header),
-                    decided_at: Utc::now(),
+                    decided_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
                 })
                 .await
                 .unwrap_or_else(|error| panic!("{kind:?} was refused: {error}"));

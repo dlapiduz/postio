@@ -71,7 +71,7 @@ async fn with_occurrences(count: usize) -> Store {
             object: daily("many@example.com"),
             title: "Many".to_owned(),
             location: String::new(),
-            starts_at: now(),
+            starts_at: postio_model::chrono_bridge::to_timestamp(now()),
             recurs: false,
             status: postio_model::calendar::EventStatus::Confirmed,
             my_partstat: None,
@@ -81,8 +81,8 @@ async fn with_occurrences(count: usize) -> Store {
         .expect("event");
     let rows: Vec<StoredOccurrence> = (0..count)
         .map(|n| StoredOccurrence {
-            start: now() + Duration::minutes(n as i64),
-            end: now() + Duration::minutes(n as i64 + 1),
+            start: postio_model::chrono_bridge::to_timestamp(now() + Duration::minutes(n as i64)),
+            end: postio_model::chrono_bridge::to_timestamp(now() + Duration::minutes(n as i64 + 1)),
             all_day: false,
             floating: false,
             recurrence_id: None,

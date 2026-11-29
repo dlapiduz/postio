@@ -122,12 +122,18 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
 
         let connection = fixture.database.connect().await.expect("a connection");
         let reminders = postio_storage::repository::ReminderRepository::new(&connection);
-        let standing = reminders.due(due.to_utc()).await.expect("a read");
+        let standing = reminders
+            .due(postio_model::chrono_bridge::to_timestamp(due.to_utc()))
+            .await
+            .expect("a read");
         assert_eq!(
             standing.len(),
             1,
             "sending set one reminder, due when the composer said: {standing:?}"
         );
-        assert_eq!(standing[0].due_at, due.to_utc());
+        assert_eq!(
+            standing[0].due_at,
+            postio_model::chrono_bridge::to_timestamp(due.to_utc())
+        );
     });
 }

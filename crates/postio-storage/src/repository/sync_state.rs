@@ -1,7 +1,6 @@
 //! Per-mailbox sync state, read and written as one unit. Only this repository writes
 //! `last_full_sync_at`, the column saying the local mailbox holds the messages the counters claim.
 
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, Generation, MailboxId, MailboxStatus, ModSeq, ResyncPlan, SyncState, Uid,
 };
@@ -102,12 +101,10 @@ impl<'a> SyncStateRepository<'a> {
         &self,
         mailbox_id: MailboxId,
         status: &MailboxStatus,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<SyncState> {
-        self.mutate(mailbox_id, |state| {
-            state.observe(status, postio_model::chrono_bridge::to_timestamp(at))
-        })
-        .await
+        self.mutate(mailbox_id, |state| state.observe(status, at))
+            .await
     }
 
     /// Call after the messages are written, in the same transaction: this flag says the local
@@ -115,12 +112,10 @@ impl<'a> SyncStateRepository<'a> {
     pub async fn complete_full_sync(
         &self,
         mailbox_id: MailboxId,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<SyncState> {
-        self.mutate(mailbox_id, |state| {
-            state.complete_full_sync(postio_model::chrono_bridge::to_timestamp(at))
-        })
-        .await
+        self.mutate(mailbox_id, |state| state.complete_full_sync(at))
+            .await
     }
 
     /// Called after the pass's flags were reconciled and [`observe`](Self::observe) took the
@@ -175,10 +170,8 @@ fn read_state(row: &Row) -> Result<SyncState> {
         highest_mod_seq: row
             .col::<Option<i64>>(4)?
             .map(|value| ModSeq::new(value as u64)),
-        last_full_sync_at: (row.col::<Option<i64>>(5)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
-        last_seen_at: (row.col::<Option<i64>>(6)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
+        last_full_sync_at: (row.col::<Option<i64>>(5)?.map(from_millis)),
+        last_seen_at: (row.col::<Option<i64>>(6)?.map(from_millis)),
         passes_since_flag_sweep: row.col::<i64>(7)? as u32,
     })
 }

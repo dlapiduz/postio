@@ -43,7 +43,7 @@ async fn a_pending_folder(connection: &Connection, path: &str) -> Local {
             account.id,
             OperationTarget::Mailbox(folder),
             &Operation::CreateMailbox { mailbox: folder },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue the create");
@@ -135,7 +135,7 @@ async fn a_move_into_a_folder_still_being_created_waits_instead_of_failing() {
                 from: local.inbox,
                 to: local.folder,
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue the move");

@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_storage::Connection;
 
 use postio_model::{AccountId, MailboxId, Message, MessageId, RfcMessageId, ThreadId};
@@ -7,8 +6,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-async fn at(minute: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + TimeDelta::minutes(minute)
+async fn at(minute: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minute)
 }
 
 fn id(raw: &str) -> RfcMessageId {
@@ -24,11 +27,7 @@ async fn file(
     references: &[&str],
     subject: &str,
 ) -> (MessageId, ThreadId) {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(minute).await),
-    );
+    let mut message = Message::new(account, mailbox, at(minute).await);
     message.rfc_message_id = Some(id(message_id));
     message.references = references.iter().map(|r| id(r)).collect();
     message.subject = Some(subject.to_owned());
@@ -213,11 +212,7 @@ async fn a_late_message_that_links_two_threads_merges_them() {
     .await;
     assert_ne!(first, second, "nothing links them yet");
 
-    let mut linker = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(3).await),
-    );
+    let mut linker = Message::new(account.id, inbox, at(3).await);
     linker.rfc_message_id = Some(id("<a@example.com>"));
     linker.references = vec![id("<x@example.com>")];
     linker.subject = Some("Contract and notes".to_owned());
@@ -279,11 +274,7 @@ async fn a_merge_moves_the_claimed_ids_onto_the_surviving_thread() {
     )
     .await;
 
-    let mut linker = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(3).await),
-    );
+    let mut linker = Message::new(account.id, inbox, at(3).await);
     linker.rfc_message_id = Some(id("<a@example.com>"));
     linker.references = vec![id("<x@example.com>")];
     linker.subject = Some("A and X".to_owned());
@@ -488,11 +479,7 @@ async fn filing_the_same_message_twice_changes_nothing() {
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(0).await),
-    );
+    let mut message = Message::new(account.id, inbox, at(0).await);
     message.rfc_message_id = Some(id("<a@example.com>"));
     message.subject = Some("Contract".to_owned());
     MessageRepository::new(&connection)
@@ -540,11 +527,7 @@ async fn cost_of_one_more(threads: i64) -> usize {
         }
     }
 
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(100_000).await),
-    );
+    let mut message = Message::new(account.id, inbox, at(100_000).await);
     message.rfc_message_id = Some(id("<new@example.com>"));
     message.references = vec![id("<gone-a@example.com>"), id("<gone-b@example.com>")];
     message.subject = Some("Something else".to_owned());
@@ -587,11 +570,7 @@ async fn a_long_reference_chain_costs_a_lookup_per_reference_and_no_more() {
     let references: Vec<String> = (0..40).map(|n| format!("<r{n}@example.com>")).collect();
     let borrowed: Vec<&str> = references.iter().map(String::as_str).collect();
 
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(0).await),
-    );
+    let mut message = Message::new(account.id, inbox, at(0).await);
     message.rfc_message_id = Some(id("<deep@example.com>"));
     message.references = borrowed.iter().map(|r| id(r)).collect();
     message.subject = Some("Re: Long".to_owned());
@@ -635,11 +614,8 @@ async fn file_fixture_as(
     unlisted: bool,
 ) -> ThreadId {
     let fixture = postio_model::test_corpus::load(name);
-    let mut message = postio_model::mime::parse(fixture.bytes()).into_message(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(minute).await),
-    );
+    let mut message =
+        postio_model::mime::parse(fixture.bytes()).into_message(account, mailbox, at(minute).await);
     if unlisted {
         message.list_id = None;
         message.promoted = None;
@@ -820,11 +796,7 @@ async fn rethreading_never_moves_a_message_out_of_a_thread_it_shares_with_others
     .await;
     assert_eq!(members(&connection, root_thread).await.len(), 2);
 
-    let mut orphan = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(2).await),
-    );
+    let mut orphan = Message::new(account.id, inbox, at(2).await);
     orphan.rfc_message_id = Some(id("<orphan@example.net>"));
     orphan.subject = Some("Re: Quarterly numbers".to_owned());
     let orphan_id = MessageRepository::new(&connection)

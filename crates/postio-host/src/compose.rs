@@ -31,14 +31,16 @@ fn now() -> DateTime<Utc> {
 pub async fn save_draft(database: &Store, draft: &mut Draft) -> postio_storage::Result<()> {
     let (connection, _permit) = database.interactive_write().await?;
     DraftRepository::new(&connection)
-        .save_and_sync(draft, now())
+        .save_and_sync(draft, postio_model::chrono_bridge::to_timestamp(now()))
         .await?;
     Ok(())
 }
 
 pub async fn delete_draft(database: &Store, id: DraftId) -> postio_storage::Result<()> {
     let (connection, _permit) = database.interactive_write().await?;
-    DraftRepository::new(&connection).discard(id, now()).await?;
+    DraftRepository::new(&connection)
+        .discard(id, postio_model::chrono_bridge::to_timestamp(now()))
+        .await?;
     Ok(())
 }
 
@@ -53,10 +55,18 @@ pub async fn queue_send(
     let drafts = DraftRepository::new(&connection);
     match at {
         Some(at) => {
-            drafts.queue_send_at(draft, now(), at).await?;
+            drafts
+                .queue_send_at(
+                    draft,
+                    postio_model::chrono_bridge::to_timestamp(now()),
+                    postio_model::chrono_bridge::to_timestamp(at),
+                )
+                .await?;
         }
         None => {
-            drafts.queue_send(draft, now()).await?;
+            drafts
+                .queue_send(draft, postio_model::chrono_bridge::to_timestamp(now()))
+                .await?;
         }
     }
     Ok(())
@@ -317,7 +327,7 @@ pub async fn cancel_queued_send(database: &Store, id: DraftId) -> Option<Draft> 
         .map_err(|error| tracing::warn!(%error, "could not open the store to cancel a send"))
         .ok()?;
     let drafts = DraftRepository::new(&connection);
-    match drafts.cancel_send(id, now()).await {
+    match drafts.cancel_send(id, postio_model::chrono_bridge::to_timestamp(now())).await {
         Ok(CancelSendOutcome::Cancelled) => drafts
             .get(id)
             .await
@@ -617,7 +627,7 @@ pub async fn focus_counts(
             unread: threads.focus_unread(&inboxes).await?,
             has_action: threads.focus_marked(&inboxes).await?.len(),
             filtered_today: postio_storage::repository::FilterDecisionRepository::new(&connection)
-                .count_since(midnight)
+                .count_since(postio_model::chrono_bridge::to_timestamp(midnight))
                 .await?,
         })
     };

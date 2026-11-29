@@ -1,12 +1,14 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_model::{Account, EmailAddress, Identity, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{AccountRepository, CorrespondentRepository, MessageRepository};
 use postio_storage::test_support;
 use postio_storage::test_support::counting::{counted_async, scans};
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 25, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 25, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 fn address(address: &str) -> EmailAddress {
@@ -37,11 +39,7 @@ async fn sent(
     cc: &[&str],
     bcc: &[&str],
 ) -> MessageId {
-    let mut message = Message::new(
-        account.id,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(hour)),
-    );
+    let mut message = Message::new(account.id, mailbox, at(hour));
     message.from = vec![account.address.clone()];
     message.to = to.iter().map(|to| address(to)).collect();
     message.cc = cc.iter().map(|cc| address(cc)).collect();
@@ -52,7 +50,7 @@ async fn sent(
         .expect("a sent message")
 }
 
-async fn written(connection: &Connection, to: &str) -> Option<(u32, Option<DateTime<Utc>>)> {
+async fn written(connection: &Connection, to: &str) -> Option<(u32, Option<jiff::Timestamp>)> {
     CorrespondentRepository::new(connection)
         .get(&address(to))
         .await
