@@ -905,6 +905,23 @@ fn a_line_prefix_becomes_its_block_in_one_call() {
 }
 
 #[test]
+fn a_box_typed_at_the_start_of_a_bullet_item_makes_that_item_a_task() {
+    use postio_body::Task;
+    let edited = convert(
+        doc(vec![bullets(&["[ ] "])]),
+        caret(&[0, 0, 0], 4),
+        4,
+        postio_body::ConversionKind::Task(Task::Open),
+    );
+    assert_eq!(
+        edited.document,
+        doc(vec![ul(vec![ListItem::task(Task::Open, vec![p("")])])]),
+        "the item gets the box; no list is nested inside it"
+    );
+    assert_eq!(edited.selection, caret(&[0, 0, 0], 0));
+}
+
+#[test]
 fn a_prefix_inside_a_list_of_its_kind_stays_typed() {
     let start = doc(vec![bullets(&["- "])]);
     let edited = convert(

@@ -126,6 +126,14 @@ fn block_conversion(
             Outcome::at(here.head.clone(), Join::New)
         }
         ConversionKind::Quote => blocks::wrap_in(blocks, here, BlockKind::Quote),
+        ConversionKind::Task(task) if boxless_bullet_item(blocks, &path) => {
+            let (list, item) = lists::enclosing_item(blocks, &path)?;
+            let Block::List { items, .. } = tree::block_mut(blocks, &list)? else {
+                return None;
+            };
+            items[item].task = Some(task);
+            Outcome::at(here.head.clone(), Join::New)
+        }
         ConversionKind::List(_) | ConversionKind::Task(_) => {
             let wanted = as_list(kind.clone())?;
             if let Some((list, _)) = lists::enclosing_item(blocks, &path)
@@ -171,4 +179,17 @@ fn block_conversion(
         }
         ConversionKind::Wrap { .. } | ConversionKind::Link { .. } => None,
     }
+}
+
+fn boxless_bullet_item(blocks: &[Block], path: &[u32]) -> bool {
+    let Some((container, 0)) = tree::split(path) else {
+        return false;
+    };
+    let Some(tree::Owner::Item { list, item }) = tree::owner(blocks, container) else {
+        return false;
+    };
+    matches!(
+        block_at(blocks, &list),
+        Some(Block::List { kind: ListKind::Bullet, items }) if items[item].task.is_none()
+    )
 }
