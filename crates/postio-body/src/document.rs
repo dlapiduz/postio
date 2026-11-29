@@ -1276,7 +1276,6 @@ fn write_inlines_text(out: &mut String, inlines: &[Inline], indent: &str, links:
             Inline::Strikethrough(inner) if links == Links::Spelled => {
                 let mut struck = String::new();
                 write_inlines_text(&mut struck, inner, indent, links);
-                // Markdown reads no strike whose tildes touch a space, so edge spaces go outside.
                 let words = struck.trim();
                 let start = struck.find(words).unwrap_or(0);
                 out.push_str(&struck[..start]);

@@ -216,8 +216,6 @@ pub enum Typed {
     Enter,
 }
 
-/// `escaped` holds the char offsets in `block_text` that a `\\` made literal, as [`Escapes::within`]
-/// gives them.
 pub fn conversion_before(
     block_text: &str,
     caret: usize,
@@ -251,8 +249,6 @@ pub fn conversion_before(
         })
 }
 
-/// Whether the character just typed, before `caret`, follows a `\\` that makes it literal: the
-/// surface then deletes the backslash and marks the character in its [`Escapes`].
 pub fn escape_before(block_text: &str, caret: usize, escaped: &[usize]) -> bool {
     let Some(backslash) = caret.checked_sub(2) else {
         return false;
@@ -265,7 +261,6 @@ pub fn escape_before(block_text: &str, caret: usize, escaped: &[usize]) -> bool 
         && !escaped.contains(&backslash)
 }
 
-/// The characters a `\\` made literal, by char offset in the surface's buffer.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Escapes(Vec<u32>);
 
@@ -280,8 +275,6 @@ impl Escapes {
         }
     }
 
-    /// Follows `old`, starting at `at`, being replaced by `new`. A patch rewrites whole blocks, so
-    /// the common ends decide which characters survived it.
     pub fn shift(&mut self, at: u32, old: &str, new: &str) {
         if self.0.is_empty() {
             return;
@@ -314,8 +307,7 @@ impl Escapes {
         });
     }
 
-    /// The marks inside `range`, relative to its start.
-    pub fn within(&self, range: std::ops::Range<u32>) -> Vec<usize> {
+    pub fn relative_within(&self, range: std::ops::Range<u32>) -> Vec<usize> {
         self.0
             .iter()
             .filter(|offset| range.contains(offset))
@@ -899,13 +891,20 @@ mod tests {
         let mut escapes = Escapes::default();
         escapes.mark(5);
         escapes.shift(2, "abcdef", "abXcdef");
-        assert_eq!(escapes.within(0..20), [6], "an insertion before it");
+        assert_eq!(
+            escapes.relative_within(0..20),
+            [6],
+            "an insertion before it"
+        );
         escapes.shift(0, "ab", "");
-        assert_eq!(escapes.within(0..20), [4], "a deletion before it");
+        assert_eq!(escapes.relative_within(0..20), [4], "a deletion before it");
         escapes.shift(10, "x", "xyz");
-        assert_eq!(escapes.within(0..20), [4], "an edit after it");
-        assert_eq!(escapes.within(2..6), [2], "relative to the block");
+        assert_eq!(escapes.relative_within(0..20), [4], "an edit after it");
+        assert_eq!(escapes.relative_within(2..6), [2], "relative to the block");
         escapes.shift(3, "d*e", "de");
-        assert!(escapes.within(0..20).is_empty(), "its character deleted");
+        assert!(
+            escapes.relative_within(0..20).is_empty(),
+            "its character deleted"
+        );
     }
 }

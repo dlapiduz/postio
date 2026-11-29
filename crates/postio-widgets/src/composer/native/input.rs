@@ -226,7 +226,6 @@ impl Inner {
         conversion_before(&text, selection.head.offset as usize, typed, &escaped)
     }
 
-    /// The caret's line, and the offsets in it a `\\` made literal.
     fn typing_line(&self, selection: &Selection) -> Option<(String, Vec<usize>)> {
         if !selection.is_collapsed()
             || postio_ui::editor::format::format_state(&self.document.borrow(), selection)
@@ -245,7 +244,7 @@ impl Inner {
         let escaped = self
             .escapes
             .borrow()
-            .within(line.text_start..line.text_start + line.len);
+            .relative_within(line.text_start..line.text_start + line.len);
         Some((self.buffer.slice(&from, &to, true).to_string(), escaped))
     }
 }
