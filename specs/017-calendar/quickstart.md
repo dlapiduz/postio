@@ -3,7 +3,7 @@
 How to see each slice working, and which test proves it. Nothing here touches
 the network: sync runs against the fake backend or the in-process wire server.
 
-## Slice A: local calendar and Agenda
+## Slice A: local calendar and Agenda (the terminal's view since Q9)
 
 ```bash
 scripts/test-fast.sh                                          # postio-calendar expansion, postio-ui agenda rows
@@ -63,7 +63,30 @@ run in CI.
 cargo nextest run -p postio-host --test host_suite calendar_reminders   # fake clock, start_paused
 ```
 
-## Slices E and F: held for the designer handoff
+## Slice E: the grids, read-only (the focus-calendar handoff)
 
-There is nothing to run until the handoff arrives and the held tasks are
-released.
+```bash
+scripts/test-fast.sh                                          # postio-ui grid layout, focus behaviour
+cargo nextest run -p postio-host --test host_suite calendar_range
+cargo nextest run -p postio-gtk --test focus_suite calendar
+scripts/storyboards.sh calendar/plan-walk
+```
+
+In the app:
+
+1. press `mod+2`. Plan opens on today, wide, with the next six days beside
+   it and a load bar on each;
+2. `j` and `k` walk the events, `l` moves a day, `]` a week, `.` back to
+   today;
+3. `1`, `3` and `4` show Day, Week and Month; `Return` on a Month day opens
+   its popover;
+4. `mod+1` returns to the inbox row.
+
+On the Mac, the same from `macos/` (`macos/CLAUDE.md`). Each screen is
+compared with the handoff's PNG at 1440×900.
+
+## Slices F to H
+
+Quick add, the panel and popovers, the accounts' surfaces and Google follow
+`tasks.md`'s Phases 11 to 14. Google runs only against recorded responses;
+a live check uses a test account, never CI. Tasks are held.
