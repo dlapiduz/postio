@@ -174,4 +174,15 @@ import Testing
         #expect(words.hints.map(\.cap) == ["j k", "e", "\u{21b5}"])
         #expect(words.hints.map(\.label) == ["move", "reply to this", "open here"])
     }
+
+    @Test func aFooterSpellsItsKeysTheMacWay() {
+        let view = FooterViewFfi(
+            title: "Source and verification",
+            keys: [
+                FooterKeyFfi(cap: "cmd+c", label: "copy all"),
+                FooterKeyFfi(cap: "cmd+s", label: "save as .eml"),
+                FooterKeyFfi(cap: "Escape", label: "close"),
+            ], note: nil)
+        #expect(ScopeFooterWords(view).hints.map(\.cap) == ["\u{2318}C", "\u{2318}S", "Esc"])
+    }
 }

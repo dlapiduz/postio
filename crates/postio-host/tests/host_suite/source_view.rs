@@ -391,12 +391,24 @@ fn the_source_surface_names_no_renderer() {
             })
             .map(|entry| entry.expect("a directory entry").path()),
     );
+    for mac in [
+        "PostioKit/SourceModel.swift",
+        "PostioAppKit/SourcePanel.swift",
+        "PostioAppKit/SourceWindowHost.swift",
+    ] {
+        files.push(root.join("macos/Sources").join(mac));
+    }
     for file in files {
         let text = std::fs::read_to_string(&file).expect("readable source");
         for refused in [
             "postio_render",
             "webkit",
+            "WebKit",
             "WebView",
+            "ReaderPolicy",
+            "ReaderView",
+            "MessageBodyView",
+            "focus_reader_document",
             "LinkButton",
             "use_markup",
             "set_markup",

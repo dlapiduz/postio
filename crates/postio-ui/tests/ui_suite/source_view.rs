@@ -921,3 +921,25 @@ fn a_certificate_for_another_address_warns_in_the_header_and_draws_no_mark() {
         Some("Signed with a certificate for a different address than ada@example.com.")
     );
 }
+
+#[test]
+fn a_hop_reads_from_by_when_and_how_long_after_the_one_before() {
+    let hop = source::Hop {
+        from: Some("mx.example.net".to_owned()),
+        by: Some("mail.example.com".to_owned()),
+        at: Some("Mon 09:00".to_owned()),
+        delay: Some("2 s".to_owned()),
+    };
+    assert_eq!(
+        source::hop_line(&hop),
+        "from mx.example.net by mail.example.com · Mon 09:00 · 2 s after the hop before"
+    );
+}
+
+#[test]
+fn the_raw_tab_names_a_fold_by_what_pressing_it_does_and_the_title_drops_its_prefix() {
+    assert_eq!(source::fold_line("2 attachments"), "2 attachments — Show");
+    let mut view = view_of("pgp-signed-good", None);
+    view.title = "Source · Quarterly notes".to_owned();
+    assert_eq!(view.subject(), "Quarterly notes");
+}

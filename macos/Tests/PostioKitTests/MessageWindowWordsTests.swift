@@ -28,7 +28,8 @@ struct MessageWindowWordsTests {
     static func view(
         actions: [FocusVerbFfi] = row,
         more: FocusRowActionFfi? = FocusRowActionFfi(command: "more_actions", label: "More"),
-        marker: MarkerLineFfi? = nil
+        marker: MarkerLineFfi? = nil,
+        signed: SignedMarkFfi? = nil
     ) -> FocusMessageViewFfi {
         FocusMessageViewFfi(
             message: 7, subject: "Harbor API draft v3",
@@ -43,7 +44,8 @@ struct MessageWindowWordsTests {
             date: "Today, 15:22", marker: marker,
             dismiss: FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss"),
             actions: actions, more: more,
-            attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")])
+            attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")],
+            signed: signed)
     }
 
     @Test func theTitleAreaIsTheSubjectThePositionAndOneKJCap() {

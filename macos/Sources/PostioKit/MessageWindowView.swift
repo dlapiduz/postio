@@ -311,9 +311,7 @@ public struct MessageWindowView<BodyView: View>: View {
 
     @ViewBuilder
     private var content: some View {
-        if model.showingSource {
-            MessageSourceView(source: model.source)
-        } else if let view = model.view, let displayed = model.displayed {
+        if let view = model.view, let displayed = model.displayed {
             // One `ForEach` by message keeps the out-of-sight body's web view when it comes up, not
             // made again blank. A new message is read from its top; `O` keeps the place.
             ZStack(alignment: .top) {
@@ -374,26 +372,6 @@ extension EnvironmentValues {
     public var messageBodyDrawn: @MainActor @Sendable () -> Void {
         get { self[MessageBodyDrawnKey.self] }
         set { self[MessageBodyDrawnKey.self] = newValue }
-    }
-}
-
-public struct MessageSourceView: View {
-    let source: String?
-
-    public init(source: String?) {
-        self.source = source
-    }
-
-    public var body: some View {
-        ScrollView([.vertical, .horizontal]) {
-            Text(source ?? "")
-                .font(.system(size: 12, design: .monospaced))
-                .foregroundStyle(.primary)
-                .textSelection(.enabled)
-                .frame(maxWidth: .infinity, alignment: .topLeading)
-                .padding(24)
-        }
-        .accessibilityLabel("Raw source")
     }
 }
 

@@ -63,6 +63,14 @@ pub struct FocusMessageViewFfi {
     pub actions: Vec<FocusVerbFfi>,
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
+    pub signed: Option<SignedMarkFfi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SignedMarkFfi {
+    pub label: String,
+    pub accessible_name: String,
+    pub command: String,
 }
 
 #[uniffi::export]
@@ -228,6 +236,17 @@ impl Session {
             actions,
             more,
             attachments,
+            signed: reading.and_then(|reading| {
+                let mark = reading.authenticity.mark?;
+                let address = envelope
+                    .and_then(|envelope| envelope.from.first())
+                    .map_or("", |from| from.address.as_str());
+                Some(SignedMarkFfi {
+                    label: mark.label().to_owned(),
+                    accessible_name: mark.accessible_name(address),
+                    command: CommandId::ViewSource.to_string(),
+                })
+            }),
         }
     }
 }

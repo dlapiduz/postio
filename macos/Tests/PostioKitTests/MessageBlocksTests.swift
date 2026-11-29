@@ -21,7 +21,7 @@ import Testing
                     more: nil, all: "Ada Lovelace <ada@example.com>")
             ],
             date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
-            more: nil, attachments: [])
+            more: nil, attachments: [], signed: nil)
         return MessageHeaderWords(view: view, binding: { _ in nil })
     }
 

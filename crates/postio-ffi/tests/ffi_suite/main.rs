@@ -27,6 +27,7 @@ mod focus_keymap;
 mod focus_pickers;
 mod focus_scroll;
 mod focus_search;
+mod focus_source;
 mod focus_states;
 mod focus_surfaces;
 mod focus_threads;

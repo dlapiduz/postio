@@ -2170,6 +2170,7 @@ impl FocusController {
                 | CommandId::ExpandThread
                 | CommandId::CollapseThread
                 | CommandId::CheatSheet
+                | CommandId::ViewSource
                 | CommandId::CaptureTask
                 | CommandId::CaptureNote
                 | CommandId::DigestRule

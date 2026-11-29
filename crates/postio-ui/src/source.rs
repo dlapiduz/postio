@@ -162,6 +162,47 @@ pub enum RawSegment {
     },
 }
 
+impl SourceView {
+    pub fn subject(&self) -> &str {
+        self.title.strip_prefix("Source · ").unwrap_or(&self.title)
+    }
+}
+
+pub const CLOSE: &str = "Close";
+pub const COPY_ALL: &str = "Copy all";
+pub const SAVE_AS: &str = "Save as .eml…";
+pub const FIND_PLACEHOLDER: &str = "Find in this tab";
+pub const HOPS_TITLE: &str = "Received, newest first";
+
+pub fn hop_line(hop: &Hop) -> String {
+    let mut line = String::new();
+    if let Some(from) = &hop.from {
+        line.push_str(&format!("from {from} "));
+    }
+    if let Some(by) = &hop.by {
+        line.push_str(&format!("by {by}"));
+    }
+    if let Some(at) = &hop.at {
+        line.push_str(&format!(" · {at}"));
+    }
+    if let Some(delay) = &hop.delay {
+        line.push_str(&format!(" · {delay} after the hop before"));
+    }
+    line
+}
+
+pub fn boundary_line(boundary: &str) -> String {
+    format!("──── {boundary}")
+}
+
+pub fn as_written_line(raw: &str) -> String {
+    format!("as written: {raw}")
+}
+
+pub fn fold_line(label: &str) -> String {
+    format!("{label} — Show")
+}
+
 pub fn eml_name(subject: &str) -> String {
     let kept: String = subject
         .chars()
