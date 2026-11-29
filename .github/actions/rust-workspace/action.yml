@@ -7,7 +7,7 @@ description: >
   Factored out when those three stopped being one job (#818). Three copies of
   forty lines is three chances to drift, and the copy that drifts is the cache
   key -- at which point the jobs stop sharing anything and each pays for a
-  cold build of GTK and WebKit.
+  cold build of GTK.
 
 inputs:
   cache-name:
@@ -52,7 +52,6 @@ runs:
     # Ubuntu equivalents of the Fedora packages in README.md:
     #   gtk4-devel        -> libgtk-4-dev
     #   libadwaita-devel  -> libadwaita-1-dev
-    #   webkitgtk6.0-devel-> libwebkitgtk-6.0-dev
     #   sqlite-devel      -> libsqlite3-dev
     #   libsecret-devel   -> libsecret-1-dev
     #   glib2-devel       -> libglib2.0-dev
@@ -66,7 +65,7 @@ runs:
       shell: bash
       run: |
         packages="build-essential pkg-config libgtk-4-dev libadwaita-1-dev
-          libwebkitgtk-6.0-dev libsqlite3-dev libsecret-1-dev libglib2.0-dev
+          libsqlite3-dev libsecret-1-dev libglib2.0-dev
           libpango1.0-dev mutter dbus-daemon mold"
         packages=$(echo $packages)
         echo "APT_PACKAGES=$packages" >> "$GITHUB_ENV"

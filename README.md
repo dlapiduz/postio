@@ -132,7 +132,7 @@ Postio is not on Flathub yet; when it is, this section collapses to one
 System dependencies on Fedora:
 
 ```bash
-sudo dnf install gtk4-devel libadwaita-devel webkitgtk6.0-devel \
+sudo dnf install gtk4-devel libadwaita-devel \
                  libsecret-devel glib2-devel pkgconf-pkg-config
 ```
 
@@ -141,7 +141,7 @@ floor):
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
-                 libwebkitgtk-6.0-dev libsecret-1-dev \
+                 libsecret-1-dev \
                  libglib2.0-dev libpango1.0-dev
 ```
 

@@ -321,7 +321,7 @@ echo
 
 # What this host cannot build. On a host missing system libraries a gate over the changed crates
 # proves nothing and the work would land anyway (a macOS session cannot build the GTK crates: no
-# webkitgtk bottle), so it is refused outright (#555). Derived, not named: the unbuildable roots
+# gtk4 pkg-config), so it is refused outright (#555). Derived, not named: the unbuildable roots
 # plus everything that reaches them (`postio-bench` dev-depends on the desktop app) (#1152); see
 # `scripts/unbuildable-crates.sh`. Keyed on what the host can build, not `uname`. Guarded: the
 # self-test sandboxes copy this script without the rest of `scripts/`; absent, it falls back to the
@@ -332,7 +332,7 @@ if [ -x scripts/unbuildable-crates.sh ]; then
     UNBUILDABLE="${UNBUILDABLE% }"
 else
     MISSING_LIBS=""
-    for lib in gtk4 libadwaita-1 webkitgtk-6.0; do
+    for lib in gtk4 libadwaita-1; do
         pkg-config --exists "$lib" 2>/dev/null \
             || MISSING_LIBS="${MISSING_LIBS:+$MISSING_LIBS }$lib"
     done
