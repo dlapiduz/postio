@@ -876,8 +876,9 @@ fn snoozing_a_reminder_brings_it_back_five_minutes_on() {
         .block_on(postio_session::reminders::next_due(world.database()))
         .expect("a read")
         .expect("snoozed, not gone");
+    let stored_to_the_millisecond = chrono::TimeDelta::milliseconds(1);
     assert!(
-        next >= before + chrono::TimeDelta::minutes(5) && next != due,
+        next + stored_to_the_millisecond >= before + chrono::TimeDelta::minutes(5) && next != due,
         "{next} after {due}"
     );
 }
