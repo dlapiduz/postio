@@ -78,6 +78,12 @@ pub fn short(key: &str) -> String {
         .join("+")
 }
 
+pub const WIDEST_ICON_CAP: usize = 8;
+
+pub fn icon_cap(key: &str) -> Option<String> {
+    Some(short(key)).filter(|cap| cap.chars().count() <= WIDEST_ICON_CAP)
+}
+
 pub fn key(keymap: &Keymap, command: CommandId) -> Option<String> {
     keymap.binding(command).map(str::to_owned)
 }
@@ -179,6 +185,14 @@ mod tests {
                 "a cap read back for its shortcut is named in full"
             );
         }
+    }
+
+    #[test]
+    fn an_icon_button_draws_no_cap_wider_than_eight_characters() {
+        assert_eq!(icon_cap("ctrl+b").as_deref(), Some("ctrl+b"));
+        assert_eq!(icon_cap("ctrl+shift+8").as_deref(), Some("ctrl+\u{21e7}+8"));
+        assert_eq!(icon_cap("ctrl+alt+1"), None);
+        assert_eq!(icon_cap("ctrl+alt+s"), None);
     }
 
     fn rebound(command: CommandId, key: &str) -> Keymap {
