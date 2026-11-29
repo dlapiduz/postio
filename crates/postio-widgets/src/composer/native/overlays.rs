@@ -1,67 +1,119 @@
 use gtk::glib;
 use gtk::prelude::*;
-use postio_body::projection::PrefixKind;
-use postio_body::{EditIntent, Run, Selection, Task};
+use postio_body::{Block, LineKind};
 
 use super::Inner;
 
+const RULE_STEP: i32 = 24;
+
+pub(super) fn wire(inner: &Inner) {
+    let me = inner.me.clone();
+    inner
+        .view
+        .connect_notify_local(Some("hadjustment"), move |view, _| {
+            let Some(across) = view.hadjustment() else {
+                return;
+            };
+            let me = me.clone();
+            across.connect_page_size_notify(move |_| {
+                if let Some(inner) = me.upgrade() {
+                    queue(&inner);
+                }
+            });
+        });
+}
+
 pub(super) fn queue(inner: &Inner) {
-    let has_tasks = inner.projection.borrow().runs().any(|(_, run)| {
-        matches!(
-            run,
-            Run::Prefix {
-                kind: PrefixKind::Task(_),
-                ..
-            }
-        )
+    let wanted = inner.projection.borrow().lines().any(|line| {
+        line.style.kind == LineKind::Code
+            || line.style.quote_depth > 0 && line.style.list_depth == 0
     });
-    if !has_tasks && inner.task_boxes.borrow().is_empty() || inner.boxes_queued.replace(true) {
+    if !wanted && inner.overlays.borrow().is_empty() || inner.overlays_queued.replace(true) {
         return;
     }
     let me = inner.me.clone();
     glib::idle_add_local_once(move || {
         if let Some(inner) = me.upgrade() {
-            inner.boxes_queued.set(false);
+            inner.overlays_queued.set(false);
             place(&inner);
         }
     });
 }
 
 fn place(inner: &Inner) {
-    for old in inner.task_boxes.take() {
+    for old in inner.overlays.take() {
         inner.view.remove(&old);
     }
-    let tasks: Vec<(u32, u32, Task)> = inner
+    let mut placed = Vec::new();
+    code_labels(inner, &mut placed);
+    quote_rules(inner, &mut placed);
+    inner.overlays.replace(placed);
+}
+
+fn code_labels(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
+    let document = inner.document.borrow();
+    let mut last = None;
+    let firsts: Vec<(u32, String)> = inner
         .projection
         .borrow()
-        .runs()
-        .filter_map(|(at, run)| match run {
-            Run::Prefix {
-                kind: PrefixKind::Task(task),
-                len,
-            } => Some((at, at + len, *task)),
-            _ => None,
+        .lines()
+        .filter(|line| line.style.kind == LineKind::Code)
+        .filter_map(|line| {
+            let first = last.as_ref() != Some(&line.path);
+            last = Some(line.path.clone());
+            let Some(Block::Code {
+                language: Some(language),
+                ..
+            }) = postio_body::block_at(&document.blocks, &line.path)
+            else {
+                return None;
+            };
+            first.then(|| (line.start, language.as_str().to_owned()))
         })
         .collect();
-    let title = postio_core::registry::get(postio_core::CommandId::ToggleTask).title;
-    let mut boxes = Vec::with_capacity(tasks.len());
-    for (at, text, task) in tasks {
-        let check = gtk::CheckButton::new();
-        check.set_active(task == Task::Done);
-        check.set_can_focus(false);
-        check.update_property(&[gtk::accessible::Property::Label(title)]);
-        let where_ = inner
+    let width = inner.view.visible_rect().width();
+    for (start, language) in firsts {
+        let label = gtk::Label::new(Some(&language));
+        label.add_css_class("dim-label");
+        label.add_css_class("postio-code-language");
+        let (y, _) = inner
             .view
-            .iter_location(&inner.buffer.iter_at_offset(at as i32));
-        inner.view.add_overlay(&check, where_.x(), where_.y());
-        let me = inner.me.clone();
-        check.connect_toggled(move |_| {
-            if let Some(inner) = me.upgrade() {
-                let item = inner.projection.borrow().position_of(text);
-                inner.dispatch_at(Selection::caret(item), EditIntent::ToggleTask);
-            }
-        });
-        boxes.push(check);
+            .line_yrange(&inner.buffer.iter_at_offset(start as i32));
+        let (_, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
+        inner
+            .view
+            .add_overlay(&label, (width - natural - RULE_STEP / 2).max(0), y);
+        placed.push(label.upcast());
     }
-    inner.task_boxes.replace(boxes);
+}
+
+fn quote_rules(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
+    let mut spans: Vec<(u32, i32, i32)> = Vec::new();
+    for line in inner.projection.borrow().lines() {
+        if line.style.list_depth > 0 {
+            continue;
+        }
+        let (y, height) = inner
+            .view
+            .line_yrange(&inner.buffer.iter_at_offset(line.start as i32));
+        for depth in 1..=line.style.quote_depth.min(6) {
+            match spans
+                .iter_mut()
+                .rev()
+                .find(|(level, _, end)| *level == depth && *end == y)
+            {
+                Some(span) => span.2 = y + height,
+                None => spans.push((depth, y, y + height)),
+            }
+        }
+    }
+    for (depth, top, bottom) in spans {
+        let rule = gtk::Separator::new(gtk::Orientation::Vertical);
+        rule.add_css_class("postio-quote-rule");
+        rule.set_size_request(-1, bottom - top);
+        inner
+            .view
+            .add_overlay(&rule, RULE_STEP * (depth as i32 - 1) + RULE_STEP / 2, top);
+        placed.push(rule.upcast());
+    }
 }

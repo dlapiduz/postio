@@ -1,7 +1,7 @@
 use std::ops::Range;
 
 use gtk::prelude::*;
-use postio_body::projection::{AtomicKind, PrefixKind};
+use postio_body::projection::AtomicKind;
 use postio_body::{LineKind, Run};
 
 use super::Inner;
@@ -47,6 +47,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("code-block")
         .family("monospace")
+        .paragraph_background_rgba(&ground_on_either_scheme)
         .build());
     add(gtk::TextTag::builder()
         .name("prefix")
@@ -63,10 +64,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .invisible(true)
         .build());
     add(gtk::TextTag::builder().name("rule").editable(false).build());
-    add(gtk::TextTag::builder()
-        .name("task-glyph")
-        .foreground_rgba(&gtk::gdk::RGBA::TRANSPARENT)
-        .build());
+
     add(gtk::TextTag::builder()
         .name("block-end")
         .pixels_below_lines(READER_PARAGRAPH_MARGIN)
@@ -120,12 +118,7 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
                     }
                 }
             }
-            Run::Prefix { kind, .. } => {
-                tag("prefix", at, to);
-                if matches!(kind, PrefixKind::Task(_)) {
-                    tag("task-glyph", at, at + 1);
-                }
-            }
+            Run::Prefix { .. } => tag("prefix", at, to),
             Run::Atomic { kind, .. } => match kind {
                 AtomicKind::Quoted => {
                     tag("quoted", at, to);
@@ -175,6 +168,6 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
             );
         }
     }
-    super::tasks::queue(inner);
+    super::overlays::queue(inner);
     applied
 }

@@ -603,7 +603,6 @@ fn prefix_text(kind: PrefixKind) -> String {
             _ => "\u{25AA} ".to_owned(),
         },
         PrefixKind::Number(n) => format!("{n}. "),
-        PrefixKind::Task(Task::Open) => "\u{2610} ".to_owned(),
-        PrefixKind::Task(Task::Done) => "\u{2611} ".to_owned(),
+        PrefixKind::Task(_) => format!("{OBJECT} "),
     }
 }

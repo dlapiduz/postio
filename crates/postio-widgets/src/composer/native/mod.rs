@@ -6,12 +6,12 @@ mod clipboard;
 mod history;
 mod image;
 mod input;
+mod overlays;
 mod patch;
 mod preedit;
 mod quoted;
 mod render;
 mod selection;
-mod tasks;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -57,8 +57,8 @@ pub(crate) struct Inner {
     pending: RefCell<Vec<input::Pending>>,
     quote_folded: Cell<bool>,
     escapes: RefCell<Escapes>,
-    task_boxes: RefCell<Vec<gtk::CheckButton>>,
-    boxes_queued: Cell<bool>,
+    overlays: RefCell<Vec<gtk::Widget>>,
+    overlays_queued: Cell<bool>,
     me: std::rc::Weak<Inner>,
 }
 
@@ -96,14 +96,15 @@ impl NativeSurface {
             pending: RefCell::new(Vec::new()),
             escapes: RefCell::default(),
             quote_folded: Cell::new(true),
-            task_boxes: RefCell::default(),
-            boxes_queued: Cell::new(false),
+            overlays: RefCell::default(),
+            overlays_queued: Cell::new(false),
             me: me.clone(),
         });
         input::wire(&inner);
         selection::wire(&inner);
         clipboard::wire(&inner);
         quoted::wire(&inner);
+        overlays::wire(&inner);
         NativeSurface { inner }
     }
 
