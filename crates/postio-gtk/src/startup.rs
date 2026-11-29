@@ -255,12 +255,8 @@ pub fn adopt_from(
                         }
                         // A store in memory has no log beside it.
                         None => {
-                            postio_session::agent_access::activity(
-                                None,
-                                "",
-                                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-                            )
-                            .await
+                            postio_session::agent_access::activity(None, "", jiff::Timestamp::now())
+                                .await
                         }
                     }
                 })

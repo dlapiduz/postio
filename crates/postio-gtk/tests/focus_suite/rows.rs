@@ -85,13 +85,10 @@ pub fn rows_sit_under_their_day_s_heading() {
         let fixture = Fixture::empty().await;
         fixture.file_from_ada("Atlas budget", "Numbers.", 5).await;
         let (window, _client) = fixture.open().await;
-        let day = (support::now() - chrono::Duration::minutes(5))
-            .with_timezone(&chrono::Local)
-            .date_naive();
-        let expected = postio_ui::focus_row::day_heading(
-            postio_model::chrono_bridge::to_date(day),
-            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
-        );
+        let day = (support::now() - jiff::SignedDuration::from_mins(5))
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .date();
+        let expected = postio_ui::focus_row::day_heading(day, jiff::ZonedDateTime::now().date());
         assert!(
             crate::settle_until(async || {
                 with_class(&window, "focus-day-heading")
@@ -209,7 +206,7 @@ pub fn a_selected_digest_row_is_drawn_selected() {
             count: 6,
             senders: Vec::new(),
             summary_line: None,
-            at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            at: jiff::Timestamp::now(),
         });
         let picked = postio_ui::selection::SelectionState::new();
         let row = RowWidget::default();

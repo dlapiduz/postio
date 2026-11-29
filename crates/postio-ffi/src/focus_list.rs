@@ -223,11 +223,8 @@ pub struct FocusRowFfi {
 impl FocusRowFfi {
     pub(crate) fn of(row: &FocusRow) -> Self {
         let now = postio_ui::clock::now();
-        let today = postio_model::chrono_bridge::from_zoned(&now).date_naive();
-        let day_heading = focus_row::day_heading(
-            postio_ui::focus_list::day_of(row),
-            postio_model::chrono_bridge::to_date(today),
-        );
+        let today = now.clone().date();
+        let day_heading = focus_row::day_heading(postio_ui::focus_list::day_of(row), today);
         match row {
             FocusRow::Conversation(conversation) => {
                 conversation_row(FocusRowKindFfi::Conversation, conversation, day_heading)
@@ -254,12 +251,7 @@ impl FocusRowFfi {
                         &senders,
                     ))
                     .filter(|line| !line.is_empty()),
-                    time: postio_ui::row::timestamp(
-                        digest.at,
-                        postio_model::chrono_bridge::to_system_zoned(
-                            postio_model::chrono_bridge::from_zoned(&now),
-                        ),
-                    ),
+                    time: postio_ui::row::timestamp(digest.at, now.clone()),
                     day_heading,
                     unread: false,
                     count_badge: focus_row::count_badge(digest.count),
@@ -287,9 +279,7 @@ fn conversation_row(
     let marker = summary.marker.as_ref().map(|marker| {
         let line = focus_row::marker_line(
             marker,
-            postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_zoned(&now).to_utc(),
-            ),
+            now.clone().timestamp(),
             &jiff::tz::TimeZone::system(),
         );
         MarkerLineFfi {
@@ -321,14 +311,7 @@ fn conversation_row(
         from_address: message.from.as_ref().map(|from| from.address.clone()),
         subject: message.subject.clone().unwrap_or_default(),
         preview: message.preview.clone(),
-        time: postio_ui::row::timestamp(
-            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
-                summary.last_at,
-            )),
-            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
-                &now,
-            )),
-        ),
+        time: postio_ui::row::timestamp(summary.last_at, now.clone()),
         day_heading,
         unread: summary.has_unread(),
         count_badge: focus_row::count_badge(summary.message_count),
@@ -535,9 +518,7 @@ impl FocusDriver {
             &conversation.labels,
             &me,
             open,
-            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
-                &postio_ui::clock::now(),
-            )),
+            (postio_ui::clock::now()).clone(),
         );
         ffi.thread_row = Some(ThreadRowFfi::from(&view));
         ffi

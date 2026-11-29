@@ -12,9 +12,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             self.inbox,
-            postio_model::chrono_bridge::to_timestamp(
-                support::now() - chrono::Duration::minutes(47),
-            ),
+            support::now() - jiff::SignedDuration::from_mins(47),
         );
         message.from = vec![EmailAddress::new(Some("Lena Park"), "lena@example.org")];
         message.to = vec![

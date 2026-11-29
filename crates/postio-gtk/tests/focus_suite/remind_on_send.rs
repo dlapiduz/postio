@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_account::backend::{MailBackend as _, MockBackend, MockMailbox};
 use postio_account::secret::{AccountKey, MemorySecretStore, Password, SecretStore as _};
 use postio_smtp::transport::ScriptedConnector;
@@ -75,10 +74,7 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
         let (_, due) = postio_ui::schedule::remind_presets(jiff::ZonedDateTime::now())[0].clone();
         support::press(&window, "1", gtk::gdk::ModifierType::empty());
         assert!(!picker.is_open(), "choosing closed the picker");
-        let said = format!(
-            "Remind \u{b7} {}",
-            postio_model::chrono_bridge::from_zoned(&due).format("%a %-d %b")
-        );
+        let said = format!("Remind \u{b7} {}", due.clone().strftime("%a %-d %b"));
         assert!(
             crate::settle_until(async || verbs().contains(&said)).await,
             "the action row does not say the reminder: {:?}",
@@ -119,16 +115,14 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
             .await
             .expect("the password");
         let connector = ScriptedConnector::new(accepting());
-        let later = Utc::now() + chrono::Duration::hours(1);
+        let later = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1);
         let report = drain(&fixture, &backend, &secrets, &blobs, &connector, later).await;
         assert_eq!(report.applied, 1, "it left: {report:?}");
 
         let connection = fixture.database.connect().await.expect("a connection");
         let reminders = postio_storage::repository::ReminderRepository::new(&connection);
         let standing = reminders
-            .due(postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_zoned(&due).to_utc(),
-            ))
+            .due(due.clone().timestamp())
             .await
             .expect("a read");
         assert_eq!(
@@ -136,11 +130,6 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
             1,
             "sending set one reminder, due when the composer said: {standing:?}"
         );
-        assert_eq!(
-            standing[0].due_at,
-            postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_zoned(&due).to_utc()
-            )
-        );
+        assert_eq!(standing[0].due_at, due.clone().timestamp());
     });
 }

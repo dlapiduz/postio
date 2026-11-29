@@ -5713,7 +5713,6 @@ version = "0.6.2"
 dependencies = [
  "async-channel",
  "async-trait",
- "chrono",
  "jiff 1.0.2",
  "postio-account",
  "postio-body",
@@ -5785,7 +5784,6 @@ version = "0.6.2"
 dependencies = [
  "async-channel",
  "async-trait",
- "chrono",
  "gio",
  "glib",
  "gtk4",

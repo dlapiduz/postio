@@ -118,7 +118,7 @@ mod imp {
         /// as the machine having no network.
         pub tracked: RefCell<Vec<AccountId>>,
         pub facts: RefCell<Vec<postio_ui::focus_state::AccountFacts>>,
-        pub last_synced: Cell<Option<chrono::DateTime<chrono::Utc>>>,
+        pub last_synced: Cell<Option<jiff::Timestamp>>,
         pub state_banner: RefCell<Option<Rc<crate::banner::StateBanner>>>,
         pub focus_config: RefCell<postio_config::FocusConfig>,
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
@@ -1117,14 +1117,8 @@ impl FocusWindow {
                             "{} \u{b7} {}",
                             row.from.as_ref().map_or("", |from| from.display()),
                             postio_ui::row::timestamp(
-                                postio_model::chrono_bridge::to_timestamp(
-                                    postio_model::chrono_bridge::from_timestamp(row.received_at)
-                                ),
-                                postio_model::chrono_bridge::to_system_zoned(
-                                    postio_model::chrono_bridge::from_zoned(
-                                        &postio_ui::clock::now()
-                                    )
-                                )
+                                row.received_at,
+                                (postio_ui::clock::now()).clone()
                             )
                         ),
                         row.preview.clone().unwrap_or_default(),
@@ -1400,9 +1394,7 @@ impl FocusWindow {
             message,
             self.cursor_row().as_ref(),
             &title,
-            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
-                &postio_ui::clock::now(),
-            )),
+            (postio_ui::clock::now()).clone(),
         )
     }
 
@@ -1669,10 +1661,7 @@ impl FocusWindow {
                 }
             }
             if window.imp().last_synced.get().is_none() {
-                window
-                    .imp()
-                    .last_synced
-                    .set(last.map(postio_model::chrono_bridge::from_timestamp));
+                window.imp().last_synced.set(last);
             }
             window.show_state();
         });
@@ -3303,12 +3292,8 @@ impl FocusWindow {
             } => self.remind(&postio_ui::notify::reminder(
                 event.get(),
                 title,
-                postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(*starts),
-                ),
-                postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
-                ),
+                *starts,
+                (postio_ui::clock::now()).clone().timestamp(),
                 *missed,
                 &jiff::tz::TimeZone::system(),
             )),
@@ -4414,9 +4399,8 @@ impl FocusWindow {
         if let Event::SyncProgress { done, total, .. } = event
             && done >= total
         {
-            imp.last_synced.set(Some(
-                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
-            ));
+            imp.last_synced
+                .set(Some((postio_ui::clock::now()).clone().timestamp()));
         }
         self.show_state();
     }
@@ -4447,13 +4431,8 @@ impl FocusWindow {
             .pane()
             .map(|pane| pane.feed().folder_names())
             .unwrap_or_default();
-        let label = postio_ui::focus_state::sync_label_here(
-            &statuses,
-            imp.last_synced
-                .get()
-                .map(postio_model::chrono_bridge::to_timestamp),
-            &folders,
-        );
+        let label =
+            postio_ui::focus_state::sync_label_here(&statuses, imp.last_synced.get(), &folders);
         if let Some(chrome) = imp.chrome.borrow().as_ref() {
             chrome.set_sync(&label.text, label.icon, label.detail.as_deref());
         }
@@ -5763,9 +5742,7 @@ impl FocusWindow {
                 &everything,
                 0,
                 &self.keymap(),
-                &postio_model::chrono_bridge::to_system_zoned(
-                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
-                ),
+                &(postio_ui::clock::now()).clone(),
             )
             .shortcuts
             .into_iter()
@@ -6003,9 +5980,7 @@ impl FocusWindow {
             &anchor,
             Some(&rect),
             &self.picker_target(),
-            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
-                &postio_ui::clock::now(),
-            )),
+            (postio_ui::clock::now()).clone(),
         );
     }
 
@@ -6875,9 +6850,7 @@ impl FocusWindow {
                     &conversation.labels,
                     &me,
                     false,
-                    postio_model::chrono_bridge::to_system_zoned(
-                        postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
-                    ),
+                    (postio_ui::clock::now()).clone(),
                 );
                 app.insert(
                     "focus.row.participants".to_owned(),

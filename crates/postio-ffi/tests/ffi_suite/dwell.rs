@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_core::bridge::Bridge;
 use postio_core::dispatch::Dispatcher;
 use postio_core::state::SharedState;
@@ -22,11 +21,7 @@ async fn one_unread() -> (std::sync::Arc<Session>, postio_storage::Store, i64) {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.flags.remove(&Flag::Seen);
         repository.create(&mut message).await.expect("a message");
         message.id.get()

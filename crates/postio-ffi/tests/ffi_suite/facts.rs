@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions};
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
@@ -15,11 +14,7 @@ async fn a_message_with_everything() -> (std::sync::Arc<Session>, i64) {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(
             Some("Weekly Digest"),
             "digest@lists.example.org",
@@ -112,11 +107,7 @@ async fn a_plain_personal_message_has_almost_no_facts() {
             let connection = database.connect().await.expect("a connection");
             let (account, inbox) = test_support::account_with_inbox(&connection).await;
             let repository = MessageRepository::new(&connection);
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
             message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
             message.to = vec![EmailAddress::new(Some("Bo"), "bo@example.com")];
             let id = repository.create(&mut message).await.expect("a message");

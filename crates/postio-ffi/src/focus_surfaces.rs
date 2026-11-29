@@ -525,8 +525,8 @@ pub struct CaptureViewFfi {
 }
 
 /// A day, as it crosses: "YYYY-MM-DD".
-fn day(day: chrono::NaiveDate) -> String {
-    day.format("%Y-%m-%d").to_string()
+fn day(day: jiff::civil::Date) -> String {
+    day.strftime("%Y-%m-%d").to_string()
 }
 
 impl From<postio_focus::CaptureView> for CaptureViewFfi {
@@ -541,18 +541,14 @@ impl From<postio_focus::CaptureView> for CaptureViewFfi {
             text: view.text,
             subject_key: view.subject_key,
             has_due: view.has_due,
-            due: view
-                .due
-                .map(|picked| day(postio_model::chrono_bridge::from_date(picked))),
+            due: view.due.map(day),
             due_label: view.due_label,
             picks: view
                 .picks
                 .into_iter()
                 .map(|pick| CapturePickFfi {
                     words: pick.words,
-                    day: pick
-                        .day
-                        .map(|picked| day(postio_model::chrono_bridge::from_date(picked))),
+                    day: pick.day.map(day),
                 })
                 .collect(),
             project_title: view.project_title,
@@ -698,10 +694,9 @@ impl Session {
     /// A quick pick: the due day, "YYYY-MM-DD", or `None` for none. A day
     /// that does not read is none.
     pub fn focus_capture_due(&self, day: Option<String>) {
-        let due = day.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok());
-        self.focus_driver().input(postio_focus::Input::CaptureDue(
-            due.map(postio_model::chrono_bridge::to_date),
-        ));
+        let due = day.and_then(|day| jiff::civil::Date::strptime("%Y-%m-%d", &day).ok());
+        self.focus_driver()
+            .input(postio_focus::Input::CaptureDue(due));
     }
 
     pub fn focus_capture_filter(&self, text: String) {
@@ -777,8 +772,7 @@ impl Session {
         let task = postio_vault::Task {
             text,
             message: postio_model::MessageId::new(message),
-            due: (due.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()))
-                .map(postio_model::chrono_bridge::to_date),
+            due: (due.and_then(|day| jiff::civil::Date::strptime("%Y-%m-%d", &day).ok())),
         };
         let project = project.map(|project| postio_vault::Project {
             name: project.name,

@@ -460,7 +460,12 @@ pub fn filtering_turned_off_in_settings_is_written_and_the_strip_follows() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture.file_from_ada("Budget", "A line.", 10).await;
-        let ago = |minutes: i64| (support::now() - chrono::Utc::now()).num_minutes() + minutes;
+        let ago = |minutes: i64| {
+            support::now()
+                .duration_since(jiff::Timestamp::now())
+                .as_mins()
+                + minutes
+        };
         for (subject, minutes) in [("Review requested", 1), ("Build passed", 2)] {
             fixture
                 .filtered(
@@ -657,7 +662,7 @@ pub fn agents_in_settings_shows_the_log_and_revokes_from_the_file() {
         let path = directory.path().join("config.toml");
         std::fs::write(&path, &text).expect("the config");
         let store = directory.path().join("postio.db");
-        let at = (chrono::Utc::now() - chrono::Duration::minutes(5)).to_rfc3339();
+        let at = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(5);
         std::fs::write(
             directory.path().join("mcp-access.log"),
             format!(

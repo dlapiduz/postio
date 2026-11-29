@@ -1,11 +1,9 @@
-use std::any::Any;
-use std::cell::RefCell;
-
-use chrono::{DateTime, Duration, TimeZone, Utc};
 use postio_host::Host;
 use postio_model::{Account, EmailAddress, MailboxId, Message, MessageId, ThreadId};
 use postio_storage::repository::{MessageRepository, ThreadingRepository};
 use postio_storage::{BlobStore, Store, test_support};
+use std::any::Any;
+use std::cell::RefCell;
 
 thread_local! {
     static KEPT: RefCell<Vec<Box<dyn Any>>> = RefCell::new(Vec::new());
@@ -37,10 +35,11 @@ pub struct Fixture {
     blobs: tempfile::TempDir,
 }
 
-pub fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 26, 14, 9, 0)
-        .single()
-        .expect("a fixed, valid date")
+pub fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 26, 14, 9, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 impl Fixture {
@@ -62,7 +61,7 @@ impl Fixture {
             .await
             .expect("the inbox reads")
             .expect("the inbox");
-        synced.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
+        synced.last_synced_at = Some(jiff::Timestamp::now());
         mailboxes
             .update(&synced)
             .await
@@ -97,7 +96,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             self.inbox,
-            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
+            now() - jiff::SignedDuration::from_mins(minutes),
         );
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some(subject.to_owned());
@@ -418,12 +417,8 @@ impl Fixture {
         )
         .await
         .expect("the archive");
-        let at = now() - Duration::minutes(minutes);
-        let mut message = Message::new(
-            self.account.id,
-            MailboxId::new(archive),
-            postio_model::chrono_bridge::to_timestamp(at),
-        );
+        let at = now() - jiff::SignedDuration::from_mins(minutes);
+        let mut message = Message::new(self.account.id, MailboxId::new(archive), at);
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some(subject.to_owned());
         message.preview = Some(format!("About {subject}."));
@@ -438,7 +433,7 @@ impl Fixture {
                     .expect("a reason the store has"),
                 source: source.map(str::to_owned),
                 layer: postio_storage::repository::FilterLayer::Header,
-                decided_at: postio_model::chrono_bridge::to_timestamp(at),
+                decided_at: at,
             })
             .await
             .expect("a decision");
@@ -474,7 +469,7 @@ impl Fixture {
         let mut message = Message::new(
             account,
             mailbox,
-            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
+            now() - jiff::SignedDuration::from_mins(minutes),
         );
         message.from = vec![EmailAddress::new(Some("Lena Park"), "lena@example.org")];
         message.subject = Some(subject.to_owned());
@@ -507,7 +502,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             mailbox,
-            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
+            now() - jiff::SignedDuration::from_mins(minutes),
         );
         message.from = vec![EmailAddress::new(Some("Ada Moreno"), "ada@example.com")];
         message.subject = Some(subject.to_owned());
@@ -539,7 +534,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             self.inbox,
-            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
+            now() - jiff::SignedDuration::from_mins(minutes),
         );
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some(subject.to_owned());
@@ -583,7 +578,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             self.inbox,
-            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(5)),
+            now() - jiff::SignedDuration::from_mins(5),
         );
         message.from = vec![EmailAddress::new(Some("Ada Moreno"), "ada@example.com")];
         message.subject = Some(subject.to_owned());
@@ -691,12 +686,8 @@ impl Fixture {
         let mut previous: Option<postio_model::RfcMessageId> = None;
         let mut ids = Vec::new();
         for (n, (name, address)) in (1..=count).zip(authors) {
-            let at = now() - Duration::minutes(minutes + 60 * (count - n) as i64);
-            let mut message = Message::new(
-                self.account.id,
-                self.inbox,
-                postio_model::chrono_bridge::to_timestamp(at),
-            );
+            let at = now() - jiff::SignedDuration::from_mins(minutes + 60 * (count - n) as i64);
+            let mut message = Message::new(self.account.id, self.inbox, at);
             message.from = vec![EmailAddress::new(Some(*name), *address)];
             message.subject = Some(if n == 1 {
                 subject.to_owned()
@@ -969,15 +960,11 @@ impl Fixture {
         to: &[(&str, &str)],
         cc: &[(&str, &str)],
         subject: &str,
-        date: DateTime<Utc>,
+        date: jiff::Timestamp,
     ) -> MessageId {
         let connection = self.database.connect().await.expect("a connection");
-        let mut message = Message::new(
-            self.account.id,
-            self.inbox,
-            postio_model::chrono_bridge::to_timestamp(date),
-        );
-        message.date = Some(postio_model::chrono_bridge::to_timestamp(date));
+        let mut message = Message::new(self.account.id, self.inbox, date);
+        message.date = Some(date);
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.to = to
             .iter()

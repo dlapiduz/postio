@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_core::bridge::Bridge;
 use postio_core::dispatch::Dispatcher;
 use postio_core::state::SharedState;
@@ -7,10 +6,8 @@ use postio_model::{AccountId, EmailAddress, Flag, MailboxId, Message, Thread};
 use postio_storage::repository::{MessageRepository, ThreadRepository};
 use postio_storage::test_support;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 async fn message(
@@ -21,11 +18,7 @@ async fn message(
     seconds: i64,
     seen: bool,
 ) -> Message {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(seconds)),
-    );
+    let mut message = Message::new(account, mailbox, at(seconds));
     message.subject = Some("Radon reduction".to_owned());
     message.from = vec![EmailAddress::new(
         Some(sender),

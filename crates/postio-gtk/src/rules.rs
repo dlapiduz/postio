@@ -327,14 +327,11 @@ impl RulesView {
                 label.add_css_class("dim-label");
                 line.append(&label);
             }
-            if let Some(next) = rule.due().ok().and_then(|due| {
-                postio_ui::schedule::next_due(
-                    &due,
-                    &postio_model::chrono_bridge::to_system_zoned(
-                        postio_model::chrono_bridge::from_zoned(&now),
-                    ),
-                )
-            }) {
+            if let Some(next) = rule
+                .due()
+                .ok()
+                .and_then(|due| postio_ui::schedule::next_due(&due, &now.clone()))
+            {
                 let label = gtk::Label::new(Some(&digest::next_delivery(next)));
                 label.add_css_class("dim-label");
                 line.append(&label);

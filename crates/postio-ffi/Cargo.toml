@@ -41,7 +41,6 @@ postio-vault.workspace = true
 postio-model.workspace = true
 postio-contact-sync.workspace = true
 # One clock for relative date operators, so both frontends resolve `after:yesterday` the same way.
-chrono = { workspace = true, features = ["std"] }
 jiff = { workspace = true }
 # Parsed and highlighted in one place: two parsers accept different queries (#660).
 postio-search.workspace = true
@@ -63,7 +62,6 @@ postio-ffi = { path = ".", features = ["testing", "demo"] }
 # A `SecretStore` double that refuses, so the locked-keyring path never touches the developer's
 # login keyring.
 async-trait = { workspace = true }
-chrono = { workspace = true, features = ["std"] }
 postio-index.workspace = true
 postio-demo.workspace = true
 postio-signature.workspace = true

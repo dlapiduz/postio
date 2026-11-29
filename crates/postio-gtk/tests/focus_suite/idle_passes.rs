@@ -1,9 +1,6 @@
 //! The store's idle passes wait for the first frame (#1604): `Session::start_syncing`, called from
 //! the frame the stored mail is drawn in, starts them.
 
-use std::sync::Arc;
-
-use chrono::Utc;
 use postio_account::backend::MockBackend;
 use postio_account::secret::MemorySecretStore;
 use postio_index::{SearchRequest, search};
@@ -11,6 +8,7 @@ use postio_model::{AccountId, AccountScope, BodyState, MessageId};
 use postio_search::facets::Scope;
 use postio_search::parse;
 use postio_storage::repository::{MessageRepository, StoredBody};
+use std::sync::Arc;
 
 use crate::support::{self, Fixture};
 
@@ -18,7 +16,9 @@ async fn hits(fixture: &Fixture, account: AccountId, query: &str) -> Vec<Message
     let connection = fixture.database.connect().await.expect("a connection");
     let parsed = parse(
         query,
-        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     search(
         &connection,
@@ -30,7 +30,7 @@ async fn hits(fixture: &Fixture, account: AccountId, query: &str) -> Vec<Message
             limit: 50,
             order: postio_search::ResultOrder::Relevance,
         },
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("the search runs")

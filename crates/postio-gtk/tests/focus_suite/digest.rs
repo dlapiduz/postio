@@ -1,4 +1,3 @@
-use chrono::Duration;
 use gtk::gdk;
 
 use crate::support::{self, Fixture};
@@ -31,19 +30,15 @@ pub async fn delivered_holding() -> (
     let digests = postio_storage::repository::DigestRepository::new(&connection);
     for message in &held {
         digests
-            .hold(
-                *message,
-                "Newsletters",
-                postio_model::chrono_bridge::to_timestamp(support::now()),
-            )
+            .hold(*message, "Newsletters", support::now())
             .await
             .expect("held");
     }
     let delivery = digests
         .deliver(
             "Newsletters",
-            postio_model::chrono_bridge::to_timestamp(support::now() - Duration::minutes(15)),
-            postio_model::chrono_bridge::to_timestamp(support::now() - Duration::minutes(15)),
+            support::now() - jiff::SignedDuration::from_mins(15),
+            support::now() - jiff::SignedDuration::from_mins(15),
         )
         .await
         .expect("delivered")

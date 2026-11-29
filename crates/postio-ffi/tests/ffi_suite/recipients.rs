@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{ExternalContactFfi, Session, SessionOptions};
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::{ContactGroupRepository, ContactRepository};
@@ -10,15 +9,11 @@ async fn directory() -> (std::sync::Arc<Session>, i64) {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let contacts = ContactRepository::new(&connection);
-        let at = Utc::now();
+        let at = jiff::Timestamp::now();
         let own = [];
         let mail = |name: Option<&str>, address: &str| {
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(at),
-            );
-            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+            let mut message = Message::new(account.id, inbox, at);
+            message.date = Some(at);
             message.from = vec![EmailAddress::new(name, address)];
             message
         };
@@ -57,10 +52,7 @@ async fn directory() -> (std::sync::Arc<Session>, i64) {
                 .expect("written to three times");
         }
         let groups = ContactGroupRepository::new(&connection);
-        let mut group = postio_model::contact_group::ContactGroup::new(
-            "Adam crew",
-            postio_model::chrono_bridge::to_timestamp(at),
-        );
+        let mut group = postio_model::contact_group::ContactGroup::new("Adam crew", at);
         let group = groups.create(&mut group).await.expect("a group");
         groups.add_member(group, member).await.expect("a member");
         account.id

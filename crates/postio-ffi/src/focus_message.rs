@@ -183,14 +183,8 @@ impl Session {
             fields.extend(field(focus_dialog::FIELD_TO, &envelope.to));
             fields.extend(field(focus_dialog::FIELD_CC, &envelope.cc));
             date = postio_ui::focus_row::message_date(
-                postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(
-                        envelope.date.unwrap_or(envelope.received_at),
-                    ),
-                ),
-                postio_model::chrono_bridge::to_system_zoned(
-                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
-                ),
+                envelope.date.unwrap_or(envelope.received_at),
+                (postio_ui::clock::now()).clone(),
             );
             attachments = chips(
                 envelope.content_type.as_deref(),

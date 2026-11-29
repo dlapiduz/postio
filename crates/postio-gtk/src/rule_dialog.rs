@@ -116,13 +116,10 @@ impl RuleDialog {
         let weekday_names: Vec<String> = WEEKDAYS
             .iter()
             .map(|day| {
-                chrono::NaiveDate::from_isoywd_opt(
-                    2026,
-                    1,
-                    postio_model::chrono_bridge::from_weekday(*day),
-                )
-                .map(|date| date.format("%A").to_string())
-                .unwrap_or_default()
+                jiff::civil::date(2025, 12, 29)
+                    .checked_add(jiff::Span::new().days(i64::from(day.to_monday_zero_offset())))
+                    .map(|date| date.strftime("%A").to_string())
+                    .unwrap_or_default()
             })
             .collect();
         let weekday_refs: Vec<&str> = weekday_names.iter().map(String::as_str).collect();
@@ -536,13 +533,9 @@ impl RuleDialog {
                 subject.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 line.append(&subject);
                 let day = gtk::Label::new(Some(&digest::preview_day(
-                    postio_model::chrono_bridge::to_system_zoned(
-                        postio_model::chrono_bridge::from_timestamp(row.received_at)
-                            .with_timezone(&chrono::Local),
-                    ),
-                    postio_model::chrono_bridge::to_system_zoned(
-                        postio_model::chrono_bridge::from_zoned(&now),
-                    ),
+                    row.received_at
+                        .to_zoned_datetime(jiff::tz::TimeZone::system()),
+                    now.clone(),
                 )));
                 day.add_css_class("dim-label");
                 line.append(&day);
