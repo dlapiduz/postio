@@ -447,16 +447,13 @@ pub struct ContactCardViewFfi {
     pub lines: Vec<CardLineFfi>,
     pub files_title: Option<String>,
     pub files: Vec<CardFileFfi>,
-    /// "Keys", when any are known for this person.
     pub keys_title: Option<String>,
     pub keys: Vec<CardKeyFfi>,
 }
 
-/// A key known for the person: its fingerprint in groups of four, and where it came from.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CardKeyFfi {
     pub fingerprint: String,
-    /// "From ada@example.org's Autocrypt header · accepted for ada@example.org".
     pub text: String,
 }
 

@@ -1,4 +1,4 @@
-macos 1882
+macos 1877
 postio-account 1387
 postio-ai 53
 postio-bench 103

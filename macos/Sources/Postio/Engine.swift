@@ -710,7 +710,6 @@ final class Engine {
         source = model
     }
 
-    /// Over the message window while one is open, else over the list.
     private func apply(_ change: SourceModel.Change) {
         switch change {
         case .open:

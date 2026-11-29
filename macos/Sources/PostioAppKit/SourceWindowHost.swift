@@ -1,9 +1,6 @@
 import AppKit
 import PostioKit
 
-/// What the Source surface asks of a window: the pasteboard, a place to save, a key file to read,
-/// the find bar of the text in front. A file is written or read only through a panel the person
-/// used.
 @MainActor
 public final class SourceWindowHost: SourceHost {
     public init() {}

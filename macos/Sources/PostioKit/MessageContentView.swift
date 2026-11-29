@@ -468,8 +468,6 @@ struct MessageSenderBlock: View {
     }
 }
 
-/// A word after the sender in the quiet style: no icon, no accent, no colour. A press opens
-/// Verification.
 struct SignedMarkView: View {
     let mark: SignedMarkFfi
     let open: () -> Void

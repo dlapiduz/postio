@@ -63,8 +63,6 @@ pub struct FocusMessageViewFfi {
     pub actions: Vec<FocusVerbFfi>,
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
-    /// "Signed" or "Signed · accepted" after the sender, when the whole message verified. A press
-    /// runs its `command`.
     pub signed: Option<SignedMarkFfi>,
 }
 
@@ -72,7 +70,6 @@ pub struct FocusMessageViewFfi {
 pub struct SignedMarkFfi {
     pub label: String,
     pub accessible_name: String,
-    /// `view_source`, which opens the Verification tab.
     pub command: String,
 }
 

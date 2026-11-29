@@ -2,7 +2,6 @@ import Foundation
 import Observation
 import PostioFFI
 
-/// Every call blocks on the store, so none runs on the main actor.
 public protocol MessageWindowSource: AnyObject, Sendable {
     func focusMessageView(message: Int64, index: UInt32, total: UInt32) -> FocusMessageViewFfi
     func focusReaderDocument(
@@ -391,8 +390,6 @@ public final class MessageWindowModel {
         report(moreOpen, find.isOpen)
     }
 
-    /// If `message` is on screen, reread in place keeping the treatment and the place being read
-    /// (#1788).
     public func bodyLanded(_ message: Int64) {
         guard place != nil, shown == message else { return }
         read(message, keepingScroll: displayed == message)

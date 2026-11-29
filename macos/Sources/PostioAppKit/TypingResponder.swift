@@ -8,8 +8,6 @@ import PostioKit
 public enum TypingResponder {
     public static func isTyping(_ responder: NSResponder?) -> Bool {
         guard let responder else { return false }
-        // A text view nobody can type into (the Source surface's) takes no characters, so its keys
-        // are commands.
         if let text = responder as? NSTextView, !text.isEditable { return false }
         if responder is NSTextInputClient { return true }
         // `NSTextField` is an `NSControl`, not an input client, in the moment before its editor is

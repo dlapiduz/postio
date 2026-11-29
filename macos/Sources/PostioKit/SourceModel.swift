@@ -2,8 +2,6 @@ import Foundation
 import Observation
 import PostioFFI
 
-/// Every call blocks on the store, and the raw tab may reach the server, so none runs on the main
-/// actor.
 public protocol SourceEngine: AnyObject, Sendable {
     func focusSourceView(message: Int64) throws -> SourceViewFfi
     func focusSourceSave(message: Int64, path: String) throws -> String
@@ -13,7 +11,6 @@ public protocol SourceEngine: AnyObject, Sendable {
 
 extension PostioSession: SourceEngine {}
 
-/// What only a window can do: put text on the pasteboard, ask for a place, find in a text view.
 @MainActor
 public protocol SourceHost: AnyObject {
     func copy(_ text: String)
@@ -22,7 +19,6 @@ public protocol SourceHost: AnyObject {
     func findInText()
 }
 
-/// The raw tab as one string, with where each fold stands in it.
 public struct RawLayout: Equatable, Sendable {
     public struct Fold: Equatable, Sendable {
         public let segment: Int
@@ -54,8 +50,6 @@ public struct RawLayout: Equatable, Sendable {
         self.folds = folds
     }
 
-    /// The fold the caret is in or the next one after it, else the first: the same choice a click
-    /// and Return both make.
     public func fold(at caret: Int) -> Fold? {
         folds.first { $0.range.location + $0.range.length >= caret } ?? folds.first
     }
@@ -65,8 +59,6 @@ public struct RawLayout: Equatable, Sendable {
     }
 }
 
-/// The controller owns whether the surface is up, its tab and what Esc closes; this holds what was
-/// read for it and what only a window knows (the caret, the selection). No AppKit (#1264).
 @MainActor
 @Observable
 public final class SourceModel {
@@ -88,10 +80,8 @@ public final class SourceModel {
     public private(set) var tab: SourceTabFfi = .verification
     public private(set) var unfolded: Set<Int> = []
     public private(set) var notice: String?
-    /// Moves the caret and the selection off the controller's books: they are the text view's.
     public private(set) var caret = 0
     public private(set) var selected: String?
-    /// Bumped on every tab change, so the window can put the keyboard in the page that came up.
     public private(set) var tabToken = 0
 
     public var isOpen: Bool { message != nil }
@@ -141,20 +131,17 @@ public final class SourceModel {
         }
     }
 
-    /// A body or the raw source landed, or a key was accepted: read it again in place.
     public func refresh() {
         guard let message else { return }
         load(message)
     }
 
-    /// `true` when it was up: the controller is told by whoever presented it.
     public func closedByToolkit() -> Bool {
         guard message != nil else { return false }
         reset()
         return true
     }
 
-    /// A button on the surface: the controller runs it, as it runs the key.
     public func press(_ command: String) { invoke(command) }
 
     public func caretMoved(to caret: Int, selected: String?) {
@@ -168,7 +155,6 @@ public final class SourceModel {
             segments: view.raw.segments, bytes: Data(view.raw.bytes), unfolded: unfolded)
     }
 
-    /// What `copy_source` puts on the pasteboard: the selection, else the whole message.
     public var copyText: String? {
         if let selected { return selected }
         guard let view, !view.raw.bytes.isEmpty else { return nil }
@@ -268,7 +254,6 @@ public final class SourceModel {
             })
     }
 
-    /// Runs `work` off the main actor and shows what it says, or why it could not.
     private func say(_ work: @escaping @Sendable () throws -> String) {
         pending.append(
             Task { [weak self] in

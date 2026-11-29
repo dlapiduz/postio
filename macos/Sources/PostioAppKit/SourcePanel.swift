@@ -3,9 +3,6 @@ import PostioFFI
 import PostioKit
 import SwiftUI
 
-/// The Source surface: Verification, Headers and Raw over the list or the open message. The words
-/// are the engine's; the bytes of a message go to native text views that are not editable and do not
-/// detect links, and to nothing that would run their markup.
 public struct SourcePanel: View {
     let model: SourceModel
 
@@ -115,7 +112,6 @@ public struct SourcePanel: View {
         }
     }
 
-    /// Every page stays alive and the others hide, so a tab keeps its scroll while another is shown.
     private func page<Content: View>(_ tab: SourceTabFfi, @ViewBuilder _ content: () -> Content)
         -> some View
     {
@@ -195,7 +191,6 @@ public struct SourcePanel: View {
     }
 }
 
-/// What the Headers and Raw tabs show, as attributed text with no link in it.
 public enum SourceText {
     static var mono: NSFont { .monospacedSystemFont(ofSize: 12, weight: .regular) }
     static var name: NSFont { .monospacedSystemFont(ofSize: 12, weight: .bold) }
@@ -266,8 +261,6 @@ public enum SourceText {
     }
 }
 
-/// A read-only text view: selectable and searchable, never editable, with no link or data
-/// detection, so a message's bytes stay text.
 final class SourceNSTextView: NSTextView {
     var folds: [NSRange] = []
     var onFold: ((Int) -> Void)?

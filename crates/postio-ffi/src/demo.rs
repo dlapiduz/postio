@@ -168,8 +168,7 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
         Some(socket) => options.answering_agents_at(socket),
         None => options,
     };
-    // These seeds' bytes are on this machine: the attachment indexer reads the search seed's files,
-    // and the Source surface reads the others' messages.
+    // These seeds' bytes are on this machine, for the indexer and the Source surface.
     let options = if matches!(
         seed,
         postio_demo::Seed::Search | postio_demo::Seed::Source | postio_demo::Seed::Signed

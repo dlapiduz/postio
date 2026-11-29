@@ -14,9 +14,6 @@ pub fn read_anchors_with(source: fn() -> Vec<Vec<u8>>) {
     let _ = ANCHOR_SOURCE.set(source);
 }
 
-/// DER certificates a frontend read from its platform's store (the Mac's keychain). They replace
-/// what `read_anchors_with` reads from disk, and a message checked before this was called stays
-/// as it was checked, so it is called before the session opens.
 pub fn provide_anchors(certificates: Vec<Vec<u8>>) {
     *PROVIDED.lock().expect("anchors lock") = Some(std::sync::Arc::new(certificates));
 }

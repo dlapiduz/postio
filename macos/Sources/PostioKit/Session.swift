@@ -15,7 +15,6 @@ public final class PostioSession {
     /// before there is any UI to report it in.
     public static func startLogging() { PostioFFI.startLogging() }
 
-    /// DER certificates the Mac trusts, handed down before the store opens: Rust checks the chain.
     public static func provideTrustAnchors(_ certificates: [Data]) {
         PostioFFI.setTrustAnchors(certificates: certificates)
     }
@@ -356,7 +355,6 @@ public final class PostioSession {
             message: message, remote: remote, chosen: chosen, mainWidth: mainWidth)
     }
 
-    /// The Source surface, read from this machine; the raw tab may reach the server. Never on the
     /// main actor.
     public nonisolated func focusSourceView(message: Int64) throws -> SourceViewFfi {
         try inner.focusSourceView(message: message)

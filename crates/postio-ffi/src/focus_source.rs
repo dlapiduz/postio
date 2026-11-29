@@ -1,6 +1,3 @@
-//! The Source surface for the Mac: `postio_ui::source`'s view, in the words the surface draws. The
-//! bytes of a message go to a native text view and nowhere else (a renderer would run its markup).
-
 use postio_ui::source::{self, RawSegment, SourceView, Tab};
 
 use crate::session::{Session, SessionError};
@@ -22,7 +19,6 @@ impl From<Tab> for SourceTabFfi {
     }
 }
 
-/// Where the surface opened from: the list, or the message the person is reading.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SourceOverFfi {
     List,
@@ -38,7 +34,6 @@ impl From<postio_focus::Over> for SourceOverFfi {
     }
 }
 
-/// What the controller asks the open surface to do.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SourceVerbFfi {
     Tab { tab: SourceTabFfi },
@@ -66,10 +61,8 @@ impl SourceVerbFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SourceButtonFfi {
-    /// The registry's id, for `invoke`.
     pub command: String,
     pub title: String,
-    /// As the keymap in force spells it, or `None` when unbound.
     pub key: Option<String>,
 }
 
@@ -97,11 +90,9 @@ pub struct SourceSectionFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SourceHeaderRowFfi {
-    /// "──── Added by your provider", above a row a boundary sets apart.
     pub boundary: Option<String>,
     pub name: String,
     pub value: String,
-    /// "as written: …" when the stored line differs from what is shown.
     pub as_written: Option<String>,
 }
 
@@ -113,7 +104,6 @@ pub struct SourceHeadersFfi {
     pub rows: Vec<SourceHeaderRowFfi>,
 }
 
-/// A run of the raw tab: text, or a fold that stands for `start..end` of the bytes until pressed.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SourceSegmentFfi {
     pub text: String,
@@ -128,7 +118,6 @@ pub struct SourceFoldFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SourceRawFfi {
-    /// Why there are no bytes yet, in place of them.
     pub state_line: Option<String>,
     pub segments: Vec<SourceSegmentFfi>,
     pub bytes: Vec<u8>,
@@ -138,7 +127,6 @@ pub struct SourceRawFfi {
 pub struct SourceViewFfi {
     pub message: i64,
     pub title: String,
-    /// The name Save as .eml offers.
     pub save_name: String,
     pub tabs: Vec<SourceTabWordsFfi>,
     pub close: SourceButtonFfi,
@@ -146,18 +134,15 @@ pub struct SourceViewFfi {
     pub save: SourceButtonFfi,
     pub find_placeholder: String,
     pub import_key: SourceButtonFfi,
-    /// The label on the open panel Import key raises.
     pub import_title: String,
     pub verification: Vec<SourceSectionFfi>,
     pub headers: SourceHeadersFfi,
     pub raw: SourceRawFfi,
 }
 
-/// What importing a message's attached keys came to.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SourceImportedFfi {
     pub line: String,
-    /// Nothing was attached: ask for a key file, and hand it to `focus_source_import_file`.
     pub needs_file: bool,
 }
 
@@ -277,8 +262,6 @@ fn unavailable(message: impl ToString) -> SessionError {
 
 #[uniffi::export]
 impl Session {
-    /// `message`'s Source surface from this machine's store, so never on the main actor. A raw tab
-    /// that is still being fetched says so and `MessagesChanged` follows the fetch.
     pub fn focus_source_view(&self, message: i64) -> Result<SourceViewFfi, SessionError> {
         let client = self
             .client()
@@ -288,7 +271,6 @@ impl Session {
         Ok(words(message, view, &self.focus_driver().keymap()))
     }
 
-    /// Writes `message`'s source to `path`, whole, and says what was saved.
     pub fn focus_source_save(&self, message: i64, path: String) -> Result<String, SessionError> {
         let client = self
             .client()
@@ -305,7 +287,6 @@ impl Session {
         Ok(postio_ui::reader::parts::saved(&name))
     }
 
-    /// Imports the keys attached to `message`; when none are, `needs_file` says to ask for a file.
     pub fn focus_source_import_attached(
         &self,
         message: i64,
@@ -323,7 +304,6 @@ impl Session {
         })
     }
 
-    /// Imports the public keys in the file at `path`, and says what was kept.
     pub fn focus_source_import_file(&self, path: String) -> Result<String, SessionError> {
         use postio_client::protocol::ImportFrom;
         let client = self
