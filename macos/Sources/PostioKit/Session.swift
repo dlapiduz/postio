@@ -15,6 +15,11 @@ public final class PostioSession {
     /// before there is any UI to report it in.
     public static func startLogging() { PostioFFI.startLogging() }
 
+    /// DER certificates the Mac trusts, handed down before the store opens: Rust checks the chain.
+    public static func provideTrustAnchors(_ certificates: [Data]) {
+        PostioFFI.setTrustAnchors(certificates: certificates)
+    }
+
     /// Blocks: the keyring round trip can wait on a user prompt, so never call on the main actor. A
     /// locked keyring arrives as `.keyringLocked`, distinct from a broken store.
     public static func open() throws -> PostioSession {
@@ -351,10 +356,22 @@ public final class PostioSession {
             message: message, remote: remote, chosen: chosen, mainWidth: mainWidth)
     }
 
-    /// May fetch from the server, the person having asked for these bytes by name: never on the
+    /// The Source surface, read from this machine; the raw tab may reach the server. Never on the
     /// main actor.
-    public nonisolated func rawSource(_ message: Int64) throws -> Data {
-        try inner.rawSource(message: message)
+    public nonisolated func focusSourceView(message: Int64) throws -> SourceViewFfi {
+        try inner.focusSourceView(message: message)
+    }
+
+    public nonisolated func focusSourceSave(message: Int64, path: String) throws -> String {
+        try inner.focusSourceSave(message: message, path: path)
+    }
+
+    public nonisolated func focusSourceImportAttached(message: Int64) throws -> SourceImportedFfi {
+        try inner.focusSourceImportAttached(message: message)
+    }
+
+    public nonisolated func focusSourceImportFile(path: String) throws -> String {
+        try inner.focusSourceImportFile(path: path)
     }
 
     public nonisolated func readerFont(_ name: String) -> Data? { inner.readerFont(name: name) }

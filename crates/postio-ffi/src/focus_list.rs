@@ -54,6 +54,7 @@ pub enum SurfaceKindFfi {
     Contacts,
     ThreadMenu,
     Outline,
+    Source,
 }
 
 impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
@@ -75,6 +76,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
             SurfaceKindFfi::Contacts => Kind::Contacts,
             SurfaceKindFfi::ThreadMenu => Kind::ThreadMenu,
             SurfaceKindFfi::Outline => Kind::Outline,
+            SurfaceKindFfi::Source => Kind::Source,
         }
     }
 }
@@ -100,6 +102,7 @@ impl SurfaceKindFfi {
             Kind::Contacts => SurfaceKindFfi::Contacts,
             Kind::ThreadMenu => SurfaceKindFfi::ThreadMenu,
             Kind::Outline => SurfaceKindFfi::Outline,
+            Kind::Source => SurfaceKindFfi::Source,
             _ => return None,
         })
     }
@@ -119,7 +122,6 @@ pub enum ReaderVerbFfi {
     /// there is none, `focus_match_edge(false)`.
     PrevMatch,
     SwitchTreatment,
-    ViewSource,
     ShowMore,
 }
 
@@ -974,12 +976,15 @@ impl FocusDriver {
                     self.say(UiEvent::FocusReader { verb });
                 }
             }
-            Intent::OpenSource {
-                over: postio_focus::Over::Message,
-                ..
-            } => self.say(UiEvent::FocusReader {
-                verb: ReaderVerbFfi::ViewSource,
+            Intent::OpenSource { message, over, .. } => self.say(UiEvent::FocusOpenSource {
+                message: message.get(),
+                over: over.into(),
             }),
+            Intent::Source(verb) => {
+                if let Some(verb) = crate::focus_source::SourceVerbFfi::of(verb) {
+                    self.say(UiEvent::FocusSource { verb });
+                }
+            }
             Intent::ThreadBar(view) => self.say(UiEvent::FocusThreadBar { view: view.into() }),
             Intent::Kicker(text) => self.say(UiEvent::FocusKicker { text }),
             Intent::OlderBanner(banner) => self.say(UiEvent::FocusOlderBanner {

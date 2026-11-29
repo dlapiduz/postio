@@ -514,6 +514,17 @@ pub enum UiEvent {
     /// repaint the badge.
     /// Boundary-local.
     NoticesChanged,
+    /// Put the Source surface for `message` up, over the list or over the message window, on
+    /// Verification, and read it with `focus_source_view`. It closes on `FocusCloseSurface {
+    /// kind: Source }`; say `focus_surface_closed(Source)` only for a close the toolkit made.
+    FocusOpenSource {
+        message: i64,
+        over: crate::focus_source::SourceOverFfi,
+    },
+    /// The open Source surface does this: a tab, copy, save, unfold, find or import.
+    FocusSource {
+        verb: crate::focus_source::SourceVerbFfi,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

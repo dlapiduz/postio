@@ -63,6 +63,17 @@ pub struct FocusMessageViewFfi {
     pub actions: Vec<FocusVerbFfi>,
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
+    /// "Signed" or "Signed · accepted" after the sender, when the whole message verified. A press
+    /// runs its `command`.
+    pub signed: Option<SignedMarkFfi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SignedMarkFfi {
+    pub label: String,
+    pub accessible_name: String,
+    /// `view_source`, which opens the Verification tab.
+    pub command: String,
 }
 
 #[uniffi::export]
@@ -228,6 +239,17 @@ impl Session {
             actions,
             more,
             attachments,
+            signed: reading.and_then(|reading| {
+                let mark = reading.authenticity.mark?;
+                let address = envelope
+                    .and_then(|envelope| envelope.from.first())
+                    .map_or("", |from| from.address.as_str());
+                Some(SignedMarkFfi {
+                    label: mark.label().to_owned(),
+                    accessible_name: mark.accessible_name(address),
+                    command: CommandId::ViewSource.to_string(),
+                })
+            }),
         }
     }
 }

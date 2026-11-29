@@ -195,7 +195,7 @@ struct ThreadBarTests {
         let view = FocusMessageViewFfi(
             message: 7, subject: "Harbor API draft v3", position: "Message 1 of 3",
             labels: [], addLabel: action, fields: [], date: "", marker: nil, dismiss: action,
-            actions: [], more: nil, attachments: [])
+            actions: [], more: nil, attachments: [], signed: nil)
         let walking = MessageHeaderWords(view: view, thread: thread, binding: { _ in nil })
         let ids = MessageBlock.blocks(words: walking, document: nil, unsubscribe: .offered).map(\.id)
         #expect(Array(ids.prefix(3)) == ["olderBanner", "kicker", "subject"])

@@ -6,19 +6,35 @@ use postio_storage::repository::{
 use postio_storage::{BlobStore, Checkout, Store, WritePriority};
 
 static ANCHOR_SOURCE: std::sync::OnceLock<fn() -> Vec<Vec<u8>>> = std::sync::OnceLock::new();
-static ANCHORS: std::sync::OnceLock<Vec<Vec<u8>>> = std::sync::OnceLock::new();
+static SOURCED: std::sync::OnceLock<std::sync::Arc<Vec<Vec<u8>>>> = std::sync::OnceLock::new();
+static PROVIDED: std::sync::Mutex<Option<std::sync::Arc<Vec<Vec<u8>>>>> =
+    std::sync::Mutex::new(None);
 
 pub fn read_anchors_with(source: fn() -> Vec<Vec<u8>>) {
     let _ = ANCHOR_SOURCE.set(source);
 }
 
-fn anchors() -> &'static [Vec<u8>] {
-    ANCHORS.get_or_init(|| {
-        ANCHOR_SOURCE
-            .get()
-            .map(|source| source())
-            .unwrap_or_default()
-    })
+/// DER certificates a frontend read from its platform's store (the Mac's keychain). They replace
+/// what `read_anchors_with` reads from disk, and a message checked before this was called stays
+/// as it was checked, so it is called before the session opens.
+pub fn provide_anchors(certificates: Vec<Vec<u8>>) {
+    *PROVIDED.lock().expect("anchors lock") = Some(std::sync::Arc::new(certificates));
+}
+
+fn anchors() -> std::sync::Arc<Vec<Vec<u8>>> {
+    if let Some(provided) = PROVIDED.lock().expect("anchors lock").clone() {
+        return provided;
+    }
+    SOURCED
+        .get_or_init(|| {
+            std::sync::Arc::new(
+                ANCHOR_SOURCE
+                    .get()
+                    .map(|source| source())
+                    .unwrap_or_default(),
+            )
+        })
+        .clone()
 }
 
 const INLINE: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
@@ -162,7 +178,7 @@ async fn check_one(
     if postio_signature::signed_scope(&bytes).and_then(|scope| scope.format())
         == Some(Format::Smime)
     {
-        for anchor in anchors() {
+        for anchor in anchors().iter() {
             keys.push_anchor(anchor.clone());
         }
     }

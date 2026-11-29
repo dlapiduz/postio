@@ -65,6 +65,7 @@ async-trait = { workspace = true }
 chrono = { workspace = true, features = ["std"] }
 postio-index.workspace = true
 postio-demo.workspace = true
+postio-signature.workspace = true
 postio-storage = { workspace = true, features = ["test-support"] }
 postio-test-support.workspace = true
 tempfile = { workspace = true }

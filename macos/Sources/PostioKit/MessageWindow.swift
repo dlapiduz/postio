@@ -2,14 +2,12 @@ import Foundation
 import Observation
 import PostioFFI
 
-/// Every call blocks on the store, and `rawSource` may reach the server, so none runs on the main
-/// actor.
+/// Every call blocks on the store, so none runs on the main actor.
 public protocol MessageWindowSource: AnyObject, Sendable {
     func focusMessageView(message: Int64, index: UInt32, total: UInt32) -> FocusMessageViewFfi
     func focusReaderDocument(
         message: Int64, remote: RemoteImagesFfi, chosen: TreatmentFfi?, mainWidth: Int32
     ) -> FocusReaderDocumentFfi
-    func rawSource(_ message: Int64) throws -> Data
     func openChoices(_ message: Int64, _ document: String) -> OpenChoicesFfi
     func openAttachment(_ message: Int64, _ attachment: Int64) throws -> String
     func saveAttachment(_ message: Int64, _ attachment: Int64, to: String) throws -> String
@@ -54,8 +52,6 @@ public final class MessageWindowModel {
     public private(set) var chosen: TreatmentFfi?
     /// The body keeps the place being read when the last document only switched treatment.
     public private(set) var keepsScroll = false
-    public private(set) var source: String?
-    public private(set) var showingSource = false
     public private(set) var moreOpen = false
     public private(set) var find = FindInMessage()
     public private(set) var unsubscribing = Unsubscribing()
@@ -193,8 +189,6 @@ public final class MessageWindowModel {
         view = nil
         document = nil
         chosen = nil
-        source = nil
-        showingSource = false
         keepsScroll = false
         moreOpen = false
         find.close()
@@ -361,15 +355,7 @@ public final class MessageWindowModel {
         case .switchTreatment:
             guard let shownTreatment = document?.treatmentShown else { return }
             chosen = shownTreatment == .paper ? .appColours : .paper
-            showingSource = false
-            source = nil
             loadDocument(keepingScroll: true)
-        case .viewSource:
-            if showingSource {
-                closeSource()
-            } else {
-                openSource()
-            }
         }
     }
 
@@ -378,11 +364,6 @@ public final class MessageWindowModel {
         keep(sender, document.treatmentShown)
         chosen = nil
         loadDocument(keepingScroll: true)
-    }
-
-    public func closeSource() {
-        showingSource = false
-        source = nil
     }
 
     public func setFindQuery(_ text: String) {
@@ -410,15 +391,11 @@ public final class MessageWindowModel {
         report(moreOpen, find.isOpen)
     }
 
-    /// If `message` is on screen, reread in place keeping the treatment and the place being read;
-    /// not under the source `v` put there (#1788).
+    /// If `message` is on screen, reread in place keeping the treatment and the place being read
+    /// (#1788).
     public func bodyLanded(_ message: Int64) {
         guard place != nil, shown == message else { return }
-        if showingSource {
-            loadView(message)
-        } else {
-            read(message, keepingScroll: displayed == message)
-        }
+        read(message, keepingScroll: displayed == message)
     }
 
     public func networkReturned() {
@@ -433,8 +410,6 @@ public final class MessageWindowModel {
     private func show(_ message: Int64) {
         shown = message
         chosen = nil
-        source = nil
-        showingSource = false
         settledRead = nil
         armDwell()
         read(message, keepingScroll: false)
@@ -488,23 +463,9 @@ public final class MessageWindowModel {
         pending.append(
             Task { [weak self] in
                 try? await Task.sleep(for: Self.drawPatience)
-                guard let self, self.displayed == message, !self.showingSource, self.matchBanner != nil
+                guard let self, self.displayed == message, self.matchBanner != nil
                 else { return }
                 self.find.arrive(self.searchWords, backwards: backwards)
-            })
-    }
-
-    private func loadView(_ message: Int64) {
-        guard let place else { return }
-        let token = gate.begin()
-        let source = engine
-        pending.append(
-            Task { [weak self] in
-                let view = await Task.detached {
-                    source.focusMessageView(message: message, index: place.index, total: place.total)
-                }.value
-                guard let self, self.gate.isCurrent(token), self.displayed == message else { return }
-                self.view = view
             })
     }
 
@@ -527,30 +488,6 @@ public final class MessageWindowModel {
                 guard let self, self.documentGate.isCurrent(token), self.displayed == message else { return }
                 self.keepsScroll = keepingScroll
                 self.document = document
-            })
-    }
-
-    private func openSource() {
-        guard let message = shown else { return }
-        showingSource = true
-        // A document still on its way is not drawn under the source.
-        _ = documentGate.begin()
-        let source = engine
-        pending.append(
-            Task { [weak self] in
-                let text = await Task.detached { () -> String in
-                    do {
-                        let bytes = try source.rawSource(message)
-                        // Server bytes are not promised UTF-8; a lossy view is still the source.
-                        return String(decoding: bytes, as: UTF8.self)
-                    } catch let error as SessionError {
-                        return Self.sentence(error)
-                    } catch {
-                        return String(describing: error)
-                    }
-                }.value
-                guard let self, self.showingSource, self.shown == message else { return }
-                self.source = text
             })
     }
 

@@ -86,6 +86,7 @@ public struct MessageHeaderWords: Equatable {
     public let date: String
     public let card: Card?
     public let attachments: [FocusAttachmentFfi]
+    public let signed: SignedMarkFfi?
 
     public init(
         view: FocusMessageViewFfi, thread: Thread = .none, binding: (String) -> String?
@@ -107,6 +108,7 @@ public struct MessageHeaderWords: Equatable {
                 actions: marker.actions.map(key), dismiss: key(view.dismiss))
         }
         attachments = view.attachments
+        signed = view.signed
     }
 }
 
@@ -230,7 +232,8 @@ public struct MessageContentView<BodyView: View>: View {
             MessageLabelsLine(labels: words.labels, add: words.addLabel, run: run)
         case .sender:
             MessageSenderBlock(
-                fields: words.fields, date: words.date, replyTo: words.thread.replyTo)
+                fields: words.fields, date: words.date, replyTo: words.thread.replyTo,
+                signed: words.signed, run: run)
         case let .senderWarning(warning):
             Label(warning, systemImage: "exclamationmark.triangle")
                 .font(.system(size: 12.5))
@@ -384,6 +387,8 @@ struct MessageSenderBlock: View {
     let date: String
     /// E.g. "Ana Ruiz, Mon 21 Sep (message 1)"; nil when it answers the message just before.
     var replyTo: String?
+    var signed: SignedMarkFfi?
+    var run: (String) -> Void = { _ in }
 
     /// "Reply to" does not fit the usual column, so the block that has it widens it.
     private var labelColumn: CGFloat {
@@ -400,6 +405,10 @@ struct MessageSenderBlock: View {
                         .frame(width: labelColumn, alignment: .leading)
                     people(field, first: index == 0)
                         .help(field.all)
+                    if index == 0, let signed {
+                        SignedMarkView(mark: signed) { run(signed.command) }
+                            .padding(.leading, 10)
+                    }
                     Spacer(minLength: 12)
                     if index == 0 {
                         Text(date)
@@ -429,7 +438,7 @@ struct MessageSenderBlock: View {
         .padding(.vertical, MessageRhythm.senderPadding)
         .overlay(alignment: .top) { Rectangle().fill(.separator).frame(height: 1) }
         .overlay(alignment: .bottom) { Rectangle().fill(.separator).frame(height: 1) }
-        .accessibilityElement(children: .combine)
+        .accessibilityElement(children: signed == nil ? .combine : .contain)
     }
 
     private func people(_ field: FocusFieldFfi, first: Bool) -> some View {
@@ -456,6 +465,27 @@ struct MessageSenderBlock: View {
             line = line + Text(" " + more).font(.system(size: 13.5)).foregroundColor(.secondary)
         }
         return line.lineLimit(2).textSelection(.enabled)
+    }
+}
+
+/// A word after the sender in the quiet style: no icon, no accent, no colour. A press opens
+/// Verification.
+struct SignedMarkView: View {
+    let mark: SignedMarkFfi
+    let open: () -> Void
+
+    var body: some View {
+        Button(action: open) {
+            Text(mark.label)
+                .font(.system(size: 12))
+                .foregroundStyle(.secondary)
+                .padding(.horizontal, 6)
+                .padding(.vertical, 1)
+                .background(RoundedRectangle(cornerRadius: 4).fill(.quaternary))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(mark.accessibleName)
     }
 }
 
