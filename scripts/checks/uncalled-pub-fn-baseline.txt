@@ -28,7 +28,12 @@ conformance_cases                 # crates/postio-core/src/aim.rs:346
 dry_run                           # crates/postio-contact-sync/src/lib.rs:664 -- the gate's read-only entry; the host plans through `plan` today, and the confirmed write path that would call it is off (CONTACT_SYNC_WRITES) until the maintainer reviews a dry run
 extend_selection_to               # crates/postio-core/src/state.rs:562
 extensions_to_enable              # crates/postio-account/src/imap/dispatch.rs:197
+fail_next                         # crates/postio-dav/src/fake.rs -- sync's calendar cases (specs/017-calendar T034) queue faults with it
 failing_tls                       # crates/postio-account/src/imap/transport.rs:618
+from_datetime                     # crates/postio-model/src/chrono_bridge.rs:72 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
+from_duration                     # crates/postio-model/src/chrono_bridge.rs:80 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
+from_weekday                      # crates/postio-model/src/chrono_bridge.rs:103 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
+from_zoned                        # crates/postio-model/src/chrono_bridge.rs:94 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 granting                          # crates/postio-contact-sync/src/lib.rs:738 -- the fake address book's answer to the permission prompt, for the gate's tests and the Swift fakes' Rust twin
 group_mail_query                  # crates/postio-ui/src/contacts.rs:27 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 group_rows                        # crates/postio-storage/src/repository/contacts.rs:1059 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
@@ -89,11 +94,16 @@ set_thread                        # crates/postio-storage/src/repository/message
 set_user_active                   # crates/postio-sync/src/backfill.rs:483
 suggestion_line                   # crates/postio-ui/src/contacts.rs:99 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 suspend                           # crates/postio-sync/src/watch.rs:510
+sync_account                      # crates/postio-sync/src/caldav.rs -- the host's poll (specs/017-calendar T034, wired with T036's account switch) calls it
 temporary_directory               # crates/postio-storage/src/blob.rs:145
 text_bytes                        # crates/postio-storage/src/repository/messages.rs:547
 thread_page                       # crates/postio-runtime/src/store/local.rs -- the threaded window under MailStore::list_page; for runtime_suite/thread_store, which measures it on purpose
 timing_out_after_the_payload      # crates/postio-smtp/src/transport.rs:594
+to_duration                       # crates/postio-model/src/chrono_bridge.rs:76 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
+to_system_zoned                   # crates/postio-model/src/chrono_bridge.rs:90 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
+to_weekday                        # crates/postio-model/src/chrono_bridge.rs:98 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 user_names                        # crates/postio-storage/src/repository/contacts.rs:924 -- what with_user_names reads
+utf16_of                          # crates/postio-body/src/projection.rs -- the Mac's NSTextView surface (specs/015-native-composer T053) converts offsets with it
 vanishing_after_the_payload       # crates/postio-smtp/src/transport.rs:583
 vanishing_at                      # crates/postio-smtp/src/transport.rs:572
 watch_policy_at                   # crates/postio-session/src/lib.rs:128
@@ -102,6 +112,3 @@ with_connect_timeout              # crates/postio-account/src/imap/settings.rs:1
 with_html                         # crates/postio-model/src/account.rs:188
 with_internal_date                # crates/postio-account/src/backend/message.rs:638
 with_user_names                   # crates/postio-ui/src/reader/header.rs:162 -- the To and Cc names of the reader header (FR-032); the Mac window reads the sender the list statement already names
-fail_next                         # crates/postio-dav/src/fake.rs -- sync's calendar cases (specs/017-calendar T034) queue faults with it
-sync_account                      # crates/postio-sync/src/caldav.rs -- the host's poll (specs/017-calendar T034, wired with T036's account switch) calls it
-utf16_of                          # crates/postio-body/src/projection.rs -- the Mac's NSTextView surface (specs/015-native-composer T053) converts offsets with it
