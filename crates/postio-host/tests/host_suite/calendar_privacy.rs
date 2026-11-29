@@ -34,9 +34,15 @@ async fn a_hostile_event_is_stored_listed_opened_and_found_with_no_connection() 
     )
     .await
     .expect("stored");
-    let page = agenda_page(&database, AgendaAnchor::From(now), 10, &Utc, now)
-        .await
-        .expect("a page");
+    let page = agenda_page(
+        &database,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now)),
+        10,
+        &Utc,
+        now,
+    )
+    .await
+    .expect("a page");
     let detail = event_detail(&database, page[0].cursor())
         .await
         .expect("a read")

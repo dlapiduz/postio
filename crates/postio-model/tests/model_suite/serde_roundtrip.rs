@@ -312,3 +312,18 @@ fn ids_serialize_transparently() {
         "\"<a@b>\""
     );
 }
+
+#[test]
+fn a_repeat_writes_its_weekdays_by_their_short_names() {
+    let repeat = postio_model::calendar::Repeat {
+        frequency: postio_model::calendar::Frequency::Weekly,
+        interval: 1,
+        weekdays: vec![jiff::civil::Weekday::Monday, jiff::civil::Weekday::Sunday],
+        until: Some(jiff::civil::date(2026, 12, 31)),
+        count: None,
+    };
+    let json = serde_json::to_string(&repeat).expect("serialize");
+    assert!(json.contains(r#""weekdays":["Mon","Sun"]"#), "{json}");
+    assert!(json.contains(r#""until":"2026-12-31""#), "{json}");
+    roundtrip(&repeat);
+}
