@@ -48,7 +48,7 @@ impl Fixture {
         let mut message = parsed.into_message(
             self.account.id,
             self.inbox,
-            Utc::now() - Duration::minutes(minutes),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - Duration::minutes(minutes)),
         );
         let connection = self.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);

@@ -187,7 +187,7 @@ impl World {
         let mut copy = postio_model::mime::parse(raw.as_bytes()).into_message(
             self.account.id,
             self.sent.id,
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         let id = MessageRepository::new(&self.connection)
             .create(&mut copy)

@@ -450,7 +450,11 @@ async fn file_sent_locally(
     smtp: &SmtpContext<'_>,
     job: &SendJob,
 ) -> Option<Message> {
-    let mut message = mime::parse(&job.raw).into_message(job.account, job.sent_mailbox, Utc::now());
+    let mut message = mime::parse(&job.raw).into_message(
+        job.account,
+        job.sent_mailbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.flags = job.sent_flags();
     message.labels = job.label_ids();
     message.bcc = job.bcc.clone();
@@ -687,8 +691,11 @@ async fn confirm_sent_copy(
             }
         }
         None => {
-            let mut message =
-                mime::parse(&job.raw).into_message(job.account, job.sent_mailbox, Utc::now());
+            let mut message = mime::parse(&job.raw).into_message(
+                job.account,
+                job.sent_mailbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.flags = flags;
             message.labels = job.label_ids();
             message.bcc = job.bcc.clone();

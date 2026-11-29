@@ -1735,7 +1735,7 @@ pub fn children(
             from: (start + 1) as u32,
             to: end as u32,
             senders: senders.join(", "),
-            day: crate::row::timestamp(run[0].at, now),
+            day: crate::row::timestamp(postio_model::chrono_bridge::from_timestamp(run[0].at), now),
         }
     };
     let mut out = Vec::new();
@@ -1757,7 +1757,10 @@ pub fn children(
                 (None, false) => "Unknown sender".to_owned(),
             },
             initials: crate::row::initials(member.from.as_ref()),
-            time: crate::row::timestamp(member.at, now),
+            time: crate::row::timestamp(
+                postio_model::chrono_bridge::from_timestamp(member.at),
+                now,
+            ),
         });
     }
     if view.members.len() > next {
@@ -3202,9 +3205,11 @@ mod tests {
                         EmailAddress::new(Some("Tom\u{e1}s Reyes"), "tomas@example.com")
                     }),
                     own: false,
-                    at: chrono::Utc
-                        .with_ymd_and_hms(2026, 9, 12 + number, 12, 0, 0)
-                        .unwrap(),
+                    at: postio_model::chrono_bridge::to_timestamp(
+                        chrono::Utc
+                            .with_ymd_and_hms(2026, 9, 12 + number, 12, 0, 0)
+                            .unwrap(),
+                    ),
                     seen: true,
                     has_attachments: false,
                     line: Line::Own(format!("message {number}")),
@@ -3252,7 +3257,12 @@ mod tests {
                     ResultChild::Gap { .. } => None,
                 })
                 .collect();
-            let said = |number: usize| crate::row::timestamp(view.members[number - 1].at, now());
+            let said = |number: usize| {
+                crate::row::timestamp(
+                    postio_model::chrono_bridge::from_timestamp(view.members[number - 1].at),
+                    now(),
+                )
+            };
             assert_eq!(
                 people,
                 [
@@ -3345,9 +3355,11 @@ mod tests {
         fn a_gap_dates_its_first_message_as_the_rows_do() {
             let mut view = harbor();
             for (at, member) in view.members.iter_mut().enumerate() {
-                member.at = chrono::Utc
-                    .with_ymd_and_hms(2026, 3, 16 + at as u32, 12, 0, 0)
-                    .unwrap();
+                member.at = postio_model::chrono_bridge::to_timestamp(
+                    chrono::Utc
+                        .with_ymd_and_hms(2026, 3, 16 + at as u32, 12, 0, 0)
+                        .unwrap(),
+                );
             }
             let kids = children(&view, &[found(4, Source::Body, "rate limit")], now());
             let gaps: Vec<String> = kids

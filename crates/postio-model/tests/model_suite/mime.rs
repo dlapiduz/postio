@@ -76,7 +76,9 @@ fn the_simplest_message_maps_onto_the_model() {
     assert_eq!(parsed.subject.as_deref(), Some("Tuesday walkthrough notes"));
     assert_eq!(
         parsed.date,
-        Some(Utc.with_ymd_and_hms(2026, 2, 10, 9, 15, 0).unwrap())
+        Some(postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 2, 10, 9, 15, 0).unwrap()
+        ))
     );
     assert_eq!(addresses(&parsed.from), ["ada.norwood@example.com"]);
     assert_eq!(
@@ -473,7 +475,7 @@ fn text_is_flowed_survives_into_message() {
     let message = parse("plain-text-flowed-reply").into_message(
         AccountId::new(1),
         MailboxId::new(1),
-        received_at(),
+        postio_model::chrono_bridge::to_timestamp(received_at()),
     );
     assert!(
         message.text_is_flowed,
@@ -928,7 +930,11 @@ fn a_parsed_message_becomes_a_domain_message() {
     let parsed = parse("attachment-pdf");
     let expected_subject = parsed.subject.clone();
 
-    let message = parsed.into_message(AccountId::new(7), MailboxId::new(3), received_at());
+    let message = parsed.into_message(
+        AccountId::new(7),
+        MailboxId::new(3),
+        postio_model::chrono_bridge::to_timestamp(received_at()),
+    );
 
     assert_eq!(message.account_id, AccountId::new(7));
     assert_eq!(message.mailbox_id, MailboxId::new(3));
@@ -957,7 +963,7 @@ fn the_date_header_is_kept_separate_from_the_receive_time() {
     let message = parse("plain-text-simple").into_message(
         AccountId::new(1),
         MailboxId::new(1),
-        received_at(),
+        postio_model::chrono_bridge::to_timestamp(received_at()),
     );
 
     assert_eq!(
@@ -980,7 +986,7 @@ fn a_message_with_no_date_sorts_by_when_it_arrived() {
     let message = parse("missing-message-id-and-date").into_message(
         AccountId::new(1),
         MailboxId::new(1),
-        received_at(),
+        postio_model::chrono_bridge::to_timestamp(received_at()),
     );
 
     assert!(message.date.is_none());
@@ -993,7 +999,11 @@ fn a_message_with_no_date_sorts_by_when_it_arrived() {
 #[test]
 fn a_header_only_parse_maps_to_a_header_only_message() {
     let parsed = mime::parse_headers(test_corpus::load("attachment-pdf").bytes());
-    let message = parsed.into_message(AccountId::new(1), MailboxId::new(1), received_at());
+    let message = parsed.into_message(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(received_at()),
+    );
 
     assert_eq!(message.sync.body_state, BodyState::HeadersOnly);
     assert!(message.body.is_empty());
@@ -1368,6 +1378,7 @@ fn a_one_digit_zone_offset_is_read_as_hours() {
         mime::parse(b"From: ada@example.com\r\nDate: Mon, 5 Oct 2026 10:00:00 +5\r\n\r\nx");
     assert_eq!(
         parsed.date,
-        Utc.with_ymd_and_hms(2026, 10, 5, 5, 0, 0).single()
+        (Utc.with_ymd_and_hms(2026, 10, 5, 5, 0, 0).single())
+            .map(postio_model::chrono_bridge::to_timestamp)
     );
 }

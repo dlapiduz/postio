@@ -297,7 +297,12 @@ impl FocusController {
                 view.members
                     .iter()
                     .find(|member| member.id == message)
-                    .map(|member| (Author::of(member), member.at)),
+                    .map(|member| {
+                        (
+                            Author::of(member),
+                            postio_model::chrono_bridge::from_timestamp(member.at),
+                        )
+                    }),
                 Some(view.thread),
             ),
             None => {
@@ -358,12 +363,12 @@ impl FocusController {
                 number: at + 1,
                 total: view.members.len(),
                 who: Author::of(answered),
-                at: answered.at,
+                at: postio_model::chrono_bridge::from_timestamp(answered.at),
                 newer: newer
                     .iter()
                     .map(|member| words::NewerMessage {
                         who: Author::of(member),
-                        at: member.at,
+                        at: postio_model::chrono_bridge::from_timestamp(member.at),
                     })
                     .collect(),
             },

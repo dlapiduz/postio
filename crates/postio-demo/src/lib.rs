@@ -1004,7 +1004,9 @@ pub async fn source_demo(
         let fixture = parsed.clone().into_message(
             account,
             message.mailbox_id,
-            postio_model::chrono_bridge::from_timestamp(message.received_at),
+            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+                message.received_at,
+            )),
         );
         message.from = fixture.from;
         message.to = fixture.to;

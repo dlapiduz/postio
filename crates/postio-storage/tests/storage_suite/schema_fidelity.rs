@@ -621,8 +621,12 @@ async fn a_thread_and_its_membership_are_storable() {
     thread.unread_count = 1;
     thread.has_attachments = true;
     thread.is_flagged = true;
-    thread.first_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-    thread.last_at = Utc.with_ymd_and_hms(2026, 2, 1, 0, 0, 0).unwrap();
+    thread.first_at = postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+    );
+    thread.last_at = postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 2, 1, 0, 0, 0).unwrap(),
+    );
 
     connection
         .execute(
@@ -637,8 +641,12 @@ async fn a_thread_and_its_membership_are_storable() {
                 thread.unread_count,
                 thread.has_attachments,
                 thread.is_flagged,
-                millis(postio_model::chrono_bridge::to_timestamp(thread.first_at)),
-                millis(postio_model::chrono_bridge::to_timestamp(thread.last_at)),
+                millis(postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(thread.first_at)
+                )),
+                millis(postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(thread.last_at)
+                )),
             ],
         )
         .await

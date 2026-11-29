@@ -104,7 +104,9 @@ fn view(thread: ThreadId) -> ThreadView {
                     EmailAddress::new(Some("Ben Adeyemi"), "ben@example.com")
                 }),
                 own: false,
-                at: at + chrono::Duration::minutes(index as i64),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    at + chrono::Duration::minutes(index as i64),
+                ),
                 seen: index < 4,
                 has_attachments: false,
                 line: Line::Own(format!("Message {index} says its own thing.")),

@@ -469,7 +469,9 @@ fn the_convenience_agrees_with_parsing_by_hand() {
     let by_hand = mime::parse(fixture.bytes()).into_message(
         message.account_id,
         message.mailbox_id,
-        postio_model::chrono_bridge::from_timestamp(message.received_at),
+        postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+            message.received_at,
+        )),
     );
 
     assert_eq!(message, by_hand);

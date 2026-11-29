@@ -112,7 +112,9 @@ pub(crate) fn view(thread: ThreadId, members: usize, unread: usize, draft: bool)
                 id: member_id(thread, index),
                 from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
                 own: index % 3 == 2,
-                at: at + chrono::Duration::minutes(index as i64),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    at + chrono::Duration::minutes(index as i64),
+                ),
                 seen: index + unread < members,
                 has_attachments: false,
                 line: Line::Own(format!("Message {index} says its own thing.")),
@@ -123,7 +125,7 @@ pub(crate) fn view(thread: ThreadId, members: usize, unread: usize, draft: bool)
         draft: draft.then(|| ThreadDraft {
             id: DraftId::new(7),
             first_words: "Thanks, I will".into(),
-            updated_at: at,
+            updated_at: postio_model::chrono_bridge::to_timestamp(at),
         }),
         muted: None,
         labels: Vec::new(),

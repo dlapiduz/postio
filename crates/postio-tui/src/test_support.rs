@@ -630,7 +630,7 @@ pub fn enter_thread(app: &mut App, ids: &[i64]) -> Vec<Effect> {
                 id: MessageId::new(*id),
                 from: Some(EmailAddress::new(Some("Lena Park"), "lena@example.com")),
                 own: false,
-                at: local(23, 11, 22),
+                at: postio_model::chrono_bridge::to_timestamp(local(23, 11, 22)),
                 seen: true,
                 has_attachments: false,
                 line: Line::Preview(String::new()),

@@ -33,8 +33,11 @@ impl Scene {
 
     async fn arrive(&self, fixture: &str, keep_raw: bool) -> MessageId {
         let bytes = test_corpus::load(fixture).bytes();
-        let mut message =
-            postio_model::mime::parse(bytes).into_message(self.account.id, self.inbox, Utc::now());
+        let mut message = postio_model::mime::parse(bytes).into_message(
+            self.account.id,
+            self.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         if keep_raw {
             message.raw_blob_id = Some(self.blobs.put(bytes).expect("kept"));
         }

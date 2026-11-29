@@ -99,7 +99,10 @@ async fn the_members_come_in_date_order_with_the_line_each_has_to_show() {
         Line::Preview("Preview of c".to_owned()),
         "no body yet: the preview"
     );
-    assert_eq!(members[0].at, at(10));
+    assert_eq!(
+        members[0].at,
+        postio_model::chrono_bridge::to_timestamp(at(10))
+    );
     assert_eq!(members[0].from.as_ref().unwrap().address, "ben@example.com");
     assert!(!members[0].own);
     assert!(members[1].own, "sent from the account's address");
@@ -247,7 +250,10 @@ async fn the_unsent_reply_is_found_by_the_thread_it_is_in() {
 
     assert_eq!(found.id, id);
     assert_eq!(found.first_words, "Thanks Ana, I will look at it tomorrow.");
-    assert_eq!(found.updated_at, at(61));
+    assert_eq!(
+        found.updated_at,
+        postio_model::chrono_bridge::to_timestamp(at(61))
+    );
 }
 
 async fn cost_of_reading(count: usize) -> (postio_storage::test_support::counting::Counts, usize) {

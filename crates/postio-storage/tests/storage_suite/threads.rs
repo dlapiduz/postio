@@ -79,8 +79,14 @@ async fn a_thread_round_trips_with_its_membership_derived_from_its_messages() {
     assert_eq!(stored.root_message_id(), Some(root.id));
     assert_eq!(stored.latest_message_id(), Some(reply.id));
     assert_eq!(stored.message_count, 2);
-    assert_eq!(stored.first_at, at(100));
-    assert_eq!(stored.last_at, at(200));
+    assert_eq!(
+        stored.first_at,
+        postio_model::chrono_bridge::to_timestamp(at(100))
+    );
+    assert_eq!(
+        stored.last_at,
+        postio_model::chrono_bridge::to_timestamp(at(200))
+    );
     assert_eq!(stored.mailbox_ids, vec![inbox]);
     assert_eq!(
         stored
@@ -156,7 +162,10 @@ async fn adding_a_message_updates_the_threads_aggregates() {
     assert_eq!(after_root.message_count, 1);
     assert_eq!(after_root.unread_count, 0);
     assert!(!after_root.is_flagged && !after_root.has_attachments);
-    assert_eq!(after_root.last_at, at(100));
+    assert_eq!(
+        after_root.last_at,
+        postio_model::chrono_bridge::to_timestamp(at(100))
+    );
 
     let mut reply = Message::new(
         account.id,
@@ -187,8 +196,16 @@ async fn adding_a_message_updates_the_threads_aggregates() {
         "one flagged member flags the thread"
     );
     assert!(after_reply.has_attachments);
-    assert_eq!(after_reply.last_at, at(300), "the thread moves to the top");
-    assert_eq!(after_reply.first_at, at(100), "and keeps its start");
+    assert_eq!(
+        after_reply.last_at,
+        postio_model::chrono_bridge::to_timestamp(at(300)),
+        "the thread moves to the top"
+    );
+    assert_eq!(
+        after_reply.first_at,
+        postio_model::chrono_bridge::to_timestamp(at(100)),
+        "and keeps its start"
+    );
 }
 
 #[tokio::test]
@@ -261,7 +278,10 @@ async fn a_locally_deleted_message_leaves_the_threads_counts() {
         stored.message_count, 1,
         "the list hides it, so it is not counted"
     );
-    assert_eq!(stored.last_at, at(100));
+    assert_eq!(
+        stored.last_at,
+        postio_model::chrono_bridge::to_timestamp(at(100))
+    );
     assert_eq!(
         stored.message_ids,
         vec![root.id],
@@ -694,7 +714,11 @@ async fn merging_moves_every_message_and_leaves_one_thread() {
         .expect("the thread");
     assert_eq!(merged.message_ids, vec![older.id, newer.id]);
     assert_eq!(merged.message_count, 2);
-    assert_eq!(merged.last_at, at(500), "the aggregates were recomputed");
+    assert_eq!(
+        merged.last_at,
+        postio_model::chrono_bridge::to_timestamp(at(500)),
+        "the aggregates were recomputed"
+    );
     assert!(
         threads.get(absorb.id).await.expect("get").is_none(),
         "the absorbed thread is gone, not left empty"
@@ -1251,8 +1275,8 @@ async fn a_threads_aggregates_are_written_back_and_a_missing_thread_is_refused()
     thread.unread_count = 1;
     thread.has_attachments = true;
     thread.is_flagged = true;
-    thread.first_at = at(10);
-    thread.last_at = at(500);
+    thread.first_at = postio_model::chrono_bridge::to_timestamp(at(10));
+    thread.last_at = postio_model::chrono_bridge::to_timestamp(at(500));
     threads.update(&thread).await.expect("written back");
     let read = threads
         .get(thread.id)
@@ -1269,7 +1293,13 @@ async fn a_threads_aggregates_are_written_back_and_a_missing_thread_is_refused()
         ),
         (4, 1, true, true)
     );
-    assert_eq!((read.first_at, read.last_at), (at(10), at(500)));
+    assert_eq!(
+        (read.first_at, read.last_at),
+        (
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+            postio_model::chrono_bridge::to_timestamp(at(500))
+        )
+    );
 
     let mut missing = thread.clone();
     missing.id = ThreadId::new(thread.id.get() + 1_000);

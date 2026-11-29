@@ -44,7 +44,7 @@ async fn sync_state_round_trips_through_the_database() {
     state.generation = Some(Generation::new(1_707_000_000));
     state.uid_next = Some(Uid::new(4_412));
     state.highest_mod_seq = Some(ModSeq::new(90_210));
-    state.complete_full_sync(at(9));
+    state.complete_full_sync(postio_model::chrono_bridge::to_timestamp(at(9)));
 
     states.save(&state).await.expect("save");
 
@@ -158,7 +158,10 @@ async fn observing_persists_what_the_server_reported() {
         .expect("observe");
 
     assert_eq!(returned.uid_next, Some(Uid::new(4_412)));
-    assert_eq!(returned.last_seen_at, Some(at(9)));
+    assert_eq!(
+        returned.last_seen_at,
+        Some(at(9)).map(postio_model::chrono_bridge::to_timestamp)
+    );
     assert!(!returned.has_synced(), "selected is not synchronized");
     assert_eq!(states.get(inbox).await.expect("get"), Some(returned));
 }

@@ -11,7 +11,11 @@ async fn store_fixture(
 ) -> MessageId {
     let parsed = postio_model::mime::parse(postio_model::test_corpus::load(fixture).bytes());
     let body = parsed.body.clone();
-    let mut message = parsed.into_message(account, inbox, chrono::Utc::now());
+    let mut message = parsed.into_message(
+        account,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.sync.body_state = BodyState::Full;
     let messages = MessageRepository::new(connection);
     messages.create(&mut message).await.expect("create");

@@ -635,8 +635,11 @@ async fn file_fixture_as(
     unlisted: bool,
 ) -> ThreadId {
     let fixture = postio_model::test_corpus::load(name);
-    let mut message =
-        postio_model::mime::parse(fixture.bytes()).into_message(account, mailbox, at(minute).await);
+    let mut message = postio_model::mime::parse(fixture.bytes()).into_message(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(minute).await),
+    );
     if unlisted {
         message.list_id = None;
         message.promoted = None;

@@ -941,7 +941,7 @@ mod tests {
         let mut message = Message::new(
             AccountId::new(1),
             crate::ids::MailboxId::new(1),
-            crate::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         message.rfc_message_id = Some(RfcMessageId::new(rfc_message_id));
         message.references = references.iter().map(|id| RfcMessageId::new(*id)).collect();

@@ -6,7 +6,7 @@ use postio_model::{
     AccountId, Generation, MailboxId, MailboxStatus, ModSeq, ResyncPlan, SyncState, Uid,
 };
 
-use super::{from_millis, require_persisted, to_millis};
+use super::{from_millis, require_persisted};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -87,8 +87,8 @@ impl<'a> SyncStateRepository<'a> {
                 state.generation.map(|value| i64::from(value.get())),
                 state.uid_next.map(|value| i64::from(value.get())),
                 state.highest_mod_seq.map(|value| value.get() as i64),
-                state.last_full_sync_at.map(to_millis),
-                state.last_seen_at.map(to_millis),
+                state.last_full_sync_at.map(|at| at.as_millisecond()),
+                state.last_seen_at.map(|at| at.as_millisecond()),
                 i64::from(state.passes_since_flag_sweep),
             ],
         )
@@ -104,8 +104,10 @@ impl<'a> SyncStateRepository<'a> {
         status: &MailboxStatus,
         at: DateTime<Utc>,
     ) -> Result<SyncState> {
-        self.mutate(mailbox_id, |state| state.observe(status, at))
-            .await
+        self.mutate(mailbox_id, |state| {
+            state.observe(status, postio_model::chrono_bridge::to_timestamp(at))
+        })
+        .await
     }
 
     /// Call after the messages are written, in the same transaction: this flag says the local
@@ -115,8 +117,10 @@ impl<'a> SyncStateRepository<'a> {
         mailbox_id: MailboxId,
         at: DateTime<Utc>,
     ) -> Result<SyncState> {
-        self.mutate(mailbox_id, |state| state.complete_full_sync(at))
-            .await
+        self.mutate(mailbox_id, |state| {
+            state.complete_full_sync(postio_model::chrono_bridge::to_timestamp(at))
+        })
+        .await
     }
 
     /// Called after the pass's flags were reconciled and [`observe`](Self::observe) took the
@@ -171,8 +175,10 @@ fn read_state(row: &Row) -> Result<SyncState> {
         highest_mod_seq: row
             .col::<Option<i64>>(4)?
             .map(|value| ModSeq::new(value as u64)),
-        last_full_sync_at: row.col::<Option<i64>>(5)?.map(from_millis),
-        last_seen_at: row.col::<Option<i64>>(6)?.map(from_millis),
+        last_full_sync_at: (row.col::<Option<i64>>(5)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
+        last_seen_at: (row.col::<Option<i64>>(6)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
         passes_since_flag_sweep: row.col::<i64>(7)? as u32,
     })
 }

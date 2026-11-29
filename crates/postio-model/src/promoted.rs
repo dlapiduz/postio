@@ -203,7 +203,9 @@ mod tests {
             crate::mime::parse_headers(newsletter),
         ] {
             assert_eq!(
-                parsed.into_message(account, mailbox, at).promoted,
+                parsed
+                    .into_message(account, mailbox, crate::chrono_bridge::to_timestamp(at))
+                    .promoted,
                 Some(PromotedHeaders {
                     unsubscribe_offered: true,
                     automation: PRECEDENCE_BULK,
@@ -213,14 +215,14 @@ mod tests {
         let plain = b"From: Ada <ada@example.com>\r\nSubject: Lunch\r\n\r\nNoon?\r\n";
         assert_eq!(
             crate::mime::parse(plain)
-                .into_message(account, mailbox, at)
+                .into_message(account, mailbox, crate::chrono_bridge::to_timestamp(at))
                 .promoted,
             Some(PromotedHeaders::default()),
             "headers that say none of the three are known to say nothing"
         );
         assert_eq!(
             crate::mime::parse(b"")
-                .into_message(account, mailbox, at)
+                .into_message(account, mailbox, crate::chrono_bridge::to_timestamp(at))
                 .promoted,
             None,
             "bytes with no header block say nothing either way"

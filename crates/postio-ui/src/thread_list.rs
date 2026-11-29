@@ -132,7 +132,7 @@ impl ChildRowView {
             line,
             placeholder,
             attachment: member.has_attachments,
-            time: row::timestamp(member.at, now),
+            time: row::timestamp(postio_model::chrono_bridge::from_timestamp(member.at), now),
             draft: false,
             focused_hint: Some(focused_hint(keymap)),
         })
@@ -153,7 +153,10 @@ impl ChildRowView {
             line,
             placeholder,
             attachment: false,
-            time: row::timestamp(draft.updated_at, now),
+            time: row::timestamp(
+                postio_model::chrono_bridge::from_timestamp(draft.updated_at),
+                now,
+            ),
             draft: true,
             focused_hint: None,
         })
@@ -257,7 +260,9 @@ mod child_tests {
                 format!("{}@example.com", from.to_lowercase().replace(' ', ".")),
             )),
             own: false,
-            at: Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            at: postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            ),
             seen: true,
             has_attachments: false,
             line,
@@ -274,7 +279,9 @@ mod child_tests {
             draft: Some(ThreadDraft {
                 id: DraftId::new(4),
                 first_words: "Thanks, I will send".into(),
-                updated_at: Utc.with_ymd_and_hms(2026, 9, 21, 11, 0, 0).unwrap(),
+                updated_at: postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 9, 21, 11, 0, 0).unwrap(),
+                ),
             }),
             muted: None,
             labels: Vec::new(),
@@ -305,7 +312,13 @@ mod child_tests {
         assert!(!row.placeholder);
         assert!(row.attachment);
         assert!(!row.draft);
-        assert_eq!(row.time, crate::row::timestamp(v.members[1].at, now()));
+        assert_eq!(
+            row.time,
+            crate::row::timestamp(
+                postio_model::chrono_bridge::from_timestamp(v.members[1].at),
+                now()
+            )
+        );
         assert!(!child(&v, 0).bold, "read is not bold");
         assert_eq!(child(&v, 0).tag, None);
     }

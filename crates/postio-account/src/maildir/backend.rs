@@ -554,13 +554,13 @@ fn delivered_at(
         .and_then(|metadata| metadata.modified())
         .map(chrono::DateTime::<chrono::Utc>::from)
         .ok()
-        .or(parsed.date)
+        .or(parsed.date.map(postio_model::chrono_bridge::from_timestamp))
         .unwrap_or_default()
 }
 
 fn envelope_of(parsed: &postio_model::mime::ParsedMessage) -> crate::backend::Envelope {
     crate::backend::Envelope {
-        date: parsed.date,
+        date: parsed.date.map(postio_model::chrono_bridge::from_timestamp),
         subject: parsed.subject.clone(),
         from: parsed.from.clone(),
         sender: parsed.sender.clone(),

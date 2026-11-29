@@ -138,7 +138,11 @@ async fn seed_corpus(database: &Store, seed: u64, downloaded: bool) -> SeedRepor
         let mailbox = weighted_mailbox(&folders, &mut rng);
         let received_at = recency(&mut rng, SMALL_SPREAD_DAYS);
         let parsed = postio_model::mime::parse(fixture.bytes());
-        let mut message = parsed.into_message(account.id, mailbox.id, received_at);
+        let mut message = parsed.into_message(
+            account.id,
+            mailbox.id,
+            postio_model::chrono_bridge::to_timestamp(received_at),
+        );
         message.account_id = account.id;
         message.mailbox_id = mailbox.id;
         message.received_at = postio_model::chrono_bridge::to_timestamp(received_at);

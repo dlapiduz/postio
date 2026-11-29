@@ -18,9 +18,10 @@ fn with_replies(replies: usize) -> ThreadView {
             id: member_id(THREAD, 6 + index),
             from: Some(EmailAddress::new(Some("Ana Ruiz"), "ana@example.com")),
             own: false,
-            at: Utc
-                .with_ymd_and_hms(2026, 9, 21, 10, index as u32, 0)
-                .unwrap(),
+            at: postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 9, 21, 10, index as u32, 0)
+                    .unwrap(),
+            ),
             seen: false,
             has_attachments: false,
             line: Line::Own(format!("+1 to Ben on exports, number {index}.")),

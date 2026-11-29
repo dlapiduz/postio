@@ -35,7 +35,11 @@ impl Scene {
     pub(crate) async fn file(&self, fixture: &str, raw: bool) -> MessageId {
         let bytes = test_corpus::load(fixture).bytes();
         let parsed = postio_model::mime::parse(bytes);
-        let mut message = parsed.into_message(self.account.id, self.inbox, Utc::now());
+        let mut message = parsed.into_message(
+            self.account.id,
+            self.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         if raw {
             message.raw_blob_id = Some(self.blobs.put(bytes).expect("the raw source is kept"));
         }

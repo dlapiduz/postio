@@ -5,8 +5,6 @@
 //! Subject grouping is a narrow fallback: no reference link and a reply-decorated subject, the one
 //! newest thread within `SUBJECT_WINDOW`, never merging, skipping list and bulk mail.
 
-use chrono::{DateTime, TimeDelta, Utc};
-
 use crate::ids::{MessageId, RfcMessageId, ThreadId};
 use crate::message::Message;
 use crate::promoted::PRECEDENCE;
@@ -18,13 +16,13 @@ pub struct ThreadCue {
     pub references: Vec<RfcMessageId>,
     pub subject: String,
     pub is_reply: bool,
-    pub date: DateTime<Utc>,
+    pub date: jiff::Timestamp,
     /// List mail is grouped by references only; the subject fallback skips it.
     pub is_list: bool,
 }
 
 /// A thread joins by subject only when its latest message is within this of the new message's date.
-pub const SUBJECT_WINDOW: TimeDelta = TimeDelta::days(7);
+pub const SUBJECT_WINDOW: jiff::SignedDuration = jiff::SignedDuration::from_hours(7 * 24);
 
 impl ThreadCue {
     pub fn of(message: &Message) -> Self {
@@ -36,7 +34,7 @@ impl ThreadCue {
             is_reply: is_reply(subject),
             // Received times on both sides: a thread's `first_at` and `last_at`
             // are received times, so the window compares like with like.
-            date: crate::chrono_bridge::from_timestamp(message.received_at),
+            date: message.received_at,
             is_list: message.list_id.is_some()
                 || message
                     .promoted
@@ -58,7 +56,7 @@ impl ThreadCue {
 
     /// Both ends, because an initial sync files newest first: the stored thread may begin after
     /// this message, and a month-later conversation is not this one.
-    pub fn subject_window(&self) -> (DateTime<Utc>, DateTime<Utc>) {
+    pub fn subject_window(&self) -> (jiff::Timestamp, jiff::Timestamp) {
         (self.date - SUBJECT_WINDOW, self.date + SUBJECT_WINDOW)
     }
 }
@@ -73,8 +71,8 @@ pub trait ThreadIndex {
     fn threads_with_subject(
         &self,
         subject: &str,
-        from: DateTime<Utc>,
-        until: DateTime<Utc>,
+        from: jiff::Timestamp,
+        until: jiff::Timestamp,
     ) -> Option<ThreadId>;
 
     /// Whether `thread` was made by splitting a message off another: it claims the id of a message
@@ -205,8 +203,8 @@ mod tests {
     struct Index {
         by_id: BTreeMap<String, ThreadId>,
         by_subject: BTreeMap<String, Vec<ThreadId>>,
-        last_at: BTreeMap<ThreadId, DateTime<Utc>>,
-        first_at: BTreeMap<ThreadId, DateTime<Utc>>,
+        last_at: BTreeMap<ThreadId, jiff::Timestamp>,
+        first_at: BTreeMap<ThreadId, jiff::Timestamp>,
         splits: Vec<ThreadId>,
     }
 
@@ -252,8 +250,8 @@ mod tests {
         fn threads_with_subject(
             &self,
             subject: &str,
-            from: DateTime<Utc>,
-            until: DateTime<Utc>,
+            from: jiff::Timestamp,
+            until: jiff::Timestamp,
         ) -> Option<ThreadId> {
             self.by_subject
                 .get(subject)?
@@ -278,13 +276,13 @@ mod tests {
             references: references.iter().map(|r| id(r)).collect(),
             subject: normalize_subject(subject),
             is_reply: is_reply(subject),
-            date: DateTime::<Utc>::default(),
+            date: jiff::Timestamp::UNIX_EPOCH,
             is_list: false,
         }
     }
 
     fn on_day(day: i64, mut cue: ThreadCue) -> ThreadCue {
-        cue.date = DateTime::<Utc>::default() + TimeDelta::days(day);
+        cue.date = jiff::Timestamp::UNIX_EPOCH + jiff::SignedDuration::from_hours(day * 24);
         cue
     }
 
@@ -699,13 +697,9 @@ mod tests {
     #[test]
     fn a_cue_reads_the_reference_chain_a_message_already_computes() {
         use crate::ids::{AccountId, MailboxId};
-        use chrono::Utc;
 
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            crate::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.rfc_message_id = Some(id("<c@example.com>"));
         message.references = vec![id("<a@example.com>")];
         message.in_reply_to = Some(id("<b@example.com>"));
@@ -720,10 +714,7 @@ mod tests {
             "In-Reply-To appended, as `reference_chain` gives it"
         );
         assert_eq!(cue.subject, "contract");
-        assert_eq!(
-            cue.date,
-            crate::chrono_bridge::from_timestamp(message.received_at)
-        );
+        assert_eq!(cue.date, message.received_at);
         assert!(!cue.is_list);
 
         message.list_id = Some("dev.example.com".to_owned());

@@ -181,8 +181,8 @@ fn sample_thread() -> Thread {
         unread_count: 1,
         has_attachments: true,
         is_flagged: false,
-        first_at: at(2_800),
-        last_at: at(3_000),
+        first_at: postio_model::chrono_bridge::to_timestamp(at(2_800)),
+        last_at: postio_model::chrono_bridge::to_timestamp(at(3_000)),
     }
 }
 

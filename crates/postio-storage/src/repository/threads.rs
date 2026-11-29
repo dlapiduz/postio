@@ -362,8 +362,8 @@ impl<'a> ThreadRepository<'a> {
             thread.unread_count,
             thread.has_attachments,
             thread.is_flagged,
-            to_millis(thread.first_at),
-            to_millis(thread.last_at),
+            thread.first_at.as_millisecond(),
+            thread.last_at.as_millisecond(),
         ])
         .await?;
         thread.id = ThreadId::new(self.connection.last_insert_rowid());
@@ -387,8 +387,8 @@ impl<'a> ThreadRepository<'a> {
                 thread.unread_count,
                 thread.has_attachments,
                 thread.is_flagged,
-                to_millis(thread.first_at),
-                to_millis(thread.last_at),
+                thread.first_at.as_millisecond(),
+                thread.last_at.as_millisecond(),
             ],
         )
         .await?;
@@ -1156,7 +1156,8 @@ impl<'a> ThreadRepository<'a> {
                 for thread in page {
                     if thread.subject.as_deref() == candidate.subject.as_deref()
                         && candidate.account_id != thread.account_id
-                        && (to_millis(candidate.last_at) - to_millis(thread.last_at)).abs()
+                        && (candidate.last_at.as_millisecond() - thread.last_at.as_millisecond())
+                            .abs()
                             <= window_millis
                         && seen.entry(thread.id).or_default().insert(candidate.id)
                     {
@@ -1198,7 +1199,11 @@ impl<'a> ThreadRepository<'a> {
         for partner in partners {
             row.has_attachments |= partner.thread.has_attachments;
             row.is_flagged |= partner.thread.is_flagged;
-            row.first_at = row.first_at.min(partner.thread.first_at);
+            row.first_at = row
+                .first_at
+                .min(postio_model::chrono_bridge::from_timestamp(
+                    partner.thread.first_at,
+                ));
         }
         Ok(row)
     }
@@ -2251,7 +2256,7 @@ impl<'a> ThreadRepository<'a> {
                     id: listed.id,
                     from: listed.from,
                     own: row.col(21)?,
-                    at: listed.received_at,
+                    at: postio_model::chrono_bridge::to_timestamp(listed.received_at),
                     seen: listed.seen,
                     has_attachments: listed.has_attachments,
                     line,
@@ -2632,7 +2637,7 @@ impl<'a> ThreadRepository<'a> {
             Ok(ThreadDraft {
                 id: DraftId::new(row.col(0)?),
                 first_words: preview(&words).unwrap_or_default(),
-                updated_at: from_millis(row.col(3)?),
+                updated_at: timestamp_from_millis(row.col(3)?),
             })
         })
         .await
@@ -2866,8 +2871,8 @@ fn read_thread_offset(row: &Row, offset: usize) -> Result<Thread> {
         unread_count: row.col(offset + 4)?,
         has_attachments: row.col(offset + 5)?,
         is_flagged: row.col(offset + 6)?,
-        first_at: from_millis(row.col(offset + 7)?),
-        last_at: from_millis(row.col(offset + 8)?),
+        first_at: timestamp_from_millis(row.col(offset + 7)?),
+        last_at: timestamp_from_millis(row.col(offset + 8)?),
     })
 }
 
@@ -2884,7 +2889,7 @@ fn read_thread(row: &Row) -> Result<Thread> {
         unread_count: row.col(4)?,
         has_attachments: row.col(5)?,
         is_flagged: row.col(6)?,
-        first_at: from_millis(row.col(7)?),
-        last_at: from_millis(row.col(8)?),
+        first_at: timestamp_from_millis(row.col(7)?),
+        last_at: timestamp_from_millis(row.col(8)?),
     })
 }
