@@ -2974,6 +2974,11 @@ impl Composer {
             .and_downcast::<gtk::Box>()
         {
             toolbar.set_spacing(if shown { crate::widgets::space::S3 } else { 2 });
+            if shown {
+                toolbar.add_css_class("postio-toolbar-with-caps");
+            } else {
+                toolbar.remove_css_class("postio-toolbar-with-caps");
+            }
         }
         for button in buttons {
             if let Some(cap) = button.child().and_then(|face| face.last_child())

@@ -302,6 +302,44 @@ pub fn a_cap_sits_nearer_its_own_icon_than_the_next_button() {
         button = next;
     }
     assert!(measured >= 5, "only {measured} caps were measured");
+
+    let ink = |widget: &gtk::Widget| {
+        let face = widget.first_child().expect("a face");
+        let mut drawn = Vec::new();
+        let mut part = face.first_child();
+        while let Some(this) = part {
+            part = this.next_sibling();
+            if this.is_visible() {
+                drawn.push(this);
+            }
+        }
+        let (first, last) = match (drawn.first(), drawn.last()) {
+            (Some(first), Some(last)) => (first.clone(), last.clone()),
+            _ => (face.clone(), face),
+        };
+        (left(&first), right(&last))
+    };
+    let mut gaps = Vec::new();
+    let mut button = toolbar.first_child();
+    while let Some(this) = button {
+        let next = this.next_sibling();
+        if let Some(after) = next
+            .as_ref()
+            .filter(|next| next.is_visible() && next.is::<gtk::Button>())
+            && this.is_visible()
+            && this.is::<gtk::Button>()
+        {
+            gaps.push(ink(after).0 - ink(&this).1);
+        }
+        button = next;
+    }
+    let (narrowest, widest) = gaps.iter().fold((f32::MAX, f32::MIN), |(lo, hi), gap| {
+        (lo.min(*gap), hi.max(*gap))
+    });
+    assert!(
+        widest - narrowest <= 1.0,
+        "the gaps between buttons are uneven, so a capless button reads as a group break: {gaps:?}"
+    );
     window.close();
 }
 
