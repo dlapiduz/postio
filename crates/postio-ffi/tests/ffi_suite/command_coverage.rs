@@ -104,9 +104,15 @@ fn the_controller_answers(id: CommandId) -> bool {
         let _ = focus.handle(Input::Command(CommandId::ShowAllResults));
         focus.answers(id)
     };
+    let in_calendar = || {
+        let mut focus = fresh();
+        let _ = focus.handle(Input::Command(CommandId::GoToCalendar));
+        focus.answers(id)
+    };
     fresh().answers(id)
         || with_bar()
         || with_results()
+        || in_calendar()
         || [
             SurfaceKind::Filtered,
             SurfaceKind::Digest,

@@ -187,6 +187,14 @@ fn step_of(view: GridView) -> Duration {
 }
 
 impl FocusController {
+    pub fn section(&self) -> Section {
+        if self.grid_shown() {
+            Section::Calendar
+        } else {
+            Section::Mail
+        }
+    }
+
     fn grid_shown(&self) -> bool {
         self.policy.caps.calendar_grids && self.calendar.is_some() && self.grids.state.is_some()
     }
