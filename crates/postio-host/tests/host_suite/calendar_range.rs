@@ -301,7 +301,12 @@ async fn two_occurrences_of_one_uid_are_two_results_not_a_duplicate() {
 
     let rows = within(&database, at(10, 5, 0, 0), at(10, 7, 0, 0)).await;
 
-    assert_eq!(rows.len(), 2);
+    let starts: Vec<DateTime<Utc>> = rows.iter().map(|row| row.entry.start).collect();
+    assert_eq!(
+        starts,
+        [at(10, 5, 9, 0), at(10, 6, 9, 0)],
+        "one result per day, in order: a grid keys each occurrence by its start"
+    );
 }
 
 #[tokio::test]
@@ -319,6 +324,11 @@ async fn a_hidden_calendar_s_events_are_not_in_a_range() {
         ),
     )
     .await;
+    assert_eq!(
+        titles(&within(&database, at(10, 5, 0, 0), at(10, 6, 0, 0)).await),
+        ["Mine"],
+        "shown, it is found"
+    );
     let connection = database.connect().await.expect("connection");
     postio_storage::sql::execute(
         &connection,
@@ -381,6 +391,15 @@ async fn a_range_wider_than_a_quarter_is_cut_to_a_quarter() {
     .await;
 
     assert_eq!(rows.len(), 92);
+    assert_eq!(
+        rows.first().map(|row| row.entry.start),
+        Some(at(10, 1, 9, 0))
+    );
+    assert_eq!(
+        rows.last().map(|row| row.entry.start),
+        Some(at(12, 31, 9, 0)),
+        "the cut keeps the first 92 days, not any 92 rows"
+    );
 }
 
 async fn with_occurrences(count: usize) -> Store {
