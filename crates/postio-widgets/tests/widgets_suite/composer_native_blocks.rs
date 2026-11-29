@@ -163,10 +163,18 @@ pub fn seven_dot_space_starts_a_list_at_7() {
 }
 
 pub fn a_rust_fence_opens_a_labelled_code_block_that_keeps_markers_literal() {
-    let shown = shown(empty());
+    let shown = shown(Document {
+        blocks: vec![p(""), p("after")],
+    });
     shown.at(&[0], 0);
     shown.type_text("```rust");
     shown.press(gdk::Key::Return, NONE);
+    let buffer = shown.surface.view().buffer();
+    let code = buffer.tag_table().lookup("code-block").unwrap();
+    assert!(
+        buffer.iter_at_mark(&buffer.get_insert()).has_tag(&code),
+        "the empty code block is on its ground before anything is typed"
+    );
     shown.type_text("**x**");
     let document = shown.surface.document();
     let Block::Code { language, text } = &document.blocks[0] else {
