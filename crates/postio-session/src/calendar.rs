@@ -1,5 +1,8 @@
 use chrono::{DateTime, TimeZone, Utc};
-use postio_model::calendar::{AgendaAnchor, AgendaCursor, AgendaEntry, EventDetail, Participation};
+use postio_model::calendar::{
+    AgendaAnchor, AgendaCursor, AgendaEntry, ClashQuery, EventDetail, Participation,
+    RangeOccurrence,
+};
 use postio_model::listing::StoreError;
 use postio_storage::Store;
 use postio_storage::repository::{CalendarRepository, SettingsRepository};
@@ -27,6 +30,63 @@ pub async fn agenda_page<Z: TimeZone>(
         .agenda(anchor, limit)
         .await
         .map_err(failed)
+}
+
+pub const LONGEST_RANGE: chrono::TimeDelta = chrono::TimeDelta::days(92);
+
+pub async fn occurrences_in<Z: TimeZone>(
+    database: &Store,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<Vec<RangeOccurrence>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let to = to.min(from + LONGEST_RANGE);
+    reach(&connection, from, to, zone, now).await?;
+    CalendarRepository::new(&connection)
+        .occurrences_in(from, to)
+        .await
+        .map_err(failed)
+}
+
+pub async fn clashes<Z: TimeZone>(
+    database: &Store,
+    query: ClashQuery,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<Vec<RangeOccurrence>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    let (start, end, uid) = match query {
+        ClashQuery::Proposed { start, end, uid } => (start, end, uid.unwrap_or_default()),
+        ClashQuery::Occurrence(cursor) => {
+            let Some(entry) = calendars.occurrence(cursor).await.map_err(failed)? else {
+                return Ok(Vec::new());
+            };
+            let uid = calendars.uid_of(cursor.event).await.map_err(failed)?;
+            (entry.start, entry.end, uid.unwrap_or_default())
+        }
+    };
+    reach(&connection, start, end, zone, now).await?;
+    calendars.clashes(start, end, &uid).await.map_err(failed)
+}
+
+async fn reach<Z: TimeZone>(
+    connection: &Connection,
+    from: DateTime<Utc>,
+    to: DateTime<Utc>,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
+    let mut window = expanded(connection, now).await?;
+    for at in [from, to] {
+        if at + MARGIN > window.until || at - MARGIN < window.from {
+            widen(connection, window, at, zone).await?;
+            window = expanded(connection, now).await?;
+        }
+    }
+    Ok(())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default)]

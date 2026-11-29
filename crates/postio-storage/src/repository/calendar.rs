@@ -1,6 +1,7 @@
 use chrono::{DateTime, Utc};
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, EventStatus, NewCalendar,
+    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarMark, EventStatus, NewCalendar,
+    RangeOccurrence,
 };
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
@@ -190,14 +191,40 @@ pub struct StoredOccurrence {
 
 const OCCURRENCE_CHUNK: usize = 200;
 
-const AGENDA: &str = "SELECT o.event_id, e.calendar_id, c.name, c.colour, e.title, e.location,
+macro_rules! agenda_columns {
+    () => {
+        "o.event_id, e.calendar_id, c.name, c.colour, e.title, e.location,
         o.start_utc, o.end_utc, o.all_day, o.floating, o.recurrence_id, e.status, e.my_partstat,
         c.account_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM event_changes x
-                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))
-   FROM event_occurrences o
+                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))"
+    };
+}
+
+macro_rules! agenda_from {
+    () => {
+        "FROM event_occurrences o
    JOIN events e ON e.id = o.event_id
-   JOIN calendars c ON c.id = e.calendar_id";
+   JOIN calendars c ON c.id = e.calendar_id"
+    };
+}
+
+const AGENDA: &str = concat!("SELECT ", agenda_columns!(), "\n   ", agenda_from!());
+
+pub const LONGEST_EVENT: chrono::TimeDelta = chrono::TimeDelta::days(60);
+
+const IN_RANGE: &str = concat!(
+    "SELECT ",
+    agenda_columns!(),
+    ", e.uid, c.writable\n   ",
+    agenda_from!(),
+    " WHERE o.start_utc >= ?1 AND o.start_utc < ?2 AND (o.end_utc > ?3 OR o.start_utc >= ?3)"
+);
+
+const CLASHING: &str = " AND o.all_day = 0 AND e.status <> 'cancelled'
+    AND coalesce(e.my_partstat, '') <> 'DECLINED' AND e.uid <> ?4";
+
+const CLASH_LIMIT: u32 = 20;
 
 impl CalendarRepository<'_> {
     pub async fn put_event(&self, event: &StoredEvent) -> Result<EventId> {
@@ -314,6 +341,57 @@ impl CalendarRepository<'_> {
             rows.reverse();
         }
         Ok(rows)
+    }
+
+    pub async fn occurrences_in(
+        &self,
+        from: DateTime<Utc>,
+        to: DateTime<Utc>,
+    ) -> Result<Vec<RangeOccurrence>> {
+        let rows = sql::all(
+            self.connection,
+            &format!("{IN_RANGE} AND c.shown = 1 ORDER BY o.start_utc, o.event_id"),
+            bind![
+                to_millis(from - LONGEST_EVENT),
+                to_millis(to),
+                to_millis(from)
+            ],
+            read_copy,
+        )
+        .await?;
+        Ok(fold_copies(rows))
+    }
+
+    pub async fn clashes(
+        &self,
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        except: &str,
+    ) -> Result<Vec<RangeOccurrence>> {
+        let rows = sql::all(
+            self.connection,
+            &format!("{IN_RANGE}{CLASHING} ORDER BY o.start_utc, o.event_id LIMIT ?5"),
+            bind![
+                to_millis(start - LONGEST_EVENT),
+                to_millis(end),
+                to_millis(start),
+                except,
+                CLASH_LIMIT
+            ],
+            read_copy,
+        )
+        .await?;
+        Ok(fold_copies(rows))
+    }
+
+    pub async fn uid_of(&self, event: EventId) -> Result<Option<String>> {
+        sql::first(
+            self.connection,
+            "SELECT uid FROM events WHERE id = ?1",
+            [event.get()],
+            |row| row.col(0),
+        )
+        .await
     }
 
     pub async fn occurrence(&self, cursor: AgendaCursor) -> Result<Option<AgendaEntry>> {
@@ -757,6 +835,70 @@ fn status_text(status: EventStatus) -> &'static str {
         EventStatus::Tentative => "tentative",
         EventStatus::Cancelled => "cancelled",
     }
+}
+
+struct Copy {
+    entry: AgendaEntry,
+    uid: String,
+    writable: bool,
+}
+
+fn read_copy(row: &Row) -> Result<Copy> {
+    Ok(Copy {
+        entry: read_entry(row)?,
+        uid: row.col(14)?,
+        writable: row.col(15)?,
+    })
+}
+
+fn fold_copies(rows: Vec<Copy>) -> Vec<RangeOccurrence> {
+    let mut folded: Vec<RangeOccurrence> = Vec::new();
+    let mut at: std::collections::HashMap<(String, Option<String>, i64), usize> =
+        std::collections::HashMap::new();
+    let mut primary: Vec<(bool, CalendarId)> = Vec::new();
+    for Copy {
+        entry,
+        uid,
+        writable,
+    } in rows
+    {
+        let mark = CalendarMark {
+            calendar: entry.calendar,
+            name: entry.calendar_name.clone(),
+            colour: entry.colour.clone(),
+            writable,
+        };
+        let key = (
+            uid.clone(),
+            entry.recurrence_id.clone(),
+            to_millis(entry.start),
+        );
+        let rank = (!writable, entry.calendar);
+        match at.get(&key) {
+            None => {
+                at.insert(key, folded.len());
+                primary.push(rank);
+                folded.push(RangeOccurrence {
+                    entry,
+                    uid,
+                    calendars: vec![mark],
+                });
+            }
+            Some(&slot) => {
+                if rank < primary[slot] {
+                    primary[slot] = rank;
+                    folded[slot].entry = entry;
+                }
+                folded[slot].calendars.push(mark);
+            }
+        }
+    }
+    for found in &mut folded {
+        found
+            .calendars
+            .sort_by_key(|mark| (!mark.writable, mark.calendar));
+    }
+    folded
 }
 
 fn read_entry(row: &Row) -> Result<AgendaEntry> {

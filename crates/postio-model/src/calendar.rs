@@ -73,6 +73,31 @@ impl AgendaEntry {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarMark {
+    pub calendar: CalendarId,
+    pub name: String,
+    pub colour: Option<String>,
+    pub writable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RangeOccurrence {
+    pub entry: AgendaEntry,
+    pub uid: String,
+    pub calendars: Vec<CalendarMark>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClashQuery {
+    Occurrence(AgendaCursor),
+    Proposed {
+        start: DateTime<Utc>,
+        end: DateTime<Utc>,
+        uid: Option<String>,
+    },
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum Participation {
     NeedsAction,
