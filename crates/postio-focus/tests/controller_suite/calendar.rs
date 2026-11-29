@@ -21,6 +21,10 @@ fn local(day: u32, hour: u32) -> DateTime<Utc> {
         .to_utc()
 }
 
+fn stamp(day: u32, hour: u32) -> jiff::Timestamp {
+    postio_model::chrono_bridge::to_timestamp(local(day, hour))
+}
+
 fn linux() -> FocusController {
     let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
     let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
@@ -43,8 +47,8 @@ fn entry(id: i64, start: DateTime<Utc>, title: &str) -> AgendaEntry {
         colour: None,
         title: title.to_owned(),
         location: String::new(),
-        start,
-        end: start + Duration::minutes(30),
+        start: postio_model::chrono_bridge::to_timestamp(start),
+        end: postio_model::chrono_bridge::to_timestamp(start + Duration::minutes(30)),
         all_day: false,
         floating: false,
         recurrence_id: None,
@@ -127,7 +131,7 @@ fn g_e_opens_agenda_on_today_with_the_ring_on_the_next_event_not_over() {
     let asked = run(&mut focus, CommandId::GoToCalendar);
     let (_, anchor, _, placement) = page_asked(&asked);
 
-    assert_eq!(anchor, AgendaAnchor::From(local(24, 0)));
+    assert_eq!(anchor, AgendaAnchor::From(stamp(24, 0)));
     assert_eq!(placement, Placement::Replace);
     assert_eq!(focus.key_context(), KeyContext::Calendar);
 
@@ -192,9 +196,12 @@ fn brackets_move_a_week_and_t_comes_back_to_today() {
         .with_ymd_and_hms(2026, 12, 1, 0, 0, 0)
         .earliest()
         .unwrap();
-    assert_eq!(anchor, AgendaAnchor::From(december.to_utc()));
+    assert_eq!(
+        anchor,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(december.to_utc()))
+    );
     let (_, anchor, _, _) = page_asked(&run(&mut focus, CommandId::CalendarToday));
-    assert_eq!(anchor, AgendaAnchor::From(local(24, 0)));
+    assert_eq!(anchor, AgendaAnchor::From(stamp(24, 0)));
 }
 
 #[test]
@@ -380,7 +387,7 @@ fn a_search_from_calendar_shows_its_events_and_return_opens_one_in_calendar() {
     let (_, anchor, _, _) = page_asked(&effects);
     assert_eq!(
         anchor,
-        AgendaAnchor::From(local(26, 0)),
+        AgendaAnchor::From(stamp(26, 0)),
         "on the event's day"
     );
     let (ticket, stamp) = asks(&effects)
@@ -638,9 +645,12 @@ fn c_opens_a_new_event_at_the_next_hour_and_save_posts_it_and_follows_it() {
     };
     assert_eq!(
         (fields.title.as_str(), fields.start),
-        ("Dentist", local(24, 13))
+        ("Dentist", stamp(24, 13))
     );
-    assert_eq!(fields.end - fields.start, Duration::minutes(90));
+    assert_eq!(
+        fields.end.duration_since(fields.start),
+        postio_model::chrono_bridge::to_duration(Duration::minutes(90))
+    );
     assert!(frame(&effects).expect("redrawn").editor.is_none());
 
     let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
@@ -707,7 +717,10 @@ fn mod_e_edits_the_open_event_keeping_its_time_and_a_series_asks_which() {
     assert_eq!(fields.title, "Review (all hands)");
     assert_eq!(
         (fields.start, fields.end),
-        (local(24, 14), local(24, 14) + Duration::minutes(30))
+        (
+            stamp(24, 14),
+            postio_model::chrono_bridge::to_timestamp(local(24, 14) + Duration::minutes(30))
+        )
     );
 }
 

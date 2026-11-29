@@ -690,11 +690,13 @@ impl Composer {
     }
 
     pub fn remind_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
-        self.draft.remind_at
+        self.draft
+            .remind_at
+            .map(postio_model::chrono_bridge::from_timestamp)
     }
 
     pub fn set_remind_at(&mut self, at: Option<chrono::DateTime<chrono::Utc>>) {
-        self.draft.remind_at = at;
+        self.draft.remind_at = at.map(postio_model::chrono_bridge::to_timestamp);
         self.edits += 1;
     }
 

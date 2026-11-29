@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AccountId, CalendarId, EventId};
@@ -28,13 +27,13 @@ pub struct NewCalendar {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AgendaCursor {
-    pub start: DateTime<Utc>,
+    pub start: jiff::Timestamp,
     pub event: EventId,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum AgendaAnchor {
-    From(DateTime<Utc>),
+    From(jiff::Timestamp),
     After(AgendaCursor),
     Before(AgendaCursor),
 }
@@ -54,8 +53,8 @@ pub struct AgendaEntry {
     pub colour: Option<String>,
     pub title: String,
     pub location: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: jiff::Timestamp,
+    pub end: jiff::Timestamp,
     pub all_day: bool,
     pub floating: bool,
     pub recurrence_id: Option<String>,
@@ -119,8 +118,9 @@ pub enum Frequency {
 pub struct Repeat {
     pub frequency: Frequency,
     pub interval: u32,
-    pub weekdays: Vec<chrono::Weekday>,
-    pub until: Option<chrono::NaiveDate>,
+    #[serde(with = "weekday_names")]
+    pub weekdays: Vec<jiff::civil::Weekday>,
+    pub until: Option<jiff::civil::Date>,
     pub count: Option<u32>,
 }
 
@@ -159,11 +159,53 @@ pub enum EditScope {
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct EventFields {
     pub title: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: jiff::Timestamp,
+    pub end: jiff::Timestamp,
     pub all_day: bool,
     pub location: String,
     pub notes: String,
     pub attendees: Vec<crate::EmailAddress>,
     pub minutes_before: Option<i64>,
+}
+
+mod weekday_names {
+    use jiff::civil::Weekday;
+    use serde::{Deserialize, Deserializer, Serializer, de::Error, ser::SerializeSeq};
+
+    const NAMES: [(Weekday, &str); 7] = [
+        (Weekday::Monday, "Mon"),
+        (Weekday::Tuesday, "Tue"),
+        (Weekday::Wednesday, "Wed"),
+        (Weekday::Thursday, "Thu"),
+        (Weekday::Friday, "Fri"),
+        (Weekday::Saturday, "Sat"),
+        (Weekday::Sunday, "Sun"),
+    ];
+
+    pub fn serialize<S: Serializer>(days: &[Weekday], serializer: S) -> Result<S::Ok, S::Error> {
+        let mut seq = serializer.serialize_seq(Some(days.len()))?;
+        for day in days {
+            let (_, name) = NAMES
+                .iter()
+                .find(|(d, _)| d == day)
+                .expect("all seven are named");
+            seq.serialize_element(name)?;
+        }
+        seq.end()
+    }
+
+    pub fn deserialize<'de, D: Deserializer<'de>>(
+        deserializer: D,
+    ) -> Result<Vec<Weekday>, D::Error> {
+        Vec::<String>::deserialize(deserializer)?
+            .iter()
+            .map(|name| {
+                NAMES
+                    .iter()
+                    .find(|(_, short)| name.get(..3).is_some_and(|n| n.eq_ignore_ascii_case(short)))
+                    .map(|(day, _)| *day)
+                    .ok_or_else(|| D::Error::custom(format!("not a weekday: {name}")))
+            })
+            .collect()
+    }
 }

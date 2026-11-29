@@ -120,11 +120,17 @@ impl FocusController {
             return self.open_grid(Some((day, key)));
         }
         let mut steps = self.calendar_up();
-        steps.extend(self.calendar_go_to(found.start.with_timezone(&Local).date_naive()));
+        steps.extend(
+            self.calendar_go_to(
+                postio_model::chrono_bridge::from_timestamp(found.start)
+                    .with_timezone(&Local)
+                    .date_naive(),
+            ),
+        );
         let Some(calendar) = self.calendar.as_mut() else {
             return steps;
         };
-        calendar.pending_cursor = Some(found.start);
+        calendar.pending_cursor = Some(postio_model::chrono_bridge::from_timestamp(found.start));
         calendar.detail_stamp += 1;
         steps.push(Step::Ask(Request::EventDetail {
             cursor: found.cursor(),
@@ -149,7 +155,7 @@ impl FocusController {
         calendar.pending_cursor = Some(now.max(day_start(day)));
         let mut steps = self.draw_calendar();
         steps.push(Step::Ask(Request::AgendaPage {
-            anchor: AgendaAnchor::From(day_start(day)),
+            anchor: AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(day_start(day))),
             limit: AGENDA_PAGE,
             stamp: self.calendar.as_ref().map_or(0, |calendar| calendar.stamp),
             placement: Placement::Replace,
@@ -224,7 +230,8 @@ impl FocusController {
             }
             (CommandId::Delete, Some(entry)) => {
                 calendar.open = None;
-                calendar.undo_follows = Some(entry.start);
+                calendar.undo_follows =
+                    Some(postio_model::chrono_bridge::from_timestamp(entry.start));
                 let mut steps = self.verbs.post(postio_core::Command::DeleteEvent {
                     event: postio_model::calendar::EventTarget {
                         occurrence: entry.cursor(),
@@ -240,7 +247,7 @@ impl FocusController {
                 return Some(self.draw_calendar());
             }
             (CommandId::DuplicateEvent, Some(entry)) => {
-                calendar.follow = Some(entry.start);
+                calendar.follow = Some(postio_model::chrono_bridge::from_timestamp(entry.start));
                 return Some(
                     self.verbs
                         .post(postio_core::Command::DuplicateEventOf { event: entry.event }),
@@ -280,7 +287,9 @@ impl FocusController {
             .as_ref()
             .and_then(Calendar::current)
             .map_or(today, |entry| {
-                entry.start.with_timezone(&Local).date_naive()
+                postio_model::chrono_bridge::from_timestamp(entry.start)
+                    .with_timezone(&Local)
+                    .date_naive()
             });
         match id {
             CommandId::Back => Some(self.close_calendar()),
@@ -447,7 +456,11 @@ impl FocusController {
                         calendar.asked_after = false;
                         let at = calendar.pending_cursor.take();
                         calendar.cursor = at
-                            .and_then(|at| page.iter().position(|entry| entry.end > at))
+                            .and_then(|at| {
+                                page.iter().position(|entry| {
+                                    postio_model::chrono_bridge::from_timestamp(entry.end) > at
+                                })
+                            })
                             .or_else(|| page.len().checked_sub(1));
                         calendar.entries = page;
                     }
@@ -494,8 +507,13 @@ impl FocusController {
         let Some(calendar) = self.calendar.as_mut() else {
             return Vec::new();
         };
-        let ringed = calendar.current().map(|entry| entry.start);
-        let first = calendar.entries.first().map(|entry| entry.start);
+        let ringed = calendar
+            .current()
+            .map(|entry| postio_model::chrono_bridge::from_timestamp(entry.start));
+        let first = calendar
+            .entries
+            .first()
+            .map(|entry| postio_model::chrono_bridge::from_timestamp(entry.start));
         calendar.stamp += 1;
         calendar.pending_cursor = calendar.follow.take().or(ringed);
         calendar.asked_before = false;
@@ -506,7 +524,7 @@ impl FocusController {
         };
         let calendar = self.calendar.as_ref().expect("checked above");
         let mut steps = vec![Step::Ask(Request::AgendaPage {
-            anchor: AgendaAnchor::From(from),
+            anchor: AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(from)),
             limit: AGENDA_PAGE,
             stamp: calendar.stamp,
             placement: Placement::Replace,

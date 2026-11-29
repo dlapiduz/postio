@@ -230,14 +230,8 @@ pub fn senders(rows: &[FocusRow]) -> Vec<EmailAddress> {
     senders
 }
 
-pub fn picker_target(selection: &Selection, cursor: Option<&FocusRow>) -> String {
-    let selected = match selection {
-        Selection::These(picked) => picked.len(),
-        Selection::Everything { .. } => return crate::pickers::EVERY_THREAD.to_owned(),
-    };
-    let Some(row) = cursor.and_then(FocusRow::as_conversation) else {
-        return String::new();
-    };
+pub fn said(row: &FocusRow) -> Option<(String, String)> {
+    let row = row.as_conversation()?;
     let representative = &row.summary.representative;
     let sender = representative
         .from
@@ -250,6 +244,17 @@ pub fn picker_target(selection: &Selection, cursor: Option<&FocusRow>) -> String
         .clone()
         .or_else(|| representative.subject.clone())
         .unwrap_or_default();
+    Some((sender, subject))
+}
+
+pub fn picker_target(selection: &Selection, cursor: Option<&FocusRow>) -> String {
+    let selected = match selection {
+        Selection::These(picked) => picked.len(),
+        Selection::Everything { .. } => return crate::pickers::EVERY_THREAD.to_owned(),
+    };
+    let Some((sender, subject)) = cursor.and_then(said) else {
+        return String::new();
+    };
     crate::pickers::target(selected.max(1), &sender, &subject)
 }
 

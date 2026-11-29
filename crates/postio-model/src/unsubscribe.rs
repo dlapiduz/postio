@@ -1,7 +1,6 @@
 //! Append-only record of one-click-unsubscribe activations (#971), so the privacy pane can show
 //! when unsubscribing happened.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AccountId, UnsubscribeActivationId};
@@ -13,7 +12,7 @@ pub struct UnsubscribeActivation {
     /// From `List-Id` when present, else the sender's domain: whichever the reader found to
     /// activate against.
     pub list_identifier: String,
-    pub activated_at: DateTime<Utc>,
+    pub activated_at: jiff::Timestamp,
 }
 
 impl UnsubscribeActivation {
@@ -21,7 +20,7 @@ impl UnsubscribeActivation {
     pub fn new(
         account_id: AccountId,
         list_identifier: impl Into<String>,
-        activated_at: DateTime<Utc>,
+        activated_at: jiff::Timestamp,
     ) -> Self {
         Self {
             id: UnsubscribeActivationId::UNASSIGNED,
@@ -38,8 +37,11 @@ mod tests {
 
     #[test]
     fn a_new_activation_carries_no_id_until_persisted() {
-        let activation =
-            UnsubscribeActivation::new(AccountId::new(1), "newsletter.example.com", Utc::now());
+        let activation = UnsubscribeActivation::new(
+            AccountId::new(1),
+            "newsletter.example.com",
+            jiff::Timestamp::now(),
+        );
         assert_eq!(activation.id, UnsubscribeActivationId::UNASSIGNED);
         assert_eq!(activation.list_identifier, "newsletter.example.com");
     }

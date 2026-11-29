@@ -235,7 +235,9 @@ pub(crate) async fn resolve(
         sent_mailbox_path: sent.path,
         drafts_copy,
         labels,
-        remind_at: draft.remind_at,
+        remind_at: draft
+            .remind_at
+            .map(postio_model::chrono_bridge::from_timestamp),
         answers: parent
             .as_ref()
             .filter(|parent| parent.account_id == account.id)

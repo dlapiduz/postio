@@ -155,7 +155,9 @@ async fn organiser(
 }
 
 fn edits(target: &EventTarget, fields: &EventFields) -> Edits {
-    let shift = fields.start - target.occurrence.start;
+    let shift = postio_model::chrono_bridge::from_duration(
+        fields.start.duration_since(target.occurrence.start),
+    );
     Edits {
         title: Some(fields.title.clone()),
         location: Some(fields.location.clone()),
@@ -163,7 +165,9 @@ fn edits(target: &EventTarget, fields: &EventFields) -> Edits {
         start: None,
         end: None,
         shift: (shift != Duration::zero()).then_some(shift),
-        length: Some(fields.end - fields.start),
+        length: Some(postio_model::chrono_bridge::from_duration(
+            fields.end.duration_since(fields.start),
+        )),
     }
 }
 
@@ -202,8 +206,8 @@ impl Actions {
                     &NewEvent {
                         uid: postio_model::outgoing::unique_at("postio.invalid"),
                         title: fields.title.clone(),
-                        start: fields.start,
-                        end: fields.end,
+                        start: postio_model::chrono_bridge::from_timestamp(fields.start),
+                        end: postio_model::chrono_bridge::from_timestamp(fields.end),
                         all_day: fields.all_day,
                         location: fields.location.clone(),
                         notes: fields.notes.clone(),
@@ -382,7 +386,9 @@ impl Actions {
         let before = held(&connection, target.occurrence.event).await?;
         let scope = scope_of(target, scope, before.recurs)?;
         let edits = Edits {
-            shift: Some(start - target.occurrence.start),
+            shift: Some(
+                start - postio_model::chrono_bridge::from_timestamp(target.occurrence.start),
+            ),
             ..Edits::default()
         };
         let edited = postio_calendar::patch(&before.object, &edits, &scope, &chrono::Local)
@@ -510,8 +516,7 @@ fn invitation_text(fields: &EventFields, from: &Identity) -> String {
     } else {
         from.display_name.clone()
     };
-    let at = fields
-        .start
+    let at = postio_model::chrono_bridge::from_timestamp(fields.start)
         .with_timezone(&chrono::Local)
         .format("%a %-d %b %Y, %H:%M");
     let place = if fields.location.trim().is_empty() {

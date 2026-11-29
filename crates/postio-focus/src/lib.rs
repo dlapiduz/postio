@@ -657,6 +657,17 @@ pub enum Request {
         name: String,
         stamp: u64,
     },
+    CreateFolder {
+        message: Option<MessageId>,
+        account: Option<AccountId>,
+        name: String,
+        stamp: u64,
+    },
+    FolderNamed {
+        account: AccountId,
+        path: String,
+        stamp: u64,
+    },
     Folders {
         stamp: u64,
     },
@@ -900,6 +911,14 @@ pub enum Reply {
     LabelCreated {
         stamp: u64,
         answer: Result<postio_model::Label, String>,
+    },
+    FolderAsked {
+        stamp: u64,
+        answer: Result<(postio_core::InvocationId, AccountId, String), String>,
+    },
+    FolderCreated {
+        stamp: u64,
+        answer: Result<postio_model::Mailbox, String>,
     },
     Folders {
         stamp: u64,
@@ -1423,6 +1442,7 @@ impl FocusController {
                 steps.extend(self.contacts_heard(&event));
                 steps.extend(self.calendar_heard(&event));
                 steps.extend(self.contact_popover_heard(&event));
+                steps.extend(self.picker_heard(&event));
                 self.rereading(&steps, rows);
                 self.effects(steps)
             }
@@ -1466,7 +1486,11 @@ impl FocusController {
             }
             Input::Reply(
                 _,
-                reply @ (Reply::Labels { .. } | Reply::LabelCreated { .. } | Reply::Folders { .. }),
+                reply @ (Reply::Labels { .. }
+                | Reply::LabelCreated { .. }
+                | Reply::FolderAsked { .. }
+                | Reply::FolderCreated { .. }
+                | Reply::Folders { .. }),
             ) => {
                 let steps = self.picker_reply(reply);
                 self.effects(steps)
@@ -2196,6 +2220,7 @@ impl FocusController {
                 | CommandId::MuteThread
                 | CommandId::SplitThread
                 | CommandId::MoveThisMessage
+                | CommandId::CreateFolder
                 | CommandId::DeleteThisMessage
                 | CommandId::OpenContacts
                 | CommandId::GoToCalendar

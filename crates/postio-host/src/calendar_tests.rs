@@ -13,7 +13,9 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
     world.rt.block_on(async {
         postio_session::calendar::agenda_page(
             world.database(),
-            AgendaAnchor::From(Utc::now() - chrono::TimeDelta::days(1)),
+            AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(
+                Utc::now() - chrono::TimeDelta::days(1),
+            )),
             50,
             &chrono::Local,
             Utc::now(),
@@ -165,7 +167,10 @@ fn accepting_puts_the_event_on_this_computer_and_undo_takes_it_off() {
     let shown = agenda(&world);
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(shown[0].title, "Roadmap review");
-    assert_eq!(shown[0].start, start);
+    assert_eq!(
+        shown[0].start,
+        postio_model::chrono_bridge::to_timestamp(start)
+    );
     assert_eq!(shown[0].calendar_name, "On this computer");
     assert_eq!(shown[0].my_partstat.as_deref(), Some("ACCEPTED"));
     assert_eq!(
@@ -198,7 +203,10 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
             message: Some(request),
         },
     );
-    assert_eq!(agenda(&world)[0].start, start);
+    assert_eq!(
+        agenda(&world)[0].start,
+        postio_model::chrono_bridge::to_timestamp(start)
+    );
 
     let update = invitation_mail(
         &world,
@@ -215,7 +223,11 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
 
     let shown = agenda(&world);
     assert_eq!(shown.len(), 1, "{shown:?}");
-    assert_eq!(shown[0].start, moved, "the calendar's copy moved");
+    assert_eq!(
+        shown[0].start,
+        postio_model::chrono_bridge::to_timestamp(moved),
+        "the calendar's copy moved"
+    );
     let note = marker_note(&world, update).expect("a note");
     assert!(note.starts_with("Moved to "), "{note}");
 }
@@ -297,8 +309,8 @@ fn daily_standup(world: &World, first: DateTime<Utc>) {
 fn fields(title: &str, start: DateTime<Utc>, minutes: i64) -> EventFields {
     EventFields {
         title: title.to_owned(),
-        start,
-        end: start + chrono::TimeDelta::minutes(minutes),
+        start: postio_model::chrono_bridge::to_timestamp(start),
+        end: postio_model::chrono_bridge::to_timestamp(start + chrono::TimeDelta::minutes(minutes)),
         all_day: false,
         location: String::new(),
         notes: String::new(),
@@ -378,7 +390,7 @@ fn a_new_event_is_stored_and_logged_with_no_connection_and_undo_removes_it() {
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(
         (shown[0].title.as_str(), shown[0].start),
-        ("Dentist", start)
+        ("Dentist", postio_model::chrono_bridge::to_timestamp(start))
     );
     assert!(!shown[0].queued, "On this computer waits on no server");
     assert_eq!(changes(&world), ["create"]);
@@ -405,7 +417,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         &events,
         Command::MoveEventTo {
             event: target(&days[1]),
-            start: days[1].start + later,
+            start: postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
             scope: None,
         },
     );
@@ -420,18 +432,21 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         &events,
         Command::MoveEventTo {
             event: target(&days[1]),
-            start: days[1].start + later,
+            start: postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
             scope: Some(EditScope::This),
         },
     );
-    let starts: Vec<_> = agenda(&world).iter().map(|entry| entry.start).collect();
+    let starts: Vec<_> = agenda(&world)
+        .iter()
+        .map(|entry| postio_model::chrono_bridge::from_timestamp(entry.start))
+        .collect();
     assert_eq!(
         starts,
         [
-            days[0].start,
-            days[1].start + later,
-            days[2].start,
-            days[3].start
+            postio_model::chrono_bridge::from_timestamp(days[0].start),
+            postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
+            postio_model::chrono_bridge::from_timestamp(days[2].start),
+            postio_model::chrono_bridge::from_timestamp(days[3].start)
         ]
     );
 
@@ -442,7 +457,11 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         Command::SaveEvent {
             event: Some(target(&days[2])),
             calendar: None,
-            fields: Some(fields("Standup (new room)", days[2].start, 15)),
+            fields: Some(fields(
+                "Standup (new room)",
+                postio_model::chrono_bridge::from_timestamp(days[2].start),
+                15,
+            )),
             scope: Some(EditScope::ThisAndFollowing),
         },
     );
@@ -563,7 +582,8 @@ fn save_and_send_queues_one_invitation_behind_the_window_and_undo_takes_both_bac
             .expect("held back")
     });
     assert_eq!(
-        (not_before - invitation.updated_at).num_seconds(),
+        (not_before - postio_model::chrono_bridge::from_timestamp(invitation.updated_at))
+            .num_seconds(),
         postio_core::command::RSVP_WINDOW.as_secs() as i64,
         "held back for exactly the undo window"
     );

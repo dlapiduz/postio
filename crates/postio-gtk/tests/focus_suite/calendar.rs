@@ -136,7 +136,9 @@ pub fn slash_in_calendar_finds_an_event_and_return_opens_it_there() {
             ] {
                 let found = calendars
                     .agenda(
-                        postio_model::calendar::AgendaAnchor::From(chrono::DateTime::UNIX_EPOCH),
+                        postio_model::calendar::AgendaAnchor::From(
+                            postio_model::chrono_bridge::to_timestamp(chrono::DateTime::UNIX_EPOCH),
+                        ),
                         10,
                     )
                     .await

@@ -94,7 +94,7 @@ impl From<Mailbox> for MailboxFfi {
             unread: mailbox.counts.unread,
             total: mailbox.counts.total,
             selectable: mailbox.selectable,
-            last_synced_at: mailbox.last_synced_at.map(|at| at.timestamp()),
+            last_synced_at: mailbox.last_synced_at.map(|at| at.as_second()),
             special: false,
             flagged: mailbox.counts.flagged,
             snoozed: mailbox.counts.snoozed,

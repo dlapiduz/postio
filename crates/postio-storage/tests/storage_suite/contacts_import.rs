@@ -303,13 +303,19 @@ async fn a_group_goes_out_with_the_members_that_do() {
         )
         .await
         .expect("grace");
-    let mut family = postio_model::ContactGroup::new("Family", Utc::now());
+    let mut family = postio_model::ContactGroup::new(
+        "Family",
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     let family = groups.create(&mut family).await.expect("family");
     groups
         .add_members(family, &[ada, grace])
         .await
         .expect("members");
-    let mut empty = postio_model::ContactGroup::new("Nobody here", Utc::now());
+    let mut empty = postio_model::ContactGroup::new(
+        "Nobody here",
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     groups.create(&mut empty).await.expect("empty");
 
     let rows = contacts.export_people(&[ada]).await.expect("people");

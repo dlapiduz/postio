@@ -85,7 +85,8 @@ async fn a_folder_that_has_synced_says_when() {
         .last_synced_at
         .expect("a completed pass records when it happened");
     assert!(
-        recorded >= before - chrono::Duration::seconds(2),
+        recorded
+            >= postio_model::chrono_bridge::to_timestamp(before - chrono::Duration::seconds(2)),
         "the recorded time is not this pass: {recorded}"
     );
     assert_eq!(

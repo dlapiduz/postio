@@ -86,8 +86,7 @@ fn time_label<Z: TimeZone>(entry: &AgendaEntry, zone: &Z) -> String {
     if entry.all_day {
         return "All day".to_owned();
     }
-    entry
-        .start
+    postio_model::chrono_bridge::from_timestamp(entry.start)
         .with_timezone(zone)
         .naive_local()
         .format("%H:%M")
@@ -107,7 +106,10 @@ pub fn agenda_rows<Z: TimeZone>(
     let mut rows = Vec::with_capacity(entries.len() + 4);
     let mut day = None;
     for entry in entries {
-        let date = local_day(entry.start, zone);
+        let date = local_day(
+            postio_model::chrono_bridge::from_timestamp(entry.start),
+            zone,
+        );
         if day != Some(date) {
             day = Some(date);
             rows.push(AgendaRow::Day {
@@ -131,7 +133,7 @@ pub fn agenda_rows<Z: TimeZone>(
             colour: entry.colour.clone(),
             chip: Chip::of(entry),
             queued: entry.queued,
-            past: entry.end <= now,
+            past: postio_model::chrono_bridge::from_timestamp(entry.end) <= now,
             accessible: accessible.join(", "),
         }));
     }
@@ -161,7 +163,10 @@ pub struct FoundEvent {
 }
 
 pub fn found_event<Z: TimeZone>(entry: &AgendaEntry, today: NaiveDate, zone: &Z) -> FoundEvent {
-    let day = local_day(entry.start, zone);
+    let day = local_day(
+        postio_model::chrono_bridge::from_timestamp(entry.start),
+        zone,
+    );
     let date = match (day - today).num_days() {
         0 => "Today".to_owned(),
         1 => "Tomorrow".to_owned(),
@@ -258,7 +263,10 @@ pub struct EventView {
 
 pub fn event_view<Z: TimeZone>(detail: &EventDetail, zone: &Z, today: NaiveDate) -> EventView {
     let entry = &detail.entry;
-    let day = local_day(entry.start, zone);
+    let day = local_day(
+        postio_model::chrono_bridge::from_timestamp(entry.start),
+        zone,
+    );
     let day_words = match (day - today).num_days() {
         0 => "Today".to_owned(),
         1 => "Tomorrow".to_owned(),
@@ -269,12 +277,14 @@ pub fn event_view<Z: TimeZone>(detail: &EventDetail, zone: &Z, today: NaiveDate)
     } else {
         format!(
             "{day_words} \u{b7} {}\u{2013}{}",
-            entry
-                .start
+            postio_model::chrono_bridge::from_timestamp(entry.start)
                 .with_timezone(zone)
                 .naive_local()
                 .format("%H:%M"),
-            entry.end.with_timezone(zone).naive_local().format("%H:%M")
+            postio_model::chrono_bridge::from_timestamp(entry.end)
+                .with_timezone(zone)
+                .naive_local()
+                .format("%H:%M")
         )
     };
     let mut people = Vec::new();
@@ -359,7 +369,12 @@ pub fn repeat_words(repeat: &Repeat) -> String {
         && repeat.interval <= 1
         && !repeat.weekdays.is_empty()
     {
-        let mut days = repeat.weekdays.clone();
+        let mut days: Vec<Weekday> = repeat
+            .weekdays
+            .iter()
+            .copied()
+            .map(postio_model::chrono_bridge::from_weekday)
+            .collect();
         days.sort_by_key(Weekday::num_days_from_monday);
         if days == WEEKDAYS {
             "Every weekday".to_owned()
@@ -372,7 +387,7 @@ pub fn repeat_words(repeat: &Repeat) -> String {
     } else {
         format!("Every {} {unit}s", repeat.interval)
     };
-    if let Some(until) = repeat.until {
+    if let Some(until) = repeat.until.map(postio_model::chrono_bridge::from_date) {
         words.push_str(&format!(" until {}", until.format("%-d %b")));
     } else if let Some(count) = repeat.count {
         words.push_str(&format!(", {count} times"));

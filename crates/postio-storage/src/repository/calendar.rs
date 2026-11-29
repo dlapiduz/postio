@@ -6,7 +6,7 @@ use postio_model::calendar::{
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
 
-use super::{from_millis, to_millis};
+use super::{from_millis, timestamp_from_millis, to_millis};
 use crate::error::Result;
 use crate::sql::{self, Bind as _, RowExt as _, bind};
 use crate::store::Connection;
@@ -333,7 +333,7 @@ impl CalendarRepository<'_> {
                 "{AGENDA} WHERE {condition} AND c.shown = 1
                   ORDER BY o.start_utc {order}, o.event_id {order} LIMIT ?3"
             ),
-            bind![to_millis(start), event, limit],
+            bind![start.as_millisecond(), event, limit],
             read_entry,
         )
         .await?;
@@ -398,7 +398,7 @@ impl CalendarRepository<'_> {
         sql::first(
             self.connection,
             &format!("{AGENDA} WHERE o.event_id = ?1 AND o.start_utc = ?2"),
-            bind![cursor.event.get(), to_millis(cursor.start)],
+            bind![cursor.event.get(), cursor.start.as_millisecond()],
             read_entry,
         )
         .await
@@ -910,8 +910,8 @@ fn read_entry(row: &Row) -> Result<AgendaEntry> {
         colour: row.col(3)?,
         title: row.col(4)?,
         location: row.col(5)?,
-        start: from_millis(row.col(6)?),
-        end: from_millis(row.col(7)?),
+        start: timestamp_from_millis(row.col(6)?),
+        end: timestamp_from_millis(row.col(7)?),
         all_day: row.col(8)?,
         floating: row.col(9)?,
         recurrence_id: row.col(10)?,

@@ -10,11 +10,20 @@ scripts/checks/comment-shape-baseline.txt. A file over its count fails.
 `--update` rewrites the baseline from the tree.
 """
 import re
+import subprocess
 import sys
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "scripts/checks/comment-shape-baseline.txt"
+
+
+def unignored(*patterns):
+    """Files git would track under `patterns`, so a build's generated Swift or Rust never counts."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
+        cwd=ROOT, check=True, capture_output=True).stdout.decode().split("\0")
+    return sorted({ROOT / p for p in listed if p and (ROOT / p).is_file()})
 RULE_HELP = ("Shorten each to a why of at most three lines (CLAUDE.md, Comments); "
              "the history goes in the commit body.")
 
@@ -72,7 +81,7 @@ def violations(path, rel):
 
 def scan():
     found = {}
-    paths = list(ROOT.glob("crates/*/**/*.rs")) + list(ROOT.glob("macos/**/*.swift"))
+    paths = unignored(":(glob)crates/*/**/*.rs", ":(glob)macos/**/*.swift")
     for path in sorted(set(paths)):
         rel = path.relative_to(ROOT).as_posix()
         v = violations(path, rel)

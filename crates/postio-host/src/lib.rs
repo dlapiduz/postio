@@ -2438,7 +2438,7 @@ impl Inner {
         let mut activation = postio_model::UnsubscribeActivation::new(
             found.account_id,
             list.clone(),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         let said = postio_ui::unsubscribe::confirmation_name(found.list_id.as_deref(), &found.from)
             .unwrap_or(list);

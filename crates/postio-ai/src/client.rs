@@ -206,7 +206,7 @@ impl Client {
         };
         let (host, port) = self.endpoint.log_target();
         egress.record(EgressEvent {
-            at: chrono::Utc::now(),
+            at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
             subsystem: EgressSubsystem::Model,
             account,
             host,

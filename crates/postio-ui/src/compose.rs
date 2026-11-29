@@ -681,7 +681,9 @@ pub fn resumed_status(draft: &postio_model::Draft) -> String {
     }
     match draft.state {
         DraftState::Queued | DraftState::Sending => IN_OUTBOX.to_owned(),
-        _ => saved_at(draft.updated_at),
+        _ => saved_at(postio_model::chrono_bridge::from_timestamp(
+            draft.updated_at,
+        )),
     }
 }
 
@@ -1269,8 +1271,15 @@ mod frame_tests {
         assert_eq!(resumed_status(&draft), "draft is in the composer only");
 
         draft.id = DraftId::new(7);
-        draft.updated_at = Utc.with_ymd_and_hms(2026, 3, 4, 16, 12, 0).unwrap();
-        assert_eq!(resumed_status(&draft), saved_at(draft.updated_at));
+        draft.updated_at = postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 3, 4, 16, 12, 0).unwrap(),
+        );
+        assert_eq!(
+            resumed_status(&draft),
+            saved_at(postio_model::chrono_bridge::from_timestamp(
+                draft.updated_at
+            ))
+        );
         assert!(resumed_status(&draft).starts_with("Draft saved locally "));
 
         for state in [DraftState::Queued, DraftState::Sending] {
