@@ -1,4 +1,3 @@
-use chrono::Duration;
 use gtk::gdk;
 use postio_core::{Command, MessageTarget};
 use postio_model::{Flag, MessageId};
@@ -34,7 +33,7 @@ pub async fn snooze(fixture: &Fixture, message: MessageId) {
     MessageRepository::new(&connection)
         .snooze(
             &[message],
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now() + Duration::days(2)),
+            jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 2),
         )
         .await
         .expect("snoozed");

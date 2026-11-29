@@ -205,9 +205,10 @@ impl Session {
                     who: message
                         .primary_from()
                         .map_or_else(|| "Someone".to_owned(), |from| from.display().to_owned()),
-                    when: postio_model::chrono_bridge::from_timestamp(message.best_date())
-                        .with_timezone(&chrono::Local)
-                        .format("%a %-d %b %H:%M")
+                    when: message
+                        .best_date()
+                        .to_zoned_datetime(jiff::tz::TimeZone::system())
+                        .strftime("%a %-d %b %H:%M")
                         .to_string(),
                     text,
                 });

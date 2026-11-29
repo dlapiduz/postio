@@ -1,7 +1,5 @@
 //! The open invitation is `invite-zone-without-vtimezone` with its day moved a month ahead, so it
 //! does not fall past its own event.
-
-use chrono::{Datelike as _, Duration, Utc};
 use gtk::prelude::*;
 use postio_gtk::list::RowWidget;
 use postio_gtk::window::FocusWindow;
@@ -48,7 +46,7 @@ impl Fixture {
         let mut message = parsed.into_message(
             self.account.id,
             self.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - Duration::minutes(minutes)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(minutes),
         );
         let connection = self.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);
@@ -83,8 +81,13 @@ impl Fixture {
 }
 
 fn open_invitation() -> Vec<u8> {
-    let ahead = Utc::now() + Duration::days(30);
-    let day = format!("{:04}{:02}{:02}", ahead.year(), ahead.month(), ahead.day());
+    let ahead = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 30);
+    let day = format!(
+        "{:04}{:02}{:02}",
+        jiff::tz::Offset::UTC.to_datetime(ahead).year(),
+        jiff::tz::Offset::UTC.to_datetime(ahead).month(),
+        jiff::tz::Offset::UTC.to_datetime(ahead).day()
+    );
     postio_model::test_corpus::load("invite-zone-without-vtimezone")
         .text_lossy()
         .replace("20261020", &day)
@@ -196,8 +199,12 @@ pub fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
         let invitation = open_invitation();
         let fixture = Fixture::empty().await;
         fixture.invited().await;
-        let ahead = (Utc::now() + Duration::days(30)).date_naive();
-        let start = ahead.and_hms_opt(4, 0, 0).expect("a time").and_utc();
+        let ahead = jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 30))
+            .date();
+        let start = jiff::tz::Offset::UTC
+            .to_timestamp(ahead.at(4, 0, 0, 0))
+            .expect("an instant");
         {
             use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
             let connection = fixture.database.connect().await.expect("a connection");
@@ -212,7 +219,7 @@ pub fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
                     object: Vec::new(),
                     title: "Standup".to_owned(),
                     location: String::new(),
-                    starts_at: postio_model::chrono_bridge::to_timestamp(start),
+                    starts_at: start,
                     recurs: false,
                     status: postio_model::calendar::EventStatus::Confirmed,
                     my_partstat: None,
@@ -224,8 +231,8 @@ pub fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
                 .set_occurrences(
                     event,
                     &[StoredOccurrence {
-                        start: postio_model::chrono_bridge::to_timestamp(start),
-                        end: postio_model::chrono_bridge::to_timestamp(start + Duration::hours(1)),
+                        start,
+                        end: start + jiff::SignedDuration::from_hours(1),
                         all_day: false,
                         floating: false,
                         recurrence_id: None,

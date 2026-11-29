@@ -39,7 +39,9 @@ pub struct ChipFfi {
 pub fn query_chips(query: String) -> Vec<ChipFfi> {
     let parsed = postio_search::parse(
         &query,
-        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     postio_ui::search::chips(&parsed)
         .into_iter()

@@ -1,12 +1,10 @@
 //! No test here configures `[focus.model]`, so nothing tries to reach a model, loopback included.
 
-use std::sync::Arc;
-
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions, UiEvent};
 use postio_model::Message;
 use postio_storage::repository::{DigestRepository, MessageRepository, StoredBody};
 use postio_storage::test_support;
+use std::sync::Arc;
 
 use crate::focus::heard;
 
@@ -19,7 +17,7 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let messages = MessageRepository::new(&connection);
-        let at = Utc::now() - chrono::TimeDelta::hours(2);
+        let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(2);
         let mut ids = [0_i64; 2];
         for (slot, (name, address, subject, text)) in [
             (
@@ -33,14 +31,10 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         .into_iter()
         .enumerate()
         {
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(at),
-            );
+            let mut message = Message::new(account.id, inbox, at);
             message.from = vec![postio_model::EmailAddress::new(Some(name), address)];
             message.subject = Some(subject.to_owned());
-            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+            message.date = Some(at);
             let id = messages.create(&mut message).await.expect("a message");
             messages
                 .set_body(
@@ -61,21 +55,13 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         let digests = DigestRepository::new(&connection);
         for id in ids {
             digests
-                .hold(
-                    postio_model::MessageId::new(id),
-                    "Newsletters",
-                    postio_model::chrono_bridge::to_timestamp(at),
-                )
+                .hold(postio_model::MessageId::new(id), "Newsletters", at)
                 .await
                 .expect("held");
         }
-        let due = Utc::now() - chrono::TimeDelta::hours(1);
+        let due = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
         let delivery = digests
-            .deliver(
-                "Newsletters",
-                postio_model::chrono_bridge::to_timestamp(due),
-                postio_model::chrono_bridge::to_timestamp(due),
-            )
+            .deliver("Newsletters", due, due)
             .await
             .expect("delivered")
             .expect("a delivery");
@@ -87,11 +73,7 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
             ids[0], ids[1]
         );
         digests
-            .set_summary(
-                delivery,
-                &summary,
-                postio_model::chrono_bridge::to_timestamp(due),
-            )
+            .set_summary(delivery, &summary, due)
             .await
             .expect("the summary is written");
         (delivery.get(), ids)

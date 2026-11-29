@@ -1,8 +1,6 @@
 //! One-click unsubscribe across the boundary (#971), and the decode caveat beside it (#901).
 //! Reading, rendering and asking what a message offers record nothing, and an activation on a
 //! message that offers nothing is refused.
-
-use chrono::Utc;
 use postio_ffi::{RemoteImagesFfi, Session, SessionOptions};
 use postio_model::ids::AccountId;
 use postio_model::{Account, DraftState, EmailAddress, Message};
@@ -64,11 +62,7 @@ async fn a_store_configured(
         let mut ids = Vec::new();
         for seed in seeds {
             let (account_id, inbox) = homes[seed.account];
-            let mut message = Message::new(
-                account_id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account_id, inbox, jiff::Timestamp::now());
             message.from = vec![EmailAddress::new(Some("Weekly Digest"), seed.sender)];
             message.list_id = seed.list_id.map(str::to_owned);
             message.promoted = Some(postio_model::promoted::PromotedHeaders {
@@ -271,18 +265,11 @@ async fn activating_records_one_activation_against_the_messages_account() {
     assert_eq!(listed[0].list_identifier, "news.example.org");
     assert_eq!(
         listed[0].when,
-        postio_ui::unsubscribe::activated_on(postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_timestamp(activations[0].activated_at)
-        ))
+        postio_ui::unsubscribe::activated_on(activations[0].activated_at)
     );
     assert_eq!(
         listed[0].label,
-        postio_ui::unsubscribe::activation_label(
-            "news.example.org",
-            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
-                activations[0].activated_at
-            ))
-        )
+        postio_ui::unsubscribe::activation_label("news.example.org", activations[0].activated_at)
     );
 }
 
@@ -368,22 +355,18 @@ async fn a_body_that_lost_a_part_says_so_and_a_clean_one_stays_quiet() {
 #[tokio::test(flavor = "multi_thread")]
 async fn the_privacy_pane_interleaves_every_accounts_log() {
     // Rows are written straight into the log at four known instants, alternating accounts: pressing
-    // the button stamps `Utc::now()` and two presses tie.
+    // the button stamps `jiff::Timestamp::now()` and two presses tie.
     let (session, _ids, database, accounts) = a_store_with(&[]).await;
     let connection = database.connect().await.expect("a connection");
     let log = UnsubscribeRepository::new(&connection);
-    let at = |seconds: i64| chrono::DateTime::from_timestamp(seconds, 0).expect("an instant");
+    let at = |seconds: i64| jiff::Timestamp::from_second(seconds).expect("an instant");
     for (account, list, when) in [
         (accounts[0], "first.early.example.org", at(1_000)),
         (accounts[1], "second.middling.example.org", at(2_000)),
         (accounts[0], "first.later.example.org", at(3_000)),
         (accounts[1], "second.latest.example.org", at(4_000)),
     ] {
-        let mut activation = postio_model::UnsubscribeActivation::new(
-            account,
-            list,
-            postio_model::chrono_bridge::to_timestamp(when),
-        );
+        let mut activation = postio_model::UnsubscribeActivation::new(account, list, when);
         log.record(&mut activation).await.expect("a logged row");
     }
     drop(connection);

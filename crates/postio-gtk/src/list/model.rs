@@ -142,13 +142,8 @@ impl RowObject {
         }
     }
 
-    pub fn day(&self) -> Option<chrono::NaiveDate> {
-        self.imp()
-            .item
-            .borrow()
-            .as_ref()
-            .map(day_of)
-            .map(postio_model::chrono_bridge::from_date)
+    pub fn day(&self) -> Option<jiff::civil::Date> {
+        self.imp().item.borrow().as_ref().map(day_of)
     }
 
     /// Quiet when nothing changed.

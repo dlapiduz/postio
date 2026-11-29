@@ -39,13 +39,13 @@ async fn with_history() -> std::sync::Arc<Session> {
             .await
             .expect("the search index");
         let searches = SearchRepository::new(&connection);
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         searches
             .remember(
                 "from:ada invoice",
                 6,
                 false,
-                postio_model::chrono_bridge::to_timestamp(now - chrono::TimeDelta::days(3)),
+                now - jiff::SignedDuration::from_hours(24 * 3),
             )
             .await
             .expect("remembered");
@@ -54,7 +54,7 @@ async fn with_history() -> std::sync::Arc<Session> {
                 "atlas budget",
                 48,
                 false,
-                postio_model::chrono_bridge::to_timestamp(now - chrono::TimeDelta::hours(2)),
+                now - jiff::SignedDuration::from_hours(2),
             )
             .await
             .expect("remembered");

@@ -168,7 +168,6 @@ async fn an_account_with_no_mail_weighs_nothing_and_says_nothing() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn an_account_with_mail_says_how_much_of_it_is_on_this_disk() {
-    use chrono::Utc;
     use postio_model::Message;
     use postio_storage::repository::MessageRepository;
 
@@ -178,11 +177,7 @@ async fn an_account_with_mail_says_how_much_of_it_is_on_this_disk() {
         let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
         for _ in 0..3 {
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
             message.size = 400_000;
             message.sync.body_state = postio_model::message::BodyState::Full;
             repository.create(&mut message).await.expect("a message");
@@ -209,7 +204,6 @@ async fn weighing_an_account_is_a_fixed_handful_of_statements_not_one_per_messag
     // store.
     // Counted at `MessageRepository::footprint`: the session's pooled connections have
     // per-connection trace hooks, so counting through it measures nothing.
-    use chrono::Utc;
     use postio_model::Message;
     use postio_storage::repository::MessageRepository;
     use postio_storage::test_support::counting;
@@ -219,11 +213,7 @@ async fn weighing_an_account_is_a_fixed_handful_of_statements_not_one_per_messag
     let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
     let repository = MessageRepository::new(&connection);
     for _ in 0..50 {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.size = 1_000;
         repository.create(&mut message).await.expect("a message");
     }

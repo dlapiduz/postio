@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions};
 use postio_model::{Attachment, Message};
 use postio_storage::repository::MessageRepository;
@@ -42,11 +41,7 @@ async fn with_parts(content_type: &str, seeds: &[Seed<'_>]) -> (std::sync::Arc<S
     let id = {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.content_type = Some(content_type.to_owned());
         message.attachments = seeds
             .iter()

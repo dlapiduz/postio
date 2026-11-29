@@ -1,4 +1,3 @@
-use chrono::{Duration, Utc};
 use postio_account::backend::{MailBackend as _, MockBackend, MockMailbox};
 use postio_account::secret::{AccountKey, MemorySecretStore, Password, SecretStore as _};
 use postio_client::Client;
@@ -35,7 +34,7 @@ pub(crate) async fn drain(
     secrets: &std::sync::Arc<MemorySecretStore>,
     blobs: &BlobStore,
     connector: &ScriptedConnector,
-    at: chrono::DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> postio_sync::DrainReport {
     let tokens = postio_account::auth::StoredPasswordSource::new(secrets.clone());
     let connection = fixture.database.connect().await.expect("a connection");
@@ -45,11 +44,7 @@ pub(crate) async fn drain(
             tokens: &tokens,
             blobs,
         })
-        .drain(
-            &connection,
-            fixture.account.id,
-            postio_model::chrono_bridge::to_timestamp(at),
-        )
+        .drain(&connection, fixture.account.id, at)
         .await
         .expect("a drain")
 }
@@ -124,7 +119,15 @@ pub fn offline_a_send_is_in_the_outbox_at_once_and_leaves_once() {
             .expect("the password");
 
         let dropping = ScriptedConnector::new(accepting()).vanishing_at("MAIL FROM");
-        drain(&fixture, &backend, &secrets, &blobs, &dropping, Utc::now()).await;
+        drain(
+            &fixture,
+            &backend,
+            &secrets,
+            &blobs,
+            &dropping,
+            jiff::Timestamp::now(),
+        )
+        .await;
         assert_eq!(delivered(&dropping), 0, "nothing left over a dropped link");
         assert_eq!(
             in_the_outbox(&client, &fixture).await,
@@ -133,7 +136,7 @@ pub fn offline_a_send_is_in_the_outbox_at_once_and_leaves_once() {
         );
 
         let back = ScriptedConnector::new(accepting());
-        let later = Utc::now() + Duration::hours(1);
+        let later = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(1);
         let report = drain(&fixture, &backend, &secrets, &blobs, &back, later).await;
         assert_eq!(delivered(&back), 1, "it left: {report:?}");
         let written = String::from_utf8_lossy(&back.log().written).into_owned();
@@ -148,7 +151,7 @@ pub fn offline_a_send_is_in_the_outbox_at_once_and_leaves_once() {
             &secrets,
             &blobs,
             &back,
-            later + Duration::hours(1),
+            later + jiff::SignedDuration::from_hours(1),
         )
         .await;
         assert_eq!(delivered(&back), 1, "and never a second time: {again:?}");

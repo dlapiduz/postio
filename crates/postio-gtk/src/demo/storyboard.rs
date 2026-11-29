@@ -234,7 +234,7 @@ impl Preset {
                 panel.set_agent_activity(postio_ui::agent_access::activity(
                     &[],
                     &Default::default(),
-                    postio_model::chrono_bridge::to_timestamp(frozen_now()),
+                    frozen_now(),
                 ));
                 pump(Duration::from_millis(200));
                 Ok(())
@@ -249,7 +249,7 @@ impl Preset {
                 panel.set_agent_activity(postio_ui::agent_access::activity(
                     &calls,
                     &agent_names(),
-                    postio_model::chrono_bridge::to_timestamp(frozen_now()),
+                    frozen_now(),
                 ));
                 pump(Duration::from_millis(300));
                 Ok(())
@@ -335,10 +335,8 @@ fn agent_names() -> postio_ui::agent_access::Names {
     }
 }
 
-fn frozen_now() -> chrono::DateTime<chrono::Utc> {
-    chrono::DateTime::parse_from_rfc3339("2026-06-02T09:00:00Z")
-        .expect("a fixed instant")
-        .with_timezone(&chrono::Utc)
+fn frozen_now() -> jiff::Timestamp {
+    "2026-06-02T09:00:00Z".parse().expect("a fixed instant")
 }
 
 fn open_settings(
@@ -1082,11 +1080,12 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         return finish(played);
     };
 
-    postio_ui::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
-        chrono::DateTime::parse_from_rfc3339(FROZEN_AT)
+    postio_ui::clock::freeze(
+        FROZEN_AT
+            .parse::<jiff::Timestamp>()
             .expect("a fixed instant")
-            .with_timezone(&chrono::Local),
-    ));
+            .to_zoned_datetime(jiff::tz::TimeZone::system()),
+    );
     hold_still();
     let (size, ignored) = apply_variant(&options.variant);
     played.ignored_axes = ignored;
@@ -1465,11 +1464,12 @@ async fn fresh(setup: &[&str]) -> Option<Started> {
 }
 
 async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
-    postio_ui::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
-        chrono::DateTime::parse_from_rfc3339(FROZEN_AT)
+    postio_ui::clock::freeze(
+        FROZEN_AT
+            .parse::<jiff::Timestamp>()
             .expect("a fixed instant")
-            .with_timezone(&chrono::Local),
-    ));
+            .to_zoned_datetime(jiff::tz::TimeZone::system()),
+    );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
     let started = acting(seed, size, "every-command", false, false)

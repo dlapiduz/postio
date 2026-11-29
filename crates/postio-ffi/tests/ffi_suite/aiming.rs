@@ -97,7 +97,6 @@ fn the_table_actually_distinguishes_a_conversation_row() {
 }
 
 mod through_the_boundary {
-    use chrono::Utc;
     use postio_core::bridge::Bridge;
     use postio_core::dispatch::Dispatcher;
     use postio_core::state::SharedState;
@@ -117,11 +116,7 @@ mod through_the_boundary {
             threads.create(&mut thread).await.expect("a thread");
             let mut members = Vec::new();
             for _ in 0..2 {
-                let mut message = Message::new(
-                    account.id,
-                    inbox,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                );
+                let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
                 let id = messages.create(&mut message).await.expect("a message");
                 threads
                     .add_message(thread.id, id)
@@ -256,11 +251,7 @@ mod through_the_boundary {
         let message = {
             let connection = database.connect().await.expect("a connection");
             let (account, inbox) = test_support::account_with_inbox(&connection).await;
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
             let id = MessageRepository::new(&connection)
                 .create(&mut message)
                 .await

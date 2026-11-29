@@ -1,10 +1,8 @@
-use std::time::{Duration, Instant};
-
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions};
 use postio_model::Message;
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
+use std::time::{Duration, Instant};
 
 async fn asked(question: &str) -> std::sync::Arc<Session> {
     let database = test_support::memory().await;
@@ -18,12 +16,10 @@ async fn asked(question: &str) -> std::sync::Arc<Session> {
         let mut message = Message::new(
             account.id,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
         );
         message.subject = Some("Atlas Q3 budget".to_owned());
-        message.date = Some(postio_model::chrono_bridge::to_timestamp(
-            Utc::now() - chrono::TimeDelta::hours(1),
-        ));
+        message.date = Some(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1));
         message.from = vec![postio_model::EmailAddress::new(
             Some("Ada"),
             "ada@example.com",
@@ -149,15 +145,12 @@ async fn the_inbox_fills_with_focus_rows_that_carry_their_marker() {
     assert_eq!(row.subject, "Atlas Q3 budget");
     assert_eq!(row.sender, "Ada");
     assert!(row.unread, "unread is bold");
-    let arrived = (Utc::now() - chrono::TimeDelta::hours(1))
-        .with_timezone(&chrono::Local)
-        .date_naive();
+    let arrived = (jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1))
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date();
     assert_eq!(
         row.day_heading,
-        postio_ui::focus_row::day_heading(
-            postio_model::chrono_bridge::to_date(arrived),
-            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive())
-        )
+        postio_ui::focus_row::day_heading(arrived, jiff::ZonedDateTime::now().date())
     );
     let marker = row.marker.expect("the question's marker line");
     assert_eq!(marker.chip, "Question");
@@ -257,14 +250,10 @@ pub(crate) async fn inbox_of(subjects: &[&str]) -> std::sync::Arc<Session> {
         let repository = MessageRepository::new(&connection);
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         for (age, subject) in subjects.iter().enumerate() {
-            let at = Utc::now() - chrono::TimeDelta::minutes(age as i64 + 1);
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(at),
-            );
+            let at = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(age as i64 + 1);
+            let mut message = Message::new(account.id, inbox, at);
             message.subject = Some((*subject).to_owned());
-            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+            message.date = Some(at);
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ada"),
                 "ada@example.com",
@@ -466,14 +455,10 @@ async fn a_thread_with_a_question() -> (std::sync::Arc<Session>, i64, i64) {
         thread.subject = Some("Harbor API draft v3".to_owned());
         threads.create(&mut thread).await.expect("a thread");
 
-        let at = Utc::now() - chrono::TimeDelta::hours(3);
-        let mut first = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at),
-        );
+        let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(3);
+        let mut first = Message::new(account.id, inbox, at);
         first.subject = Some("Harbor API draft v3".to_owned());
-        first.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+        first.date = Some(at);
         first.flags = [postio_model::Flag::Seen].into_iter().collect();
         first.from = vec![EmailAddress::new(Some("Grace Okafor"), "grace@example.com")];
         first.to = vec![account.address.clone()];
@@ -483,14 +468,10 @@ async fn a_thread_with_a_question() -> (std::sync::Arc<Session>, i64, i64) {
             .await
             .expect("threaded");
 
-        let at = Utc::now() - chrono::TimeDelta::hours(1);
-        let mut second = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at),
-        );
+        let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
+        let mut second = Message::new(account.id, inbox, at);
         second.subject = Some("Re: Harbor API draft v3".to_owned());
-        second.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+        second.date = Some(at);
         second.from = vec![EmailAddress::new(Some("Ada Moreno"), "ada@example.com")];
         second.to = vec![account.address.clone()];
         second.cc = vec![EmailAddress::new(Some("Grace Okafor"), "grace@example.com")];
@@ -744,14 +725,10 @@ async fn inbox_with_trash(subjects: &[&str]) -> std::sync::Arc<Session> {
         let repository = MessageRepository::new(&connection);
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         for (age, subject) in subjects.iter().enumerate() {
-            let at = Utc::now() - chrono::TimeDelta::minutes(age as i64 + 1);
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(at),
-            );
+            let at = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(age as i64 + 1);
+            let mut message = Message::new(account.id, inbox, at);
             message.subject = Some((*subject).to_owned());
-            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+            message.date = Some(at);
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ada"),
                 "ada@example.com",

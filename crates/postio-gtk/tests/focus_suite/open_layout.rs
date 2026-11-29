@@ -329,8 +329,7 @@ pub fn recipient_addresses_keep_the_reader_centered() {
                 ],
                 &[],
                 "Addressed",
-                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now())
-                    .with_timezone(&chrono::Utc),
+                (postio_ui::clock::now()).clone().timestamp(),
             )
             .await;
         fixture.write_body(message, "A short message.").await;

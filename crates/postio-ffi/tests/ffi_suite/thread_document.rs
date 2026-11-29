@@ -1,13 +1,10 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_ffi::{Session, SessionOptions};
 use postio_model::{AccountId, BodyState, EmailAddress, MailboxId, Message, Thread};
 use postio_storage::repository::{MessageRepository, StoredBody, ThreadRepository};
 use postio_storage::test_support;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 async fn message(
@@ -18,11 +15,7 @@ async fn message(
     seconds: i64,
     html: Option<&str>,
 ) -> Message {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(seconds)),
-    );
+    let mut message = Message::new(account, mailbox, at(seconds));
     message.subject = Some("The gate".to_owned());
     message.from = vec![EmailAddress::new(None::<&str>, address)];
     message.to = vec![EmailAddress::new(None::<&str>, "test@example.com")];

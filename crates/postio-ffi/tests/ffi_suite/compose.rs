@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_core::bridge::Bridge;
 use postio_core::dispatch::Dispatcher;
 use postio_core::state::SharedState;
@@ -12,11 +11,7 @@ async fn a_message_to_answer() -> (std::sync::Arc<Session>, postio_storage::Stor
     let message = {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.subject = Some("Radon reduction".to_owned());
         message.from = vec![EmailAddress::new(Some("Ada Norwood"), "ada@example.com")];
         message.to = vec![
@@ -814,11 +809,7 @@ async fn an_html_only_message() -> (std::sync::Arc<Session>, postio_storage::Sto
     let message = {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.subject = Some("The gate".to_owned());
         message.from = vec![EmailAddress::new(Some("Ada Norwood"), "ada@example.com")];
         message.to = vec![account.address.clone()];
@@ -913,10 +904,7 @@ async fn a_draft_saved_on_this_machine_is_queued_for_the_server_too() {
     let queued = {
         let connection = database.connect().await.expect("a connection");
         postio_storage::repository::OperationQueueRepository::new(&connection)
-            .pending(
-                account,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(account, jiff::Timestamp::now())
             .await
             .expect("a read of the queue")
     };
@@ -1028,11 +1016,9 @@ async fn a_scheduled_send_is_queued_with_the_hour_it_is_for() {
     draft.subject = "The gate".to_owned();
     draft.body = "Six is fine.".to_owned();
 
-    let when = chrono::Utc::now() + chrono::Duration::hours(3);
+    let when = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(3);
     assert_eq!(
-        session
-            .send_draft_later(draft, when.timestamp_millis())
-            .await,
+        session.send_draft_later(draft, when.as_millisecond()).await,
         None,
         "no complaint"
     );
@@ -1053,9 +1039,9 @@ async fn a_scheduled_send_is_refused_now_rather_than_at_the_hour() {
     let (session, _, _) = a_message_to_answer().await;
     let draft = session.new_draft().await.expect("a draft");
 
-    let when = chrono::Utc::now() + chrono::Duration::hours(3);
+    let when = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(3);
     let complaint = session
-        .send_draft_later(draft, when.timestamp_millis())
+        .send_draft_later(draft, when.as_millisecond())
         .await
         .expect("a refusal");
     assert!(
@@ -1072,9 +1058,9 @@ async fn an_hour_already_gone_is_not_a_schedule() {
     let mut draft = session.new_draft().await.expect("a draft");
     draft.to = "bo@example.com".to_owned();
 
-    let past = chrono::Utc::now() - chrono::Duration::hours(1);
+    let past = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
     let complaint = session
-        .send_draft_later(draft, past.timestamp_millis())
+        .send_draft_later(draft, past.as_millisecond())
         .await
         .expect("a refusal");
     assert!(
@@ -1100,7 +1086,7 @@ async fn a_drafts_message_row_leads_back_to_the_draft() {
         let mut copy = Message::new(
             replied.account_id,
             replied.mailbox_id,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
         );
         MessageRepository::new(&connection)
             .create(&mut copy)
@@ -1127,7 +1113,7 @@ async fn remind_if_no_reply_is_kept_with_the_draft() {
     let (session, database, message) = a_message_to_answer().await;
     let mut draft = session.reply_draft(message, false).await.expect("a reply");
     assert_eq!(draft.remind_at, None, "a reply asks for no reminder");
-    let tuesday = chrono::Utc::now().timestamp_millis() + 3 * 86_400_000;
+    let tuesday = jiff::Timestamp::now().as_millisecond() + 3 * 86_400_000;
     draft.remind_at = Some(tuesday);
     let saved = session.save_draft(draft).await.expect("saved");
 
@@ -1201,7 +1187,7 @@ fn the_composers_words_are_postio_uis() {
     );
     switched.rich = true;
     assert!(postio_ffi::draft_summary(switched).starts_with("Rich text"));
-    let at = chrono::Utc::now().timestamp_millis();
+    let at = jiff::Timestamp::now().as_millisecond();
     assert!(postio_ffi::draft_saved_words(at).starts_with("Draft saved locally "));
     assert_eq!(postio_ffi::remind_meaning(None), "Remind if no reply");
     assert!(postio_ffi::remind_meaning(Some(at)).starts_with("Remind if no reply \u{b7} "));

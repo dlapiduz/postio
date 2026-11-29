@@ -1,8 +1,6 @@
 //! A conversation as the pane draws it (ADR 0015 Q4, ADR 0032): rows and where it opens, and the
 //! thread as one page. Swift computes neither.
 
-use chrono::{DateTime, Local, TimeZone, Utc};
-
 use crate::RowFfi;
 
 #[derive(Debug, Clone, PartialEq, uniffi::Record)]
@@ -22,7 +20,7 @@ pub struct ConversationFfi {
     pub expanded: Vec<bool>,
 }
 
-pub fn fold(thread: i64, rows: Vec<RowFfi>, now: DateTime<Local>) -> ConversationFfi {
+pub fn fold(thread: i64, rows: Vec<RowFfi>, now: jiff::ZonedDateTime) -> ConversationFfi {
     let rows =
         postio_ui::conversation::arrange(&rows, postio_ui::conversation::Order::Oldest, false);
     let focus = postio_ui::conversation::opening_focus(&rows);
@@ -54,7 +52,7 @@ fn subject(rows: &[RowFfi]) -> String {
 
 /// `8 messages · Tessa, Mara, Pinepoint Radon · 10-25 Aug`. An empty conversation says nothing, not
 /// `0 messages · ·`.
-fn meta(rows: &[RowFfi], now: DateTime<Local>) -> String {
+fn meta(rows: &[RowFfi], now: jiff::ZonedDateTime) -> String {
     if rows.is_empty() {
         return String::new();
     }
@@ -76,32 +74,22 @@ fn meta(rows: &[RowFfi], now: DateTime<Local>) -> String {
     }
     let first = local(rows[0].received_at);
     let last = local(rows[rows.len() - 1].received_at);
-    parts.push(postio_ui::conversation::date_span(
-        postio_model::chrono_bridge::to_system_zoned(first),
-        postio_model::chrono_bridge::to_system_zoned(last),
-        postio_model::chrono_bridge::to_system_zoned(now),
-    ));
+    parts.push(postio_ui::conversation::date_span(first, last, now));
     parts.join(" · ")
 }
 
 /// A row's timestamp, in the timezone a person is reading it in.
-fn local(seconds: i64) -> DateTime<Local> {
-    Local.from_utc_datetime(
-        &Utc.timestamp_opt(seconds, 0)
-            .single()
-            .unwrap_or_else(|| Utc.timestamp_nanos(0))
-            .naive_utc(),
-    )
+fn local(seconds: i64) -> jiff::ZonedDateTime {
+    jiff::Timestamp::from_second(seconds)
+        .unwrap_or(jiff::Timestamp::UNIX_EPOCH)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
 }
 
 /// When one message arrived, as its own header says it: `Mon 25 Aug at 12:00`. The wording is
 /// `postio_ui::conversation`'s so both frontends read the same (ADR 0019 Q6).
 #[uniffi::export]
 pub fn message_when(received_at: i64) -> String {
-    postio_ui::conversation::message_when(
-        postio_model::chrono_bridge::to_system_zoned(local(received_at)),
-        postio_model::chrono_bridge::to_system_zoned(Local::now()),
-    )
+    postio_ui::conversation::message_when(local(received_at), jiff::ZonedDateTime::now())
 }
 
 /// A conversation drawn as one document (ADR 0032, #1595): the page, and where each message is in

@@ -761,11 +761,10 @@ pub fn row_metrics(density: DensityFfi) -> RowMetricsFfi {
 /// midnight must not keep `09:14`.
 #[uniffi::export]
 pub fn row_timestamp(received_at: i64) -> String {
-    let received = chrono::DateTime::from_timestamp(received_at, 0).unwrap_or_default();
-    postio_ui::row::timestamp(
-        postio_model::chrono_bridge::to_timestamp(received),
-        postio_model::chrono_bridge::to_system_zoned(chrono::Local::now()),
-    )
+    let received = jiff::Timestamp::from_second(received_at)
+        .ok()
+        .unwrap_or_default();
+    postio_ui::row::timestamp(received, jiff::ZonedDateTime::now())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
