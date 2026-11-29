@@ -216,6 +216,7 @@ fn return_opens_the_event_and_escape_climbs_back_to_the_inbox() {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        conflict: None,
     };
     let effects = focus.handle_on(
         Input::Reply(
@@ -578,6 +579,7 @@ fn detail_of(item: AgendaEntry, repeat: bool) -> EventDetail {
         }),
         minutes_before: Vec::new(),
         writable: true,
+        conflict: None,
     }
 }
 
@@ -840,4 +842,73 @@ fn undoing_a_delete_rings_the_event_it_brings_back() {
     let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
     let view = frame(&answer(&mut focus, &heard, today())).expect("redrawn");
     assert_eq!(ringed(&view), "Review");
+}
+
+#[test]
+fn an_open_conflict_shows_both_versions_and_each_key_keeps_its_own() {
+    for (command, theirs) in [(CommandId::KeepMine, false), (CommandId::KeepTheirs, true)] {
+        let (mut focus, _) = opened();
+        let item = today()[1].clone();
+        let mut detail = detail_of(item.clone(), false);
+        detail.conflict = Some(postio_model::calendar::EventConflict {
+            change: postio_model::ids::EventChangeId::new(3),
+            server: "dav.example.com".to_owned(),
+            title: "Theirs".to_owned(),
+            location: String::new(),
+            start: item.start,
+            end: item.end,
+            all_day: false,
+        });
+        let asked = run(&mut focus, CommandId::OpenMessage);
+        let [(ticket, Request::EventDetail { stamp, .. })] = asks(&asked)[..] else {
+            panic!("the event is read: {asked:?}");
+        };
+        let drawn = focus.handle_on(
+            Input::Reply(
+                ticket,
+                Reply::EventDetail {
+                    stamp,
+                    answer: Ok(Some(Box::new(detail))),
+                },
+            ),
+            &NoRows,
+        );
+        let shown = frame(&drawn)
+            .and_then(|view| view.conflict)
+            .map(|conflict| conflict.line);
+        assert_eq!(shown.as_deref(), Some("Changed on dav.example.com too"));
+
+        let effects = run(&mut focus, command);
+
+        assert_eq!(
+            posted(&effects),
+            [postio_core::Command::KeepEventVersion {
+                change: postio_model::ids::EventChangeId::new(3),
+                theirs,
+            }],
+            "{command:?}"
+        );
+    }
+}
+
+#[test]
+fn a_keep_key_on_an_event_with_no_conflict_does_nothing_here() {
+    let (mut focus, _) = opened();
+    opened_on(&mut focus, detail_of(today()[1].clone(), false));
+    assert!(posted(&run(&mut focus, CommandId::KeepMine)).is_empty());
+}
+
+#[test]
+fn a_calendar_change_reads_the_open_event_again() {
+    let (mut focus, _) = opened();
+    opened_on(&mut focus, detail_of(today()[1].clone(), false));
+
+    let effects = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+
+    assert!(
+        asks(&effects)
+            .iter()
+            .any(|(_, request)| matches!(request, Request::EventDetail { .. })),
+        "{effects:?}"
+    );
 }

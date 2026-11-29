@@ -75,7 +75,7 @@ pub fn body(
     if let Some(editing) = &view.editor {
         editor(frame, area, editing, editor_field, theme, hits);
     } else if let Some(open) = &view.open {
-        event(frame, area, open, theme, hits);
+        event(frame, area, open, view.conflict.as_ref(), theme, hits);
     }
 }
 
@@ -197,7 +197,14 @@ fn row_line(row: &AgendaRow, ringed: bool, width: usize, theme: &Theme) -> Line<
     }
 }
 
-fn event(frame: &mut Frame, area: Rect, open: &EventView, theme: &Theme, hits: &mut Hits) {
+fn event(
+    frame: &mut Frame,
+    area: Rect,
+    open: &EventView,
+    conflict: Option<&postio_ui::calendar::ConflictView>,
+    theme: &Theme,
+    hits: &mut Hits,
+) {
     let mut lines = vec![open.when.clone()];
     lines.extend(open.zone.clone());
     lines.extend(open.repeat.clone());
@@ -207,6 +214,21 @@ fn event(frame: &mut Frame, area: Rect, open: &EventView, theme: &Theme, hits: &
     lines.push(open.calendar.clone());
     lines.extend(open.people.iter().cloned());
     lines.extend(open.reminders.iter().cloned());
+    if let Some(conflict) = conflict {
+        lines.push(String::new());
+        lines.push(conflict.line.clone());
+        for version in &conflict.versions {
+            let mut said = format!(
+                "{}: {} \u{b7} {}",
+                version.heading, version.title, version.when
+            );
+            if !version.location.is_empty() {
+                said.push_str(&format!(" \u{b7} {}", version.location));
+            }
+            lines.push(said);
+            lines.push(format!("  {} {}", version.keep.key, version.keep.label));
+        }
+    }
     if !open.notes.is_empty() {
         lines.push(String::new());
         lines.extend(open.notes.lines().map(str::to_owned));

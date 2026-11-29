@@ -347,6 +347,10 @@ async fn send<Z: TimeZone + Sync>(
             let Some(merged) =
                 postio_calendar::merge(base, &ours.object, &theirs.ics).map_err(stored)?
             else {
+                calendars
+                    .hold_theirs(change.id, &theirs.ics, &theirs.etag)
+                    .await
+                    .map_err(stored)?;
                 return Ok(ChangeState::Conflict);
             };
             match backend
@@ -374,4 +378,47 @@ async fn send<Z: TimeZone + Sync>(
         }
         Err(error) => Err(error.into()),
     }
+}
+
+pub async fn keep_ours(
+    connection: &Connection,
+    change: postio_model::ids::EventChangeId,
+) -> Result<(), CalendarSyncError> {
+    let calendars = CalendarRepository::new(connection);
+    if let Some(conflict) = calendars.conflict(change).await.map_err(stored)? {
+        calendars
+            .send_over_theirs(&conflict)
+            .await
+            .map_err(stored)?;
+    }
+    Ok(())
+}
+
+pub async fn keep_theirs<Z: TimeZone + Sync>(
+    connection: &Connection,
+    change: postio_model::ids::EventChangeId,
+    now: DateTime<Utc>,
+    zone: &Z,
+) -> Result<(), CalendarSyncError> {
+    let calendars = CalendarRepository::new(connection);
+    let Some(conflict) = calendars.conflict(change).await.map_err(stored)? else {
+        return Ok(());
+    };
+    calendars.drop_ours(&conflict).await.map_err(stored)?;
+    store_object_on(
+        connection,
+        NewObject {
+            calendar: conflict.calendar,
+            ics: &conflict.theirs,
+            href: conflict.href.clone(),
+            etag: Some(conflict.theirs_etag.clone()),
+            my_partstat: None,
+            source_message: None,
+        },
+        zone,
+        now,
+    )
+    .await
+    .map_err(stored)?;
+    Ok(())
 }

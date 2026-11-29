@@ -87,6 +87,8 @@ pub const WIRED: &[CommandId] = &[
     CommandId::TentativeInvite,
     CommandId::SaveEvent,
     CommandId::SaveAndSendEvent,
+    CommandId::KeepMine,
+    CommandId::KeepTheirs,
 ];
 
 /// How long `Command::Snooze` hides a message when it names no time.
@@ -1687,6 +1689,14 @@ impl Actions {
             Command::DuplicateEventOf { event } => self.duplicate_event(*event).await?,
             Command::DuplicateEvent => return Err(CommandError::rejected("Pick an event first")),
             Command::RevertEventChange { change } => self.revert_event_change(*change).await?,
+            Command::KeepEventVersion { change, theirs } => {
+                self.keep_event_version(*change, *theirs).await?
+            }
+            Command::KeepMine | Command::KeepTheirs => {
+                return Err(CommandError::rejected(
+                    "Open an event that changed here and on the server",
+                ));
+            }
             _ => return Ok(None),
         }))
     }

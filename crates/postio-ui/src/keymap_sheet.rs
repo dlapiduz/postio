@@ -231,7 +231,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::DuplicateEvent
         | C::SaveEvent
         | C::SaveAndSendEvent
-        | C::EmailAttendees => None,
+        | C::EmailAttendees
+        | C::KeepMine
+        | C::KeepTheirs => None,
 
         // Contacts has a surface of its own still to be drawn; `OpenContacts` is in Go and find
         // above.

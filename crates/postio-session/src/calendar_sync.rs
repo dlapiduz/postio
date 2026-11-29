@@ -198,3 +198,33 @@ pub async fn set_calendar(
     }
     calendar_settings(database).await
 }
+
+pub(crate) async fn server_of(
+    connection: &postio_storage::Connection,
+    calendar: postio_model::ids::CalendarId,
+) -> Option<String> {
+    let calendars = CalendarRepository::new(connection);
+    let account = calendars
+        .list()
+        .await
+        .ok()?
+        .into_iter()
+        .find(|each| each.id == calendar)?
+        .account?;
+    let typed = calendars
+        .synced_accounts()
+        .await
+        .ok()?
+        .into_iter()
+        .find(|(id, _)| *id == account)
+        .and_then(|(_, typed)| typed);
+    let account = AccountRepository::new(connection)
+        .get(account)
+        .await
+        .ok()??;
+    let address = typed.or_else(|| preset_address(&account))?;
+    url::Url::parse(&address)
+        .ok()?
+        .host_str()
+        .map(str::to_owned)
+}

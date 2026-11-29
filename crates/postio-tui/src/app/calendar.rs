@@ -207,6 +207,7 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    conflict: None,
                 }))),
             }),
             _ => None,
@@ -259,6 +260,7 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    conflict: None,
                 }))),
             }),
             _ => None,
@@ -367,6 +369,60 @@ mod tests {
         assert!(
             matches!(posted(&effects)[..], [postio_core::Command::Undo]),
             "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn an_event_changed_in_both_places_draws_both_and_s_keeps_the_server_s() {
+        let mut app = app((100, 30));
+        app.clock_for_tests(now());
+        agenda(&mut app);
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        let mine = entry(1, 23, 9, "Standup");
+        serve_focus(&mut app, effects, |request| match request {
+            Request::EventDetail { stamp, .. } => Some(Reply::EventDetail {
+                stamp: *stamp,
+                answer: Ok(Some(Box::new(EventDetail {
+                    entry: mine.clone(),
+                    notes: String::new(),
+                    organiser: None,
+                    attendees: Vec::new(),
+                    zone: None,
+                    repeat: None,
+                    minutes_before: Vec::new(),
+                    writable: true,
+                    conflict: Some(postio_model::calendar::EventConflict {
+                        change: postio_model::ids::EventChangeId::new(3),
+                        server: "dav.example.com".to_owned(),
+                        title: "Standup, moved".to_owned(),
+                        location: String::new(),
+                        start: mine.start + Duration::hours(1),
+                        end: mine.end + Duration::hours(1),
+                        all_day: false,
+                    }),
+                }))),
+            }),
+            _ => None,
+        });
+        let drawn = screen(100, 30, &app);
+        for wanted in [
+            "Changed on dav.example.com too",
+            "This computer: Standup",
+            "dav.example.com: Standup, moved",
+            "m Keep this one",
+            "s Keep this one",
+        ] {
+            assert!(drawn.contains(wanted), "{wanted} missing:\n{drawn}");
+        }
+
+        let effects = update(&mut app, press('s'));
+
+        assert_eq!(
+            posted(&effects),
+            [&postio_core::Command::KeepEventVersion {
+                change: postio_model::ids::EventChangeId::new(3),
+                theirs: true,
+            }]
         );
     }
 

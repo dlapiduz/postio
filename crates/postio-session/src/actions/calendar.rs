@@ -439,6 +439,26 @@ impl Actions {
         })
     }
 
+    pub(super) async fn keep_event_version(
+        &self,
+        change: EventChangeId,
+        theirs: bool,
+    ) -> Result<Changed, CommandError> {
+        let (connection, _permit) = self.connect().await?;
+        let kept = if theirs {
+            postio_sync::caldav::keep_theirs(&connection, change, super::now(), &chrono::Local)
+                .await
+        } else {
+            postio_sync::caldav::keep_ours(&connection, change).await
+        };
+        kept.map_err(refused)?;
+        Ok(Changed {
+            kind: UndoKind::SaveEvent,
+            inverse: Vec::new(),
+            lasts: None,
+        })
+    }
+
     pub(super) async fn revert_event_change(
         &self,
         change: EventChangeId,

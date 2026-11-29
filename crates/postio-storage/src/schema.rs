@@ -728,6 +728,8 @@ CREATE TABLE calendar_accounts (
     account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     url        TEXT
 );
+ALTER TABLE event_changes ADD COLUMN theirs_object BLOB;
+ALTER TABLE event_changes ADD COLUMN theirs_etag TEXT;
 ",
     },
 ];

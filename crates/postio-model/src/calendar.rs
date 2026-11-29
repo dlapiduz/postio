@@ -110,6 +110,18 @@ pub struct EventDetail {
     pub repeat: Option<Repeat>,
     pub minutes_before: Vec<i64>,
     pub writable: bool,
+    pub conflict: Option<EventConflict>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventConflict {
+    pub change: crate::ids::EventChangeId,
+    pub server: String,
+    pub title: String,
+    pub location: String,
+    pub start: DateTime<Utc>,
+    pub end: DateTime<Utc>,
+    pub all_day: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

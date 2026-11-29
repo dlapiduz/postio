@@ -111,7 +111,49 @@ pub async fn event_detail(
             })
             .collect(),
         writable,
+        conflict: conflict(&connection, &entry).await?,
         entry,
+    }))
+}
+
+async fn conflict(
+    connection: &postio_storage::Connection,
+    entry: &postio_model::calendar::AgendaEntry,
+) -> Result<Option<postio_model::calendar::EventConflict>, StoreError> {
+    let calendars = CalendarRepository::new(connection);
+    let Some(held) = calendars.conflict_of(entry.event).await.map_err(failed)? else {
+        return Ok(None);
+    };
+    let events = postio_calendar::parse_object(&held.theirs).map_err(failed)?;
+    let Some(theirs) = events
+        .iter()
+        .find(|event| event.recurrence_id.is_some() && event.recurrence_id == entry.recurrence_id)
+        .or_else(|| events.iter().find(|event| event.recurrence_id.is_none()))
+        .cloned()
+    else {
+        return Ok(None);
+    };
+    let reach = chrono::Duration::days(400);
+    let when = postio_calendar::expand(&held.theirs, entry.start - reach..entry.start + reach)
+        .map_err(failed)?
+        .into_iter()
+        .filter(|occurrence| {
+            entry.recurrence_id.is_none() || occurrence.recurrence_id == entry.recurrence_id
+        })
+        .min_by_key(|occurrence| (occurrence.start - entry.start).num_seconds().abs());
+    let Some(when) = when else {
+        return Ok(None);
+    };
+    Ok(Some(postio_model::calendar::EventConflict {
+        change: held.change,
+        server: crate::calendar_sync::server_of(connection, held.calendar)
+            .await
+            .unwrap_or_else(|| "the server".to_owned()),
+        title: theirs.title,
+        location: theirs.location,
+        start: when.start,
+        end: when.end,
+        all_day: when.all_day,
     }))
 }
 

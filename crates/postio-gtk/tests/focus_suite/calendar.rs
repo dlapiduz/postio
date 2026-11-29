@@ -8,7 +8,8 @@ pub async fn with_events(fixture: &Fixture) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
-    let now: DateTime<Utc> = postio_model::clock::now().to_utc();
+    let unrounded: DateTime<Utc> = postio_model::clock::now().to_utc();
+    let now = unrounded - Duration::nanoseconds(i64::from(unrounded.timestamp_subsec_nanos()));
     for (n, (title, from_now)) in [
         ("Earlier", -120),
         ("Next up", 60),
@@ -401,6 +402,102 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             told.borrow()[0].starts_with("While Postio was closed: Standup at "),
             "{:?}",
             told.borrow()
+        );
+    });
+}
+
+pub fn an_event_changed_in_both_places_opens_on_both_and_keep_this_one_keeps_it() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let event = {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let calendars = CalendarRepository::new(&connection);
+            let local = calendars.local().await.expect("local").id;
+            let held = calendars
+                .held_uid(local, "case-1@example.test")
+                .await
+                .expect("a read")
+                .expect("Next up");
+            let change = calendars
+                .record_change(
+                    Some(held.id),
+                    local,
+                    postio_storage::repository::ChangeKind::Update,
+                    Some((&held.object, None)),
+                    None,
+                    Utc::now(),
+                )
+                .await
+                .expect("a change");
+            calendars
+                .settle(change, postio_storage::repository::ChangeState::Conflict)
+                .await
+                .expect("a conflict");
+            let theirs = String::from_utf8(held.object.clone())
+                .expect("text")
+                .replace("SUMMARY:Next up", "SUMMARY:Moved by the server");
+            calendars
+                .hold_theirs(change, theirs.as_bytes(), "\"2\"")
+                .await
+                .expect("held");
+            held.id
+        };
+        let (window, _client) = fixture.open().await;
+
+        support::keys(&window, &["g", "e"]);
+        let view = window.calendar().expect("the agenda");
+        assert!(
+            crate::settle_until(async || view.ringed().is_some_and(|row| row.title == "Next up"))
+                .await
+        );
+        support::keys(&window, &["Return"]);
+        let keeps = || -> Vec<gtk::Button> {
+            support::descendants(&window)
+                .into_iter()
+                .filter_map(|widget| widget.downcast::<gtk::Button>().ok())
+                .filter(|button| button.is_mapped())
+                .filter(|button| button.label().as_deref() == Some("Keep this one"))
+                .collect()
+        };
+        assert!(
+            crate::settle_until(async || keeps().len() == 2).await,
+            "each version has its own Keep this one: {:?}",
+            support::texts(&window)
+        );
+        let said = support::texts(&window);
+        for wanted in [
+            "Changed on the server too",
+            "This computer",
+            "Moved by the server",
+        ] {
+            assert!(said.iter().any(|text| text == wanted), "{wanted}: {said:?}");
+        }
+
+        support::click(&window, &keeps()[1], 1);
+
+        let database = fixture.database.clone();
+        assert!(
+            crate::settle_until(async || {
+                let connection = database.connect().await.expect("a connection");
+                CalendarRepository::new(&connection)
+                    .held(event)
+                    .await
+                    .expect("a read")
+                    .is_some_and(|held| {
+                        String::from_utf8_lossy(&held.object)
+                            .contains("SUMMARY:Moved by the server")
+                    })
+            })
+            .await,
+            "keeping the server's version puts it here"
+        );
+        assert!(
+            crate::settle_until(async || keeps().is_empty()).await,
+            "the conflict is settled and the card shows one version"
         );
     });
 }

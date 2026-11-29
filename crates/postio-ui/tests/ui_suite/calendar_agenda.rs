@@ -201,6 +201,7 @@ fn the_open_event_says_when_how_often_who_and_where() {
         }),
         minutes_before: vec![10],
         writable: true,
+        conflict: None,
     };
 
     let view = event_view(&detail, &Utc, today());
@@ -264,4 +265,64 @@ fn a_key_on_the_open_event_and_on_the_footer_has_one_word() {
             assert_eq!(verb.key, same.key, "\"{}\" names two keys", verb.label);
         }
     }
+}
+
+#[test]
+fn an_event_changed_in_both_places_shows_both_versions_each_with_keep_this_one() {
+    let keymap = postio_core::Keymap::defaults();
+    let detail = EventDetail {
+        entry: entry(1, at(24, 9, 30), 15, "Ours"),
+        notes: String::new(),
+        organiser: None,
+        attendees: Vec::new(),
+        zone: None,
+        repeat: None,
+        minutes_before: Vec::new(),
+        writable: true,
+        conflict: Some(postio_model::calendar::EventConflict {
+            change: postio_model::ids::EventChangeId::new(3),
+            server: "dav.example.com".to_owned(),
+            title: "Theirs".to_owned(),
+            location: "Room 9".to_owned(),
+            start: at(25, 10, 0),
+            end: at(25, 11, 0),
+            all_day: false,
+        }),
+    };
+
+    let view = event_view(&detail, &Utc, today());
+    let conflict =
+        postio_ui::calendar::conflict_view(&detail, &Utc, today(), keymap).expect("a conflict");
+
+    assert_eq!(
+        view.title, "Ours",
+        "the event shows this computer's version"
+    );
+    assert_eq!(conflict.line, "Changed on dav.example.com too");
+    let [mine, theirs] = &conflict.versions;
+    assert_eq!(
+        (
+            mine.heading.as_str(),
+            mine.title.as_str(),
+            mine.when.as_str()
+        ),
+        ("This computer", "Ours", "Today \u{b7} 09:30\u{2013}09:45")
+    );
+    assert_eq!(
+        (
+            theirs.heading.as_str(),
+            theirs.title.as_str(),
+            theirs.when.as_str(),
+            theirs.location.as_str()
+        ),
+        (
+            "dav.example.com",
+            "Theirs",
+            "Tomorrow \u{b7} 10:00\u{2013}11:00",
+            "Room 9"
+        )
+    );
+    assert_eq!(mine.keep.label, "Keep this one");
+    assert_eq!(theirs.keep.label, "Keep this one");
+    assert_ne!(mine.keep.key, theirs.keep.key, "one key for each version");
 }

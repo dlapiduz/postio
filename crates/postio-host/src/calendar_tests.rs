@@ -744,3 +744,85 @@ fn settings_turn_an_account_s_calendars_on_with_a_typed_https_address() {
         .expect("off");
     assert!(!off.accounts[0].on);
 }
+
+#[test]
+fn keeping_the_server_s_version_of_a_conflict_puts_it_here() {
+    use postio_storage::repository::{ChangeKind, ChangeState};
+    let world = World::new();
+    local_event(&world, "Ours", ahead(), 30);
+    let (event, change) = world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendars = CalendarRepository::new(&connection);
+        let local = calendars.local().await.expect("local").id;
+        let held = calendars
+            .held_uid(local, "Ours@example.com")
+            .await
+            .expect("a read")
+            .expect("held");
+        let change = calendars
+            .record_change(
+                Some(held.id),
+                local,
+                ChangeKind::Update,
+                Some((&held.object, None)),
+                None,
+                Utc::now(),
+            )
+            .await
+            .expect("a change");
+        calendars
+            .settle(change, ChangeState::Conflict)
+            .await
+            .expect("a conflict");
+        let theirs = String::from_utf8(held.object.clone())
+            .expect("text")
+            .replace("SUMMARY:Ours", "SUMMARY:Theirs");
+        calendars
+            .hold_theirs(change, theirs.as_bytes(), "\"2\"")
+            .await
+            .expect("held");
+        (held.id, change)
+    });
+    let (client, events) = world.frontend(ClientKind::Focus);
+
+    let cursor = agenda(&world)
+        .iter()
+        .find(|entry| entry.event == event)
+        .expect("listed")
+        .cursor();
+    let before = world
+        .rt
+        .block_on(client.event_detail(cursor))
+        .expect("a read")
+        .expect("the event");
+    assert_eq!(
+        before.conflict.map(|conflict| conflict.title).as_deref(),
+        Some("Theirs"),
+        "the open event carries the server's version"
+    );
+
+    world.send(
+        &client,
+        Command::KeepEventVersion {
+            change,
+            theirs: true,
+        },
+    );
+    world.hear(&events, |event| matches!(event, Event::CalendarChanged));
+
+    let after = world
+        .rt
+        .block_on(client.event_detail(cursor))
+        .expect("a read")
+        .expect("the event");
+    assert_eq!(after.entry.title, "Theirs");
+    assert!(after.conflict.is_none());
+
+    assert_eq!(
+        agenda(&world)
+            .iter()
+            .find(|entry| entry.event == event)
+            .map(|entry| entry.title.as_str()),
+        Some("Theirs")
+    );
+}

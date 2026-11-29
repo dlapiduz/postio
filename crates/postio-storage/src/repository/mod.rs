@@ -38,7 +38,7 @@ mod unsubscribe;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
 pub use calendar::{
-    CalendarRepository, ChangeKind, ChangeState, DueReminder, EventChange, HeldEvent,
+    CalendarRepository, ChangeKind, ChangeState, Conflict, DueReminder, EventChange, HeldEvent,
     PlannedReminder, ReminderState, RemoteCalendar, StoredEvent, StoredOccurrence,
 };
 pub use contact_groups::ContactGroupRepository;

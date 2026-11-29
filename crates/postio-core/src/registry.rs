@@ -2529,6 +2529,22 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::KeepMine,
+        title: "Keep this computer's version",
+        default_binding: "m",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::KeepTheirs,
+        title: "Keep the server's version",
+        default_binding: "s",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
 ];
 
 pub fn all() -> impl Iterator<Item = &'static CommandSpec> {
@@ -2696,6 +2712,8 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::SaveEvent
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
+                        | C::KeepMine
+                        | C::KeepTheirs
                         | C::ResultsEvents
                 ),
                 Platform::Apple
@@ -2752,7 +2770,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 20] = [
+    const NOT_ON_THE_MAC: [CommandId; 22] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
@@ -2773,6 +2791,8 @@ mod tests {
         CommandId::SaveEvent,
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
+        CommandId::KeepMine,
+        CommandId::KeepTheirs,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];

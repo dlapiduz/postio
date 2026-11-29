@@ -252,27 +252,79 @@ pub struct EventView {
     pub reminders: Vec<String>,
 }
 
-pub fn event_view<Z: TimeZone>(detail: &EventDetail, zone: &Z, today: NaiveDate) -> EventView {
-    let entry = &detail.entry;
-    let day = local_day(entry.start, zone);
+fn when_words<Z: TimeZone>(
+    start: DateTime<Utc>,
+    end: DateTime<Utc>,
+    all_day: bool,
+    zone: &Z,
+    today: NaiveDate,
+) -> String {
+    let day = local_day(start, zone);
     let day_words = match (day - today).num_days() {
         0 => "Today".to_owned(),
         1 => "Tomorrow".to_owned(),
         _ => day.format("%a %-d %b").to_string(),
     };
-    let when = if entry.all_day {
+    if all_day {
         format!("{day_words} \u{b7} All day")
     } else {
         format!(
             "{day_words} \u{b7} {}\u{2013}{}",
-            entry
-                .start
-                .with_timezone(zone)
-                .naive_local()
-                .format("%H:%M"),
-            entry.end.with_timezone(zone).naive_local().format("%H:%M")
+            start.with_timezone(zone).naive_local().format("%H:%M"),
+            end.with_timezone(zone).naive_local().format("%H:%M")
         )
-    };
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ConflictView {
+    pub line: String,
+    pub versions: [VersionView; 2],
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct VersionView {
+    pub heading: String,
+    pub title: String,
+    pub when: String,
+    pub location: String,
+    pub keep: crate::hints::Hint,
+}
+
+pub fn conflict_view<Z: TimeZone>(
+    detail: &EventDetail,
+    zone: &Z,
+    today: NaiveDate,
+    keymap: &postio_core::Keymap,
+) -> Option<ConflictView> {
+    use postio_core::CommandId;
+    let theirs = detail.conflict.as_ref()?;
+    let entry = &detail.entry;
+    let keep = |id| crate::hints::hint(keymap, id, "Keep this one");
+    Some(ConflictView {
+        line: format!("Changed on {} too", theirs.server),
+        versions: [
+            VersionView {
+                heading: "This computer".to_owned(),
+                title: entry.title.clone(),
+                when: when_words(entry.start, entry.end, entry.all_day, zone, today),
+                location: entry.location.clone(),
+                keep: keep(CommandId::KeepMine)?,
+            },
+            VersionView {
+                heading: theirs.server.clone(),
+                title: theirs.title.clone(),
+                when: when_words(theirs.start, theirs.end, theirs.all_day, zone, today),
+                location: theirs.location.clone(),
+                keep: keep(CommandId::KeepTheirs)?,
+            },
+        ],
+    })
+}
+
+pub fn event_view<Z: TimeZone>(detail: &EventDetail, zone: &Z, today: NaiveDate) -> EventView {
+    let entry = &detail.entry;
+    let when = when_words(entry.start, entry.end, entry.all_day, zone, today);
     let mut people = Vec::new();
     if let Some(organiser) = &detail.organiser {
         people.push(format!("{}, organiser", person(organiser)));

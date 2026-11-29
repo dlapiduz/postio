@@ -575,6 +575,8 @@ commands! {
         scope: Option<EditScope> = None,
     } => "save_and_send_event",
     EmailAttendees => "email_attendees",
+    KeepMine => "keep_mine",
+    KeepTheirs => "keep_theirs",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.
@@ -612,6 +614,10 @@ commands! {
     RevertEventChange {
         change: EventChangeId,
     } => SaveEvent,
+    KeepEventVersion {
+        change: EventChangeId,
+        theirs: bool,
+    } => KeepMine,
 }
 
 impl fmt::Display for CommandId {

@@ -28,6 +28,7 @@ pub struct CalendarView {
     pub open: Option<EventView>,
     pub popped: bool,
     pub open_keys: Vec<Hint>,
+    pub conflict: Option<postio_ui::calendar::ConflictView>,
     pub editor: Option<postio_ui::calendar::editor::EditorView>,
 }
 
@@ -173,6 +174,8 @@ impl FocusController {
                 | CommandId::DuplicateEvent
                 | CommandId::SaveEvent
                 | CommandId::SaveAndSendEvent
+                | CommandId::KeepMine
+                | CommandId::KeepTheirs
         )
     }
 
@@ -199,6 +202,13 @@ impl FocusController {
             Some(detail) => Some(detail.entry.clone()),
             None => calendar.current().cloned(),
         };
+        if matches!(id, CommandId::KeepMine | CommandId::KeepTheirs) {
+            let change = calendar.open.as_ref()?.conflict.as_ref()?.change;
+            return Some(self.verbs.post(postio_core::Command::KeepEventVersion {
+                change,
+                theirs: id == CommandId::KeepTheirs,
+            }));
+        }
         match (id, acted_on) {
             (CommandId::Delete, Some(entry)) if entry.recurrence_id.is_some() => {
                 calendar.editor = Some(crate::event_editor::Editor::deleting(&entry));
@@ -520,6 +530,10 @@ impl FocusController {
                 self.bar.keymap(),
                 calendar.open.as_ref().is_some_and(|detail| detail.writable),
             ),
+            conflict: calendar
+                .open
+                .as_ref()
+                .and_then(|detail| words::conflict_view(detail, &Local, today, self.bar.keymap())),
             editor: self.editor_view(),
         })))]
     }

@@ -2785,6 +2785,24 @@ button.postio-button-ghost.focus-thread-menu-entry {
   margin-top: var(--postio-space-3);
 }
 
+.focus-calendar-conflict {
+  margin-top: var(--postio-space-3);
+}
+
+.focus-calendar-conflict-line {
+  font-weight: bold;
+}
+
+.focus-calendar-version {
+  padding: var(--postio-space-3);
+  border-radius: var(--postio-radius-sm);
+  border: 1px solid var(--postio-hairline);
+}
+
+.focus-calendar-version-title {
+  font-weight: bold;
+}
+
 .focus-calendar-editor-notes {
   padding: var(--postio-space-2);
   border-radius: var(--postio-radius-sm);

@@ -31,6 +31,7 @@ pub struct AgendaView {
     editor: Rc<editor::EventEditor>,
     rows: RefCell<Vec<AgendaRow>>,
     open: RefCell<Option<EventView>>,
+    conflict: RefCell<Option<postio_ui::calendar::ConflictView>>,
     open_keys: RefCell<Vec<postio_ui::hints::Hint>>,
     cursor: Cell<Option<usize>>,
     placing: Cell<bool>,
@@ -130,6 +131,7 @@ impl AgendaView {
             editor,
             rows: RefCell::new(Vec::new()),
             open: RefCell::new(None),
+            conflict: RefCell::new(None),
             open_keys: RefCell::new(Vec::new()),
             cursor: Cell::new(None),
             placing: Cell::new(false),
@@ -272,7 +274,10 @@ impl AgendaView {
         let editing = view.editor.is_some();
         let closing = self.editor.is_open() && !editing;
         self.editor.show(view.editor.as_ref());
-        self.show_open(view.open.as_ref().filter(|_| !editing));
+        self.show_open(
+            view.open.as_ref().filter(|_| !editing),
+            view.conflict.as_ref().filter(|_| !editing),
+        );
         if closing && view.open.is_none() {
             self.focus_list();
         }
@@ -307,11 +312,16 @@ impl AgendaView {
         &self.editor
     }
 
-    fn show_open(&self, open: Option<&EventView>) {
-        if self.open.borrow().as_ref() == open {
+    fn show_open(
+        &self,
+        open: Option<&EventView>,
+        conflict: Option<&postio_ui::calendar::ConflictView>,
+    ) {
+        if self.open.borrow().as_ref() == open && self.conflict.borrow().as_ref() == conflict {
             return;
         }
         self.open.replace(open.cloned());
+        self.conflict.replace(conflict.cloned());
         while let Some(child) = self.card.first_child() {
             self.card.remove(&child);
         }
@@ -348,6 +358,9 @@ impl AgendaView {
             self.card
                 .append(&line_label(&line, "focus-calendar-card-line"));
         }
+        if let Some(conflict) = conflict {
+            self.card.append(&self.versions(conflict));
+        }
         if !open.notes.is_empty() {
             let notes = line_label(&open.notes, "focus-calendar-card-notes");
             notes.set_selectable(true);
@@ -381,6 +394,52 @@ impl AgendaView {
         self.card.set_visible(true);
         self.card.set_focusable(true);
         self.card.grab_focus();
+    }
+}
+
+impl AgendaView {
+    fn versions(&self, conflict: &postio_ui::calendar::ConflictView) -> gtk::Box {
+        let block = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        block.add_css_class("focus-calendar-conflict");
+        block.append(&line_label(&conflict.line, "focus-calendar-conflict-line"));
+        let sides = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        sides.set_homogeneous(true);
+        for (version, keep) in conflict
+            .versions
+            .iter()
+            .zip([CommandId::KeepMine, CommandId::KeepTheirs])
+        {
+            let side = gtk::Box::new(gtk::Orientation::Vertical, S1);
+            side.add_css_class("focus-calendar-version");
+            side.append(&postio_widgets::widgets::kicker(&version.heading));
+            side.append(&line_label(&version.title, "focus-calendar-version-title"));
+            side.append(&line_label(&version.when, "focus-calendar-card-line"));
+            if !version.location.is_empty() {
+                side.append(&line_label(&version.location, "focus-calendar-card-line"));
+            }
+            let button = postio_widgets::widgets::button::button(
+                &version.keep.label,
+                postio_widgets::widgets::button::Kind::Secondary,
+                postio_widgets::widgets::button::Size::Small,
+            );
+            button.update_property(&[gtk::accessible::Property::Label(&format!(
+                "{}: {}",
+                version.keep.label, version.heading
+            ))]);
+            let act = Rc::clone(&self.act);
+            button.connect_clicked(move |_| act(keep));
+            let line = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+            line.set_margin_top(S2);
+            line.append(&button);
+            line.append(&postio_widgets::widgets::keyhint::chip(
+                &version.keep,
+                "focus-calendar-card-key",
+            ));
+            side.append(&line);
+            sides.append(&side);
+        }
+        block.append(&sides);
+        block
     }
 }
 

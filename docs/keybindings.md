@@ -297,6 +297,8 @@ command from inside a text field.
 | `ctrl+s` | Save | Calendar, calendar window | Undoable | `save_event` |
 | `ctrl+Return` or `alt+Return` | Save and send | Calendar, calendar window | Undo briefly | `save_and_send_event` |
 | `alt+e` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `m` | Keep this computer's version | Calendar, calendar window |  | `keep_mine` |
+| `s` | Keep the server's version | Calendar, calendar window |  | `keep_theirs` |
 
 ## The one box
 

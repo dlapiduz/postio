@@ -282,6 +282,92 @@ async fn the_same_field_changed_on_both_sides_is_a_conflict_and_nothing_is_lost(
     assert_eq!(title(&server).0, "Theirs");
     let here = held(&world, "near.ics").await.expect("here");
     assert_eq!(title(&here.object).0, "Ours");
+    let connection = world.database.connect().await.expect("checkout");
+    let conflict = CalendarRepository::new(&connection)
+        .conflict_of(here.id)
+        .await
+        .expect("a read")
+        .expect("the server's version is kept for the person to choose");
+    assert_eq!(title(&conflict.theirs).0, "Theirs");
+}
+
+async fn conflicted(world: &World) -> postio_storage::repository::Conflict {
+    sync(world).await;
+    change_here(
+        world,
+        "near.ics",
+        postio_calendar::Edits {
+            title: Some("Ours".to_owned()),
+            ..postio_calendar::Edits::default()
+        },
+    )
+    .await;
+    world.fake.store(
+        "work",
+        "near.ics",
+        &event(
+            "near@example.com",
+            "Theirs",
+            "Room 2",
+            now() + Duration::days(1),
+        ),
+        Some(now() + Duration::days(1)),
+    );
+    assert_eq!(sync(world).await.conflicts, 1);
+    let here = held(world, "near.ics").await.expect("here");
+    let connection = world.database.connect().await.expect("checkout");
+    CalendarRepository::new(&connection)
+        .conflict_of(here.id)
+        .await
+        .expect("a read")
+        .expect("a conflict")
+}
+
+#[tokio::test]
+async fn keeping_this_computer_s_version_sends_it_over_the_server_s() {
+    let world = world().await;
+    let conflict = conflicted(&world).await;
+
+    let connection = world.database.connect().await.expect("checkout");
+    postio_sync::caldav::keep_ours(&connection, conflict.change)
+        .await
+        .expect("kept");
+    let synced = sync(&world).await;
+
+    assert_eq!((synced.sent, synced.conflicts), (1, 0));
+    let (_, server) = world.fake.object("work", "near.ics").expect("there");
+    assert_eq!(title(&server).0, "Ours");
+    let here = held(&world, "near.ics").await.expect("here");
+    assert!(
+        CalendarRepository::new(&connection)
+            .conflict_of(here.id)
+            .await
+            .expect("a read")
+            .is_none()
+    );
+}
+
+#[tokio::test]
+async fn keeping_the_server_s_version_replaces_this_computer_s_and_sends_nothing() {
+    let world = world().await;
+    let conflict = conflicted(&world).await;
+
+    let connection = world.database.connect().await.expect("checkout");
+    postio_sync::caldav::keep_theirs(&connection, conflict.change, now(), &Utc)
+        .await
+        .expect("kept");
+    let synced = sync(&world).await;
+
+    assert_eq!((synced.sent, synced.conflicts), (0, 0));
+    let here = held(&world, "near.ics").await.expect("here");
+    assert_eq!(title(&here.object).0, "Theirs");
+    assert!(
+        !CalendarRepository::new(&connection)
+            .unsettled(here.id)
+            .await
+            .expect("a read"),
+        "nothing waits to be sent"
+    );
 }
 
 #[tokio::test]

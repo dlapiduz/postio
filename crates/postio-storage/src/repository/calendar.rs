@@ -122,6 +122,16 @@ pub struct EventChange {
     pub href: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Conflict {
+    pub change: EventChangeId,
+    pub event: EventId,
+    pub calendar: CalendarId,
+    pub href: Option<String>,
+    pub theirs: Vec<u8>,
+    pub theirs_etag: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlannedReminder {
     pub event: EventId,
@@ -722,6 +732,82 @@ impl CalendarRepository<'_> {
             self.connection,
             "UPDATE event_changes SET state = ?2 WHERE id = ?1",
             bind![change.get(), state.text()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn hold_theirs(
+        &self,
+        change: EventChangeId,
+        object: &[u8],
+        etag: &str,
+    ) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET theirs_object = ?2, theirs_etag = ?3 WHERE id = ?1",
+            bind![change.get(), object.to_vec(), etag.to_owned()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn conflict_of(&self, event: EventId) -> Result<Option<Conflict>> {
+        self.conflict_where("c.event_id = ?1", event.get()).await
+    }
+
+    pub async fn conflict(&self, change: EventChangeId) -> Result<Option<Conflict>> {
+        self.conflict_where("c.id = ?1", change.get()).await
+    }
+
+    async fn conflict_where(&self, condition: &str, id: i64) -> Result<Option<Conflict>> {
+        sql::first(
+            self.connection,
+            &format!(
+                "SELECT c.id, c.event_id, c.calendar_id, e.href, c.theirs_object, c.theirs_etag
+                   FROM event_changes c JOIN events e ON e.id = c.event_id
+                  WHERE {condition} AND c.state = 'conflict' AND c.theirs_object IS NOT NULL
+                  ORDER BY c.id DESC LIMIT 1"
+            ),
+            [id],
+            |row| {
+                Ok(Conflict {
+                    change: EventChangeId::new(row.col(0)?),
+                    event: EventId::new(row.col(1)?),
+                    calendar: CalendarId::new(row.col(2)?),
+                    href: row.col(3)?,
+                    theirs: row.col(4)?,
+                    theirs_etag: row.col(5)?,
+                })
+            },
+        )
+        .await
+    }
+
+    pub async fn send_over_theirs(&self, conflict: &Conflict) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET state = 'queued', base_object = theirs_object,
+                    base_etag = theirs_etag, theirs_object = NULL, theirs_etag = NULL
+              WHERE id = ?1",
+            [conflict.change.get()],
+        )
+        .await?;
+        sql::execute(
+            self.connection,
+            "UPDATE events SET etag = ?2 WHERE id = ?1",
+            bind![conflict.event.get(), conflict.theirs_etag.clone()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn drop_ours(&self, conflict: &Conflict) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET state = 'sent', theirs_object = NULL, theirs_etag = NULL
+              WHERE event_id = ?1 AND state IN ('queued', 'conflict')",
+            [conflict.event.get()],
         )
         .await?;
         Ok(())
