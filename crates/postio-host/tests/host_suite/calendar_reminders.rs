@@ -129,3 +129,41 @@ async fn a_reminder_missed_while_closed_shows_once_and_one_too_old_never_does() 
     );
     assert_eq!(next_due(&stale).await.expect("read"), None);
 }
+
+#[tokio::test]
+async fn an_event_without_alarms_takes_its_calendar_s_default_reminder() {
+    let database = test_support::memory().await;
+    let local = {
+        let connection = database.connect().await.expect("a connection");
+        let calendars = CalendarRepository::new(&connection);
+        let local = calendars.local().await.expect("local").id;
+        calendars
+            .set_default_alarm(local, Some(10))
+            .await
+            .expect("a default");
+        local
+    };
+    store_object(
+        &database,
+        NewObject {
+            calendar: local,
+            ics: b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\n\
+UID:standup@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20261112T150000Z\r\n\
+DURATION:PT30M\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            href: None,
+            etag: None,
+            my_partstat: None,
+            source_message: None,
+        },
+        &Utc,
+        at(9, 0),
+    )
+    .await
+    .expect("stored");
+
+    plan_reminders(&database, at(9, 0), at(9, 0) + Duration::days(2))
+        .await
+        .expect("planned");
+
+    assert_eq!(next_due(&database).await.expect("read"), Some(at(14, 50)));
+}

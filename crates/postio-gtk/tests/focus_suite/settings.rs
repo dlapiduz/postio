@@ -214,6 +214,7 @@ pub fn every_section_focus_shows_is_reachable_and_appearance_is_not() {
         let shown = [
             "Accounts",
             "Contacts",
+            "Calendars",
             "Filtering",
             "Saved searches",
             "Composing",

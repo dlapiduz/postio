@@ -2,6 +2,7 @@
 //! it would change what its neighbours see.
 
 mod calendar_agenda;
+mod calendar_settings;
 mod hostile_mail;
 mod keybindings_doc;
 mod keymap_api;

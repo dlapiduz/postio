@@ -677,3 +677,70 @@ fn a_scheduling_server_gets_the_answer_as_its_event_and_no_mail_goes() {
         "undo takes it back before sync sends it"
     );
 }
+
+#[test]
+fn settings_turn_an_account_s_calendars_on_with_a_typed_https_address() {
+    use postio_model::calendar::CalendarSetting;
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+
+    let settings = world
+        .rt
+        .block_on(client.calendar_settings())
+        .expect("the settings");
+    assert_eq!(settings.local.name, "On this computer");
+    let [account] = settings.accounts.as_slice() else {
+        panic!("one account: {settings:?}");
+    };
+    assert!(!account.on && account.typed.is_none() && account.calendars.is_empty());
+    let id = account.account;
+
+    let refused = world
+        .rt
+        .block_on(client.set_calendar(CalendarSetting::TurnOn {
+            account: id,
+            typed: Some("http://dav.example.com/".to_owned()),
+        }));
+    assert!(
+        refused.is_err_and(|error| error.to_string().contains("https")),
+        "a password never goes to a plain http address"
+    );
+
+    let on = world
+        .rt
+        .block_on(client.set_calendar(CalendarSetting::TurnOn {
+            account: id,
+            typed: Some("https://dav.example.com/".to_owned()),
+        }))
+        .expect("turned on");
+    assert!(on.accounts[0].on);
+    assert_eq!(
+        on.accounts[0].typed.as_deref(),
+        Some("https://dav.example.com/")
+    );
+    world.hear(&events, |event| matches!(event, Event::CalendarChanged));
+
+    let local = on.local.id;
+    world
+        .rt
+        .block_on(client.set_calendar(CalendarSetting::Show {
+            calendar: local,
+            shown: false,
+        }))
+        .expect("hidden");
+    let reminded = world
+        .rt
+        .block_on(client.set_calendar(CalendarSetting::Remind {
+            calendar: local,
+            minutes: Some(10),
+        }))
+        .expect("a reminder");
+    assert!(!reminded.local.shown);
+    assert_eq!(reminded.local.minutes_before, Some(10));
+
+    let off = world
+        .rt
+        .block_on(client.set_calendar(CalendarSetting::TurnOff(id)))
+        .expect("off");
+    assert!(!off.accounts[0].on);
+}

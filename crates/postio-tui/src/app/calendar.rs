@@ -22,6 +22,7 @@ impl App {
                 self.surfaces.calendar = Some(view);
                 self.focus = Focus::Calendar;
             }
+            Intent::CalendarSettings(view) => self.calendars = Some(view),
             Intent::CloseSurface(SurfaceKind::Calendar) => {
                 self.surfaces.calendar = None;
                 if self.focus == Focus::Calendar {
@@ -366,6 +367,95 @@ mod tests {
         assert!(
             matches!(posted(&effects)[..], [postio_core::Command::Undo]),
             "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn settings_calendars_draws_each_account_and_its_keys_ask_for_their_change() {
+        use postio_model::calendar::{
+            CalendarAccount, CalendarChoice, CalendarSetting, CalendarSettings,
+        };
+        use postio_model::ids::AccountId;
+        let settings = CalendarSettings {
+            local: CalendarChoice {
+                id: CalendarId::new(1),
+                name: "On this computer".to_owned(),
+                shown: true,
+                minutes_before: None,
+                error: None,
+            },
+            accounts: vec![CalendarAccount {
+                account: AccountId::new(7),
+                address: "ada@example.com".to_owned(),
+                on: false,
+                typed: None,
+                preset_address: false,
+                waits_for_browser_sign_in: false,
+                calendars: Vec::new(),
+            }],
+        };
+        let mut asked = Vec::new();
+        let mut app = app((120, 30));
+        update(&mut app, key(KeyCode::Char(','), KeyModifiers::ALT));
+        let mut serve = |app: &mut App, effects| {
+            serve_focus(app, effects, |request| match request {
+                Request::CalendarSettings => Some(Reply::CalendarSettings(Ok(settings.clone()))),
+                Request::SetCalendar(setting) => {
+                    asked.push(setting.clone());
+                    Some(Reply::CalendarSettings(Ok(settings.clone())))
+                }
+                _ => None,
+            })
+        };
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Calendars {
+            let effects = update(&mut app, key(KeyCode::Down, KeyModifiers::NONE));
+            serve(&mut app, effects);
+        }
+        let drawn = screen(120, 30, &app);
+        for wanted in [
+            "On this computer",
+            "ada@example.com",
+            "Sync this account's calendars",
+            "Enter a calendar address",
+            "only while Postio is running",
+        ] {
+            assert!(drawn.contains(wanted), "{wanted} missing:\n{drawn}");
+        }
+
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        let effects = update(&mut app, press('r'));
+        serve(&mut app, effects);
+        update(&mut app, key(KeyCode::Down, KeyModifiers::NONE));
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        serve(&mut app, effects);
+        update(&mut app, key(KeyCode::Down, KeyModifiers::NONE));
+        update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        for letter in "https://dav.example.com/".chars() {
+            update(&mut app, press(letter));
+        }
+        assert!(
+            screen(120, 30, &app).contains("https://dav.example.com/"),
+            "what is typed shows in the field"
+        );
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        serve(&mut app, effects);
+
+        assert_eq!(
+            asked,
+            [
+                CalendarSetting::Remind {
+                    calendar: CalendarId::new(1),
+                    minutes: Some(0),
+                },
+                CalendarSetting::TurnOn {
+                    account: AccountId::new(7),
+                    typed: None,
+                },
+                CalendarSetting::TurnOn {
+                    account: AccountId::new(7),
+                    typed: Some("https://dav.example.com/".to_owned()),
+                },
+            ]
         );
     }
 }

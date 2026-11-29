@@ -113,6 +113,8 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme) {
         }
     } else if section == Section::Privacy {
         privacy(&mut pane, app, settings.in_list(), columns, theme);
+    } else if section == Section::Calendars {
+        calendars(&mut pane, app, settings, columns, theme);
     } else {
         if section == Section::Filtering {
             let (on, today) = app.filtering();
@@ -185,6 +187,90 @@ fn signatures(
 }
 
 /// Everything here is read back from the store; none of it is in the file.
+fn calendars(
+    pane: &mut Vec<Line>,
+    app: &App,
+    settings: &crate::settings::Settings,
+    columns: usize,
+    theme: &Theme,
+) {
+    use crate::settings::{CalendarLine, calendar_lines};
+    let Some(view) = app.calendar_settings() else {
+        return;
+    };
+    let lines = calendar_lines(view);
+    let selectable = lines.iter().filter(|line| line.selectable()).count();
+    let cursor = settings.row(selectable);
+    let mut index = 0;
+    for line in &lines {
+        let here = settings.in_list() && line.selectable() && index == cursor;
+        let (words, state) = match line {
+            CalendarLine::Heading { title, status } => {
+                pane.push(Line::default());
+                pane.push(Line::styled(
+                    fit(SafeText::new(title).as_str(), columns),
+                    theme.style(Role::Text).add_modifier(Modifier::BOLD),
+                ));
+                pane.push(Line::styled(fit(status, columns), theme.style(Role::Dim)));
+                continue;
+            }
+            CalendarLine::Switch { label, on, .. } => {
+                (label.clone(), if *on { "on" } else { "off" }.to_owned())
+            }
+            CalendarLine::Address { label, value, .. } => {
+                let typed = settings
+                    .typing()
+                    .filter(|_| here)
+                    .map(|(_, typed)| format!("{typed}\u{2581}"));
+                (
+                    format!("{label}: {}", typed.unwrap_or_else(|| value.clone())),
+                    String::new(),
+                )
+            }
+            CalendarLine::Calendar(row) => (
+                SafeText::new(&row.name).as_str().to_owned(),
+                format!(
+                    "{} \u{b7} {}{}",
+                    if row.shown { "shown" } else { "hidden" },
+                    row.reminder,
+                    row.error
+                        .as_deref()
+                        .map(|error| format!(" \u{b7} {error}"))
+                        .unwrap_or_default()
+                ),
+            ),
+        };
+        index += 1;
+        pane.push(Line::from(vec![
+            Span::styled(
+                if here { "\u{203a} " } else { "  " },
+                theme.style(Role::Accent),
+            ),
+            Span::styled(
+                fit(&words, columns.saturating_sub(state.len() + 4)),
+                theme.style(if here { Role::Surface } else { Role::Text }),
+            ),
+            Span::styled(format!("  {state}"), theme.style(Role::Dim)),
+        ]));
+    }
+    pane.push(Line::default());
+    if let Some(error) = &view.error {
+        pane.push(Line::styled(fit(error, columns), theme.style(Role::Text)));
+    }
+    pane.push(Line::styled(
+        fit(&view.reminders_note, columns),
+        theme.style(Role::Dim),
+    ));
+    pane.push(Line::styled(
+        fit(
+            "Tab to the calendars \u{b7} Enter on or off, or type an address \u{b7} \
+             r next reminder",
+            columns,
+        ),
+        theme.style(Role::Dim),
+    ));
+}
+
 fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme: &Theme) {
     use postio_ui::privacy;
     let kicker = |text: &'static str| {

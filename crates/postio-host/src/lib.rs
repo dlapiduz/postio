@@ -1008,6 +1008,24 @@ impl Inner {
                     Err(error) => Resp::Failed(error),
                 }
             }
+            Req::CalendarSettings => {
+                match postio_session::calendar_sync::calendar_settings(&self.wiring.database).await
+                {
+                    Ok(settings) => Resp::CalendarSettings(Box::new(settings)),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::SetCalendar(setting) => {
+                match postio_session::calendar_sync::set_calendar(&self.wiring.database, setting)
+                    .await
+                {
+                    Ok(settings) => {
+                        self.hub.emit(Event::CalendarChanged);
+                        Resp::CalendarSettings(Box::new(settings))
+                    }
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::EventDetail(cursor) => {
                 match calendar::event_detail(&self.wiring.database, cursor).await {
                     Ok(detail) => Resp::EventDetail(detail.map(Box::new)),

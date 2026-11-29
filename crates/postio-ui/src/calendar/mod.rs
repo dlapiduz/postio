@@ -1,4 +1,5 @@
 pub mod editor;
+pub mod settings;
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc, Weekday};
 use postio_model::calendar::{

@@ -490,6 +490,30 @@ impl crate::window::FocusWindow {
                     }
                 },
             );
+            settings.panel().connect_calendars(
+                {
+                    let window = self.downgrade();
+                    move || {
+                        if let Some(window) = window.upgrade()
+                            && let Some(pane) = window.pane()
+                        {
+                            pane.feed()
+                                .input(postio_focus::Input::CalendarSettingsOpened);
+                        }
+                    }
+                },
+                {
+                    let window = self.downgrade();
+                    move |control| {
+                        if let Some(window) = window.upgrade()
+                            && let Some(pane) = window.pane()
+                        {
+                            pane.feed()
+                                .input(postio_focus::Input::CalendarSetting(control));
+                        }
+                    }
+                },
+            );
             if let Some(path) = self.config_path() {
                 settings.panel().load(&path);
             }

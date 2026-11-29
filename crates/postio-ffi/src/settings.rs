@@ -179,11 +179,14 @@ pub struct FilterFfi {
     pub pinned: bool,
 }
 
+const NO_MAC_PANE_YET: [Section; 1] = [Section::Calendars];
+
 #[uniffi::export]
 pub fn settings_sections() -> Vec<SettingsSectionFfi> {
     Section::ALL
         .into_iter()
         .filter(|section| section.shown_in(crate::FRONTEND))
+        .filter(|section| !NO_MAC_PANE_YET.contains(section))
         .map(|section| SettingsSectionFfi {
             key: section.key().to_string(),
             label: section.label().to_string(),

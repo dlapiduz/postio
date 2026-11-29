@@ -1428,6 +1428,10 @@ const CASES: &[(&str, fn())] = &[
         settings_wiring::update_credential_opens_a_prefilled_form_over_the_window as fn(),
     ),
     (
+        "settings_wiring::the_calendars_pane_turns_an_account_on_at_a_typed_address",
+        settings_wiring::the_calendars_pane_turns_an_account_on_at_a_typed_address as fn(),
+    ),
+    (
         "settings_wiring::opening_makes_no_connection_and_privacy_lists_the_log",
         settings_wiring::opening_makes_no_connection_and_privacy_lists_the_log as fn(),
     ),

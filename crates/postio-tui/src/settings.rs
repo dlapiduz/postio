@@ -2,11 +2,13 @@
 //! and edited in the person's own editor; accounts and privacy are the two that are not text.
 
 use postio_model::{AccountId, SignatureId};
+use postio_ui::calendar::settings::{CalendarRow, CalendarsView};
 use postio_ui::settings::Section;
 
 /// The desktop's sections less Contacts, which has no commands in a terminal.
-const SECTIONS: [Section; 9] = [
+const SECTIONS: [Section; 10] = [
     Section::Accounts,
+    Section::Calendars,
     Section::Filtering,
     Section::Filters,
     Section::Composing,
@@ -26,6 +28,60 @@ pub struct Settings {
     signatures: Option<AccountId>,
     signature: usize,
     deleting: Option<SignatureId>,
+    typing: Option<(AccountId, String)>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CalendarLine {
+    Heading {
+        title: String,
+        status: String,
+    },
+    Switch {
+        account: AccountId,
+        label: String,
+        on: bool,
+    },
+    Address {
+        account: AccountId,
+        label: String,
+        value: String,
+    },
+    Calendar(CalendarRow),
+}
+
+impl CalendarLine {
+    pub fn selectable(&self) -> bool {
+        !matches!(self, CalendarLine::Heading { .. })
+    }
+}
+
+pub fn calendar_lines(view: &CalendarsView) -> Vec<CalendarLine> {
+    let mut lines = Vec::new();
+    for group in &view.groups {
+        lines.push(CalendarLine::Heading {
+            title: group.title.clone(),
+            status: group.status.clone(),
+        });
+        if let (Some(account), Some(switch)) = (group.account, &group.switch)
+            && switch.enabled
+        {
+            lines.push(CalendarLine::Switch {
+                account,
+                label: switch.label.clone(),
+                on: switch.on,
+            });
+        }
+        if let (Some(account), Some(field)) = (group.account, &group.address) {
+            lines.push(CalendarLine::Address {
+                account,
+                label: field.label.clone(),
+                value: field.value.clone(),
+            });
+        }
+        lines.extend(group.calendars.iter().cloned().map(CalendarLine::Calendar));
+    }
+    lines
 }
 
 impl Settings {
@@ -47,9 +103,13 @@ impl Settings {
         self.in_list
     }
 
-    /// Only the accounts and privacy sections have a list.
+    /// Only the accounts, calendars and privacy sections have a list.
     pub fn set_in_list(&mut self, inside: bool) {
-        self.in_list = inside && matches!(self.current(), Section::Accounts | Section::Privacy);
+        self.in_list = inside
+            && matches!(
+                self.current(),
+                Section::Accounts | Section::Calendars | Section::Privacy
+            );
     }
 
     pub fn row(&self, count: usize) -> usize {
@@ -101,6 +161,14 @@ impl Settings {
 
     pub fn keep(&mut self) {
         self.deleting = None;
+    }
+
+    pub fn typing(&self) -> Option<&(AccountId, String)> {
+        self.typing.as_ref()
+    }
+
+    pub fn set_typing(&mut self, typing: Option<(AccountId, String)>) {
+        self.typing = typing;
     }
 
     pub fn take_removed(&mut self) -> Option<AccountId> {

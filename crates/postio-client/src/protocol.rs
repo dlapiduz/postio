@@ -173,6 +173,8 @@ pub enum Req {
     EventDetail(postio_model::calendar::AgendaCursor),
     CalendarWindow,
     SetCalendarWindow(postio_model::calendar::CalendarWindowState),
+    CalendarSettings,
+    SetCalendar(postio_model::calendar::CalendarSetting),
     EventSearch {
         text: String,
         limit: u32,
@@ -545,6 +547,7 @@ pub enum Resp {
     AgendaPage(Vec<postio_model::calendar::AgendaEntry>),
     EventDetail(Option<Box<postio_model::calendar::EventDetail>>),
     CalendarWindow(postio_model::calendar::CalendarWindowState),
+    CalendarSettings(Box<postio_model::calendar::CalendarSettings>),
     EventSearch {
         entries: Vec<postio_model::calendar::AgendaEntry>,
         ignored: Vec<String>,

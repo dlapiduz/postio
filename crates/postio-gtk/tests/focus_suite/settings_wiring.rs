@@ -342,3 +342,60 @@ async fn open_section(window: &postio_gtk::window::FocusWindow, dialog: &adw::Di
     );
     glib::MainContext::default().iteration(false);
 }
+
+pub fn the_calendars_pane_turns_an_account_on_at_a_typed_address() {
+    crate::gtk_case(async {
+        let (fixture, window, _directory, _path) = one_message_under("").await;
+        mod_comma(&window);
+        settings_shown(&window).await.expect("Settings opened");
+        let panel = window.settings().expect("Settings").panel().clone();
+        panel.show_section(postio_ui::settings::Section::Calendars);
+        assert!(
+            crate::settle_until(async || {
+                let said = panel.calendars_texts();
+                said.iter().any(|text| text == "On this computer")
+                    && said.iter().any(|text| text == "Enter a calendar address")
+                    && said
+                        .iter()
+                        .any(|text| text.contains("only while Postio is running"))
+            })
+            .await,
+            "the pane is drawn from the store: {:?}",
+            panel.calendars_texts()
+        );
+
+        let entry = support::descendants(&panel)
+            .into_iter()
+            .find_map(|widget| widget.downcast::<gtk::Entry>().ok())
+            .filter(|entry| entry.is_mapped())
+            .expect("the address field is on screen");
+        entry.set_text("https://dav.example.com/");
+        entry.emit_activate();
+
+        let database = fixture.database.clone();
+        let id = fixture.account.id;
+        assert!(
+            crate::settle_until(async || {
+                let connection = database.connect().await.expect("a connection");
+                postio_storage::repository::CalendarRepository::new(&connection)
+                    .synced_accounts()
+                    .await
+                    .expect("read")
+                    == [(id, Some("https://dav.example.com/".to_owned()))]
+            })
+            .await,
+            "Return in the field turns the account's calendars on at that address"
+        );
+        assert!(
+            crate::settle_until(async || {
+                panel
+                    .calendars_texts()
+                    .iter()
+                    .any(|text| text == "On. Looking for calendars")
+            })
+            .await,
+            "redrawn from the answer: {:?}",
+            panel.calendars_texts()
+        );
+    });
+}

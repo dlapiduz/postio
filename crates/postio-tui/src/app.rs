@@ -294,6 +294,7 @@ pub struct App {
     focus: Focus,
     places: crate::places::Places,
     privacy: Option<Privacy>,
+    calendars: Option<Box<postio_ui::calendar::settings::CalendarsView>>,
     renaming: Option<Renaming>,
     trackers: postio_ui::status::Trackers,
     account: Option<postio_model::AccountId>,
@@ -514,6 +515,7 @@ impl App {
             focus: Focus::List,
             places: crate::places::Places::default(),
             privacy: None,
+            calendars: None,
             renaming: None,
             trackers: postio_ui::status::Trackers::default(),
             account: None,
@@ -773,6 +775,72 @@ impl App {
         self.privacy.as_ref()
     }
 
+    pub fn calendar_settings(&self) -> Option<&postio_ui::calendar::settings::CalendarsView> {
+        self.calendars.as_deref()
+    }
+
+    fn calendar_choices(&self) -> Vec<crate::settings::CalendarLine> {
+        self.calendars
+            .as_deref()
+            .map(crate::settings::calendar_lines)
+            .unwrap_or_default()
+            .into_iter()
+            .filter(crate::settings::CalendarLine::selectable)
+            .collect()
+    }
+
+    fn calendars_key(&mut self, key: &KeyEvent) -> Option<Vec<Effect>> {
+        use crate::settings::CalendarLine;
+        use crossterm::event::KeyCode;
+        use postio_ui::calendar::settings::{Control, next_reminder};
+        let choices = self.calendar_choices();
+        let settings = self.settings.as_mut()?;
+        if let Some((account, typed)) = settings.typing().cloned() {
+            let mut typed = typed;
+            match key.code {
+                KeyCode::Char(character) => typed.push(character),
+                KeyCode::Backspace => {
+                    typed.pop();
+                }
+                KeyCode::Esc => {
+                    settings.set_typing(None);
+                    return Some(vec![Effect::Redraw]);
+                }
+                KeyCode::Enter => {
+                    settings.set_typing(None);
+                    return Some(self.tell(postio_focus::Input::CalendarSetting(
+                        Control::Address {
+                            account,
+                            text: typed,
+                        },
+                    )));
+                }
+                _ => return Some(Vec::new()),
+            }
+            settings.set_typing(Some((account, typed)));
+            return Some(vec![Effect::Redraw]);
+        }
+        let line = choices.get(settings.row(choices.len()))?;
+        let control = match (key.code, line) {
+            (KeyCode::Enter | KeyCode::Char(' '), CalendarLine::Switch { account, .. }) => {
+                Control::Account(*account)
+            }
+            (KeyCode::Enter, CalendarLine::Address { account, value, .. }) => {
+                settings.set_typing(Some((*account, value.clone())));
+                return Some(vec![Effect::Redraw]);
+            }
+            (KeyCode::Enter | KeyCode::Char(' '), CalendarLine::Calendar(row)) => {
+                Control::Shown(row.id)
+            }
+            (KeyCode::Char('r'), CalendarLine::Calendar(row)) => Control::Reminder {
+                calendar: row.id,
+                minutes: next_reminder(row.minutes_before),
+            },
+            _ => return None,
+        };
+        Some(self.tell(postio_focus::Input::CalendarSetting(control)))
+    }
+
     pub fn allowlist(&self) -> &postio_ui::allowlist::RemoteImageAllowList {
         &self.allowlist
     }
@@ -790,8 +858,25 @@ impl App {
         if let Some(account) = settings.signatures_of() {
             return self.signatures_key(account, key);
         }
+        if settings.current() == Section::Calendars
+            && settings.in_list()
+            && let Some(effects) = self.calendars_key(key)
+        {
+            return effects;
+        }
+        let Some(settings) = self.settings.as_mut() else {
+            return Vec::new();
+        };
         let count = match settings.current() {
             Section::Privacy => self.allowlist.senders().count(),
+            Section::Calendars => self
+                .calendars
+                .as_deref()
+                .map(crate::settings::calendar_lines)
+                .unwrap_or_default()
+                .iter()
+                .filter(|line| line.selectable())
+                .count(),
             _ => self.accounts.len(),
         };
         if !settings.in_list() {
@@ -800,7 +885,12 @@ impl App {
                 KeyCode::Up | KeyCode::Char('k') => settings.step(-1),
                 KeyCode::Down | KeyCode::Char('j') => settings.step(1),
                 KeyCode::Tab => settings.set_in_list(true),
-                KeyCode::Enter if matches!(was, Section::Accounts | Section::Privacy) => {
+                KeyCode::Enter
+                    if matches!(
+                        was,
+                        Section::Accounts | Section::Calendars | Section::Privacy
+                    ) =>
+                {
                     settings.set_in_list(true);
                 }
                 KeyCode::Enter => return vec![Effect::EditConfig(Some(was))],
@@ -812,6 +902,11 @@ impl App {
             }
             if settings.current() == Section::Privacy && was != Section::Privacy {
                 return vec![Effect::ReadPrivacy, Effect::Redraw];
+            }
+            if settings.current() == Section::Calendars && was != Section::Calendars {
+                let mut effects = self.tell(postio_focus::Input::CalendarSettingsOpened);
+                effects.push(Effect::Redraw);
+                return effects;
             }
             return vec![Effect::Redraw];
         }

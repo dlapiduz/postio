@@ -205,7 +205,7 @@ once.
   Then implement the reminder timer and the `reminders` maintenance in `crates/postio-host/src/calendar/`.
 - [ ] T038 [US5] Deliver through the existing notifier (`crates/postio-host/src/notify.rs` and each frontend's delivery), with Open and Snooze as `open_reminder` and `snooze_reminder`, and one frontend case each. Settings states that reminders need Postio running. GTK and the terminal here; the Mac is T049
 - [ ] T049 [P] [US5] Mac: reminders through `UNUserNotificationCenter` with Open and Snooze, with a `macos/Tests/PostioKitTests/` case
-- [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
+- [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case, and list the section in `crates/postio-ffi/src/settings.rs`
 
 ## Phase 10: User Story 6, Day, Week and Month (P3) ⛔ handoff
 

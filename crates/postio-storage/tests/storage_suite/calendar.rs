@@ -366,3 +366,53 @@ async fn an_account_s_calendars_are_off_until_turned_on_and_keep_a_typed_address
         "the switch goes with the account"
     );
 }
+
+#[tokio::test]
+async fn a_calendar_keeps_its_shown_switch_and_default_reminder_and_turning_off_removes_it() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await;
+    let calendars = CalendarRepository::new(&connection);
+    calendars.turn_on(account.id, None).await.expect("on");
+    let work = calendars
+        .upsert_remote(
+            account.id,
+            &NewCalendar {
+                account: Some(account.id),
+                href: Some("/work/".to_owned()),
+                name: "Work".to_owned(),
+                colour: None,
+                writable: true,
+                schedules: false,
+            },
+        )
+        .await
+        .expect("a remote calendar");
+
+    calendars.set_shown(work, false).await.expect("hide");
+    calendars
+        .set_default_alarm(work, Some(10))
+        .await
+        .expect("a reminder");
+    calendars
+        .set_error(work, "refused")
+        .await
+        .expect("an error");
+    let read = calendars
+        .list()
+        .await
+        .expect("list")
+        .into_iter()
+        .find(|calendar| calendar.id == work)
+        .expect("work");
+    assert!(!read.shown);
+    assert_eq!(read.default_alarm_minutes, Some(10));
+    assert_eq!(read.error.as_deref(), Some("refused"));
+
+    calendars.turn_off(account.id).await.expect("off");
+    assert_eq!(
+        calendars.list().await.expect("list").len(),
+        1,
+        "only On this computer stays; the server keeps the account's calendars"
+    );
+}

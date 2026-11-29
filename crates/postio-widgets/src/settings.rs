@@ -150,6 +150,9 @@ impl ConnectionStatus {
 
 pub use postio_ui::settings::{Group, Section, find_section, humanize_interval, section_at_line};
 
+mod calendars;
+pub use calendars::CalendarsHooks;
+
 #[derive(Clone)]
 pub struct ContactsHooks {
     pub opened: Rc<dyn Fn()>,
@@ -162,6 +165,7 @@ pub fn icon(section: Section) -> &'static str {
     match section {
         Section::Accounts => "avatar-default-symbolic",
         Section::Contacts => "system-users-symbolic",
+        Section::Calendars => "x-office-calendar-symbolic",
         Section::Filtering => "mail-mark-junk-symbolic",
         Section::Filters => "view-list-symbolic",
         Section::Composing => "document-edit-symbolic",
@@ -427,6 +431,8 @@ mod imp {
         pub privacy_pane: gtk::Box,
         pub contacts_pane: gtk::Box,
         pub contacts_hooks: RefCell<Option<ContactsHooks>>,
+        pub calendars_pane: gtk::Box,
+        pub calendars_hooks: RefCell<Option<CalendarsHooks>>,
         pub agents_pane: gtk::Box,
         pub agents_list: gtk::ListBox,
         pub agents_scroller: gtk::ScrolledWindow,
@@ -581,6 +587,8 @@ mod imp {
                 privacy_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 contacts_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 contacts_hooks: RefCell::default(),
+                calendars_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
+                calendars_hooks: RefCell::default(),
                 contacts_view: RefCell::default(),
                 config_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 sync_controls: OnceCell::new(),
@@ -1688,23 +1696,33 @@ impl SettingsPanel {
     }
 
     pub fn contacts_texts(&self) -> Vec<String> {
-        let mut said = Vec::new();
-        let mut stack = vec![self.imp().contacts_pane.clone().upcast::<gtk::Widget>()];
-        while let Some(widget) = stack.pop() {
-            if let Some(label) = widget.downcast_ref::<gtk::Label>()
-                && !label.text().is_empty()
-            {
-                said.push(label.text().to_string());
-            }
-            let mut child = widget.last_child();
-            while let Some(previous) = child {
-                child = previous.prev_sibling();
-                stack.push(previous);
-            }
-        }
-        said
+        texts(self.imp().contacts_pane.upcast_ref())
     }
 
+    pub fn calendars_texts(&self) -> Vec<String> {
+        texts(self.imp().calendars_pane.upcast_ref())
+    }
+}
+
+fn texts(pane: &gtk::Widget) -> Vec<String> {
+    let mut said = Vec::new();
+    let mut stack = vec![pane.clone()];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>()
+            && !label.text().is_empty()
+        {
+            said.push(label.text().to_string());
+        }
+        let mut child = widget.last_child();
+        while let Some(previous) = child {
+            child = previous.prev_sibling();
+            stack.push(previous);
+        }
+    }
+    said
+}
+
+impl SettingsPanel {
     pub fn suggestions_shown(&self) -> Option<postio_ui::contacts_settings::SuggestionsView> {
         self.imp().contacts_view.borrow().clone()
     }
@@ -3659,6 +3677,16 @@ impl SettingsPanel {
                     opened();
                 }
             }
+            Section::Calendars => {
+                let opened = imp
+                    .calendars_hooks
+                    .borrow()
+                    .as_ref()
+                    .map(|hooks| Rc::clone(&hooks.opened));
+                if let Some(opened) = opened {
+                    opened();
+                }
+            }
             Section::Filtering => self.redraw_filtering(),
             Section::Sync => self.redraw_sync(),
             Section::Composing => self.redraw_compose(),
@@ -4390,6 +4418,7 @@ impl SettingsPanel {
         for (section, pane) in [
             (Section::Accounts, &imp.accounts_pane),
             (Section::Contacts, &imp.contacts_pane),
+            (Section::Calendars, &imp.calendars_pane),
             (Section::Filtering, &imp.filtering_pane),
             (Section::Filters, &imp.filters_pane),
             (Section::Composing, &imp.composing_pane),

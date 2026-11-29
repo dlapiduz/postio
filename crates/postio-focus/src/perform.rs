@@ -587,6 +587,18 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .flatten()
                 .map(Box::new),
         ),
+        Request::CalendarSettings => Reply::CalendarSettings(
+            client
+                .calendar_settings()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::SetCalendar(setting) => Reply::CalendarSettings(
+            client
+                .set_calendar(setting)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::ContactSuggestions => Reply::ContactSuggestions(
             client
                 .contact_suggestions()

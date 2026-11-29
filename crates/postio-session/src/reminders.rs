@@ -31,6 +31,13 @@ pub async fn plan_reminders(
         .agenda(AgendaAnchor::From(from), PLANNED_AT_ONCE)
         .await
         .map_err(failed)?;
+    let defaults: HashMap<_, _> = calendars
+        .list()
+        .await
+        .map_err(failed)?
+        .into_iter()
+        .filter_map(|calendar| Some((calendar.id, calendar.default_alarm_minutes?)))
+        .collect();
     let mut alarms: HashMap<EventId, Vec<postio_calendar::Alarm>> = HashMap::new();
     let mut planned = Vec::new();
     for occurrence in occurrences.iter().filter(|entry| entry.start < until) {
@@ -43,7 +50,13 @@ pub async fn plan_reminders(
                 .and_then(|events| events.into_iter().next())
                 .map(|event| event.alarms)
                 .unwrap_or_default();
-            slot.insert(found);
+            slot.insert(match defaults.get(&occurrence.calendar) {
+                Some(&minutes) if found.is_empty() => vec![postio_calendar::Alarm {
+                    action: postio_calendar::AlarmAction::Display,
+                    trigger: postio_calendar::Trigger::SecondsBeforeStart(i64::from(minutes) * 60),
+                }],
+                _ => found,
+            });
         }
         for due in
             postio_calendar::due_times(&alarms[&occurrence.event], occurrence.start, occurrence.end)

@@ -16,7 +16,7 @@ pub struct CalendarRepository<'a> {
 }
 
 const COLUMNS: &str =
-    "id, account_id, href, name, colour, writable, shown, schedules, default_alarm_minutes";
+    "id, account_id, href, name, colour, writable, shown, schedules, default_alarm_minutes, error";
 
 impl<'a> CalendarRepository<'a> {
     pub fn new(connection: &'a Connection) -> Self {
@@ -557,6 +557,36 @@ impl CalendarRepository<'_> {
             [account.get()],
         )
         .await?;
+        sql::execute(
+            self.connection,
+            "DELETE FROM calendars WHERE account_id = ?1",
+            [account.get()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_shown(&self, calendar: CalendarId, shown: bool) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET shown = ?2 WHERE id = ?1",
+            bind![calendar.get(), shown],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_default_alarm(
+        &self,
+        calendar: CalendarId,
+        minutes: Option<u32>,
+    ) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET default_alarm_minutes = ?2 WHERE id = ?1",
+            bind![calendar.get(), minutes.map(i64::from)],
+        )
+        .await?;
         Ok(())
     }
 
@@ -827,5 +857,6 @@ fn read_calendar(row: &Row) -> Result<Calendar> {
         shown: row.col(6)?,
         schedules: row.col(7)?,
         default_alarm_minutes: minutes.and_then(|minutes| u32::try_from(minutes).ok()),
+        error: row.col(9)?,
     })
 }

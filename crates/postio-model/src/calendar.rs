@@ -14,6 +14,7 @@ pub struct Calendar {
     pub shown: bool,
     pub schedules: bool,
     pub default_alarm_minutes: Option<u32>,
+    pub error: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -141,4 +142,47 @@ pub struct EventFields {
     pub notes: String,
     pub attendees: Vec<crate::EmailAddress>,
     pub minutes_before: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarSettings {
+    pub local: CalendarChoice,
+    pub accounts: Vec<CalendarAccount>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarAccount {
+    pub account: AccountId,
+    pub address: String,
+    pub on: bool,
+    pub typed: Option<String>,
+    pub preset_address: bool,
+    pub waits_for_browser_sign_in: bool,
+    pub calendars: Vec<CalendarChoice>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarChoice {
+    pub id: CalendarId,
+    pub name: String,
+    pub shown: bool,
+    pub minutes_before: Option<u32>,
+    pub error: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum CalendarSetting {
+    TurnOn {
+        account: AccountId,
+        typed: Option<String>,
+    },
+    TurnOff(AccountId),
+    Show {
+        calendar: CalendarId,
+        shown: bool,
+    },
+    Remind {
+        calendar: CalendarId,
+        minutes: Option<u32>,
+    },
 }

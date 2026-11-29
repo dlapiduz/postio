@@ -14,6 +14,7 @@ use postio_ui::focus_list::FocusRow;
 
 mod bar;
 mod calendar;
+mod calendar_settings;
 mod capture;
 mod compose;
 mod confirm;
@@ -256,6 +257,8 @@ pub enum Input {
     ContactCardSwitch(u32),
     ContactsSettingsOpened,
     ContactsSuggestion(u32),
+    CalendarSettingsOpened,
+    CalendarSetting(postio_ui::calendar::settings::Control),
     ContactsImported {
         made: Vec<postio_model::ContactId>,
         touched: Vec<postio_model::ContactId>,
@@ -492,6 +495,7 @@ pub enum Intent {
     ContactMerge(Option<Box<postio_ui::contact_merge::MergeSheetView>>),
     ContactEdit(Option<Box<postio_ui::contact_edit::EditView>>),
     ContactsSettings(Box<postio_ui::contacts_settings::SuggestionsView>),
+    CalendarSettings(Box<postio_ui::calendar::settings::CalendarsView>),
     ContactsFocusFilter,
     ForwardChooser(Box<postio_ui::compose::ChooserView>),
     OlderReply(Option<Box<postio_ui::compose::OlderReplyView>>),
@@ -732,6 +736,8 @@ pub enum Request {
     ContactMergeOf(Vec<postio_model::ContactId>),
     ContactGroups,
     ContactSeen(postio_model::ContactId),
+    CalendarSettings,
+    SetCalendar(postio_model::calendar::CalendarSetting),
     ContactSuggestions,
     ContactSuggestionSet {
         which: postio_model::Suggestion,
@@ -954,6 +960,7 @@ pub enum Reply {
     ContactGroups(Result<Vec<String>, String>),
     ContactSeen(Vec<postio_model::SeenItem>),
     ContactSuggestions(Result<postio_model::ContactSuggestions, String>),
+    CalendarSettings(Result<postio_model::calendar::CalendarSettings, String>),
     ContactCard {
         stamp: u64,
         answer: Result<Option<Box<postio_model::ContactCardRead>>, String>,
@@ -1007,6 +1014,7 @@ pub struct FocusController {
     calendar: Option<calendar::Calendar>,
     focused: Window,
     contacts_settings: Option<contacts_settings::Settings>,
+    calendar_settings: Option<calendar_settings::Settings>,
     import_found: Vec<postio_model::ContactId>,
     import_cursor: Option<postio_model::ContactId>,
     confirm: Option<confirm::Asked>,
@@ -1056,6 +1064,7 @@ impl FocusController {
             calendar: None,
             focused: Window::Main,
             contacts_settings: None,
+            calendar_settings: None,
             import_found: Vec::new(),
             import_cursor: None,
             confirm: None,
@@ -1301,6 +1310,7 @@ impl FocusController {
                 | Reply::ContactMergeOf(_)
                 | Reply::ContactSeen(_)
                 | Reply::ContactSuggestions(_)
+                | Reply::CalendarSettings(_)
                 | Reply::FoundMessage { .. }
                 | Reply::ThreadOf { .. }
                 | Reply::DraftBehind { .. }
@@ -1580,6 +1590,14 @@ impl FocusController {
             }
             Input::ContactsSuggestion(index) => {
                 let steps = self.contacts_suggestion_clicked(index);
+                self.effects(steps)
+            }
+            Input::CalendarSettingsOpened => {
+                let steps = self.calendar_settings_opened();
+                self.effects(steps)
+            }
+            Input::CalendarSetting(control) => {
+                let steps = self.calendar_control(control);
                 self.effects(steps)
             }
             Input::ContactArrival(arrival) => {
@@ -2417,6 +2435,7 @@ impl FocusController {
                 self.calendar_reply(reply)
             }
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
+            Reply::CalendarSettings(answer) => self.calendar_settings_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),
             Reply::ThreadOf { message, thread } => self.walk_followed(message, thread),
             Reply::DraftBehind { command, draft, .. } => self.draft_behind(command, draft),

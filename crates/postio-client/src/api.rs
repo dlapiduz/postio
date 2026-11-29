@@ -117,6 +117,8 @@ impl Req {
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
             Req::SetCalendarWindow(_) => "SetCalendarWindow",
+            Req::CalendarSettings => "CalendarSettings",
+            Req::SetCalendar(_) => "SetCalendar",
             Req::EventSearch { .. } => "EventSearch",
             Req::ContactGroups => "ContactGroups",
             Req::ContactsSyncBringIn { .. } => "ContactsSyncBringIn",
@@ -720,6 +722,35 @@ impl Client {
             Req::CalendarWindow,
             "the calendar window",
             only!(Resp::CalendarWindow),
+        )
+        .await
+    }
+
+    pub async fn calendar_settings(
+        &self,
+    ) -> Result<postio_model::calendar::CalendarSettings, StoreError> {
+        self.read(
+            Req::CalendarSettings,
+            "the calendar settings",
+            |resp| match resp {
+                Resp::CalendarSettings(settings) => Some(*settings),
+                _ => None,
+            },
+        )
+        .await
+    }
+
+    pub async fn set_calendar(
+        &self,
+        setting: postio_model::calendar::CalendarSetting,
+    ) -> Result<postio_model::calendar::CalendarSettings, StoreError> {
+        self.read(
+            Req::SetCalendar(setting),
+            "a calendar setting",
+            |resp| match resp {
+                Resp::CalendarSettings(settings) => Some(*settings),
+                _ => None,
+            },
         )
         .await
     }
