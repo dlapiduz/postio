@@ -570,9 +570,11 @@ impl Picker {
             let key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             key.add_css_class("postio-picker-key");
             if row.numbered {
-                if let Some(cap) = CHOOSE
-                    .get(number)
-                    .and_then(|command| postio_ui::hints::key(&keymap, *command))
+                let digit = number + 1;
+                if let Some(cap) = NUMBERED
+                    .contains(&digit)
+                    .then(|| postio_ui::hints::key(&keymap, CHOOSE[digit]))
+                    .flatten()
                 {
                     key.append(&keyhint::cap(&cap));
                 }
