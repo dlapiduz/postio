@@ -983,6 +983,29 @@ impl Inner {
                 Ok(page) => Resp::AgendaPage(page),
                 Err(error) => Resp::Failed(error),
             },
+            Req::OccurrencesIn { from, to } => match calendar::occurrences_in(
+                &self.wiring.database,
+                from,
+                to,
+                &chrono::Local,
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(found) => Resp::OccurrencesIn(found),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::Clashes(query) => match calendar::clashes(
+                &self.wiring.database,
+                query,
+                &chrono::Local,
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(found) => Resp::Clashes(found),
+                Err(error) => Resp::Failed(error),
+            },
             Req::EventSearch { text, limit } => match calendar::search_events(
                 &self.wiring.database,
                 &text,
