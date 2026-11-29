@@ -166,7 +166,7 @@ focused window.
 
   Then implement the verbs in `crates/postio-host/src/calendar/`.
 - [x] T029 [US3] Extend the date grammar with durations ("1h", "until 4") in `crates/postio-search/src/date.rs`, with unit cases, for the editor (plan R6)
-- [ ] T030 [US3] The event editor dialog in GTK and the terminal, with one frontend case per path (`c`, type, `mod+s`; `v` "Next week"; `#` then `z`)
+- [x] T030 [US3] The event editor dialog in GTK and the terminal, with one frontend case per path (`c`, type, `mod+s`; `v` "Next week"; `#` then `z`)
 - [ ] T048 [P] [US3] Mac: the event editor in `macos/Sources/PostioKit/`, with the same three cases in `macos/Tests/PostioKitTests/`
 
 ## Phase 8: User Story 4, CalDAV sync: generic, iCloud, Fastmail (P2) ⛔ S2
