@@ -55,7 +55,6 @@ fn gmail_error(context: &str, error: GmailClientStdError) -> BackendError {
     }
 }
 
-/// `A`, `A/B`, `A/B/C` for `A/B/C`: Gmail nests a label only under a parent that exists.
 fn ancestors_and_self(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/')
         .map(|(at, _)| &path[..at])
@@ -204,6 +203,7 @@ impl MailBackend for GmailBackend {
 
     async fn create_mailbox(&self, path: &str) -> BackendResult<()> {
         let labels = self.labels().await?;
+        // Ancestors first: Gmail nests a label only under a parent that exists.
         let missing: Vec<String> = ancestors_and_self(path)
             .filter(|level| convert::label_id(level, &labels).is_none())
             .map(str::to_owned)

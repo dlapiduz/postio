@@ -127,9 +127,6 @@ impl JmapBackend {
     }
 }
 
-/// One create per level of `path` the listing lacks, each parented to the level above by id or,
-/// when that level is created in the same call, by `#creation-id` (RFC 8620 §5.3). `None` when
-/// `path` already exists.
 fn missing_levels(
     path: &str,
     id_by_path: &BTreeMap<String, String>,
@@ -149,9 +146,9 @@ fn missing_levels(
             parent_id = Some(id.clone());
             continue;
         }
-        // Padded so key order is creation order: the map serialises sorted, and a child naming
-        // `#c10` must come after `c10`.
+        // Padded: the map serialises sorted, and `c10` must precede the child naming `#c10`.
         let creation_id = format!("c{:02}", create.len());
+        // The next level names this one by `#creation-id`: it has no id yet (RFC 8620 §5.3).
         create.insert(
             creation_id.clone(),
             JmapMailboxCreate {
