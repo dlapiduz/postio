@@ -124,7 +124,6 @@ pub fn strikethrough_and_inline_code_mark_the_selection() {
         .unwrap();
     let buffer = view.buffer();
     buffer.select_range(&buffer.iter_at_offset(0), &buffer.iter_at_offset(3));
-    drain();
     composer.dispatch(CommandId::Strikethrough);
     drain();
     assert_eq!(
