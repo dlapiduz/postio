@@ -247,3 +247,21 @@ fn a_repeat_is_said_in_words() {
         "Every Tuesday"
     );
 }
+
+#[test]
+fn a_key_on_the_open_event_and_on_the_footer_has_one_word() {
+    let keymap = postio_core::Keymap::defaults();
+    let footer = postio_ui::calendar::footer(keymap);
+    let close = keymap.binding(postio_core::CommandId::Back);
+    for verb in postio_ui::calendar::open_keys(keymap, true)
+        .into_iter()
+        .filter(|verb| Some(verb.key.as_str()) != close)
+    {
+        if let Some(same) = footer.iter().find(|hint| hint.key == verb.key) {
+            assert_eq!(verb.label, same.label, "{} reads two ways", verb.key);
+        }
+        if let Some(same) = footer.iter().find(|hint| hint.label == verb.label) {
+            assert_eq!(verb.key, same.key, "\"{}\" names two keys", verb.label);
+        }
+    }
+}

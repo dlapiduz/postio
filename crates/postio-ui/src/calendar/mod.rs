@@ -430,7 +430,7 @@ pub fn open_keys(keymap: &postio_core::Keymap, writable: bool) -> Vec<crate::hin
     use postio_core::CommandId;
     let verbs = [
         (CommandId::EditEvent, "edit"),
-        (CommandId::MoveEvent, "move"),
+        (CommandId::MoveEvent, "move to"),
         (CommandId::Delete, "delete"),
         (CommandId::DuplicateEvent, "duplicate"),
     ];
