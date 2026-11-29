@@ -62,7 +62,7 @@ impl Fixture {
             .await
             .expect("the inbox reads")
             .expect("the inbox");
-        synced.last_synced_at = Some(Utc::now());
+        synced.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
         mailboxes
             .update(&synced)
             .await

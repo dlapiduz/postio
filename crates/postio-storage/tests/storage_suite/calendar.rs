@@ -77,7 +77,9 @@ async fn a_caldav_connection_is_a_row_in_the_egress_log() {
     let log = EgressLogRepository::new(&connection);
 
     log.record(&EgressEvent {
-        at: Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap(),
+        at: postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap(),
+        ),
         subsystem: EgressSubsystem::Caldav,
         account: None,
         host: "caldav.example.com".to_owned(),

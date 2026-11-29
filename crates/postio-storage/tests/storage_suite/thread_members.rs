@@ -223,10 +223,10 @@ async fn the_unsent_reply_is_found_by_the_thread_it_is_in() {
         text: Some("Thanks Ana,\n\nI will look at it tomorrow.".to_owned()),
         html: None,
     };
-    draft.created_at = at(60);
-    draft.updated_at = at(61);
+    draft.created_at = postio_model::chrono_bridge::to_timestamp(at(60));
+    draft.updated_at = postio_model::chrono_bridge::to_timestamp(at(61));
     let mut elsewhere = Draft::new(seed.account);
-    elsewhere.updated_at = at(90);
+    elsewhere.updated_at = postio_model::chrono_bridge::to_timestamp(at(90));
     let drafts = DraftRepository::new(&connection);
     let id = drafts.save(&mut draft).await.expect("a draft");
     drafts.save(&mut elsewhere).await.expect("a draft");

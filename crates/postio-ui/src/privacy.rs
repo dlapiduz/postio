@@ -58,7 +58,7 @@ mod tests {
     #[test]
     fn a_connection_names_who_opened_it_and_where_it_went() {
         let event = EgressEvent {
-            at: chrono::DateTime::UNIX_EPOCH,
+            at: postio_model::chrono_bridge::to_timestamp(chrono::DateTime::UNIX_EPOCH),
             subsystem: postio_model::egress::EgressSubsystem::Imap,
             account: None,
             host: "imap.example.com".into(),

@@ -50,7 +50,8 @@ async fn world() -> World {
         .await
         .expect("create quinn");
 
-    let mut family = postio_model::ContactGroup::new("family", at(0));
+    let mut family =
+        postio_model::ContactGroup::new("family", postio_model::chrono_bridge::to_timestamp(at(0)));
     groups.create(&mut family).await.expect("create group");
     groups.add_member(family.id, ada).await.expect("add ada");
 
@@ -184,7 +185,10 @@ async fn a_group_name_with_a_space_is_found_quoted() {
         .expect("lookup")
         .expect("ada")
         .id;
-    let mut club = postio_model::ContactGroup::new("Book club", at(0));
+    let mut club = postio_model::ContactGroup::new(
+        "Book club",
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     groups.create(&mut club).await.expect("create");
     groups.add_member(club.id, ada).await.expect("add");
     let hits = run(&world.connection, &postio_ui_query("Book club")).await;

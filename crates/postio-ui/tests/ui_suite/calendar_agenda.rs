@@ -27,8 +27,8 @@ fn entry(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> AgendaEntr
         colour: Some("#3584e4".to_owned()),
         title: title.to_owned(),
         location: "Room 2".to_owned(),
-        start,
-        end: start + chrono::Duration::minutes(minutes),
+        start: postio_model::chrono_bridge::to_timestamp(start),
+        end: postio_model::chrono_bridge::to_timestamp(start + chrono::Duration::minutes(minutes)),
         all_day: false,
         floating: false,
         recurrence_id: None,
@@ -189,14 +189,17 @@ fn the_open_event_says_when_how_often_who_and_where() {
         repeat: Some(Repeat {
             frequency: Frequency::Weekly,
             interval: 1,
-            weekdays: vec![
+            weekdays: [
                 chrono::Weekday::Mon,
                 chrono::Weekday::Tue,
                 chrono::Weekday::Wed,
                 chrono::Weekday::Thu,
                 chrono::Weekday::Fri,
-            ],
-            until: NaiveDate::from_ymd_opt(2026, 12, 18),
+            ]
+            .into_iter()
+            .map(postio_model::chrono_bridge::to_weekday)
+            .collect(),
+            until: NaiveDate::from_ymd_opt(2026, 12, 18).map(postio_model::chrono_bridge::to_date),
             count: None,
         }),
         minutes_before: vec![10],
@@ -241,7 +244,9 @@ fn a_repeat_is_said_in_words() {
     assert_eq!(words(repeat(Frequency::Yearly, 1, None)), "Every year");
     assert_eq!(
         words(Repeat {
-            weekdays: vec![chrono::Weekday::Tue],
+            weekdays: vec![postio_model::chrono_bridge::to_weekday(
+                chrono::Weekday::Tue
+            )],
             ..repeat(Frequency::Weekly, 1, None)
         }),
         "Every Tuesday"

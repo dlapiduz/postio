@@ -147,11 +147,14 @@ fn repeat(rule: &IcalRecurRule) -> Option<Repeat> {
             .by_day
             .iter()
             .filter(|day| day.ordinal.is_none())
-            .map(|day| weekday(day.weekday))
+            .map(|day| postio_model::chrono_bridge::to_weekday(weekday(day.weekday)))
             .collect(),
-        until: rule.until.and_then(|until| {
-            NaiveDate::from_ymd_opt(until.year, u32::from(until.month), u32::from(until.day))
-        }),
+        until: rule
+            .until
+            .and_then(|until| {
+                NaiveDate::from_ymd_opt(until.year, u32::from(until.month), u32::from(until.day))
+            })
+            .map(postio_model::chrono_bridge::to_date),
         count: rule.count,
     })
 }
@@ -326,7 +329,7 @@ mod tests {
             Some(Repeat {
                 frequency: Frequency::Weekly,
                 interval: 1,
-                weekdays: vec![Weekday::Tue],
+                weekdays: vec![postio_model::chrono_bridge::to_weekday(Weekday::Tue)],
                 until: None,
                 count: Some(8),
             })

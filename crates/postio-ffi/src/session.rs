@@ -2180,7 +2180,7 @@ impl Session {
         let mut activation = postio_model::UnsubscribeActivation::new(
             account,
             offer.list_identifier,
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         postio_storage::repository::UnsubscribeRepository::new(&connection)
             .record(&mut activation)
@@ -2274,10 +2274,12 @@ impl Session {
         activations
             .into_iter()
             .map(|activation| crate::UnsubscribeActivationFfi {
-                when: postio_ui::unsubscribe::activated_on(activation.activated_at),
+                when: postio_ui::unsubscribe::activated_on(
+                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                ),
                 label: postio_ui::unsubscribe::activation_label(
                     &activation.list_identifier,
-                    activation.activated_at,
+                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
                 ),
                 list_identifier: activation.list_identifier,
             })

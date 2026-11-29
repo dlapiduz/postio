@@ -734,7 +734,7 @@ pub fn today() -> DateTime<Utc> {
 pub async fn synced(connection: &postio_storage::Connection, inbox: MailboxId, at: DateTime<Utc>) {
     let mailboxes = postio_storage::repository::MailboxRepository::new(connection);
     if let Ok(Some(mut mailbox)) = mailboxes.get(inbox).await {
-        mailbox.last_synced_at = Some(at);
+        mailbox.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(at));
         mailboxes
             .update(&mailbox)
             .await

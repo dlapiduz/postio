@@ -44,7 +44,9 @@ async fn a_mailbox_round_trips_through_the_database() {
     mailbox.generation = Some(Generation::new(1_707_000_000));
     mailbox.uid_next = Some(Uid::new(4_412));
     mailbox.highest_mod_seq = Some(ModSeq::new(90_210));
-    mailbox.last_synced_at = Some(Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap());
+    mailbox.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap(),
+    ));
 
     let id = mailboxes.create(&mut mailbox).await.expect("create");
 
@@ -254,7 +256,9 @@ async fn updating_a_mailbox_changes_its_row_and_its_sync_state() {
     mailbox.subscribed = false;
     mailbox.role = MailboxRole::Archive;
     mailbox.generation = Some(Generation::new(99));
-    mailbox.last_synced_at = Some(Utc.with_ymd_and_hms(2026, 3, 2, 10, 0, 0).unwrap());
+    mailbox.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 3, 2, 10, 0, 0).unwrap(),
+    ));
     mailboxes.update(&mailbox).await.expect("update");
 
     let stored = mailboxes.get(id).await.expect("get").expect("the mailbox");
@@ -679,7 +683,10 @@ async fn recording_a_sync_sets_the_time_and_leaves_the_counts_alone() {
         .await
         .expect("a read")
         .expect("the mailbox");
-    assert_eq!(stored.last_synced_at, Some(at));
+    assert_eq!(
+        stored.last_synced_at,
+        Some(postio_model::chrono_bridge::to_timestamp(at))
+    );
     assert_eq!(stored.counts.total, 4_985, "the counts are untouched");
     assert_eq!(stored.counts.unread, 37);
     let _ = account;
@@ -704,7 +711,7 @@ async fn a_second_pass_moves_the_time_forward() {
             .expect("a read")
             .expect("it")
             .last_synced_at,
-        Some(second)
+        Some(postio_model::chrono_bridge::to_timestamp(second))
     );
 }
 

@@ -3,7 +3,7 @@ use postio_model::{
     SignatureId, TransportSecurity,
 };
 
-use super::{from_millis, require_persisted, to_millis, unknown_enum};
+use super::{require_persisted, timestamp_from_millis, unknown_enum};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -59,7 +59,7 @@ impl<'a> AccountRepository<'a> {
                     account.outgoing.username,
                     account.auth.as_str(),
                     account.enabled,
-                    to_millis(account.created_at),
+                    account.created_at.as_millisecond(),
                     optional_signature_id(account.default_signature_id),
                     account.oauth.as_ref().map(|oauth| oauth.client_id.as_str()),
                     account.oauth.as_ref().map(|oauth| oauth.token_url.as_str()),
@@ -137,7 +137,7 @@ impl<'a> AccountRepository<'a> {
                     account.outgoing.username,
                     account.auth.as_str(),
                     account.enabled,
-                    to_millis(account.created_at),
+                    account.created_at.as_millisecond(),
                     optional_signature_id(account.default_signature_id),
                     account.oauth.as_ref().map(|oauth| oauth.client_id.as_str()),
                     account.oauth.as_ref().map(|oauth| oauth.token_url.as_str()),
@@ -658,7 +658,7 @@ fn read_account(row: &Row) -> Result<Account> {
         identities: Vec::new(),
         signatures: Vec::new(),
         default_signature_id: row.col::<Option<i64>>(15)?.map(SignatureId::new),
-        created_at: from_millis(row.col(14)?),
+        created_at: timestamp_from_millis(row.col(14)?),
         pending_deletion: row.col(16)?,
         is_default: row.col(24)?,
         // A negative ceiling is a corrupt row; reading it as "no limit" cannot refuse mail the

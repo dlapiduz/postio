@@ -4,7 +4,7 @@
 use postio_model::{Contact, ContactGroup, ContactGroupId, ContactId};
 
 use super::contacts::{ContactRepository, PERSON_COLUMNS_C, read_person};
-use super::{from_millis, to_millis};
+use super::timestamp_from_millis;
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -28,7 +28,7 @@ impl<'a> ContactGroupRepository<'a> {
         sql::execute(
             self.connection,
             "INSERT INTO contact_groups (name, uid, created_at) VALUES (?1, ?2, ?3)",
-            bind![group.name, group.uid, to_millis(group.created_at)],
+            bind![group.name, group.uid, group.created_at.as_millisecond()],
         )
         .await?;
         let id = ContactGroupId::new(self.connection.last_insert_rowid());
@@ -116,7 +116,7 @@ impl<'a> ContactGroupRepository<'a> {
                     group.id.get(),
                     group.name,
                     group.uid,
-                    to_millis(group.created_at)
+                    group.created_at.as_millisecond()
                 ],
             )
             .await?;
@@ -278,6 +278,6 @@ fn read_group(row: &Row) -> Result<ContactGroup> {
         id: ContactGroupId::new(row.col(0)?),
         name: row.col(1)?,
         uid: row.col(2)?,
-        created_at: from_millis(row.col(3)?),
+        created_at: timestamp_from_millis(row.col(3)?),
     })
 }

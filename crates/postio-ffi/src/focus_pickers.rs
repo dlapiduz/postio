@@ -10,6 +10,7 @@ pub enum PickerKindFfi {
     Remind,
     Label,
     Move,
+    NewFolder,
 }
 
 impl From<postio_focus::PickerKind> for PickerKindFfi {
@@ -20,6 +21,7 @@ impl From<postio_focus::PickerKind> for PickerKindFfi {
             Kind::Remind => PickerKindFfi::Remind,
             Kind::Label => PickerKindFfi::Label,
             Kind::Move => PickerKindFfi::Move,
+            Kind::NewFolder => PickerKindFfi::NewFolder,
         }
     }
 }
