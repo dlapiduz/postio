@@ -1,3 +1,4 @@
+use crate::support_compose::find;
 use crate::support_compose::settle as pump;
 use std::time::{Duration, Instant};
 
@@ -52,20 +53,6 @@ fn settle(composer: &composer::Composer, what: &str, done: impl Fn() -> bool) {
     );
 }
 
-fn find(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
-    if widget.has_css_class(class) {
-        return Some(widget.clone());
-    }
-    let mut child = widget.first_child();
-    while let Some(current) = child {
-        if let Some(found) = find(&current, class) {
-            return Some(found);
-        }
-        child = current.next_sibling();
-    }
-    None
-}
-
 fn toggle(composer: &composer::Composer, class: &str) -> gtk::ToggleButton {
     find(composer.upcast_ref::<gtk::Widget>(), class)
         .unwrap_or_else(|| panic!("the toolbar carries a {class} button"))
@@ -103,7 +90,12 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     let heading = toggle(&composer, "postio-toolbar-heading");
     // Postio's own glyph (#1485): Adwaita draws no heading, and a name the theme cannot find shows
     // the missing-image icon.
-    let glyph = heading.icon_name().expect("the Heading toggle has an icon");
+    let glyph = heading
+        .child()
+        .and_then(|face| face.first_child())
+        .and_downcast::<gtk::Image>()
+        .and_then(|image| image.icon_name())
+        .expect("the Heading toggle has an icon");
     assert!(
         gtk::IconTheme::for_display(&display).has_icon(&glyph),
         "the icon theme cannot find {glyph}"
@@ -224,4 +216,89 @@ pub fn the_toolbar_offers_attaching_a_file() {
         "and it says which key, which is the whole point of adding it: \
          {tooltip:?}"
     );
+}
+
+fn caps_in(button: &gtk::Widget) -> Vec<String> {
+    let mut caps = Vec::new();
+    let mut stack = vec![button.clone()];
+    while let Some(widget) = stack.pop() {
+        if widget.has_css_class("postio-keyhint")
+            && widget.is_visible()
+            && let Some(label) = widget.downcast_ref::<gtk::Label>()
+        {
+            caps.push(label.label().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    caps
+}
+
+pub fn each_formatting_button_shows_its_key_from_the_keymap() {
+    use postio_core::CommandId;
+    let display = gdk::Display::default().unwrap();
+    fonts::install().expect("the embedded fonts should install");
+    style::install(&display);
+    app::install_icons(&display);
+
+    let window = Window::default();
+    window.present();
+    pump();
+    let composer = composer::install(&window);
+    window.handle_key(
+        gdk::Key::from_name("c").unwrap(),
+        gdk::ModifierType::empty(),
+    );
+    pump();
+
+    let buttons = [
+        ("postio-toolbar-bold", CommandId::Bold),
+        ("postio-toolbar-italic", CommandId::Italic),
+        ("postio-toolbar-heading", CommandId::Heading1),
+        ("postio-toolbar-bullet-list", CommandId::BulletList),
+        ("postio-toolbar-numbered-list", CommandId::NumberedList),
+        ("postio-toolbar-quote-block", CommandId::QuoteBlock),
+        ("postio-toolbar-link", CommandId::InsertLink),
+        ("postio-toolbar-image", CommandId::InsertImage),
+    ];
+    let keymap = postio_core::Keymap::defaults();
+    for (class, id) in buttons {
+        let button = find(composer.upcast_ref::<gtk::Widget>(), class).unwrap();
+        let key = postio_ui::hints::key(keymap, id).expect("bound by default");
+        assert_eq!(
+            caps_in(&button),
+            [postio_ui::hints::short(&key)],
+            "{class} teaches its key inside it"
+        );
+    }
+
+    let mut overrides = postio_config::KeyBindings::default();
+    overrides
+        .overrides_mut()
+        .insert("bold".to_owned(), "ctrl+alt+b".to_owned());
+    composer.set_keymap(&postio_core::Keymap::resolve(&overrides));
+    let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
+    assert_eq!(caps_in(&bold), ["ctrl+alt+b"], "a rebind reaches the cap");
+
+    window.close();
+
+    let narrow = Window::sized(640, 700);
+    narrow.present();
+    pump();
+    let composer = composer::install(&narrow);
+    narrow.handle_key(
+        gdk::Key::from_name("c").unwrap(),
+        gdk::ModifierType::empty(),
+    );
+    pump();
+    let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
+    assert!(bold.is_visible());
+    assert!(
+        caps_in(&bold).is_empty(),
+        "a column too narrow for the caps keeps the icons"
+    );
+    narrow.close();
 }

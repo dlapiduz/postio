@@ -4,7 +4,9 @@
 # are kept; n says they are two people and moves on; Escape is Later; Return
 # merges, and the next group follows. Every line under "Why we think so" is
 # one the scorer (`postio-classify` duplicates::score) said. The counter says
-# how many groups are left, as the strip's Worth a look does (#2243).
+# how many groups are left, as the strip's Worth a look does (#2243). While
+# the sheet is up the keyboard is in it, on the kept card, and its foot
+# teaches the keys; Not the same is taken back with z, as a merge is (#2258).
 apps   = ["focus", "macos"]
 source = { kind = "spec", ref = "specs/011-focus-contacts S10" }
 seed   = "small"
@@ -16,7 +18,7 @@ wait    = { until = { cursor.index = 0 } }
 [[step]]
 id      = "sheet"
 command = "contacts_suggestions"
-expect  = "A sheet 780 wide hangs from the strip over a dimmed Contacts view: “These N look like the same person”, what merging keeps, a card per record (avatar, name, saved or not saved, address, messages and last, and “Keep this name and photo” on the one with the accent ring, “Address kept” on the rest), “Why we think so” with a tick on each line, what the merge would make (name, role, starred address first, Result with the messages added up and what is folded in), and along the foot “Undo with ⌘Z. Merged records can be split again from the card.”, Not the same n, Later Esc and Merge ↩ filled."
+expect  = "A sheet 780 wide hangs from the strip over a dimmed Contacts view: “These N look like the same person”, what merging keeps, a card per record (avatar, name, saved or not saved, address, messages and last, and “Keep this name and photo” on the one with the accent ring, “Address kept” on the rest), “Why we think so” with a tick on each line, what the merge would make (name, role, starred address first, Result with the messages added up and what is folded in), and along the foot j/k as a keycap with “choose whose name and photo”, “Undo with” and its keycap, “Merged records can be split again from the card.”, Not the same n, Later Esc and Merge ↩ filled. The keyboard is in the sheet: the kept card's ring is the accent, and nothing in the list behind wears one."
 
 [[step]]
 id      = "choose"
@@ -34,7 +36,20 @@ command = "contacts_suggestions"
 [[step]]
 id      = "not-the-same"
 command = "suggestion_dismiss"
-expect  = "Not the same: this group is gone and the next, if any, is drawn; the Worth a look count is one lower."
+check   = { notice.undo = true }
+expect  = "Not the same: this group is gone and the next, if any, is drawn; the Worth a look count is one lower, and the toast offers Undo."
+
+[[step]]
+id      = "kept-apart-undone"
+command = "undo"
+check   = { notice.tone = "success" }
+expect  = "z takes Not the same back with the sheet still up: the group is in the queue again, and the counter and the strip count it."
+
+[[step]]
+id      = "not-the-same-again"
+command = "suggestion_dismiss"
+check   = { notice.undo = true }
+expect  = "Not the same once more: the group goes and the next is drawn, the ring on its kept card."
 
 [[step]]
 id      = "merge"
@@ -61,10 +76,19 @@ expect  = "Merging the last group leaves nothing to review: the sheet closes ont
 # The sheet's counter, which only Postio publishes: how many groups are left,
 # the one on screen among them (#2243).
 [app.focus.step.sheet]
-check = { app.focus.contacts.merge = "3 sets left" }
+check = { app.focus.contacts.merge = "3 sets left", keyboard.region = "dialog", app.focus.contacts.merge_ring = "accent", app.focus.contacts.merge_keys = "j/k | z | n | Escape | Return" }
+
+[app.focus.step.choose]
+check = { keyboard.region = "dialog", app.focus.contacts.merge_ring = "accent" }
 
 [app.focus.step.not-the-same]
-check = { app.focus.contacts.merge = "2 sets left" }
+check = { notice.undo = true, app.focus.contacts.merge = "2 sets left" }
+
+[app.focus.step.kept-apart-undone]
+check = { notice.tone = "success", app.focus.contacts.merge = "3 sets left" }
+
+[app.focus.step.not-the-same-again]
+check = { notice.undo = true, app.focus.contacts.merge = "2 sets left", app.focus.contacts.merge_ring = "accent" }
 
 [app.focus.step.merge]
 check = { notice.undo = true, app.focus.contacts.merge = "1 set left" }

@@ -898,10 +898,16 @@ fn stage(
             let composer = composing(window)?;
             if !settle_until(|| {
                 window.compose_dialog().is_some_and(|dialog| {
+                    let drawn_by_web_process = composer.test_body_eval(
+                        "document.querySelector('details.postio-quote') ? 'y' : 'n'",
+                    );
                     shown_with_class(&dialog, "focus-compose-labels")
-                        && composer.test_body_eval(
-                            "document.querySelector('details.postio-quote') ? 'y' : 'n'",
-                        ) == "y"
+                        && matches!(drawn_by_web_process.as_str(), "y" | "")
+                        && composer
+                            .document()
+                            .blocks
+                            .iter()
+                            .any(|block| matches!(block, postio_body::Block::Quoted(_)))
                 })
             }) {
                 return Err("the reply's labels and quote never showed".into());

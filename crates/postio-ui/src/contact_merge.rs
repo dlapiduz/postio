@@ -7,6 +7,7 @@ use postio_model::{Contact, ContactKind, MergeGroup};
 
 use crate::contact_edit::EditButton;
 use crate::contact_popover::{Avatar, avatar, last_word, role_line};
+use crate::hints::Hint;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MergeCard {
@@ -39,6 +40,9 @@ pub struct MergeSheetView {
     pub evidence: Vec<String>,
     pub result: MergeResult,
     pub foot: String,
+    pub undo: Hint,
+    pub foot_rest: String,
+    pub choose: Option<Hint>,
     pub not_same: EditButton,
     pub later: EditButton,
     pub merge: EditButton,
@@ -186,6 +190,11 @@ pub fn view(
         ));
     }
     let name = keeper.shown_as().into_owned();
+    let undo = Hint {
+        key: undo_key(keymap),
+        label: "Undo with".to_owned(),
+    };
+    let foot_rest = "Merged records can be split again from the card.".to_owned();
     MergeSheetView {
         title: format!("These {} look like the same person", number_word(group.people.len())),
         subtitle: "Merging keeps every address, so mail from any of them shows as one person. Nothing is deleted from your mail."
@@ -203,9 +212,14 @@ pub fn view(
             addresses: shown,
             line,
         },
-        foot: format!(
-            "Undo with {}. Merged records can be split again from the card.",
-            undo_key(keymap)
+        foot: format!("{} {}. {foot_rest}", undo.label, undo.key),
+        undo,
+        foot_rest,
+        choose: crate::hints::pair(
+            keymap,
+            CommandId::NextMessage,
+            CommandId::PrevMessage,
+            "choose whose name and photo",
         ),
         not_same: button("Not the same", CommandId::SuggestionDismiss),
         later: button("Later", CommandId::Back),
@@ -331,6 +345,23 @@ mod tests {
         assert_eq!(
             sheet.foot,
             "Undo with \u{2318}Z. Merged records can be split again from the card."
+        );
+    }
+
+    #[test]
+    fn the_foot_teaches_the_keys_that_choose_and_take_back() {
+        let sheet = view(&group(), 0, None, &keymap(), now(), None);
+        assert_eq!(
+            sheet.choose.map(|hint| (hint.key, hint.label)),
+            Some(("j/k".to_owned(), "choose whose name and photo".to_owned()))
+        );
+        assert_eq!(
+            (sheet.undo.label.as_str(), sheet.undo.key.as_str()),
+            ("Undo with", "\u{2318}Z")
+        );
+        assert_eq!(
+            sheet.foot_rest,
+            "Merged records can be split again from the card."
         );
     }
 

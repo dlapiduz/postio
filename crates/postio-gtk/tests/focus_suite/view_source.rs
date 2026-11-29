@@ -130,7 +130,10 @@ pub fn save_as_eml_writes_the_bytes_the_store_holds() {
         assert!(crate::settle_until(async || on(&window, Tab::Verification)).await);
         support::press(&window, "s", gdk::ModifierType::CONTROL_MASK);
         assert!(
-            crate::settle_until(async || to.exists()).await,
+            crate::settle_until(
+                async || window.toast_showing().as_deref() == Some("Saved budget.eml")
+            )
+            .await,
             "mod+s on the Source surface saved nothing"
         );
         assert_eq!(

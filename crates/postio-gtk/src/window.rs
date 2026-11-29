@@ -6197,8 +6197,9 @@ impl FocusWindow {
         .into_iter()
         .find(|name| dialog_named(name));
         let reading_here = self.visible_dialog().is_none() && self.reading_beside();
-        // The merge sheet over the Contacts view takes every key until answered.
-        let merging = self.contacts().is_some_and(|view| view.merge_open());
+        let merging = self
+            .contacts()
+            .is_some_and(|view| view.merge_has_keyboard(focus.as_ref()));
 
         let region = if menu.is_some() {
             Region::Menu
@@ -6452,6 +6453,20 @@ impl FocusWindow {
                 serde_json::json!(position),
             );
         }
+        if let Some(view) = self.contacts().filter(|view| view.merge_open()) {
+            app.insert(
+                "focus.contacts.merge_ring".to_owned(),
+                serde_json::json!(if view.merge_has_keyboard(focus.as_ref()) {
+                    "accent"
+                } else {
+                    "quiet"
+                }),
+            );
+            app.insert(
+                "focus.contacts.merge_keys".to_owned(),
+                serde_json::json!(view.merge_foot_keys().join(" | ")),
+            );
+        }
         if let Some(pane) = self.pane() {
             app.insert(
                 "focus.list.scroll".to_owned(),
@@ -6588,6 +6603,10 @@ impl FocusWindow {
             app.insert(
                 "focus.composer.quoted".to_owned(),
                 serde_json::json!(composer.draft().body.text.is_some()),
+            );
+            app.insert(
+                "focus.composer.reads_as".to_owned(),
+                serde_json::json!(composer.body_reads_as()),
             );
             app.insert(
                 "focus.composer.marks".to_owned(),

@@ -116,7 +116,7 @@ struct MergeSheetView: View {
             Spacer(minLength: 12)
             button(sheet.notSame, primary: false, command: "suggestion_dismiss")
             button(sheet.later, primary: false, command: "back")
-            button(sheet.merge, primary: true, command: "contact_show_mail")
+            button(sheet.merge, primary: true, command: "contact_join")
         }
         .padding(.init(top: 14, leading: 24, bottom: 18, trailing: 24))
     }

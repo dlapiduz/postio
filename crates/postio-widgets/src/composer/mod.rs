@@ -6,8 +6,10 @@
 //! line, rather than lose the mail into an unconnected seam.
 
 pub mod editor;
+pub mod native;
 pub mod scheme;
 pub mod source_view;
+pub mod surface;
 pub mod web_process;
 
 use std::cell::{Cell, RefCell};
@@ -341,7 +343,7 @@ mod imp {
         pub identity_only: gtk::Label,
         /// The `Editor` owns the document, edit history and typing-run coalescing; the composer
         /// holds a view over its record (ADR 0004 Q6, #347).
-        pub body: editor::Editor,
+        pub body: Rc<dyn super::surface::ComposerSurface>,
         pub source: source_view::SourceView,
         pub source_toggle: gtk::ToggleButton,
         pub source_notice: gtk::Box,
@@ -349,6 +351,7 @@ mod imp {
         pub source_notice_undo: gtk::Button,
         pub source_typed: RefCell<Option<String>>,
         pub format_toggles: [gtk::ToggleButton; 6],
+        pub toolbar_caps: Cell<bool>,
         pub link_button: gtk::Button,
         pub image_button: gtk::Button,
         pub attach_button: gtk::Button,
@@ -440,7 +443,7 @@ mod imp {
                 identity_only: gtk::Label::new(None),
                 body: {
                     let lookup = blob_lookup.clone();
-                    editor::Editor::new(std::rc::Rc::new(move |content_id: &str| {
+                    super::surface::build(std::rc::Rc::new(move |content_id: &str| {
                         lookup
                             .borrow()
                             .as_ref()
@@ -457,6 +460,7 @@ mod imp {
                 source_notice_undo: gtk::Button::with_label("Undo"),
                 source_typed: RefCell::new(None),
                 format_toggles: std::array::from_fn(|_| gtk::ToggleButton::new()),
+                toolbar_caps: Cell::new(true),
                 link_button: gtk::Button::new(),
                 image_button: gtk::Button::new(),
                 attach_button: gtk::Button::new(),
@@ -1481,22 +1485,22 @@ impl Composer {
                 self.say_under_editor(&words);
             }
             CommandId::Bold if self.is_open() => {
-                self.imp().body.format(editor::Format::Bold);
+                self.imp().body.format(surface::Format::Bold);
             }
             CommandId::Italic if self.is_open() => {
-                self.imp().body.format(editor::Format::Italic);
+                self.imp().body.format(surface::Format::Italic);
             }
             CommandId::Heading1 if self.is_open() => {
-                self.imp().body.format(editor::Format::Heading1);
+                self.imp().body.format(surface::Format::Heading1);
             }
             CommandId::BulletList if self.is_open() => {
-                self.imp().body.format(editor::Format::BulletList);
+                self.imp().body.format(surface::Format::BulletList);
             }
             CommandId::NumberedList if self.is_open() => {
-                self.imp().body.format(editor::Format::NumberedList);
+                self.imp().body.format(surface::Format::NumberedList);
             }
             CommandId::QuoteBlock if self.is_open() => {
-                self.imp().body.format(editor::Format::QuoteBlock);
+                self.imp().body.format(surface::Format::QuoteBlock);
             }
             CommandId::InsertLink if self.is_open() => self.request_link(),
             _ => {}
@@ -1786,7 +1790,7 @@ impl Composer {
         }
         // The caret first: the rich view says where it is asynchronously.
         let weak = self.downgrade();
-        self.imp().body.caret(move |caret| {
+        self.imp().body.caret(Box::new(move |caret| {
             if let Some(composer) = weak.upgrade()
                 && !composer.imp().source.is_shown()
             {
@@ -1796,7 +1800,7 @@ impl Composer {
                 );
                 composer.show_source(&opened.text, opened.quotes, opened.caret);
             }
-        });
+        }));
     }
 
     fn show_source(&self, text: &str, quotes: Vec<postio_body::Block>, caret: Option<usize>) {
@@ -2680,11 +2684,11 @@ impl Composer {
         imp.body.widget().add_css_class("postio-compose-body");
         // Editing undo is the document's and mail undo is `u`: the two-stacks separation of ADR
         // 0004 Q5, enforced inside the Editor.
-        imp.body.connect_changed(glib::clone!(
+        imp.body.connect_changed(Box::new(glib::clone!(
             #[weak(rename_to = composer)]
             self,
             move |_| composer.body_edited()
-        ));
+        )));
         imp.source
             .text_view()
             .buffer()
@@ -2799,7 +2803,7 @@ impl Composer {
         column.append(fields);
         column.append(&imp.tracking_notice);
         column.append(&self.build_toolbar());
-        column.append(imp.body.widget());
+        column.append(&imp.body.widget());
         column.append(imp.source.widget());
         column.append(&self.build_source_notice());
         column.append(&imp.below_body);
@@ -2838,15 +2842,15 @@ impl Composer {
 
     /// Buttons keep their hands off the focus (`focus_on_click` false): stealing the caret would
     /// destroy what the command acts on.
-    fn build_toolbar(&self) -> gtk::Box {
+    fn build_toolbar(&self) -> adw::BreakpointBin {
         let imp = self.imp();
         let toolbar = gtk::Box::new(gtk::Orientation::Horizontal, 2);
         toolbar.add_css_class("postio-compose-toolbar");
         toolbar.set_accessible_role(gtk::AccessibleRole::Toolbar);
         toolbar.update_property(&[gtk::accessible::Property::Label("Formatting")]);
 
-        for (button, (id, icon, class)) in imp.format_toggles.iter().zip(FORMAT_TOGGLES) {
-            style_toolbar_button(button.as_ref(), id, icon, class);
+        for (button, (id, _, class)) in imp.format_toggles.iter().zip(FORMAT_TOGGLES) {
+            style_toolbar_button(button.as_ref(), id, class);
             button.connect_clicked(glib::clone!(
                 #[weak(rename_to = composer)]
                 self,
@@ -2858,7 +2862,6 @@ impl Composer {
         style_toolbar_button(
             &imp.link_button,
             CommandId::InsertLink,
-            "insert-link-symbolic",
             "postio-toolbar-link",
         );
         imp.link_button.connect_clicked(glib::clone!(
@@ -2872,7 +2875,6 @@ impl Composer {
         style_toolbar_button(
             &imp.image_button,
             CommandId::InsertImage,
-            "insert-image-symbolic",
             "postio-toolbar-image",
         );
         imp.image_button.set_focus_on_click(true);
@@ -2888,7 +2890,6 @@ impl Composer {
         style_toolbar_button(
             &imp.attach_button,
             CommandId::AttachFile,
-            "mail-attachment-symbolic",
             "postio-toolbar-attach",
         );
         // Unlike the formatting buttons it does not act on the selection, so it takes focus and
@@ -2907,7 +2908,6 @@ impl Composer {
         style_toolbar_button(
             imp.source_toggle.upcast_ref(),
             CommandId::ToggleMarkdownSource,
-            "text-x-generic-symbolic",
             "postio-toolbar-markdown",
         );
         imp.source_toggle.connect_clicked(glib::clone!(
@@ -2919,7 +2919,7 @@ impl Composer {
 
         // Programmatic `set_active` emits `toggled`, not `clicked`, so nothing loops.
         let toggles = imp.format_toggles.clone();
-        imp.body.connect_format_state(move |state| {
+        imp.body.connect_format_state(Box::new(move |state| {
             let states = [
                 state.bold,
                 state.italic,
@@ -2931,9 +2931,63 @@ impl Composer {
             for (button, active) in toggles.iter().zip(states) {
                 button.set_active(active);
             }
-        });
+        }));
 
-        toolbar
+        let bin = adw::BreakpointBin::new();
+        bin.set_width_request(TOOLBAR_ICONS_ONLY);
+        bin.set_height_request(26);
+        bin.set_child(Some(&toolbar));
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            f64::from(TOOLBAR_WITH_CAPS - 1),
+            adw::LengthUnit::Px,
+        ));
+        for (signal, caps) in [("apply", false), ("unapply", true)] {
+            narrow.connect_local(
+                signal,
+                false,
+                glib::clone!(
+                    #[weak(rename_to = composer)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        composer.show_toolbar_caps(caps);
+                        None
+                    }
+                ),
+            );
+        }
+        bin.add_breakpoint(narrow);
+        bin
+    }
+
+    fn show_toolbar_caps(&self, shown: bool) {
+        let imp = self.imp();
+        imp.toolbar_caps.set(shown);
+        for button in self.toolbar_buttons() {
+            if let Some(cap) = button.child().and_then(|face| face.last_child())
+                && cap.has_css_class("postio-keyhint")
+            {
+                cap.set_visible(shown);
+            }
+        }
+    }
+
+    fn toolbar_buttons(&self) -> Vec<gtk::Button> {
+        let imp = self.imp();
+        let mut buttons: Vec<gtk::Button> = imp
+            .format_toggles
+            .iter()
+            .map(|toggle| toggle.clone().upcast())
+            .collect();
+        buttons.extend([
+            imp.link_button.clone(),
+            imp.image_button.clone(),
+            imp.attach_button.clone(),
+            imp.source_toggle.clone().upcast(),
+        ]);
+        buttons
     }
 
     fn build_to_row(&self) -> gtk::Box {
@@ -3110,6 +3164,15 @@ impl Composer {
         imp.schedule_send.set_child(Some(&child(1)));
         imp.save.set_child(Some(&child(2)));
 
+        let faces = FORMAT_TOGGLES
+            .iter()
+            .map(|&(id, icon, _)| (id, icon))
+            .chain(TOOLS);
+        for (button, (id, icon)) in self.toolbar_buttons().iter().zip(faces) {
+            toolbar_face(button, icon, hints::key(keymap, id).as_deref());
+        }
+        self.show_toolbar_caps(imp.toolbar_caps.get());
+
         while let Some(old) = imp.attach_hint.first_child() {
             imp.attach_hint.remove(&old);
         }
@@ -3233,6 +3296,12 @@ impl Composer {
         self.undo_edit();
     }
 
+    pub fn body_reads_as(&self) -> Option<String> {
+        let body = self.imp().body.widget();
+        (body.accessible_role() == gtk::AccessibleRole::TextBox && body.is::<gtk::AccessibleText>())
+            .then(|| format!("text box: {}", native::a11y::BODY))
+    }
+
     pub fn marks_lit(&self) -> Vec<&'static str> {
         self.imp()
             .format_toggles
@@ -3241,6 +3310,11 @@ impl Composer {
             .filter(|(button, _)| button.is_active())
             .map(|(_, (id, _, _))| id.as_str())
             .collect()
+    }
+
+    #[doc(hidden)]
+    pub fn test_body_widget(&self) -> gtk::Widget {
+        self.imp().body.widget()
     }
 
     #[doc(hidden)]
@@ -3435,11 +3509,29 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 6] = [
     ),
 ];
 
+const TOOLBAR_WITH_CAPS: i32 = 720;
+const TOOLBAR_ICONS_ONLY: i32 = 360;
+
+const TOOLS: [(CommandId, &str); 4] = [
+    (CommandId::InsertLink, "insert-link-symbolic"),
+    (CommandId::InsertImage, "insert-image-symbolic"),
+    (CommandId::AttachFile, "mail-attachment-symbolic"),
+    (CommandId::ToggleMarkdownSource, "text-x-generic-symbolic"),
+];
+
+fn toolbar_face(button: &gtk::Button, icon: &str, key: Option<&str>) {
+    let face = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
+    face.append(&gtk::Image::from_icon_name(icon));
+    if let Some(key) = key {
+        face.append(&keyhint::cap(&hints::short(key)));
+    }
+    button.set_child(Some(&face));
+}
+
 /// Title and binding both read from the registry, so the toolbar cannot drift from the palette and
 /// cheat sheet.
-fn style_toolbar_button(button: &gtk::Button, id: CommandId, icon: &str, class: &str) {
+fn style_toolbar_button(button: &gtk::Button, id: CommandId, class: &str) {
     let spec = postio_core::registry::get(id);
-    button.set_icon_name(icon);
     crate::widgets::button::dress_icon(button, spec.title);
     button.add_css_class(class);
     button.set_tooltip_text(Some(&format!(
