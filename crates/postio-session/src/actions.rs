@@ -2502,7 +2502,10 @@ impl Actions {
                 if name.is_empty() {
                     return Err(CommandError::rejected("A group needs a name"));
                 }
-                let mut group = postio_model::ContactGroup::new(name, Utc::now());
+                let mut group = postio_model::ContactGroup::new(
+                    name,
+                    postio_model::chrono_bridge::to_timestamp(Utc::now()),
+                );
                 let id = groups.create(&mut group).await.map_err(contact_failure)?;
                 groups
                     .add_members(id, members)

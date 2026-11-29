@@ -157,7 +157,7 @@ mod tests {
 
     fn event(host: &str) -> EgressEvent {
         EgressEvent {
-            at: Utc::now(),
+            at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
             subsystem: EgressSubsystem::Imap,
             account: None,
             host: host.to_string(),

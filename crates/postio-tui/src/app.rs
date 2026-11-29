@@ -2232,6 +2232,7 @@ impl App {
         };
         match id {
             postio_core::CommandId::Move
+            | postio_core::CommandId::CreateFolder
             | postio_core::CommandId::AddLabel
             | postio_core::CommandId::Snooze
             | postio_core::CommandId::RemindIfNoReply => self.open_picker(id),
@@ -2389,7 +2390,7 @@ impl App {
             .collect();
         told.extend(self.tell(postio_focus::Input::SavedSearches(saved)));
         if self.last_synced.is_none() {
-            self.last_synced = contents
+            self.last_synced = (contents
                 .folders
                 .iter()
                 .filter(|folder| {
@@ -2399,7 +2400,8 @@ impl App {
                         .any(|account| account.enabled && account.id == folder.account_id)
                 })
                 .filter_map(|folder| folder.last_synced_at)
-                .max();
+                .max())
+            .map(postio_model::chrono_bridge::from_timestamp);
         }
         for account in &contents.accounts {
             self.trackers.note_last_sync(account.id, &contents.folders);

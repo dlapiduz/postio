@@ -50,8 +50,13 @@ impl Editor {
 
     pub(crate) fn of(detail: &EventDetail) -> Self {
         let entry = &detail.entry;
-        let starts = words::start_text(entry.start, &Local);
-        let ends = words::length_text(entry.end - entry.start);
+        let starts = words::start_text(
+            postio_model::chrono_bridge::from_timestamp(entry.start),
+            &Local,
+        );
+        let ends = words::length_text(postio_model::chrono_bridge::from_duration(
+            entry.end.duration_since(entry.start),
+        ));
         let people = detail
             .attendees
             .iter()
@@ -74,7 +79,12 @@ impl Editor {
             }),
             recurs: detail.repeat.is_some() || entry.recurrence_id.is_some(),
             texts,
-            opened: Some((starts, entry.start, ends, entry.end)),
+            opened: Some((
+                starts,
+                postio_model::chrono_bridge::from_timestamp(entry.start),
+                ends,
+                postio_model::chrono_bridge::from_timestamp(entry.end),
+            )),
             scope: EditScope::This,
             error: None,
         }
@@ -96,12 +106,16 @@ impl Editor {
     }
 
     pub(crate) fn moving(entry: &AgendaEntry) -> Self {
-        let keep = entry.start.with_timezone(&Local).time();
+        let keep = postio_model::chrono_bridge::from_timestamp(entry.start)
+            .with_timezone(&Local)
+            .time();
         Editor::on(
             entry,
             Mode::Move {
                 keep,
-                length: entry.end - entry.start,
+                length: postio_model::chrono_bridge::from_duration(
+                    entry.end.duration_since(entry.start),
+                ),
             },
         )
     }
@@ -151,8 +165,8 @@ impl Editor {
         let (start, end) = self.when(now)?;
         Ok(EventFields {
             title: title.to_owned(),
-            start,
-            end,
+            start: postio_model::chrono_bridge::to_timestamp(start),
+            end: postio_model::chrono_bridge::to_timestamp(end),
             all_day: false,
             location: self.text(EditorField::Location).trim().to_owned(),
             notes: self.text(EditorField::Notes).to_owned(),
@@ -265,7 +279,9 @@ impl FocusController {
                     }
                 },
                 _ => {
-                    calendar.undo_follows = Some(event.occurrence.start);
+                    calendar.undo_follows = Some(postio_model::chrono_bridge::from_timestamp(
+                        event.occurrence.start,
+                    ));
                     Command::DeleteEvent { event, scope }
                 }
             };
@@ -296,7 +312,7 @@ impl FocusController {
         let scope = editor.recurs.then_some(editor.scope);
         calendar.editor = None;
         calendar.open = None;
-        calendar.follow = Some(fields.start);
+        calendar.follow = Some(postio_model::chrono_bridge::from_timestamp(fields.start));
         let command = if send {
             Command::SaveAndSendEvent {
                 event,

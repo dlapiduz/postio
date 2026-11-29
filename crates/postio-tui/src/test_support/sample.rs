@@ -65,7 +65,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                 {
                     let mut inbox = crate::test_support::folder(1, "INBOX", MailboxRole::Inbox, 3);
                     inbox.last_synced_at =
-                        (state != "first-sync").then(|| crate::test_support::local(23, 11, 9));
+                        ((state != "first-sync").then(|| crate::test_support::local(23, 11, 9))).map(postio_model::chrono_bridge::to_timestamp);
                     inbox
                 },
                 crate::test_support::folder(2, "Archive", MailboxRole::Archive, 0),
@@ -345,7 +345,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             let at = |hour, minute| Utc.with_ymd_and_hms(2026, 9, 24, hour, minute, 0).unwrap();
             let connection = |hour, minute, subsystem, host: &str, port, failed| {
                 postio_model::egress::EgressEvent {
-                    at: at(hour, minute),
+                    at: postio_model::chrono_bridge::to_timestamp(at(hour, minute)),
                     subsystem,
                     account: None,
                     host: host.into(),
@@ -366,7 +366,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                             id: postio_model::ids::UnsubscribeActivationId::new(1),
                             account_id: AccountId::new(1),
                             list_identifier: "weekly.example.org".into(),
-                            activated_at: at(9, 12),
+                            activated_at: postio_model::chrono_bridge::to_timestamp(at(9, 12)),
                         }],
                         read_receipts: 3,
                     },

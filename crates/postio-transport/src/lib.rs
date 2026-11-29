@@ -231,7 +231,7 @@ impl RustlsConnector {
         // moment the socket is, whatever TLS makes of it afterwards.
         if let Some(egress) = &self.egress {
             egress.record(postio_model::egress::EgressEvent {
-                at: chrono::Utc::now(),
+                at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
                 subsystem: self.subsystem,
                 account: None,
                 host: host.to_owned(),

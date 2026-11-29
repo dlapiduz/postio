@@ -227,8 +227,7 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
         pane.push(empty(privacy::NO_LISTS_LEFT));
     }
     for activation in left {
-        let when = activation
-            .activated_at
+        let when = postio_model::chrono_bridge::from_timestamp(activation.activated_at)
             .format(privacy::LEFT_WHEN)
             .to_string();
         let list = SafeText::new(&activation.list_identifier);
@@ -272,8 +271,7 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
         pane.push(empty(privacy::NO_CONNECTIONS));
     }
     for connection in connections {
-        let when = connection
-            .at
+        let when = postio_model::chrono_bridge::from_timestamp(connection.at)
             .with_timezone(&chrono::Local)
             .format(privacy::CONNECTION_WHEN)
             .to_string();

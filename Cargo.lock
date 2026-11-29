@@ -5749,6 +5749,7 @@ version = "0.6.2"
 dependencies = [
  "async-channel",
  "chrono",
+ "jiff 1.0.2",
  "postio-client",
  "postio-config",
  "postio-core",

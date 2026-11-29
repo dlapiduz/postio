@@ -17,8 +17,10 @@ pub async fn agenda_page<Z: TimeZone>(
     let connection = database.connect().await.map_err(failed)?;
     let window = expanded(&connection, now).await?;
     let at = match anchor {
-        AgendaAnchor::From(at) => at,
-        AgendaAnchor::After(cursor) | AgendaAnchor::Before(cursor) => cursor.start,
+        AgendaAnchor::From(at) => postio_model::chrono_bridge::from_timestamp(at),
+        AgendaAnchor::After(cursor) | AgendaAnchor::Before(cursor) => {
+            postio_model::chrono_bridge::from_timestamp(cursor.start)
+        }
     };
     if at + MARGIN > window.until || at - MARGIN < window.from {
         widen(&connection, window, at, zone).await?;

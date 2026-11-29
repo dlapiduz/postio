@@ -268,7 +268,11 @@ impl Frame {
         self.title.set_text(title(draft.kind));
         self.summary.replace(summary(draft));
         self.draw_subtitle();
-        self.draw_remind(draft.remind_at);
+        self.draw_remind(
+            draft
+                .remind_at
+                .map(postio_model::chrono_bridge::from_timestamp),
+        );
     }
 
     pub fn saved(&self, at: DateTime<Utc>) {

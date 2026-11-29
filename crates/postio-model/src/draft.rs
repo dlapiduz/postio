@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::account::Identity;
@@ -122,7 +121,7 @@ pub struct Draft {
     /// When set, sending sets a reminder on the conversation, due then; if nobody else has written
     /// by then it returns to the top of the Focus inbox as "No reply since".
     #[serde(default)]
-    pub remind_at: Option<DateTime<Utc>>,
+    pub remind_at: Option<jiff::Timestamp>,
     /// Owned by `MessageId::UNASSIGNED` until the draft becomes a sent message.
     pub attachments: Vec<Attachment>,
     pub state: DraftState,
@@ -132,13 +131,14 @@ pub struct Draft {
     /// correction.
     pub rfc_message_id: Option<RfcMessageId>,
     pub server: ServerIdentifiers,
-    pub created_at: DateTime<Utc>,
-    pub updated_at: DateTime<Utc>,
+    pub created_at: jiff::Timestamp,
+    pub updated_at: jiff::Timestamp,
 }
 
 impl Draft {
     pub fn new(account_id: AccountId) -> Self {
-        let now = crate::clock::now().with_timezone(&Utc);
+        let now =
+            crate::chrono_bridge::to_timestamp(crate::clock::now().with_timezone(&chrono::Utc));
         Self {
             id: DraftId::UNASSIGNED,
             account_id,
@@ -306,7 +306,10 @@ mod tests {
         std::thread::sleep(std::time::Duration::from_millis(5));
         let draft = Draft::new(AccountId::UNASSIGNED);
         crate::clock::thaw();
-        assert_eq!(draft.created_at, frozen.with_timezone(&Utc));
+        assert_eq!(
+            draft.created_at,
+            crate::chrono_bridge::to_timestamp(frozen.with_timezone(&chrono::Utc))
+        );
         assert_eq!(draft.updated_at, draft.created_at);
     }
 

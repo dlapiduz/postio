@@ -53,7 +53,10 @@ async fn directory() -> (std::sync::Arc<Session>, i64) {
                 .expect("written to three times");
         }
         let groups = ContactGroupRepository::new(&connection);
-        let mut group = postio_model::contact_group::ContactGroup::new("Adam crew", at);
+        let mut group = postio_model::contact_group::ContactGroup::new(
+            "Adam crew",
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         let group = groups.create(&mut group).await.expect("a group");
         groups.add_member(group, member).await.expect("a member");
         account.id
