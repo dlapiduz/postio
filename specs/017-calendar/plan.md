@@ -5,31 +5,35 @@
 **Input**: `specs/017-calendar/spec.md`; spec 007 US8, FR-100 to FR-103 and
 research R9; `origin/main` at `17fff8da`.
 
-The maintainer answered Q1 to Q4 on 2026-11-22 (spec, Clarifications). The
-Phase 1 artifacts are [data-model.md](data-model.md),
+The maintainer answered Q1 to Q8 between 2026-11-22 and 2026-11-26, and Q9
+to Q12 on 2026-11-29, adopting the focus-calendar handoff (spec,
+Clarifications). The Phase 1 artifacts are [data-model.md](data-model.md),
 [contracts/](contracts) and [quickstart.md](quickstart.md), and the queue is
-[tasks.md](tasks.md). Phase 0's research is in this file (R1 to R9). The
-build is not yet scheduled.
+[tasks.md](tasks.md). Phase 0's research is in this file (R1 to R12).
+Slices A to D are built; the handoff's slices are ordered in `tasks.md`.
 
 ## Summary
 
 A calendar in the store, beside mail, with three parts:
 
-- **Agenda, Day and Week views** as a mode of the main window (`g e`), with
-  Month later;
+- **Plan, Day, Week and Month** as the second section of the window, beside
+  Mail (`mod+2`), drawn to the focus-calendar handoff; the terminal keeps
+  Agenda as a mode on `g e`;
 - **local-first management**: create, edit, move, delete and RSVP, each a
   store write first;
-- **CalDAV sync** for providers described as preset rows.
+- **sync** for providers described as preset rows: CalDAV for generic
+  servers, iCloud and Fastmail, then Google through its Calendar API v3.
 
 Invitations join it: the Invite marker names clashes, and an answer goes
 once, by server scheduling or by mail. Reminders are the events' own alarms,
 shown only while an app holds the store (Q2 = A). Calendar can **pop out** into
 its own window and back (D12).
 
-**The first slice (A)** is the store, the recurrence expansion and Agenda,
-over "On this computer" and the invitations already in mail. It needs no
-network and no new design (Q4 = C), and it makes accepting an invitation put
-the event somewhere.
+**The first slice (A)** was the store, the recurrence expansion and Agenda,
+over "On this computer" and the invitations already in mail. **The handoff's
+first slice** is the read-only grids on the Mac and GTK from one set of
+`postio-ui` models (R11, R12), then the panel and popovers, quick add,
+accounts, and Google. Tasks come last and are held (Q10).
 
 ## Technical Context
 
@@ -42,7 +46,10 @@ the event somewhere.
 - **CalDAV**: Pimalaya's **`io-webdav`** 0.13, over `io-http` and
   `pimalaya-stream`, which the graph already has;
 - **discovery**: **`io-pim-discovery`**'s `rfc6764` feature. The crate is
-  already a dependency of `postio-account`.
+  already a dependency of `postio-account`;
+- **Google Calendar**: Pimalaya's **`io-gcal`** 0.6 if spike S4 says go
+  (R10), in `postio-gmail` beside `io-gmail`, over the same
+  `pimalaya-stream`.
 
 **Storage**: Turso store. New tables `calendars`, `events`,
 `event_occurrences`, `event_changes` and `reminders`. The raw iCalendar
@@ -62,7 +69,10 @@ object is in the blob store, or inline when small.
 
 **Performance Goals**:
 
-- Agenda and Week pages are bounded statements, independent of store size;
+- every view's range read (Plan's and Week's seven days, Day, Month, an
+  Agenda page) is bounded statements, independent of store size;
+- the grid's layout is pure functions, run per repaint within the 16 ms
+  budget for a week of 200 occurrences;
 - a store write and repaint fit within 16 ms;
 - startup is unchanged, because calendar sync starts after mail is usable.
 
@@ -81,12 +91,12 @@ thousands of events); occurrences are expanded only in a window.
 | Principle | How this plan meets it |
 |---|---|
 | I. Local-first | Each verb is a store write, an `event_changes` row, an emitted event, then a repaint. The CalDAV drain runs in `postio-sync`'s queue later. Sync state is per calendar |
-| II. Keyboard is a system | Every verb is in the registry, in the Calendar context. `accept_invite`, `decline_invite` and `delete` are reused, and `go_to_calendar` is `g e`. `docs/keybindings.md` regenerates |
+| II. Keyboard is a system | Every verb is in the registry, in the Calendar context. `accept_invite`, `decline_invite`, `tentative_invite` and `delete` are reused; `go_to_calendar` is `mod+2` and `g e`. Mail's verbs keep their keys (Q12). `?` shows Calendar's keys. `docs/keybindings.md` regenerates |
 | III. One query language | Calendar search uses `postio-search`'s parser. The executor for events reads event fields. No new grammar (D9) |
 | IV. Test-first | Every slice opens with red cases: corpus, wire server and storyboard |
 | V. Performance | Occurrences are windowed and paged, with counting assertions on every view read |
 | VI. Privacy | No free/busy, link or attachment fetch (FR-050). A `caldav` value joins `egress_log.subsystem`. Logs carry ids only. Reminders never send mail |
-| VII. Boundaries; providers are data; Pimalaya first | `postio-calendar` stays pure. CalDAV sits behind a `CalendarBackend` trait in a protocol crate, as IMAP sits behind `MailBackend`. Presets gain `[caldav]`. Pimalaya was surveyed first (R1) |
+| VII. Boundaries; providers are data; Pimalaya first | `postio-calendar` stays pure. CalDAV and Google sit behind one `CalendarBackend` trait in protocol crates, as IMAP and Gmail sit behind `MailBackend`. Presets gain `[calendar]` with a protocol. Pimalaya was surveyed first (R1), and `io-gcal` is spiked (R10) |
 
 **Gate result**: pass. Q2 = A adds no background presence, so ADR 0041 is
 untouched. Pop out is a second window in the same process: one app still
@@ -104,7 +114,7 @@ Surveyed 2026-11-22.
 | `io-calendar` 0.0.1 | Common types over `io-vdir` and `io-webdav`, using calcard and chrono | **Not adopted**: too young, and Postio needs its own model and store, not common types. Surveyed again before slice C |
 | **`ical-rs`** 0.7.3 (2026-11-20, a rewrite) | An iCalendar parser, validator, **byte-faithful editor**, recurrence expansion across zones with the **IANA database included**, a **three-way merge**, and iTIP rules. It is built on `jiff`, not chrono, and is no_std | **Strong candidate** for R2. Byte-faithful edits (FR-014) and three-way merge (FR-033) are two hard parts of this spec, already built |
 | `io-pim-discovery` 0.15 | CalDAV and CardDAV context-root discovery: DNS SRV, TXT and the well-known URI (RFC 6764) | **Adopted**: one feature on a crate already in `postio-account` |
-| `io-gcal` 0.6 | The Google Calendar REST API, with sync tokens and push channels | **Not adopted** (Q3 = A: Google over CalDAV, second) |
+| `io-gcal` 0.6 | The Google Calendar REST API, with sync tokens and push channels | **Spiked (S4, R10)** since Q11 chose the API over CalDAV. Push channels are not used |
 | `io-msgraph` 0.10 | Microsoft Graph | Out of scope (Graph is unscheduled) |
 | `calendula`, `neverest`, `pimdir` | A CLI, a sync engine and a store format | **Prior art, not dependencies.** Postio has its own store and engine. Neverest's "a real conflict parked for a decision, never lost" matches FR-033 |
 
@@ -244,7 +254,8 @@ The spike code is not merged.
 
 ### R5. Providers as data
 
-- `[provider.<id>.caldav]` holds:
+- `[provider.<id>.calendar]` (named `[caldav]` until the Google row lands)
+  holds `protocol` (`caldav` or `google`) and:
   - `url`, a context root, or absent for RFC 6764;
   - `schedules` (bool, D6);
   - `oauth_scopes`, extra scopes asked for when calendars are turned on;
@@ -253,19 +264,11 @@ The spike code is not merged.
   password, server scheduling.
 - **Fastmail**: `https://caldav.fastmail.com/`, the app password, server
   scheduling.
-- **Google** (second, Q3 = A): `https://apidata.googleusercontent.com/caldav/v2/`.
-  Google's guide (fetched 2026-11-22) says:
-  - **OAuth is required**; Basic auth is refused;
-  - a Cloud project with the CalDAV API enabled is required, so this means
-    the person's own client or broker, as the row's `sources` say;
-  - the scheduling inbox is always empty, and received invitations land
-    directly in the events collection;
-  - free/busy is not supported, and neither are the `AUDIO` alarm action,
-    `MKCALENDAR`, VTODO or VJOURNAL.
-
-  Whether CalDAV writes send invitations to attendees is undocumented. Spike
-  S3 tests it against a test account. Until it is known, the Google row says
-  `schedules = false`, so Postio sends iTIP mail itself.
+- **Google**: not CalDAV since Q11. Its row's `[calendar]` table says
+  `protocol = "google"` and names the scope (R10). Google's CalDAV guide
+  (fetched 2026-11-22) had already ruled out what the handoff needs: no
+  VTODO, no `AUDIO` alarm, an empty scheduling inbox, and undocumented
+  invitations. Spike S3 is struck.
 - **Microsoft 365**: no CalDAV. Out of scope.
 
 ### R6. The editor's date input
@@ -304,6 +307,9 @@ Operators with no event meaning return "not applicable" for the hint. The
 
 ### R9. Pop out (D12)
 
+*Since Q9 Calendar is a section; pop out stays (assumption A1), and `mod+2`
+joins `g e` in destination routing.*
+
 - **Precedent**: ADR 0034 already runs composers in windows of their own in
   the same process. Pop out reuses that window machinery, with a
   `postio-focus` "surface host" that a mode can be moved into and back out
@@ -326,44 +332,121 @@ Operators with no event meaning return "not applicable" for the hint. The
   `detach_composer` into `pop_out` is follow-up work, filed with
   `scripts/issue-file.sh` when slice A2 lands, not done here.
 
+### R10. Google through the Calendar API v3 (Q11)
+
+- **Where**: a `calendar` module in `postio-gmail`, the crate that already
+  speaks Google's REST over `pimalaya-stream` with the row's OAuth. It
+  implements `postio-dav`'s `CalendarBackend`, so `postio-sync` cannot tell
+  Google from CalDAV. `check-crate-boundaries.py` gains the edge
+  `postio-gmail → postio-dav` (the trait only), and keeps the store and
+  toolkit out of both.
+- **Client**: Pimalaya's `io-gcal` 0.6 if spike S4 says go; otherwise a thin
+  client on `io-http`.
+- **Mapping**: Google's JSON to and from iCalendar, in the backend:
+  - a master and its exceptions (`recurringEventId`, `originalStartTime`)
+    become one object per `iCalUID`, exceptions as `RECURRENCE-ID`
+    overrides;
+  - all-day events as `DATE` values, never midnight times;
+  - `start.timeZone` as a named zone; attendees' `responseStatus` as
+    `PARTSTAT`; the organiser; `reminders` overrides as `VALARM`s;
+  - `conferenceData`'s entry point as `CONFERENCE`;
+  - the `href` is the event id, and the ETag is the event's `etag`.
+- **Sync**: `events.list` with `syncToken`; `410 Gone` drops it and syncs the
+  calendar in full. The first sync is windowed, as CalDAV's is.
+- **Writes**: `insert` and `patch` with `If-Match`; a `412` takes the merge
+  path. `sendUpdates=all` only from `save_and_send_event` or the repeating
+  picker's switch; `none` otherwise.
+- **Replies**: a patch of the person's attendee `responseStatus` (D6). The
+  Google row says `schedules = true`.
+- **OAuth**: the row's browser sign-in with PKCE and a loopback redirect.
+  The calendar scope is asked for incrementally (`include_granted_scopes`)
+  when calendars are turned on. The token stays in the keyring (Keychain,
+  Secret Service).
+- **Development safety** (the handoff asks for it): test accounts only; a
+  dry-run switch for the calendar queue that logs requests instead of
+  sending them; debug builds force `sendUpdates=none` and send no iMIP.
+- **Polling**: every 60 seconds with a window shown, every 15 minutes with
+  none, while an app holds the store (assumption A3). No push channels:
+  they need a public HTTPS endpoint.
+- **Google Tasks** rides with the tasks slice, with its own incremental
+  scope.
+
+**S4, to run** (gates T075): `io-gcal` against recorded responses for
+`calendarList`, `events.list` with a token and with a `410`, `patch` with
+`If-Match` answered `412`, `sendUpdates`, the attendee patch and
+`conferenceData`. And whether Google acts on an iTIP `COUNTER` by mail for
+Propose a time, which its API cannot carry. The verdict is appended here.
+
+### R11. The grid as pure functions
+
+- Every geometric and textual decision is a pure function in
+  `postio-ui::calendar::grid` (data-model): columns, lanes, the all-day row,
+  the now line, card content by size, Month's cells, load and the period's
+  summary. The frontends draw rectangles and strings.
+- **Units**: minutes from the grid's local midnight as the clock shows them,
+  and integer points for the widths the frontend passes in. A DST day has
+  the hours the clock shows; an event's own instant is in its text.
+- **One layout for every frontend**: GTK and the Mac draw from it, and so
+  will the terminal if it gains grids. Its branches are tested once, here,
+  with numbers; each frontend has one case per surface (ADR 0049).
+- **Scrolling** is the frontend's: the layout covers the whole day, and the
+  frontend brings 08:00 to 19:00 into view at 62 an hour.
+- **The now line** moves on a minute tick from the host's clock, so a fake
+  clock drives it in tests.
+
+### R12. The Mac's boundary
+
+- Only `postio-ui`'s strings, ids, `DayNumber`s, minute offsets, lanes and
+  enums cross `postio-ffi`. No `chrono` or `jiff` type crosses, in either
+  direction, so the move to jiff (#2145) never reaches Swift.
+- Swift sends commands (the registry's ids) and its geometry, and receives
+  `CalendarScreen` and the overlays. Behaviour stays in `postio-focus`.
+- `command_coverage` stays green: every calendar command the Mac offers is
+  exported.
+
 ## Phasing
 
 | Slice | What | Stories, FRs | Depends on |
 |---|---|---|---|
 | **S1 (spike, gates A)** | `ical-rs` against calcard over R9's corpus, new recurrence and zone fixtures, and byte-faithful edits (R2) | — | — |
 | **S2 (spike, gates C)** | `io-webdav` against an in-process CalDAV server: discovery, sync token, ETag 412 | — | — |
-| **S3 (spike, gates G)** | Whether Google CalDAV writes send invitations | — | — |
+| ~~S3~~ | Struck by Q11: Google is not CalDAV | — | — |
+| **S4 (spike, gates G)** | `io-gcal` against recorded Calendar API v3 responses (R10) | — | — |
 | **A. Local calendar and Agenda** (first) | Schema; `postio-calendar` expansion; "On this computer"; Agenda and the open event; `g e`; accepting an invitation writes the event; clash on the marker; search (R8) | US1, US2 (non-scheduling path); FR-001 to FR-006, FR-020, FR-022 (local), FR-035, FR-051 | S1 |
 | **A2. Pop out** | `pop_out` and `pop_in`; destination routing; per-window History; remembered state (R9) | US7; FR-007 to FR-009 | A |
 | **B. Management** | Create, edit, move, duplicate, delete with undo; recurring-scope picker; "Save and send" by iTIP mail; byte-faithful edits | US3 (local); FR-010 to FR-015 | A |
 | **C. CalDAV sync** | `postio-dav` backend; presets' `[caldav]` for generic CalDAV, iCloud and Fastmail; discovery; sync; conflicts; the scheduling path for RSVP and invitations; `caldav` egress rows; Settings for calendars | US4, US2 (scheduling), US3 (synced); FR-021, FR-030 to FR-034, FR-052 | B, S2 |
 | **D. Reminders** | Alarms; notifications with Open and Snooze; the missed-reminder catch-up (R7) | US5; FR-040 to FR-043 | A |
-| **E. Week and Day** ⛔ handoff | The grids, and the narrow fallback | US6; FR-002 | the designer handoff |
-| **F. Month** ⛔ handoff | The month grid | FR-002 | E, the handoff |
-| **G. Google** | Its row, the scope, quirks | US4 | C, S3 |
+| **E. The grids, read-only** | `occurrences_in` with UID de-dup and the clash read; the layout; sections and views in `postio-focus`; the FFI; Plan, Day, Week and Month on the Mac and GTK; GTK's Agenda gives way | US1, US6; FR-001, FR-002, FR-004, FR-006 | A |
+| **F. Panel, popovers and quick add** | Day's panel, the invitation popover, the Mac's chips, Reschedule, Propose, Join, the guest's note; quick add with the default calendar | US2, US6, US8; FR-016 to FR-019, FR-023 | E |
+| **F2. Accounts and calendars** | The Calendars popover, Settings ▸ Calendars as screen 11, Add account, the per-field conflict, the repeating picker's sentences, the polling cadence | US4; FR-033, FR-034, FR-036 | C, E |
+| **G. Google** | Its row, the scope, the API backend, Meet | US4; FR-024, FR-030a, FR-053 | C, S4 |
+| **H. Tasks** ⛔ tasks | The Tasks panel, sources, task blocks, `t`, `b`, `x`; an ADR for EventKit | US9 | E, and the maintainer's go |
 
-**The first slice is A**, and **pop out is A2**, the next one. It needs only
-Agenda, and the maintainer asked for it with Q1, so it comes before
-management rather than waiting for the grids.
+**The first slice was A**, and **pop out was A2**. **E is the handoff's
+first**: the Mac gets the read-only views soonest, and GTK draws the same
+`postio-ui` models beside it, so neither leads the other's design.
 
 ## Crate placement
 
 | Crate | What it gains | Boundary it keeps |
 |---|---|---|
 | `postio-calendar` | Event model; recurrence expansion in a window; iTIP REQUEST, CANCEL and COUNTER builders beside `reply`; three-way merge; byte-faithful patching | **pure leaf**: no store, toolkit, async runtime or network (unchanged) |
+| `postio-gmail` | The Google Calendar backend (R10), implementing `postio-dav`'s trait; later Google Tasks | a protocol crate, as today |
 | **`postio-dav`** (new, slice C) | `CalendarBackend` over `io-webdav`, and later CardDAV for spec 011 S12e. Its in-process test server is written against the wire | a protocol crate: no toolkit and no store engine. `postio-sync` sees only the trait |
-| `postio-account` | Preset `[caldav]` schema and validation; `io-pim-discovery`'s `rfc6764` | as today |
+| `postio-account` | Preset `[calendar]` schema (was `[caldav]`) and validation; the incremental calendar scope; `io-pim-discovery`'s `rfc6764` | as today |
 | `postio-storage` | `calendars`, `events`, `event_occurrences`, `event_changes`, `reminders`, `event_search`; `egress_log.subsystem` gains `caldav` | — |
 | `postio-sync` | The calendar queue drain and the poll loop | talks to `CalendarBackend`, never `io-webdav` |
 | `postio-index` | The event executor arm (R8) | — |
 | `postio-search` | Duration forms in the date grammar (R6) | pure leaf |
 | `postio-core` | The Calendar context and the commands | no GTK |
-| `postio-focus` | Calendar mode behaviour: views, cursor, `[`, `]`, `t`, History (ADR 0045). The surface host that pop out moves a mode into, and destination routing | — |
-| `postio-ui` | View models: agenda rows, the grid layout as pure functions, the open event, every state's strings | no GTK, no SQL |
+| `postio-focus` | Sections; Calendar's behaviour: views, anchor, cursor, overlays, `h`, `l`, `[`, `]`, `.`, History (ADR 0045). The surface host that pop out moves a mode into, and destination routing | — |
+| `postio-ui` | View models: the grid layout as pure functions (R11), the panel, the popovers, quick add, the conflict table, account states, agenda rows for the terminal, every state's strings; the default-calendar rule | no GTK, no SQL |
 | `postio-host` / `postio-session` | Verbs; the reminder timer; RSVP routing (D6); the clash computation at filing | — |
 | `postio-client` | Req/Resp for pages and verbs | no toolkit, engine or protocol |
-| `postio-widgets`, `postio-gtk` | Agenda, the dialog, the editor; grids in slice E | as today |
-| `postio-tui`, `postio-ffi`, `macos/` | Agenda and the open event. Pop out on the Mac, as an `NSWindow` with frame autosave. The terminal has no pop out | as today |
+| `postio-widgets`, `postio-gtk` | The view switcher; Plan, Day, Week and Month, replacing Agenda; the panel, popovers, quick add and dialogs; the editor | as today |
+| `postio-tui` | Agenda and the open event. No pop out | as today |
+| `postio-ffi`, `macos/` | `CalendarScreen` and the overlays across the boundary (R12); the section control, the grids, the panel, popovers and sheets in PostioKit. Pop out as an `NSWindow` with frame autosave | no time library type crosses |
 
 ## Testing (ADR 0049)
 
@@ -371,7 +454,7 @@ management rather than waiting for the grids.
   over fixtures.
 - **The wire server** holds sync, conflicts and discovery. Live servers run
   only as `#[ignore]`.
-- **Counting**: Agenda and Week pages, the filing-time clash check, and
+- **Counting**: every view's range read, Agenda pages, the clash read, and
   search.
 - **Fake clock**: reminders, snooze and the missed-reminder catch-up. No
   real-time waits.
@@ -386,9 +469,10 @@ management rather than waiting for the grids.
 | Recurrence and zone bugs | Wrong times are the worst calendar bug | S1 against a reference over many fixtures; SC-003 at 100% |
 | Two replies to an organiser, or none | Social cost, lost meetings | D6's rule is one decision from the preset row; SC-005 asserted for both paths |
 | Data loss in a sync conflict | Trust | `event_changes` keeps the base; the three-way merge or both versions are kept; SC-004 |
-| Google's CalDAV quirks and OAuth | The provider with the most users lags | Google is second (Q3 = A); S3 settles scheduling |
+| Google's API and OAuth | The provider with the most users lags | Google is after iCloud and Fastmail (Q3, Q11); S4 settles the client; recorded responses, never a live account in CI |
+| Two frontends drift from the handoff | Two designs | One layout in `postio-ui` (R11); each screen checked against its PNG at 1440×900 on both, with what differs and why in the landing note |
 | Reminders that do not fire while Postio is closed | A missed meeting | The maintainer chose this (Q2 = A). D8's catch-up shows what was missed, and Settings says reminders need Postio running |
-| No design for the grids | UI churn | Q4 = C: Agenda is list-shaped and needs no new design; the grid tasks are held |
+| GTK's shipped Agenda changes under Linux users | A familiar view goes | Plan opens on today with the cursor on the next event, as Agenda did; the terminal keeps Agenda |
 | A compositor refuses to raise the other window | `g e` seems to do nothing | The activation token from the key event; the compositor's own notice; a focus_suite case on the headless compositor |
 | Two windows desynchronise | Stale views | Both read the same store and subscribe to the same event hub (ADR 0013); no state is copied between windows |
 | `ical-rs` is new | Library churn | It stays behind `postio-calendar`'s adapter, and is pinned exactly as calcard is |
@@ -416,7 +500,8 @@ specs/017-calendar/
 ```text
 crates/postio-calendar/            # grows: model, expansion, iTIP, merge
 crates/postio-dav/                 # new: CalendarBackend over io-webdav (slice C)
-crates/postio-account/data/providers.toml   # [caldav] tables
+crates/postio-gmail/src/calendar/  # new: the Google Calendar backend (slice G)
+crates/postio-account/data/providers.toml   # [calendar] tables
 crates/postio-storage/src/schema.rs
 crates/postio-sync/src/
 crates/postio-index/src/executor.rs
@@ -428,6 +513,7 @@ crates/postio-widgets/src/calendar/
 crates/postio-gtk/src/
 crates/postio-tui/src/view/
 crates/postio-ffi/src/
+macos/Sources/PostioKit/
 storyboards/calendar/
 ```
 
