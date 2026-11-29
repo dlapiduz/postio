@@ -218,10 +218,6 @@ impl TimeAxis {
     pub fn y_of(&self, minute: i32) -> f32 {
         (minute - i32::from(self.first_hour) * 60) as f32 * self.points_per_hour / 60.0
     }
-
-    pub fn visible_height(&self) -> f32 {
-        f32::from(self.last_hour - self.first_hour) * self.points_per_hour
-    }
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
