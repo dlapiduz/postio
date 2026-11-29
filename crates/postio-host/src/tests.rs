@@ -1,6 +1,3 @@
-use std::time::Duration;
-
-use chrono::Utc;
 use postio_account::secret::MemorySecretStore;
 use postio_client::Client;
 use postio_client::protocol::ClientKind;
@@ -11,6 +8,7 @@ use postio_model::{ListScope, MailboxId, Message, MessageId};
 use postio_search::results::Counted;
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
+use std::time::Duration;
 
 use super::Host;
 
@@ -43,11 +41,7 @@ impl World {
             let (account, inbox) = test_support::account_with_inbox(&connection).await;
             test_support::mailbox(&connection, &account, "Archive").await;
             test_support::mailbox(&connection, &account, "Trash").await;
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
             let message = MessageRepository::new(&connection)
                 .create(&mut message)
                 .await
@@ -224,11 +218,7 @@ fn file_threaded(
 ) -> postio_model::ThreadId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
-        let mut message = Message::new(
-            account,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account, inbox, jiff::Timestamp::now());
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(rfc));
         message.subject = Some("Launch".to_owned());
         MessageRepository::new(&connection)
@@ -353,11 +343,7 @@ fn file_about(
 ) -> MessageId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
-        let mut message = Message::new(
-            account,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account, inbox, jiff::Timestamp::now());
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(rfc));
         message.subject = Some(subject.to_owned());
         let id = MessageRepository::new(&connection)
@@ -419,11 +405,7 @@ fn a_focus_select_all_archives_what_focus_lists_and_never_held_mail() {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(
-                held,
-                "The Ledger",
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .hold(held, "The Ledger", jiff::Timestamp::now())
             .await
             .expect("held for its digest");
     });
@@ -668,7 +650,7 @@ fn a_frontend_reads_a_conversations_messages_oldest_first() {
         let mut reply = Message::new(
             first.account_id,
             world.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() + chrono::Duration::minutes(5)),
+            jiff::Timestamp::now() + jiff::SignedDuration::from_mins(5),
         );
         let reply = MessageRepository::new(&connection)
             .create(&mut reply)
@@ -711,11 +693,7 @@ fn unsubscribing_records_the_activation_against_the_messages_list() {
             .await
             .expect("read")
             .expect("there");
-        let mut listed = Message::new(
-            first.account_id,
-            world.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut listed = Message::new(first.account_id, world.inbox, jiff::Timestamp::now());
         listed.list_id = Some("weekly.news.example.org".into());
         let id = MessageRepository::new(&connection)
             .create(&mut listed)
@@ -749,11 +727,7 @@ fn leaving_a_sender_with_no_list_is_said_with_the_exact_address() {
             .await
             .expect("read")
             .expect("there");
-        let mut shop = Message::new(
-            first.account_id,
-            world.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut shop = Message::new(first.account_id, world.inbox, jiff::Timestamp::now());
         shop.from = vec![postio_model::EmailAddress::new(
             Some("Shop"),
             "Shop@Mail.Example.org",
@@ -795,11 +769,7 @@ fn what_a_list_sent_is_deleted_as_one_undoable_command() {
                 .await
                 .expect("read")
                 .expect("there");
-            let mut message = Message::new(
-                first.account_id,
-                world.inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(first.account_id, world.inbox, jiff::Timestamp::now());
             message.list_id = list.map(str::to_owned);
             if flagged {
                 message.flags.insert(postio_model::Flag::Flagged);
@@ -867,11 +837,7 @@ fn a_frontend_lists_a_messages_parts_and_saves_one() {
             .await
             .expect("read")
             .expect("there");
-        let mut message = Message::new(
-            first.account_id,
-            world.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(first.account_id, world.inbox, jiff::Timestamp::now());
         let mut report =
             postio_model::Attachment::new(MessageId::UNASSIGNED, "application/pdf", 19);
         report.filename = Some("report.pdf".into());
@@ -1307,8 +1273,8 @@ fn a_queued_send_is_dated_by_the_clock_seam() {
     let world = World::new();
     let (client, _) = world.frontend(ClientKind::Tui);
     let account = world.rt.block_on(client.accounts()).expect("accounts")[0].id;
-    let frozen = chrono::Local::now() - chrono::Duration::days(30);
-    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(frozen));
+    let frozen = jiff::ZonedDateTime::now() - jiff::SignedDuration::from_hours(24 * 30);
+    postio_model::clock::freeze(frozen.clone());
     world.rt.block_on(async {
         client
             .queue_send(7, a_draft(account, "Ready."), None)
@@ -1319,7 +1285,7 @@ fn a_queued_send_is_dated_by_the_clock_seam() {
     let drafts = drafts_in(&world, account);
     assert_eq!(
         drafts[0].updated_at.as_millisecond(),
-        frozen.timestamp_millis(),
+        frozen.timestamp().as_millisecond(),
         "stored to the millisecond"
     );
 }
@@ -1444,11 +1410,7 @@ fn a_frontend_searches_and_hears_which_messages_matched() {
         postio_index::index::ensure_schema(&connection)
             .await
             .expect("the index");
-        let mut message = Message::new(
-            account,
-            world.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account, world.inbox, jiff::Timestamp::now());
         message.subject = Some("Tide gate interlock".into());
         message.sync.body_state = postio_model::BodyState::Full;
         let messages = MessageRepository::new(&connection);
@@ -1855,14 +1817,10 @@ async fn saw(
     connection: &postio_storage::Connection,
     account: postio_model::AccountId,
     address: &str,
-    at: chrono::DateTime<Utc>,
+    at: jiff::Timestamp,
 ) {
-    let mut message = postio_model::Message::new(
-        account,
-        postio_model::MailboxId::new(1),
-        postio_model::chrono_bridge::to_timestamp(at),
-    );
-    message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
+    let mut message = postio_model::Message::new(account, postio_model::MailboxId::new(1), at);
+    message.date = Some(at);
     message.from = vec![postio_model::EmailAddress::new(None::<String>, address)];
     postio_storage::repository::ContactRepository::new(connection)
         .record_message(&message, &[])
@@ -1877,7 +1835,13 @@ fn the_finder_is_told_the_accounts_correspondents_and_labels() {
     let account = world.rt.block_on(client.accounts()).expect("accounts")[0].id;
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
-        saw(&connection, account, "grace@example.test", Utc::now()).await;
+        saw(
+            &connection,
+            account,
+            "grace@example.test",
+            jiff::Timestamp::now(),
+        )
+        .await;
         postio_storage::repository::LabelRepository::new(&connection)
             .create(&mut postio_model::Label::new(account, "Receipts"))
             .await
@@ -1983,11 +1947,7 @@ fn another_message(world: &World, shape: impl FnOnce(&mut Message)) -> MessageId
             .await
             .expect("read")
             .expect("there");
-        let mut message = Message::new(
-            first.account_id,
-            world.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(first.account_id, world.inbox, jiff::Timestamp::now());
         shape(&mut message);
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -2036,8 +1996,7 @@ fn the_conversation_after_the_cursor_is_read_ahead_in_one_call() {
     let world = World::new();
     let (client, _) = world.frontend(ClientKind::Focus);
     let later = another_message(&world, |message| {
-        message.received_at =
-            postio_model::chrono_bridge::to_timestamp(Utc::now() + chrono::Duration::minutes(5));
+        message.received_at = jiff::Timestamp::now() + jiff::SignedDuration::from_mins(5);
     });
     let thread = world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
@@ -2244,7 +2203,9 @@ fn the_desktop_search_answers_its_hits_with_an_excerpt_then_its_columns() {
     );
     let query = postio_search::parse(
         "interlock",
-        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     let scope = postio_model::AccountScope::Account(account);
 
@@ -2485,9 +2446,7 @@ fn the_egress_log_is_read_newest_first() {
         let log = postio_storage::repository::EgressLogRepository::new(&connection);
         for (seconds, host) in [(1, "mail.example.test"), (2, "send.example.test")] {
             log.record(&EgressEvent {
-                at: postio_model::chrono_bridge::to_timestamp(
-                    chrono::DateTime::from_timestamp(1_790_000_000 + seconds, 0).expect("a time"),
-                ),
+                at: jiff::Timestamp::from_second(1_790_000_000 + seconds).expect("a time"),
                 subsystem: EgressSubsystem::Imap,
                 account: None,
                 host: host.into(),
@@ -2518,11 +2477,9 @@ fn the_privacy_pane_reads_its_log_and_its_count_in_one_call() {
         let connection = world.database.connect().await.expect("a connection");
         let log = postio_storage::repository::UnsubscribeRepository::new(&connection);
         for (seconds, list) in [(1, "older.example.test"), (2, "newer.example.test")] {
-            let at = chrono::DateTime::from_timestamp(1_790_000_000 + seconds, 0).expect("a time");
+            let at = jiff::Timestamp::from_second(1_790_000_000 + seconds).expect("a time");
             log.record(&mut postio_model::UnsubscribeActivation::new(
-                account,
-                list,
-                postio_model::chrono_bridge::to_timestamp(at),
+                account, list, at,
             ))
             .await
             .expect("recorded");
@@ -3209,9 +3166,8 @@ fn messages_with_blobs(world: &World, count: u8, size: usize) -> Vec<postio_mode
             let blob = blobs.put(&vec![b'a' + index; size]).expect("a blob");
             let stored = blob.clone();
             another_message(world, move |message| {
-                message.received_at = postio_model::chrono_bridge::to_timestamp(
-                    chrono::DateTime::from_timestamp(1_000 + i64::from(index), 0).expect("a time"),
-                );
+                message.received_at =
+                    jiff::Timestamp::from_second(1_000 + i64::from(index)).expect("a time");
                 message.server.uid = Some(postio_model::ids::Uid::new(u32::from(index) + 1));
                 message.server.uid_validity = Some(postio_model::ids::UidValidity::new(1));
                 message.raw_blob_id = Some(stored);
@@ -3555,17 +3511,13 @@ fn focus_mode_files_nothing_away_when_filtering_is_off() {
 pub(crate) fn received(
     world: &World,
     mailbox: MailboxId,
-    ago: chrono::TimeDelta,
+    ago: jiff::SignedDuration,
     text: Option<&str>,
 ) -> MessageId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);
-        let mut message = Message::new(
-            world.account,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - ago),
-        );
+        let mut message = Message::new(world.account, mailbox, jiff::Timestamp::now() - ago);
         message.subject = Some("A note".to_owned());
         let id = messages.create(&mut message).await.expect("a message");
         if let Some(text) = text {
@@ -3619,10 +3571,15 @@ fn the_body_stage_catches_up_on_recent_inbox_mail_it_has_not_classified() {
     let world = World::new();
     let inbox = folder(&world, postio_model::MailboxRole::Inbox);
     let archive = folder(&world, postio_model::MailboxRole::Archive);
-    let hour = chrono::TimeDelta::hours(1);
+    let hour = jiff::SignedDuration::from_hours(1);
     let fresh = received(&world, inbox, hour, Some("Minutes attached."));
     let stale = received(&world, inbox, hour * 2, Some("The agenda."));
-    let old = received(&world, inbox, chrono::TimeDelta::days(40), Some("Old."));
+    let old = received(
+        &world,
+        inbox,
+        jiff::SignedDuration::from_hours(24 * 40),
+        Some("Old."),
+    );
     let bodiless = received(&world, inbox, hour, None);
     let archived = received(&world, archive, hour, Some("Filed."));
     let version = postio_classify::VERSION;
@@ -3663,7 +3620,12 @@ fn a_body_that_lands_while_focus_runs_is_classified() {
     let focus = world.host().enable_focus(crate::FocusSetup::default());
     eventually(&world, || focus.caught_up().then_some(()));
 
-    let landed = received(&world, inbox, chrono::TimeDelta::minutes(5), Some("Hello."));
+    let landed = received(
+        &world,
+        inbox,
+        jiff::SignedDuration::from_mins(5),
+        Some("Hello."),
+    );
     world.host().inner.hub.emit(Event::BodyLoaded {
         account: world.account,
         message: landed,
@@ -3676,7 +3638,7 @@ fn a_body_that_lands_while_focus_runs_is_classified() {
 
 pub(crate) fn letter_from_tove(
     world: &World,
-    date: chrono::DateTime<Utc>,
+    date: jiff::Timestamp,
     text: &str,
     shape: impl FnOnce(&mut Message),
 ) -> MessageId {
@@ -3687,10 +3649,10 @@ pub(crate) fn letter_from_tove(
         let mut message = Message::new(
             world.account,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
         );
         message.subject = Some("Q3 approvals".to_owned());
-        message.date = Some(postio_model::chrono_bridge::to_timestamp(date));
+        message.date = Some(date);
         message.from = vec![postio_model::EmailAddress::new(
             Some("Tove"),
             "tove@example.org",
@@ -3753,13 +3715,11 @@ pub(crate) fn egress(world: &World) -> Vec<String> {
 pub(crate) const APPROVE: &str =
     "Can you approve these by Friday so finance can close the quarter?";
 
-pub(crate) fn saturday_noon() -> chrono::DateTime<Utc> {
-    use chrono::TimeZone as _;
-    chrono::Local
-        .with_ymd_and_hms(2026, 9, 26, 12, 0, 0)
-        .single()
-        .expect("a real local time")
-        .with_timezone(&Utc)
+pub(crate) fn saturday_noon() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
+        .timestamp()
 }
 
 #[test]
@@ -3880,13 +3840,12 @@ fn a_to_do_with_a_deadline_is_marked_due_that_day() {
         marker.excerpt.as_deref(),
         Some("Please leave comments by Wednesday")
     );
-    let due = postio_model::chrono_bridge::from_timestamp(marker.due_at.expect("a due date"))
-        .with_timezone(&chrono::Local)
-        .date_naive();
-    assert_eq!(
-        due,
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 30).expect("a date")
-    );
+    let due = marker
+        .due_at
+        .expect("a due date")
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date();
+    assert_eq!(due, jiff::civil::Date::new(2026, 9, 30).expect("a date"));
 }
 
 #[test]
@@ -3939,11 +3898,7 @@ fn a_question_brings_its_message_out_of_a_digest_hold() {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(
-                question,
-                "Newsletters",
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .hold(question, "Newsletters", jiff::Timestamp::now())
             .await
             .expect("held at filing");
     });
@@ -3965,15 +3920,15 @@ fn a_question_brings_its_message_out_of_a_digest_hold() {
     assert_eq!(held, None, "the hold was let go");
 }
 
-pub(crate) fn ics_utc(at: chrono::DateTime<Utc>) -> String {
-    at.format("%Y%m%dT%H%M00Z").to_string()
+pub(crate) fn ics_utc(at: jiff::Timestamp) -> String {
+    at.strftime("%Y%m%dT%H%M00Z").to_string()
 }
 
 pub(crate) fn calendar(
     method: &str,
     uid: &str,
     sequence: u32,
-    stamp: chrono::DateTime<Utc>,
+    stamp: jiff::Timestamp,
     event: &[String],
 ) -> String {
     let mut lines = vec![
@@ -3997,17 +3952,17 @@ pub(crate) fn calendar(
     lines.join("\r\n") + "\r\n"
 }
 
-pub(crate) fn when(start: chrono::DateTime<Utc>, minutes: i64) -> Vec<String> {
+pub(crate) fn when(start: jiff::Timestamp, minutes: i64) -> Vec<String> {
     vec![
         format!("DTSTART:{}", ics_utc(start)),
         format!(
             "DTEND:{}",
-            ics_utc(start + chrono::TimeDelta::minutes(minutes))
+            ics_utc(start + jiff::SignedDuration::from_mins(minutes))
         ),
     ]
 }
 
-pub(crate) fn invitation_mail(world: &World, ago: chrono::TimeDelta, ics: &str) -> MessageId {
+pub(crate) fn invitation_mail(world: &World, ago: jiff::SignedDuration, ics: &str) -> MessageId {
     let inbox = folder(world, postio_model::MailboxRole::Inbox);
     let blob = world
         .host()
@@ -4018,11 +3973,7 @@ pub(crate) fn invitation_mail(world: &World, ago: chrono::TimeDelta, ics: &str) 
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);
-        let mut message = Message::new(
-            world.account,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - ago),
-        );
+        let mut message = Message::new(world.account, inbox, jiff::Timestamp::now() - ago);
         message.subject = Some("Invitation: Roadmap review".to_owned());
         message.from = vec![postio_model::EmailAddress::new(
             Some("Ines"),
@@ -4059,14 +4010,17 @@ pub(crate) fn invitation_mail(world: &World, ago: chrono::TimeDelta, ics: &str) 
     })
 }
 
-pub(crate) fn ahead() -> chrono::DateTime<Utc> {
-    use chrono::Timelike as _;
-    (Utc::now() + chrono::TimeDelta::days(1))
-        .with_hour(10)
-        .and_then(|at| at.with_minute(0))
-        .and_then(|at| at.with_second(0))
-        .and_then(|at| at.with_nanosecond(0))
+pub(crate) fn ahead() -> jiff::Timestamp {
+    (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24))
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .with()
+        .hour(10)
+        .minute(0)
+        .second(0)
+        .subsec_nanosecond(0)
+        .build()
         .expect("ten o'clock")
+        .timestamp()
 }
 
 #[test]
@@ -4085,7 +4039,7 @@ fn a_delivery_failure_in_the_inbox_marks_the_address_it_names() {
         let mut sent = Message::new(
             world.account,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::days(3)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 3),
         );
         sent.from = vec![postio_model::EmailAddress::new(
             None::<String>,
@@ -4100,7 +4054,7 @@ fn a_delivery_failure_in_the_inbox_marks_the_address_it_names() {
         let mut report = Message::new(
             world.account,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
         );
         report.subject = Some("Undelivered Mail Returned to Sender".to_owned());
         report.from = vec![postio_model::EmailAddress::new(
@@ -4160,12 +4114,12 @@ fn an_invitation_is_marked_with_its_event_and_can_be_answered() {
     let start = ahead();
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &when(start, 45),
         ),
     );
@@ -4178,15 +4132,10 @@ fn an_invitation_is_marked_with_its_event_and_can_be_answered() {
         marker.source,
         postio_storage::repository::MarkerSource::Calendar
     );
-    assert_eq!(
-        marker.starts_at,
-        Some(postio_model::chrono_bridge::to_timestamp(start))
-    );
+    assert_eq!(marker.starts_at, Some(start));
     assert_eq!(
         marker.ends_at,
-        Some(postio_model::chrono_bridge::to_timestamp(
-            start + chrono::TimeDelta::minutes(45)
-        ))
+        Some(start + jiff::SignedDuration::from_mins(45))
     );
     assert_eq!(
         marker.invite_state,
@@ -4201,34 +4150,33 @@ fn an_invitation_is_marked_with_its_event_and_can_be_answered() {
 
 #[test]
 fn a_floating_time_is_placed_on_the_user_s_clock() {
-    use chrono::TimeZone as _;
     let world = World::new();
-    let day = ahead().date_naive();
+    let day = jiff::tz::Offset::UTC.to_datetime(ahead()).date();
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "standup@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &[
-                format!("DTSTART:{}T100000", day.format("%Y%m%d")),
-                format!("DTEND:{}T101500", day.format("%Y%m%d")),
+                format!("DTSTART:{}T100000", day.strftime("%Y%m%d")),
+                format!("DTEND:{}T101500", day.strftime("%Y%m%d")),
             ],
         ),
     );
 
     focus_caught_up(&world);
 
-    let ten = chrono::Local
-        .from_local_datetime(&day.and_hms_opt(10, 0, 0).expect("ten"))
-        .earliest()
+    let ten = day
+        .at(10, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .expect("ten o'clock here")
-        .with_timezone(&Utc);
+        .timestamp();
     assert_eq!(
         marker_on(&world, request).and_then(|marker| marker.starts_at),
-        Some(postio_model::chrono_bridge::to_timestamp(ten))
+        Some(ten)
     );
 }
 
@@ -4236,10 +4184,10 @@ fn a_floating_time_is_placed_on_the_user_s_clock() {
 fn a_later_cancellation_cancels_the_invitation_and_its_answers() {
     let world = World::new();
     let start = ahead();
-    let stamp = Utc::now() - chrono::TimeDelta::hours(3);
+    let stamp = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(3);
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(3),
+        jiff::SignedDuration::from_hours(3),
         &calendar("REQUEST", "review@example.org", 0, stamp, &when(start, 45)),
     );
     let focus = focus_caught_up(&world);
@@ -4250,12 +4198,12 @@ fn a_later_cancellation_cancels_the_invitation_and_its_answers() {
 
     let cancel = invitation_mail(
         &world,
-        chrono::TimeDelta::minutes(5),
+        jiff::SignedDuration::from_mins(5),
         &calendar(
             "CANCEL",
             "review@example.org",
             1,
-            stamp + chrono::TimeDelta::hours(2),
+            stamp + jiff::SignedDuration::from_hours(2),
             &when(start, 45),
         ),
     );
@@ -4281,20 +4229,20 @@ fn a_later_cancellation_cancels_the_invitation_and_its_answers() {
 fn a_cancellation_read_before_its_invitation_still_cancels_it() {
     let world = World::new();
     let start = ahead();
-    let stamp = Utc::now() - chrono::TimeDelta::hours(3);
+    let stamp = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(3);
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(3),
+        jiff::SignedDuration::from_hours(3),
         &calendar("REQUEST", "review@example.org", 0, stamp, &when(start, 45)),
     );
     invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "CANCEL",
             "review@example.org",
             1,
-            stamp + chrono::TimeDelta::hours(1),
+            stamp + jiff::SignedDuration::from_hours(1),
             &when(start, 45),
         ),
     );
@@ -4311,21 +4259,21 @@ fn a_cancellation_read_before_its_invitation_still_cancels_it() {
 fn an_update_moves_the_invitation_to_its_new_time() {
     let world = World::new();
     let start = ahead();
-    let moved = start + chrono::TimeDelta::hours(2);
-    let stamp = Utc::now() - chrono::TimeDelta::hours(3);
+    let moved = start + jiff::SignedDuration::from_hours(2);
+    let stamp = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(3);
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(3),
+        jiff::SignedDuration::from_hours(3),
         &calendar("REQUEST", "review@example.org", 0, stamp, &when(start, 45)),
     );
     invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             1,
-            stamp + chrono::TimeDelta::hours(1),
+            stamp + jiff::SignedDuration::from_hours(1),
             &when(moved, 30),
         ),
     );
@@ -4333,47 +4281,50 @@ fn an_update_moves_the_invitation_to_its_new_time() {
     focus_caught_up(&world);
 
     let marker = marker_on(&world, request).expect("a marker");
-    assert_eq!(
-        marker.starts_at,
-        Some(postio_model::chrono_bridge::to_timestamp(moved))
-    );
+    assert_eq!(marker.starts_at, Some(moved));
     assert_eq!(marker.invite.map(|invite| invite.sequence), Some(1));
 }
 
 #[test]
 fn an_invitation_to_an_event_that_is_over_offers_no_answer() {
     let world = World::new();
-    let ended = Utc::now() - chrono::TimeDelta::days(3);
+    let ended = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 3);
     let over = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "retro@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &when(ended, 30),
         ),
     );
-    let mut finished_series = when(ended - chrono::TimeDelta::days(14), 30);
+    let mut finished_series = when(ended - jiff::SignedDuration::from_hours(24 * 14), 30);
     finished_series.push("RRULE:FREQ=WEEKLY;COUNT=2".to_owned());
     let series_over = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(2),
+        jiff::SignedDuration::from_hours(2),
         &calendar(
             "REQUEST",
             "weekly@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &finished_series,
         ),
     );
-    let mut endless = when(ended - chrono::TimeDelta::days(14), 30);
+    let mut endless = when(ended - jiff::SignedDuration::from_hours(24 * 14), 30);
     endless.push("RRULE:FREQ=WEEKLY".to_owned());
     let ongoing = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(3),
-        &calendar("REQUEST", "forever@example.org", 0, Utc::now(), &endless),
+        jiff::SignedDuration::from_hours(3),
+        &calendar(
+            "REQUEST",
+            "forever@example.org",
+            0,
+            jiff::Timestamp::now(),
+            &endless,
+        ),
     );
 
     focus_caught_up(&world);
@@ -4393,17 +4344,13 @@ pub(crate) fn digesting(cadence: &str) -> postio_config::FocusConfig {
     .focus
 }
 
-fn held_at(world: &World, at: chrono::DateTime<Utc>) -> MessageId {
+fn held_at(world: &World, at: jiff::Timestamp) -> MessageId {
     let inbox = folder(world, postio_model::MailboxRole::Inbox);
-    let message = received(world, inbox, Utc::now() - at, None);
+    let message = received(world, inbox, jiff::Timestamp::now() - at, None);
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(
-                message,
-                "Newsletters",
-                postio_model::chrono_bridge::to_timestamp(at),
-            )
+            .hold(message, "Newsletters", at)
             .await
             .expect("held");
     });
@@ -4440,31 +4387,20 @@ pub(crate) fn deliveries(world: &World) -> Vec<(String, jiff::Timestamp, Vec<Mes
     })
 }
 
-fn east() -> chrono::FixedOffset {
-    chrono::FixedOffset::east_opt(2 * 3600).expect("an offset")
-}
-
-fn on(day: u32, hour: u32) -> chrono::DateTime<chrono::FixedOffset> {
-    use chrono::TimeZone as _;
-    east()
-        .with_ymd_and_hms(2026, 9, day, hour, 0, 0)
-        .single()
+fn on(day: u32, hour: u32) -> jiff::ZonedDateTime {
+    jiff::civil::datetime(2026, 9, day as i8, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
         .expect("a time")
 }
 
 fn deliver_due_at(
     world: &World,
     config: &postio_config::FocusConfig,
-    now: chrono::DateTime<chrono::FixedOffset>,
+    now: jiff::ZonedDateTime,
 ) -> usize {
     world
         .rt
-        .block_on(crate::focus::deliver_due(&world.database, config, &{
-            let offset =
-                jiff::tz::Offset::from_seconds(now.offset().local_minus_utc()).expect("an offset");
-            postio_model::chrono_bridge::to_timestamp(now.to_utc())
-                .to_zoned_datetime(jiff::tz::TimeZone::fixed(offset))
-        }))
+        .block_on(crate::focus::deliver_due(&world.database, config, &now))
         .expect("the timer's pass")
 }
 
@@ -4472,7 +4408,7 @@ fn deliver_due_at(
 fn held_mail_is_delivered_as_one_digest_when_its_rule_comes_due() {
     let world = World::new();
     let config = digesting("cadence = \"weekly\"\nday = \"sunday\"\nat = \"09:00\"");
-    let wednesday = held_at(&world, on(23, 10).with_timezone(&Utc));
+    let wednesday = held_at(&world, on(23, 10).timestamp());
 
     assert_eq!(deliver_due_at(&world, &config, on(26, 20)), 0);
     assert!(deliveries(&world).is_empty(), "not before it is due");
@@ -4482,7 +4418,7 @@ fn held_mail_is_delivered_as_one_digest_when_its_rule_comes_due() {
         deliveries(&world),
         vec![(
             "Newsletters".to_owned(),
-            postio_model::chrono_bridge::to_timestamp(on(27, 9).with_timezone(&Utc)),
+            on(27, 9).timestamp(),
             vec![wednesday]
         )]
     );
@@ -4492,8 +4428,8 @@ fn held_mail_is_delivered_as_one_digest_when_its_rule_comes_due() {
 fn a_digest_missed_while_focus_was_closed_is_delivered_once() {
     let world = World::new();
     let config = digesting("cadence = \"weekly\"\nday = \"sunday\"\nat = \"09:00\"");
-    let first = held_at(&world, on(2, 10).with_timezone(&Utc));
-    let second = held_at(&world, on(10, 18).with_timezone(&Utc));
+    let first = held_at(&world, on(2, 10).timestamp());
+    let second = held_at(&world, on(10, 18).timestamp());
 
     assert_eq!(deliver_due_at(&world, &config, on(27, 12)), 1);
     assert_eq!(deliver_due_at(&world, &config, on(27, 12)), 0);
@@ -4502,11 +4438,7 @@ fn a_digest_missed_while_focus_was_closed_is_delivered_once() {
     held.sort();
     assert_eq!(
         deliveries(&world),
-        vec![(
-            "Newsletters".to_owned(),
-            postio_model::chrono_bridge::to_timestamp(on(27, 9).with_timezone(&Utc)),
-            held
-        )],
+        vec![("Newsletters".to_owned(), on(27, 9).timestamp(), held)],
         "one digest, as of the last due time, nothing lost or doubled"
     );
 }
@@ -4524,7 +4456,10 @@ fn a_due_time_with_nothing_held_makes_no_digest() {
 fn focus_mode_delivers_what_came_due_when_it_starts() {
     let world = World::new();
     let config = digesting("cadence = \"daily\"\nat = \"00:00\"");
-    let held = held_at(&world, Utc::now() - chrono::TimeDelta::days(2));
+    let held = held_at(
+        &world,
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 2),
+    );
 
     world
         .host()
@@ -4595,7 +4530,7 @@ pub(crate) fn filed_elsewhere(world: &World, from: &str, subject: &str) -> Messa
         let mut message = Message::new(
             world.account,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
         );
         message.subject = Some(subject.to_owned());
         message.from = vec![postio_model::EmailAddress::new(None::<&str>, from)];
@@ -4728,7 +4663,7 @@ fn an_address_written_to_is_offered_before_one_only_seen() {
             ("quill.often@example.com", 100, 0),
             ("quill.wrote@example.net", 50, 30),
         ] {
-            let at = Utc::now() - chrono::Duration::days(days_ago);
+            let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days_ago);
             for _ in 0..seen {
                 saw(&connection, world.account, address, at).await;
             }
@@ -4823,10 +4758,9 @@ impl SearchSeed {
                     self.scope(),
                     postio_search::parse(
                         text,
-                        postio_model::chrono_bridge::to_date(
-                            postio_model::chrono_bridge::from_timestamp(postio_demo::today())
-                                .date_naive(),
-                        ),
+                        jiff::tz::Offset::UTC
+                            .to_datetime(postio_demo::today())
+                            .date(),
                     ),
                     postio_search::results::ConversationOrder::BestMatch,
                     0,
@@ -4847,15 +4781,11 @@ impl Drop for SearchSeed {
 #[test]
 fn the_plain_english_example_finds_adas_invoices_of_last_month() {
     let seed = SearchSeed::new();
-    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today())
-        .with_timezone(&chrono::Local)
-        .date_naive();
+    let today = postio_demo::today()
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date();
     let ada = |name: &str| name.eq_ignore_ascii_case("ada").then(|| "ada".to_owned());
-    let query = postio_search::natural::lower(
-        "invoices from ada last month",
-        postio_model::chrono_bridge::to_date(today),
-        &ada,
-    );
+    let query = postio_search::natural::lower("invoices from ada last month", today, &ada);
     let results = seed
         .rt
         .block_on(seed.client.conversations(
@@ -4897,11 +4827,7 @@ fn a_conversation_search_says_which_of_its_hits_a_digest_holds() {
     seed.rt.block_on(async {
         let connection = seed.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(
-                best,
-                "Newsletters",
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .hold(best, "Newsletters", jiff::Timestamp::now())
             .await
             .expect("held");
     });
@@ -4939,16 +4865,18 @@ fn focus_asks_the_host_for_conversations_then_their_passages() {
         .collect();
     let answered = seed
         .rt
-        .block_on(seed.client.passages(
-            postio_search::parse(
-                "atlas budget",
-                postio_model::chrono_bridge::to_date(
-                    postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
+        .block_on(
+            seed.client.passages(
+                postio_search::parse(
+                    "atlas budget",
+                    jiff::tz::Offset::UTC
+                        .to_datetime(postio_demo::today())
+                        .date(),
                 ),
+                asked.clone(),
+                postio_search::passage::FirstLine::Avoided,
             ),
-            asked.clone(),
-            postio_search::passage::FirstLine::Avoided,
-        ))
+        )
         .expect("an answer");
     assert_eq!(
         answered.iter().map(|(id, _)| *id).collect::<Vec<_>>(),
@@ -4989,15 +4917,17 @@ fn focus_asks_the_host_for_a_conversations_matches() {
         .expect("an Atlas conversation of more than one message");
     let found = seed
         .rt
-        .block_on(seed.client.conversation_matches(
-            postio_search::parse(
-                "atlas budget",
-                postio_model::chrono_bridge::to_date(
-                    postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
+        .block_on(
+            seed.client.conversation_matches(
+                postio_search::parse(
+                    "atlas budget",
+                    jiff::tz::Offset::UTC
+                        .to_datetime(postio_demo::today())
+                        .date(),
                 ),
+                hit.key,
             ),
-            hit.key,
-        ))
+        )
         .expect("an answer");
     assert!(!found.is_empty(), "the conversation's matches");
     let bodies: Vec<_> = found
@@ -5027,18 +4957,16 @@ fn focus_asks_the_host_for_a_conversations_matches() {
 fn focus_asks_the_host_for_the_ways_out_of_no_results() {
     let seed = SearchSeed::new();
     let text = "budget invoice from:priya@example.com label:Atlas";
-    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
-    let query = postio_search::parse(text, postio_model::chrono_bridge::to_date(today));
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(postio_demo::today())
+        .date();
+    let query = postio_search::parse(text, today);
     assert_eq!(seed.conversations(text).total, 0, "nothing says all of it");
 
     let offered = postio_search::relax::relax(&query);
     let answered = seed
         .rt
-        .block_on(seed.client.relaxations(
-            seed.scope(),
-            query,
-            postio_model::chrono_bridge::to_date(today),
-        ))
+        .block_on(seed.client.relaxations(seed.scope(), query, today))
         .expect("an answer");
 
     let mut expected: Vec<(postio_search::relax::Relaxation, Counted)> = offered
@@ -5130,9 +5058,9 @@ fn focus_asks_the_host_who_the_results_are_from_and_to() {
     let seed = SearchSeed::new();
     let query = postio_search::parse(
         "atlas",
-        postio_model::chrono_bridge::to_date(
-            postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
-        ),
+        jiff::tz::Offset::UTC
+            .to_datetime(postio_demo::today())
+            .date(),
     );
     let people = seed
         .rt
@@ -5178,9 +5106,9 @@ fn a_search_whose_caller_has_gone_stops_on_the_host() {
     let host = seed.host.as_ref().expect("running");
     let query = postio_search::parse(
         "atlas budget",
-        postio_model::chrono_bridge::to_date(
-            postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
-        ),
+        jiff::tz::Offset::UTC
+            .to_datetime(postio_demo::today())
+            .date(),
     );
     seed.conversations("atlas budget");
     assert_eq!(
@@ -5288,12 +5216,14 @@ fn focus_remembers_the_searches_it_ran_and_forgets_them_on_request() {
 #[test]
 fn focus_counts_each_saved_search_and_nothing_is_new_before_it_is_seen() {
     let seed = SearchSeed::new();
-    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(postio_demo::today())
+        .date();
     let counts = seed
         .rt
         .block_on(seed.client.saved_counts(
             seed.scope(),
-            postio_model::chrono_bridge::to_date(today),
+            today,
             vec![
                 ("budget".into(), "atlas budget".into()),
                 ("nothing".into(), "zzzqxv".into()),
@@ -5331,12 +5261,14 @@ fn focus_counts_each_saved_search_and_nothing_is_new_before_it_is_seen() {
 fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it() {
     let seed = SearchSeed::new();
     let events = seed.client.events();
-    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(postio_demo::today())
+        .date();
     let all = |text: &str| {
         seed.rt
             .block_on(seed.client.conversations(
                 seed.scope(),
-                postio_search::parse(text, postio_model::chrono_bridge::to_date(today)),
+                postio_search::parse(text, today),
                 postio_search::results::ConversationOrder::Newest,
                 0,
                 500,
@@ -5381,7 +5313,7 @@ fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it
                 target: MessageTarget::Selection,
             },
             seed.scope(),
-            postio_search::parse("atlas budget", postio_model::chrono_bridge::to_date(today)),
+            postio_search::parse("atlas budget", today),
             vec![kept],
         ))
         .expect("sent");
@@ -5438,18 +5370,19 @@ fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it
 #[test]
 fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() {
     let seed = SearchSeed::new();
-    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(postio_demo::today())
+        .date();
     let searches = vec![
         ("budget".to_owned(), "atlas budget".to_owned()),
         ("dinner".to_owned(), "dinner saturday".to_owned()),
     ];
     let counts = || {
         seed.rt
-            .block_on(seed.client.saved_counts(
-                seed.scope(),
-                postio_model::chrono_bridge::to_date(today),
-                searches.clone(),
-            ))
+            .block_on(
+                seed.client
+                    .saved_counts(seed.scope(), today, searches.clone()),
+            )
             .expect("an answer")
     };
     // On the clock seam, past everything the seed holds (its newest mail is dated this afternoon).
@@ -5527,7 +5460,9 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
     // merge path's 10 s budget (#2019).
     let world = World::new();
     let (client, _events) = world.frontend(ClientKind::Focus);
-    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
+    let today = jiff::tz::Offset::UTC
+        .to_datetime(postio_demo::today())
+        .date();
     let seen = (postio_demo::today() + jiff::SignedDuration::from_hours(1))
         .to_zoned_datetime(jiff::tz::TimeZone::system());
     postio_model::clock::freeze(seen.clone());
@@ -5561,7 +5496,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
         .rt
         .block_on(client.saved_counts(
             postio_model::AccountScope::Account(world.account),
-            postio_model::chrono_bridge::to_date(today),
+            today,
             vec![("budget".to_owned(), "atlas budget".to_owned())],
         ))
         .expect("an answer");
@@ -5642,7 +5577,7 @@ fn noted_with_switches_off(off: &[postio_model::Suggestion]) -> Vec<String> {
                 .expect("a switch");
         }
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(world.account, inbox, postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(2)));
+        let mut message = Message::new(world.account, inbox, jiff::Timestamp::now() - jiff::SignedDuration::from_hours(2));
         message.from = vec![postio_model::EmailAddress::new(None::<String>, "ada@example.org")];
         message.to = vec![postio_model::EmailAddress::new(None::<String>, "test@example.com")];
         let id = repository.create(&mut message).await.expect("a message");
@@ -5720,9 +5655,7 @@ fn a_frontend_mutes_and_splits_a_thread_and_one_undo_takes_each_back() {
             let mut message = Message::new(
                 world.account,
                 world.inbox,
-                postio_model::chrono_bridge::to_timestamp(
-                    Utc::now() + chrono::Duration::minutes(n as i64),
-                ),
+                jiff::Timestamp::now() + jiff::SignedDuration::from_mins(n as i64),
             );
             message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
                 "<{rfc}@example.com>"
@@ -5816,9 +5749,10 @@ fn thread_member(
         let mut message = Message::new(
             world.account,
             world.inbox,
-            postio_model::chrono_bridge::to_timestamp(
-                chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 3, n as u32, 9, 0, 0).unwrap(),
-            ),
+            jiff::civil::datetime(2026, 3, (n as u32) as i8, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
         );
         message.from = vec![postio_model::EmailAddress::new(Some(name), address)];
         message.to = vec![postio_model::EmailAddress::new(

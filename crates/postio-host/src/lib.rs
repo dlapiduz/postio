@@ -834,7 +834,8 @@ impl Inner {
                 let queued = entry.drafts.send(
                     generation,
                     *draft,
-                    at.map(postio_model::chrono_bridge::from_timestamp),
+                    at.map(postio_model::chrono_bridge::from_timestamp)
+                        .map(postio_model::chrono_bridge::to_timestamp),
                 );
                 // The row left Drafts for the Outbox, so everybody's list moved: the news goes to
                 // the hub.
@@ -959,9 +960,13 @@ impl Inner {
                     .map(Box::new),
             ),
             Req::ContactGlance(address) => Resp::ContactGlance(
-                contacts::contact_glance(&self.wiring.database, &address, chrono::Utc::now())
-                    .await
-                    .map(Box::new),
+                contacts::contact_glance(
+                    &self.wiring.database,
+                    &address,
+                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                )
+                .await
+                .map(Box::new),
             ),
             Req::ContactsPage {
                 tab,
@@ -1030,8 +1035,12 @@ impl Inner {
                 Err(error) => Resp::Failed(error),
             },
             Req::ContactCard(person) => {
-                match contacts::contact_card(&self.wiring.database, person, chrono::Utc::now())
-                    .await
+                match contacts::contact_card(
+                    &self.wiring.database,
+                    person,
+                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                )
+                .await
                 {
                     Ok(card) => Resp::ContactCard(card.map(Box::new)),
                     Err(error) => Resp::Failed(error),
@@ -1297,7 +1306,9 @@ impl Inner {
                     &self.wiring.database,
                     account,
                     &query,
-                    postio_model::chrono_bridge::from_date(today),
+                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
+                        today,
+                    )),
                 )
                 .await,
             ),
@@ -1326,7 +1337,9 @@ impl Inner {
                 search::saved_counts(
                     &self.wiring.database,
                     account,
-                    postio_model::chrono_bridge::from_date(today),
+                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
+                        today,
+                    )),
                     &searches,
                 )
                 .await,
@@ -1640,7 +1653,9 @@ impl Inner {
             Req::DigestPreview { queries, since } => focus::rules::preview(
                 self,
                 &queries,
-                postio_model::chrono_bridge::from_timestamp(since),
+                postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(since),
+                ),
             )
             .await
             .map_or_else(Resp::Failed, Resp::DigestPreview),

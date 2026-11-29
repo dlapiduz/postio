@@ -4,14 +4,12 @@
 //! arrives as usual.
 //! Cost: one statement per batch when it holds any inbox mail, none otherwise.
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use chrono::Utc;
 use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, ThreadId};
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{IdentityRepository, MailboxRepository, ThreadRepository};
 use postio_sync::{FiledMessage, SyncError};
+use std::collections::{BTreeMap, BTreeSet};
 
 /// A failure leaves the person's mail in the inbox: logged by count, and the batch goes on.
 pub(crate) async fn archive_muted<'a>(
@@ -92,7 +90,7 @@ async fn try_archive<'a>(
             .push(message.message.id);
         *counted.entry(thread).or_insert(0) += 1;
     }
-    let now = Utc::now();
+    let now = jiff::Timestamp::now();
     for ((account, archive), by_source) in &leaving {
         actions::relocate(
             transaction,
@@ -100,7 +98,7 @@ async fn try_archive<'a>(
             by_source,
             *archive,
             Relocation::Move,
-            postio_model::chrono_bridge::to_timestamp(now),
+            now,
         )
         .await?;
     }
@@ -121,15 +119,13 @@ fn addressed_to_you_alone(message: &postio_model::Message, own: &BTreeSet<String
 
 #[cfg(test)]
 mod tests {
-    use std::sync::{Arc, Mutex};
-
-    use chrono::{DateTime, Utc};
     use postio_model::{Flag, Message, RfcMessageId};
     use postio_storage::repository::{
         FilterDecisionRepository, MessageRepository, OperationQueueRepository, ThreadingRepository,
     };
     use postio_storage::test_support::{self, counting};
     use postio_sync::{FilingEffects, FilingPass};
+    use std::sync::{Arc, Mutex};
 
     use super::super::reply_wakes::ReplyWakes;
     use super::*;
@@ -152,8 +148,8 @@ mod tests {
         }
     }
 
-    fn at(minutes: i64) -> DateTime<Utc> {
-        DateTime::<Utc>::from_timestamp(1_800_000_000 + minutes * 60, 0).expect("a time")
+    fn at(minutes: i64) -> jiff::Timestamp {
+        jiff::Timestamp::from_second(1_800_000_000 + minutes * 60).expect("a time")
     }
 
     struct Scene {
@@ -209,11 +205,7 @@ mod tests {
             cc: &[&str],
             minutes: i64,
         ) -> (Message, ThreadId) {
-            let mut message = Message::new(
-                self.account,
-                self.inbox,
-                postio_model::chrono_bridge::to_timestamp(at(minutes)),
-            );
+            let mut message = Message::new(self.account, self.inbox, at(minutes));
             message.rfc_message_id = Some(RfcMessageId::new(format!("<{rfc}@example.com>")));
             message.references = references
                 .iter()
@@ -305,10 +297,7 @@ mod tests {
         assert_eq!(scene.mailbox_of(&reply).await, archive, "out of the inbox");
         assert_eq!(scene.replies_since().await, Some(1));
         let queued = OperationQueueRepository::new(&scene.connection)
-            .pending(
-                scene.account,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(scene.account, jiff::Timestamp::now())
             .await
             .expect("a read");
         assert!(

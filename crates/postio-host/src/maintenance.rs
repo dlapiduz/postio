@@ -43,7 +43,7 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
     remind(wiring);
 }
 
-const PLAN_AHEAD: chrono::Duration = chrono::Duration::days(2);
+const PLAN_AHEAD: jiff::SignedDuration = jiff::SignedDuration::from_hours(24 * 2);
 const WAKE_AT_LEAST_EVERY: std::time::Duration = std::time::Duration::from_secs(60 * 60);
 
 pub fn remind(wiring: &Wiring) {
@@ -53,25 +53,31 @@ pub fn remind(wiring: &Wiring) {
         return;
     };
     wiring.runtime.spawn(async move {
-        let started = chrono::Utc::now();
+        let started = jiff::Timestamp::now();
         loop {
-            let now = chrono::Utc::now();
-            if let Err(error) =
-                postio_session::reminders::plan_reminders(&database, now, now + PLAN_AHEAD).await
+            let now = jiff::Timestamp::now();
+            if let Err(error) = postio_session::reminders::plan_reminders(
+                &database,
+                postio_model::chrono_bridge::from_timestamp(now),
+                postio_model::chrono_bridge::from_timestamp(now + PLAN_AHEAD),
+            )
+            .await
             {
                 tracing::warn!(%error, "could not plan reminders");
             }
-            match postio_session::reminders::due_notices(&database, now, started).await {
+            match postio_session::reminders::due_notices(
+                &database,
+                postio_model::chrono_bridge::from_timestamp(now),
+                postio_model::chrono_bridge::from_timestamp(started),
+            )
+            .await
+            {
                 Ok(notices) => {
                     for notice in notices {
                         events.emit(postio_core::Event::ReminderDue {
                             event: notice.reminder.event,
                             title: notice.reminder.title,
-                            starts: postio_model::chrono_bridge::to_timestamp(
-                                postio_model::chrono_bridge::from_timestamp(
-                                    notice.reminder.occurrence,
-                                ),
-                            ),
+                            starts: notice.reminder.occurrence,
                             missed: notice.missed,
                         });
                     }
@@ -82,7 +88,12 @@ pub fn remind(wiring: &Wiring) {
                 .await
                 .ok()
                 .flatten()
-                .and_then(|at| (at - chrono::Utc::now()).to_std().ok())
+                .and_then(|at| {
+                    std::time::Duration::try_from(
+                        postio_model::chrono_bridge::to_timestamp(at) - jiff::Timestamp::now(),
+                    )
+                    .ok()
+                })
                 .map_or(WAKE_AT_LEAST_EVERY, |wait| wait.min(WAKE_AT_LEAST_EVERY));
             tokio::select! {
                 () = tokio::time::sleep(next) => {}
@@ -107,13 +118,7 @@ pub fn empty_junk_and_trash(wiring: &Wiring) {
     let database = wiring.database.clone();
     wiring.runtime.spawn(async move {
         loop {
-            match postio_session::auto_empty::run(
-                &database,
-                policy,
-                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-            )
-            .await
-            {
+            match postio_session::auto_empty::run(&database, policy, jiff::Timestamp::now()).await {
                 Ok(report) if report.purged > 0 => {
                     tracing::info!(
                         purged = report.purged,
@@ -225,7 +230,7 @@ pub fn reclaim_disk(wiring: &Wiring) {
         match postio_session::prune_settled_operations(
             &database,
             postio_session::OPERATION_RETENTION,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         )
         .await
         {

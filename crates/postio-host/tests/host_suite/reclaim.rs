@@ -96,14 +96,8 @@ fn starting_the_idle_passes_with_a_ceiling_evicts_down_to_it() {
             let blob = blobs
                 .put(&vec![b'a' + index as u8; 40_000])
                 .expect("put a raw source");
-            let received = chrono::TimeZone::timestamp_opt(&chrono::Utc, second, 0)
-                .single()
-                .expect("a timestamp");
-            let mut message = postio_model::Message::new(
-                seeded.account.id,
-                inbox.id,
-                postio_model::chrono_bridge::to_timestamp(received),
-            );
+            let received = jiff::Timestamp::new(second, 0).unwrap();
+            let mut message = postio_model::Message::new(seeded.account.id, inbox.id, received);
             message.server.uid = Some(postio_model::Uid::new(9_000 + index as u32));
             message.server.uid_validity = Some(postio_model::UidValidity::new(1));
             message.raw_blob_id = Some(blob.clone());

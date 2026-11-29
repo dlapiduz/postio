@@ -242,7 +242,10 @@ pub async fn note_move(database: &Store, mailbox: MailboxId) -> Result<(), Store
 pub async fn retire_orientation(database: &Store) -> Result<(), StoreError> {
     let connection = database.connect().await?;
     SettingsRepository::new(&connection)
-        .set(SEEN_KEY, &chrono::Utc::now().to_rfc3339())
+        .set(
+            SEEN_KEY,
+            &postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()).to_rfc3339(),
+        )
         .await?;
     Ok(())
 }
