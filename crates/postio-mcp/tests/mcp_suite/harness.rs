@@ -21,7 +21,7 @@ pub const OTHER: &str = "other@example.org";
 pub const INBOX_ONLY: &str = "[mcp.accounts.\"test@example.com\"]\nmailboxes = [\"INBOX\"]\n";
 pub const EVERY_FOLDER: &str = "[mcp.accounts.\"test@example.com\"]\nmailboxes = [\"*\"]\n";
 pub const ORGANIZE: &str = "[mcp.accounts.\"test@example.com\"]\nmailboxes = [\"*\"]\n\
-actions = [\"archive\", \"move\", \"label\"]\n";
+actions = [\"archive\", \"move\", \"label\", \"folders\"]\n";
 
 pub const COMMON: &str = "harborview";
 
@@ -301,6 +301,22 @@ impl World {
                 .expect("a read")
                 .expect("the message is there")
                 .mailbox_id
+        })
+    }
+
+    pub fn folder_paths(&self) -> Vec<String> {
+        self.rt.block_on(async {
+            let connection = self.database.connect().await.expect("a connection");
+            let mut paths: Vec<String> =
+                postio_storage::repository::MailboxRepository::new(&connection)
+                    .list_for_account(self.ada)
+                    .await
+                    .expect("the folders")
+                    .into_iter()
+                    .map(|mailbox| mailbox.path)
+                    .collect();
+            paths.sort();
+            paths
         })
     }
 

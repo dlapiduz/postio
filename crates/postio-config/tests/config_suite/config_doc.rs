@@ -648,14 +648,14 @@ fn render() -> String {
          takes effect on the agent's next call.\n\
          \n\
          `actions` lets the agent organize the shared mail as well as read it:\n\
-         any of `\"archive\"`, `\"move\"` and `\"label\"`. Without it, the agent\n\
-         can read and write drafts, and nothing more. Moves stay between\n\
-         shared folders and never reach the Trash or Junk.\n\
+         any of `\"archive\"`, `\"move\"`, `\"label\"` and `\"folders\"`. Without\n\
+         it, the agent can read and write drafts, and nothing more. Moves and\n\
+         new folders stay among shared folders, away from the Trash and Junk.\n\
          \n\
          ```toml\n\
          [mcp.accounts.\"ada@example.com\"]\n\
          mailboxes = [\"*\"]\n\
-         actions = [\"archive\", \"move\", \"label\"]\n\
+         actions = [\"archive\", \"move\", \"label\", \"folders\"]\n\
          ```\n\
          \n\
          ## `[mailboxes]`\n\

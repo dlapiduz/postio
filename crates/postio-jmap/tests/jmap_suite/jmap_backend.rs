@@ -462,3 +462,89 @@ async fn a_whole_body_arrives_from_the_blob_download() {
     assert!(sink.is_finished());
     assert!(sink.into_inner().starts_with(b"Return-Path:"));
 }
+
+fn set_request(server: &ScriptedServer) -> Option<String> {
+    server
+        .requests()
+        .into_iter()
+        .find(|request| request.contains("Mailbox/set"))
+}
+
+#[tokio::test]
+async fn a_nested_folder_is_created_under_the_parent_it_names() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2",
+            "created": {"c00": {"id": "mb-clients"}, "c01": {"id": "mb-acme"}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .create_mailbox("Projects/Clients/Acme")
+        .await
+        .expect("create");
+
+    let request = set_request(&server).expect("a Mailbox/set request");
+    let body: serde_json::Value =
+        serde_json::from_str(request.split_once('\n').expect("a body").1).expect("json");
+    let create = &body["methodCalls"][0][1]["create"];
+    assert_eq!(
+        create["c00"],
+        serde_json::json!({"name": "Clients", "parentId": "mb-projects"}),
+        "the missing level hangs off the existing parent's id: {create}"
+    );
+    assert_eq!(
+        create["c01"],
+        serde_json::json!({"name": "Acme", "parentId": "#c00"}),
+        "the deepest level refers to the one created beside it: {create}"
+    );
+}
+
+#[tokio::test]
+async fn creating_a_folder_that_exists_succeeds_without_asking_the_server() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .create_mailbox("Projects/Postio")
+        .await
+        .expect("an existing folder is success");
+
+    assert_eq!(set_request(&server), None);
+}
+
+#[tokio::test]
+async fn a_create_the_server_refuses_is_a_rejection() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "created": {},
+            "notCreated": {"c00": {"type": "forbidden"}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    let error = backend
+        .create_mailbox("Receipts")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("forbidden")
+        ),
+        "the server's own reason reaches the person: {error:?}"
+    );
+}

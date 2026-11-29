@@ -29,6 +29,7 @@ fn the_tools_are_reads_a_draft_and_the_organizing_verbs() {
         "move_messages",
         "add_label",
         "remove_label",
+        "create_folder",
     ]
     .into_iter()
     .map(str::to_owned)
@@ -99,6 +100,7 @@ fn every_organizing_tool_says_mail_is_untrusted_and_to_act_only_when_asked() {
             "move_messages",
             "add_label",
             "remove_label",
+            "create_folder",
         ]
         .contains(&name)
         {

@@ -55,6 +55,12 @@ fn gmail_error(context: &str, error: GmailClientStdError) -> BackendError {
     }
 }
 
+fn ancestors_and_self(path: &str) -> impl Iterator<Item = &str> {
+    path.match_indices('/')
+        .map(|(at, _)| &path[..at])
+        .chain(std::iter::once(path))
+}
+
 impl GmailBackend {
     pub fn new(token: &str) -> Self {
         Self {
@@ -196,13 +202,35 @@ impl MailBackend for GmailBackend {
     }
 
     async fn create_mailbox(&self, path: &str) -> BackendResult<()> {
-        // Unsupported: a stub that succeeded would tell discovery a folder exists.
-        // Reported as a refusal so the caller records it and stops asking.
-        let _ = path;
-        Err(BackendError::Rejected {
-            command: "CREATE".to_owned(),
-            reason: "this backend cannot create folders yet".to_owned(),
-        })
+        let labels = self.labels().await?;
+        // Ancestors first: Gmail nests a label only under a parent that exists.
+        let missing: Vec<String> = ancestors_and_self(path)
+            .filter(|level| convert::label_id(level, &labels).is_none())
+            .map(str::to_owned)
+            .collect();
+        self.connection
+            .run(&CancelToken::new(), move |client| {
+                for name in missing {
+                    let label = GmailLabel {
+                        name,
+                        ..GmailLabel::default()
+                    };
+                    match client.label_create(&label) {
+                        Ok(_) => {}
+                        // Another client made it between the listing and here.
+                        Err(GmailClientStdError::Send(send)) if send.status() == Some(409) => {}
+                        Err(GmailClientStdError::Send(send)) if send.status() == Some(400) => {
+                            return Err(BackendError::Rejected {
+                                command: "labels.create".to_owned(),
+                                reason: send.to_string(),
+                            });
+                        }
+                        Err(error) => return Err(gmail_error("labels.create", error)),
+                    }
+                }
+                Ok(())
+            })
+            .await
     }
 
     async fn select(&self, path: &str, _mode: SelectMode) -> BackendResult<MailboxStatus> {

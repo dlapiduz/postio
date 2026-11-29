@@ -17,6 +17,7 @@ pub struct Actions {
     pub archive: bool,
     pub move_: bool,
     pub label: bool,
+    pub folders: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -24,6 +25,7 @@ pub enum Action {
     Archive,
     Move,
     Label,
+    Folders,
 }
 
 impl Action {
@@ -32,6 +34,16 @@ impl Action {
             Action::Archive => "archive",
             Action::Move => "move",
             Action::Label => "label",
+            Action::Folders => "folders",
+        }
+    }
+
+    pub fn doing(self) -> &'static str {
+        match self {
+            Action::Archive => "archive this mail",
+            Action::Move => "move this mail",
+            Action::Label => "label this mail",
+            Action::Folders => "make folders in this account",
         }
     }
 }
@@ -46,6 +58,7 @@ impl Actions {
                 "archive" => actions.archive = true,
                 "move" => actions.move_ = true,
                 "label" => actions.label = true,
+                "folders" => actions.folders = true,
                 _ => {}
             }
         }
@@ -57,6 +70,7 @@ impl Actions {
             Action::Archive => self.archive,
             Action::Move => self.move_,
             Action::Label => self.label,
+            Action::Folders => self.folders,
         }
     }
 }
@@ -215,11 +229,12 @@ mod tests {
 
         let some = scope(
             "[mcp.accounts.\"ada@example.com\"]\nmailboxes = [\"*\"]\n\
-             actions = [\"Archive\", \"label\", \"delete\"]\n",
+             actions = [\"Archive\", \"label\", \"Folders\", \"delete\"]\n",
         );
         let actions = some.actions("ada@example.com");
         assert!(actions.allows(Action::Archive));
         assert!(actions.allows(Action::Label));
+        assert!(actions.allows(Action::Folders));
         assert!(!actions.allows(Action::Move));
         assert_eq!(some.actions("grace@example.org"), Actions::default());
     }
