@@ -904,7 +904,7 @@ async fn the_files_tab_has_one_card_per_matching_attachment_with_its_match() {
             subject: "The plan",
             body: "Attached.",
             file: Some("kestrel-plan.pdf"),
-            ago: jiff::SignedDuration::from_hours(24 * 1),
+            ago: jiff::SignedDuration::from_hours(24),
             ..Mail::default()
         },
     )
@@ -1019,7 +1019,7 @@ async fn the_files_count_is_the_cards_the_tab_lists() {
             subject: "The plan",
             body: "Attached.",
             file: Some("kestrel-plan.pdf"),
-            ago: jiff::SignedDuration::from_hours(24 * 1),
+            ago: jiff::SignedDuration::from_hours(24),
             ..Mail::default()
         },
     )
@@ -1155,7 +1155,7 @@ async fn the_people_count_leaves_you_out_as_the_tab_does() {
             "test",
             &["ada"][..],
             "Re: Atlas plan",
-            jiff::SignedDuration::from_hours(24 * 1),
+            jiff::SignedDuration::from_hours(24),
         ),
     ] {
         file(
