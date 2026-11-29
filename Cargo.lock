@@ -5773,6 +5773,7 @@ dependencies = [
  "postio-account",
  "postio-model",
  "postio-workspace-hack",
+ "serde_json",
  "tokio",
  "tracing",
 ]
@@ -5892,6 +5893,7 @@ dependencies = [
  "postio-model",
  "postio-workspace-hack",
  "secrecy",
+ "serde_json",
  "tokio",
  "url",
 ]
