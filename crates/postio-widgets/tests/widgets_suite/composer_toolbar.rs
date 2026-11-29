@@ -258,7 +258,6 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
         ("postio-toolbar-bold", CommandId::Bold),
         ("postio-toolbar-italic", CommandId::Italic),
         ("postio-toolbar-strikethrough", CommandId::Strikethrough),
-        ("postio-toolbar-heading", CommandId::Heading1),
         ("postio-toolbar-bullet-list", CommandId::BulletList),
         ("postio-toolbar-numbered-list", CommandId::NumberedList),
         ("postio-toolbar-quote-block", CommandId::QuoteBlock),
@@ -275,14 +274,41 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
             "{class} teaches its key inside it"
         );
     }
+    let heading = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-heading",
+    )
+    .unwrap();
+    assert!(
+        caps_in(&heading).is_empty(),
+        "ctrl+alt+1 is too long for a cap"
+    );
+    assert_eq!(
+        heading.tooltip_text().as_deref(),
+        Some("Heading 1 (Ctrl+Alt+1)"),
+        "the tooltip teaches a key the cap cannot"
+    );
 
     let mut overrides = postio_config::KeyBindings::default();
     overrides
         .overrides_mut()
-        .insert("bold".to_owned(), "ctrl+alt+b".to_owned());
+        .insert("bold".to_owned(), "ctrl+j".to_owned());
+    overrides
+        .overrides_mut()
+        .insert("italic".to_owned(), "ctrl+alt+i".to_owned());
     composer.set_keymap(&postio_core::Keymap::resolve(&overrides));
     let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
-    assert_eq!(caps_in(&bold), ["ctrl+alt+b"], "a rebind reaches the cap");
+    assert_eq!(caps_in(&bold), ["ctrl+j"], "a rebind reaches the cap");
+    let italic = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-italic",
+    )
+    .unwrap();
+    assert_eq!(
+        italic.tooltip_text().as_deref(),
+        Some("Italic (Ctrl+Alt+I)"),
+        "a rebind reaches the tooltip"
+    );
 
     window.close();
 
