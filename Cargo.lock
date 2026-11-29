@@ -5730,6 +5730,7 @@ dependencies = [
  "postio-runtime",
  "postio-search",
  "postio-session",
+ "postio-signature",
  "postio-smtp",
  "postio-storage",
  "postio-test-support",

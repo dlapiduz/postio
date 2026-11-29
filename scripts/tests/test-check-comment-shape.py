@@ -36,6 +36,9 @@ def run(files: dict[str, str], baseline: str, *args: str):
             path = root / rel
             path.parent.mkdir(parents=True, exist_ok=True)
             path.write_text(text)
+        # The check lists files through git; without a repository of its own the sandbox
+        # resolves to this one, where target/ is ignored, and every case sees no files.
+        subprocess.run(["git", "init", "-q"], cwd=root, check=True)
         result = subprocess.run(
             [sys.executable, str(root / "scripts" / "checks" / CHECK.name), *args],
             capture_output=True, text=True,

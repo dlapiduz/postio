@@ -299,3 +299,28 @@ fn a_and_x_post_the_key_verbs_for_the_surfaces_message() {
         vec![Intent::Source(SourceVerb::Import)]
     );
 }
+
+#[test]
+fn v_is_the_controllers_from_the_list_so_a_frontend_that_asks_first_hands_it_over() {
+    let focus = linux();
+    assert!(focus.answers(CommandId::ViewSource));
+}
+
+#[test]
+fn the_source_keys_are_the_controllers_while_it_is_up() {
+    let (mut focus, rows) = on_row_two();
+    let effects = run(&mut focus, CommandId::ViewSource, &rows);
+    follow(&mut focus, &effects, &rows);
+    for id in [
+        CommandId::SourceTabVerification,
+        CommandId::SourceTabHeaders,
+        CommandId::SourceTabRaw,
+        CommandId::CopySource,
+        CommandId::SaveSource,
+        CommandId::UnfoldPart,
+        CommandId::ImportKey,
+        CommandId::Back,
+    ] {
+        assert!(focus.answers(id), "{id:?}");
+    }
+}

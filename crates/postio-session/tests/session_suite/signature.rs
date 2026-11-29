@@ -200,3 +200,30 @@ async fn an_encrypted_message_opens_on_a_sentence_not_a_blank_body() {
         Some(postio_ui::reader::document::ENCRYPTED)
     );
 }
+
+#[tokio::test]
+async fn anchors_a_frontend_read_from_its_keychain_make_an_smime_message_good() {
+    if postio_test_support::alone!(
+        "anchors_a_frontend_read_from_its_keychain_make_an_smime_message_good"
+    ) {
+        return;
+    }
+    let scene = Scene::new().await;
+    let signed = scene.arrive("smime-signed-good", true).await;
+    scene.check(&[signed]).await;
+    assert_ne!(
+        scene.status(signed).await.as_deref(),
+        Some("good"),
+        "no anchor on this machine yet"
+    );
+
+    signature::provide_anchors(vec![
+        std::fs::read(format!(
+            "{}/../postio-model/tests/corpus/keys/smime/root.der",
+            env!("CARGO_MANIFEST_DIR")
+        ))
+        .expect("the corpus root"),
+    ]);
+    scene.check(&[signed]).await;
+    assert_eq!(scene.status(signed).await.as_deref(), Some("good"));
+}

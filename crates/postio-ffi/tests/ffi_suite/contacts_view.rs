@@ -242,3 +242,69 @@ async fn cmd_e_edits_the_person_and_cmd_s_saves_what_was_typed() {
     }
     assert_eq!(title.as_deref(), Some("Finance lead"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_lists_the_keys_known_for_the_person_and_where_each_came_from() {
+    let database = test_support::memory().await;
+    {
+        let connection = database.connect().await.expect("a connection");
+        let keys = postio_storage::repository::KeyRepository::new(&connection);
+        let ada = EmailAddress::new(None::<String>, "ada@example.org");
+        for key in postio_signature::keys_in(include_bytes!(
+            "../../../postio-model/tests/corpus/keys/ada-a.asc"
+        )) {
+            keys.record(&postio_storage::repository::NewKey {
+                fingerprint: &key.fingerprint,
+                kind: postio_storage::repository::KeyKind::OpenPgp,
+                keyblock: &key.keyblock,
+                primary_uid: key.primary_uid.as_deref(),
+                revoked: false,
+                addresses: std::slice::from_ref(&ada),
+                source: postio_storage::repository::KeySource::Autocrypt,
+                message: None,
+                at: 1_772_528_400,
+            })
+            .await
+            .expect("a key");
+        }
+    }
+    let session = with_people_in(database).await;
+    let s = session.clone();
+    tokio::task::spawn_blocking(move || s.invoke("open_contacts"))
+        .await
+        .expect("g c");
+    assert!(
+        heard(&session, 20, |event| matches!(
+            event,
+            UiEvent::FocusContacts { view } if view.loaded
+        ))
+        .await
+    );
+    let _ = row_when_ready(&session, 0).await;
+
+    let mut keyed = None;
+    assert!(
+        heard(&session, 20, |event| match event {
+            UiEvent::FocusContactsCard { card: Some(shown) } if !shown.keys.is_empty() => {
+                keyed = Some(shown.clone());
+                true
+            }
+            _ => false,
+        })
+        .await,
+        "the card of the first row"
+    );
+    let card = keyed.expect("seen");
+    assert_eq!(card.name, "Ada Moreno");
+    assert_eq!(card.keys_title.as_deref(), Some("Keys"));
+    assert_eq!(card.keys[0].text, "From ada@example.org's Autocrypt header");
+    assert!(
+        card.keys[0]
+            .fingerprint
+            .split(' ')
+            .all(|group| group.len() == 4),
+        "grouped in fours: {}",
+        card.keys[0].fingerprint
+    );
+    session.shutdown();
+}
