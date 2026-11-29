@@ -1990,7 +1990,12 @@ impl Session {
         now: chrono::DateTime<chrono::Utc>,
     ) -> crate::AgentActivityFfi {
         let database = self.store_and_blobs().map(|(database, _)| database);
-        let shown = postio_session::agent_access::activity(database.as_ref(), log, now).await;
+        let shown = postio_session::agent_access::activity(
+            database.as_ref(),
+            log,
+            postio_model::chrono_bridge::to_timestamp(now),
+        )
+        .await;
         crate::agent_access::from_activity(shown)
     }
 

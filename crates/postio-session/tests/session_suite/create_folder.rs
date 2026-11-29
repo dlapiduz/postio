@@ -63,9 +63,7 @@ impl World {
         OperationQueueRepository::new(&connection)
             .pending(
                 self.account,
-                postio_model::chrono_bridge::to_timestamp(
-                    chrono::Utc::now() + chrono::Duration::days(1),
-                ),
+                jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24),
             )
             .await
             .expect("the queue")

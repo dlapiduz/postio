@@ -501,12 +501,7 @@ pub(crate) async fn sweep_window(
         .focus_inbox_window(inbox, *after, SWEEP_WINDOW)
         .await?;
     if let Some(last) = window.last() {
-        *after = Some((
-            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
-                last.1,
-            )),
-            last.0,
-        ));
+        *after = Some((last.1, last.0));
     }
     let mut rows = Vec::with_capacity(window.len());
     for (id, _) in window {

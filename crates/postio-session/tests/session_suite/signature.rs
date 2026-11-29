@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::test_corpus;
 use postio_model::{BodyState, EmailAddress, MessageId};
 use postio_session::signature;
@@ -36,7 +35,7 @@ impl Scene {
         let mut message = postio_model::mime::parse(bytes).into_message(
             self.account.id,
             self.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
         );
         if keep_raw {
             message.raw_blob_id = Some(self.blobs.put(bytes).expect("kept"));

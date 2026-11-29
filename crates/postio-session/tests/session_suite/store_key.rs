@@ -200,11 +200,7 @@ async fn a_store_this_build_wrote_opens_again_with_its_mail() {
             .expect("a fresh store opens");
         let connection = database.connect().await.expect("checkout");
         let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.subject = Some("Zarquon".to_owned());
         MessageRepository::new(&connection)
             .create(&mut message)

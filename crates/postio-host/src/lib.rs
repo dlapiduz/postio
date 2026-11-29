@@ -2334,7 +2334,7 @@ impl Inner {
             mailboxes,
             group_by,
             groups as usize,
-            chrono::Local::now().date_naive(),
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
         )
         .await
     }

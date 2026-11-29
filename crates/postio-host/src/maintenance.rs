@@ -107,7 +107,13 @@ pub fn empty_junk_and_trash(wiring: &Wiring) {
     let database = wiring.database.clone();
     wiring.runtime.spawn(async move {
         loop {
-            match postio_session::auto_empty::run(&database, policy, chrono::Utc::now()).await {
+            match postio_session::auto_empty::run(
+                &database,
+                policy,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
+            .await
+            {
                 Ok(report) if report.purged > 0 => {
                     tracing::info!(
                         purged = report.purged,
@@ -219,7 +225,7 @@ pub fn reclaim_disk(wiring: &Wiring) {
         match postio_session::prune_settled_operations(
             &database,
             postio_session::OPERATION_RETENTION,
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         )
         .await
         {

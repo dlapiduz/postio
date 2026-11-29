@@ -161,9 +161,14 @@ pub async fn relaxations(
             return Vec::new();
         }
     };
-    postio_session::search::relaxations(&reader, account, query, today)
-        .await
-        .unwrap_or_default()
+    postio_session::search::relaxations(
+        &reader,
+        account,
+        query,
+        postio_model::chrono_bridge::to_date(today),
+    )
+    .await
+    .unwrap_or_default()
 }
 
 /// Empty when the store could not be read: no offer is better than a wrong one.

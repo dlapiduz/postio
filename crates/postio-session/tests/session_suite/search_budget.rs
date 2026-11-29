@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::{BodyState, Message};
 use postio_search::facets::Scope;
 use postio_storage::repository::{MessageRepository, StoredBody};
@@ -18,11 +17,7 @@ async fn indexed(count: usize) -> (postio_storage::Store, postio_model::ids::Acc
     let repository = MessageRepository::new(&connection);
     for n in 0..count {
         let body = format!("message {n} about the {COMMON} numbers we discussed");
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.subject = Some(format!("Report {n}"));
         message.sync.body_state = BodyState::Full;
         repository.create(&mut message).await.expect("a message");
@@ -56,7 +51,9 @@ async fn cost_of_searching(
     let connection = database.connect().await.expect("a connection");
     let query = postio_search::parse(
         COMMON,
-        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
 
     let run = async |connection: &postio_storage::Checkout| {
@@ -139,7 +136,9 @@ async fn the_finder_s_search_cuts_one_excerpt_before_it_answers() {
     let connection = database.connect().await.expect("a connection");
     let query = postio_search::parse(
         COMMON,
-        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     let run = async |snippets: usize| {
         postio_session::search::execute_with_snippets(
