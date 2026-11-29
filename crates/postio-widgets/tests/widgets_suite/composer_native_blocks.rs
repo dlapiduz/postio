@@ -208,3 +208,29 @@ pub fn a_quote_marker_inside_a_quote_quotes_one_level_deeper() {
     );
     shown.assert_in_step();
 }
+
+pub fn enter_at_the_end_of_code_draws_the_new_line_at_once() {
+    let shown = shown(Document {
+        blocks: vec![
+            Block::Code {
+                language: None,
+                text: "x".into(),
+            },
+            p("after"),
+        ],
+    });
+    shown.at(&[0], 1);
+    let view = shown.surface.view();
+    let buffer = view.buffer();
+    let caret_y = || {
+        view.iter_location(&buffer.iter_at_mark(&buffer.get_insert()))
+            .y()
+    };
+    let before = caret_y();
+    shown.press(gdk::Key::Return, NONE);
+    assert!(
+        caret_y() > before,
+        "the caret moved down onto the new, empty line (#2315)"
+    );
+    shown.assert_in_step();
+}

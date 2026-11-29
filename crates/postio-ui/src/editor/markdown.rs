@@ -227,7 +227,7 @@ pub fn conversion_before(
         .take(caret)
         .map(|c| match c {
             '\u{a0}' => ' ',
-            '\u{2028}' => '\n',
+            '\u{2028}' | '\u{2029}' => '\n',
             other => other,
         })
         .collect();

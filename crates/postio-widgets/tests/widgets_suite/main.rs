@@ -281,6 +281,10 @@ const CASES: &[(&str, fn())] = &[
         composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper as fn(),
     ),
     (
+        "composer_native_blocks::enter_at_the_end_of_code_draws_the_new_line_at_once",
+        composer_native_blocks::enter_at_the_end_of_code_draws_the_new_line_at_once as fn(),
+    ),
+    (
         "composer_formatting::typed_inline_sequences_become_their_marks",
         composer_formatting::typed_inline_sequences_become_their_marks as fn(),
     ),
