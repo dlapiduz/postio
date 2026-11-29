@@ -986,8 +986,8 @@ impl Inner {
             Req::EventSearch { text, limit } => match calendar::search_events(
                 &self.wiring.database,
                 &text,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
                 limit,
             )
             .await

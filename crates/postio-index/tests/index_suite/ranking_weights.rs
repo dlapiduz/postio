@@ -1,7 +1,5 @@
 //! POSTIO-MEASUREMENT: reports the engine's own scale, read off a built index (57 s), so it runs on
 //! the nightly timer.
-
-use chrono::{TimeZone, Utc};
 use postio_index::executor::rank_score;
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::MessageRepository;
@@ -11,8 +9,12 @@ const MESSAGES: usize = 2_000;
 
 const TOP: usize = 40;
 
-fn at(hours: i64) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 2, 0, 0, 0).unwrap() + chrono::Duration::hours(hours)
+fn at(hours: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 2, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(hours)
 }
 
 #[tokio::test]
@@ -26,11 +28,7 @@ async fn the_boosts_are_weighted_against_the_scale_the_engine_actually_produces(
     let messages = MessageRepository::new(&connection);
 
     for n in 0..MESSAGES {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(-(n as i64))),
-        );
+        let mut message = Message::new(account.id, inbox, at(-(n as i64)));
         message.from = vec![EmailAddress::new(
             Some("Ada Lovelace"),
             format!("sender{}@example.com", n % 50),

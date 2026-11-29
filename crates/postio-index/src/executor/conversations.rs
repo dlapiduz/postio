@@ -5,10 +5,6 @@
 //! since `m.id IN (…)` tested per row took 440 ms on 20,000 messages and 6 ms as a set. The order
 //! never depends on the page asked for, so paging cannot reorder what was shown.
 
-use std::collections::HashMap;
-use std::time::Instant;
-
-use chrono::{DateTime, NaiveDate, Utc};
 use postio_model::{
     AccountScope, AddressId, AttachmentId, EmailAddress, LabelId, MailboxId, MessageId,
 };
@@ -22,6 +18,8 @@ use postio_search::results::{
 use postio_storage::Connection;
 use postio_storage::repository::from_millis;
 use postio_storage::sql::{self, RowExt as _};
+use std::collections::HashMap;
+use std::time::Instant;
 
 use super::{
     AGED_FROM, BODY_SCORE_WEIGHT, COPY_KEY, Candidate, Form, HITS_JOIN_WITH_FILES, MILLIS_PER_YEAR,
@@ -41,7 +39,7 @@ pub struct ConversationRequest<'a> {
     pub order: ConversationOrder,
     pub offset: u32,
     pub limit: u32,
-    pub today: NaiveDate,
+    pub today: jiff::civil::Date,
 }
 
 impl ConversationRequest<'_> {
@@ -101,7 +99,7 @@ async fn walk(connection: &Connection, plan: &Plan) -> Result<Fold> {
 pub async fn search_conversations(
     connection: &Connection,
     request: &ConversationRequest<'_>,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<ConversationResults> {
     let start = Instant::now();
     let (fold, exact) = walked(connection, request).await?;
@@ -729,7 +727,7 @@ const FACET_PEOPLE: usize = 50;
 
 /// A conversation counts once for a value when any matched message has it, which is when the query
 /// with that term added would still find it. The months use the newest match.
-fn facets(conversations: &[Conversation], today: NaiveDate, capped: bool) -> SearchFacets {
+fn facets(conversations: &[Conversation], today: jiff::civil::Date, capped: bool) -> SearchFacets {
     let mut senders: HashMap<i64, u64> = HashMap::new();
     let mut recipients: HashMap<i64, u64> = HashMap::new();
     let mut labels: HashMap<i64, u64> = HashMap::new();
@@ -739,18 +737,16 @@ fn facets(conversations: &[Conversation], today: NaiveDate, capped: bool) -> Sea
         ..SearchFacets::default()
     };
 
-    let firsts = months_ending(postio_model::chrono_bridge::to_date(today));
+    let firsts = months_ending(today);
     let bounds: Vec<i64> = firsts
         .iter()
         .copied()
         .chain(firsts[11].checked_add(jiff::Span::new().months(1)).ok())
-        .map(|first| super::day_start_millis(postio_model::chrono_bridge::from_date(first)))
+        .map(super::day_start_millis)
         .collect();
-    let presets: Vec<Option<i64>> = preset_starts(postio_model::chrono_bridge::to_date(today))
+    let presets: Vec<Option<i64>> = preset_starts(today)
         .iter()
-        .map(|start| {
-            start.map(|day| super::day_start_millis(postio_model::chrono_bridge::from_date(day)))
-        })
+        .map(|start| start.map(super::day_start_millis))
         .collect();
     let mut months = [0u64; 12];
 
@@ -837,7 +833,7 @@ impl Order {
         exact: &[bool],
         rows: &HashMap<i64, Hydrated>,
         query: &ParsedQuery,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Vec<usize> {
         if self.pool.is_empty() {
             return self.ranked;
@@ -869,7 +865,7 @@ fn order(
     conversations: &[Conversation],
     exact: &[bool],
     order: ConversationOrder,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Order {
     let mut ranked: Vec<usize> = (0..conversations.len()).collect();
     let best = |at: usize| &fold.found[conversations[at].best];
@@ -903,8 +899,8 @@ fn order(
     }
 }
 
-fn pool_key(best: &Found, now: DateTime<Utc>) -> f64 {
-    let age = (now.timestamp_millis() - best.aged_from) as f64;
+fn pool_key(best: &Found, now: jiff::Timestamp) -> f64 {
+    let age = (now.as_millisecond() - best.aged_from) as f64;
     best.text + POOL_AGE_WEIGHT_PER_YEAR * age / MILLIS_PER_YEAR
 }
 
@@ -921,8 +917,8 @@ fn candidate(fold: &Fold, conversation: &Conversation, rows: &HashMap<i64, Hydra
         subject: row.and_then(|row| row.subject.clone()),
         from_name: row.and_then(|row| row.from_name.clone()),
         from_address: row.and_then(|row| row.from_address.clone()),
-        received_at: postio_model::chrono_bridge::from_timestamp(from_millis(best.received_at)),
-        aged_from: postio_model::chrono_bridge::from_timestamp(from_millis(best.aged_from)),
+        received_at: from_millis(best.received_at),
+        aged_from: from_millis(best.aged_from),
         preview: None,
         snippet: String::new(),
         bm25: best.text,
@@ -1091,7 +1087,7 @@ fn hit(
     rows: &HashMap<i64, Hydrated>,
     files: &[super::FileMatch],
     terms: &Terms,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> ConversationHit {
     let best = &fold.found[conversation.best];
     let row = rows.get(&best.id).cloned().unwrap_or_default();
@@ -1108,18 +1104,14 @@ fn hit(
         matches.push(Match {
             source: Source::Subject,
             passage: None,
-            when: when
-                .map(postio_model::chrono_bridge::from_timestamp)
-                .map(postio_model::chrono_bridge::to_timestamp),
+            when,
         });
     }
     if best.in_body {
         matches.push(Match {
             source: Source::Body,
             passage: None,
-            when: when
-                .map(postio_model::chrono_bridge::from_timestamp)
-                .map(postio_model::chrono_bridge::to_timestamp),
+            when,
         });
     }
     let named: Vec<&(AttachmentId, String)> = row
@@ -1134,9 +1126,7 @@ fn hit(
                 name: name.clone(),
             },
             passage: None,
-            when: when
-                .map(postio_model::chrono_bridge::from_timestamp)
-                .map(postio_model::chrono_bridge::to_timestamp),
+            when,
         });
     }
     let read: Vec<&super::FileMatch> = files
@@ -1151,9 +1141,7 @@ fn hit(
                 location: file.location.clone(),
             },
             passage: None,
-            when: when
-                .map(postio_model::chrono_bridge::from_timestamp)
-                .map(postio_model::chrono_bridge::to_timestamp),
+            when,
         });
     }
 
@@ -1205,9 +1193,7 @@ fn hit(
             .from_address
             .clone()
             .map(|address| EmailAddress::new(row.from_name.clone(), address)),
-        newest_match: postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_timestamp(from_millis(conversation.newest)),
-        ),
+        newest_match: from_millis(conversation.newest),
         messages,
         unread,
         has_attachments,

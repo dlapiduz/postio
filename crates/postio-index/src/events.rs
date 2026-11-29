@@ -1,4 +1,3 @@
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use postio_model::ids::EventId;
 use postio_search::ParsedQuery;
 use postio_search::query::{Filter, TokenKind};
@@ -80,10 +79,10 @@ pub async fn forget_event(connection: &Connection, event: EventId) -> Result<()>
     Ok(())
 }
 
-pub async fn search_events<Z: TimeZone>(
+pub async fn search_events(
     connection: &Connection,
     query: &ParsedQuery,
-    zone: &Z,
+    zone: &jiff::tz::TimeZone,
     limit: u32,
 ) -> Result<EventHits> {
     let mut conditions = Vec::new();
@@ -107,23 +106,13 @@ pub async fn search_events<Z: TimeZone>(
         let not = if clause.negated { "NOT " } else { "" };
         let condition = match &clause.filter {
             Filter::After(day) => {
-                let at = bind(
-                    midnight(postio_model::chrono_bridge::from_date(*day), zone)
-                        .timestamp_millis()
-                        .bind(),
-                    &mut params,
-                );
+                let at = bind(midnight(*day, zone).as_millisecond().bind(), &mut params);
                 format!(
                     "{not}EXISTS (SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id AND o.start_utc >= {at})"
                 )
             }
             Filter::Before(day) => {
-                let at = bind(
-                    midnight(postio_model::chrono_bridge::from_date(*day), zone)
-                        .timestamp_millis()
-                        .bind(),
-                    &mut params,
-                );
+                let at = bind(midnight(*day, zone).as_millisecond().bind(), &mut params);
                 format!(
                     "{not}EXISTS (SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id AND o.start_utc < {at})"
                 )
@@ -182,9 +171,13 @@ fn people(
     format!("{not}({})", any.join(" OR "))
 }
 
-fn midnight<Z: TimeZone>(day: NaiveDate, zone: &Z) -> DateTime<Utc> {
-    let local = day.and_hms_opt(0, 0, 0).unwrap_or_default();
-    zone.from_local_datetime(&local)
-        .earliest()
-        .map_or_else(|| local.and_utc(), |at| at.with_timezone(&Utc))
+fn midnight(day: jiff::civil::Date, zone: &jiff::tz::TimeZone) -> jiff::Timestamp {
+    let local = day.to_datetime(jiff::civil::Time::midnight());
+    zone.to_ambiguous_timestamp(local)
+        .earlier()
+        .unwrap_or_else(|_| {
+            jiff::tz::Offset::UTC
+                .to_timestamp(local)
+                .unwrap_or_default()
+        })
 }

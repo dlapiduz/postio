@@ -3,7 +3,6 @@
 
 use std::collections::{HashMap, HashSet};
 
-use chrono::NaiveDate;
 use postio_model::AccountScope;
 use postio_search::facets::Scope;
 use postio_search::relax::Relaxation;
@@ -21,14 +20,11 @@ pub async fn relaxation_counts(
     connection: &Connection,
     account: AccountScope,
     relaxations: &[Relaxation],
-    today: NaiveDate,
+    today: jiff::civil::Date,
 ) -> Result<Vec<Counted>> {
     let mut counts = Vec::with_capacity(relaxations.len());
     for relaxation in relaxations {
-        let query = postio_search::parse(
-            &relaxation.query,
-            postio_model::chrono_bridge::to_date(today),
-        );
+        let query = postio_search::parse(&relaxation.query, today);
         counts.push(count(connection, account, &query).await?);
     }
     Ok(counts)

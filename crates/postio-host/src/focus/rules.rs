@@ -51,7 +51,7 @@ pub(crate) async fn preview(
                 },
                 order: ResultOrder::Newest,
             },
-            Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
         )
         .await
         .map_err(|_| StoreError::new("Postio could not run that rule over your mail"))?;
@@ -352,7 +352,7 @@ async fn recent(
             limit,
             order: ResultOrder::Newest,
         },
-        Utc::now(),
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
     )
     .await
     .map_err(|_| StoreError::new("Postio could not run that rule over your mail"))?;

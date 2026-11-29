@@ -19,7 +19,7 @@ async fn hits(connection: &Connection, account: postio_model::AccountId, query: 
             limit: 500,
             order: postio_search::ResultOrder::Relevance,
         },
-        chrono::Utc::now(),
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
     )
     .await
     .expect("search runs")

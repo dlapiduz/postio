@@ -37,15 +37,15 @@ pub struct EventFound {
     pub ignored: Vec<String>,
 }
 
-pub async fn search_events<Z: TimeZone>(
+pub async fn search_events(
     database: &Store,
     text: &str,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &jiff::tz::TimeZone,
+    now: jiff::Timestamp,
     limit: u32,
 ) -> Result<EventFound, StoreError> {
-    let today = now.with_timezone(zone).date_naive();
-    let query = postio_search::parse(text, postio_model::chrono_bridge::to_date(today));
+    let today = now.to_zoned_datetime(zone.clone()).date();
+    let query = postio_search::parse(text, today);
     let connection = database.read().await.map_err(failed)?;
     let hits = postio_index::events::search_events(&connection, &query, zone, limit)
         .await
@@ -54,21 +54,14 @@ pub async fn search_events<Z: TimeZone>(
         .filters()
         .find_map(|clause| match clause.filter {
             postio_search::query::Filter::After(day) if !clause.negated => zone
-                .from_local_datetime(
-                    &postio_model::chrono_bridge::from_date(day)
-                        .and_hms_opt(0, 0, 0)
-                        .unwrap_or_default(),
-                )
-                .earliest()
-                .map(|at| at.with_timezone(&Utc)),
+                .to_ambiguous_timestamp(day.to_datetime(jiff::civil::Time::midnight()))
+                .earlier()
+                .ok(),
             _ => None,
         })
         .unwrap_or(now);
     let entries = CalendarRepository::new(&connection)
-        .next_of(
-            &hits.events,
-            postio_model::chrono_bridge::to_timestamp(from),
-        )
+        .next_of(&hits.events, from)
         .await
         .map_err(failed)?;
     tracing::info!(found = entries.len(), "searched the calendar");

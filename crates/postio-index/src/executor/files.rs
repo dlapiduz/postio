@@ -185,9 +185,7 @@ pub async fn files(
                     location: file.location.clone(),
                 },
                 passage: postio_search::passage::cut(&file.text, &words, FirstLine::Any),
-                when: Some(postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(when),
-                )),
+                when: Some(when),
             }),
             None if !named.is_empty() => Some(Match {
                 source: Source::FileName {
@@ -200,9 +198,7 @@ pub async fn files(
                     elided_start: false,
                     elided_end: false,
                 }),
-                when: Some(postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(when),
-                )),
+                when: Some(when),
             }),
             None if !name_terms.is_empty() => continue,
             None => None,
@@ -216,9 +212,7 @@ pub async fn files(
             from: row
                 .from_address
                 .map(|address| postio_model::EmailAddress::new(row.from_name, address)),
-            received_at: postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_timestamp(when),
-            ),
+            received_at: when,
             subject: row.subject,
             matched,
         });

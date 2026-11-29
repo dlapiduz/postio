@@ -1,4 +1,3 @@
-use chrono::Duration;
 use postio_index::executor::relaxation_counts;
 use postio_model::AccountScope;
 use postio_search::parse;
@@ -17,7 +16,7 @@ async fn each_relaxation_counts_what_its_search_would_find() {
         .create(&mut harbor)
         .await
         .expect("a label");
-    let days = Duration::days;
+    let days = |n: i64| jiff::SignedDuration::from_hours(24 * n);
     let plan = file(
         &connection,
         &account,
@@ -81,7 +80,7 @@ async fn each_relaxation_counts_what_its_search_would_find() {
 
     let query = parse(
         "atlas budget from:grace to:bob label:harbor has:attachment subject:plan -lunch",
-        postio_model::chrono_bridge::to_date(today()),
+        today(),
     );
     assert_eq!(
         conversations(&connection, query.input(), ConversationOrder::Newest, 0, 1)
@@ -121,10 +120,7 @@ async fn each_relaxation_counts_what_its_search_would_find() {
         assert!(!count.capped, "{:?} is counted to the end", variant.query);
     }
 
-    let broad = parse(
-        "atlas from:grace -harbor",
-        postio_model::chrono_bridge::to_date(today()),
-    );
+    let broad = parse("atlas from:grace -harbor", today());
     let looser = relax(&broad);
     let counts = relaxation_counts(&connection, AccountScope::Unified, &looser, today())
         .await
@@ -157,7 +153,7 @@ async fn a_way_out_past_the_cap_says_its_count_is_a_floor() {
             .collect::<Vec<_>>()
             .join(",")
     );
-    let received = crate::conversations::now().timestamp_millis() - 86_400_000;
+    let received = crate::conversations::now().as_millisecond() - 86_400_000;
     connection.execute("BEGIN", ()).await.expect("begin");
     postio_index::index::defer_documents(&connection)
         .await

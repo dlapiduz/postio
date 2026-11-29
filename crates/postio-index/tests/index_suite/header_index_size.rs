@@ -94,11 +94,7 @@ async fn no_message_may_contribute_more_than_the_two_caps_allow() {
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
 
-    let mut message = Message::new(
-        account.id,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = Message::new(account.id, mailbox, jiff::Timestamp::now());
     messages.create(&mut message).await.expect("create");
     let mut headers = postio_model::Headers::new();
     for hop in 0..100 {
@@ -152,11 +148,7 @@ async fn the_header_index_stays_inside_its_per_message_ceiling() {
     let mut ids = Vec::with_capacity(MESSAGES);
     connection.execute_batch("BEGIN").await.expect("begin");
     for n in 0..MESSAGES {
-        let mut message = Message::new(
-            account.id,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = Message::new(account.id, mailbox, jiff::Timestamp::now());
         message.subject = Some(format!("Re: engine notes {n}"));
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.sync.body_state = BodyState::Full;

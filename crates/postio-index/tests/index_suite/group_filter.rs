@@ -50,16 +50,11 @@ async fn world() -> World {
         .await
         .expect("create quinn");
 
-    let mut family =
-        postio_model::ContactGroup::new("family", postio_model::chrono_bridge::to_timestamp(at(0)));
+    let mut family = postio_model::ContactGroup::new("family", at(0));
     groups.create(&mut family).await.expect("create group");
     groups.add_member(family.id, ada).await.expect("add ada");
 
-    let mut from_member = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(9)),
-    );
+    let mut from_member = Message::new(account.id, inbox, at(9));
     from_member.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     from_member.subject = Some("From Ada".into());
     MessageRepository::new(&connection)
@@ -67,11 +62,7 @@ async fn world() -> World {
         .await
         .expect("create");
 
-    let mut to_member = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut to_member = Message::new(account.id, inbox, at(8));
     to_member.from = vec![EmailAddress::new(Some("Someone"), "someone@example.org")];
     to_member.to = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     to_member.subject = Some("To Ada".into());
@@ -80,11 +71,7 @@ async fn world() -> World {
         .await
         .expect("create");
 
-    let mut from_second_address = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(6)),
-    );
+    let mut from_second_address = Message::new(account.id, inbox, at(6));
     from_second_address.from = vec![EmailAddress::new(None::<String>, "Ada@Home.example")];
     from_second_address.subject = Some("Evening note".into());
     MessageRepository::new(&connection)
@@ -92,11 +79,7 @@ async fn world() -> World {
         .await
         .expect("create");
 
-    let mut unrelated = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(7)),
-    );
+    let mut unrelated = Message::new(account.id, inbox, at(7));
     unrelated.from = vec![EmailAddress::new(Some("Quinn"), "quinn@example.net")];
     unrelated.subject = Some("From Quinn".into());
     MessageRepository::new(&connection)
@@ -115,10 +98,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> Vec<postio_model::MessageId> {
-    let parsed = parse(
-        query,
-        postio_model::chrono_bridge::to_date(at(12).date_naive()),
-    );
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,
@@ -204,10 +184,7 @@ async fn a_group_name_with_a_space_is_found_quoted() {
         .expect("lookup")
         .expect("ada")
         .id;
-    let mut club = postio_model::ContactGroup::new(
-        "Book club",
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-    );
+    let mut club = postio_model::ContactGroup::new("Book club", at(0));
     groups.create(&mut club).await.expect("create");
     groups.add_member(club.id, ada).await.expect("add");
     let hits = run(&world.connection, &postio_ui_query("Book club")).await;

@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_index::executor::facets;
 use postio_index::{SearchRequest, index, search};
 use postio_model::{AccountScope, EmailAddress, Message};
@@ -22,12 +21,11 @@ async fn a_word_with_a_date_filter_seeks_each_hit_by_its_content() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
     for (nth, month) in [1, 3, 5, 7].into_iter().enumerate() {
-        let received = Utc.with_ymd_and_hms(2025, month, 10, 9, 0, 0).unwrap();
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(received),
-        );
+        let received = jiff::civil::datetime(2025, month as i8, 10, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
+        let mut message = Message::new(account.id, inbox, received);
         message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly figures {nth}"));
         messages.create(&mut message).await.expect("create message");
@@ -35,15 +33,18 @@ async fn a_word_with_a_date_filter_seeks_each_hit_by_its_content() {
             .await
             .expect("index body");
     }
-    let today = chrono::NaiveDate::from_ymd_opt(2025, 9, 1).unwrap();
-    let now = Utc.with_ymd_and_hms(2025, 9, 1, 12, 0, 0).unwrap();
+    let today = jiff::civil::Date::new(2025, 9, 1).ok().unwrap();
+    let now = jiff::civil::datetime(2025, 9, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
 
     for text in [
         "quarterly after:2025-04-01",
         "quarterly before:2025-04-01",
         "quarterly after:2025-02-01 before:2025-06-01",
     ] {
-        let query = parse(text, postio_model::chrono_bridge::to_date(today));
+        let query = parse(text, today);
         for order in [ResultOrder::Relevance, ResultOrder::Newest] {
             let request = SearchRequest {
                 mailboxes: None,
@@ -156,7 +157,6 @@ async fn a_conversation_search_with_a_date_filter_seeks_each_hit_by_its_content(
     use crate::conversations::{
         Mail, budget_sheet, file, mail_with_budget_sheet, now, store, today,
     };
-    use chrono::Duration;
     use postio_index::executor::{
         ConversationRequest, completions, files, relaxation_counts, search_conversations,
     };
@@ -177,7 +177,7 @@ async fn a_conversation_search_with_a_date_filter_seeks_each_hit_by_its_content(
                 ][nth],
                 body: "the quarterly report",
                 file: Some("quarterly.pdf"),
-                ago: Duration::days(days),
+                ago: jiff::SignedDuration::from_hours(24 * days),
                 ..Mail::default()
             },
         )
@@ -197,7 +197,7 @@ async fn a_conversation_search_with_a_date_filter_seeks_each_hit_by_its_content(
         "quarterly from:ada after:2026-06-01",
         "quarterly -figures before:2026-08-01",
     ] {
-        let query = parse(text, postio_model::chrono_bridge::to_date(today()));
+        let query = parse(text, today());
         let relaxations = postio_search::relax::relax(&query);
         for scope in scopes {
             for order in [ConversationOrder::BestMatch, ConversationOrder::Newest] {
@@ -318,7 +318,6 @@ fn flat(sql: &str) -> String {
 #[tokio::test]
 async fn the_walk_reads_its_people_labels_and_files_from_the_row() {
     use crate::conversations::{Mail, file, now, store, today};
-    use chrono::Duration;
     use postio_index::executor::{ConversationRequest, search_conversations};
     use postio_search::results::ConversationOrder;
 
@@ -332,7 +331,7 @@ async fn the_walk_reads_its_people_labels_and_files_from_the_row() {
                 subject: ["quarterly figures", "quarterly plan"][nth],
                 body: "the quarterly report",
                 file: Some("quarterly.pdf"),
-                ago: Duration::days(days),
+                ago: jiff::SignedDuration::from_hours(24 * days),
                 ..Mail::default()
             },
         )
@@ -345,7 +344,7 @@ async fn the_walk_reads_its_people_labels_and_files_from_the_row() {
         Mail {
             from: "test",
             subject: "Re: quarterly figures",
-            ago: Duration::days(9),
+            ago: jiff::SignedDuration::from_hours(24 * 9),
             ..Mail::default()
         },
     )
@@ -359,7 +358,7 @@ async fn the_walk_reads_its_people_labels_and_files_from_the_row() {
         "is:replied",
         "quarterly is:replied",
     ] {
-        let query = parse(text, postio_model::chrono_bridge::to_date(today()));
+        let query = parse(text, today());
         let request = ConversationRequest {
             account: AccountScope::Account(account.id),
             query: &query,

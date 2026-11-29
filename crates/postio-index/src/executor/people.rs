@@ -1,8 +1,6 @@
 //! Who the matched mail is from and to, for the People tab: the conversation search's walk folded
 //! per address.
 //! The person's own addresses are left out: a row for yourself is not someone to search for.
-
-use chrono::DateTime;
 use postio_search::suggest::Person;
 use postio_storage::Connection;
 use postio_storage::sql::{self, RowExt as _};
@@ -56,8 +54,7 @@ pub async fn people(
                     address,
                     received: counted.from,
                     sent: counted.to,
-                    last: DateTime::from_timestamp_millis(counted.last)
-                        .map(postio_model::chrono_bridge::to_timestamp),
+                    last: jiff::Timestamp::from_millisecond(counted.last).ok(),
                 },
             ))
         })

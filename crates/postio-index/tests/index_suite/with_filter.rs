@@ -1,5 +1,3 @@
-use chrono::{TimeZone, Utc};
-
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, EmailAddress, Message, MessageId};
 use postio_search::facets::Scope;
@@ -8,8 +6,11 @@ use postio_storage::Connection;
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
 
-fn at(hour: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 fn address(email: &str) -> EmailAddress {
@@ -34,11 +35,7 @@ async fn world() -> World {
         .expect("schema");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let store = async |build: &dyn Fn(&mut Message), hour: u32| {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(hour)),
-        );
+        let mut message = Message::new(account.id, inbox, at(hour));
         message.from = vec![address("someone@example.org")];
         build(&mut message);
         MessageRepository::new(&connection)
@@ -75,10 +72,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> Vec<MessageId> {
-    let parsed = parse(
-        query,
-        postio_model::chrono_bridge::to_date(at(12).date_naive()),
-    );
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,
@@ -170,7 +164,7 @@ async fn a_hit_from_a_named_person_carries_the_users_name() {
         .expect("the user names ada");
     let parsed = parse(
         "with:ada@work.example",
-        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+        jiff::tz::Offset::UTC.to_datetime(at(12)).date(),
     );
     let hits = search(
         &world.connection,
