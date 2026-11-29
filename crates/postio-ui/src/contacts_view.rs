@@ -403,7 +403,7 @@ pub fn frequency(recent: &[RecentMessage]) -> Option<(String, Option<Weekday>)> 
     let mut ins: Vec<DateTime<Utc>> = recent
         .iter()
         .filter(|message| !message.outgoing)
-        .map(|message| message.at)
+        .map(|message| postio_model::chrono_bridge::from_timestamp(message.at))
         .collect();
     if ins.len() < 3 {
         return None;
@@ -662,12 +662,19 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                 caption: "from you".to_owned(),
             },
             Tile {
-                value: reply_word(stats.reply_median()),
+                value: reply_word(
+                    stats
+                        .reply_median()
+                        .map(postio_model::chrono_bridge::from_duration),
+                ),
                 caption: "replies in".to_owned(),
             },
             Tile {
-                value: when_word(stats.last, now),
-                caption: match stats.last {
+                value: when_word(
+                    stats.last.map(postio_model::chrono_bridge::from_timestamp),
+                    now,
+                ),
+                caption: match stats.last.map(postio_model::chrono_bridge::from_timestamp) {
                     Some(at) => {
                         format!("last {}", at.with_timezone(&now.timezone()).format("%H:%M"))
                     }
@@ -698,12 +705,17 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                     .unwrap_or_else(|| "between issues".to_owned()),
             },
             Tile {
-                value: when_word(stats.last, now),
+                value: when_word(
+                    stats.last.map(postio_model::chrono_bridge::from_timestamp),
+                    now,
+                ),
                 caption: "last issue".to_owned(),
             },
         ]
     };
-    let this_month = postio_model::month_key(now.with_timezone(&Utc));
+    let this_month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
+        now.with_timezone(&Utc),
+    ));
     let by_month = |month: i64| {
         stats
             .months
@@ -1046,7 +1058,9 @@ mod tests {
         person
             .addresses
             .push(address(3, "ada.moreno@example.com", Some("Ada M."), 6));
-        let month = postio_model::month_key(now().with_timezone(&Utc));
+        let month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
+            now().with_timezone(&Utc),
+        ));
         ContactCardRead {
             person,
             groups: vec!["Atlas core".into(), "Finance".into()],
@@ -1054,7 +1068,9 @@ mod tests {
                 messages: 431,
                 from_you: 168,
                 opened: 400,
-                last: Some(now().with_timezone(&Utc)),
+                last: Some(postio_model::chrono_bridge::to_timestamp(
+                    now().with_timezone(&Utc),
+                )),
                 months: vec![(month - 11, 10), (month - 1, 20), (month, 40)],
                 recent: Vec::new(),
             },
@@ -1228,8 +1244,10 @@ mod tests {
         news.stats.recent = (0..4)
             .map(|week| RecentMessage {
                 message: MessageId::new(week + 1),
-                at: Utc.with_ymd_and_hms(2026, 9, 5, 12, 0, 0).unwrap()
-                    + chrono::Duration::days(7 * week),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 9, 5, 12, 0, 0).unwrap()
+                        + chrono::Duration::days(7 * week),
+                ),
                 outgoing: false,
             })
             .collect();

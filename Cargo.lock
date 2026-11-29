@@ -6096,6 +6096,7 @@ dependencies = [
  "chrono",
  "getrandom 0.4.3",
  "glib",
+ "jiff 1.0.2",
  "postio-model",
  "postio-storage",
  "postio-test-support",

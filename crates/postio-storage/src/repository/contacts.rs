@@ -380,7 +380,7 @@ impl<'a> ContactRepository<'a> {
             sql::all_unbounded(self.connection, &queries[3], ids(), |row| {
                 Ok(postio_model::RecentMessage {
                     message: postio_model::MessageId::new(row.col(0)?),
-                    at: from_millis(row.col(1)?),
+                    at: postio_model::chrono_bridge::to_timestamp(from_millis(row.col(1)?)),
                     outgoing: row.col::<String>(2)? == "out",
                 })
             })
@@ -391,7 +391,7 @@ impl<'a> ContactRepository<'a> {
             messages: count(messages),
             from_you: count(from_you),
             opened: count(opened),
-            last: last.map(from_millis),
+            last: last.map(|ms| postio_model::chrono_bridge::to_timestamp(from_millis(ms))),
             months,
             recent,
         })
@@ -3066,7 +3066,9 @@ async fn note_month_and_ring(
     now: &Recording<'_>,
     seen: &Seen<'_>,
 ) -> Result<()> {
-    let month = postio_model::month_key(from_millis(now.at));
+    let month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(from_millis(
+        now.at,
+    )));
     sql::execute(
         connection,
         "INSERT INTO address_months (address_id, month, n) VALUES (?1, ?2, 1)

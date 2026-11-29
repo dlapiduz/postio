@@ -11,6 +11,10 @@ pub(crate) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
     Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
 }
 
+pub(crate) fn stamp(year: i32, month: u32, day: u32) -> jiff::Timestamp {
+    postio_model::chrono_bridge::to_timestamp(at(year, month, day))
+}
+
 pub(crate) async fn setup() -> (postio_storage::Store, Checkout, Account, MailboxId) {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
@@ -90,19 +94,19 @@ async fn tiles_months_and_the_ring_follow_the_mail_as_it_is_recorded() {
     let ada = person(&connection, "ada@example.org").await;
 
     let stats = ContactRepository::new(&connection)
-        .stats(ada, month_key(at(2026, 1, 1)))
+        .stats(ada, month_key(stamp(2026, 1, 1)))
         .await
         .unwrap();
 
     assert_eq!(stats.messages, 3);
     assert_eq!(stats.from_you, 1, "the one the user sent");
     assert_eq!(stats.opened, 1, "of the two from her, one was read");
-    assert_eq!(stats.last, Some(at(2026, 3, 2)));
+    assert_eq!(stats.last, Some(stamp(2026, 3, 2)));
     assert_eq!(
         stats.months,
         [
-            (month_key(at(2026, 1, 1)), 2),
-            (month_key(at(2026, 3, 1)), 1)
+            (month_key(stamp(2026, 1, 1)), 2),
+            (month_key(stamp(2026, 3, 1)), 1)
         ]
     );
     let ring: Vec<(MessageId, bool)> = stats
@@ -204,7 +208,7 @@ async fn the_ring_keeps_the_newest_fifty_and_a_person_sums_their_addresses() {
     assert_eq!(stats.messages, 84, "every address counts, joined or not");
     assert_eq!(stats.recent.len(), RECENT, "bounded, however much mail");
     assert!(
-        stats.recent.iter().all(|r| r.at >= at(2026, 5, 1)),
+        stats.recent.iter().all(|r| r.at >= stamp(2026, 5, 1)),
         "the newest fifty across both rings are June's 28 and May's newest 22"
     );
     assert_eq!(stats.months.len(), 3);
@@ -307,7 +311,7 @@ async fn old_mail_is_folded_into_the_months_the_ring_and_the_opened_count() {
 
     assert_eq!(stats.messages, 3);
     assert_eq!(stats.opened, 2);
-    assert_eq!(stats.months, [(month_key(at(2026, 2, 1)), 3)]);
+    assert_eq!(stats.months, [(month_key(stamp(2026, 2, 1)), 3)]);
     assert_eq!(stats.recent.len(), 3);
 }
 
@@ -346,14 +350,14 @@ async fn a_card_costs_the_statements_and_rows_of_the_addresses_not_of_the_mail()
 
     let few = counted_async(|| async {
         contacts
-            .stats(quiet, month_key(at(2025, 6, 1)))
+            .stats(quiet, month_key(stamp(2025, 6, 1)))
             .await
             .unwrap();
     })
     .await;
     let many = counted_async(|| async {
         contacts
-            .stats(busy, month_key(at(2025, 6, 1)))
+            .stats(busy, month_key(stamp(2025, 6, 1)))
             .await
             .unwrap();
     })

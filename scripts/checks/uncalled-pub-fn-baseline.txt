@@ -30,7 +30,6 @@ extend_selection_to               # crates/postio-core/src/state.rs:562
 extensions_to_enable              # crates/postio-account/src/imap/dispatch.rs:197
 failing_tls                       # crates/postio-account/src/imap/transport.rs:618
 from_datetime                     # crates/postio-model/src/chrono_bridge.rs:72 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
-from_duration                     # crates/postio-model/src/chrono_bridge.rs:80 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 from_weekday                      # crates/postio-model/src/chrono_bridge.rs:103 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 from_zoned                        # crates/postio-model/src/chrono_bridge.rs:94 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 granting                          # crates/postio-contact-sync/src/lib.rs:738 -- the fake address book's answer to the permission prompt, for the gate's tests and the Swift fakes' Rust twin
