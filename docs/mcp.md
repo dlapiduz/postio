@@ -92,6 +92,7 @@ Any MCP client that launches a stdio server works the same way. If your
 | `move_messages` | Moves messages into another shared folder: the inbox, the archive or an ordinary folder. Needs `"move"`. |
 | `add_label` | Puts a label on messages, making the label if it does not exist. Needs `"label"`. |
 | `remove_label` | Takes a label off messages. Needs `"label"`. |
+| `create_folder` | Makes a folder for `move_messages` to use. Needs `"folders"`. |
 
 There is no tool to send, forward, delete, flag or mark mail read. These
 tools do not exist, so no message can trick an agent into calling one.
@@ -99,31 +100,30 @@ Reading a message does not mark it read.
 
 ## Letting an agent organize mail
 
-Archiving, moving and labelling are off until you switch them on, account
-by account, with `actions`:
+Archiving, moving, labelling and making folders are off until you switch
+them on, account by account, with `actions`:
 
 ```toml
 [mcp.accounts."ada@example.com"]
 mailboxes = ["INBOX", "Archive", "Receipts"]
-actions = ["archive", "move", "label"]   # any of the three
+actions = ["archive", "move", "label", "folders"]   # any of the four
 ```
 
-Each of these tools does what the same key does in Postio. The message
-moves or gets its label on this computer straight away, and your server
-gets the change the next time Postio syncs. Some rules always apply:
+Each tool does what the same key does in Postio: the change is made on
+this computer at once and reaches your server at the next sync. Some
+rules always apply:
 
-- **Both ends have to be shared.** The messages have to be in folders you
-  listed, and so does the folder they go to. To archive, the account's
-  archive folder has to be listed too.
+- **Everything has to be shared:** the messages' folders, the folder they
+  go to (the archive, to archive), and a new folder and its parent.
 - **Nothing goes to the Trash or Junk.** Moving mail there is deleting it,
-  so `move_messages` refuses those folders even when you have shared them.
-  It also refuses Drafts, Sent and the Outbox.
-- **You can undo it in Postio, while Postio is open.** When the app is
-  open, the agent's change is made by that app, as if you had done it:
-  the "Archived 1 message — Undo" notice appears, and `u` (⌘Z on a Mac)
-  takes it back. When no Postio app is open, there is no undo history to
-  put it on. In both cases each of these tools tells the agent which
-  folder every message came from, so you can ask it to put them back.
+  so `move_messages` refuses those folders even when shared, and Drafts,
+  Sent and the Outbox too. No new folder goes inside them or takes a
+  special folder's name.
+- **You can undo it in Postio, while Postio is open.** The open app makes
+  the agent's change as if you had: the "Archived 1 message — Undo"
+  notice appears, and `u` (⌘Z on a Mac) takes it back. Either way the
+  agent is told which folder every message came from, so you can ask it
+  to put them back.
 - **Labels sync like yours.** A label is the same label Postio's own label
   key uses. On an IMAP account it is saved to the server as a keyword.
 - **A search can replace the list,** up to 5,000 a call, once the agent
@@ -154,9 +154,9 @@ the agent can do:
   that block contains only counts and outcomes.
 - Tool names and descriptions are fixed text. Nothing from your mail
   appears in them.
-- A draft stays in Postio until you send it. Archiving, moving and
-  labelling are off unless you switch them on, and none of them can delete
-  mail.
+- A draft stays in Postio until you send it. Archiving, moving,
+  labelling and making folders are off unless you switch them on, and
+  none of them can delete mail.
 
 ## What it reads, and when
 

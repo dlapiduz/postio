@@ -248,14 +248,14 @@ server reads this section again on every call, so removing a line
 takes effect on the agent's next call.
 
 `actions` lets the agent organize the shared mail as well as read it:
-any of `"archive"`, `"move"` and `"label"`. Without it, the agent
-can read and write drafts, and nothing more. Moves stay between
-shared folders and never reach the Trash or Junk.
+any of `"archive"`, `"move"`, `"label"` and `"folders"`. Without
+it, the agent can read and write drafts, and nothing more. Moves and
+new folders stay among shared folders, away from the Trash and Junk.
 
 ```toml
 [mcp.accounts."ada@example.com"]
 mailboxes = ["*"]
-actions = ["archive", "move", "label"]
+actions = ["archive", "move", "label", "folders"]
 ```
 
 ## `[mailboxes]`

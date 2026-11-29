@@ -55,9 +55,16 @@ pub fn shared_accounts(config: &McpConfig) -> Vec<SharedAccount> {
             } else {
                 shared.mailboxes.join(", ")
             };
-            let actions: Vec<&str> = ["archive", "move", "label"]
+            let actions: Vec<&str> = ["archive", "move", "label", "folders"]
                 .into_iter()
                 .filter(|name| shared.actions.iter().any(|action| action == name))
+                .collect();
+            let actions: Vec<&str> = actions
+                .into_iter()
+                .map(|action| match action {
+                    "folders" => "make folders",
+                    other => other,
+                })
                 .collect();
             let abilities = match actions.as_slice() {
                 [] => "Read and draft only".to_owned(),
@@ -181,6 +188,7 @@ fn verb(tool: &str, call: &AgentCall) -> String {
         "move_messages" => format!("Moved {}", messages(n)),
         "add_label" => format!("Labelled {}", messages(n)),
         "remove_label" => format!("Unlabelled {}", messages(n)),
+        "create_folder" => "Made the folder".to_owned(),
         other => format!("Called {other}"),
     }
 }
@@ -198,6 +206,7 @@ fn attempt(tool: &str) -> String {
         "move_messages" => "move messages".to_owned(),
         "add_label" => "label messages".to_owned(),
         "remove_label" => "unlabel messages".to_owned(),
+        "create_folder" => "make a folder".to_owned(),
         other => format!("call {other}"),
     }
 }
@@ -216,9 +225,14 @@ pub fn call_line(call: &AgentCall, names: &Names) -> String {
         .iter()
         .filter_map(|id| names.mailboxes.get(id).map(String::as_str))
         .collect();
+    let preposition = if call.tool == "create_folder" {
+        ""
+    } else {
+        " in"
+    };
     match folders.as_slice() {
         [] => {}
-        [one] => line.push_str(&format!(" in {one}")),
+        [one] => line.push_str(&format!("{preposition} {one}")),
         [first, rest @ ..] => line.push_str(&format!(" in {first} and {} more", rest.len())),
     }
     let accounts: Vec<&str> = call
@@ -317,6 +331,7 @@ mod tests {
         let config = Config::from_toml_str(
             "[mcp.accounts.\"ada@example.com\"]\nmailboxes = [\"INBOX\", \"Receipts\"]\n\
              [mcp.accounts.\"grace@example.com\"]\nmailboxes = [\"*\"]\nactions = [\"label\", \"archive\"]\n\
+             [mcp.accounts.\"lin@example.com\"]\nmailboxes = [\"*\"]\nactions = [\"folders\", \"move\"]\n\
              [mcp.accounts.\"nobody@example.com\"]\n",
         )
         .unwrap();
@@ -326,6 +341,10 @@ mod tests {
         assert_eq!(row("ada@example.com").abilities, "Read and draft only");
         assert_eq!(row("grace@example.com").folders, "All folders");
         assert_eq!(row("grace@example.com").abilities, "Also archive and label");
+        assert_eq!(
+            row("lin@example.com").abilities,
+            "Also move and make folders"
+        );
         assert_eq!(row("nobody@example.com").folders, "No folders");
     }
 
@@ -409,6 +428,23 @@ mod tests {
                 "Tried to read a thread \u{b7} refused",
                 "Read a thread of 2 messages"
             ]
+        );
+    }
+
+    #[test]
+    fn a_made_folder_is_named_as_the_folder_made() {
+        let log = concat!(
+            r#"{"at":"2026-10-16T10:00:00+00:00","tool":"create_folder","accounts":[1],"mailboxes":[9],"messages":[],"drafts":[],"labels":[],"outcome":"answered"}"#,
+            "\n",
+        );
+        let names = Names {
+            accounts: HashMap::from([(1, "ada@example.com".to_owned())]),
+            mailboxes: HashMap::from([(9, "Projects/Clients".to_owned())]),
+            messages: HashMap::new(),
+        };
+        assert_eq!(
+            call_line(&parse_log(log, 10)[0], &names),
+            "Made the folder Projects/Clients \u{b7} ada@example.com"
         );
     }
 
