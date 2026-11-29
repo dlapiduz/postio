@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::{Account, EmailAddress, Message};
 use postio_session::reading::authenticity;
 
@@ -35,7 +34,7 @@ fn from(name: Option<&str>, address: &str, account: &Account) -> Message {
     let mut message = Message::new(
         account.id,
         postio_model::MailboxId::new(1),
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        jiff::Timestamp::now(),
     );
     message.from = vec![EmailAddress::new(name, address)];
     message

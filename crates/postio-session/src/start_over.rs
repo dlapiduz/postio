@@ -65,7 +65,9 @@ fn set_aside(path: &Path) -> std::io::Result<PathBuf> {
         .ok_or_else(|| std::io::Error::other("the store path names no file"))?
         .to_string_lossy()
         .into_owned();
-    let when = chrono::Local::now().format("%Y-%m-%dT%H-%M-%S").to_string();
+    let when = jiff::ZonedDateTime::now()
+        .strftime("%Y-%m-%dT%H-%M-%S")
+        .to_string();
     let base = parent.join("set-aside");
     let mut into = base.join(&when);
     let mut again = 1;

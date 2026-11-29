@@ -19,7 +19,7 @@ impl Actions {
         let keys = KeyRepository::new(&connection);
         let (kind, inverse) = if accepted {
             let before = keys.accepted(&from).await.map_err(store_failure)?;
-            keys.accept(&from, &signer, chrono::Utc::now().timestamp())
+            keys.accept(&from, &signer, jiff::Timestamp::now().as_second())
                 .await
                 .map_err(store_failure)?;
             (
@@ -33,7 +33,7 @@ impl Actions {
         } else {
             match kept {
                 Some(before) => keys
-                    .accept(&from, before, chrono::Utc::now().timestamp())
+                    .accept(&from, before, jiff::Timestamp::now().as_second())
                     .await
                     .map_err(store_failure)?,
                 None => keys.unaccept(&from).await.map_err(store_failure)?,

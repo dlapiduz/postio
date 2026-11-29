@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::{BodyState, EmailAddress, Message};
 use postio_session::reading::{Body, load_with_row};
 use postio_storage::repository::{MessageRepository, StoredBody};
@@ -11,11 +10,7 @@ async fn a_message_whose_body_is(
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     let id = MessageRepository::new(&connection)
         .create(&mut message)

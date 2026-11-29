@@ -1,4 +1,3 @@
-use chrono::{Duration, TimeZone, Utc};
 use postio_model::{AccountScope, EmailAddress, Flag, MailboxId, Message, MessageId, Thread};
 use postio_search::ResultOrder;
 use postio_search::results::{GroupBy, StatsGroup};
@@ -13,8 +12,12 @@ struct World {
     newest_first: Vec<MessageId>,
 }
 
-fn day(nth: i64) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap() + Duration::days(nth)
+fn day(nth: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 10, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * nth)
 }
 
 async fn world() -> World {
@@ -37,11 +40,7 @@ async fn world() -> World {
         ("test@example.com", 3, inbox, false, false),
         ("tomas@example.net", 4, archive, true, true),
     ] {
-        let mut message = Message::new(
-            account.id,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(day(nth)),
-        );
+        let mut message = Message::new(account.id, mailbox, day(nth));
         message.from = vec![EmailAddress::new(None::<String>, from)];
         message.subject = Some("Harbour plan".to_owned());
         if !unread {
@@ -78,10 +77,7 @@ async fn world() -> World {
 #[tokio::test]
 async fn pages_walk_the_shared_folders_newest_first_and_stop_at_the_end() {
     let world = world().await;
-    let query = postio_search::parse(
-        "harbour",
-        postio_model::chrono_bridge::to_date(day(50).date_naive()),
-    );
+    let query = postio_search::parse("harbour", jiff::tz::Offset::UTC.to_datetime(day(50)).date());
     let shared = [world.inbox];
     let first = page(
         &world.connection,
@@ -147,7 +143,7 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
         &shared,
         GroupBy::Sender,
         10,
-        day(50).date_naive(),
+        jiff::tz::Offset::UTC.to_datetime(day(50)).date(),
     )
     .await
     .expect("stats");
@@ -157,8 +153,8 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
             StatsGroup {
                 key: "ada@example.com".to_owned(),
                 count: 3,
-                first: postio_model::chrono_bridge::to_timestamp(day(0)),
-                last: postio_model::chrono_bridge::to_timestamp(day(40)),
+                first: day(0),
+                last: day(40),
                 unread: 1,
                 flagged: 1,
                 automated: 0,
@@ -167,8 +163,8 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
             StatsGroup {
                 key: "grace@example.net".to_owned(),
                 count: 1,
-                first: postio_model::chrono_bridge::to_timestamp(day(2)),
-                last: postio_model::chrono_bridge::to_timestamp(day(2)),
+                first: day(2),
+                last: day(2),
                 unread: 1,
                 flagged: 0,
                 automated: 0,
@@ -190,7 +186,7 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
         &shared,
         GroupBy::Domain,
         10,
-        day(50).date_naive(),
+        jiff::tz::Offset::UTC.to_datetime(day(50)).date(),
     )
     .await
     .expect("stats");
@@ -208,7 +204,7 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
         &shared,
         GroupBy::Month,
         1,
-        day(50).date_naive(),
+        jiff::tz::Offset::UTC.to_datetime(day(50)).date(),
     )
     .await
     .expect("stats");
@@ -237,11 +233,7 @@ async fn stats_cost_the_same_statements_whatever_the_folder_holds() {
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let messages = MessageRepository::new(&connection);
         for nth in 0..size {
-            let mut message = Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(day(nth % 60)),
-            );
+            let mut message = Message::new(account.id, inbox, day(nth % 60));
             message.from = vec![EmailAddress::new(
                 None::<String>,
                 format!("sender{}@example.com", nth % 7),
@@ -259,7 +251,7 @@ async fn stats_cost_the_same_statements_whatever_the_folder_holds() {
                 &[inbox],
                 GroupBy::Sender,
                 50,
-                day(90).date_naive(),
+                jiff::tz::Offset::UTC.to_datetime(day(90)).date(),
             )
             .await
             .expect("stats")

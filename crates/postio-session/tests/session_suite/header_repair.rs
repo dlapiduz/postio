@@ -18,11 +18,7 @@ async fn a_store_from_before() -> (test_support::TempStore, BlobStore, postio_mo
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     let blob = blobs.put(RAW).expect("put the raw source");
-    let mut message = postio_model::Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     message.raw_blob_id = Some(blob);
     let messages = MessageRepository::new(&connection);
     let id = messages.create(&mut message).await.expect("create");
