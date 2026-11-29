@@ -27,8 +27,10 @@ check   = { overlay.kind = "finder", keyboard.region = "search" }
 expect  = "The command bar opens over the agenda, the same box with the same placeholder as in mail, the keyboard in it. The agenda stays under it."
 
 [[step]]
+id      = "typed"
 type    = "dentist"
 check   = { overlay.kind = "finder", keyboard.region = "search" }
+expect  = "The bar finds the Dentist event as it is typed: its row to the results reads “Show 1 result”, and nothing says nothing matches."
 
 [[step]]
 id      = "found"
