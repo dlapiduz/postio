@@ -134,7 +134,12 @@ pub fn view(
                 stats: format!(
                     "{messages} message{} \u{b7} last {}",
                     if messages == 1 { "" } else { "s" },
-                    last_word(person.last_seen_at, now)
+                    last_word(
+                        person
+                            .last_seen_at
+                            .map(postio_model::chrono_bridge::from_timestamp),
+                        now
+                    )
                 ),
                 keep: if index == kept {
                     "Keep this name and photo"
@@ -252,9 +257,13 @@ mod tests {
         ));
         person.id = ContactId::new(id);
         person.times_seen = seen;
-        person.last_seen_at = Some(Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap());
+        person.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+        ));
         if saved {
-            person.saved_at = Some(Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap());
+            person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
+            ));
             person.title = Some("Finance lead".into());
             person.organization = Some("Northwind Partners".into());
         }

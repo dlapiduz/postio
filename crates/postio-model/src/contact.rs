@@ -2,7 +2,6 @@
 //! one person.
 //! Mail statistics stay with the address; name, organisation and note belong to the person.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
@@ -273,7 +272,7 @@ pub struct ContactAddress {
     pub id: AddressId,
     pub address: EmailAddress,
     pub times_seen: u32,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     pub written: u32,
 }
 
@@ -288,7 +287,7 @@ impl ContactAddress {
         }
     }
 
-    pub fn record_seen(&mut self, at: DateTime<Utc>) {
+    pub fn record_seen(&mut self, at: jiff::Timestamp) {
         self.times_seen = self.times_seen.saturating_add(1);
         if self.last_seen_at.is_none_or(|last| at > last) {
             self.last_seen_at = Some(at);
@@ -312,13 +311,13 @@ pub struct Contact {
     pub addresses: Vec<ContactAddress>,
     pub seen_name: Option<String>,
     pub times_seen: u32,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     /// More than zero puts the person in the Contacts list's default view.
     pub written: u32,
     pub kind: ContactKind,
     pub kind_source: KindSource,
     /// `None` for someone known only from mail, however often they write.
-    pub saved_at: Option<DateTime<Utc>>,
+    pub saved_at: Option<jiff::Timestamp>,
     pub given_name: Option<String>,
     pub family_name: Option<String>,
     pub show_as: ShowAs,
@@ -407,7 +406,7 @@ pub struct ContactListRow {
     pub name: String,
     pub preferred: Option<String>,
     pub address_count: u32,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     pub source: ContactSource,
     pub state: ContactState,
     pub sort_key: String,
@@ -488,7 +487,7 @@ pub struct FileChip {
 pub struct IssueRead {
     pub message: crate::MessageId,
     pub subject: String,
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
     pub opened: bool,
 }
 
@@ -756,8 +755,8 @@ mod tests {
     #[test]
     fn an_address_counts_its_sightings_and_keeps_the_latest_date() {
         let mut addr = address(1, Some("Ada"), "ada@example.com");
-        let later = DateTime::from_timestamp(20, 0).unwrap();
-        let earlier = DateTime::from_timestamp(10, 0).unwrap();
+        let later = jiff::Timestamp::from_second(20).unwrap();
+        let earlier = jiff::Timestamp::from_second(10).unwrap();
         addr.record_seen(later);
         addr.record_seen(earlier);
         assert_eq!(addr.times_seen, 2);

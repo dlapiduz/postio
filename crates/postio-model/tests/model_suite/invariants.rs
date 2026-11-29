@@ -367,12 +367,12 @@ fn an_address_tracks_how_often_it_was_seen_and_names_its_person() {
         EmailAddress::new(Some("Alice"), "alice@example.com"),
     );
     assert_eq!(address.times_seen, 0);
-    address.record_seen(Utc.timestamp_opt(10, 0).unwrap());
-    address.record_seen(Utc.timestamp_opt(20, 0).unwrap());
+    address.record_seen(jiff::Timestamp::from_second(10).unwrap());
+    address.record_seen(jiff::Timestamp::from_second(20).unwrap());
     assert_eq!(address.times_seen, 2);
     assert_eq!(
         address.last_seen_at,
-        Some(Utc.timestamp_opt(20, 0).unwrap())
+        Some(jiff::Timestamp::from_second(20).unwrap())
     );
     assert_eq!(Contact::new(address).display_name(), "Alice");
 }
