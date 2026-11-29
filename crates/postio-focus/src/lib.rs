@@ -540,7 +540,6 @@ pub enum Request {
         messages: Vec<MessageId>,
     },
     Places,
-    /// How many events the bar's words find, so it never says nothing matches over them.
     BarEvents {
         text: String,
         stamp: u64,

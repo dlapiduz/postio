@@ -198,7 +198,6 @@ pub(crate) struct Landed {
 }
 
 impl Landed {
-    /// Mail and events together: the results the bar leads to hold both (spec 017 D9).
     pub(crate) fn found(&self) -> u64 {
         self.total + self.events
     }

@@ -103,7 +103,6 @@ pub fn show_all(total: u64, capped: bool, typed: Option<&str>) -> String {
 }
 
 pub const PLACEHOLDER: &str = "Search mail, people and files, or type > for commands";
-/// Where search finds events too (spec 017 D9): a frontend with a calendar.
 pub const PLACEHOLDER_WITH_EVENTS: &str =
     "Search mail, events, people and files, or type > for commands";
 pub const RESTING_PLACEHOLDER: &str = "Search mail or run a command";

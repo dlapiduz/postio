@@ -109,11 +109,9 @@ pub(crate) struct Bar {
     literal: Option<String>,
     settled: bool,
     calendar: bool,
-    /// The events the words under `stamp` find, whichever of them and the mail lands first.
-    events: Option<(u64, u64)>,
+    events_by_stamp: Option<(u64, u64)>,
 }
 
-/// Enough to say how many, not to list them: the results page lists them.
 pub(crate) const EVENTS_COUNTED: u32 = 100;
 
 #[derive(Debug)]
@@ -197,7 +195,7 @@ impl Bar {
             literal: None,
             settled: false,
             calendar,
-            events: None,
+            events_by_stamp: None,
         }
     }
 
@@ -211,7 +209,7 @@ impl Bar {
     }
 
     fn events_now(&self) -> u64 {
-        match self.events {
+        match self.events_by_stamp {
             Some((stamp, count)) if stamp == self.stamp => count,
             _ => 0,
         }
@@ -225,7 +223,7 @@ impl Bar {
             tracing::debug!(%error, "the bar's events could not be counted");
             0
         });
-        self.events = Some((stamp, count));
+        self.events_by_stamp = Some((stamp, count));
         let Some(landed) = self.drop.as_mut().and_then(|drop| drop.landed.as_mut()) else {
             return Vec::new();
         };
