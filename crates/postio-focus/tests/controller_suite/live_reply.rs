@@ -2,7 +2,6 @@ use crate::search_support::shown;
 use crate::threads::{
     List, answer, member_id, read_asked, ringed, run, view, window_of, window_on_harbor,
 };
-use chrono::{TimeZone, Utc};
 use postio_core::{CommandId, Event};
 use postio_focus::{Effect, FocusController, Input, Intent};
 use postio_model::thread_view::{Line, ThreadMember, ThreadView};
@@ -18,10 +17,10 @@ fn with_replies(replies: usize) -> ThreadView {
             id: member_id(THREAD, 6 + index),
             from: Some(EmailAddress::new(Some("Ana Ruiz"), "ana@example.com")),
             own: false,
-            at: postio_model::chrono_bridge::to_timestamp(
-                Utc.with_ymd_and_hms(2026, 9, 21, 10, index as u32, 0)
-                    .unwrap(),
-            ),
+            at: jiff::civil::datetime(2026, 9, 21, 10, (index as u32) as i8, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             seen: false,
             has_attachments: false,
             line: Line::Own(format!("+1 to Ben on exports, number {index}.")),

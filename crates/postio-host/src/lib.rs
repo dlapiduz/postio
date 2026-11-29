@@ -831,7 +831,11 @@ impl Inner {
                     return InOrder::Answered(Resp::Stopped);
                 };
                 let account = draft.account_id;
-                let queued = entry.drafts.send(generation, *draft, at);
+                let queued = entry.drafts.send(
+                    generation,
+                    *draft,
+                    at.map(postio_model::chrono_bridge::from_timestamp),
+                );
                 // The row left Drafts for the Outbox, so everybody's list moved: the news goes to
                 // the hub.
                 let hub = self.hub.clone();
@@ -1289,7 +1293,13 @@ impl Inner {
                 query,
                 today,
             } => Resp::Relaxed(
-                search::relaxations(&self.wiring.database, account, &query, today).await,
+                search::relaxations(
+                    &self.wiring.database,
+                    account,
+                    &query,
+                    postio_model::chrono_bridge::from_date(today),
+                )
+                .await,
             ),
             Req::Suggest {
                 account,
@@ -1313,7 +1323,13 @@ impl Inner {
                 today,
                 searches,
             } => Resp::SavedCounts(
-                search::saved_counts(&self.wiring.database, account, today, &searches).await,
+                search::saved_counts(
+                    &self.wiring.database,
+                    account,
+                    postio_model::chrono_bridge::from_date(today),
+                    &searches,
+                )
+                .await,
             ),
             Req::StoredBody(message) => {
                 Resp::StoredBody(search::stored_body(&self.wiring.database, message).await)
@@ -1621,9 +1637,13 @@ impl Inner {
                 .draft_counts(account)
                 .await
                 .map_or_else(Resp::Failed, Resp::DraftCounts),
-            Req::DigestPreview { queries, since } => focus::rules::preview(self, &queries, since)
-                .await
-                .map_or_else(Resp::Failed, Resp::DigestPreview),
+            Req::DigestPreview { queries, since } => focus::rules::preview(
+                self,
+                &queries,
+                postio_model::chrono_bridge::from_timestamp(since),
+            )
+            .await
+            .map_or_else(Resp::Failed, Resp::DigestPreview),
             Req::SaveDigestRule { replacing, rule } => {
                 done(focus::rules::save(self, replacing, rule).await)
             }
@@ -2314,7 +2334,7 @@ impl Inner {
             mailboxes,
             group_by,
             groups as usize,
-            chrono::Local::now().date_naive(),
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
         )
         .await
     }

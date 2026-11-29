@@ -154,7 +154,10 @@ async fn the_inbox_fills_with_focus_rows_that_carry_their_marker() {
         .date_naive();
     assert_eq!(
         row.day_heading,
-        postio_ui::focus_row::day_heading(arrived, chrono::Local::now().date_naive())
+        postio_ui::focus_row::day_heading(
+            postio_model::chrono_bridge::to_date(arrived),
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive())
+        )
     );
     let marker = row.marker.expect("the question's marker line");
     assert_eq!(marker.chip, "Question");

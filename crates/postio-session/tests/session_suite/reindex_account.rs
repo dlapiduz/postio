@@ -7,7 +7,9 @@ use postio_storage::test_support;
 async fn hits(connection: &Connection, account: postio_model::AccountId, query: &str) -> usize {
     let parsed = postio_search::parse(
         query,
-        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     postio_index::search(
         connection,
@@ -19,7 +21,7 @@ async fn hits(connection: &Connection, account: postio_model::AccountId, query: 
             limit: 500,
             order: postio_search::ResultOrder::Relevance,
         },
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("search runs")
@@ -51,11 +53,7 @@ async fn a_rebuild_makes_mail_findable_again_and_reports_progress_as_it_goes() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     let messages = MessageRepository::new(&connection);
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.subject = Some("Quarterly engine notes".to_string());
     messages.create(&mut message).await.expect("create");
     messages
@@ -132,11 +130,7 @@ async fn a_rebuild_touches_only_the_account_it_was_asked_for() {
         (first.id, first_inbox, "alpha"),
         (second.id, second_inbox, "beta"),
     ] {
-        let mut message = Message::new(
-            account,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = Message::new(account, inbox, jiff::Timestamp::now());
         messages.create(&mut message).await.expect("create");
         messages
             .set_body(

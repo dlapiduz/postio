@@ -199,8 +199,12 @@ fn card(
         return;
     };
     let theme = rows.theme;
-    let line = postio_ui::focus_row::marker_line(marker, now.with_timezone(&chrono::Utc), &Local)
-        .capturing(capture);
+    let line = postio_ui::focus_row::marker_line(
+        marker,
+        postio_model::chrono_bridge::to_timestamp(now.with_timezone(&chrono::Utc)),
+        &jiff::tz::TimeZone::system(),
+    )
+    .capturing(capture);
     let accent = theme.style(super::list::marker_role(&line));
     let surface = theme.style(Role::Surface);
     let width = rows.width;
@@ -474,7 +478,10 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: DateTime<Local>) -> D
     rows.hairline();
 
     let label = |name: &str| Span::styled(format!("{name:<6}"), dim);
-    let date = postio_ui::focus_row::message_date(member.when, now);
+    let date = postio_ui::focus_row::message_date(
+        postio_model::chrono_bridge::to_timestamp(member.when),
+        postio_model::chrono_bridge::to_system_zoned(now),
+    );
     let from = match &member.address {
         Some(address) if address != member.from.as_str() && !member.from.as_str().is_empty() => {
             format!(

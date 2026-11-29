@@ -2,13 +2,6 @@
 //! `Rc`/`RefCell`, work over a channel.
 //! Callers await a reply and never block, because the caller is the UI.
 
-use std::cell::RefCell;
-use std::fmt;
-use std::rc::Rc;
-use std::sync::{Arc, Mutex};
-use std::time::{Duration, Instant};
-
-use chrono::Utc;
 use futures_util::StreamExt;
 use futures_util::stream::FuturesUnordered;
 use postio_account::auth::TokenSource;
@@ -30,6 +23,11 @@ use postio_sync::{
     ReconnectPolicy, RetryPolicy, SmtpContext, Supervisor, SyncError, SyncStatus, Wake, Watch,
     WatchPolicy, Watcher, backfill, discover, initial, resync,
 };
+use std::cell::RefCell;
+use std::fmt;
+use std::rc::Rc;
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
 
 /// Re-exported from `postio-sync`; the frontend never sees these (this module is behind the
 /// `runtime` feature).
@@ -630,7 +628,7 @@ fn run(
             // (#109).
             let moved = state
                 .supervisor
-                .poll(parts.backend.as_ref(), Utc::now(), entropy())
+                .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
                 .await;
             announce_link(&parts, &mut state, moved);
             handle_link_transition(&parts, &store, &mut state).await;
@@ -638,9 +636,10 @@ fn run(
             loop {
                 // Computed before `select!` so the branch holds a number, not a borrow of `state`.
                 let link_due = match state.supervisor.link() {
-                    postio_sync::Link::Waiting { retry_at, .. } => {
-                        Some((*retry_at - Utc::now()).to_std().unwrap_or(Duration::ZERO))
-                    }
+                    postio_sync::Link::Waiting { retry_at, .. } => Some(
+                        std::time::Duration::try_from(*retry_at - jiff::Timestamp::now())
+                            .unwrap_or(Duration::ZERO),
+                    ),
                     _ => None,
                 };
                 tokio::select! {
@@ -661,14 +660,14 @@ fn run(
                     } => {
                         let moved = state
                             .supervisor
-                            .poll(parts.backend.as_ref(), Utc::now(), entropy())
+                            .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
                             .await;
                         announce_link(&parts, &mut state, moved);
                     }
                     _ = ticker.tick() => {
                         let moved = state
                             .supervisor
-                            .poll(parts.backend.as_ref(), Utc::now(), entropy())
+                            .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
                             .await;
                         announce_link(&parts, &mut state, moved);
                         wake_due_snoozes(&parts, &store).await;
@@ -680,7 +679,7 @@ fn run(
                     // supervisor's, since NetworkManager knows interfaces, not servers.
                     Ok(()) = network_changed.changed() => {
                         let reported = *network_changed.borrow_and_update();
-                        let moved = state.supervisor.set_network(reported, Utc::now());
+                        let moved = state.supervisor.set_network(reported, jiff::Timestamp::now());
                         announce_link(&parts, &mut state, moved);
                     }
                 }
@@ -788,7 +787,7 @@ fn run(
                     // Defence in depth: a step that vanished unreported must not leave its mailbox
                     // treated as covered.
                     if let Some(watcher) = state.watcher.as_mut() {
-                        watcher.interrupted(Utc::now());
+                        watcher.interrupted(jiff::Timestamp::now());
                     }
                 }
             }
@@ -841,10 +840,7 @@ async fn has_queued_work(parts: &EngineParts, store: &Store) -> bool {
         return false;
     };
     OperationQueueRepository::new(&connection)
-        .pending(
-            parts.account,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        )
+        .pending(parts.account, jiff::Timestamp::now())
         .await
         .is_ok_and(|due| !due.is_empty())
 }
@@ -857,10 +853,7 @@ async fn wake_due_snoozes(parts: &EngineParts, store: &Store) {
         return;
     };
     let Ok(woken) = MessageRepository::new(&connection)
-        .wake_due(
-            parts.account,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        )
+        .wake_due(parts.account, jiff::Timestamp::now())
         .await
     else {
         return;
@@ -1085,10 +1078,11 @@ async fn keep_watch(
         // Not past a backoff's due time, or a body asked for meanwhile is told the link is down
         // (#1985).
         let wait = match state.supervisor.link() {
-            postio_sync::Link::Waiting { retry_at, .. } => (*retry_at - Utc::now())
-                .to_std()
-                .unwrap_or(Duration::ZERO)
-                .min(POLL_INTERVAL),
+            postio_sync::Link::Waiting { retry_at, .. } => {
+                std::time::Duration::try_from(*retry_at - jiff::Timestamp::now())
+                    .unwrap_or(Duration::ZERO)
+                    .min(POLL_INTERVAL)
+            }
             _ => POLL_INTERVAL,
         };
         tokio::select! {
@@ -1108,7 +1102,7 @@ async fn keep_watch(
         return;
     };
 
-    let now = Utc::now();
+    let now = jiff::Timestamp::now();
     // Push first, unless a download is in progress: an `IDLE` is held for minutes and the backfill
     // does
     // not wake `interruption`, so a one-round-trip `STATUS` is used instead.
@@ -1147,10 +1141,10 @@ async fn keep_watch(
                 }
             };
             match result {
-                Ok(events) => watcher.woke(mailbox, &events, Utc::now()),
+                Ok(events) => watcher.woke(mailbox, &events, jiff::Timestamp::now()),
                 Err(error) => {
-                    watcher.failed(mailbox, Utc::now());
-                    let moved = state.supervisor.observe(&error, Utc::now());
+                    watcher.failed(mailbox, jiff::Timestamp::now());
+                    let moved = state.supervisor.observe(&error, jiff::Timestamp::now());
                     announce_link(parts, state, moved);
                     return;
                 }
@@ -1159,17 +1153,19 @@ async fn keep_watch(
         // An interruption waits out a `STATUS` rather than dropping a half-read reply into the
         // store.
         Watch::Poll { mailbox, path } => match parts.backend.status(&path).await {
-            Ok(status) => watcher.observed(mailbox, &status, Utc::now()),
+            Ok(status) => watcher.observed(mailbox, &status, jiff::Timestamp::now()),
             Err(error) => {
-                watcher.failed(mailbox, Utc::now());
-                let moved = state.supervisor.observe(&error, Utc::now());
+                watcher.failed(mailbox, jiff::Timestamp::now());
+                let moved = state.supervisor.observe(&error, jiff::Timestamp::now());
                 announce_link(parts, state, moved);
                 return;
             }
         },
         Watch::Wait { until } => {
             let delay = until
-                .map(|at| (at - Utc::now()).to_std().unwrap_or_default())
+                .map(|at| {
+                    std::time::Duration::try_from(at - jiff::Timestamp::now()).unwrap_or_default()
+                })
                 .unwrap_or(POLL_INTERVAL);
             tokio::select! {
                 _ = tokio::time::sleep(delay.clamp(WATCH_FLOOR, POLL_INTERVAL)) => {}
@@ -1480,7 +1476,10 @@ impl Committed<'_> {
     fn batch(&mut self, progress: Progress) {
         self.repaint.batch_committed(self.parts.clock.now());
         self.yield_point.notify_one();
-        let reported = self.status.borrow_mut().on_progress(progress, Utc::now());
+        let reported = self
+            .status
+            .borrow_mut()
+            .on_progress(progress, jiff::Timestamp::now());
         if let Some(status) = reported {
             // Counts and an outcome, all a log may carry about mail.
             tracing::debug!(
@@ -1890,7 +1889,7 @@ async fn serve(job: Job, parts: &EngineParts, store: &Store, state: &mut State) 
             let _ = reply.send(outcome);
         }
         Job::RetryNow { reply } => {
-            let moved = state.supervisor.retry_now(Utc::now());
+            let moved = state.supervisor.retry_now(jiff::Timestamp::now());
             announce_link(parts, state, moved);
             let _ = reply.send(state.supervisor.link().clone());
         }
@@ -1898,7 +1897,9 @@ async fn serve(job: Job, parts: &EngineParts, store: &Store, state: &mut State) 
             state: network,
             reply,
         } => {
-            let moved = state.supervisor.set_network(network, Utc::now());
+            let moved = state
+                .supervisor
+                .set_network(network, jiff::Timestamp::now());
             announce_link(parts, state, moved);
             let _ = reply.send(state.supervisor.link().clone());
         }
@@ -1940,7 +1941,7 @@ async fn drain(
     if !state.supervisor.link().is_online() {
         let moved = state
             .supervisor
-            .poll(parts.backend.as_ref(), Utc::now(), entropy())
+            .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
             .await;
         announce_link(parts, state, moved);
     }
@@ -1975,7 +1976,7 @@ async fn run_drain(parts: &EngineParts, store: &Store) -> Result<DrainSummary, S
     let drainer = Drainer::with_policy(parts.backend.as_ref(), parts.retry).with_smtp(smtp);
 
     let report = drainer
-        .drain(&connection, parts.account, Utc::now())
+        .drain(&connection, parts.account, jiff::Timestamp::now())
         .await?;
 
     tracing::debug!(
@@ -2018,7 +2019,7 @@ fn settle_drain(
             // Noticed by the operation that hit it, not the next tick: a session that died
             // mid-drain has already cost the user one action.
             if let SyncError::Backend(backend) = &error {
-                let moved = state.supervisor.observe(backend, Utc::now());
+                let moved = state.supervisor.observe(backend, jiff::Timestamp::now());
                 announce_link(parts, state, moved);
             }
             Err(EngineError::new(error.to_string()))
@@ -2097,7 +2098,7 @@ async fn sync_wave(
     if !state.supervisor.link().is_online() {
         let moved = state
             .supervisor
-            .poll(parts.backend.as_ref(), Utc::now(), entropy())
+            .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
             .await;
         announce_link(parts, state, moved);
     }
@@ -2391,11 +2392,11 @@ async fn sync_wave(
                 let step = state
                     .watcher
                     .as_mut()
-                    .map_or(Watch::Wait { until: None }, |watcher| watcher.next_push(Utc::now()));
+                    .map_or(Watch::Wait { until: None }, |watcher| watcher.next_push(jiff::Timestamp::now()));
                 match step {
                     Watch::Wait { until } => {
                         let delay = until
-                            .map(|at| (at - Utc::now()).to_std().unwrap_or_default())
+                            .map(|at| std::time::Duration::try_from(at - jiff::Timestamp::now()).unwrap_or_default())
                             .unwrap_or(POLL_INTERVAL);
                         look_at = Some(
                             tokio::time::Instant::now() + delay.clamp(WATCH_FLOOR, POLL_INTERVAL),
@@ -2503,7 +2504,7 @@ enum Look {
 }
 
 fn settle_look(parts: &EngineParts, state: &mut State, look: Look) -> Option<MailboxId> {
-    let now = Utc::now();
+    let now = jiff::Timestamp::now();
     let (mailbox, wake) = match look {
         Look::Woke(mailbox, Ok(events)) => {
             (mailbox, state.watcher.as_mut()?.woke(mailbox, &events, now))
@@ -2621,7 +2622,7 @@ async fn settle_body(
 ) {
     let outcome = result.unwrap_or_else(|error| {
         if let SyncError::Backend(backend) = &error {
-            let moved = state.supervisor.observe(backend, Utc::now());
+            let moved = state.supervisor.observe(backend, jiff::Timestamp::now());
             announce_link(parts, state, moved);
             if backend.requires_full_resync() && !state.to_sync.contains(&mailbox) {
                 tracing::debug!(
@@ -2857,10 +2858,7 @@ async fn sync_pass(
         // Recorded here, where a pass has completed: a failed pass has not synced the folder
         // (#1281).
         if let Err(error) = MailboxRepository::new(connection)
-            .record_sync(
-                mailbox,
-                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-            )
+            .record_sync(mailbox, jiff::Timestamp::now())
             .await
         {
             tracing::warn!(%error, "the folder synced but the time could not be recorded");
@@ -2913,7 +2911,7 @@ async fn settle_pass(
         result,
         arrived,
     } = outcome;
-    let now = Utc::now();
+    let now = jiff::Timestamp::now();
 
     // A cancelled pass is neither a failure nor a completed one: it keeps what it committed and
     // leaves the supervisor alone, since the link is fine.
@@ -3040,7 +3038,7 @@ async fn sync(
     if !state.supervisor.link().is_online() {
         let moved = state
             .supervisor
-            .poll(parts.backend.as_ref(), Utc::now(), entropy())
+            .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
             .await;
         announce_link(parts, state, moved);
     }
@@ -3556,7 +3554,7 @@ mod tests {
             size: 100,
             text_size: 100,
             rank: 0,
-            received_at: Utc::now(),
+            received_at: jiff::Timestamp::now(),
             want: postio_sync::Want::Text,
         }
     }
@@ -3662,7 +3660,7 @@ mod tests {
 
     #[test]
     fn a_queued_ask_on_a_link_that_is_down_says_it_cannot_be_reached() {
-        let now = Utc::now();
+        let now = jiff::Timestamp::now();
         let up = Link::Online { since: now };
         let starting = Link::Waiting {
             attempts: 0,
@@ -3767,7 +3765,7 @@ mod tests {
         let mut message = postio_model::Message::new(
             account_of(&parts).await.id,
             inbox.id,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         message.size = 5_000;
         message.server.uid = Some(postio_model::Uid::new(1));
@@ -3835,7 +3833,7 @@ mod tests {
         let mut state = empty_state();
         state
             .supervisor
-            .poll(parts.backend.as_ref(), Utc::now(), 0)
+            .poll(parts.backend.as_ref(), jiff::Timestamp::now(), 0)
             .await;
         assert!(state.supervisor.link().is_online(), "the mock connects");
         let connection = database.connect().await.expect("checkout");

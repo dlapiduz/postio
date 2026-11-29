@@ -24,9 +24,7 @@ async fn store() -> (test_support::TempStore, postio_model::ids::AccountId) {
         let mut message = Message::new(
             account.id,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(
-                chrono::Utc::now() - chrono::Duration::minutes(offset),
-            ),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(offset),
         );
         message.subject = Some(subject.to_string());
         message.sync.body_state = BodyState::Full;
@@ -61,7 +59,9 @@ async fn run(
     let connection = database.connect().await.expect("checkout");
     let query = postio_search::parse(
         text,
-        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     postio_session::search::execute(
         &connection,
@@ -159,9 +159,7 @@ async fn a_word_that_found_mail_is_shown_as_typed() {
 #[tokio::test]
 async fn a_search_is_timed_on_the_app_clock() {
     let (database, account) = store().await;
-    postio_ui::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
-        chrono::Local::now(),
-    ));
+    postio_ui::clock::freeze(jiff::ZonedDateTime::now());
     let results = run(&database, account, "quarterly").await;
     postio_ui::clock::thaw();
     assert_eq!(results.total_hits, 2);

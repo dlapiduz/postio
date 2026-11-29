@@ -114,7 +114,7 @@ async fn a_first_sync_issues_no_full_scan_of_a_table_that_grows() {
             size: 1_024,
             text_size: 1_024,
             rank: postio_sync::order::sync_priority(inbox.role),
-            received_at: at(uid as i64),
+            received_at: postio_model::chrono_bridge::to_timestamp(at(uid as i64)),
             want: Want::Text,
         };
         fetch_body(

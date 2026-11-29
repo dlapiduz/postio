@@ -6,8 +6,6 @@
 //! instant `send_message` returns `Ok`; `resolve` reads both back.
 //! Every attempt carries the `Message-ID` minted by `DraftRepository::queue_send`, so Postio
 //! recognises its own message when it comes back (#674). At-most-once submission.
-
-use chrono::Utc;
 use postio_account::auth::{TokenSource, with_credential};
 use postio_account::backend::{AppendMessage, MailBackend};
 use postio_account::secret::AccountKey;
@@ -63,7 +61,7 @@ pub(crate) struct SendJob {
     /// time they are applied.
     labels: Vec<(LabelId, String)>,
     /// When the "remind if no reply" reminder falls due, set as the sent copy is filed.
-    remind_at: Option<chrono::DateTime<Utc>>,
+    remind_at: Option<jiff::Timestamp>,
     answers: Option<MessageId>,
 }
 
@@ -235,9 +233,7 @@ pub(crate) async fn resolve(
         sent_mailbox_path: sent.path,
         drafts_copy,
         labels,
-        remind_at: draft
-            .remind_at
-            .map(postio_model::chrono_bridge::from_timestamp),
+        remind_at: draft.remind_at,
         answers: parent
             .as_ref()
             .filter(|parent| parent.account_id == account.id)
@@ -321,7 +317,7 @@ async fn answer(
             &Operation::SetFlags {
                 flags: FlagSet::from_iter([Flag::Answered]),
             },
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
         )
         .await?;
     Ok(())
@@ -450,11 +446,8 @@ async fn file_sent_locally(
     smtp: &SmtpContext<'_>,
     job: &SendJob,
 ) -> Option<Message> {
-    let mut message = mime::parse(&job.raw).into_message(
-        job.account,
-        job.sent_mailbox,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut message =
+        mime::parse(&job.raw).into_message(job.account, job.sent_mailbox, jiff::Timestamp::now());
     message.flags = job.sent_flags();
     message.labels = job.label_ids();
     message.bcc = job.bcc.clone();
@@ -533,12 +526,7 @@ async fn remind_on_the_conversation(connection: &Connection, job: &SendJob, copy
         return;
     };
     if let Err(error) = postio_storage::repository::ReminderRepository::new(connection)
-        .set(
-            thread,
-            copy.id,
-            postio_model::chrono_bridge::to_timestamp(due),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        )
+        .set(thread, copy.id, due, jiff::Timestamp::now())
         .await
     {
         tracing::warn!(%error, "could not set a sent message's reminder");
@@ -555,7 +543,7 @@ async fn label_members(
     let messages = MessageRepository::new(connection);
     let labels = LabelRepository::new(connection);
     let queue = OperationQueueRepository::new(connection);
-    let at = Utc::now();
+    let at = jiff::Timestamp::now();
     for member in members.into_iter().filter(|member| *member != copy) {
         let Some(message) = messages.get(member).await? else {
             continue;
@@ -583,7 +571,7 @@ async fn label_members(
                 job.account,
                 OperationTarget::Message(member),
                 &Operation::SetFlags { flags: added },
-                postio_model::chrono_bridge::to_timestamp(at),
+                at,
             )
             .await?;
     }
@@ -699,7 +687,7 @@ async fn confirm_sent_copy(
             let mut message = mime::parse(&job.raw).into_message(
                 job.account,
                 job.sent_mailbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+                jiff::Timestamp::now(),
             );
             message.flags = flags;
             message.labels = job.label_ids();

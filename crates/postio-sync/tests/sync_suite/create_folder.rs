@@ -71,7 +71,11 @@ async fn a_pending_folder_is_created_on_the_server_and_stops_being_pending() {
     let backend = server().await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -96,7 +100,11 @@ async fn a_refused_create_is_said_and_the_folder_stays_pending() {
     backend.refuse_creates("folder quota reached");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -141,7 +149,11 @@ async fn a_move_into_a_folder_still_being_created_waits_instead_of_failing() {
         .expect("enqueue the move");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 

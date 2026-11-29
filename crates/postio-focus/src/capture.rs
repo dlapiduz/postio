@@ -1,7 +1,6 @@
 //! Capture: a task or note written to the vault from a message, and the `postio://` links back.
 //! Capture opens only when a vault is configured, and says how to name one otherwise.
 
-use chrono::NaiveDate;
 use postio_client::protocol::VaultPicture;
 use postio_core::CommandId;
 use postio_model::MessageId;
@@ -22,7 +21,7 @@ pub struct CaptureView {
     pub text: String,
     pub subject_key: Option<String>,
     pub has_due: bool,
-    pub due: Option<NaiveDate>,
+    pub due: Option<jiff::civil::Date>,
     pub due_label: String,
     pub picks: Vec<Pick>,
     pub project_title: String,
@@ -55,7 +54,7 @@ pub(crate) struct Capture {
     mode: Mode,
     source: Source,
     text: String,
-    due: Option<NaiveDate>,
+    due: Option<jiff::civil::Date>,
     picture: Option<VaultPicture>,
     project: Option<Project>,
     suggested: bool,
@@ -71,7 +70,7 @@ impl Capture {
         Task {
             text: self.text.clone(),
             message: self.source.message,
-            due: self.due.map(postio_model::chrono_bridge::to_date),
+            due: self.due,
         }
     }
 
@@ -325,7 +324,7 @@ impl FocusController {
     }
 
     pub(crate) fn capture_view(&mut self) -> Option<CaptureView> {
-        let today = self.now().date_naive();
+        let today = self.now().date();
         let keymap = self.keymap().clone();
         let mut next = self.stamps;
         let capture = self.capture.as_mut()?;

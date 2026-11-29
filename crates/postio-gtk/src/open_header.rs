@@ -201,8 +201,10 @@ impl HeaderCard {
                 }
             }
         }
-        self.date
-            .set_text(&postio_ui::focus_row::message_date(date, now));
+        self.date.set_text(&postio_ui::focus_row::message_date(
+            postio_model::chrono_bridge::to_timestamp(date),
+            postio_model::chrono_bridge::to_system_zoned(now),
+        ));
         recipients(&self.to_label, &self.to, to);
         recipients(&self.cc_label, &self.cc, cc);
     }

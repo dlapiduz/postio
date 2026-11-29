@@ -4,10 +4,6 @@
 //! the inbox so the decision and the list agree.
 //! At most four statements per arrival; a message no rule would act on costs no read.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
-
-use chrono::{Local, Utc};
 use postio_classify::{Digests, Facts, Layer, Outcome, ReasonKind, Rules, Senders};
 use postio_config::{FocusConfig, FocusFilter};
 use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, ThreadId};
@@ -18,6 +14,8 @@ use postio_storage::repository::{
     FilterLayer, FilterReason, IdentityRepository, MailboxRepository, ReminderRepository,
     ThreadRepository,
 };
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::Arc;
 
 use super::facts::Known;
 use super::{FiledMessage, FilingEffects, FilingPass};
@@ -43,7 +41,7 @@ impl BuiltIn {
                 applicable
                     .iter()
                     .map(|(rule, _)| (rule.name.as_str(), rule.queries.as_slice())),
-                postio_model::chrono_bridge::to_date(Local::now().date_naive()),
+                jiff::ZonedDateTime::now().date(),
             ),
         }
     }
@@ -224,7 +222,8 @@ impl FocusFiling {
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
         let plan = self.plan(transaction, filed).await?;
-        self.carry_out(transaction, plan, false, Utc::now()).await
+        self.carry_out(transaction, plan, false, jiff::Timestamp::now())
+            .await
     }
 
     async fn plan<'m>(
@@ -274,17 +273,13 @@ impl FocusFiling {
         transaction: &Connection,
         plan: Plan<'_>,
         holding: bool,
-        now: chrono::DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Result<FilingEffects, SyncError> {
         let mut effects = FilingEffects::default();
         if holding {
             for (message, rule) in plan.holds {
                 DigestRepository::new(transaction)
-                    .hold(
-                        message,
-                        rule.as_str(),
-                        postio_model::chrono_bridge::to_timestamp(now),
-                    )
+                    .hold(message, rule.as_str(), now)
                     .await?;
                 effects.held.push(message);
             }
@@ -301,7 +296,7 @@ impl FocusFiling {
                     reason: stored,
                     source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
                     layer: stored_layer(reason.layer),
-                    decided_at: postio_model::chrono_bridge::to_timestamp(now),
+                    decided_at: now,
                 })
                 .await?;
             marking
@@ -318,14 +313,7 @@ impl FocusFiling {
         }
         // Queued before the moves so the server moves messages that already say why (#2076).
         for ((account, reason), messages) in &marking {
-            actions::mark_filtered(
-                transaction,
-                *account,
-                messages,
-                Some(*reason),
-                postio_model::chrono_bridge::to_timestamp(now),
-            )
-            .await?;
+            actions::mark_filtered(transaction, *account, messages, Some(*reason), now).await?;
         }
         for ((account, archive), by_source) in &leaving {
             actions::relocate(
@@ -334,7 +322,7 @@ impl FocusFiling {
                 by_source,
                 *archive,
                 Relocation::Move,
-                postio_model::chrono_bridge::to_timestamp(now),
+                now,
             )
             .await?;
         }
@@ -349,7 +337,7 @@ impl FilingPass for FocusFiling {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
-        let now = Utc::now();
+        let now = jiff::Timestamp::now();
         let plan = self.plan(transaction, filed).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
@@ -384,7 +372,7 @@ fn may_answer(message: &FiledMessage<'_>) -> bool {
 async fn answer_reminders(
     transaction: &Connection,
     filed: &[FiledMessage<'_>],
-    now: chrono::DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<(), SyncError> {
     let mut threads: Vec<ThreadId> = filed
         .iter()
@@ -421,13 +409,9 @@ async fn answer_reminders(
             continue;
         }
         if reminder.fired_at.is_some() {
-            reminders
-                .settle(reminder.id, postio_model::chrono_bridge::to_timestamp(now))
-                .await?;
+            reminders.settle(reminder.id, now).await?;
         } else {
-            reminders
-                .cancel(reminder.id, postio_model::chrono_bridge::to_timestamp(now))
-                .await?;
+            reminders.cancel(reminder.id, now).await?;
         }
     }
     Ok(())
@@ -502,11 +486,7 @@ mod tests {
         let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
         let decisions = FilterDecisionRepository::new(&connection);
         for kind in ReasonKind::ALL {
-            let mut message = postio_model::Message::new(
-                account.id,
-                inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
             let id = postio_storage::repository::MessageRepository::new(&connection)
                 .create(&mut message)
                 .await
@@ -517,7 +497,7 @@ mod tests {
                     reason: stored_reason(kind),
                     source: None,
                     layer: stored_layer(Layer::Header),
-                    decided_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
+                    decided_at: jiff::Timestamp::now(),
                 })
                 .await
                 .unwrap_or_else(|error| panic!("{kind:?} was refused: {error}"));

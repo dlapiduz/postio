@@ -100,7 +100,7 @@ async fn an_inline_image_synced_from_a_server_resolves_to_its_bytes() {
             size: stored.size,
             text_size: stored.size,
             rank: postio_sync::order::sync_priority(inbox.role),
-            received_at: postio_model::chrono_bridge::from_timestamp(stored.received_at),
+            received_at: stored.received_at,
             want: Want::Text,
         },
         policy.max_inline_bytes,

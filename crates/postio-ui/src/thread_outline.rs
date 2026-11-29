@@ -1,7 +1,5 @@
 //! The thread menu and the outline (spec 013 US5), composed from the live keymap so both frontends
 //! show the person's keys.
-
-use chrono::{DateTime, Local};
 use postio_core::{CommandId, Keymap};
 use postio_model::MessageId;
 use postio_model::thread_view::ThreadView;
@@ -38,11 +36,11 @@ pub fn rows_of(
     current: usize,
     me: &[postio_model::EmailAddress],
     keymap: &Keymap,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> Vec<OutlineRow> {
     (0..view.members.len())
         .filter_map(|index| {
-            let child = ChildRowView::member(view, index, me, keymap, now)?;
+            let child = ChildRowView::member(view, index, me, keymap, now.clone())?;
             Some(OutlineRow {
                 index,
                 number: index as u32 + 1,
@@ -216,12 +214,13 @@ pub fn menu(keymap: &Keymap, muted: bool, can_split: bool) -> ThreadMenuView {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeZone, Utc};
     use postio_model::thread_view::{Line, ThreadMember};
     use postio_model::{EmailAddress, ThreadId};
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 21, 12, 0, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 21, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn member(id: i64, name: &str, line: &str, seen: bool) -> ThreadMember {
@@ -232,9 +231,10 @@ mod tests {
                 format!("{}@example.com", name.to_lowercase().replace(' ', ".")),
             )),
             own: false,
-            at: postio_model::chrono_bridge::to_timestamp(
-                Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
-            ),
+            at: jiff::civil::datetime(2026, 9, 21, 9, 14, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             seen,
             has_attachments: false,
             line: Line::Own(line.into()),

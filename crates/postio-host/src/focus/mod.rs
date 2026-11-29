@@ -315,7 +315,7 @@ fn due_timer(
                 tick.tick().await;
                 let config = config.read().expect("never poisoned").clone();
                 let mut surfaced_changed = false;
-                match deliver_due(&database, &config, &chrono::Local::now()).await {
+                match deliver_due(&database, &config, &jiff::ZonedDateTime::now()).await {
                     Ok(0) => {}
                     Ok(delivered) => {
                         tracing::debug!(delivered, "Focus delivered digests");

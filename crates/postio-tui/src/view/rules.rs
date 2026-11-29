@@ -164,7 +164,9 @@ fn row_line(
     let next = rule
         .due()
         .ok()
-        .and_then(|due| postio_ui::schedule::next_due(&due, &now))
+        .and_then(|due| {
+            postio_ui::schedule::next_due(&due, &postio_model::chrono_bridge::to_system_zoned(now))
+        })
         .map(digest::next_delivery)
         .unwrap_or_default();
     let held = digest::holds(holds);

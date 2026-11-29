@@ -1,9 +1,3 @@
-use std::cell::Cell;
-use std::path::PathBuf;
-use std::rc::Rc;
-use std::sync::Arc;
-
-use chrono::Utc;
 use postio_account::secret::MemorySecretStore;
 use postio_host::Host;
 use postio_mcp::{Audit, Backend, Held, Lease, Server};
@@ -14,6 +8,10 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 use serde_json::{Value, json};
+use std::cell::Cell;
+use std::path::PathBuf;
+use std::rc::Rc;
+use std::sync::Arc;
 
 pub const ADA: &str = "test@example.com";
 pub const OTHER: &str = "other@example.org";
@@ -183,11 +181,7 @@ impl World {
         mailbox: MailboxId,
         shape: impl FnOnce(&mut Message),
     ) -> MessageId {
-        let mut message = Message::new(
-            account,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account, mailbox, jiff::Timestamp::now());
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
             "mcp-suite-{}@example.invalid",
             self.next_id.replace(self.next_id.get() + 1)
@@ -256,12 +250,12 @@ impl World {
         self.rt.block_on(async {
             let connection = self.database.connect().await.expect("a connection");
             let queue = OperationQueueRepository::new(&connection);
-            let far = Utc::now() + chrono::Duration::days(3650);
+            let far = jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 3650);
             let mut all = Vec::new();
             for account in [self.ada, self.other] {
                 all.extend(
                     queue
-                        .pending(account, postio_model::chrono_bridge::to_timestamp(far))
+                        .pending(account, far)
                         .await
                         .expect("the queue")
                         .into_iter()

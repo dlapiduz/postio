@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{NaiveDate, TimeZone, Utc};
 use postio_client::protocol::VaultPicture;
 use postio_config::paths::Platform;
 use postio_config::{Config, FocusConfig};
@@ -17,8 +16,8 @@ struct List;
 
 const ASK: &str = "Could you send the slides by Friday?";
 
-fn friday() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 10, 2).expect("a day")
+fn friday() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 10, 2).expect("a day")
 }
 
 impl Rows for List {
@@ -33,11 +32,15 @@ impl Rows for List {
     }
     fn row(&self, position: u32) -> Option<FocusRow> {
         (position == 0).then(|| {
-            let at = Utc.with_ymd_and_hms(2026, 9, 28, 9, 0, 0).unwrap();
-            let due = chrono::Local
-                .from_local_datetime(&friday().and_hms_opt(12, 0, 0).unwrap())
+            let at = jiff::civil::datetime(2026, 9, 28, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .unwrap()
-                .to_utc();
+                .timestamp();
+            let due = friday()
+                .at(12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp();
             FocusRow::conversation(ThreadSummary {
                 id: Some(ThreadId::new(7)),
                 representative: MessageSummary {
@@ -46,7 +49,7 @@ impl Rows for List {
                     from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                     subject: Some("Quarterly review".to_owned()),
                     preview: None,
-                    received_at: postio_model::chrono_bridge::to_timestamp(at),
+                    received_at: at,
                     seen: false,
                     flagged: false,
                     answered: false,
@@ -62,13 +65,11 @@ impl Rows for List {
                 unread_count: 1,
                 flagged: false,
                 has_attachments: false,
-                last_at: postio_model::chrono_bridge::to_timestamp(at),
+                last_at: at,
                 marker: Some(MarkerSummary {
                     kind: MarkerKind::Todo,
                     excerpt: Some(ASK.to_owned()),
-                    when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                        due,
-                    ))),
+                    when: Some(MarkerWhen::Due(due)),
                     answer: None,
                     cancelled: false,
                     clash: None,
@@ -84,13 +85,11 @@ impl Rows for List {
 
 fn mac() -> FocusController {
     let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
-    let today = chrono::Local
-        .from_local_datetime(
-            &NaiveDate::from_ymd_opt(2026, 9, 28)
-                .unwrap()
-                .and_hms_opt(10, 0, 0)
-                .unwrap(),
-        )
+    let today = jiff::civil::Date::new(2026, 9, 28)
+        .ok()
+        .unwrap()
+        .at(10, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap();
     let _ = focus.handle(Input::Clock(Some(today)));
     focus
@@ -258,10 +257,7 @@ fn the_vault_suggests_a_project_and_mod_return_writes_the_line() {
     assert_eq!(written.as_ref(), Some(&project));
     assert_eq!(task.text, ASK);
     assert_eq!(task.message, MessageId::new(42));
-    assert_eq!(
-        task.due,
-        Some(postio_model::chrono_bridge::to_date(friday()))
-    );
+    assert_eq!(task.due, Some(friday()));
     let effects = focus.handle_on(
         Input::Reply(
             *ticket,

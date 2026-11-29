@@ -374,7 +374,8 @@ impl CaptureSheet {
             "From {} \u{b7} {} \u{b7} {}",
             source.sender, source.subject, source.when
         ));
-        self.due.set(source.due);
+        self.due
+            .set(source.due.map(postio_model::chrono_bridge::from_date));
         self.project.replace(None);
         self.suggested.set(false);
         self.picture.replace(VaultPicture::default());
@@ -476,30 +477,36 @@ impl CaptureSheet {
         }
         let chosen = self.due.get();
         let picks = capture::quick_picks(
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
-            chosen,
+            postio_model::chrono_bridge::to_date(
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
+            ),
+            chosen.map(postio_model::chrono_bridge::to_date),
         );
         for capture::Pick { words, day } in picks {
             let pick = gtk::ToggleButton::with_label(&words);
-            let kind = if day == chosen {
+            let kind = if day == chosen.map(postio_model::chrono_bridge::to_date) {
                 Kind::Secondary
             } else {
                 Kind::Ghost
             };
             postio_widgets::widgets::button::style(&pick, kind, Size::Small);
             pick.add_css_class("focus-capture-pick");
-            pick.set_active(day == chosen);
+            pick.set_active(day == chosen.map(postio_model::chrono_bridge::to_date));
             let weak = self.weak();
             pick.connect_clicked(move |_| {
                 if let Some(sheet) = weak.upgrade() {
-                    sheet.due.set(day);
+                    sheet
+                        .due
+                        .set(day.map(postio_model::chrono_bridge::from_date));
                     sheet.show_due();
                     sheet.show_preview();
                 }
             });
             self.picks.append(&pick);
         }
-        self.due_day.set_text(&capture::due_label(chosen));
+        self.due_day.set_text(&capture::due_label(
+            chosen.map(postio_model::chrono_bridge::to_date),
+        ));
     }
 
     fn show_project(&self) {
@@ -649,8 +656,11 @@ impl CaptureSheet {
             .borrow()
             .as_ref()
             .map_or_else(|| capture::INBOX.to_owned(), |project| project.name.clone());
-        self.footnote
-            .set_text(&capture::footnote(self.mode.get(), &place, self.due.get()));
+        self.footnote.set_text(&capture::footnote(
+            self.mode.get(),
+            &place,
+            self.due.get().map(postio_model::chrono_bridge::to_date),
+        ));
     }
 
     fn write(&self) {

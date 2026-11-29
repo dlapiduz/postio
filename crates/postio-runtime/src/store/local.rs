@@ -855,9 +855,7 @@ fn summarise_thread(row: ThreadListRow) -> Result<ThreadSummary, StoreError> {
         unread_count: row.unread_count,
         flagged: row.is_flagged,
         has_attachments: row.has_attachments,
-        last_at: postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_timestamp(row.last_at),
-        ),
+        last_at: row.last_at,
         marker: row.marker,
         copies: Vec::new(),
         muted: row.muted,
@@ -867,9 +865,7 @@ fn summarise_thread(row: ThreadListRow) -> Result<ThreadSummary, StoreError> {
             from: latest.from,
             subject: latest.subject,
             preview: latest.preview,
-            received_at: postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_timestamp(latest.received_at),
-            ),
+            received_at: latest.received_at,
             seen: latest.seen,
             flagged: latest.flagged,
             answered: latest.answered,
@@ -890,9 +886,7 @@ fn summarise(row: MessageListRow) -> MessageSummary {
         from: row.from,
         subject: row.subject,
         preview: row.preview,
-        received_at: postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_timestamp(row.received_at),
-        ),
+        received_at: row.received_at,
         seen: row.seen,
         flagged: row.flagged,
         answered: row.answered,

@@ -5,10 +5,6 @@
 //! A vanished message is detected by a `STORE` that updates nothing. Once SMTP accepts a send it is
 //! never retried or reported failed.
 
-use std::collections::BTreeSet;
-use std::time::Duration;
-
-use chrono::{DateTime, Utc};
 use postio_account::backend::{BackendError, Capabilities, FlagChange, MailBackend, UidMapping};
 use postio_model::{
     AccountId, Flag, FlagSet, MailboxId, MessageId, Operation, OperationId, OperationTarget,
@@ -16,6 +12,8 @@ use postio_model::{
 use postio_storage::BlobStore;
 use postio_storage::Connection;
 use postio_storage::repository::{MailboxRepository, MessageRepository, OperationQueueRepository};
+use std::collections::BTreeSet;
+use std::time::Duration;
 
 use crate::coalesce::{Step, coalesce};
 use crate::retry::RetryPolicy;
@@ -140,7 +138,7 @@ impl<'a> Drainer<'a> {
         &self,
         connection: &Connection,
         account: AccountId,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Result<DrainReport> {
         // Before the early return: an account holding only orphaned sends would otherwise take that
         // return every pass and never heal.
@@ -158,9 +156,7 @@ impl<'a> Drainer<'a> {
         }
 
         let queue = OperationQueueRepository::new(connection);
-        let batch = queue
-            .pending(account, postio_model::chrono_bridge::to_timestamp(now))
-            .await?;
+        let batch = queue.pending(account, now).await?;
         if batch.is_empty() {
             return Ok(DrainReport::default());
         }
@@ -180,9 +176,7 @@ impl<'a> Drainer<'a> {
         // Settled without a round trip; marked done, not deleted, since undo may still look for
         // them.
         for id in &plan.obsolete {
-            queue
-                .mark_done(*id, postio_model::chrono_bridge::to_timestamp(now))
-                .await?;
+            queue.mark_done(*id, now).await?;
             queue
                 .note(*id, "folded into an operation that undid it")
                 .await?;
@@ -717,7 +711,7 @@ impl<'a> Drainer<'a> {
         connection: &Connection,
         step: &Step,
         outcome: Outcome,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
         report: &mut DrainReport,
     ) -> Result<()> {
         let queue = OperationQueueRepository::new(connection);
@@ -726,18 +720,14 @@ impl<'a> Drainer<'a> {
         match outcome {
             Outcome::Applied => {
                 for id in &step.rows {
-                    queue
-                        .mark_done(*id, postio_model::chrono_bridge::to_timestamp(now))
-                        .await?;
+                    queue.mark_done(*id, now).await?;
                 }
                 report.applied += rows;
             }
             Outcome::Obsolete { reason } => {
                 // Settled, not failed; the reason is recorded for bug reports.
                 for id in &step.rows {
-                    queue
-                        .mark_done(*id, postio_model::chrono_bridge::to_timestamp(now))
-                        .await?;
+                    queue.mark_done(*id, now).await?;
                     queue.note(*id, &reason).await?;
                 }
                 report.obsolete += rows;
@@ -751,13 +741,7 @@ impl<'a> Drainer<'a> {
                 } else {
                     let retry_at = self.policy.next_attempt_at(now, attempts, after);
                     for id in &step.rows {
-                        queue
-                            .defer(
-                                *id,
-                                postio_model::chrono_bridge::to_timestamp(retry_at),
-                                &reason,
-                            )
-                            .await?;
+                        queue.defer(*id, retry_at, &reason).await?;
                     }
                     report.deferred += rows;
                 }
@@ -771,9 +755,7 @@ impl<'a> Drainer<'a> {
                 // recalled. `mark_done` because the unresolved thing is the message, which the
                 // draft's state carries.
                 for id in &step.rows {
-                    queue
-                        .mark_done(*id, postio_model::chrono_bridge::to_timestamp(now))
-                        .await?;
+                    queue.mark_done(*id, now).await?;
                     queue.note(*id, &reason).await?;
                 }
                 report.uncertain.push(FailedOperation {
@@ -793,13 +775,11 @@ impl<'a> Drainer<'a> {
         queue: &OperationQueueRepository<'_>,
         step: &Step,
         reason: &str,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
         report: &mut DrainReport,
     ) -> Result<()> {
         for id in &step.rows {
-            queue
-                .mark_failed(*id, postio_model::chrono_bridge::to_timestamp(now), reason)
-                .await?;
+            queue.mark_failed(*id, now, reason).await?;
         }
         // A give-up must be written on the draft too, or it sits `Queued` in the Outbox for ever
         // once `prune_settled` removes the operation.

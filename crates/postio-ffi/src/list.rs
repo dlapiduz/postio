@@ -102,10 +102,10 @@ impl postio_ui::conversation::ConversationMessage for RowFfi {
         self.seen
     }
 
-    fn received_at(&self) -> chrono::DateTime<chrono::Utc> {
+    fn received_at(&self) -> jiff::Timestamp {
         // Seconds cross the C ABI; an unrepresentable stamp sorts as the epoch rather than
         // panicking a redraw.
-        chrono::DateTime::from_timestamp(self.received_at, 0).unwrap_or_default()
+        jiff::Timestamp::from_second(self.received_at).unwrap_or_default()
     }
 
     fn ordinal(&self) -> i64 {

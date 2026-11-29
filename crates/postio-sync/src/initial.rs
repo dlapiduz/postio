@@ -5,12 +5,6 @@
 //! Does not decide whether a mailbox needs this, nor wipe on a `UIDVALIDITY` change; the caller
 //! does both.
 
-use std::collections::BTreeSet;
-use std::future::Future;
-use std::pin::Pin;
-use std::task::Poll;
-
-use chrono::Utc;
 use postio_account::backend::{
     BackendError, BackendResult, FetchedMessage, MailBackend, SelectMode, UidSet,
 };
@@ -19,6 +13,10 @@ use postio_storage::repository::{
     AccountRepository, MessageRepository, SyncStateRepository, ThreadingRepository,
 };
 use postio_storage::{Checkout, WritePriority};
+use std::collections::BTreeSet;
+use std::future::Future;
+use std::pin::Pin;
+use std::task::Poll;
 
 use crate::drain::SyncError;
 use crate::filing::{FiledMessage, FilingPass};
@@ -163,17 +161,13 @@ pub(crate) async fn enumerate(
         server_status = server_status.with_highest_mod_seq(mod_seq);
     }
 
-    let now = Utc::now();
+    let now = jiff::Timestamp::now();
     let first_sync = !SyncStateRepository::new(connection)
         .get(mailbox.id)
         .await?
         .is_some_and(|state| state.has_synced());
     SyncStateRepository::new(connection)
-        .observe(
-            mailbox.id,
-            &server_status,
-            postio_model::chrono_bridge::to_timestamp(now),
-        )
+        .observe(mailbox.id, &server_status, now)
         .await?;
 
     let highest_uid = selected.uid_next.get().saturating_sub(1);
@@ -181,7 +175,7 @@ pub(crate) async fn enumerate(
 
     if highest_uid < 1 {
         SyncStateRepository::new(connection)
-            .complete_full_sync(mailbox.id, postio_model::chrono_bridge::to_timestamp(now))
+            .complete_full_sync(mailbox.id, now)
             .await?;
         return Ok(report);
     }
@@ -322,7 +316,7 @@ pub(crate) async fn enumerate(
     }
 
     SyncStateRepository::new(connection)
-        .complete_full_sync(mailbox.id, postio_model::chrono_bridge::to_timestamp(now))
+        .complete_full_sync(mailbox.id, now)
         .await?;
     if first_sync {
         rethread_orphans(connection, mailbox).await;
@@ -731,11 +725,8 @@ mod carrying_ids_back_onto_a_shortened_batch {
     use postio_model::{AccountId, MailboxId, Message, MessageId, RemoteId};
 
     fn message(remote: Option<&str>, id: i64) -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.server.remote_id = remote.map(|remote| RemoteId::new(remote.to_owned()));
         message.id = MessageId::new(id);
         message

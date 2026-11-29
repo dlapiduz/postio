@@ -80,7 +80,7 @@ fn main() {
                 black_box(MEMBERS / 2),
                 black_box(found),
                 black_box(room),
-                now,
+                postio_model::chrono_bridge::to_system_zoned(now),
             ));
         });
         println!("{name:<34} {p50:>12.2?} {p95:>12.2?}");

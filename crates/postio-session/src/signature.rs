@@ -150,7 +150,7 @@ async fn check_one(
                 status: "not_here_yet".to_owned(),
                 reason: None,
                 fingerprint: None,
-                checked_at: chrono::Utc::now().timestamp(),
+                checked_at: jiff::Timestamp::now().as_second(),
             };
             write(connection, message, &absent).await?;
             return Ok(true);
@@ -232,7 +232,7 @@ fn row_of(verdict: &Verdict) -> VerdictRow {
         .to_owned(),
         reason: verdict.reason.map(reason_name),
         fingerprint: verdict.signer.clone(),
-        checked_at: chrono::Utc::now().timestamp(),
+        checked_at: jiff::Timestamp::now().as_second(),
     }
 }
 
@@ -324,7 +324,7 @@ pub async fn import_keys(
             .await;
         let keys = KeyRepository::new(&connection);
         let contacts = postio_storage::repository::ContactRepository::new(&connection);
-        let at = chrono::Utc::now().timestamp();
+        let at = jiff::Timestamp::now().as_second();
         for key in &found {
             let named: Vec<EmailAddress> = key
                 .addresses

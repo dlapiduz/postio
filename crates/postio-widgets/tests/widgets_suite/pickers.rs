@@ -1,19 +1,23 @@
-use std::cell::Cell;
-use std::rc::Rc;
-
-use chrono::{DateTime, Local, TimeZone};
 use gtk::gdk;
 use gtk::prelude::*;
 use postio_core::Keymap;
 use postio_widgets::widgets::pickers::{When, WhenPicker};
+use std::rc::Rc;
 
 use crate::support::until;
 
-fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-    Local
-        .with_ymd_and_hms(year, month, day, hour, minute, 0)
-        .single()
-        .expect("an unambiguous local time")
+fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> jiff::ZonedDateTime {
+    jiff::civil::datetime(
+        year as i16,
+        month as i8,
+        day as i8,
+        hour as i8,
+        minute as i8,
+        0,
+        0,
+    )
+    .to_zoned_datetime(jiff::tz::TimeZone::system())
+    .unwrap()
 }
 
 fn anchored() -> (gtk::Window, gtk::Button) {
@@ -32,13 +36,18 @@ pub fn two_picks_the_second_preset_and_tab_focuses_the_date_entry() {
     let (window, anchor) = anchored();
     let now = local_at(2026, 9, 26, 16, 9);
     let picker = WhenPicker::new(Keymap::defaults(), When::Snooze);
-    let chosen: Rc<Cell<Option<DateTime<Local>>>> = Rc::default();
+    let chosen: Rc<std::cell::RefCell<Option<jiff::ZonedDateTime>>> = Rc::default();
     picker.connect_chosen({
         let chosen = Rc::clone(&chosen);
-        move |at| chosen.set(Some(at))
+        move |at| *chosen.borrow_mut() = Some(at)
     });
 
-    picker.open(&anchor, None, "Ada Moreno \u{b7} Atlas Q3 budget", now);
+    picker.open(
+        &anchor,
+        None,
+        "Ada Moreno \u{b7} Atlas Q3 budget",
+        now.clone(),
+    );
     assert!(
         until(|| picker.picker().is_shown()),
         "the picker never opened"
@@ -71,7 +80,7 @@ pub fn two_picks_the_second_preset_and_tab_focuses_the_date_entry() {
         "2 is the picker's"
     );
     assert_eq!(
-        chosen.get(),
+        chosen.borrow().clone(),
         Some(local_at(2026, 9, 27, 8, 0)),
         "the second preset"
     );
@@ -80,7 +89,7 @@ pub fn two_picks_the_second_preset_and_tab_focuses_the_date_entry() {
         "choosing closes the picker"
     );
 
-    chosen.set(None);
+    *chosen.borrow_mut() = None;
     picker.open(&anchor, None, "Ada Moreno \u{b7} Atlas Q3 budget", now);
     assert!(
         until(|| picker.picker().is_shown()),
@@ -102,7 +111,7 @@ pub fn two_picks_the_second_preset_and_tab_focuses_the_date_entry() {
     picker.picker().entry().set_text("tue 9am");
     picker.picker().entry().emit_activate();
     assert_eq!(
-        chosen.get(),
+        chosen.borrow().clone(),
         Some(local_at(2026, 9, 29, 9, 0)),
         "tue 9am is the coming Tuesday"
     );

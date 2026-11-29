@@ -85,7 +85,11 @@ async fn drain(
 ) -> DrainReport {
     Drainer::new(backend)
         .with_blobs(blobs)
-        .drain(connection, account.id, at(10))
+        .drain(
+            connection,
+            account.id,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain")
 }

@@ -1,7 +1,5 @@
 //! What Focus's pickers say: the snooze, remind, label and move popovers anchored to the focused
 //! row; the words, times and what a typed date means.
-
-use chrono::{DateTime, Local};
 use postio_core::{CommandId, Keymap};
 
 pub const SNOOZE_TITLE: &str = "Snooze until";
@@ -12,31 +10,28 @@ pub const NEW_FOLDER_TITLE: &str = "New folder";
 
 pub const DATE_PLACEHOLDER: &str = "Or type a date: \u{201c}tue 9am\u{201d}";
 
-pub fn when_label(at: DateTime<Local>, now: DateTime<Local>) -> String {
-    if at.date_naive() == now.date_naive() {
-        at.format("%H:%M").to_string()
+pub fn when_label(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    if at.date() == now.date() {
+        at.strftime("%H:%M").to_string()
     } else {
-        at.format("%a %-d %b, %H:%M").to_string()
+        at.strftime("%a %-d %b, %H:%M").to_string()
     }
 }
 
 /// `None` for words that are not a date and for a moment already past.
-pub fn typed(text: &str, now: DateTime<Local>) -> Option<DateTime<Local>> {
-    postio_search::date::parse_when(text, postio_model::chrono_bridge::to_system_zoned(now))
-        .as_ref()
-        .map(postio_model::chrono_bridge::from_zoned)
-        .filter(|at| *at > now)
+pub fn typed(text: &str, now: jiff::ZonedDateTime) -> Option<jiff::ZonedDateTime> {
+    postio_search::date::parse_when(text, now.clone()).filter(|at| *at > now)
 }
 
 pub const TYPE_A_DATE: &str = "Tab to type";
 
 pub const NOT_A_DATE: &str = "A day and a time: \u{201c}tue 9am\u{201d}";
 
-pub fn date_hint(text: &str, now: DateTime<Local>) -> String {
+pub fn date_hint(text: &str, now: jiff::ZonedDateTime) -> String {
     if text.trim().is_empty() {
         return TYPE_A_DATE.to_owned();
     }
-    match typed(text, now) {
+    match typed(text, now.clone()) {
         Some(at) => when_label(at, now),
         None => NOT_A_DATE.to_owned(),
     }
@@ -61,12 +56,12 @@ pub fn snooze_footnote(keymap: &Keymap) -> String {
     said
 }
 
-pub fn remind_footnote(now: DateTime<Local>) -> String {
+pub fn remind_footnote(now: jiff::ZonedDateTime) -> String {
     format!(
         "If anyone replies first, the reminder is cancelled. If not, the \
          thread comes back to the top of the inbox marked \u{201c}No reply since \
          {}\u{201d}.",
-        now.format("%a %-d %b")
+        now.strftime("%a %-d %b")
     )
 }
 
@@ -274,31 +269,40 @@ pub fn is_typing(in_field: bool, in_empty_filter: bool, bare: bool, digit_or_spa
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
-    fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-        Local
-            .with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
-            .expect("an unambiguous local time")
+    fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> jiff::ZonedDateTime {
+        jiff::civil::datetime(
+            year as i16,
+            month as i8,
+            day as i8,
+            hour as i8,
+            minute as i8,
+            0,
+            0,
+        )
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
     }
 
-    fn saturday_afternoon() -> DateTime<Local> {
+    fn saturday_afternoon() -> jiff::ZonedDateTime {
         local_at(2026, 9, 26, 16, 9)
     }
 
     #[test]
     fn a_time_today_is_the_time_and_another_day_names_the_day() {
         let now = saturday_afternoon();
-        assert_eq!(when_label(local_at(2026, 9, 26, 18, 0), now), "18:00");
         assert_eq!(
-            when_label(local_at(2026, 9, 27, 8, 0), now),
+            when_label(local_at(2026, 9, 26, 18, 0), now.clone()),
+            "18:00"
+        );
+        assert_eq!(
+            when_label(local_at(2026, 9, 27, 8, 0), now.clone()),
             "Sun 27 Sep, 08:00"
         );
         assert_eq!(
-            when_label(local_at(2026, 10, 3, 8, 0), now),
+            when_label(local_at(2026, 10, 3, 8, 0), now.clone()),
             "Sat 3 Oct, 08:00"
         );
     }
@@ -306,9 +310,12 @@ mod tests {
     #[test]
     fn tue_9am_is_the_coming_tuesday_and_the_past_is_nothing() {
         let now = saturday_afternoon();
-        assert_eq!(typed("tue 9am", now), Some(local_at(2026, 9, 29, 9, 0)));
-        assert_eq!(typed("yesterday 9am", now), None, "the past");
-        assert_eq!(typed("receipts", now), None, "not a date");
+        assert_eq!(
+            typed("tue 9am", now.clone()),
+            Some(local_at(2026, 9, 29, 9, 0))
+        );
+        assert_eq!(typed("yesterday 9am", now.clone()), None, "the past");
+        assert_eq!(typed("receipts", now.clone()), None, "not a date");
     }
 
     #[test]
@@ -356,11 +363,15 @@ mod tests {
     #[test]
     fn the_date_field_says_how_to_start_when_the_words_land_or_what_it_wants() {
         let now = saturday_afternoon();
-        assert_eq!(date_hint("", now), TYPE_A_DATE);
-        assert_eq!(date_hint("  ", now), TYPE_A_DATE);
-        assert_eq!(date_hint("tue 9am", now), "Tue 29 Sep, 09:00");
-        assert_eq!(date_hint("receipts", now), NOT_A_DATE);
-        assert_eq!(date_hint("yesterday 9am", now), NOT_A_DATE, "the past");
+        assert_eq!(date_hint("", now.clone()), TYPE_A_DATE);
+        assert_eq!(date_hint("  ", now.clone()), TYPE_A_DATE);
+        assert_eq!(date_hint("tue 9am", now.clone()), "Tue 29 Sep, 09:00");
+        assert_eq!(date_hint("receipts", now.clone()), NOT_A_DATE);
+        assert_eq!(
+            date_hint("yesterday 9am", now.clone()),
+            NOT_A_DATE,
+            "the past"
+        );
     }
 
     #[test]

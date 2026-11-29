@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{TimeZone, Utc};
 use postio_client::protocol::FilteredRow;
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId, MessageTarget};
@@ -50,8 +49,11 @@ fn view(effects: &[Effect]) -> Option<FilteredView> {
 }
 
 fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
-    let at =
-        Utc.with_ymd_and_hms(2026, 10, 2, 9, 0, 0).unwrap() - chrono::Duration::minutes(minutes);
+    let at = jiff::civil::datetime(2026, 10, 2, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        - jiff::SignedDuration::from_mins(minutes);
     FilteredRow {
         message: MessageSummary {
             id: MessageId::new(id),
@@ -59,7 +61,7 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
             from: Some(EmailAddress::new(Some("Ledger"), "news@ledger.example")),
             subject: Some(format!("Issue {id}")),
             preview: Some("This week".to_owned()),
-            received_at: postio_model::chrono_bridge::to_timestamp(at),
+            received_at: at,
             seen: true,
             flagged: false,
             answered: false,

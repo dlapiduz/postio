@@ -1,4 +1,3 @@
-use chrono::{Duration, TimeZone, Utc};
 use postio_core::retention::AutoEmpty;
 use postio_model::{Flag, MailboxRole, Message, MessageId, Operation};
 use postio_storage::repository::{
@@ -7,8 +6,11 @@ use postio_storage::repository::{
 use postio_storage::test_support;
 use postio_storage::test_support::counting::counted_async;
 
-fn now() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 10, 19, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -51,7 +53,7 @@ async fn file(
     let mut message = Message::new(
         world.account.id,
         mailbox,
-        postio_model::chrono_bridge::to_timestamp(now() - Duration::days(days)),
+        now() - jiff::SignedDuration::from_hours(24 * days),
     );
     if flagged {
         message.flags.insert(Flag::Flagged);
@@ -65,10 +67,7 @@ async fn file(
 async fn queued_purges(world: &World) -> usize {
     let connection = world.database.connect().await.expect("checkout");
     OperationQueueRepository::new(&connection)
-        .pending(
-            world.account.id,
-            postio_model::chrono_bridge::to_timestamp(now()),
-        )
+        .pending(world.account.id, now())
         .await
         .expect("queue")
         .iter()
@@ -116,12 +115,7 @@ async fn due_mail_is_purged_and_flagged_or_young_mail_is_kept() {
         (MailboxRole::Trash, world.trash, old_trash),
     ] {
         let found = ExpiryRepository::new(&connection)
-            .expired_in(
-                world.account.id,
-                role,
-                postio_model::chrono_bridge::to_timestamp(now()),
-                100,
-            )
+            .expired_in(world.account.id, role, now(), 100)
             .await
             .expect("read");
         assert!(
@@ -148,7 +142,7 @@ async fn a_big_folder_is_emptied_a_page_at_a_time() {
         let mut message = Message::new(
             world.account.id,
             world.trash,
-            postio_model::chrono_bridge::to_timestamp(now() - Duration::days(60)),
+            now() - jiff::SignedDuration::from_hours(24 * 60),
         );
         message.subject = Some(format!("old {n}"));
         MessageRepository::new(&connection)

@@ -1,8 +1,6 @@
 //! The search dropdown: the bar's search half. The state is the bar's (`bar.rs`); this is what it
 //! is drawn as. Tokens are given when data arrives and kept while it stays, so a redraw (passages
 //! landing) leaves the arrows where they were.
-
-use chrono::{DateTime, Local};
 use postio_client::protocol::RecentSearch;
 use postio_core::{CommandId, Keymap};
 use postio_model::{MessageId, ThreadId};
@@ -392,7 +390,7 @@ pub(crate) struct EmptyParts<'a> {
     pub(crate) example: String,
     pub(crate) messages: Option<u64>,
     pub(crate) keymap: &'a Keymap,
-    pub(crate) now: DateTime<Local>,
+    pub(crate) now: jiff::ZonedDateTime,
 }
 
 pub(crate) fn empty(parts: EmptyParts<'_>) -> DropdownView {
@@ -408,8 +406,10 @@ pub(crate) fn empty(parts: EmptyParts<'_>) -> DropdownView {
             detail: vec![Run::plain(words::results_count(recent.hits, recent.capped))],
             folder: None,
             right: Some(words::recent_when(
-                recent.last_run_at.with_timezone(&Local),
-                parts.now,
+                recent
+                    .last_run_at
+                    .to_zoned_datetime(jiff::tz::TimeZone::system()),
+                parts.now.clone(),
             )),
             key: None,
             selectable: true,
@@ -518,7 +518,7 @@ pub(crate) fn words(
     terms: &[String],
     query: Option<&postio_search::ParsedQuery>,
     keymap: &Keymap,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> DropdownView {
     let Some(landed) = landed else {
         return DropdownView {
@@ -544,7 +544,7 @@ pub(crate) fn words(
                     shown,
                     &landed.wheres,
                     &|title| highlight::find(title, terms),
-                    now,
+                    now.clone(),
                 )
             })
             .collect();
@@ -610,7 +610,7 @@ pub(crate) fn hit_row(
     shown: &Shown,
     wheres: &Wheres,
     marks: &dyn Fn(&str) -> Vec<std::ops::Range<usize>>,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> DropdownRow {
     let hit = &shown.hit;
     let subject = hit.subject.clone().unwrap_or_default();
@@ -633,7 +633,8 @@ pub(crate) fn hit_row(
         detail,
         folder: wheres.place(hit.best, hit.mailbox_id),
         right: Some(words::hit_date(
-            postio_model::chrono_bridge::from_timestamp(hit.newest_match).with_timezone(&Local),
+            hit.newest_match
+                .to_zoned_datetime(jiff::tz::TimeZone::system()),
             now,
         )),
         key: None,
@@ -741,11 +742,11 @@ impl Offer {
         }
     }
 
-    fn row<Tz: chrono::TimeZone>(
+    fn row(
         &self,
         token: u64,
         typed: &str,
-        now: DateTime<Tz>,
+        now: jiff::ZonedDateTime,
         first: bool,
         operator: bool,
     ) -> DropdownRow {
@@ -818,10 +819,9 @@ impl Offer {
                         words::person_detail(
                             &person.address,
                             person.received + person.sent,
-                            person.last.map(|last| {
-                                postio_model::chrono_bridge::from_timestamp(last)
-                                    .with_timezone(&now.timezone())
-                            }),
+                            person
+                                .last
+                                .map(|last| last.to_zoned_datetime(jiff::tz::TimeZone::system())),
                             now.clone(),
                         ),
                         RunStyle::Mono,
@@ -882,7 +882,7 @@ pub(crate) struct PrefixParts<'a> {
     pub(crate) offers: &'a [(u64, Offer)],
     pub(crate) landed: Option<&'a Landed>,
     pub(crate) keymap: &'a Keymap,
-    pub(crate) now: DateTime<Local>,
+    pub(crate) now: jiff::ZonedDateTime,
 }
 
 pub(crate) fn prefix(parts: PrefixParts<'_>) -> DropdownView {
@@ -891,7 +891,9 @@ pub(crate) fn prefix(parts: PrefixParts<'_>) -> DropdownView {
         .offers
         .iter()
         .enumerate()
-        .map(|(at, (token, offer))| offer.row(*token, parts.typed, parts.now, at == 0, false))
+        .map(|(at, (token, offer))| {
+            offer.row(*token, parts.typed, parts.now.clone(), at == 0, false)
+        })
         .collect();
     let mut highlight = rows.first().map(|row| row.token);
     if !rows.is_empty() {
@@ -914,7 +916,7 @@ pub(crate) fn prefix(parts: PrefixParts<'_>) -> DropdownView {
                         shown,
                         &landed.wheres,
                         &|title| prefix_marks(title, parts.typed),
-                        parts.now,
+                        parts.now.clone(),
                     )
                 })
                 .collect();
@@ -965,7 +967,7 @@ pub(crate) struct OperatorParts<'a> {
     pub(crate) latest: Option<&'a Latest>,
     pub(crate) answered: bool,
     pub(crate) keymap: &'a Keymap,
-    pub(crate) now: DateTime<Local>,
+    pub(crate) now: jiff::ZonedDateTime,
 }
 
 pub(crate) fn operator(parts: OperatorParts<'_>) -> DropdownView {
@@ -979,7 +981,7 @@ pub(crate) fn operator(parts: OperatorParts<'_>) -> DropdownView {
         .iter()
         .map(|(token, offer)| DropdownRow {
             highlighted: Some(words::adds_hint()),
-            ..offer.row(*token, parts.value, parts.now, false, true)
+            ..offer.row(*token, parts.value, parts.now.clone(), false, true)
         })
         .collect();
     let highlight = rows.first().map(|row| row.token);
@@ -1007,7 +1009,7 @@ pub(crate) fn operator(parts: OperatorParts<'_>) -> DropdownView {
             rows: latest
                 .hits
                 .iter()
-                .map(|shown| hit_row(shown, &latest.wheres, &|_| Vec::new(), parts.now))
+                .map(|shown| hit_row(shown, &latest.wheres, &|_| Vec::new(), parts.now.clone()))
                 .collect(),
             pills: Vec::new(),
         });
@@ -1036,7 +1038,7 @@ pub(crate) struct PlainParts<'a> {
     pub(crate) terms: &'a [String],
     pub(crate) note: String,
     pub(crate) keymap: &'a Keymap,
-    pub(crate) now: DateTime<Local>,
+    pub(crate) now: jiff::ZonedDateTime,
 }
 
 pub(crate) fn plain(parts: PlainParts<'_>) -> DropdownView {
@@ -1053,7 +1055,7 @@ pub(crate) fn plain(parts: PlainParts<'_>) -> DropdownView {
                         shown,
                         &landed.wheres,
                         &|title| highlight::find(title, parts.terms),
-                        parts.now,
+                        parts.now.clone(),
                     )
                 })
                 .collect();

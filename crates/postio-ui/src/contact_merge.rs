@@ -1,7 +1,5 @@
 //! The merge sheet in words, with no toolkit: the records, kept name and photo, evidence, result
 //! and exits.
-
-use chrono::{DateTime, Local};
 use postio_core::{CommandId, Keymap};
 use postio_model::{Contact, ContactKind, MergeGroup};
 
@@ -104,7 +102,7 @@ pub fn view(
     kept: usize,
     left: Option<usize>,
     keymap: &Keymap,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     synced_with: Option<&str>,
 ) -> MergeSheetView {
     let kept = kept.min(group.people.len().saturating_sub(1));
@@ -134,12 +132,7 @@ pub fn view(
                 stats: format!(
                     "{messages} message{} \u{b7} last {}",
                     if messages == 1 { "" } else { "s" },
-                    last_word(
-                        person
-                            .last_seen_at
-                            .map(postio_model::chrono_bridge::from_timestamp),
-                        now
-                    )
+                    last_word(person.last_seen_at, now.clone())
                 ),
                 keep: if index == kept {
                     "Keep this name and photo"
@@ -234,13 +227,14 @@ pub fn view(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
     use postio_model::{AddressId, ContactAddress, ContactId, EmailAddress};
 
     use super::*;
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 26, 16, 5, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 16, 5, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn keymap() -> Keymap {
@@ -257,13 +251,19 @@ mod tests {
         ));
         person.id = ContactId::new(id);
         person.times_seen = seen;
-        person.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
-        ));
+        person.last_seen_at = Some(
+            jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        );
         if saved {
-            person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(
-                Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap(),
-            ));
+            person.saved_at = Some(
+                jiff::civil::datetime(2026, 1, 1, 0, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp(),
+            );
             person.title = Some("Finance lead".into());
             person.organization = Some("Northwind Partners".into());
         }

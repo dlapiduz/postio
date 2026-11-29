@@ -4,10 +4,6 @@
 //! No persisted queue: `body_state` on the message row is the durable record; no task or timer
 //! here.
 
-use std::cmp::Ordering;
-use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
-
-use chrono::{DateTime, Utc};
 use postio_account::backend::{BackendError, BodyPart, MailBackend, VecSink};
 use postio_account::cancel::CancelToken;
 use postio_model::fetch::{PayloadAsk, Sections};
@@ -17,6 +13,8 @@ use postio_storage::repository::{
     BackfillCandidate, MailboxRepository, MessageRepository, StoredBody,
 };
 use postio_storage::{Checkout, Connection, WritePriority};
+use std::cmp::Ordering;
+use std::collections::{BinaryHeap, HashMap, HashSet, VecDeque};
 
 use crate::blob_sink::BlobSink;
 use crate::drain::SyncError;
@@ -257,7 +255,7 @@ pub struct BodyRequest {
     /// The backlog is one heap across mailboxes, so date alone would let a huge archive outrank the
     /// inbox.
     pub rank: u8,
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
     pub want: Want,
 }
 
@@ -322,7 +320,7 @@ impl From<BackfillCandidate> for BodyRequest {
             size: candidate.size,
             text_size: candidate.text_size,
             rank: crate::order::sync_priority(candidate.mailbox_role),
-            received_at: postio_model::chrono_bridge::from_timestamp(candidate.received_at),
+            received_at: candidate.received_at,
             want: Want::Text,
         }
     }
@@ -1765,12 +1763,15 @@ pub(crate) fn stored_text(text: Option<&str>) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
-    fn at(second: i64) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + chrono::TimeDelta::seconds(second)
+    fn at(second: i64) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(second)
     }
 
     fn request(uid: u32, size: u64) -> BodyRequest {
@@ -1896,11 +1897,7 @@ mod tests {
         seconds: i64,
         uid: u32,
     ) -> postio_model::Message {
-        let mut message = postio_model::Message::new(
-            account,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(at(seconds)),
-        );
+        let mut message = postio_model::Message::new(account, mailbox, at(seconds));
         message.server.uid = Some(Uid::new(uid));
         message.server.remote_id = Some(postio_model::RemoteId::new(format!("1:{uid}")));
         message.sync.body_state = BodyState::HeadersOnly;

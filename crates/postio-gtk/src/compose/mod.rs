@@ -138,7 +138,9 @@ impl Compose {
         remind.connect_chosen(glib::clone!(
             #[weak]
             composer,
-            move |at| composer.set_remind_at(Some(at.to_utc()))
+            move |at| composer.set_remind_at(Some(postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(at.timestamp())
+            )))
         ));
         let compose = Rc::new(Compose {
             composer,
@@ -175,7 +177,9 @@ impl Compose {
             &self.frame.remind,
             None,
             &target,
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
+                &postio_ui::clock::now(),
+            )),
         );
     }
 

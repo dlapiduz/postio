@@ -141,6 +141,6 @@ impl Sheet {
         let next = at
             .saturating_add_signed(by)
             .min(picks.len().checked_sub(1)?);
-        Some(picks[next].day)
+        Some(picks[next].day.map(postio_model::chrono_bridge::from_date))
     }
 }

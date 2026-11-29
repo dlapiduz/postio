@@ -1922,8 +1922,10 @@ impl Session {
                 }),
                 address,
                 when: postio_ui::row::timestamp(
-                    postio_model::chrono_bridge::from_timestamp(stored.received_at),
-                    now,
+                    postio_model::chrono_bridge::to_timestamp(
+                        postio_model::chrono_bridge::from_timestamp(stored.received_at),
+                    ),
+                    postio_model::chrono_bridge::to_system_zoned(now),
                 ),
                 recipients: postio_ui::reader::header::recipient_line(&stored.to),
                 cc: postio_ui::reader::header::recipient_line(&stored.cc),
@@ -1988,7 +1990,12 @@ impl Session {
         now: chrono::DateTime<chrono::Utc>,
     ) -> crate::AgentActivityFfi {
         let database = self.store_and_blobs().map(|(database, _)| database);
-        let shown = postio_session::agent_access::activity(database.as_ref(), log, now).await;
+        let shown = postio_session::agent_access::activity(
+            database.as_ref(),
+            log,
+            postio_model::chrono_bridge::to_timestamp(now),
+        )
+        .await;
         crate::agent_access::from_activity(shown)
     }
 
@@ -2017,8 +2024,10 @@ impl Session {
             &row.to,
             &row.cc,
             row.subject.as_deref(),
-            postio_model::chrono_bridge::from_timestamp(row.date.unwrap_or(row.received_at)),
-            chrono::Local::now(),
+            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+                row.date.unwrap_or(row.received_at),
+            )),
+            postio_model::chrono_bridge::to_system_zoned(chrono::Local::now()),
         );
         let recipients = Some(crate::RecipientsFfi {
             to: lines.to_line(),
@@ -2278,11 +2287,15 @@ impl Session {
             .into_iter()
             .map(|activation| crate::UnsubscribeActivationFfi {
                 when: postio_ui::unsubscribe::activated_on(
-                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                    postio_model::chrono_bridge::to_timestamp(
+                        postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                    ),
                 ),
                 label: postio_ui::unsubscribe::activation_label(
                     &activation.list_identifier,
-                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                    postio_model::chrono_bridge::to_timestamp(
+                        postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                    ),
                 ),
                 list_identifier: activation.list_identifier,
             })
@@ -3210,7 +3223,7 @@ impl Session {
             Ok(_) => {
                 self.focus_list.input(postio_focus::Input::SendQueued {
                     draft: draft.id,
-                    at: Some(when),
+                    at: Some(postio_model::chrono_bridge::to_timestamp(when)),
                 });
                 None
             }

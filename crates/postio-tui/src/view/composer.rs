@@ -114,7 +114,11 @@ pub fn screen(
             "attach_file",
         ),
         (
-            postio_ui::compose::remind_words(composer.remind_at()),
+            postio_ui::compose::remind_words(
+                composer
+                    .remind_at()
+                    .map(postio_model::chrono_bridge::to_timestamp),
+            ),
             remind_key,
             "remind_if_no_reply",
         ),
@@ -789,16 +793,19 @@ mod tests {
             drawn.contains("Or type a date"),
             "the one remind picker, as the row's `h` opens:\n{drawn}"
         );
-        for (index, (name, _)) in postio_ui::schedule::remind_presets(chrono::Local::now())
-            .iter()
-            .enumerate()
+        for (index, (name, _)) in postio_ui::schedule::remind_presets(
+            postio_model::chrono_bridge::to_system_zoned(chrono::Local::now()),
+        )
+        .iter()
+        .enumerate()
         {
             assert!(drawn.contains(&format!("{} {name}", index + 1)), "{drawn}");
         }
         update(&mut app, press('2'));
         let at = app.composer().unwrap().remind_at().expect("chosen");
         let drawn = screen(120, 36, &app);
-        let said = postio_ui::compose::remind_words(Some(at));
+        let said =
+            postio_ui::compose::remind_words(Some(postio_model::chrono_bridge::to_timestamp(at)));
         assert!(lines_of(&drawn)[4].contains(&said), "{said}:\n{drawn}");
         let effects = update(&mut app, key(KeyCode::Char('s'), KeyModifiers::ALT));
         let sent = effects.iter().find_map(|effect| match effect {

@@ -1,10 +1,8 @@
 //! The words Focus's search dropdown and results view say, composed once so every frontend agrees
 //! (spec 010).
 
-use std::time::Duration;
-
-use chrono::{DateTime, Datelike, TimeZone};
 use postio_core::{CommandId, Keymap};
+use std::time::Duration;
 
 use crate::hints::{self, Hint};
 
@@ -22,15 +20,15 @@ pub fn cheat_sheet() -> [(&'static str, &'static str); 8] {
 }
 
 /// Both times are read in their own zone, so pass them in the person's.
-pub fn recent_when<Tz: TimeZone>(at: DateTime<Tz>, now: DateTime<Tz>) -> String {
-    let (ran, today) = (at.date_naive(), now.date_naive());
-    let days = (today - ran).num_days();
+pub fn recent_when(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    let (ran, today) = (at.date(), now.date());
+    let days = i64::from((today - ran).get_days());
     match days {
         ..=0 => "today".to_owned(),
         1 => "yesterday".to_owned(),
-        2..=6 => ran.format("%a").to_string(),
-        _ if ran.year() == today.year() => ran.format("%-d %b").to_string(),
-        _ => ran.format("%-d %b %Y").to_string(),
+        2..=6 => ran.strftime("%a").to_string(),
+        _ if ran.year() == today.year() => ran.strftime("%-d %b").to_string(),
+        _ => ran.strftime("%-d %b %Y").to_string(),
     }
 }
 
@@ -131,12 +129,12 @@ pub fn saved_count(n: u64, capped: bool) -> String {
 }
 
 /// A two-digit year for another year: the full one does not fit the results' 62-pt column.
-pub fn hit_date<Tz: TimeZone>(at: DateTime<Tz>, now: DateTime<Tz>) -> String {
-    let (day, today) = (at.date_naive(), now.date_naive());
+pub fn hit_date(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    let (day, today) = (at.date(), now.date());
     if day.year() == today.year() {
-        day.format("%-d %b").to_string()
+        day.strftime("%-d %b").to_string()
     } else {
-        day.format("%-d %b %y").to_string()
+        day.strftime("%-d %b %y").to_string()
     }
 }
 
@@ -342,11 +340,11 @@ pub const NEWEST_FIRST: &str = "newest first";
 pub const EARLIER: &str = "Earlier";
 pub const TO_EDIT: &str = "/ to edit";
 
-pub fn month_title(month: chrono::NaiveDate) -> String {
-    month.format("%B %Y").to_string()
+pub fn month_title(month: jiff::civil::Date) -> String {
+    month.strftime("%B %Y").to_string()
 }
 
-pub fn month_group(month: chrono::NaiveDate, n: u64) -> String {
+pub fn month_group(month: jiff::civil::Date, n: u64) -> String {
     group_line(&month_title(month), n)
 }
 
@@ -379,7 +377,7 @@ pub fn sub_line(files: u64, people: u64, capped: bool) -> String {
 pub fn narrowed_sub_line(
     filters: &[Filter],
     name_of: &dyn Fn(&str) -> Option<String>,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
     files: u64,
     people: u64,
     capped: bool,
@@ -553,19 +551,19 @@ impl FilterKind {
     }
 }
 
-fn month_word(date: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
+fn month_word(date: jiff::civil::Date, today: jiff::civil::Date) -> String {
     if date.year() == today.year() {
-        date.format("%B").to_string()
+        date.strftime("%B").to_string()
     } else {
-        date.format("%B %Y").to_string()
+        date.strftime("%B %Y").to_string()
     }
 }
 
-fn day_word(date: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
+fn day_word(date: jiff::civil::Date, today: jiff::civil::Date) -> String {
     match (date.day(), date.year() == today.year()) {
         (1, _) => month_word(date, today),
-        (_, true) => date.format("%-d %b").to_string(),
-        (_, false) => date.format("%-d %b %Y").to_string(),
+        (_, true) => date.strftime("%-d %b").to_string(),
+        (_, false) => date.strftime("%-d %b %Y").to_string(),
     }
 }
 
@@ -573,7 +571,7 @@ pub fn filter_button_label(
     kind: FilterKind,
     filters: &[Filter],
     name_of: &dyn Fn(&str) -> Option<String>,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
 ) -> String {
     let held: Vec<&Filter> = filters
         .iter()
@@ -596,30 +594,24 @@ pub fn filter_button_label(
             (Some(after), Some(before)) if after.day() == 1 && before.day() == 1 => {
                 let last = before.yesterday().unwrap_or(before);
                 if (last.year(), last.month()) == (after.year(), after.month()) {
-                    month_word(postio_model::chrono_bridge::from_date(after), today)
+                    month_word(after, today)
                 } else {
                     format!(
                         "{} \u{2013} {}",
-                        month_word(postio_model::chrono_bridge::from_date(after), today),
-                        month_word(postio_model::chrono_bridge::from_date(last), today)
+                        month_word(after, today),
+                        month_word(last, today)
                     )
                 }
             }
             (Some(after), Some(before)) => {
                 format!(
                     "{} \u{2013} {}",
-                    day_word(postio_model::chrono_bridge::from_date(after), today),
-                    day_word(postio_model::chrono_bridge::from_date(before), today)
+                    day_word(after, today),
+                    day_word(before, today)
                 )
             }
-            (Some(after), None) => format!(
-                "Since {}",
-                day_word(postio_model::chrono_bridge::from_date(after), today)
-            ),
-            (None, Some(before)) => format!(
-                "Before {}",
-                day_word(postio_model::chrono_bridge::from_date(before), today)
-            ),
+            (Some(after), None) => format!("Since {}", day_word(after, today)),
+            (None, Some(before)) => format!("Before {}", day_word(before, today)),
             (None, None) => kind.title().to_owned(),
         };
     }
@@ -770,11 +762,11 @@ pub const SAVE_ROLLING: &str = "Keep the date rolling";
 pub const SAVE_CANCEL: &str = "Cancel";
 pub const SAVE: &str = "Save";
 
-pub fn rolling_note(after: chrono::NaiveDate, today: chrono::NaiveDate) -> String {
-    let days = (today - after).num_days().max(0);
+pub fn rolling_note(after: jiff::civil::Date, today: jiff::civil::Date) -> String {
+    let days = i64::from((today - after).get_days()).max(0);
     format!(
         "Off: always since {}. On: always the last {} days",
-        after.format("%-d %B"),
+        after.strftime("%-d %B"),
         grouped(days as u64)
     )
 }
@@ -828,16 +820,16 @@ pub fn previewing(what: &str) -> String {
 pub struct DatePreset {
     pub label: &'static str,
     /// `None` for Any time, which takes the dates out.
-    pub start: Option<chrono::NaiveDate>,
+    pub start: Option<jiff::civil::Date>,
     pub count_at: usize,
 }
 
 /// Custom… (`CUSTOM_DATE`) follows them and writes nothing itself.
-pub fn date_presets(today: chrono::NaiveDate) -> [DatePreset; 5] {
-    let starts = postio_search::facets::preset_starts(postio_model::chrono_bridge::to_date(today));
+pub fn date_presets(today: jiff::civil::Date) -> [DatePreset; 5] {
+    let starts = postio_search::facets::preset_starts(today);
     let preset = |label, count_at: usize| DatePreset {
         label,
-        start: starts[count_at].map(postio_model::chrono_bridge::from_date),
+        start: starts[count_at],
         count_at,
     };
     [
@@ -857,14 +849,14 @@ pub fn date_parsed(terms: &str) -> String {
     format!("\u{2192} {terms}")
 }
 
-pub fn month_range(first: chrono::NaiveDate, last: chrono::NaiveDate, year: bool) -> String {
+pub fn month_range(first: jiff::civil::Date, last: jiff::civil::Date, year: bool) -> String {
     let (first, last) = (first.min(last), first.max(last));
     let same_month = (first.year(), first.month()) == (last.year(), last.month());
     if first.year() != last.year() {
         return format!(
             "{} \u{2013} {}",
-            first.format("%b %Y"),
-            last.format("%b %Y")
+            first.strftime("%b %Y"),
+            last.strftime("%b %Y")
         );
     }
     let tail = if year {
@@ -873,12 +865,12 @@ pub fn month_range(first: chrono::NaiveDate, last: chrono::NaiveDate, year: bool
         String::new()
     };
     if same_month {
-        format!("{}{tail}", first.format("%b"))
+        format!("{}{tail}", first.strftime("%b"))
     } else {
         format!(
             "{} \u{2013} {}{tail}",
-            first.format("%b"),
-            last.format("%b")
+            first.strftime("%b"),
+            last.strftime("%b")
         )
     }
 }
@@ -966,9 +958,9 @@ pub struct FieldChip {
     pub excluded: bool,
 }
 
-pub fn field_chips(typed: &str, today: chrono::NaiveDate) -> Vec<FieldChip> {
+pub fn field_chips(typed: &str, today: jiff::civil::Date) -> Vec<FieldChip> {
     use postio_search::query::TokenKind;
-    postio_search::parse(typed, postio_model::chrono_bridge::to_date(today))
+    postio_search::parse(typed, today)
         .tokens()
         .iter()
         .filter_map(|token| {
@@ -1014,11 +1006,11 @@ pub fn match_place(source: &Source) -> String {
 }
 
 /// Nothing for the subject or a quote, whose writer is not known.
-pub fn match_when<Tz: TimeZone>(
+pub fn match_when(
     source: &Source,
     from: Option<&postio_model::EmailAddress>,
-    when: Option<DateTime<Tz>>,
-    now: DateTime<Tz>,
+    when: Option<jiff::ZonedDateTime>,
+    now: jiff::ZonedDateTime,
 ) -> String {
     if let Source::FileContent { location: at, .. } = source {
         return location(at);
@@ -1028,21 +1020,17 @@ pub fn match_when<Tz: TimeZone>(
         _ => from.address.clone(),
     });
     who.into_iter()
-        .chain(when.map(|when| hit_date(when, now)))
+        .chain(when.map(|when| hit_date(when, now.clone())))
         .collect::<Vec<_>>()
         .join(" \u{b7} ")
 }
 
 /// With its year when that is not this one's (#2082).
-pub fn sent_at<Tz: TimeZone>(at: DateTime<Tz>, now: DateTime<Tz>) -> String
-where
-    Tz::Offset: std::fmt::Display,
-{
-    use chrono::Datelike;
+pub fn sent_at(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
     if at.year() == now.year() {
-        at.format("%a %-d %b, %H:%M").to_string()
+        at.strftime("%a %-d %b, %H:%M").to_string()
     } else {
-        at.format("%a %-d %b %Y, %H:%M").to_string()
+        at.strftime("%a %-d %b %Y, %H:%M").to_string()
     }
 }
 
@@ -1110,7 +1098,7 @@ pub fn relaxation_line(
     relaxation: &postio_search::relax::Relaxation,
     query: &postio_search::ParsedQuery,
     name_of: &dyn Fn(&str) -> Option<String>,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
 ) -> String {
     use postio_search::query::TokenKind;
     use postio_search::relax::Loosen;
@@ -1521,22 +1509,22 @@ pub fn matching(noun: &str, typed: &str) -> String {
     }
 }
 
-pub fn last_when<Tz: TimeZone>(at: DateTime<Tz>, now: DateTime<Tz>) -> String {
-    let (day, today) = (at.date_naive(), now.date_naive());
-    match (today - day).num_days() {
+pub fn last_when(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    let (day, today) = (at.date(), now.date());
+    match i64::from((today - day).get_days()) {
         ..=0 => "today".to_owned(),
         1 => "yesterday".to_owned(),
-        2..=60 => day.format("%-d %b").to_string(),
-        _ if day.year() == today.year() => day.format("%B").to_string(),
-        _ => day.format("%B %Y").to_string(),
+        2..=60 => day.strftime("%-d %b").to_string(),
+        _ if day.year() == today.year() => day.strftime("%B").to_string(),
+        _ => day.strftime("%B %Y").to_string(),
     }
 }
 
-pub fn person_detail<Tz: TimeZone>(
+pub fn person_detail(
     address: &str,
     messages: u64,
-    last: Option<DateTime<Tz>>,
-    now: DateTime<Tz>,
+    last: Option<jiff::ZonedDateTime>,
+    now: jiff::ZonedDateTime,
 ) -> String {
     let mut line = format!(
         "{address} \u{b7} {} {}",
@@ -1544,7 +1532,7 @@ pub fn person_detail<Tz: TimeZone>(
         if messages == 1 { "message" } else { "messages" }
     );
     if let Some(last) = last {
-        line.push_str(&format!(" \u{b7} last {}", last_when(last, now)));
+        line.push_str(&format!(" \u{b7} last {}", last_when(last, now.clone())));
     }
     line
 }
@@ -1574,13 +1562,13 @@ pub fn parsed_footer(keymap: &Keymap, total: u64, elapsed: Duration, capped: boo
 }
 
 pub fn plain_results_note(
-    after: Option<chrono::NaiveDate>,
-    before: Option<chrono::NaiveDate>,
+    after: Option<jiff::civil::Date>,
+    before: Option<jiff::civil::Date>,
 ) -> String {
     let month = after.zip(before).and_then(|(after, before)| {
-        let last = before.pred_opt()?;
+        let last = before.yesterday().ok()?;
         ((after.year(), after.month()) == (last.year(), last.month()) && after.day() == 1)
-            .then(|| after.format("%B %Y").to_string())
+            .then(|| after.strftime("%B %Y").to_string())
     });
     match month {
         Some(month) => format!("{month} \u{b7} {NEWEST_FIRST}"),
@@ -1705,7 +1693,7 @@ pub enum ResultChild {
 pub fn children(
     view: &postio_model::ThreadView,
     matches: &[postio_search::results::ConversationMatch],
-    now: DateTime<chrono::Local>,
+    now: jiff::ZonedDateTime,
 ) -> Vec<ResultChild> {
     // A subject match is the thread's; a message the view does not hold is not shown.
     let mut found: Vec<(usize, &postio_search::results::ConversationMatch)> = Vec::new();
@@ -1741,7 +1729,7 @@ pub fn children(
             from: (start + 1) as u32,
             to: end as u32,
             senders: senders.join(", "),
-            day: crate::row::timestamp(postio_model::chrono_bridge::from_timestamp(run[0].at), now),
+            day: crate::row::timestamp(run[0].at, now.clone()),
         }
     };
     let mut out = Vec::new();
@@ -1763,10 +1751,7 @@ pub fn children(
                 (None, false) => "Unknown sender".to_owned(),
             },
             initials: crate::row::initials(member.from.as_ref()),
-            time: crate::row::timestamp(
-                postio_model::chrono_bridge::from_timestamp(member.at),
-                now,
-            ),
+            time: crate::row::timestamp(member.at, now.clone()),
         });
     }
     if view.members.len() > next {
@@ -1846,10 +1831,11 @@ pub fn single_match_snippet(number: usize, total: usize, who: &str, words: &str)
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{TimeDelta, Utc};
 
-    fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(year, month, day, 15, 30, 0).unwrap()
+    fn zat(year: i32, month: u32, day: u32) -> jiff::ZonedDateTime {
+        jiff::civil::datetime(year as i16, month as i8, day as i8, 15, 30, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
     }
 
     #[test]
@@ -1943,7 +1929,11 @@ mod tests {
 
     #[test]
     fn a_range_of_months_reads_as_the_timeline_and_the_date_popover_say_it() {
-        let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let day = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         assert_eq!(
             month_range(day(2026, 7, 1), day(2026, 9, 30), false),
             "Jul \u{2013} Sep"
@@ -1966,7 +1956,11 @@ mod tests {
 
     #[test]
     fn the_date_presets_are_the_designs_with_the_dates_their_words_lower_to() {
-        let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let day = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         let presets = date_presets(day(2026, 9, 26));
         assert_eq!(
             presets.map(|preset| (preset.label, preset.start)),
@@ -1983,20 +1977,38 @@ mod tests {
 
     #[test]
     fn a_recent_search_says_when_it_ran_the_way_the_design_does() {
-        let now = at(2026, 9, 30);
-        assert_eq!(recent_when(now, now), "today");
-        assert_eq!(recent_when(now - TimeDelta::days(1), now), "yesterday");
-        assert_eq!(recent_when(at(2026, 9, 28), now), "Mon");
-        assert_eq!(recent_when(now - TimeDelta::days(6), now), "Thu");
-        assert_eq!(recent_when(at(2026, 9, 21), now), "21 Sep");
-        assert_eq!(recent_when(at(2026, 9, 23), now), "23 Sep");
-        assert_eq!(recent_when(at(2025, 12, 3), now), "3 Dec 2025");
+        let now = zat(2026, 9, 30);
+        assert_eq!(recent_when(now.clone(), now.clone()), "today");
+        assert_eq!(
+            recent_when(
+                now.clone() - jiff::SignedDuration::from_hours(24),
+                now.clone()
+            ),
+            "yesterday"
+        );
+        assert_eq!(recent_when(zat(2026, 9, 28), now.clone()), "Mon");
+        assert_eq!(
+            recent_when(
+                now.clone() - jiff::SignedDuration::from_hours(24 * 6),
+                now.clone()
+            ),
+            "Thu"
+        );
+        assert_eq!(recent_when(zat(2026, 9, 21), now.clone()), "21 Sep");
+        assert_eq!(recent_when(zat(2026, 9, 23), now.clone()), "23 Sep");
+        assert_eq!(recent_when(zat(2025, 12, 3), now.clone()), "3 Dec 2025");
     }
 
     #[test]
     fn a_recent_search_that_ran_in_the_future_is_today() {
-        let now = at(2026, 9, 30);
-        assert_eq!(recent_when(now + TimeDelta::hours(30), now), "today");
+        let now = zat(2026, 9, 30);
+        assert_eq!(
+            recent_when(
+                now.clone() + jiff::SignedDuration::from_hours(30),
+                now.clone()
+            ),
+            "today"
+        );
     }
 
     #[test]
@@ -2064,10 +2076,10 @@ mod tests {
 
     #[test]
     fn a_top_hit_says_its_day_and_month_and_another_years() {
-        let now = at(2026, 9, 26);
-        assert_eq!(hit_date(now, now), "26 Sep");
-        assert_eq!(hit_date(at(2026, 8, 14), now), "14 Aug");
-        assert_eq!(hit_date(at(2025, 12, 3), now), "3 Dec 25");
+        let now = zat(2026, 9, 26);
+        assert_eq!(hit_date(now.clone(), now.clone()), "26 Sep");
+        assert_eq!(hit_date(zat(2026, 8, 14), now.clone()), "14 Aug");
+        assert_eq!(hit_date(zat(2025, 12, 3), now.clone()), "3 Dec 25");
     }
 
     #[test]
@@ -2323,12 +2335,12 @@ mod tests {
 
     #[test]
     fn a_month_group_is_titled_with_its_month_and_counted() {
-        let september = chrono::NaiveDate::from_ymd_opt(2026, 9, 1).unwrap();
+        let september = jiff::civil::Date::new(2026, 9, 1).ok().unwrap();
         assert_eq!(month_title(september), "September 2026");
         assert_eq!(group_line("Top hits", 3), "Top hits · 3");
         assert_eq!(month_group(september, 9), "September 2026 · 9");
         assert_eq!(
-            month_group(chrono::NaiveDate::from_ymd_opt(2025, 12, 1).unwrap(), 1_204),
+            month_group(jiff::civil::Date::new(2025, 12, 1).ok().unwrap(), 1_204),
             "December 2025 · 1,204"
         );
     }
@@ -2392,7 +2404,11 @@ mod tests {
     fn a_narrowed_sub_line_says_the_filters_then_the_files() {
         use postio_search::query::{Filter, State};
         let names = |address: &str| (address == "ada@example.com").then(|| "Ada Moreno".to_owned());
-        let date = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let date = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         let today = date(2026, 9, 30);
         let line = |filters: &[Filter], files, people| {
             narrowed_sub_line(filters, &names, today, files, people, false)
@@ -2415,7 +2431,7 @@ mod tests {
             line(
                 &[
                     Filter::From("ada@example.com".into()),
-                    Filter::After(postio_model::chrono_bridge::to_date(date(2026, 7, 1)))
+                    Filter::After(date(2026, 7, 1))
                 ],
                 9,
                 1
@@ -2445,7 +2461,7 @@ mod tests {
                 &[
                     Filter::In("Archive".into()),
                     Filter::Label("Atlas".into()),
-                    Filter::Before(postio_model::chrono_bridge::to_date(date(2026, 3, 1)))
+                    Filter::Before(date(2026, 3, 1))
                 ],
                 0,
                 1
@@ -2458,7 +2474,11 @@ mod tests {
     fn a_filter_button_reads_as_its_value_when_applied() {
         use postio_search::query::{Filter, State};
         let names = |address: &str| (address == "ada@example.com").then(|| "Ada Moreno".to_owned());
-        let date = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let date = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         let today = date(2026, 9, 30);
         let label = |kind, filters: &[Filter]| filter_button_label(kind, filters, &names, today);
 
@@ -2488,47 +2508,27 @@ mod tests {
         );
         assert_eq!(label(FilterKind::Date, &[]), "Date");
         assert_eq!(
-            label(
-                FilterKind::Date,
-                &[Filter::After(postio_model::chrono_bridge::to_date(date(
-                    2026, 7, 1
-                )))]
-            ),
+            label(FilterKind::Date, &[Filter::After(date(2026, 7, 1))]),
             "Since July"
         );
         assert_eq!(
-            label(
-                FilterKind::Date,
-                &[Filter::After(postio_model::chrono_bridge::to_date(date(
-                    2026, 7, 14
-                )))]
-            ),
+            label(FilterKind::Date, &[Filter::After(date(2026, 7, 14))]),
             "Since 14 Jul"
         );
         assert_eq!(
-            label(
-                FilterKind::Date,
-                &[Filter::After(postio_model::chrono_bridge::to_date(date(
-                    2025, 7, 1
-                )))]
-            ),
+            label(FilterKind::Date, &[Filter::After(date(2025, 7, 1))]),
             "Since July 2025"
         );
         assert_eq!(
-            label(
-                FilterKind::Date,
-                &[Filter::Before(postio_model::chrono_bridge::to_date(date(
-                    2026, 3, 1
-                )))]
-            ),
+            label(FilterKind::Date, &[Filter::Before(date(2026, 3, 1))]),
             "Before March"
         );
         assert_eq!(
             label(
                 FilterKind::Date,
                 &[
-                    Filter::After(postio_model::chrono_bridge::to_date(date(2026, 7, 1))),
-                    Filter::Before(postio_model::chrono_bridge::to_date(date(2026, 10, 1)))
+                    Filter::After(date(2026, 7, 1)),
+                    Filter::Before(date(2026, 10, 1))
                 ]
             ),
             "July \u{2013} September"
@@ -2537,8 +2537,8 @@ mod tests {
             label(
                 FilterKind::Date,
                 &[
-                    Filter::After(postio_model::chrono_bridge::to_date(date(2026, 8, 1))),
-                    Filter::Before(postio_model::chrono_bridge::to_date(date(2026, 9, 1)))
+                    Filter::After(date(2026, 8, 1)),
+                    Filter::Before(date(2026, 9, 1))
                 ]
             ),
             "August"
@@ -2572,7 +2572,7 @@ mod tests {
     fn a_set_is_held_by_its_fields_button_and_reads_as_its_first_value() {
         use postio_search::query::Filter;
         let names = |address: &str| (address == "ada@example.com").then(|| "Ada Moreno".to_owned());
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 30).unwrap();
+        let today = jiff::civil::Date::new(2026, 9, 30).ok().unwrap();
         let set = |members| Filter::any_of(members).expect("a set");
         let people = set(vec![
             Filter::From("ada@example.com".into()),
@@ -2785,27 +2785,27 @@ mod tests {
         };
         assert_eq!(match_place(&file), "Atlas-Q3-budget.xlsx");
 
-        let now = at(2026, 9, 26);
+        let now = zat(2026, 9, 26);
         let ada = postio_model::EmailAddress::new(Some("Ada Moreno"), "ada@example.com");
         let bare = postio_model::EmailAddress::new(None::<&str>, "ravi@example.com");
         assert_eq!(
-            match_when(&Source::Body, Some(&ada), Some(now), now),
+            match_when(&Source::Body, Some(&ada), Some(now.clone()), now.clone()),
             "Ada \u{b7} 26 Sep"
         );
         assert_eq!(
-            match_when(&Source::Body, Some(&bare), Some(now), now),
+            match_when(&Source::Body, Some(&bare), Some(now.clone()), now.clone()),
             "ravi@example.com \u{b7} 26 Sep",
             "no name, the address"
         );
-        assert_eq!(match_when(&Source::Quoted, None, None, now), "");
+        assert_eq!(match_when(&Source::Quoted, None, None, now.clone()), "");
         assert_eq!(
-            match_when(&file, Some(&ada), Some(now), now),
+            match_when(&file, Some(&ada), Some(now.clone()), now.clone()),
             "Sheet \u{2018}Q3\u{2019}, row 3",
             "a file's match says where in it"
         );
-        assert_eq!(sent_at(now, now), "Sat 26 Sep, 15:30");
-        let last_year = now - chrono::Duration::days(365);
-        assert_eq!(sent_at(last_year, now), "Fri 26 Sep 2025, 15:30");
+        assert_eq!(sent_at(now.clone(), now.clone()), "Sat 26 Sep, 15:30");
+        let last_year = now.clone() - jiff::SignedDuration::from_hours(24 * 365);
+        assert_eq!(sent_at(last_year, now.clone()), "Fri 26 Sep 2025, 15:30");
         assert_eq!(thread_size(3), Some("thread of 3".to_owned()));
         assert_eq!(thread_size(1), None);
     }
@@ -2845,14 +2845,9 @@ mod tests {
 
     #[test]
     fn a_saved_search_is_named_from_its_words_and_its_people() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
+        let today = jiff::civil::Date::new(2026, 9, 26).ok().unwrap();
         let ada = |address: &str| (address == "ada@example.com").then(|| "Ada Moreno".to_owned());
-        let named = |query: &str| {
-            save_name(
-                &postio_search::parse(query, postio_model::chrono_bridge::to_date(today)),
-                &ada,
-            )
-        };
+        let named = |query: &str| save_name(&postio_search::parse(query, today), &ada);
         assert_eq!(
             named("from:ada@example.com after:2026-07-01 atlas budget"),
             "Atlas budget from Ada",
@@ -2877,7 +2872,7 @@ mod tests {
 
     #[test]
     fn operator_terms_are_chips_in_the_field_and_an_exclusion_is_struck() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 6, 2).unwrap();
+        let today = jiff::civil::Date::new(2026, 6, 2).ok().unwrap();
         let typed = "atlas from:ada@example.com -to:ben@example.net budget";
         let chips = field_chips(typed, today);
         let said: Vec<(&str, &str, bool)> = chips
@@ -2929,7 +2924,7 @@ mod tests {
 
     #[test]
     fn a_relaxation_of_a_set_names_every_value() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
+        let today = jiff::civil::Date::new(2026, 9, 26).ok().unwrap();
         let names = |address: &str| match address {
             "ada@example.com" => Some("Ada Moreno".to_owned()),
             "tomas@example.com" => Some("Tom\u{e1}s Reyes".to_owned()),
@@ -2938,7 +2933,7 @@ mod tests {
         let query = postio_search::parse(
             "from:{ada@example.com tomas@example.com} to:{ada@example.com bo} \
              label:{Atlas Harbor} in:{Inbox Archive} subject:{budget plan}",
-            postio_model::chrono_bridge::to_date(today),
+            today,
         );
         let lines: Vec<String> = postio_search::relax::relax(&query)
             .iter()
@@ -2959,11 +2954,11 @@ mod tests {
 
     #[test]
     fn a_relaxation_says_the_one_thing_it_changes() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
+        let today = jiff::civil::Date::new(2026, 9, 26).ok().unwrap();
         let ada = |address: &str| address.starts_with("ada").then(|| "Ada Moreno".to_owned());
         let query = postio_search::parse(
             "from:ada has:attachment before:2026-03-01 subject:\"budget v4\"",
-            postio_model::chrono_bridge::to_date(today),
+            today,
         );
         let lines: Vec<String> = postio_search::relax::relax(&query)
             .iter()
@@ -2983,7 +2978,7 @@ mod tests {
 
         let other = postio_search::parse(
             "label:Atlas after:2026-07-01 -from:ben@example.org is:unread atlas budget",
-            postio_model::chrono_bridge::to_date(today),
+            today,
         );
         let lines: Vec<String> = postio_search::relax::relax(&other)
             .iter()
@@ -3128,21 +3123,31 @@ mod tests {
 
     #[test]
     fn the_typing_states_words_are_the_designs() {
-        use chrono::{Local, TimeZone};
-        let now = Local.with_ymd_and_hms(2026, 9, 26, 15, 0, 0).unwrap();
-        let at = |m, d| Local.with_ymd_and_hms(2026, m, d, 9, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 9, 26, 15, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
+        let at = |m, d| {
+            jiff::civil::datetime(2026, m as i8, d as i8, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+        };
         assert_eq!(
-            person_detail("ada@example.org", 412, Some(at(9, 26)), now),
+            person_detail("ada@example.org", 412, Some(at(9, 26)), now.clone()),
             "ada@example.org \u{b7} 412 messages \u{b7} last today"
         );
-        assert_eq!(last_when(at(9, 19), now), "19 Sep");
-        assert_eq!(last_when(at(6, 2), now), "June");
+        assert_eq!(last_when(at(9, 19), now.clone()), "19 Sep");
+        assert_eq!(last_when(at(6, 2), now.clone()), "June");
         assert_eq!(
-            last_when(Local.with_ymd_and_hms(2025, 6, 2, 9, 0, 0).unwrap(), now),
+            last_when(
+                jiff::civil::datetime(2025, 6, 2, 9, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .unwrap(),
+                now.clone()
+            ),
             "June 2025"
         );
         assert_eq!(
-            person_detail::<Local>("admin@example.org", 9, None, now),
+            person_detail("admin@example.org", 9, None, now.clone()),
             "admin@example.org \u{b7} 9 messages"
         );
         assert_eq!(
@@ -3174,7 +3179,7 @@ mod tests {
             ),
             "parsed on this Mac \u{b7} 3 matches \u{b7} 21 ms"
         );
-        let day = |m, d| chrono::NaiveDate::from_ymd_opt(2026, m, d).unwrap();
+        let day = |m, d| jiff::civil::Date::new(2026, m as i8, d as i8).ok().unwrap();
         assert_eq!(
             plain_results_note(Some(day(8, 1)), Some(day(9, 1))),
             "August 2026 \u{b7} newest first"
@@ -3221,7 +3226,6 @@ mod tests {
 
     mod in_threads {
         use super::super::*;
-        use chrono::TimeZone;
         use postio_model::thread_view::{Line, ThreadMember, ThreadView};
         use postio_model::{EmailAddress, MessageId, ThreadId};
         use postio_search::results::{ConversationMatch, Match, Passage, Source};
@@ -3236,11 +3240,10 @@ mod tests {
                         EmailAddress::new(Some("Tom\u{e1}s Reyes"), "tomas@example.com")
                     }),
                     own: false,
-                    at: postio_model::chrono_bridge::to_timestamp(
-                        chrono::Utc
-                            .with_ymd_and_hms(2026, 9, 12 + number, 12, 0, 0)
-                            .unwrap(),
-                    ),
+                    at: jiff::civil::datetime(2026, 9, (12 + number) as i8, 12, 0, 0, 0)
+                        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                        .unwrap()
+                        .timestamp(),
                     seen: true,
                     has_attachments: false,
                     line: Line::Own(format!("message {number}")),
@@ -3258,9 +3261,9 @@ mod tests {
             }
         }
 
-        fn now() -> DateTime<chrono::Local> {
-            chrono::Local
-                .with_ymd_and_hms(2026, 9, 24, 15, 0, 0)
+        fn now() -> jiff::ZonedDateTime {
+            jiff::civil::datetime(2026, 9, 24, 15, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
                 .unwrap()
         }
 
@@ -3288,12 +3291,7 @@ mod tests {
                     ResultChild::Gap { .. } => None,
                 })
                 .collect();
-            let said = |number: usize| {
-                crate::row::timestamp(
-                    postio_model::chrono_bridge::from_timestamp(view.members[number - 1].at),
-                    now(),
-                )
-            };
+            let said = |number: usize| crate::row::timestamp(view.members[number - 1].at, now());
             assert_eq!(
                 people,
                 [
@@ -3386,11 +3384,10 @@ mod tests {
         fn a_gap_dates_its_first_message_as_the_rows_do() {
             let mut view = harbor();
             for (at, member) in view.members.iter_mut().enumerate() {
-                member.at = postio_model::chrono_bridge::to_timestamp(
-                    chrono::Utc
-                        .with_ymd_and_hms(2026, 3, 16 + at as u32, 12, 0, 0)
-                        .unwrap(),
-                );
+                member.at = jiff::civil::datetime(2026, 3, (16 + at as u32) as i8, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp();
             }
             let kids = children(&view, &[found(4, Source::Body, "rate limit")], now());
             let gaps: Vec<String> = kids

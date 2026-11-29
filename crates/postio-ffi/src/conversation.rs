@@ -76,7 +76,11 @@ fn meta(rows: &[RowFfi], now: DateTime<Local>) -> String {
     }
     let first = local(rows[0].received_at);
     let last = local(rows[rows.len() - 1].received_at);
-    parts.push(postio_ui::conversation::date_span(first, last, now));
+    parts.push(postio_ui::conversation::date_span(
+        postio_model::chrono_bridge::to_system_zoned(first),
+        postio_model::chrono_bridge::to_system_zoned(last),
+        postio_model::chrono_bridge::to_system_zoned(now),
+    ));
     parts.join(" · ")
 }
 
@@ -94,7 +98,10 @@ fn local(seconds: i64) -> DateTime<Local> {
 /// `postio_ui::conversation`'s so both frontends read the same (ADR 0019 Q6).
 #[uniffi::export]
 pub fn message_when(received_at: i64) -> String {
-    postio_ui::conversation::message_when(local(received_at), Local::now())
+    postio_ui::conversation::message_when(
+        postio_model::chrono_bridge::to_system_zoned(local(received_at)),
+        postio_model::chrono_bridge::to_system_zoned(Local::now()),
+    )
 }
 
 /// A conversation drawn as one document (ADR 0032, #1595): the page, and where each message is in

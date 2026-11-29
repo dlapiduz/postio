@@ -288,7 +288,6 @@ pub fn settle_command(id: CommandId, draft: Option<DraftId>) -> Command {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use postio_model::listing::{MessageSummary, ThreadSummary};
 
     use super::*;
@@ -318,7 +317,7 @@ mod tests {
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                 subject: Some("Plans".into()),
                 preview: None,
-                received_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
+                received_at: jiff::Timestamp::now(),
                 seen: false,
                 flagged: false,
                 answered: false,
@@ -334,7 +333,7 @@ mod tests {
             unread_count: 1,
             flagged: false,
             has_attachments: false,
-            last_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            last_at: jiff::Timestamp::now(),
             marker: None,
             copies: copies.iter().map(|id| ThreadId::new(*id)).collect(),
             muted: None,

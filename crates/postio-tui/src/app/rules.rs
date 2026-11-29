@@ -588,7 +588,9 @@ mod tests {
                 queries: vec!["from:ada@example.com".into()],
                 cadence: postio_model::listing::Cadence::Monthly,
                 day: Some(RuleDay::OfMonth(2)),
-                at: chrono::NaiveTime::from_hms_opt(18, 30, 0).unwrap(),
+                at: postio_model::chrono_bridge::to_time(
+                    chrono::NaiveTime::from_hms_opt(18, 30, 0).unwrap()
+                ),
             }
         );
     }

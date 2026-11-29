@@ -85,7 +85,12 @@ fn marker_note(world: &World, message: MessageId) -> Option<String> {
         })
         .expect("the invitation's row");
     let marker = row.marker.expect("its marker");
-    postio_ui::focus_row::marker_line(&marker, Utc::now(), &chrono::Local).note
+    postio_ui::focus_row::marker_line(
+        &marker,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        &jiff::tz::TimeZone::system(),
+    )
+    .note
 }
 
 fn answer(
@@ -255,14 +260,18 @@ fn a_tentative_answer_puts_the_event_on_the_calendar_as_tentative() {
     let shown = agenda(&world);
     assert_eq!(shown[0].my_partstat.as_deref(), Some("TENTATIVE"));
     assert_eq!(
-        postio_ui::calendar::agenda_rows(&shown, Utc::now(), &chrono::Local)
-            .iter()
-            .find_map(|row| match row {
-                postio_ui::calendar::AgendaRow::Occurrence(row) =>
-                    row.chip.as_ref().map(|chip| chip.label()),
-                postio_ui::calendar::AgendaRow::Day { .. } => None,
-            })
-            .as_deref(),
+        postio_ui::calendar::agenda_rows(
+            &shown,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            &jiff::tz::TimeZone::system()
+        )
+        .iter()
+        .find_map(|row| match row {
+            postio_ui::calendar::AgendaRow::Occurrence(row) =>
+                row.chip.as_ref().map(|chip| chip.label()),
+            postio_ui::calendar::AgendaRow::Day { .. } => None,
+        })
+        .as_deref(),
         Some("Tentative")
     );
 }

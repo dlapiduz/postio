@@ -45,7 +45,11 @@ pub(crate) async fn drain(
             tokens: &tokens,
             blobs,
         })
-        .drain(&connection, fixture.account.id, at)
+        .drain(
+            &connection,
+            fixture.account.id,
+            postio_model::chrono_bridge::to_timestamp(at),
+        )
         .await
         .expect("a drain")
 }

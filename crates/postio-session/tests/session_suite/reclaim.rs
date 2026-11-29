@@ -17,11 +17,7 @@ async fn store_with_a_message() -> (test_support::TempStore, BlobStore, postio_m
     let blob = blobs
         .put(b"the raw source of a message somebody will delete")
         .expect("put");
-    let mut message = postio_model::Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     message.server.uid = Some(postio_model::Uid::new(1));
     message.server.uid_validity = Some(postio_model::UidValidity::new(1));
     message.raw_blob_id = Some(blob);
@@ -168,14 +164,8 @@ async fn store_with_messages(
         let blob = blobs
             .put(&vec![b'a' + index as u8; size])
             .expect("put a raw source");
-        let received = chrono::TimeZone::timestamp_opt(&chrono::Utc, 1_000 + index as i64, 0)
-            .single()
-            .expect("a timestamp");
-        let mut message = postio_model::Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(received),
-        );
+        let received = jiff::Timestamp::from_second(1_000 + index as i64).expect("a timestamp");
+        let mut message = postio_model::Message::new(account.id, inbox, received);
         message.server.uid = Some(postio_model::Uid::new(index as u32 + 1));
         message.server.uid_validity = Some(postio_model::UidValidity::new(1));
         message.raw_blob_id = Some(blob.clone());
@@ -236,7 +226,6 @@ async fn no_ceiling_means_the_pass_does_not_run_at_all() {
 
 #[tokio::test]
 async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() {
-    use chrono::Duration;
     use postio_model::{Message, Operation, OperationTarget};
     use postio_storage::repository::{MessageRepository, OperationQueueRepository};
     use postio_storage::test_support;
@@ -246,20 +235,16 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
         let connection = database.connect().await.expect("checkout");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let archive = test_support::mailbox(&connection, &account, "Archive").await;
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         let id = MessageRepository::new(&connection)
             .create(&mut message)
             .await
             .expect("create");
         let queue = OperationQueueRepository::new(&connection);
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         let mut enqueued = Vec::new();
         for age in [40, 2, 40] {
-            let at = now - Duration::days(age);
+            let at = now - jiff::SignedDuration::from_hours(24 * age);
             let queued = queue
                 .enqueue(
                     account.id,
@@ -268,7 +253,7 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
                         from: inbox,
                         to: archive.id,
                     },
-                    postio_model::chrono_bridge::to_timestamp(at),
+                    at,
                 )
                 .await
                 .expect("enqueue");
@@ -277,15 +262,9 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
         let (old_done, old_at) = enqueued[0];
         let (recent_done, recent_at) = enqueued[1];
         let (pending, _) = enqueued[2];
+        queue.mark_done(old_done, old_at).await.expect("settle");
         queue
-            .mark_done(old_done, postio_model::chrono_bridge::to_timestamp(old_at))
-            .await
-            .expect("settle");
-        queue
-            .mark_done(
-                recent_done,
-                postio_model::chrono_bridge::to_timestamp(recent_at),
-            )
+            .mark_done(recent_done, recent_at)
             .await
             .expect("settle");
         (old_done, recent_done, pending)
@@ -294,7 +273,7 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
     let removed = postio_session::prune_settled_operations(
         &database,
         postio_session::OPERATION_RETENTION,
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("the sweep runs");

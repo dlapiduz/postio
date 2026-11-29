@@ -182,7 +182,7 @@ impl From<FocusRow> for Row {
                         digest.summary_line.as_deref(),
                         &senders,
                     )),
-                    when: digest.at,
+                    when: postio_model::chrono_bridge::from_timestamp(digest.at),
                     unread: false,
                     attachment: false,
                     count: digest.count,

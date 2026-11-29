@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{DateTime, Local, TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId, Event, InvocationId, InvocationOutcome, MessageTarget};
 use postio_focus::{
@@ -49,15 +48,22 @@ impl Rows for List {
     }
 }
 
-fn saturday_afternoon() -> DateTime<Local> {
+fn saturday_afternoon() -> jiff::ZonedDateTime {
     local_at(2026, 9, 26, 16, 9)
 }
 
-fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-    Local
-        .with_ymd_and_hms(year, month, day, hour, minute, 0)
-        .single()
-        .expect("an unambiguous local time")
+fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> jiff::ZonedDateTime {
+    jiff::civil::datetime(
+        year as i16,
+        month as i8,
+        day as i8,
+        hour as i8,
+        minute as i8,
+        0,
+        0,
+    )
+    .to_zoned_datetime(jiff::tz::TimeZone::system())
+    .unwrap()
 }
 
 fn controller(platform: Platform) -> FocusController {
@@ -268,7 +274,7 @@ fn a_number_key_picks_a_numbered_preset() {
     let effects = run(&mut focus, CommandId::Snooze, &rows);
     let view = opened(&effects);
     let now = saturday_afternoon();
-    let presets = postio_ui::schedule::snooze_presets(now);
+    let presets = postio_ui::schedule::snooze_presets(now.clone());
     let drawn: Vec<(&str, &str, Option<&str>)> = view
         .rows
         .iter()
@@ -277,7 +283,13 @@ fn a_number_key_picks_a_numbered_preset() {
     let wanted: Vec<(String, String, Option<&str>)> = presets
         .iter()
         .zip(["1", "2", "3", "4"])
-        .map(|((name, at), key)| ((*name).to_owned(), pickers::when_label(*at, now), Some(key)))
+        .map(|((name, at), key)| {
+            (
+                (*name).to_owned(),
+                pickers::when_label(at.clone(), now.clone()),
+                Some(key),
+            )
+        })
         .collect();
     assert_eq!(
         drawn,
@@ -297,9 +309,7 @@ fn a_number_key_picks_a_numbered_preset() {
         (
             Command::Snooze {
                 target: MessageTarget::Selection,
-                until: Some(postio_model::chrono_bridge::to_timestamp(
-                    presets[1].1.to_utc()
-                )),
+                until: Some(presets[1].1.timestamp()),
             },
             vec![MessageTarget::Threads(vec![ThreadId::new(500)])],
         ),
@@ -347,13 +357,13 @@ fn tab_then_tue_9am_is_the_same_instant_on_both_platforms() {
         assert!(closes_the_picker(&effects));
         chosen.push(command);
     }
-    let tuesday = local_at(2026, 9, 29, 9, 0).to_utc();
+    let tuesday = local_at(2026, 9, 29, 9, 0).timestamp();
     assert_eq!(
         chosen,
         vec![
             Command::Snooze {
                 target: MessageTarget::Selection,
-                until: Some(postio_model::chrono_bridge::to_timestamp(tuesday)),
+                until: Some(tuesday),
             };
             2
         ],
@@ -387,9 +397,7 @@ fn remind_offers_its_presets_and_sets_a_reminder() {
         sent(&effects).0,
         Command::RemindIfNoReply {
             target: MessageTarget::Selection,
-            at: Some(postio_model::chrono_bridge::to_timestamp(
-                local_at(2026, 9, 27, 9, 0).to_utc()
-            )),
+            at: Some(local_at(2026, 9, 27, 9, 0).timestamp()),
         },
         "a click chooses a row as its number would"
     );
@@ -1052,7 +1060,7 @@ fn a_queued_sends_own_undo_runs_first_until_a_new_toast_replaces_it() {
 
     let effects = focus.handle(Input::SendQueued {
         draft,
-        at: Some(Utc::now()),
+        at: Some(jiff::Timestamp::now()),
     });
     assert!(
         matches!(
@@ -1163,7 +1171,7 @@ fn a_reminder_for_the_draft_is_handed_back_and_sends_nothing() {
     );
     assert!(
         shown(&effects).contains(&Intent::DraftReminder {
-            at: local_at(2026, 9, 27, 9, 0).to_utc()
+            at: local_at(2026, 9, 27, 9, 0).timestamp()
         }),
         "{effects:?}"
     );

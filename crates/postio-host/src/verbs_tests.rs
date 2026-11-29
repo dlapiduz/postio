@@ -44,9 +44,12 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
             .single()
             .expect("a time")
     };
-    let presets = postio_ui::schedule::snooze_presets(now);
+    let presets =
+        postio_ui::schedule::snooze_presets(postio_model::chrono_bridge::to_system_zoned(now));
     assert_eq!(
-        presets.map(|(_, at)| at),
+        presets
+            .clone()
+            .map(|(_, at)| postio_model::chrono_bridge::from_zoned(&at)),
         [
             local(26, 18),
             local(27, 8),
@@ -71,7 +74,10 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
         "the coming Tuesday at 09:00, local time"
     );
 
-    let chosen = presets.iter().map(|(_, at)| *at).chain([typed]);
+    let chosen = presets
+        .iter()
+        .map(|(_, at)| postio_model::chrono_bridge::from_zoned(at))
+        .chain([typed]);
     for until in chosen {
         let until = until.with_timezone(&Utc);
         world.send(&client, snooze(until, world.message()));
@@ -224,9 +230,12 @@ fn reminders_on(world: &World, thread: postio_model::ThreadId) -> Vec<Answered> 
 }
 
 fn tuesday_at_nine() -> DateTime<Utc> {
-    postio_ui::schedule::remind_presets(saturday_at_nine_past_four())[1]
+    let at = postio_ui::schedule::remind_presets(postio_model::chrono_bridge::to_system_zoned(
+        saturday_at_nine_past_four(),
+    ))[1]
         .1
-        .with_timezone(&Utc)
+        .timestamp();
+    postio_model::chrono_bridge::from_timestamp(at)
 }
 
 fn remind(message: MessageId, at: Option<DateTime<Utc>>) -> Command {
@@ -640,7 +649,11 @@ impl Outbox {
                     tokens: &tokens,
                     blobs: &world.host().wiring().blobs,
                 })
-                .drain(&connection, world.account, now)
+                .drain(
+                    &connection,
+                    world.account,
+                    postio_model::chrono_bridge::to_timestamp(now),
+                )
                 .await
                 .expect("a drain")
         })
@@ -1740,7 +1753,10 @@ fn a_rule_s_preview_counts_what_the_executor_finds_in_the_last_ninety_days() {
 
     let preview = world
         .rt
-        .block_on(client.digest_preview(vec!["from:news@ledger.example".to_owned()], since))
+        .block_on(client.digest_preview(
+            vec!["from:news@ledger.example".to_owned()],
+            postio_model::chrono_bridge::to_timestamp(since),
+        ))
         .expect("a preview");
 
     assert_eq!(preview.count, 5, "the five in the last 90 days");
@@ -1797,7 +1813,7 @@ fn a_preview_counts_a_message_two_of_its_queries_match_once() {
                 "from:news@ledger.example".to_owned(),
                 "subject:issue".to_owned(),
             ],
-            since,
+            postio_model::chrono_bridge::to_timestamp(since),
         ))
         .expect("a preview");
     assert_eq!(
@@ -1820,9 +1836,11 @@ fn a_rule_is_written_to_config_edited_in_its_place_and_removing_it_releases_its_
         queries: vec!["from:news@ledger.example".to_owned()],
         cadence: postio_model::listing::Cadence::Weekly,
         day: Some(postio_client::protocol::RuleDay::Weekday(
-            chrono::Weekday::Sun,
+            postio_model::chrono_bridge::to_weekday(chrono::Weekday::Sun),
         )),
-        at: chrono::NaiveTime::from_hms_opt(9, 0, 0).expect("a time"),
+        at: postio_model::chrono_bridge::to_time(
+            chrono::NaiveTime::from_hms_opt(9, 0, 0).expect("a time"),
+        ),
     };
 
     world
@@ -2012,7 +2030,7 @@ fn a_query_rule_s_preview_lists_what_it_matches_and_the_rule_holds_the_same() {
         .rt
         .block_on(client.digest_preview(
             vec![query.to_owned()],
-            Utc::now() - chrono::TimeDelta::days(90),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::days(90)),
         ))
         .expect("a preview");
 
@@ -2052,7 +2070,9 @@ fn a_rule_the_filing_pass_could_never_answer_is_refused_with_a_sentence() {
         queries: vec![query.to_owned()],
         cadence: postio_model::listing::Cadence::Daily,
         day: None,
-        at: chrono::NaiveTime::from_hms_opt(9, 0, 0).expect("a time"),
+        at: postio_model::chrono_bridge::to_time(
+            chrono::NaiveTime::from_hms_opt(9, 0, 0).expect("a time"),
+        ),
     };
 
     for query in ["invoice", "from:orders@shop.example has:attachment"] {

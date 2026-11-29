@@ -2,9 +2,6 @@
 //! the page an empty list shows. The controller keeps where every account stands, who each is,
 //! and when mail last synced, so a frontend draws each only when it changes.
 
-use std::collections::BTreeSet;
-
-use chrono::{DateTime, Utc};
 use postio_config::FocusConfig;
 use postio_core::{CommandId, Event};
 use postio_model::{AccountId, FocusScope, ListScope};
@@ -12,6 +9,7 @@ use postio_ui::focus_state::{
     self, AccountFacts, Banner, BannerAction, EmptyInbox, EmptyPlace, InboxSaying, SyncLabel,
 };
 use postio_ui::status::Trackers;
+use std::collections::BTreeSet;
 
 use crate::feed::Step;
 use crate::{FocusController, Intent, Request};
@@ -36,7 +34,7 @@ pub struct BannerButton {
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct AccountsRead {
     pub facts: Vec<AccountFacts>,
-    pub last_synced: Option<DateTime<Utc>>,
+    pub last_synced: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Default)]
@@ -47,7 +45,7 @@ pub(crate) struct States {
     asked: BTreeSet<AccountId>,
     /// Until they are answered, when mail last synced is not known.
     read: Reading,
-    last_synced: Option<DateTime<Utc>>,
+    last_synced: Option<jiff::Timestamp>,
     pub(crate) config: FocusConfig,
     place: String,
     banner: Option<Option<BannerView>>,
@@ -104,7 +102,7 @@ impl FocusController {
         if let Event::SyncProgress { done, total, .. } = event
             && done >= total
         {
-            self.states.last_synced = Some(self.now().to_utc());
+            self.states.last_synced = Some(self.now().timestamp());
         }
         steps.extend(self.show_state());
         steps
@@ -189,7 +187,7 @@ impl FocusController {
             statuses,
             self.states.last_synced,
             self.folder_names(),
-            &chrono::Local,
+            &jiff::tz::TimeZone::system(),
         );
         if self.states.label.as_ref() == Some(&label) {
             return Vec::new();
@@ -281,14 +279,15 @@ impl FocusController {
                 keymap,
                 &self.now(),
             )
-            .saying(&saying, keymap, &chrono::Local),
+            .saying(&saying, keymap, &jiff::tz::TimeZone::system()),
         ))
     }
 
-    pub(crate) fn now(&self) -> chrono::DateTime<chrono::Local> {
+    pub(crate) fn now(&self) -> jiff::ZonedDateTime {
         self.pickers
             .clock
-            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()))
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now)
     }
 }
 

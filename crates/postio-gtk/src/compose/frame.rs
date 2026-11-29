@@ -200,7 +200,7 @@ impl Frame {
                     .and_then(|value| value.get::<i64>())
                     .and_then(DateTime::<Utc>::from_timestamp_millis)
                 {
-                    composer.send_later(when);
+                    composer.send_later(postio_model::chrono_bridge::to_timestamp(when));
                 }
             }
         ));
@@ -255,10 +255,10 @@ impl Frame {
     fn draw_remind(&self, at: Option<DateTime<Utc>>) {
         self.remind_at.set(at);
         self.remind.set_child(Some(&labelled(
-            &remind_words(at),
+            &remind_words(at.map(postio_model::chrono_bridge::to_timestamp)),
             self.remind_key.borrow().as_deref(),
         )));
-        let meaning = remind_meaning(at);
+        let meaning = remind_meaning(at.map(postio_model::chrono_bridge::to_timestamp));
         self.remind.set_tooltip_text(Some(&meaning));
         self.remind
             .update_property(&[gtk::accessible::Property::Label(&meaning)]);
@@ -276,7 +276,8 @@ impl Frame {
     }
 
     pub fn saved(&self, at: DateTime<Utc>) {
-        self.note.replace(saved_at(at));
+        self.note
+            .replace(saved_at(postio_model::chrono_bridge::to_timestamp(at)));
         self.draw_subtitle();
     }
 
@@ -292,13 +293,20 @@ impl Frame {
 
     pub fn pop_send_later(&self) {
         let menu = gio::Menu::new();
-        for (label, when) in postio_ui::schedule::schedule_presets(
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
-        ) {
+        for (label, when) in
+            postio_ui::schedule::schedule_presets(postio_model::chrono_bridge::to_system_zoned(
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+            ))
+        {
             let item = gio::MenuItem::new(Some(label), None);
             item.set_action_and_target_value(
                 Some("focus-send-later.choose"),
-                Some(&when.with_timezone(&Utc).timestamp_millis().to_variant()),
+                Some(
+                    &postio_model::chrono_bridge::from_zoned(&when)
+                        .with_timezone(&Utc)
+                        .timestamp_millis()
+                        .to_variant(),
+                ),
             );
             menu.append_item(&item);
         }

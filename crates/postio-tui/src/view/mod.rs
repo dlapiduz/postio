@@ -408,7 +408,10 @@ mod tests {
         // "Tomorrow evening" after.
         let evening = format!(
             "2 {}",
-            postio_ui::schedule::schedule_presets(chrono::Local::now())[1].0
+            postio_ui::schedule::schedule_presets(postio_model::chrono_bridge::to_system_zoned(
+                chrono::Local::now()
+            ))[1]
+                .0
         );
         for wanted in [
             "Send later",

@@ -1,7 +1,5 @@
 //! Auto-emptying Junk and Trash (#1932): purges what is old enough, a page at a time, off the
 //! interactive path under the background write gate.
-
-use chrono::{DateTime, Utc};
 use postio_core::retention::AutoEmpty;
 use postio_storage::repository::{AccountRepository, ExpiryRepository};
 use postio_storage::{Store, WritePriority};
@@ -19,7 +17,7 @@ pub struct Report {
 pub async fn run(
     database: &Store,
     policy: AutoEmpty,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<Report, Box<dyn std::error::Error>> {
     let mut report = Report::default();
     if !policy.is_on() {
@@ -29,8 +27,7 @@ pub async fn run(
     let accounts = AccountRepository::new(&connection).list_enabled().await?;
     for account in accounts {
         for role in AutoEmpty::ROLES {
-            let Some(cutoff) = policy.cutoff(role, postio_model::chrono_bridge::to_timestamp(now))
-            else {
+            let Some(cutoff) = policy.cutoff(role, now) else {
                 continue;
             };
             for _ in 0..PAGES_PER_PASS {
@@ -39,14 +36,7 @@ pub async fn run(
                     .acquire(WritePriority::Background)
                     .await;
                 let page = ExpiryRepository::new(&connection)
-                    .expired_in(
-                        account.id,
-                        role,
-                        postio_model::chrono_bridge::to_timestamp(
-                            postio_model::chrono_bridge::from_timestamp(cutoff),
-                        ),
-                        PAGE,
-                    )
+                    .expired_in(account.id, role, cutoff, PAGE)
                     .await?;
                 if page.messages.is_empty() {
                     break;
@@ -63,14 +53,8 @@ pub async fn run(
                     &connection,
                     |scope| async move {
                         for (mailbox, ids) in by_mailbox {
-                            postio_storage::actions::purge(
-                                &scope,
-                                account_id,
-                                mailbox,
-                                &ids,
-                                postio_model::chrono_bridge::to_timestamp(now),
-                            )
-                            .await?;
+                            postio_storage::actions::purge(&scope, account_id, mailbox, &ids, now)
+                                .await?;
                         }
                         Ok(())
                     },

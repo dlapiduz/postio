@@ -1,7 +1,5 @@
 //! What a Focus row and the list around it say, with no toolkit: day headings, label pills, count
 //! badges.
-
-use chrono::{Datelike, NaiveDate};
 use postio_core::CommandId;
 use postio_model::label::Label;
 use postio_model::listing::ThreadSummary;
@@ -10,28 +8,25 @@ use postio_model::{EmailAddress, MessageId};
 
 pub const MAX_PILLS: usize = 2;
 
-pub fn day_heading(day: NaiveDate, today: NaiveDate) -> String {
+pub fn day_heading(day: jiff::civil::Date, today: jiff::civil::Date) -> String {
     let date = if day.year() == today.year() {
-        day.format("%A %-d %B").to_string()
+        day.strftime("%A %-d %B").to_string()
     } else {
-        day.format("%A %-d %B %Y").to_string()
+        day.strftime("%A %-d %B %Y").to_string()
     };
-    match (today - day).num_days() {
+    match i64::from((today - day).get_days()) {
         0 => format!("Today \u{b7} {date}"),
         1 => format!("Yesterday \u{b7} {date}"),
         _ => date,
     }
 }
 
-pub fn message_date(
-    at: chrono::DateTime<chrono::Utc>,
-    now: chrono::DateTime<chrono::Local>,
-) -> String {
-    let local = at.with_timezone(&now.timezone());
-    if local.date_naive() == now.date_naive() {
-        return format!("Today, {}", local.format("%H:%M"));
+pub fn message_date(at: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
+    let local = at.to_zoned_datetime(now.time_zone().clone());
+    if local.date() == now.date() {
+        return format!("Today, {}", local.strftime("%H:%M"));
     }
-    local.format("%-d %b %Y, %H:%M").to_string()
+    local.strftime("%-d %b %Y, %H:%M").to_string()
 }
 
 pub fn count_badge(message_count: u32) -> Option<String> {
@@ -249,7 +244,7 @@ impl ThreadRowView {
         labels: &[Label],
         me: &[EmailAddress],
         expanded: bool,
-        now: chrono::DateTime<chrono::Local>,
+        now: jiff::ZonedDateTime,
     ) -> Self {
         let latest = &thread.representative;
         let words = latest.preview.as_deref().unwrap_or("");
@@ -277,10 +272,7 @@ impl ThreadRowView {
             attachment: thread.has_attachments,
             muted: thread.muted,
             muted_badge: thread.muted.map(crate::thread_outline::muted_badge),
-            time: crate::row::timestamp(
-                postio_model::chrono_bridge::from_timestamp(latest.received_at),
-                now,
-            ),
+            time: crate::row::timestamp(latest.received_at, now),
             chevron: (thread.message_count > 1).then_some(if expanded {
                 Chevron::Expanded
             } else {
@@ -294,8 +286,8 @@ impl ThreadRowView {
 mod tests {
     use super::*;
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).expect("a real date")
+    fn day(y: i32, m: u32, d: u32) -> jiff::civil::Date {
+        jiff::civil::Date::new(y as i16, m as i8, d as i8).expect("a real date")
     }
 
     #[test]
@@ -319,22 +311,22 @@ mod tests {
 
     #[test]
     fn an_open_message_is_dated_relatively_today_and_absolutely_after() {
-        use chrono::TimeZone;
-        let now = chrono::Local
-            .with_ymd_and_hms(2026, 9, 29, 16, 9, 0)
-            .single()
-            .expect("a real time");
+        let now = jiff::civil::datetime(2026, 9, 29, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         let at = |d: u32, h: u32, m: u32| {
-            chrono::Local
-                .with_ymd_and_hms(2026, 9, d, h, m, 0)
-                .single()
-                .expect("a real time")
-                .with_timezone(&chrono::Utc)
+            jiff::civil::datetime(2026, 9, d as i8, h as i8, m as i8, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp()
         };
-        assert_eq!(message_date(at(29, 15, 22), now), "Today, 15:22");
-        assert_eq!(message_date(at(29, 0, 5), now), "Today, 00:05");
-        assert_eq!(message_date(at(28, 15, 22), now), "28 Sep 2026, 15:22");
-        assert_eq!(message_date(at(3, 9, 0), now), "3 Sep 2026, 09:00");
+        assert_eq!(message_date(at(29, 15, 22), now.clone()), "Today, 15:22");
+        assert_eq!(message_date(at(29, 0, 5), now.clone()), "Today, 00:05");
+        assert_eq!(
+            message_date(at(28, 15, 22), now.clone()),
+            "28 Sep 2026, 15:22"
+        );
+        assert_eq!(message_date(at(3, 9, 0), now.clone()), "3 Sep 2026, 09:00");
     }
 
     #[test]
@@ -371,33 +363,25 @@ impl MarkerLine {
 
 /// An invitation's "past" is read from its end time when drawn, not flipped as time passes,
 /// so a row left on screen stops offering an answer without anything being written.
-pub fn marker_line<Tz: chrono::TimeZone>(
+pub fn marker_line(
     marker: &postio_model::listing::MarkerSummary,
-    now: chrono::DateTime<chrono::Utc>,
-    zone: &Tz,
-) -> MarkerLine
-where
-    Tz::Offset: std::fmt::Display,
-{
+    now: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
+) -> MarkerLine {
     use postio_core::CommandId;
     use postio_model::listing::{InviteAnswer, MarkerKind, MarkerWhen};
 
-    let day = |at: &_| {
-        postio_model::chrono_bridge::from_timestamp(*at)
-            .with_timezone(zone)
-            .format("%a %-d %b")
+    let day = |at: &jiff::Timestamp| {
+        at.to_zoned_datetime(zone.clone())
+            .strftime("%a %-d %b")
             .to_string()
     };
     let date = marker.when.as_ref().map(|when| match when {
         MarkerWhen::Event { starts_at, ends_at } => format!(
             "{} \u{b7} {}\u{2013}{}",
             day(starts_at),
-            postio_model::chrono_bridge::from_timestamp(*starts_at)
-                .with_timezone(zone)
-                .format("%H:%M"),
-            postio_model::chrono_bridge::from_timestamp(*ends_at)
-                .with_timezone(zone)
-                .format("%H:%M"),
+            starts_at.to_zoned_datetime(zone.clone()).strftime("%H:%M"),
+            ends_at.to_zoned_datetime(zone.clone()).strftime("%H:%M"),
         ),
         MarkerWhen::Due(at) if marker.kind == MarkerKind::NoReply => format!("since {}", day(at)),
         MarkerWhen::Due(at) => day(at),
@@ -410,7 +394,7 @@ where
         MarkerKind::Invite => {
             let over = matches!(
                 marker.when,
-                Some(MarkerWhen::Event { ends_at, .. }) if ends_at <= postio_model::chrono_bridge::to_timestamp(now)
+                Some(MarkerWhen::Event { ends_at, .. }) if ends_at <= now
             );
             let status = match marker.answer {
                 Some(InviteAnswer::Accepting | InviteAnswer::Accepted) => Some("Accepted"),
@@ -439,9 +423,9 @@ where
         _ if !open => None,
         (Some(MarkerWhen::Event { starts_at, .. }), Some(_)) => Some(format!(
             "Moved to {}",
-            postio_model::chrono_bridge::from_timestamp(*starts_at)
-                .with_timezone(zone)
-                .format("%a %H:%M")
+            starts_at
+                .to_zoned_datetime(zone.clone())
+                .strftime("%a %H:%M")
         )),
         _ => marker
             .clash
@@ -468,24 +452,24 @@ where
 
 #[cfg(test)]
 mod marker_tests {
-    use chrono::{TimeZone, Utc};
     use postio_core::CommandId;
     use postio_model::listing::{InviteAnswer, MarkerKind, MarkerSummary, MarkerWhen};
 
     use super::*;
 
-    fn at(day: u32, hour: u32, minute: u32) -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 9, day, hour, minute, 0)
-            .single()
-            .expect("a real time")
+    fn at(day: u32, hour: u32, minute: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 9, day as i8, hour as i8, minute as i8, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
     }
 
-    fn invite(starts: chrono::DateTime<Utc>, ends: chrono::DateTime<Utc>) -> MarkerSummary {
+    fn invite(starts: jiff::Timestamp, ends: jiff::Timestamp) -> MarkerSummary {
         MarkerSummary {
             kind: MarkerKind::Invite,
             when: Some(MarkerWhen::Event {
-                starts_at: postio_model::chrono_bridge::to_timestamp(starts),
-                ends_at: postio_model::chrono_bridge::to_timestamp(ends),
+                starts_at: starts,
+                ends_at: ends,
             }),
             excerpt: None,
             answer: None,
@@ -501,26 +485,37 @@ mod marker_tests {
         let mut clashing = invite(at(29, 10, 0), at(29, 10, 45));
         clashing.clash = Some("Standup".to_owned());
         assert_eq!(
-            marker_line(&clashing, at(26, 14, 9), &Utc).note.as_deref(),
+            marker_line(&clashing, at(26, 14, 9), &jiff::tz::TimeZone::UTC)
+                .note
+                .as_deref(),
             Some("Clashes with Standup")
         );
 
         let mut moved = invite(at(30, 10, 0), at(30, 10, 45));
         moved.answer = Some(InviteAnswer::Accepted);
-        moved.moved_from = Some(postio_model::chrono_bridge::to_timestamp(at(29, 10, 0)));
+        moved.moved_from = Some(at(29, 10, 0));
         assert_eq!(
-            marker_line(&moved, at(26, 14, 9), &Utc).note.as_deref(),
+            marker_line(&moved, at(26, 14, 9), &jiff::tz::TimeZone::UTC)
+                .note
+                .as_deref(),
             Some("Moved to Wed 10:00")
         );
 
         let mut cancelled = clashing.clone();
         cancelled.cancelled = true;
-        assert_eq!(marker_line(&cancelled, at(26, 14, 9), &Utc).note, None);
+        assert_eq!(
+            marker_line(&cancelled, at(26, 14, 9), &jiff::tz::TimeZone::UTC).note,
+            None
+        );
     }
 
     #[test]
     fn an_open_invitation_offers_accept_and_decline_with_its_time() {
-        let line = marker_line(&invite(at(29, 10, 0), at(29, 10, 45)), at(26, 14, 9), &Utc);
+        let line = marker_line(
+            &invite(at(29, 10, 0), at(29, 10, 45)),
+            at(26, 14, 9),
+            &jiff::tz::TimeZone::UTC,
+        );
         assert_eq!(line.chip, "Invite");
         assert_eq!(
             line.date.as_deref(),
@@ -542,7 +537,11 @@ mod marker_tests {
 
     #[test]
     fn a_past_invitation_is_read_from_its_end_and_offers_nothing() {
-        let line = marker_line(&invite(at(25, 10, 0), at(25, 10, 45)), at(26, 14, 9), &Utc);
+        let line = marker_line(
+            &invite(at(25, 10, 0), at(25, 10, 45)),
+            at(26, 14, 9),
+            &jiff::tz::TimeZone::UTC,
+        );
         assert!(
             line.actions.is_empty(),
             "the event has ended (US8 scenario 5)"
@@ -558,7 +557,7 @@ mod marker_tests {
     fn a_cancelled_or_answered_invitation_says_so_instead_of_offering() {
         let mut cancelled = invite(at(29, 10, 0), at(29, 10, 45));
         cancelled.cancelled = true;
-        let line = marker_line(&cancelled, at(26, 14, 9), &Utc);
+        let line = marker_line(&cancelled, at(26, 14, 9), &jiff::tz::TimeZone::UTC);
         assert!(line.actions.is_empty());
         assert_eq!(line.status, Some("Cancelled"));
 
@@ -570,7 +569,7 @@ mod marker_tests {
             (InviteAnswer::Declined, "Declined"),
         ] {
             answered.answer = Some(answer);
-            let line = marker_line(&answered, at(26, 14, 9), &Utc);
+            let line = marker_line(&answered, at(26, 14, 9), &jiff::tz::TimeZone::UTC);
             assert!(
                 line.actions.is_empty(),
                 "{answer:?} offers no second answer"
@@ -591,7 +590,7 @@ mod marker_tests {
             moved_from: None,
             notice: false,
         };
-        let line = marker_line(&question, at(26, 14, 9), &Utc);
+        let line = marker_line(&question, at(26, 14, 9), &jiff::tz::TimeZone::UTC);
         assert_eq!(line.chip, "Question");
         assert_eq!(line.date, None);
         assert_eq!(
@@ -606,9 +605,7 @@ mod marker_tests {
     fn a_notice_s_to_do_reads_as_a_to_do_and_says_who_asks_it() {
         let person = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                at(30, 12, 0),
-            ))),
+            when: Some(MarkerWhen::Due(at(30, 12, 0))),
             excerpt: Some("A payment of $142.18 is due by Wednesday.".into()),
             answer: None,
             cancelled: false,
@@ -621,8 +618,8 @@ mod marker_tests {
             ..person.clone()
         };
 
-        let asked = marker_line(&person, at(26, 14, 9), &Utc);
-        let noticed = marker_line(&notice, at(26, 14, 9), &Utc);
+        let asked = marker_line(&person, at(26, 14, 9), &jiff::tz::TimeZone::UTC);
+        let noticed = marker_line(&notice, at(26, 14, 9), &jiff::tz::TimeZone::UTC);
 
         assert_eq!(noticed.chip, "To-do");
         assert_eq!(noticed.actions, asked.actions);
@@ -635,9 +632,7 @@ mod marker_tests {
     fn a_to_do_names_its_day_and_offers_snooze_and_a_reminder_offers_reply() {
         let todo = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                at(30, 12, 0),
-            ))),
+            when: Some(MarkerWhen::Due(at(30, 12, 0))),
             excerpt: Some("Please leave comments by Wednesday".into()),
             answer: None,
             cancelled: false,
@@ -645,16 +640,14 @@ mod marker_tests {
             moved_from: None,
             notice: false,
         };
-        let line = marker_line(&todo, at(26, 14, 9), &Utc);
+        let line = marker_line(&todo, at(26, 14, 9), &jiff::tz::TimeZone::UTC);
         assert_eq!(line.chip, "To-do");
         assert_eq!(line.date.as_deref(), Some("Wed 30 Sep"));
         assert_eq!(line.actions, [(CommandId::Snooze, "Snooze")]);
 
         let reminder = MarkerSummary {
             kind: MarkerKind::NoReply,
-            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                at(26, 9, 0),
-            ))),
+            when: Some(MarkerWhen::Due(at(26, 9, 0))),
             excerpt: None,
             answer: None,
             cancelled: false,
@@ -662,7 +655,7 @@ mod marker_tests {
             moved_from: None,
             notice: false,
         };
-        let line = marker_line(&reminder, at(28, 14, 9), &Utc);
+        let line = marker_line(&reminder, at(28, 14, 9), &jiff::tz::TimeZone::UTC);
         assert_eq!(line.chip, "No reply");
         assert_eq!(line.date.as_deref(), Some("since Sat 26 Sep"));
         assert_eq!(line.actions, [(CommandId::Reply, "Reply")]);
@@ -671,9 +664,7 @@ mod marker_tests {
     fn with_a_vault_a_to_do_offers_task_before_snooze_and_nothing_else_changes() {
         let todo = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                at(30, 12, 0),
-            ))),
+            when: Some(MarkerWhen::Due(at(30, 12, 0))),
             excerpt: Some("Please leave comments by Wednesday".into()),
             answer: None,
             cancelled: false,
@@ -681,7 +672,7 @@ mod marker_tests {
             moved_from: None,
             notice: false,
         };
-        let line = marker_line(&todo, at(26, 14, 9), &Utc).capturing(true);
+        let line = marker_line(&todo, at(26, 14, 9), &jiff::tz::TimeZone::UTC).capturing(true);
         assert_eq!(
             line.actions,
             [
@@ -690,7 +681,7 @@ mod marker_tests {
             ]
         );
         assert_eq!(
-            marker_line(&todo, at(26, 14, 9), &Utc)
+            marker_line(&todo, at(26, 14, 9), &jiff::tz::TimeZone::UTC)
                 .capturing(false)
                 .actions,
             [(CommandId::Snooze, "Snooze")],
@@ -707,7 +698,7 @@ mod marker_tests {
             notice: false,
         };
         assert_eq!(
-            marker_line(&question, at(26, 14, 9), &Utc)
+            marker_line(&question, at(26, 14, 9), &jiff::tz::TimeZone::UTC)
                 .capturing(true)
                 .actions,
             [(CommandId::Reply, "Reply")],
@@ -820,7 +811,7 @@ mod strip_tests {
             from: Some(EmailAddress::new(Some(from), "me@example.com")),
             subject: None,
             preview: None,
-            received_at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            received_at: jiff::Timestamp::now(),
             seen: true,
             flagged: false,
             answered: false,
@@ -971,7 +962,6 @@ mod strip_tests {
 
 #[cfg(test)]
 mod thread_words_tests {
-    use chrono::{Local, TimeZone, Utc};
     use postio_model::listing::{MessageSummary, ThreadSummary};
     use postio_model::thread_view::{Line, ThreadMember, ThreadView};
     use postio_model::{EmailAddress, MessageId, ThreadId};
@@ -992,9 +982,10 @@ mod thread_words_tests {
             id: MessageId::new(id),
             from: Some(who(from)),
             own: false,
-            at: postio_model::chrono_bridge::to_timestamp(
-                Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap(),
-            ),
+            at: jiff::civil::datetime(2026, 9, 21, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             seen,
             has_attachments: false,
             line: Line::Own("hello".into()),
@@ -1169,7 +1160,10 @@ mod thread_words_tests {
     }
 
     fn summary(count: u32, unread: u32) -> ThreadSummary {
-        let latest = Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap();
+        let latest = jiff::civil::datetime(2026, 9, 21, 9, 14, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         ThreadSummary {
             id: Some(ThreadId::new(1)),
             representative: MessageSummary {
@@ -1178,7 +1172,7 @@ mod thread_words_tests {
                 from: Some(who("Ben Ortiz")),
                 subject: Some("Q3 plan".into()),
                 preview: Some("Looks good. On Mon, Ana wrote: > the plan".into()),
-                received_at: postio_model::chrono_bridge::to_timestamp(latest),
+                received_at: latest,
                 seen: unread == 0,
                 flagged: false,
                 answered: false,
@@ -1194,7 +1188,7 @@ mod thread_words_tests {
             unread_count: unread,
             flagged: false,
             has_attachments: true,
-            last_at: postio_model::chrono_bridge::to_timestamp(latest),
+            last_at: latest,
             marker: None,
             copies: Vec::new(),
             muted: None,
@@ -1203,14 +1197,16 @@ mod thread_words_tests {
 
     #[test]
     fn a_thread_row_says_every_field() {
-        let now = Local.with_ymd_and_hms(2026, 9, 21, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 9, 21, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         let labels = [Label {
             id: postio_model::LabelId::new(1),
             account_id: postio_model::AccountId::new(1),
             name: "Plans".into(),
             color: None,
         }];
-        let row = ThreadRowView::new(&summary(6, 2), &labels, &me(), false, now);
+        let row = ThreadRowView::new(&summary(6, 2), &labels, &me(), false, now.clone());
         assert_eq!(row.participants, "Ben, Ana");
         assert_eq!(row.count.as_deref(), Some("6"));
         assert_eq!(row.subject, "Q3 plan");
@@ -1225,27 +1221,31 @@ mod thread_words_tests {
         assert_eq!(row.muted, None);
         assert_eq!(row.chevron, Some(Chevron::Collapsed));
         assert_eq!(
-            ThreadRowView::new(&summary(6, 2), &[], &me(), true, now).chevron,
+            ThreadRowView::new(&summary(6, 2), &[], &me(), true, now.clone()).chevron,
             Some(Chevron::Expanded)
         );
     }
 
     #[test]
     fn a_muted_thread_row_reads_muted_and_the_count() {
-        let now = Local.with_ymd_and_hms(2026, 9, 21, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 9, 21, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         let mut muted = summary(4, 0);
         muted.muted = Some(1);
-        let row = ThreadRowView::new(&muted, &[], &me(), false, now);
+        let row = ThreadRowView::new(&muted, &[], &me(), false, now.clone());
         assert_eq!(row.muted, Some(1));
         assert_eq!(row.muted_badge.as_deref(), Some("muted \u{b7} 1"));
-        let plain = ThreadRowView::new(&summary(4, 0), &[], &me(), false, now);
+        let plain = ThreadRowView::new(&summary(4, 0), &[], &me(), false, now.clone());
         assert_eq!(plain.muted_badge, None);
     }
 
     #[test]
     fn a_thread_of_one_has_no_chevron_count_or_new() {
-        let now = Local.with_ymd_and_hms(2026, 9, 21, 12, 0, 0).unwrap();
-        let row = ThreadRowView::new(&summary(1, 0), &[], &me(), false, now);
+        let now = jiff::civil::datetime(2026, 9, 21, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
+        let row = ThreadRowView::new(&summary(1, 0), &[], &me(), false, now.clone());
         assert_eq!(row.chevron, None);
         assert_eq!(row.count, None);
         assert_eq!(row.new, None);

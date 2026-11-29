@@ -649,7 +649,8 @@ impl App {
     }
 
     pub fn saved_note(&self) -> Option<String> {
-        self.saved_at.map(postio_ui::compose::saved_at)
+        self.saved_at
+            .map(|at| postio_ui::compose::saved_at(postio_model::chrono_bridge::to_timestamp(at)))
     }
 
     /// The keymap is asked in text entry, so a plain letter is handed back rather than resolved.
@@ -1459,7 +1460,10 @@ impl App {
                 vec![Effect::Redraw]
             }
             "schedule_send" => {
-                self.scheduling = Some(postio_ui::schedule::schedule_presets(chrono::Local::now()));
+                self.scheduling = Some(
+                    postio_ui::schedule::schedule_presets(jiff::ZonedDateTime::now())
+                        .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at))),
+                );
                 vec![Effect::Redraw]
             }
             // The draft is not lost by leaving: it is autosaved into Drafts. A draft that has the
@@ -1683,7 +1687,8 @@ impl App {
             .collect();
         postio_ui::focus_state::sync_label_here(
             &self.trackers.statuses(&self.tracked),
-            self.last_synced,
+            self.last_synced
+                .map(postio_model::chrono_bridge::to_timestamp),
             &folders,
         )
     }
@@ -1719,16 +1724,17 @@ impl App {
         let filtered = self.counts.map_or(0, |counts| counts.filtered_today);
         let saying = postio_ui::focus_state::inbox_saying(
             &self.trackers.statuses(&self.tracked),
-            self.last_synced,
+            self.last_synced
+                .map(postio_model::chrono_bridge::to_timestamp),
         );
         Some(
             postio_ui::focus_state::empty_inbox(
                 &self.features.focus(),
                 filtered,
                 self.keys.keymap(),
-                &now,
+                &postio_model::chrono_bridge::to_system_zoned(now),
             )
-            .saying(&saying, self.keys.keymap(), &chrono::Local),
+            .saying(&saying, self.keys.keymap(), &jiff::tz::TimeZone::system()),
         )
     }
 
@@ -2830,7 +2836,10 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             vec![Effect::Redraw]
         }
         Input::Queued { at, queued } => match queued {
-            Ok(draft) => app.tell(postio_focus::Input::SendQueued { draft, at }),
+            Ok(draft) => app.tell(postio_focus::Input::SendQueued {
+                draft,
+                at: at.map(postio_model::chrono_bridge::to_timestamp),
+            }),
             Err(reason) => app.say(&format!(
                 "Not sent: {reason}. The draft is still in Drafts."
             )),

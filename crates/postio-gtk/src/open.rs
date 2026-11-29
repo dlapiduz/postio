@@ -1502,8 +1502,10 @@ impl OpenMessage {
                     &row.to,
                     &row.cc,
                     row.subject.as_deref(),
-                    postio_model::chrono_bridge::from_timestamp(
-                        row.date.unwrap_or(row.received_at),
+                    postio_model::chrono_bridge::to_timestamp(
+                        postio_model::chrono_bridge::from_timestamp(
+                            row.date.unwrap_or(row.received_at),
+                        ),
                     ),
                 );
                 // A message is read once, and its warning rides the same reading as the header it
@@ -1790,8 +1792,10 @@ impl OpenMessage {
     fn marker_card(&self, marker: &postio_model::listing::MarkerSummary) -> gtk::Box {
         let line = postio_ui::focus_row::marker_line(
             marker,
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
-            &chrono::Local,
+            postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
+            ),
+            &jiff::tz::TimeZone::system(),
         )
         .capturing(self.capture.get());
         let card = gtk::Box::new(gtk::Orientation::Horizontal, S3);

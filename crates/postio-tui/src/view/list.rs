@@ -78,7 +78,10 @@ pub fn draw(
                 break;
             }
             let text = match heading {
-                Heading::Day(day) => postio_ui::focus_row::day_heading(*day, now.date_naive()),
+                Heading::Day(day) => postio_ui::focus_row::day_heading(
+                    postio_model::chrono_bridge::to_date(*day),
+                    postio_model::chrono_bridge::to_date(now.date_naive()),
+                ),
                 Heading::Text(text) => text.clone(),
             };
             frame.render_widget(
@@ -187,7 +190,13 @@ fn trailing(row: &Row, now: DateTime<Local>) -> String {
     if let Some(count) = postio_ui::focus_row::count_badge(row.count) {
         parts.push(count);
     }
-    let time = format!("{:>5}", postio_ui::row::timestamp(row.when, now));
+    let time = format!(
+        "{:>5}",
+        postio_ui::row::timestamp(
+            postio_model::chrono_bridge::to_timestamp(row.when),
+            postio_model::chrono_bridge::to_system_zoned(now)
+        )
+    );
     if parts.is_empty() {
         time
     } else {
@@ -276,8 +285,12 @@ fn answers(
     let Some(marker) = &row.marker else {
         return Vec::new();
     };
-    let line = postio_ui::focus_row::marker_line(marker, now.with_timezone(&chrono::Utc), &Local)
-        .capturing(capture);
+    let line = postio_ui::focus_row::marker_line(
+        marker,
+        postio_model::chrono_bridge::to_timestamp(now.with_timezone(&chrono::Utc)),
+        &jiff::tz::TimeZone::system(),
+    )
+    .capturing(capture);
     if line.status.is_some() {
         return Vec::new();
     }
@@ -312,8 +325,12 @@ fn second_line<'a>(
     let Some(marker) = &row.marker else {
         return Line::from(bar);
     };
-    let line = postio_ui::focus_row::marker_line(marker, now.with_timezone(&chrono::Utc), &Local)
-        .capturing(capture);
+    let line = postio_ui::focus_row::marker_line(
+        marker,
+        postio_model::chrono_bridge::to_timestamp(now.with_timezone(&chrono::Utc)),
+        &jiff::tz::TimeZone::system(),
+    )
+    .capturing(capture);
     let start = if !beside && u16::try_from(width).unwrap_or(u16::MAX) >= WIDE {
         usize::from(SENDER_X + SENDER_WIDE)
     } else {
@@ -427,7 +444,7 @@ mod tests {
             count: 14,
             senders: Vec::new(),
             summary_line: Some("Summary of 14 messages from 6 senders".into()),
-            at: local(23, 10, 0),
+            at: postio_model::chrono_bridge::to_timestamp(local(23, 10, 0)),
         })
     }
 

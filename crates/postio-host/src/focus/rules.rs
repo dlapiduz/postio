@@ -2,7 +2,7 @@
 //! release.
 //! Nothing here logs a query or a name: they are the person's words.
 
-use chrono::{DateTime, Local, Timelike as _, Utc};
+use chrono::{DateTime, Local, Utc};
 use postio_client::protocol::{DigestPreview, DigestRuleDraft, RuleDay};
 use postio_config::{DigestRule, Due};
 use postio_core::Event;
@@ -98,7 +98,9 @@ pub(crate) async fn save(
         ));
     }
     let today = Local::now().date_naive();
-    if !postio_ui::digest::unreadable_queries(&rule, today).is_empty() {
+    if !postio_ui::digest::unreadable_queries(&rule, postio_model::chrono_bridge::to_date(today))
+        .is_empty()
+    {
         return Err(StoreError::new(
             "Postio cannot read one of that rule's queries",
         ));
@@ -162,22 +164,16 @@ pub(crate) async fn delete(inner: &Inner, name: String) -> Result<u32, StoreErro
 fn due_of(draft: &DigestRuleDraft) -> Result<Due, StoreError> {
     let at = draft
         .at
-        .with_second(0)
-        .and_then(|at| at.with_nanosecond(0))
+        .with()
+        .second(0)
+        .subsec_nanosecond(0)
+        .build()
         .unwrap_or(draft.at);
     Ok(match (draft.cadence, draft.day) {
-        (Cadence::Daily, None) => Due::Daily {
-            at: postio_model::chrono_bridge::to_time(at),
-        },
-        (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly {
-            day: postio_model::chrono_bridge::to_weekday(day),
-            at: postio_model::chrono_bridge::to_time(at),
-        },
+        (Cadence::Daily, None) => Due::Daily { at },
+        (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
         (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
-            Due::Monthly {
-                day,
-                at: postio_model::chrono_bridge::to_time(at),
-            }
+            Due::Monthly { day, at }
         }
         (Cadence::Daily, Some(_)) => {
             return Err(StoreError::new(

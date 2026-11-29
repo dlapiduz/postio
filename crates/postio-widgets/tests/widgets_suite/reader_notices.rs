@@ -1,11 +1,9 @@
-use std::rc::Rc;
-
-use chrono::{TimeZone, Utc};
 use gtk::gdk;
 use gtk::prelude::*;
 use postio_model::address::EmailAddress;
 use postio_model::message::MessageBody;
 use postio_widgets::reader::{Absent, Reader, RemoteImageAllowList};
+use std::rc::Rc;
 
 fn reader_in_a_window() -> Option<(gtk::Window, Reader, tempfile::TempDir)> {
     if adw::init().is_err() || gdk::Display::default().is_none() {
@@ -50,7 +48,10 @@ fn header(reader: &Reader) {
         &[EmailAddress::new(Some("Grace Hopper"), "grace@example.com")],
         &[],
         Some("Figures"),
-        Utc.with_ymd_and_hms(2026, 9, 1, 9, 0, 0).unwrap(),
+        jiff::civil::datetime(2026, 9, 1, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
     );
 }
 

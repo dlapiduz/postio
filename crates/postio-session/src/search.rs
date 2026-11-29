@@ -1,7 +1,5 @@
 //! Running a search, and cutting each hit's excerpt: how many hits one run brings back and which
 //! text is highlighted are product decisions, so they live here once for every frontend.
-
-use chrono::Utc;
 use postio_index::executor::ConversationRequest;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, AddressId, EmailAddress, LabelId, MailboxId, MessageId};
@@ -57,12 +55,7 @@ pub async fn execute_with_snippets(
     if results.total_hits == 0
         && let Some(offer) = results.suggestion.clone()
     {
-        let offered = postio_search::parse(
-            &offer.term,
-            postio_model::chrono_bridge::to_date(
-                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
-            ),
-        );
+        let offered = postio_search::parse(&offer.term, (postio_ui::clock::now()).clone().date());
         if let Some(mut found) = run(connection, account, &offered, scope, order).await
             && found.total_hits > 0
         {
@@ -104,9 +97,7 @@ async fn run(
             limit: HIT_LIMIT,
             order,
         },
-        postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
-        ),
+        (postio_ui::clock::now()).clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))
@@ -185,13 +176,9 @@ pub async fn conversations(
             order,
             offset,
             limit,
-            today: postio_model::chrono_bridge::to_date(
-                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
-            ),
+            today: now.clone().date(),
         },
-        postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
-        ),
+        now.clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the conversation search did not run"))
@@ -226,9 +213,7 @@ pub async fn files(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: postio_model::chrono_bridge::to_date(
-                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
-            ),
+            today: now.clone().date(),
         },
     )
     .await
@@ -254,9 +239,7 @@ pub async fn people(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: postio_model::chrono_bridge::to_date(
-                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
-            ),
+            today: now.clone().date(),
         },
     )
     .await
@@ -282,13 +265,9 @@ pub async fn matching(
             order: ConversationOrder::Newest,
             offset: 0,
             limit: u32::MAX,
-            today: postio_model::chrono_bridge::to_date(
-                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
-            ),
+            today: now.clone().date(),
         },
-        postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
-        ),
+        now.clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the match to act on could not be walked"))
@@ -721,9 +700,7 @@ async fn read_matches(
                         name: name.clone(),
                     },
                     passage: Some(whole(name, marks)),
-                    when: when
-                        .map(postio_model::chrono_bridge::from_timestamp)
-                        .map(postio_model::chrono_bridge::to_timestamp),
+                    when,
                 },
             });
         }
@@ -739,9 +716,7 @@ async fn read_matches(
                         location: file.location.clone(),
                     },
                     passage: postio_search::passage::cut(&file.text, &words, FirstLine::Any),
-                    when: when
-                        .map(postio_model::chrono_bridge::from_timestamp)
-                        .map(postio_model::chrono_bridge::to_timestamp),
+                    when,
                 },
             });
         }
@@ -749,9 +724,7 @@ async fn read_matches(
             let own = body.own_match(&words, FirstLine::Avoided);
             let has_own = own.is_some() || !in_files.is_empty();
             if let Some(mut own) = own {
-                own.when = when
-                    .map(postio_model::chrono_bridge::from_timestamp)
-                    .map(postio_model::chrono_bridge::to_timestamp);
+                own.when = when;
                 found.push(ConversationMatch {
                     message: Some(member.id),
                     to: to.clone(),
@@ -922,7 +895,7 @@ pub async fn relaxations(
     connection: &Checkout,
     account: AccountScope,
     query: &ParsedQuery,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
 ) -> Option<
     Vec<(
         postio_search::relax::Relaxation,
@@ -930,15 +903,10 @@ pub async fn relaxations(
     )>,
 > {
     let offered = postio_search::relax::relax(query);
-    let counts = postio_index::executor::relaxation_counts(
-        connection,
-        account,
-        &offered,
-        postio_model::chrono_bridge::to_date(today),
-    )
-    .await
-    .map_err(|error| tracing::warn!(%error, "the relaxations could not be counted"))
-    .ok()?;
+    let counts = postio_index::executor::relaxation_counts(connection, account, &offered, today)
+        .await
+        .map_err(|error| tracing::warn!(%error, "the relaxations could not be counted"))
+        .ok()?;
     let mut counted: Vec<_> = offered
         .into_iter()
         .zip(counts)
@@ -997,7 +965,7 @@ pub async fn stats(
     mailboxes: &[MailboxId],
     group_by: postio_search::results::GroupBy,
     groups: usize,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
 ) -> Option<postio_search::results::MailStats> {
     use postio_search::results::{GroupBy, MailStats, STATS_CAP, StatsGroup};
     use std::collections::{HashMap, HashSet};
@@ -1005,7 +973,7 @@ pub async fn stats(
     let base = limited(
         connection,
         account,
-        &postio_search::parse(query, postio_model::chrono_bridge::to_date(today)),
+        &postio_search::parse(query, today),
         mailboxes,
         ResultOrder::Newest,
         STATS_CAP,
@@ -1013,10 +981,7 @@ pub async fn stats(
     .await?;
     let mut sets: Vec<HashSet<MessageId>> = Vec::with_capacity(4);
     for state in ["is:unread", "is:flagged", "is:automated", "is:replied"] {
-        let narrowed = postio_search::parse(
-            &format!("{query} {state}"),
-            postio_model::chrono_bridge::to_date(today),
-        );
+        let narrowed = postio_search::parse(&format!("{query} {state}"), today);
         let found = limited(
             connection,
             account,
@@ -1052,9 +1017,7 @@ pub async fn stats(
                 .rsplit_once('@')
                 .map(|(_, domain)| domain.to_owned())
                 .unwrap_or(address),
-            GroupBy::Month => postio_model::chrono_bridge::from_timestamp(hit.received_at)
-                .format("%Y-%m")
-                .to_string(),
+            GroupBy::Month => hit.received_at.strftime("%Y-%m").to_string(),
         };
         let group = by_key.entry(key.clone()).or_insert_with(|| StatsGroup {
             key,
@@ -1105,9 +1068,7 @@ async fn limited(
             limit,
             order,
         },
-        postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
-        ),
+        (postio_ui::clock::now()).clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))

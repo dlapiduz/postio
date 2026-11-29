@@ -1,7 +1,5 @@
 //! The digest window and rule dialog. The digest opens on its summary when a model is brought and
 //! one is written, else on its list; a reference's email opens in the digest's own window.
-
-use chrono::{DateTime, Utc};
 use postio_client::protocol::{DigestPreview, DigestRuleDraft};
 use postio_core::{Command, CommandId, MessageTarget};
 use postio_model::listing::{Cadence, MessageSummary};
@@ -88,7 +86,7 @@ pub(crate) struct DigestWindow {
     cadence: Option<Cadence>,
     count: u32,
     senders: usize,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
     rule_when: Option<String>,
     rows: Vec<MessageSummary>,
     summary: Option<DigestSummary>,
@@ -565,8 +563,8 @@ impl FocusController {
         let mut subtitle = words::window_subtitle(
             window.count,
             window.senders,
-            window.at.with_timezone(&chrono::Local),
-            now,
+            window.at.to_zoned_datetime(jiff::tz::TimeZone::system()),
+            now.clone(),
         );
         let email = window.email.map(|(message, _)| {
             let cited = window.cited(message);
@@ -629,10 +627,7 @@ impl FocusController {
                         .unwrap_or_default(),
                     subject: row.subject.clone().unwrap_or_default(),
                     preview: row.preview.clone(),
-                    time: postio_ui::row::timestamp(
-                        postio_model::chrono_bridge::from_timestamp(row.received_at),
-                        now,
-                    ),
+                    time: postio_ui::row::timestamp(row.received_at, now.clone()),
                     summary: row.clone(),
                 })
                 .collect(),
@@ -742,7 +737,8 @@ impl FocusController {
     }
 
     fn read_preview(&mut self) -> Vec<Step> {
-        let since = self.now().to_utc() - chrono::Duration::days(words::PREVIEW_DAYS);
+        let since =
+            self.now().timestamp() - jiff::SignedDuration::from_hours(24 * (words::PREVIEW_DAYS));
         let stamp = self.stamp();
         let Some(rule) = self.rule.as_mut() else {
             return Vec::new();
@@ -885,8 +881,9 @@ impl FocusController {
             weekdays: words::WEEKDAYS
                 .iter()
                 .map(|day| {
-                    chrono::NaiveDate::from_isoywd_opt(2026, 1, *day)
-                        .map(|date| date.format("%A").to_string())
+                    jiff::civil::date(2025, 12, 29)
+                        .checked_add(jiff::Span::new().days(i64::from(day.to_monday_zero_offset())))
+                        .map(|date| date.strftime("%A").to_string())
                         .unwrap_or_default()
                 })
                 .collect(),
@@ -907,9 +904,9 @@ impl FocusController {
                         .map(|row| RulePreviewLine {
                             subject: row.subject.clone().unwrap_or_default(),
                             day: words::preview_day(
-                                postio_model::chrono_bridge::from_timestamp(row.received_at)
-                                    .with_timezone(&chrono::Local),
-                                now,
+                                row.received_at
+                                    .to_zoned_datetime(jiff::tz::TimeZone::system()),
+                                now.clone(),
                             ),
                         })
                         .collect()

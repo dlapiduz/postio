@@ -271,15 +271,17 @@ async fn activating_records_one_activation_against_the_messages_account() {
     assert_eq!(listed[0].list_identifier, "news.example.org");
     assert_eq!(
         listed[0].when,
-        postio_ui::unsubscribe::activated_on(postio_model::chrono_bridge::from_timestamp(
-            activations[0].activated_at
+        postio_ui::unsubscribe::activated_on(postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_timestamp(activations[0].activated_at)
         ))
     );
     assert_eq!(
         listed[0].label,
         postio_ui::unsubscribe::activation_label(
             "news.example.org",
-            postio_model::chrono_bridge::from_timestamp(activations[0].activated_at)
+            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+                activations[0].activated_at
+            ))
         )
     );
 }

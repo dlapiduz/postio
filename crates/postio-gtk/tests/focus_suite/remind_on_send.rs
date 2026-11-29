@@ -72,10 +72,13 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
             "{:?}",
             picker.texts()
         );
-        let (_, due) = postio_ui::schedule::remind_presets(chrono::Local::now())[0];
+        let (_, due) = postio_ui::schedule::remind_presets(jiff::ZonedDateTime::now())[0].clone();
         support::press(&window, "1", gtk::gdk::ModifierType::empty());
         assert!(!picker.is_open(), "choosing closed the picker");
-        let said = format!("Remind \u{b7} {}", due.format("%a %-d %b"));
+        let said = format!(
+            "Remind \u{b7} {}",
+            postio_model::chrono_bridge::from_zoned(&due).format("%a %-d %b")
+        );
         assert!(
             crate::settle_until(async || verbs().contains(&said)).await,
             "the action row does not say the reminder: {:?}",
@@ -123,7 +126,9 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
         let connection = fixture.database.connect().await.expect("a connection");
         let reminders = postio_storage::repository::ReminderRepository::new(&connection);
         let standing = reminders
-            .due(postio_model::chrono_bridge::to_timestamp(due.to_utc()))
+            .due(postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_zoned(&due).to_utc(),
+            ))
             .await
             .expect("a read");
         assert_eq!(
@@ -133,7 +138,9 @@ pub fn mod_h_in_the_composer_sets_a_reminder_that_sending_keeps() {
         );
         assert_eq!(
             standing[0].due_at,
-            postio_model::chrono_bridge::to_timestamp(due.to_utc())
+            postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_zoned(&due).to_utc()
+            )
         );
     });
 }

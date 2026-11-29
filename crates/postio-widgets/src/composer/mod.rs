@@ -17,7 +17,6 @@ use std::rc::Rc;
 
 use adw::prelude::*;
 use adw::subclass::prelude::*;
-use chrono::{DateTime, Local, Utc};
 use gtk::{gdk, gio, glib};
 use postio_body::Placement;
 use postio_core::{CommandId, Keymap};
@@ -242,7 +241,7 @@ type DraftHandler = Box<dyn Fn(&Draft)>;
 
 /// Carries the chosen time: nothing downstream can ask the picker again once the draft is handed
 /// off.
-type SendLaterHandler = Box<dyn Fn(&Draft, DateTime<Utc>)>;
+type SendLaterHandler = Box<dyn Fn(&Draft, jiff::Timestamp)>;
 
 /// `&mut` because the storage handler assigns a `DraftId` on first save; `Composer::save` writes it
 /// back so later saves update the same row.
@@ -1092,7 +1091,7 @@ impl Composer {
     }
 
     /// The same sendability checks as `send`.
-    pub fn send_later(&self, when: DateTime<Utc>) {
+    pub fn send_later(&self, when: jiff::Timestamp) {
         if self.imp().sent_later.borrow().is_empty() {
             self.set_status(NO_SEND_PATH);
             return;
@@ -1159,7 +1158,7 @@ impl Composer {
         self.imp().sent.borrow_mut().push(Box::new(handler));
     }
 
-    pub fn connect_send_later(&self, handler: impl Fn(&Draft, DateTime<Utc>) + 'static) {
+    pub fn connect_send_later(&self, handler: impl Fn(&Draft, jiff::Timestamp) + 'static) {
         self.imp().sent_later.borrow_mut().push(Box::new(handler));
     }
 
@@ -2106,16 +2105,12 @@ impl Composer {
         self.refresh();
     }
 
-    pub fn remind_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
-        self.imp()
-            .draft
-            .borrow()
-            .remind_at
-            .map(postio_model::chrono_bridge::from_timestamp)
+    pub fn remind_at(&self) -> Option<jiff::Timestamp> {
+        self.imp().draft.borrow().remind_at
     }
 
-    pub fn set_remind_at(&self, at: Option<chrono::DateTime<chrono::Utc>>) {
-        self.imp().draft.borrow_mut().remind_at = at.map(postio_model::chrono_bridge::to_timestamp);
+    pub fn set_remind_at(&self, at: Option<jiff::Timestamp>) {
+        self.imp().draft.borrow_mut().remind_at = at;
         self.refresh();
     }
 
@@ -3112,11 +3107,11 @@ impl Composer {
         // Rebuilt every time the picker opens: the presets are relative to the moment it opens.
         imp.schedule_send.set_create_popup_func(|button| {
             let menu = gio::Menu::new();
-            for (label, when) in schedule_presets(Local::now()) {
+            for (label, when) in schedule_presets(jiff::ZonedDateTime::now()) {
                 let item = gio::MenuItem::new(Some(label), None);
                 item.set_action_and_target_value(
                     Some("compose-schedule.choose"),
-                    Some(&when.with_timezone(&Utc).timestamp_millis().to_variant()),
+                    Some(&when.clone().timestamp().as_millisecond().to_variant()),
                 );
                 menu.append_item(&item);
             }
@@ -3132,7 +3127,7 @@ impl Composer {
                 let Some(millis) = parameter.and_then(|value| value.get::<i64>()) else {
                     return;
                 };
-                if let Some(when) = DateTime::<Utc>::from_timestamp_millis(millis) {
+                if let Ok(when) = jiff::Timestamp::from_millisecond(millis) {
                     composer.send_later(when);
                 }
             }
@@ -3935,7 +3930,6 @@ fn document_of(body: &MessageBody) -> postio_body::Document {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use postio_model::EmailAddress;
 
     fn draft() -> Draft {
@@ -4163,7 +4157,7 @@ mod tests {
         let mut message = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         message.id = postio_model::ids::MessageId::new(42);
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
@@ -4247,7 +4241,7 @@ mod tests {
         let mut message = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         message.from = vec![EmailAddress::new(
             Some("Cooperage Supply"),
@@ -4317,7 +4311,7 @@ mod tests {
         let mut source = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         source.from = vec![EmailAddress::new(
             Some("Quinn Abara"),
@@ -4365,7 +4359,7 @@ mod tests {
         let mut source = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         source.from = vec![EmailAddress::new(
             Some("Ada Norwood"),
@@ -4454,25 +4448,36 @@ mod tests {
         assert!(quoted_tracking_domains(&source).is_empty());
     }
 
-    fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-        Local
-            .with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
-            .expect("an unambiguous local time")
+    fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> jiff::ZonedDateTime {
+        jiff::civil::datetime(
+            year as i16,
+            month as i8,
+            day as i8,
+            hour as i8,
+            minute as i8,
+            0,
+            0,
+        )
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
     }
 
-    fn preset(presets: &[(&'static str, DateTime<Local>); 4], label: &str) -> DateTime<Local> {
+    fn preset(
+        presets: &[(&'static str, jiff::ZonedDateTime); 4],
+        label: &str,
+    ) -> jiff::ZonedDateTime {
         presets
             .iter()
             .find(|(name, _)| *name == label)
             .unwrap_or_else(|| panic!("no `{label}` preset"))
             .1
+            .clone()
     }
 
     #[test]
     fn an_ordinary_morning_offers_the_same_evening_and_tomorrow() {
         let now = local_at(2024, 1, 1, 9, 0);
-        let presets = schedule_presets(now);
+        let presets = schedule_presets(now).map(|(label, at)| (label, at.clone()));
 
         assert_eq!(preset(&presets, "In 1 hour"), local_at(2024, 1, 1, 10, 0));
         assert_eq!(
@@ -4494,7 +4499,7 @@ mod tests {
     #[test]
     fn the_evening_rolls_to_tomorrow_and_says_so_once_it_has_passed() {
         let now = local_at(2024, 1, 1, 19, 0);
-        let presets = schedule_presets(now);
+        let presets = schedule_presets(now).map(|(label, at)| (label, at.clone()));
 
         assert_eq!(
             preset(&presets, "Tomorrow evening"),
@@ -4506,7 +4511,7 @@ mod tests {
     #[test]
     fn monday_morning_is_the_nearest_monday_still_ahead() {
         let now = local_at(2024, 1, 3, 8, 0);
-        let presets = schedule_presets(now);
+        let presets = schedule_presets(now).map(|(label, at)| (label, at.clone()));
 
         assert_eq!(
             preset(&presets, "Monday morning"),
@@ -4521,7 +4526,7 @@ mod tests {
             local_at(2024, 1, 1, 17, 59),
             local_at(2024, 1, 1, 23, 55),
         ] {
-            for (label, when) in schedule_presets(now) {
+            for (label, when) in schedule_presets(now.clone()) {
                 assert!(when > now, "{label} is not ahead of {now}: {when}");
             }
         }

@@ -188,7 +188,9 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                 count: 14,
                 senders: Vec::new(),
                 summary_line: Some("Summary of 14 messages from 6 senders: rail".into()),
-                at: crate::test_support::local(23, 11, 0),
+                at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
+                    23, 11, 0,
+                )),
             }),
             pills(atlas, &["Atlas"]),
             FocusRow::conversation(crate::test_support::conversation(
