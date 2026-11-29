@@ -149,6 +149,7 @@ pub enum Lane {
     Files,
     People,
     Events,
+    BarEvents,
 }
 
 pub(crate) const TOP_HITS: u32 = 4;
@@ -193,6 +194,18 @@ pub(crate) struct Landed {
     pub(crate) capped: bool,
     pub(crate) elapsed: std::time::Duration,
     pub(crate) wheres: Wheres,
+    pub(crate) events: u64,
+}
+
+impl Landed {
+    /// Mail and events together: the results the bar leads to hold both (spec 017 D9).
+    pub(crate) fn found(&self) -> u64 {
+        self.total + self.events
+    }
+
+    pub(crate) fn found_capped(&self) -> bool {
+        self.capped || self.events >= u64::from(crate::bar::EVENTS_COUNTED)
+    }
 }
 
 #[derive(Debug, Clone, Default)]
@@ -564,7 +577,7 @@ pub(crate) fn words(
                 .collect(),
         });
     }
-    if landed.total > 0 {
+    if landed.found() > 0 {
         sections.push(show_all_section(landed, None, keymap));
     } else {
         let terms = query.map_or(1, |query| {
@@ -587,9 +600,9 @@ pub(crate) fn words(
         select: None,
         hints: words::words_hints(keymap),
         count: Some(words::footer_count(
-            landed.total,
+            landed.found(),
             landed.elapsed,
-            landed.capped,
+            landed.found_capped(),
         )),
     }
 }
@@ -637,7 +650,7 @@ fn show_all_section(landed: &Landed, typed: Option<&str>, keymap: &Keymap) -> Dr
             token: landed.show_all,
             kind: DropdownRowKind::ShowAll,
             title: vec![Run::styled(
-                words::show_all(landed.total, landed.capped, typed),
+                words::show_all(landed.found(), landed.found_capped(), typed),
                 RunStyle::Strong,
             )],
             detail: vec![Run::plain(words::SHOW_ALL_DETAIL)],
@@ -909,14 +922,14 @@ pub(crate) fn prefix(parts: PrefixParts<'_>) -> DropdownView {
                 pills: Vec::new(),
             });
         }
-        if landed.total > 0 {
+        if landed.found() > 0 {
             sections.push(show_all_section(landed, Some(parts.typed), parts.keymap));
             highlight = highlight.or(Some(landed.show_all));
         }
         count = Some(words::footer_count(
-            landed.total,
+            landed.found(),
             landed.elapsed,
-            landed.capped,
+            landed.found_capped(),
         ));
     }
     DropdownView {
@@ -1048,15 +1061,15 @@ pub(crate) fn plain(parts: PlainParts<'_>) -> DropdownView {
                 pills: Vec::new(),
             });
         }
-        if landed.total > 0 {
+        if landed.found() > 0 {
             sections.push(show_all_section(landed, None, parts.keymap));
             highlight = highlight.or(Some(landed.show_all));
         }
         count = Some(words::parsed_footer(
             parts.keymap,
-            landed.total,
+            landed.found(),
             landed.elapsed,
-            landed.capped,
+            landed.found_capped(),
         ));
     }
     DropdownView {

@@ -540,6 +540,11 @@ pub enum Request {
         messages: Vec<MessageId>,
     },
     Places,
+    /// How many events the bar's words find, so it never says nothing matches over them.
+    BarEvents {
+        text: String,
+        stamp: u64,
+    },
     Conversations {
         query: postio_search::ParsedQuery,
         order: postio_search::results::ConversationOrder,
@@ -765,6 +770,7 @@ impl Request {
     pub fn lane(&self) -> Option<Lane> {
         match self {
             Request::Conversations { .. } => Some(Lane::Conversations),
+            Request::BarEvents { .. } => Some(Lane::BarEvents),
             Request::Passages { .. } => Some(Lane::Passages),
             Request::QuickLookMatches { .. } => Some(Lane::Matches),
             Request::Files { .. } => Some(Lane::Files),
@@ -797,6 +803,10 @@ pub enum Reply {
     Noted,
     Sent(Result<(), String>),
     Places(Result<PlacesRead, String>),
+    BarEvents {
+        stamp: u64,
+        answer: Result<u64, String>,
+    },
     Conversations {
         stamp: u64,
         answer: Result<Box<postio_search::results::ConversationResults>, String>,
@@ -1030,7 +1040,7 @@ impl FocusController {
             cursor: cursor::Cursor::default(),
             verbs: verbs::Verbs::default(),
             surfaces: surfaces::Surfaces::default(),
-            bar: bar::Bar::new(policy.platform),
+            bar: bar::Bar::new(policy.platform, policy.caps.calendar),
             pickers: pickers::Pickers::default(),
             toast_undo: None,
             shown: None,
@@ -1367,6 +1377,7 @@ impl FocusController {
                 _,
                 reply @ (Reply::Places(_)
                 | Reply::Conversations { .. }
+                | Reply::BarEvents { .. }
                 | Reply::Passages { .. }
                 | Reply::Suggest { .. }
                 | Reply::LatestFrom { .. }
