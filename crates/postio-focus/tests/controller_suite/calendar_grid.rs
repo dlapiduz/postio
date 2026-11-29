@@ -1,7 +1,9 @@
 use std::time::Duration as Wait;
 
 use crate::search_support::{asks, shown};
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
+use chrono::{Local, TimeZone};
+use jiff::civil::Date;
+use jiff::{SignedDuration, Timestamp};
 use postio_config::paths::Platform;
 use postio_core::CommandId;
 use postio_focus::{
@@ -13,16 +15,16 @@ use postio_model::ids::{CalendarId, EventId};
 use postio_ui::calendar::screen::{CalendarScreen, GridView, day_number};
 use postio_ui::keymap::KeyContext;
 
-fn date(m: u32, d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+fn date(m: u32, d: u32) -> Date {
+    jiff::civil::date(2026, m as i8, d as i8)
 }
 
-fn local(m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
-    Local
-        .with_ymd_and_hms(2026, m, d, h, min, 0)
-        .earliest()
+fn local(m: u32, d: u32, h: u32, min: u32) -> Timestamp {
+    date(m, d)
+        .at(h as i8, min as i8, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .expect("a local time")
-        .to_utc()
+        .timestamp()
 }
 
 fn set_clock(focus: &mut FocusController, m: u32, d: u32, h: u32, min: u32, s: u32) {
@@ -45,7 +47,7 @@ fn mac() -> FocusController {
     focus
 }
 
-fn event(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> RangeOccurrence {
+fn event(id: i64, start: Timestamp, minutes: i64, title: &str) -> RangeOccurrence {
     RangeOccurrence {
         entry: AgendaEntry {
             event: EventId::new(id),
@@ -55,7 +57,7 @@ fn event(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> RangeOccur
             title: title.to_owned(),
             location: String::new(),
             start,
-            end: start + Duration::minutes(minutes),
+            end: start + SignedDuration::from_mins(minutes),
             all_day: false,
             floating: false,
             recurrence_id: None,
@@ -87,7 +89,7 @@ fn store() -> Vec<RangeOccurrence> {
     ]
 }
 
-fn range_asked(effects: &[Effect]) -> Option<(Ticket, DateTime<Utc>, DateTime<Utc>, u64)> {
+fn range_asked(effects: &[Effect]) -> Option<(Ticket, Timestamp, Timestamp, u64)> {
     asks(effects)
         .into_iter()
         .find_map(|(ticket, request)| match request {

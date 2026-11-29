@@ -1,9 +1,9 @@
 //! The month grid: dates, up to three events a cell, "+N more" and the load line.
 
-use chrono::{Datelike, Duration, NaiveDate, Weekday};
+use jiff::civil::{Date, Weekday};
 
-use super::grid::Occurrence;
 use super::grid::When;
+use super::grid::{Occurrence, days_after};
 use super::load::{DayLoad, WorkDay, day_load, month_summary};
 
 pub const MAX_CELL_ITEMS: usize = 3;
@@ -18,7 +18,7 @@ pub struct MonthItem {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MonthCell {
-    pub date: NaiveDate,
+    pub date: Date,
     pub label: String,
     pub in_month: bool,
     pub today: bool,
@@ -39,26 +39,25 @@ pub struct MonthGrid {
 /// Weeks of `week_start` that cover the month containing `month`: five rows, six
 /// when the month needs them. Loads are summed for the month's own days only.
 pub fn month_grid(
-    month: NaiveDate,
+    month: Date,
     week_start: Weekday,
-    today: NaiveDate,
+    today: Date,
     events: &[Occurrence],
     work: &WorkDay,
 ) -> MonthGrid {
-    let first = month.with_day(1).unwrap_or(month);
-    let lead = (7 + first.weekday().num_days_from_monday() - week_start.num_days_from_monday()) % 7;
-    let origin = first - Duration::days(i64::from(lead));
-    let days_in_month = (first + Duration::days(31))
-        .with_day(1)
-        .map_or(30, |next| (next - first).num_days() as u32);
-    let rows = ((lead + days_in_month).div_ceil(7)).max(5) as usize;
+    let first = month.first_of_month();
+    let lead =
+        (7 + first.weekday().to_monday_zero_offset() - week_start.to_monday_zero_offset()) % 7;
+    let origin = days_after(first, -i64::from(lead));
+    let days_in_month = first.days_in_month();
+    let rows = usize::from((lead + days_in_month).unsigned_abs().div_ceil(7)).max(5);
 
     let mut month_loads = Vec::new();
     let weeks = (0..rows)
         .map(|row| {
             (0..7)
                 .map(|col| {
-                    let date = origin + Duration::days((row * 7 + col) as i64);
+                    let date = days_after(origin, (row * 7 + col) as i64);
                     let cell = cell(date, first, today, events, work);
                     if cell.in_month {
                         month_loads.push(cell.load);
@@ -74,13 +73,7 @@ pub fn month_grid(
     }
 }
 
-fn cell(
-    date: NaiveDate,
-    month: NaiveDate,
-    today: NaiveDate,
-    events: &[Occurrence],
-    work: &WorkDay,
-) -> MonthCell {
+fn cell(date: Date, month: Date, today: Date, events: &[Occurrence], work: &WorkDay) -> MonthCell {
     let mut here: Vec<(u16, &Occurrence)> = events
         .iter()
         .filter_map(|e| {
@@ -117,17 +110,17 @@ fn cell(
     MonthCell {
         date,
         label: if date.day() == 1 {
-            date.format("%b %-d").to_string()
+            date.strftime("%b %-d").to_string()
         } else {
             date.day().to_string()
         },
-        in_month: date.year() == month.year() && date.month() == month.month(),
+        in_month: date.first_of_month() == month.first_of_month(),
         today: date == today,
-        weekend: matches!(date.weekday(), Weekday::Sat | Weekday::Sun),
+        weekend: matches!(date.weekday(), Weekday::Saturday | Weekday::Sunday),
         items,
         more,
         more_label: (more > 0).then(|| format!("+{more} more")),
         load: day_load(date, events, work),
-        accessible: format!("{}, {events_word}", date.format("%A %-d %B")),
+        accessible: format!("{}, {events_word}", date.strftime("%A %-d %B")),
     }
 }

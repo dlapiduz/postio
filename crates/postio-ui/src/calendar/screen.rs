@@ -1,12 +1,13 @@
 //! The Calendar section as one value: what Plan, Day, Week and Month draw, in strings, day
 //! numbers, minutes and points, so a frontend positions rectangles and nothing else.
 
-use chrono::{Datelike, Duration, NaiveDate, TimeZone, Weekday};
+use jiff::civil::{Date, Weekday};
+use jiff::tz::TimeZone;
 use postio_core::{CommandId, Keymap};
 use postio_model::calendar::{AgendaEntry, RangeOccurrence};
 
 use super::card::{self, CardLine};
-use super::grid::{self, Moment, Occurrence, Reply, TimeAxis, When};
+use super::grid::{self, Moment, Occurrence, Reply, TimeAxis, When, days_after, days_between};
 use super::load::{self, WorkDay};
 use super::month;
 use crate::hints::{self, Hint};
@@ -223,7 +224,7 @@ pub struct PopoverLine {
 #[derive(Debug, Clone, Copy)]
 pub struct Frame<'a> {
     pub view: GridView,
-    pub anchor: NaiveDate,
+    pub anchor: Date,
     pub now: Moment,
     /// In time order (`in_time_order`).
     pub events: &'a [Occurrence],
@@ -234,61 +235,63 @@ pub struct Frame<'a> {
     pub day_popover: bool,
 }
 
-fn epoch() -> NaiveDate {
-    NaiveDate::from_ymd_opt(1970, 1, 1).unwrap_or_default()
+fn epoch() -> Date {
+    jiff::civil::date(1970, 1, 1)
 }
 
 /// Days since 1970-01-01: how a date crosses to a frontend.
-pub fn day_number(date: NaiveDate) -> i32 {
-    i32::try_from((date - epoch()).num_days()).unwrap_or(i32::MAX)
+pub fn day_number(date: Date) -> i32 {
+    i32::try_from(days_between(epoch(), date)).unwrap_or(i32::MAX)
 }
 
-pub fn from_day_number(day: i32) -> NaiveDate {
-    epoch() + Duration::days(i64::from(day))
+pub fn from_day_number(day: i32) -> Date {
+    days_after(epoch(), i64::from(day))
 }
 
-fn monday_of(date: NaiveDate) -> NaiveDate {
-    date - Duration::days(i64::from(date.weekday().num_days_from_monday()))
+fn monday_of(date: Date) -> Date {
+    days_after(date, -i64::from(date.weekday().to_monday_zero_offset()))
 }
 
 /// The dates a view reads, end exclusive. Day reads its week, for the footer's week.
-pub fn range(view: GridView, anchor: NaiveDate) -> (NaiveDate, NaiveDate) {
+pub fn range(view: GridView, anchor: Date) -> (Date, Date) {
     match view {
-        GridView::Plan => (anchor, anchor + Duration::days(7)),
+        GridView::Plan => (anchor, days_after(anchor, 7)),
         GridView::Day | GridView::Week => {
             let monday = monday_of(anchor);
-            (monday, monday + Duration::days(7))
+            (monday, days_after(monday, 7))
         }
         GridView::Month => {
-            let first = anchor.with_day(1).unwrap_or(anchor);
+            let first = anchor.first_of_month();
             let origin = monday_of(first);
-            let next = (first + Duration::days(31)).with_day(1).unwrap_or(first);
-            let rows = ((next - origin).num_days() + 6) / 7;
-            (origin, origin + Duration::days(7 * rows.max(5)))
+            let next = days_after(first.last_of_month(), 1);
+            let rows = (days_between(origin, next) + 6) / 7;
+            (origin, days_after(origin, 7 * rows.max(5)))
         }
     }
 }
 
 /// The days a view draws as columns or cells, in order.
-pub fn shown_days(view: GridView, anchor: NaiveDate) -> Vec<NaiveDate> {
+pub fn shown_days(view: GridView, anchor: Date) -> Vec<Date> {
     let (from, to) = match view {
-        GridView::Day => (anchor, anchor + Duration::days(1)),
+        GridView::Day => (anchor, days_after(anchor, 1)),
         other => range(other, anchor),
     };
-    from.iter_days().take_while(|day| *day < to).collect()
+    days_from(from, to)
 }
 
-fn moment<Z: TimeZone>(at: chrono::DateTime<chrono::Utc>, zone: &Z) -> Moment {
-    let local = at.with_timezone(zone).naive_local();
+fn days_from(from: Date, to: Date) -> Vec<Date> {
+    from.series(jiff::Span::new().days(1))
+        .take_while(|day| *day < to)
+        .collect()
+}
+
+/// The wall clock `at` shows on `zone`.
+pub fn moment(at: jiff::Timestamp, zone: &TimeZone) -> Moment {
+    let local = at.to_zoned_datetime(zone.clone());
     Moment {
         date: local.date(),
-        minute: u16::try_from(
-            local
-                .time()
-                .signed_duration_since(chrono::NaiveTime::MIN)
-                .num_minutes(),
-        )
-        .unwrap_or(0),
+        minute: u16::try_from(i32::from(local.hour()) * 60 + i32::from(local.minute()))
+            .unwrap_or(0),
     }
 }
 
@@ -305,18 +308,25 @@ fn reply_of(partstat: Option<&str>) -> Reply {
 /// The occurrence's key on the grid and in the controller's cursor: its event and start, since a
 /// repeating event has one id for many occurrences.
 pub fn occurrence_key(entry: &AgendaEntry) -> String {
-    format!("{}@{}", entry.event.get(), entry.start.timestamp())
+    format!("{}@{}", entry.event.get(), entry.start.as_second())
 }
 
 /// Wall-clock occurrences on `zone`, in time order.
-pub fn occurrences<Z: TimeZone>(found: &[RangeOccurrence], zone: &Z) -> Vec<Occurrence> {
+pub fn occurrences(found: &[RangeOccurrence], zone: &TimeZone) -> Vec<Occurrence> {
     let mut events: Vec<Occurrence> = found
         .iter()
         .map(|found| {
             let entry = &found.entry;
             let mut event = if entry.all_day {
                 let first = moment(entry.start, zone).date;
-                let last = moment(entry.end - Duration::seconds(1), zone).date;
+                let last = moment(
+                    entry
+                        .end
+                        .checked_sub(jiff::SignedDuration::from_secs(1))
+                        .unwrap_or(entry.end),
+                    zone,
+                )
+                .date;
                 Occurrence::all_day(
                     &occurrence_key(&found.entry),
                     &entry.title,
@@ -347,7 +357,7 @@ fn span(event: &Occurrence) -> (Moment, Moment) {
         When::Timed { start, end } => (*start, *end),
         When::AllDay { first, last } => (
             Moment::new(*first, 0, 0),
-            Moment::new(*last + Duration::days(1), 0, 0),
+            Moment::new(days_after(*last, 1), 0, 0),
         ),
     }
 }
@@ -366,17 +376,17 @@ pub fn in_time_order(events: &mut [Occurrence]) {
 }
 
 /// Whether the event is drawn on `day`, as a card or an all-day chip.
-pub fn falls_on(event: &Occurrence, day: NaiveDate) -> bool {
+pub fn falls_on(event: &Occurrence, day: Date) -> bool {
     let (start, end) = span(event);
     let ends = if end.minute == 0 && end.date > start.date {
-        end.date - Duration::days(1)
+        days_after(end.date, -1)
     } else {
         end.date
     };
     start.date <= day && day <= ends
 }
 
-pub fn first_day(event: &Occurrence) -> NaiveDate {
+pub fn first_day(event: &Occurrence) -> Date {
     span(event).0.date
 }
 
@@ -421,11 +431,11 @@ fn axis() -> TimeAxis {
     }
 }
 
-fn long_date(date: NaiveDate, today: NaiveDate) -> String {
+fn long_date(date: Date, today: Date) -> String {
     if date.year() == today.year() {
-        date.format("%A %-d %B").to_string()
+        date.strftime("%A %-d %B").to_string()
     } else {
-        date.format("%A %-d %B %Y").to_string()
+        date.strftime("%A %-d %B %Y").to_string()
     }
 }
 
@@ -471,7 +481,7 @@ pub fn screen(frame: &Frame<'_>, keymap: &Keymap) -> CalendarScreen {
         ..CalendarScreen::default()
     };
     if drawn == GridView::Month {
-        let grid = month::month_grid(frame.anchor, Weekday::Mon, today, frame.events, &work);
+        let grid = month::month_grid(frame.anchor, Weekday::Monday, today, frame.events, &work);
         screen.summary = grid.summary.clone();
         screen.month = Some(month_view(grid, frame.anchor));
         screen.day_popover = frame
@@ -504,9 +514,8 @@ pub fn screen(frame: &Frame<'_>, keymap: &Keymap) -> CalendarScreen {
             label: line.label,
         });
         let (from, to) = range(drawn, frame.anchor);
-        let week: Vec<load::DayLoad> = from
-            .iter_days()
-            .take_while(|day| *day < to)
+        let week: Vec<load::DayLoad> = days_from(from, to)
+            .into_iter()
             .map(|day| load::day_load(day, frame.events, &work))
             .collect();
         screen.summary = load::week_summary(&week);
@@ -533,14 +542,14 @@ pub fn screen(frame: &Frame<'_>, keymap: &Keymap) -> CalendarScreen {
     screen
 }
 
-fn titles(frame: &Frame<'_>, today: NaiveDate, work: &WorkDay) -> (String, String) {
+fn titles(frame: &Frame<'_>, today: Date, work: &WorkDay) -> (String, String) {
     let anchor = frame.anchor;
     match frame.view {
         GridView::Plan => {
             let from = if anchor == today {
                 "Today".to_owned()
             } else {
-                anchor.format("%a %-d %b").to_string()
+                anchor.strftime("%a %-d %b").to_string()
             };
             (
                 long_date(anchor, today),
@@ -553,26 +562,26 @@ fn titles(frame: &Frame<'_>, today: NaiveDate, work: &WorkDay) -> (String, Strin
         ),
         GridView::Week => {
             let monday = monday_of(anchor);
-            let sunday = monday + Duration::days(6);
+            let sunday = days_after(monday, 6);
             (
-                format!("Week {}", anchor.iso_week().week()),
+                format!("Week {}", anchor.iso_week_date().week()),
                 format!(
                     "{} \u{2013} {}",
-                    monday.format("%-d %B"),
-                    sunday.format("%-d %B")
+                    monday.strftime("%-d %B"),
+                    sunday.strftime("%-d %B")
                 ),
             )
         }
-        GridView::Month => (anchor.format("%B %Y").to_string(), String::new()),
+        GridView::Month => (anchor.strftime("%B %Y").to_string(), String::new()),
     }
 }
 
-fn period_words(view: GridView, anchor: NaiveDate, today: NaiveDate) -> String {
+fn period_words(view: GridView, anchor: Date, today: Date) -> String {
     match view {
         GridView::Day => long_date(anchor, today),
         GridView::Plan => "these seven days".to_owned(),
-        GridView::Week => format!("week {}", anchor.iso_week().week()),
-        GridView::Month => anchor.format("%B").to_string(),
+        GridView::Week => format!("week {}", anchor.iso_week_date().week()),
+        GridView::Month => anchor.strftime("%B").to_string(),
     }
 }
 
@@ -613,7 +622,7 @@ fn footer(view: GridView, keymap: &Keymap) -> Vec<Hint> {
 }
 
 fn day_column(
-    day: NaiveDate,
+    day: Date,
     column: grid::Column,
     frame: &Frame<'_>,
     drawn: GridView,
@@ -671,11 +680,11 @@ fn day_column(
         day: day_number(day),
         x: column.x,
         w: column.w,
-        weekday: day.format("%a").to_string(),
+        weekday: day.strftime("%a").to_string(),
         date: day.day().to_string(),
         today,
         wide: drawn == GridView::Plan && day == frame.anchor,
-        weekend: matches!(day.weekday(), Weekday::Sat | Weekday::Sun),
+        weekend: matches!(day.weekday(), Weekday::Saturday | Weekday::Sunday),
         note: load::header_note(&load, column.w),
         load: LoadLine {
             meeting: load.meeting_fraction(),
@@ -689,13 +698,13 @@ fn day_column(
     }
 }
 
-fn month_view(grid: month::MonthGrid, anchor: NaiveDate) -> MonthView {
+fn month_view(grid: month::MonthGrid, anchor: Date) -> MonthView {
     let weekdays = grid
         .weeks
         .first()
         .map(|week| {
             week.iter()
-                .map(|cell| cell.date.format("%a").to_string())
+                .map(|cell| cell.date.strftime("%a").to_string())
                 .collect()
         })
         .unwrap_or_default();
@@ -732,8 +741,8 @@ fn month_view(grid: month::MonthGrid, anchor: NaiveDate) -> MonthView {
 }
 
 fn day_popover(
-    day: NaiveDate,
-    today: NaiveDate,
+    day: Date,
+    today: Date,
     events: &[Occurrence],
     work: &WorkDay,
     keymap: &Keymap,

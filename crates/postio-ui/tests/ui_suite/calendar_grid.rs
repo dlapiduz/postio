@@ -1,10 +1,10 @@
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use postio_ui::calendar::grid::{
     AllDayCell, Moment, Occurrence, Placed, TimeAxis, View, all_day_cells, columns, place_day,
 };
 
-fn day(d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 11, d).unwrap()
+fn day(d: u32) -> Date {
+    jiff::civil::date(2026, 11, d as i8)
 }
 
 fn at(d: u32, h: u16, m: u16) -> Moment {
@@ -219,7 +219,7 @@ fn events_of_other_days_and_all_day_events_are_not_placed() {
 
 #[test]
 fn the_day_a_clock_skips_an_hour_is_placed_by_wall_clock_and_nothing_is_lost() {
-    let sunday = NaiveDate::from_ymd_opt(2027, 3, 14).unwrap();
+    let sunday = jiff::civil::date(2027, 3, 14);
     let before = Occurrence::timed(
         "a",
         "a",
@@ -256,7 +256,7 @@ fn all_day_over(first: u32, last: u32, id: &str) -> Occurrence {
 
 #[test]
 fn an_all_day_event_spanning_a_week_shows_in_every_column_with_its_ends_marked() {
-    let dates: Vec<NaiveDate> = (23..=29).map(day).collect();
+    let dates: Vec<Date> = (23..=29).map(day).collect();
     let cells = all_day_cells(&dates, &[all_day_over(22, 30, "trip")], 2);
     assert_eq!(cells.len(), 7);
     assert!(cells.iter().all(|c| c.chips.len() == 1 && c.overflow == 0));
@@ -420,7 +420,7 @@ mod card {
     #[test]
     fn the_now_line_sits_in_todays_column_with_the_time_as_its_label() {
         let cols = columns(View::Plan, 1440.0);
-        let dates: Vec<NaiveDate> = (0..7).map(|i| day(30 - i as u32)).rev().collect();
+        let dates: Vec<Date> = (0..7).map(|i| day(30 - i as u32)).rev().collect();
         let now = at(30, 11, 20);
         let line = now_line(now, &dates, &cols, &TimeAxis::default()).unwrap();
         assert_eq!(line.column, 6);
@@ -591,7 +591,7 @@ mod load {
 
 mod month {
     use super::*;
-    use chrono::Weekday;
+    use jiff::civil::Weekday;
     use postio_ui::calendar::load::WorkDay;
     use postio_ui::calendar::month::{MonthCell, MonthGrid, month_grid};
 
@@ -599,7 +599,7 @@ mod month {
         month_grid(day(15), week_start, day(24), events, &WorkDay::default())
     }
 
-    fn cell(grid: &MonthGrid, date: NaiveDate) -> &MonthCell {
+    fn cell(grid: &MonthGrid, date: Date) -> &MonthCell {
         grid.weeks
             .iter()
             .flatten()
@@ -609,48 +609,36 @@ mod month {
 
     #[test]
     fn a_month_starting_on_a_sunday_opens_on_the_first_with_sunday_weeks() {
-        let g = grid(Weekday::Sun, &[]);
+        let g = grid(Weekday::Sunday, &[]);
         assert_eq!(g.weeks.len(), 5);
         assert!(g.weeks.iter().all(|w| w.len() == 7));
         assert_eq!(g.weeks[0][0].date, day(1));
-        assert_eq!(
-            g.weeks[4][6].date,
-            NaiveDate::from_ymd_opt(2026, 12, 5).unwrap()
-        );
+        assert_eq!(g.weeks[4][6].date, jiff::civil::date(2026, 12, 5));
     }
 
     #[test]
     fn the_same_month_with_monday_weeks_opens_in_october_and_needs_a_sixth_row() {
-        let g = grid(Weekday::Mon, &[]);
+        let g = grid(Weekday::Monday, &[]);
         assert_eq!(g.weeks.len(), 6);
-        assert_eq!(
-            g.weeks[0][0].date,
-            NaiveDate::from_ymd_opt(2026, 10, 26).unwrap()
-        );
+        assert_eq!(g.weeks[0][0].date, jiff::civil::date(2026, 10, 26));
         assert!(!g.weeks[0][0].in_month && g.weeks[0][6].in_month);
     }
 
     #[test]
     fn a_month_starting_on_a_monday_opens_on_the_first_with_monday_weeks_and_a_week_early_with_sunday()
      {
-        let june = NaiveDate::from_ymd_opt(2026, 6, 10).unwrap();
+        let june = jiff::civil::date(2026, 6, 10);
         let work = WorkDay::default();
-        let mon = month_grid(june, Weekday::Mon, june, &[], &work);
+        let mon = month_grid(june, Weekday::Monday, june, &[], &work);
         assert_eq!(mon.weeks.len(), 5);
-        assert_eq!(
-            mon.weeks[0][0].date,
-            NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()
-        );
-        let sun = month_grid(june, Weekday::Sun, june, &[], &work);
-        assert_eq!(
-            sun.weeks[0][0].date,
-            NaiveDate::from_ymd_opt(2026, 5, 31).unwrap()
-        );
+        assert_eq!(mon.weeks[0][0].date, jiff::civil::date(2026, 6, 1));
+        let sun = month_grid(june, Weekday::Sunday, june, &[], &work);
+        assert_eq!(sun.weeks[0][0].date, jiff::civil::date(2026, 5, 31));
     }
 
     #[test]
     fn weekends_are_saturday_and_sunday_whatever_the_week_start() {
-        for start in [Weekday::Sun, Weekday::Mon] {
+        for start in [Weekday::Sunday, Weekday::Monday] {
             let g = grid(start, &[]);
             assert!(cell(&g, day(14)).weekend && !cell(&g, day(13)).weekend);
             assert!(cell(&g, day(8)).weekend && !cell(&g, day(9)).weekend);
@@ -659,7 +647,7 @@ mod month {
 
     #[test]
     fn today_is_marked_once() {
-        let g = grid(Weekday::Sun, &[]);
+        let g = grid(Weekday::Sunday, &[]);
         let todays: Vec<_> = g.weeks.iter().flatten().filter(|c| c.today).collect();
         assert_eq!(todays.len(), 1);
         assert_eq!(todays[0].date, day(24));
@@ -667,10 +655,10 @@ mod month {
 
     #[test]
     fn the_first_of_a_month_carries_its_month_name() {
-        let g = grid(Weekday::Sun, &[]);
+        let g = grid(Weekday::Sunday, &[]);
         assert_eq!(cell(&g, day(2)).label, "2");
         assert_eq!(cell(&g, day(1)).label, "Nov 1");
-        let dec1 = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        let dec1 = jiff::civil::date(2026, 12, 1);
         assert_eq!(cell(&g, dec1).label, "Dec 1");
     }
 
@@ -679,7 +667,7 @@ mod month {
         let events: Vec<Occurrence> = (0..5)
             .map(|i| Occurrence::timed(&format!("e{i}"), "x", at(18, 9 + i, 0), at(18, 10 + i, 0)))
             .collect();
-        let g = grid(Weekday::Sun, &events);
+        let g = grid(Weekday::Sunday, &events);
         let c = cell(&g, day(18));
         assert_eq!(c.items.len(), 3);
         assert_eq!((c.more, c.more_label.as_deref()), (2, Some("+2 more")));
@@ -693,7 +681,7 @@ mod month {
             timed_on(18, "early", (9, 0), (10, 0)),
             Occurrence::all_day("trip", "Offsite", day(17), day(19)),
         ];
-        let g = grid(Weekday::Sun, &events);
+        let g = grid(Weekday::Sunday, &events);
         let ids: Vec<_> = cell(&g, day(18))
             .items
             .iter()
@@ -713,7 +701,7 @@ mod month {
     #[test]
     fn the_load_line_follows_the_days_meetings() {
         let events = [timed_on(18, "a", (9, 0), (13, 30))];
-        let g = grid(Weekday::Sun, &events);
+        let g = grid(Weekday::Sunday, &events);
         assert_eq!(cell(&g, day(18)).load.meeting_fraction(), 0.5);
         assert_eq!(cell(&g, day(19)).load.meeting_fraction(), 0.0);
     }
@@ -725,11 +713,14 @@ mod month {
             Occurrence::timed(
                 "o",
                 "o",
-                Moment::new(NaiveDate::from_ymd_opt(2026, 12, 2).unwrap(), 9, 0),
-                Moment::new(NaiveDate::from_ymd_opt(2026, 12, 2).unwrap(), 12, 0),
+                Moment::new(jiff::civil::date(2026, 12, 2), 9, 0),
+                Moment::new(jiff::civil::date(2026, 12, 2), 12, 0),
             ),
         ];
-        assert_eq!(grid(Weekday::Sun, &events).summary, "November: 2h meetings");
+        assert_eq!(
+            grid(Weekday::Sunday, &events).summary,
+            "November: 2h meetings"
+        );
     }
 
     #[test]
@@ -738,7 +729,7 @@ mod month {
             timed_on(18, "a", (9, 0), (10, 0)),
             timed_on(18, "b", (11, 0), (12, 0)),
         ];
-        let g = grid(Weekday::Sun, &events);
+        let g = grid(Weekday::Sunday, &events);
         assert_eq!(
             cell(&g, day(18)).accessible,
             "Wednesday 18 November, 2 events"

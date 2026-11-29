@@ -13,6 +13,7 @@ workspace = true
 
 [dependencies]
 chrono = { workspace = true }
+jiff = { workspace = true }
 async-channel = { workspace = true }
 postio-config.workspace = true
 postio-core.workspace = true

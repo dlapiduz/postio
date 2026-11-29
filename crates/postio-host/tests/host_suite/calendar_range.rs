@@ -1,6 +1,7 @@
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use postio_host::calendar::{NewObject, clashes, occurrences_in, store_object};
 use postio_model::calendar::{ClashQuery, NewCalendar, RangeOccurrence};
+use postio_model::chrono_bridge::to_timestamp;
 use postio_model::ids::CalendarId;
 use postio_storage::Store;
 use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
@@ -11,6 +12,11 @@ const DST: &[u8] =
 
 fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 10, 1, 8, 0, 0).unwrap()
+}
+
+/// `at` as the range read and its results carry it.
+fn instant(month: u32, day: u32, hour: u32, minute: u32) -> jiff::Timestamp {
+    to_timestamp(at(month, day, hour, minute))
 }
 
 fn at(month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
@@ -94,7 +100,7 @@ async fn store(database: &Store, ics: &[u8]) {
 }
 
 async fn within(database: &Store, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<RangeOccurrence> {
-    occurrences_in(database, from, to, &Utc, now())
+    occurrences_in(database, to_timestamp(from), to_timestamp(to), &Utc, now())
         .await
         .expect("a range")
 }
@@ -201,7 +207,7 @@ async fn a_recurring_event_s_exception_replaces_its_day_and_an_excluded_week_is_
 
     let moved = within(&database, at(10, 27, 4, 0), at(10, 28, 4, 0)).await;
     assert_eq!(moved.len(), 1, "{moved:?}");
-    assert_eq!(moved[0].entry.start, at(10, 27, 18, 0));
+    assert_eq!(moved[0].entry.start, instant(10, 27, 18, 0));
     assert_eq!(
         moved[0].entry.recurrence_id.as_deref(),
         Some("20261027T093000")
@@ -222,7 +228,7 @@ async fn the_day_the_clocks_go_back_is_twenty_five_hours_and_the_next_tuesday_ke
 
     let tuesday = within(&database, at(11, 3, 5, 0), at(11, 4, 5, 0)).await;
     assert_eq!(tuesday.len(), 1);
-    assert_eq!(tuesday[0].entry.start, at(11, 3, 14, 30));
+    assert_eq!(tuesday[0].entry.start, instant(11, 3, 14, 30));
 }
 
 #[tokio::test]
@@ -301,10 +307,10 @@ async fn two_occurrences_of_one_uid_are_two_results_not_a_duplicate() {
 
     let rows = within(&database, at(10, 5, 0, 0), at(10, 7, 0, 0)).await;
 
-    let starts: Vec<DateTime<Utc>> = rows.iter().map(|row| row.entry.start).collect();
+    let starts: Vec<jiff::Timestamp> = rows.iter().map(|row| row.entry.start).collect();
     assert_eq!(
         starts,
-        [at(10, 5, 9, 0), at(10, 6, 9, 0)],
+        [instant(10, 5, 9, 0), instant(10, 6, 9, 0)],
         "one result per day, in order: a grid keys each occurrence by its start"
     );
 }
@@ -372,10 +378,8 @@ async fn a_range_past_the_expanded_horizon_expands_the_rule_to_reach_it() {
     );
     assert_eq!(titles(&before), ["Standup"; 2], "{before:?}");
     assert!(before.iter().all(|row| row.uid == "old@example.com"));
-    assert!(
-        rows.iter()
-            .all(|row| row.entry.start >= later && row.entry.start < later + Duration::days(2))
-    );
+    assert!(rows.iter().all(|row| row.entry.start >= to_timestamp(later)
+        && row.entry.start < to_timestamp(later + Duration::days(2))));
 }
 
 #[tokio::test]
@@ -393,11 +397,11 @@ async fn a_range_wider_than_a_quarter_is_cut_to_a_quarter() {
     assert_eq!(rows.len(), 92);
     assert_eq!(
         rows.first().map(|row| row.entry.start),
-        Some(at(10, 1, 9, 0))
+        Some(instant(10, 1, 9, 0))
     );
     assert_eq!(
         rows.last().map(|row| row.entry.start),
-        Some(at(12, 31, 9, 0)),
+        Some(instant(12, 31, 9, 0)),
         "the cut keeps the first 92 days, not any 92 rows"
     );
 }
@@ -595,8 +599,8 @@ async fn a_proposed_time_not_yet_stored_clashes_with_what_it_overlaps() {
     let found = clashes(
         &database,
         ClashQuery::Proposed {
-            start: at(10, 5, 11, 0),
-            end: at(10, 5, 12, 0),
+            start: instant(10, 5, 11, 0),
+            end: instant(10, 5, 12, 0),
             uid: None,
         },
         &Utc,
@@ -615,8 +619,8 @@ async fn an_invitation_s_own_uid_already_stored_on_another_calendar_does_not_cla
     let found = clashes(
         &database,
         ClashQuery::Proposed {
-            start: at(10, 5, 10, 30),
-            end: at(10, 5, 11, 0),
+            start: instant(10, 5, 10, 30),
+            end: instant(10, 5, 11, 0),
             uid: Some("over@example.com".to_owned()),
         },
         &Utc,

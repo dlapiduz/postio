@@ -1,6 +1,7 @@
-use chrono::{Datelike, Duration, Local, NaiveDate, TimeZone, Timelike};
+use jiff::civil::Date;
+use jiff::tz::TimeZone;
 use postio_core::CommandId;
-use postio_ui::calendar::grid::{Moment, Occurrence, When};
+use postio_ui::calendar::grid::{Moment, Occurrence, When, days_after};
 use postio_ui::calendar::screen::{self, Frame, GridView};
 
 use crate::cursor::Rows;
@@ -22,7 +23,7 @@ pub enum Section {
 #[derive(Debug, Clone)]
 enum Aim {
     NextNotOver,
-    FirstOn(NaiveDate),
+    FirstOn(Date),
     After(Order),
     Before(Order),
     Keep(String),
@@ -35,7 +36,7 @@ fn order(event: &Occurrence) -> Order {
         When::Timed { start, end } => (*start, *end),
         When::AllDay { first, last } => (
             Moment::new(*first, 0, 0),
-            Moment::new(*last + Duration::days(1), 0, 0),
+            Moment::new(days_after(*last, 1), 0, 0),
         ),
     };
     (start, end, event.title.clone(), event.id.clone())
@@ -44,19 +45,19 @@ fn order(event: &Occurrence) -> Order {
 #[derive(Debug)]
 pub(crate) struct Grid {
     view: GridView,
-    anchor: NaiveDate,
+    anchor: Date,
     cursor: Option<String>,
     events: Vec<Occurrence>,
-    read: Option<(NaiveDate, NaiveDate)>,
+    read: Option<(Date, Date)>,
     loaded: bool,
     stamp: u64,
     aim: Option<Aim>,
-    came_from: Option<(GridView, NaiveDate)>,
+    came_from: Option<(GridView, Date)>,
     day_popover: bool,
 }
 
 impl Grid {
-    fn new(today: NaiveDate) -> Self {
+    fn new(today: Date) -> Self {
         Grid {
             view: GridView::Plan,
             anchor: today,
@@ -98,7 +99,7 @@ impl Grid {
             .as_deref()
             .filter(|key| visible.iter().any(|event| event.id == *key))
             .map(str::to_owned);
-        let first_on = |day: NaiveDate| {
+        let first_on = |day: Date| {
             let on: Vec<&&Occurrence> = visible
                 .iter()
                 .filter(|event| screen::falls_on(event, day))
@@ -154,39 +155,35 @@ impl Default for Grids {
     }
 }
 
-fn day_start(day: NaiveDate) -> chrono::DateTime<chrono::Utc> {
-    let midnight = day.and_hms_opt(0, 0, 0).unwrap_or_default();
-    Local
-        .from_local_datetime(&midnight)
-        .earliest()
-        .map_or_else(|| midnight.and_utc(), |at| at.to_utc())
+/// The instant `day` starts on this machine's clock; a day whose midnight a clock change skips
+/// starts at the first instant it has.
+fn day_start(day: Date) -> jiff::Timestamp {
+    day.to_zoned_datetime(TimeZone::system())
+        .map_or(jiff::Timestamp::UNIX_EPOCH, |at| at.timestamp())
 }
 
-fn moment(at: chrono::DateTime<Local>) -> Moment {
-    Moment {
-        date: at.date_naive(),
-        minute: u16::try_from(at.hour() * 60 + at.minute()).unwrap_or(0),
-    }
+fn months_on(day: Date, months: i32) -> Date {
+    day.checked_add(jiff::Span::new().months(months))
+        .unwrap_or(day)
 }
 
-fn months_on(day: NaiveDate, months: i32) -> NaiveDate {
-    let by = chrono::Months::new(months.unsigned_abs());
-    let shifted = if months >= 0 {
-        day.checked_add_months(by)
-    } else {
-        day.checked_sub_months(by)
-    };
-    shifted.unwrap_or(day)
-}
-
-fn step_of(view: GridView) -> Duration {
+fn days_of(view: GridView) -> i64 {
     match view {
-        GridView::Week => Duration::days(7),
-        _ => Duration::days(1),
+        GridView::Week => 7,
+        _ => 1,
     }
 }
 
 impl FocusController {
+    /// The controller's clock (`Input::Clock`, or the system's) on this machine's zone.
+    fn zoned_now(&self) -> jiff::ZonedDateTime {
+        postio_model::chrono_bridge::to_system_zoned(self.now())
+    }
+
+    fn now_moment(&self) -> Moment {
+        screen::moment(self.zoned_now().timestamp(), &TimeZone::system())
+    }
+
     pub fn section(&self) -> Section {
         if self.grid_shown() {
             Section::Calendar
@@ -201,10 +198,10 @@ impl FocusController {
 
     /// `at` opens Day on an event found elsewhere; otherwise Calendar comes back as it was left,
     /// or on Plan and today the first time.
-    pub(crate) fn open_grid(&mut self, at: Option<(NaiveDate, String)>) -> Vec<Step> {
+    pub(crate) fn open_grid(&mut self, at: Option<(Date, String)>) -> Vec<Step> {
         let shown = self.calendar.is_some();
         let mut steps = self.calendar_up();
-        let today = self.now().date_naive();
+        let today = self.zoned_now().date();
         let grid = self.grids.state.get_or_insert_with(|| Grid::new(today));
         if let Some((day, key)) = at {
             grid.view = GridView::Day;
@@ -230,7 +227,7 @@ impl FocusController {
     /// Reads the view's range when it is not the one held, or always when `again`; otherwise
     /// aims the ring at what is held.
     fn grid_read(&mut self, again: bool) -> Vec<Step> {
-        let now = moment(self.now());
+        let now = self.now_moment();
         let Some(grid) = self.grids.state.as_mut() else {
             return Vec::new();
         };
@@ -253,7 +250,9 @@ impl FocusController {
             return Vec::new();
         }
         self.grids.ticking = true;
-        let second = u64::from(self.now().second()).min(59);
+        let second = u64::try_from(self.zoned_now().second())
+            .unwrap_or(0)
+            .min(59);
         vec![Step::Timer {
             token: NOW_TIMER,
             after: std::time::Duration::from_secs(60 - second),
@@ -311,7 +310,7 @@ impl FocusController {
         let Reply::CalendarRange { stamp, answer } = reply else {
             return Vec::new();
         };
-        let now = moment(self.now());
+        let now = self.now_moment();
         let Some(grid) = self.grids.state.as_mut() else {
             return Vec::new();
         };
@@ -319,7 +318,7 @@ impl FocusController {
             return Vec::new();
         }
         match answer {
-            Ok(found) => grid.events = screen::occurrences(&found, &Local),
+            Ok(found) => grid.events = screen::occurrences(&found, &TimeZone::system()),
             Err(error) => tracing::warn!(%error, "the calendar's range was not read"),
         }
         grid.loaded = true;
@@ -353,7 +352,7 @@ impl FocusController {
         if matches!(id, C::Search | C::CommandPalette) {
             return self.going(id, rows);
         }
-        let today = self.now().date_naive();
+        let today = self.zoned_now().date();
         let grid = self.grids.state.as_mut()?;
         let month = grid.view == GridView::Month;
         match id {
@@ -374,7 +373,7 @@ impl FocusController {
             }
             C::CalendarPreviousDay | C::CalendarNextDay => {
                 let by = if id == C::CalendarNextDay { 1 } else { -1 };
-                grid.anchor += Duration::days(by);
+                grid.anchor = days_after(grid.anchor, by);
                 grid.day_popover = false;
                 grid.aim = Some(Aim::FirstOn(grid.anchor));
                 Some(self.grid_moved())
@@ -384,7 +383,7 @@ impl FocusController {
                 grid.anchor = if month {
                     months_on(grid.anchor, by)
                 } else {
-                    grid.anchor + Duration::days(7 * i64::from(by))
+                    days_after(grid.anchor, 7 * i64::from(by))
                 };
                 grid.day_popover = false;
                 grid.aim = Some(Aim::FirstOn(grid.anchor));
@@ -398,7 +397,7 @@ impl FocusController {
             }
             C::NextMessage | C::PrevMessage if month => {
                 let by = if id == C::NextMessage { 7 } else { -7 };
-                grid.anchor += Duration::days(by);
+                grid.anchor = days_after(grid.anchor, by);
                 grid.day_popover = false;
                 Some(self.grid_moved())
             }
@@ -407,11 +406,10 @@ impl FocusController {
             C::FirstMessage | C::LastMessage => {
                 let first = id == C::FirstMessage;
                 if month {
-                    let start = grid.anchor.with_day(1).unwrap_or(grid.anchor);
                     grid.anchor = if first {
-                        start
+                        grid.anchor.first_of_month()
                     } else {
-                        months_on(start, 1) - Duration::days(1)
+                        grid.anchor.last_of_month()
                     };
                 } else {
                     let visible = grid.visible();
@@ -476,12 +474,12 @@ impl FocusController {
         let Some(from) = from else {
             return Vec::new();
         };
-        let step = step_of(grid.view);
+        let step = days_of(grid.view);
         if forward {
-            grid.anchor += step;
+            grid.anchor = days_after(grid.anchor, step);
             grid.aim = Some(Aim::After(from));
         } else {
-            grid.anchor -= step;
+            grid.anchor = days_after(grid.anchor, -step);
             grid.aim = Some(Aim::Before(from));
         }
         self.grid_moved()
@@ -532,7 +530,7 @@ impl FocusController {
         let frame = Frame {
             view: grid.view,
             anchor: grid.anchor,
-            now: moment(self.now()),
+            now: self.now_moment(),
             events: &grid.events,
             cursor: grid.cursor.as_deref(),
             width: self.grids.width,

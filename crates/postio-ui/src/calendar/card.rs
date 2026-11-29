@@ -1,6 +1,6 @@
 //! What an event card, the now line and the hour gutter say, as data for any toolkit.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 use super::grid::{Column, Moment, Occurrence, Reply, TimeAxis, When};
 
@@ -101,7 +101,7 @@ pub struct NowLine {
 /// `now` is given by the caller; `None` when its date is not one of the columns.
 pub fn now_line(
     now: Moment,
-    dates: &[NaiveDate],
+    dates: &[Date],
     columns: &[Column],
     axis: &TimeAxis,
 ) -> Option<NowLine> {

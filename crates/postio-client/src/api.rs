@@ -686,8 +686,8 @@ impl Client {
 
     pub async fn occurrences_in(
         &self,
-        from: chrono::DateTime<chrono::Utc>,
-        to: chrono::DateTime<chrono::Utc>,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
     ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
         self.read(
             Req::OccurrencesIn { from, to },

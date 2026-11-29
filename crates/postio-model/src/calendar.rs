@@ -91,8 +91,8 @@ pub struct RangeOccurrence {
 pub enum ClashQuery {
     Occurrence(AgendaCursor),
     Proposed {
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
         uid: Option<String>,
     },
 }

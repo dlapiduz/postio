@@ -5609,6 +5609,7 @@ version = "0.6.2"
 dependencies = [
  "async-channel",
  "chrono",
+ "jiff 1.0.2",
  "postio-config",
  "postio-contact-sync",
  "postio-core",
@@ -5830,6 +5831,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "chrono",
+ "jiff 1.0.2",
  "postio-account",
  "postio-ai",
  "postio-body",
@@ -6016,6 +6018,7 @@ version = "0.6.2"
 dependencies = [
  "blake3",
  "chrono",
+ "jiff 1.0.2",
  "mimalloc",
  "postio-account",
  "postio-body",
@@ -6220,6 +6223,7 @@ name = "postio-ui"
 version = "0.6.2"
 dependencies = [
  "chrono",
+ "jiff 1.0.2",
  "postio-body",
  "postio-config",
  "postio-contact-sync",

@@ -727,8 +727,8 @@ pub enum Request {
         stamp: u64,
     },
     CalendarRange {
-        from: chrono::DateTime<chrono::Utc>,
-        to: chrono::DateTime<chrono::Utc>,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
         stamp: u64,
     },
     EventSearch {

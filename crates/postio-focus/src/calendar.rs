@@ -115,7 +115,8 @@ impl FocusController {
 
     pub(crate) fn calendar_show(&mut self, found: &AgendaEntry) -> Vec<Step> {
         if self.policy.caps.calendar_grids {
-            let day = found.start.with_timezone(&Local).date_naive();
+            let zone = jiff::tz::TimeZone::system();
+            let day = postio_ui::calendar::screen::moment(found.start, &zone).date;
             let key = postio_ui::calendar::screen::occurrence_key(found);
             return self.open_grid(Some((day, key)));
         }

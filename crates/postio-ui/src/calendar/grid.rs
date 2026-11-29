@@ -1,7 +1,7 @@
 //! Pure geometry for the calendar grids: columns, placed events, all-day chips.
 //! Sizes are points; times are wall-clock minutes, so a DST day lays out like any other.
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 
 pub const GUTTER: f32 = 44.0;
 pub const PLAN_TODAY_WIDTH: f32 = 380.0;
@@ -13,14 +13,25 @@ const CARD_BOTTOM_GAP: f32 = 3.0;
 const DAY_MINUTES: u16 = 1440;
 
 /// Wall-clock time: a local date and the minute of that day (0..=1440).
+/// Whole days from `from` to `to`; negative when `to` is earlier.
+pub fn days_between(from: Date, to: Date) -> i64 {
+    to.since(from).map_or(0, |span| i64::from(span.get_days()))
+}
+
+/// `date` moved by `days`, held at the calendar's ends rather than failing.
+pub fn days_after(date: Date, days: i64) -> Date {
+    date.checked_add(jiff::Span::new().days(days))
+        .unwrap_or(if days < 0 { Date::MIN } else { Date::MAX })
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
 pub struct Moment {
-    pub date: NaiveDate,
+    pub date: Date,
     pub minute: u16,
 }
 
 impl Moment {
-    pub fn new(date: NaiveDate, hour: u16, minute: u16) -> Self {
+    pub fn new(date: Date, hour: u16, minute: u16) -> Self {
         Self {
             date,
             minute: hour * 60 + minute,
@@ -41,7 +52,7 @@ pub enum Reply {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum When {
     Timed { start: Moment, end: Moment },
-    AllDay { first: NaiveDate, last: NaiveDate },
+    AllDay { first: Date, last: Date },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -75,7 +86,7 @@ impl Occurrence {
     }
 
     /// `last` is the final day, inclusive.
-    pub fn all_day(id: &str, title: &str, first: NaiveDate, last: NaiveDate) -> Self {
+    pub fn all_day(id: &str, title: &str, first: Date, last: Date) -> Self {
         Self::with(id, title, When::AllDay { first, last })
     }
 
@@ -84,11 +95,11 @@ impl Occurrence {
     }
 
     /// Dates an all-day event covers; a timed event of 24 hours or more counts as all-day.
-    pub(crate) fn banner_span(&self) -> Option<(NaiveDate, NaiveDate)> {
+    pub(crate) fn banner_span(&self) -> Option<(Date, Date)> {
         match &self.when {
             When::AllDay { first, last } => Some((*first, (*last).max(*first))),
             When::Timed { start, end } => {
-                let minutes = (end.date - start.date).num_days() * i64::from(DAY_MINUTES)
+                let minutes = days_between(start.date, end.date) * i64::from(DAY_MINUTES)
                     + i64::from(end.minute)
                     - i64::from(start.minute);
                 (minutes >= i64::from(DAY_MINUTES)).then(|| (start.date, last_day(start, end)))
@@ -96,7 +107,7 @@ impl Occurrence {
         }
     }
 
-    pub(crate) fn segment_on(&self, date: NaiveDate) -> Option<Segment> {
+    pub(crate) fn segment_on(&self, date: Date) -> Option<Segment> {
         let When::Timed { start, end } = &self.when else {
             return None;
         };
@@ -123,9 +134,9 @@ impl Occurrence {
 }
 
 // An event ending exactly at midnight belongs to the day before.
-fn last_day(start: &Moment, end: &Moment) -> NaiveDate {
+fn last_day(start: &Moment, end: &Moment) -> Date {
     if end.date > start.date && end.minute == 0 {
-        end.date.pred_opt().unwrap_or(end.date)
+        end.date.yesterday().unwrap_or(end.date)
     } else {
         end.date.max(start.date)
     }
@@ -253,7 +264,7 @@ struct Slot {
 }
 
 pub fn place_day(
-    date: NaiveDate,
+    date: Date,
     events: &[Occurrence],
     column_width: f32,
     axis: &TimeAxis,
@@ -356,15 +367,11 @@ pub struct AllDayCell {
 
 /// One cell per date. Longer events come first so a multi-day chip keeps its row
 /// across columns; `max_chips` is how many fit the cell, the rest become `overflow`.
-pub fn all_day_cells(
-    dates: &[NaiveDate],
-    events: &[Occurrence],
-    max_chips: usize,
-) -> Vec<AllDayCell> {
+pub fn all_day_cells(dates: &[Date], events: &[Occurrence], max_chips: usize) -> Vec<AllDayCell> {
     dates
         .iter()
         .map(|date| {
-            let mut here: Vec<(NaiveDate, NaiveDate, &Occurrence)> = events
+            let mut here: Vec<(Date, Date, &Occurrence)> = events
                 .iter()
                 .filter_map(|e| {
                     let (first, last) = e.banner_span()?;

@@ -1,4 +1,5 @@
-use chrono::{Duration, FixedOffset, NaiveDate, TimeZone, Utc};
+use jiff::civil::Date;
+use jiff::tz::{Offset, TimeZone};
 use postio_config::KeyBindings;
 use postio_config::paths::Platform;
 use postio_core::{CommandId, Keymap};
@@ -11,15 +12,15 @@ use postio_ui::calendar::screen::{
     sections,
 };
 
-fn day(m: u32, d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+fn day(m: u32, d: u32) -> Date {
+    jiff::civil::date(2026, m as i8, d as i8)
 }
 
 fn mac() -> Keymap {
     Keymap::resolve_on(&KeyBindings::default(), Platform::Apple)
 }
 
-fn timed(id: &str, title: &str, on: NaiveDate, from: (u16, u16), to: (u16, u16)) -> Occurrence {
+fn timed(id: &str, title: &str, on: Date, from: (u16, u16), to: (u16, u16)) -> Occurrence {
     let mut event = Occurrence::timed(
         id,
         title,
@@ -41,7 +42,7 @@ fn week() -> Vec<Occurrence> {
     ]
 }
 
-fn frame(view: GridView, anchor: NaiveDate, events: &[Occurrence]) -> Frame<'_> {
+fn frame(view: GridView, anchor: Date, events: &[Occurrence]) -> Frame<'_> {
     Frame {
         view,
         anchor,
@@ -54,7 +55,7 @@ fn frame(view: GridView, anchor: NaiveDate, events: &[Occurrence]) -> Frame<'_> 
     }
 }
 
-fn drawn(view: GridView, anchor: NaiveDate) -> CalendarScreen {
+fn drawn(view: GridView, anchor: Date) -> CalendarScreen {
     let events = week();
     screen(&frame(view, anchor, &events), &mac())
 }
@@ -342,16 +343,11 @@ fn each_view_reads_its_own_range() {
 
 #[test]
 fn day_numbers_count_from_1970() {
-    assert_eq!(day_number(NaiveDate::from_ymd_opt(1970, 1, 2).unwrap()), 1);
+    assert_eq!(day_number(jiff::civil::date(1970, 1, 2)), 1);
     assert_eq!(from_day_number(day_number(day(9, 28))), day(9, 28));
 }
 
-fn found(
-    id: i64,
-    start: chrono::DateTime<Utc>,
-    minutes: i64,
-    partstat: Option<&str>,
-) -> RangeOccurrence {
+fn found(id: i64, start: jiff::Timestamp, minutes: i64, partstat: Option<&str>) -> RangeOccurrence {
     RangeOccurrence {
         entry: AgendaEntry {
             event: EventId::new(id),
@@ -361,7 +357,7 @@ fn found(
             title: format!("Event {id}"),
             location: "Room 3B".to_owned(),
             start,
-            end: start + Duration::minutes(minutes),
+            end: start + jiff::SignedDuration::from_mins(minutes),
             all_day: false,
             floating: false,
             recurrence_id: None,
@@ -381,19 +377,16 @@ fn found(
 
 #[test]
 fn found_occurrences_are_read_on_the_reader_s_clock() {
-    let zone = FixedOffset::west_opt(4 * 3600).unwrap();
-    let start = zone
-        .with_ymd_and_hms(2026, 9, 28, 23, 30, 0)
-        .unwrap()
-        .to_utc();
-    let mut all_day = found(
-        2,
-        zone.with_ymd_and_hms(2026, 10, 1, 0, 0, 0)
-            .unwrap()
-            .to_utc(),
-        2 * 24 * 60,
-        None,
-    );
+    let zone = TimeZone::fixed(Offset::constant(-4));
+    let at = |m: i8, d: i8, h: i8, min: i8| {
+        jiff::civil::date(2026, m, d)
+            .at(h, min, 0, 0)
+            .to_zoned_datetime(zone.clone())
+            .expect("a time in UTC-4")
+            .timestamp()
+    };
+    let start = at(9, 28, 23, 30);
+    let mut all_day = found(2, at(10, 1, 0, 0), 2 * 24 * 60, None);
     all_day.entry.all_day = true;
     let events = occurrences(&[found(1, start, 60, Some("NEEDS-ACTION")), all_day], &zone);
 

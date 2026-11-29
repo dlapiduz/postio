@@ -1,7 +1,7 @@
 //! How booked a day is: the header summary, the load bar and their spoken forms.
 //! Focus time comes from tasks, which have no slice yet, so `focus_minutes` stays 0.
 
-use chrono::{Datelike, NaiveDate};
+use jiff::civil::Date;
 
 use super::grid::{Occurrence, Reply};
 
@@ -33,7 +33,7 @@ pub struct DayLoad {
 
 /// Timed, answered-or-pending events with minutes inside the working day count
 /// as meetings; overlaps count once.
-pub fn day_load(date: NaiveDate, events: &[Occurrence], work: &WorkDay) -> DayLoad {
+pub fn day_load(date: Date, events: &[Occurrence], work: &WorkDay) -> DayLoad {
     let from = work.start_minute;
     let to = work.start_minute + work.minutes;
     let mut spans: Vec<(u16, u16)> = events
@@ -165,7 +165,7 @@ pub fn week_summary(loads: &[DayLoad]) -> String {
     period_summary("This week", loads)
 }
 
-pub fn month_summary(month: NaiveDate, loads: &[DayLoad]) -> String {
-    let name = month.with_day(1).unwrap_or(month).format("%B").to_string();
+pub fn month_summary(month: Date, loads: &[DayLoad]) -> String {
+    let name = month.first_of_month().strftime("%B").to_string();
     period_summary(&name, loads)
 }

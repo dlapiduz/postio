@@ -211,7 +211,13 @@ macro_rules! agenda_from {
 
 const AGENDA: &str = concat!("SELECT ", agenda_columns!(), "\n   ", agenda_from!());
 
-pub const LONGEST_EVENT: chrono::TimeDelta = chrono::TimeDelta::days(60);
+fn looked_back(from: jiff::Timestamp) -> i64 {
+    from.checked_sub(LONGEST_EVENT)
+        .unwrap_or(jiff::Timestamp::MIN)
+        .as_millisecond()
+}
+
+pub const LONGEST_EVENT: jiff::SignedDuration = jiff::SignedDuration::from_hours(60 * 24);
 
 const IN_RANGE: &str = concat!(
     "SELECT ",
@@ -345,16 +351,16 @@ impl CalendarRepository<'_> {
 
     pub async fn occurrences_in(
         &self,
-        from: DateTime<Utc>,
-        to: DateTime<Utc>,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
     ) -> Result<Vec<RangeOccurrence>> {
         let rows = sql::all(
             self.connection,
             &format!("{IN_RANGE} AND c.shown = 1 ORDER BY o.start_utc, o.event_id"),
             bind![
-                to_millis(from - LONGEST_EVENT),
-                to_millis(to),
-                to_millis(from)
+                looked_back(from),
+                to.as_millisecond(),
+                from.as_millisecond()
             ],
             read_copy,
         )
@@ -364,17 +370,17 @@ impl CalendarRepository<'_> {
 
     pub async fn clashes(
         &self,
-        start: DateTime<Utc>,
-        end: DateTime<Utc>,
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
         except: &str,
     ) -> Result<Vec<RangeOccurrence>> {
         let rows = sql::all(
             self.connection,
             &format!("{IN_RANGE}{CLASHING} ORDER BY o.start_utc, o.event_id LIMIT ?5"),
             bind![
-                to_millis(start - LONGEST_EVENT),
-                to_millis(end),
-                to_millis(start),
+                looked_back(start),
+                end.as_millisecond(),
+                start.as_millisecond(),
                 except,
                 CLASH_LIMIT
             ],
@@ -871,7 +877,7 @@ fn fold_copies(rows: Vec<Copy>) -> Vec<RangeOccurrence> {
         let key = (
             uid.clone(),
             entry.recurrence_id.clone(),
-            to_millis(entry.start),
+            entry.start.as_millisecond(),
         );
         let rank = (!writable, entry.calendar);
         match at.get(&key) {

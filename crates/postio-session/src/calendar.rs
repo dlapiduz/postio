@@ -34,17 +34,20 @@ pub async fn agenda_page<Z: TimeZone>(
         .map_err(failed)
 }
 
-pub const LONGEST_RANGE: chrono::TimeDelta = chrono::TimeDelta::days(92);
+pub const LONGEST_RANGE: jiff::SignedDuration = jiff::SignedDuration::from_hours(92 * 24);
 
 pub async fn occurrences_in<Z: TimeZone>(
     database: &Store,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: jiff::Timestamp,
+    to: jiff::Timestamp,
     zone: &Z,
     now: DateTime<Utc>,
 ) -> Result<Vec<RangeOccurrence>, StoreError> {
     let connection = database.connect().await.map_err(failed)?;
-    let to = to.min(from + LONGEST_RANGE);
+    let to = to.min(
+        from.checked_add(LONGEST_RANGE)
+            .unwrap_or(jiff::Timestamp::MAX),
+    );
     reach(&connection, from, to, zone, now).await?;
     CalendarRepository::new(&connection)
         .occurrences_in(from, to)
@@ -76,13 +79,13 @@ pub async fn clashes<Z: TimeZone>(
 
 async fn reach<Z: TimeZone>(
     connection: &Connection,
-    from: DateTime<Utc>,
-    to: DateTime<Utc>,
+    from: jiff::Timestamp,
+    to: jiff::Timestamp,
     zone: &Z,
     now: DateTime<Utc>,
 ) -> Result<(), StoreError> {
     let mut window = expanded(connection, now).await?;
-    for at in [from, to] {
+    for at in [from, to].map(postio_model::chrono_bridge::from_timestamp) {
         if at + MARGIN > window.until || at - MARGIN < window.from {
             widen(connection, window, at, zone).await?;
             window = expanded(connection, now).await?;

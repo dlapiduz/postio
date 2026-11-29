@@ -171,8 +171,8 @@ pub enum Req {
         limit: u32,
     },
     OccurrencesIn {
-        from: chrono::DateTime<chrono::Utc>,
-        to: chrono::DateTime<chrono::Utc>,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
     },
     Clashes(postio_model::calendar::ClashQuery),
     EventDetail(postio_model::calendar::AgendaCursor),
