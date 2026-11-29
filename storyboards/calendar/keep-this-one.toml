@@ -1,0 +1,41 @@
+# An event changed here and on the server, on the same field, is a conflict
+# (spec 017 US3 scenario 5, and the conflict row of the states table). It
+# opens on both versions, each with "Keep this one", and nothing is lost
+# until the person chooses. `s` keeps the server's version.
+#
+# The preset puts a conflict on Design review: the server renamed it and
+# moved it to another room. It is on this computer's calendar, which names
+# no server, so the server is "the server".
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar US3" }
+seed   = "small"
+preset = "calendar/conflict"
+
+[[step]]
+id      = "inbox"
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "g"
+
+[[step]]
+id      = "agenda"
+key     = "e"
+check   = { view = "calendar", app.focus.calendar.view = "agenda" }
+
+[[step]]
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+expect  = "The ring is on Design review, which shows the mark of a change still waiting."
+
+[[step]]
+id      = "both"
+key     = "Return"
+check   = { keyboard.region = "dialog", app.focus.calendar.open = true }
+expect  = "Design review opens and says \"Changed on the server too\". Below it, side by side: This computer's version (Design review, Room 4.12) and the server's (Design review, with the client, Room 5.01), each with its own Keep this one button and key, m and s."
+
+[[step]]
+id      = "kept"
+key     = "s"
+check   = { app.focus.calendar.open = true }
+expect  = "The server's version is kept: the dialog shows Design review, with the client, in Room 5.01, with no second version and no Keep this one."

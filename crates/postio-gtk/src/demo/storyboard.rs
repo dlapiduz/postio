@@ -146,10 +146,11 @@ pub enum Preset {
     AgentsShared,
     Vault,
     NativeComposer,
+    CalendarConflict,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 24] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Filtering),
         Preset::Settings(Section::Filters),
@@ -159,6 +160,7 @@ impl Preset {
         Preset::Settings(Section::Privacy),
         Preset::Settings(Section::ConfigFile),
         Preset::Settings(Section::Agents),
+        Preset::Settings(Section::Calendars),
         Preset::AccountForm,
         Preset::SignatureEditor,
         Preset::AccountWeights,
@@ -172,6 +174,7 @@ impl Preset {
         Preset::AgentsShared,
         Preset::Vault,
         Preset::NativeComposer,
+        Preset::CalendarConflict,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
@@ -185,6 +188,7 @@ impl Preset {
             Preset::Settings(Section::Privacy) => "settings/privacy",
             Preset::Settings(Section::ConfigFile) => "settings/configfile",
             Preset::Settings(Section::Agents) => "settings/agents",
+            Preset::Settings(Section::Calendars) => "settings/calendars",
             Preset::Settings(_) => "settings",
             Preset::AccountForm => "settings/account-form",
             Preset::SignatureEditor => "settings/signature-editor",
@@ -199,6 +203,7 @@ impl Preset {
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
             Preset::NativeComposer => "native-composer",
+            Preset::CalendarConflict => "calendar/conflict",
         }
     }
 
@@ -210,6 +215,9 @@ impl Preset {
         let window = &started.window;
         match self {
             Preset::Vault | Preset::NativeComposer => Ok(()),
+            Preset::CalendarConflict => {
+                off_thread(conflict_on_design_review(started.store.clone()))
+            }
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -1532,4 +1540,45 @@ mod tests {
             ]
         );
     }
+}
+
+async fn conflict_on_design_review(store: postio_storage::Store) -> Result<(), String> {
+    use postio_storage::repository::{CalendarRepository, ChangeKind, ChangeState};
+    let connection = store.connect().await.map_err(|error| error.to_string())?;
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars
+        .local()
+        .await
+        .map_err(|error| error.to_string())?
+        .id;
+    let held = calendars
+        .held_uid(local, "demo-event-1@example.test")
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or("the demo has no Design review")?;
+    let change = calendars
+        .record_change(
+            Some(held.id),
+            local,
+            ChangeKind::Update,
+            Some((&held.object, None)),
+            None,
+            frozen_now(),
+        )
+        .await
+        .map_err(|error| error.to_string())?;
+    calendars
+        .settle(change, ChangeState::Conflict)
+        .await
+        .map_err(|error| error.to_string())?;
+    let theirs = String::from_utf8_lossy(&held.object)
+        .replace(
+            "SUMMARY:Design review",
+            "SUMMARY:Design review, with the client",
+        )
+        .replace("LOCATION:Room 4.12", "LOCATION:Room 5.01");
+    calendars
+        .hold_theirs(change, theirs.as_bytes(), "\"2\"")
+        .await
+        .map_err(|error| error.to_string())
 }

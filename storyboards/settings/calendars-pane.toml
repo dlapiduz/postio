@@ -1,0 +1,14 @@
+# Settings > Calendars (spec 017 US4, T036): On this computer, then each
+# account, with the switch that syncs its calendars. An account the preset
+# table has no address for offers "Enter a calendar address". Every
+# calendar can be shown or hidden and has a default reminder, and the pane
+# says that reminders need Postio running (Q2 = A).
+source = { kind = "spec", ref = "specs/017-calendar US4" }
+apps   = ["focus"]
+preset = "settings/calendars"
+
+[[step]]
+id     = "opened"
+wait   = { ms = 200 }
+check  = { keyboard.region = "settings", app.focus.settings.section = "Calendars" }
+expect = "Calendars is open under MAIL, after Contacts. On this computer comes first, saying it never leaves this computer, with its Show switch and a No reminder choice. The demo account follows: off, its switch, and an address field, since the demo's server is in no preset. The foot says reminders show only while Postio is running."
