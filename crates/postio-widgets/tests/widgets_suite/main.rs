@@ -690,6 +690,10 @@ const CASES: &[(&str, fn())] = &[
         composer_toolbar::the_toolbar_offers_attaching_a_file as fn(),
     ),
     (
+        "composer_toolbar::a_cap_sits_nearer_its_own_icon_than_the_next_button",
+        composer_toolbar::a_cap_sits_nearer_its_own_icon_than_the_next_button as fn(),
+    ),
+    (
         "composer_toolbar::each_formatting_button_shows_its_key_from_the_keymap",
         composer_toolbar::each_formatting_button_shows_its_key_from_the_keymap as fn(),
     ),
