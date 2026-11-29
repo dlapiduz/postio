@@ -250,7 +250,13 @@ impl FocusController {
         from_row: Option<u32>,
     ) -> Vec<Step> {
         let now = self.pickers.clock.unwrap_or_else(Local::now);
-        let all = words::rows_of(&view, current, &[], self.keymap(), now);
+        let all = words::rows_of(
+            &view,
+            current,
+            &[],
+            self.keymap(),
+            postio_model::chrono_bridge::to_system_zoned(now),
+        );
         let outline = Outline {
             view,
             all,

@@ -187,9 +187,11 @@ impl FocusController {
     fn show_label(&mut self, statuses: &[(AccountId, postio_ui::status::SyncStatus)]) -> Vec<Step> {
         let label = focus_state::sync_label(
             statuses,
-            self.states.last_synced,
+            self.states
+                .last_synced
+                .map(postio_model::chrono_bridge::to_timestamp),
             self.folder_names(),
-            &chrono::Local,
+            &jiff::tz::TimeZone::system(),
         );
         if self.states.label.as_ref() == Some(&label) {
             return Vec::new();
@@ -270,7 +272,12 @@ impl FocusController {
             return Page::Shown(None);
         };
         let statuses = self.states.trackers.statuses(&self.states.tracked);
-        let saying = focus_state::inbox_saying(&statuses, self.states.last_synced);
+        let saying = focus_state::inbox_saying(
+            &statuses,
+            self.states
+                .last_synced
+                .map(postio_model::chrono_bridge::to_timestamp),
+        );
         if self.states.read != Reading::Read && !matches!(saying, InboxSaying::Empty { .. }) {
             return Page::Waiting;
         }
@@ -279,9 +286,9 @@ impl FocusController {
                 &self.states.config,
                 counts.filtered_today,
                 keymap,
-                &self.now(),
+                &postio_model::chrono_bridge::to_system_zoned(self.now()),
             )
-            .saying(&saying, keymap, &chrono::Local),
+            .saying(&saying, keymap, &jiff::tz::TimeZone::system()),
         ))
     }
 

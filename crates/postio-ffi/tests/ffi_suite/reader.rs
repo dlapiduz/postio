@@ -316,8 +316,8 @@ async fn an_open_message_can_say_who_it_was_addressed_to() {
             "grace@example.com",
         )],
         None,
-        Utc::now(),
-        chrono::Local::now(),
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        postio_model::chrono_bridge::to_system_zoned(chrono::Local::now()),
     );
 
     assert_eq!(drawn.to, shared.to_line());

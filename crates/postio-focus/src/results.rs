@@ -664,8 +664,10 @@ impl Results {
             .last
             .map(|last| {
                 words::hit_date(
-                    postio_model::chrono_bridge::from_timestamp(last).with_timezone(&Local),
-                    with.now,
+                    postio_model::chrono_bridge::to_system_zoned(
+                        postio_model::chrono_bridge::from_timestamp(last).with_timezone(&Local),
+                    ),
+                    postio_model::chrono_bridge::to_system_zoned(with.now),
                 )
             })
             .unwrap_or_default();
@@ -728,8 +730,10 @@ impl Results {
             .map(postio_ui::command_bar::said_of)
             .unwrap_or_default();
         let date = words::hit_date(
-            postio_model::chrono_bridge::from_timestamp(hit.received_at).with_timezone(&Local),
-            with.now,
+            postio_model::chrono_bridge::to_system_zoned(
+                postio_model::chrono_bridge::from_timestamp(hit.received_at).with_timezone(&Local),
+            ),
+            postio_model::chrono_bridge::to_system_zoned(with.now),
         );
         let meta = words::file_meta(&sender, &date, hit.size);
         let name_terms: Vec<String> = self.terms.clone();
@@ -892,7 +896,12 @@ impl Results {
                 key: words::PICK_RELAXATION
                     .get(at)
                     .and_then(|id| postio_ui::hints::key(keymap, *id)),
-                label: words::relaxation_line(relaxation, &self.parsed, &name_of, today),
+                label: words::relaxation_line(
+                    relaxation,
+                    &self.parsed,
+                    &name_of,
+                    postio_model::chrono_bridge::to_date(today),
+                ),
                 query: relaxation.query.clone(),
                 count: words::relaxation_count(n.conversations, n.capped),
                 focused: at == none.focus,
@@ -984,10 +993,14 @@ impl Results {
             let newest = spans.iter().all(|span: &Span| span.top_hits);
             spans.push(Span {
                 accessible: words::month_group(
-                    postio_model::chrono_bridge::from_date(month.month),
+                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
+                        month.month,
+                    )),
                     month.conversations,
                 ),
-                title: words::month_title(postio_model::chrono_bridge::from_date(month.month)),
+                title: words::month_title(postio_model::chrono_bridge::to_date(
+                    postio_model::chrono_bridge::from_date(month.month),
+                )),
                 count: month.conversations,
                 note: newest.then(|| words::NEWEST_FIRST.to_owned()),
                 first,
@@ -1543,7 +1556,12 @@ impl Results {
             .iter()
             .map(|kind| FilterButton {
                 kind: *kind,
-                label: words::filter_button_label(*kind, &filters, &name_of, today),
+                label: words::filter_button_label(
+                    *kind,
+                    &filters,
+                    &name_of,
+                    postio_model::chrono_bridge::to_date(today),
+                ),
                 applied: filters.iter().any(|filter| kind.holds(filter)),
                 open: self
                     .popover
@@ -1667,7 +1685,7 @@ impl Results {
                         words::narrowed_sub_line(
                             &self.filters(),
                             &name_of,
-                            today,
+                            postio_model::chrono_bridge::to_date(today),
                             files,
                             people,
                             frame.capped,
@@ -1736,15 +1754,21 @@ impl Results {
         }
         if popover.kind == FilterKind::Date {
             let today = with.now.date_naive();
-            let what = self
-                .range(today, false)
-                .unwrap_or_else(|| words::date_presets(today)[0].label.to_lowercase());
+            let what = self.range(today, false).unwrap_or_else(|| {
+                words::date_presets(postio_model::chrono_bridge::to_date(today))[0]
+                    .label
+                    .to_lowercase()
+            });
             return Some(words::previewing(&what));
         }
         let filters = self.filters();
         let name_of = |address: &str| self.name_of(address);
-        let what =
-            words::filter_button_label(popover.kind, &filters, &name_of, with.now.date_naive());
+        let what = words::filter_button_label(
+            popover.kind,
+            &filters,
+            &name_of,
+            postio_model::chrono_bridge::to_date(with.now.date_naive()),
+        );
         let what = what
             .split_once(": ")
             .map_or(what.as_str(), |(_, value)| value);
@@ -1897,17 +1921,20 @@ impl Results {
         let (after, before) = self.dates();
         let presets = if date {
             let capped = base.is_some_and(|base| base.facets.capped);
-            let mut presets: Vec<DatePresetView> = words::date_presets(today)
-                .iter()
-                .enumerate()
-                .map(|(token, preset)| DatePresetView {
-                    token: token as u64,
-                    label: preset.label.to_owned(),
-                    count: base
-                        .map(|base| words::tab_count(base.facets.presets[preset.count_at], capped)),
-                    selected: before.is_none() && after == preset.start,
-                })
-                .collect();
+            let mut presets: Vec<DatePresetView> =
+                words::date_presets(postio_model::chrono_bridge::to_date(today))
+                    .iter()
+                    .enumerate()
+                    .map(|(token, preset)| DatePresetView {
+                        token: token as u64,
+                        label: preset.label.to_owned(),
+                        count: base.map(|base| {
+                            words::tab_count(base.facets.presets[preset.count_at], capped)
+                        }),
+                        selected: before.is_none()
+                            && after == preset.start.map(postio_model::chrono_bridge::from_date),
+                    })
+                    .collect();
             presets.push(DatePresetView {
                 token: presets.len() as u64,
                 label: words::CUSTOM_DATE.to_owned(),
@@ -2020,7 +2047,11 @@ impl Results {
 
     fn range(&self, today: NaiveDate, year: bool) -> Option<String> {
         let (first, last) = self.range_months(today)?;
-        Some(words::month_range(first, last, year))
+        Some(words::month_range(
+            postio_model::chrono_bridge::to_date(first),
+            postio_model::chrono_bridge::to_date(last),
+            year,
+        ))
     }
 
     fn range_months(&self, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
@@ -2151,8 +2182,10 @@ impl Results {
         .collect::<Vec<_>>()
         .join(", ");
         let date = words::hit_date(
-            postio_model::chrono_bridge::from_timestamp(hit.newest_match).with_timezone(&Local),
-            with.now,
+            postio_model::chrono_bridge::to_system_zoned(
+                postio_model::chrono_bridge::from_timestamp(hit.newest_match).with_timezone(&Local),
+            ),
+            postio_model::chrono_bridge::to_system_zoned(with.now),
         );
         let passage_text: String = passage.iter().map(|run| run.text.as_str()).collect();
         // A row that says "K of M messages match" has said its count: the
@@ -2346,8 +2379,10 @@ impl Results {
             .and_then(|each| words::sent_to(&each.to))
             .into_iter()
             .chain(std::iter::once(words::sent_at(
-                postio_model::chrono_bridge::from_timestamp(sent).with_timezone(&Local),
-                with.now,
+                postio_model::chrono_bridge::to_system_zoned(
+                    postio_model::chrono_bridge::from_timestamp(sent).with_timezone(&Local),
+                ),
+                postio_model::chrono_bridge::to_system_zoned(with.now),
             )))
             .chain(words::thread_size(hit.messages))
             .collect();
@@ -2377,10 +2412,11 @@ impl Results {
                     when: words::match_when(
                         &each.found.source,
                         each.from.as_ref(),
-                        each.found.when.map(|when| {
+                        (each.found.when.map(|when| {
                             postio_model::chrono_bridge::from_timestamp(when).with_timezone(&Local)
-                        }),
-                        with.now,
+                        }))
+                        .map(postio_model::chrono_bridge::to_system_zoned),
+                        postio_model::chrono_bridge::to_system_zoned(with.now),
                     ),
                     passage,
                     file: matches!(
@@ -3032,7 +3068,12 @@ impl FocusController {
             rolling: false,
             rolling_label: words::SAVE_ROLLING.to_owned(),
             rolling_note: after.map(|after| {
-                words::rolling_note(postio_model::chrono_bridge::from_date(after), today)
+                words::rolling_note(
+                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
+                        after,
+                    )),
+                    postio_model::chrono_bridge::to_date(today),
+                )
             }),
             cancel: words::SAVE_CANCEL.to_owned(),
             save: words::SAVE.to_owned(),
@@ -3052,9 +3093,13 @@ impl FocusController {
             pin,
             notify,
             dates: if rolling {
-                postio_ui::saved_search::Dates::Rolling { today }
+                postio_ui::saved_search::Dates::Rolling {
+                    today: postio_model::chrono_bridge::to_date(today),
+                }
             } else {
-                postio_ui::saved_search::Dates::Fixed { today }
+                postio_ui::saved_search::Dates::Fixed {
+                    today: postio_model::chrono_bridge::to_date(today),
+                }
             },
         };
         self.bar.set_saving(save.clone());
@@ -3569,7 +3614,7 @@ impl FocusController {
 
     fn date_preset(&mut self, token: u64) -> Vec<Step> {
         let today = self.bar.now().date_naive();
-        let presets = words::date_presets(today);
+        let presets = words::date_presets(postio_model::chrono_bridge::to_date(today));
         let Some(preset) = usize::try_from(token).ok().and_then(|at| presets.get(at)) else {
             return Vec::new();
         };
@@ -3582,7 +3627,7 @@ impl FocusController {
         };
         popover.words.clear();
         self.results_edit(postio_search::edit::Edit::SetDates {
-            after: preset.start.map(postio_model::chrono_bridge::to_date),
+            after: preset.start,
             before: None,
         })
     }
@@ -4023,7 +4068,11 @@ impl Results {
         let (Some(matches), Some(view)) = (&expansion.matches, &expansion.view) else {
             return false;
         };
-        let children = postio_ui::search_view::children(view, matches, now);
+        let children = postio_ui::search_view::children(
+            view,
+            matches,
+            postio_model::chrono_bridge::to_system_zoned(now),
+        );
         if children == expansion.children {
             return false;
         }

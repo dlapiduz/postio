@@ -1,4 +1,3 @@
-use chrono::{DateTime, Duration, TimeZone, Utc};
 use postio_core::{CommandId, Keymap};
 use postio_model::calendar::EditScope;
 
@@ -69,15 +68,14 @@ pub fn heading(editing: bool) -> &'static str {
     if editing { "Edit event" } else { "New event" }
 }
 
-pub fn start_text<Z: TimeZone>(at: DateTime<Utc>, zone: &Z) -> String
-where
-    Z::Offset: std::fmt::Display,
-{
-    at.with_timezone(zone).format("%-d %b %H:%M").to_string()
+pub fn start_text(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> String {
+    at.to_zoned_datetime(zone.clone())
+        .strftime("%-d %b %H:%M")
+        .to_string()
 }
 
-pub fn length_text(length: Duration) -> String {
-    let minutes = length.num_minutes().max(0);
+pub fn length_text(length: jiff::SignedDuration) -> String {
+    let minutes = length.as_mins().max(0);
     match (minutes / 60, minutes % 60) {
         (0, minutes) => format!("{minutes}m"),
         (hours, 0) => format!("{hours}h"),
@@ -85,22 +83,26 @@ pub fn length_text(length: Duration) -> String {
     }
 }
 
-pub fn when_line<Z: TimeZone>(start: DateTime<Utc>, end: DateTime<Utc>, zone: &Z) -> String
-where
-    Z::Offset: std::fmt::Display,
-{
-    let (start, end) = (start.with_timezone(zone), end.with_timezone(zone));
-    if start.date_naive() == end.date_naive() {
+pub fn when_line(
+    start: jiff::Timestamp,
+    end: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
+) -> String {
+    let (start, end) = (
+        start.to_zoned_datetime(zone.clone()),
+        end.to_zoned_datetime(zone.clone()),
+    );
+    if start.date() == end.date() {
         format!(
             "{} \u{2013} {}",
-            start.format("%a %-d %b, %H:%M"),
-            end.format("%H:%M")
+            start.strftime("%a %-d %b, %H:%M"),
+            end.strftime("%H:%M")
         )
     } else {
         format!(
             "{} \u{2013} {}",
-            start.format("%a %-d %b, %H:%M"),
-            end.format("%a %-d %b, %H:%M")
+            start.strftime("%a %-d %b, %H:%M"),
+            end.strftime("%a %-d %b, %H:%M")
         )
     }
 }
@@ -135,41 +137,56 @@ pub fn keys(keymap: &Keymap, inviting: bool) -> Vec<Hint> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
     #[test]
     fn a_start_written_out_reads_back_as_itself() {
-        let at = Utc.with_ymd_and_hms(2026, 11, 24, 15, 30, 0).unwrap();
-        let text = start_text(at, &Utc);
+        let at = jiff::civil::datetime(2026, 11, 24, 15, 30, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
+        let text = start_text(at, &jiff::tz::TimeZone::UTC);
         assert_eq!(text, "24 Nov 15:30");
-        let now = Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap();
-        let now = postio_model::chrono_bridge::to_timestamp(now)
-            .to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        let now = jiff::civil::datetime(2026, 11, 23, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
+        let now = now.to_zoned_datetime(jiff::tz::TimeZone::UTC);
         assert_eq!(
             postio_search::date::parse_when(&text, now).map(|when| when.timestamp()),
-            Some(postio_model::chrono_bridge::to_timestamp(at))
+            Some(at)
         );
     }
 
     #[test]
     fn a_length_is_written_the_way_it_is_typed() {
-        assert_eq!(length_text(Duration::minutes(45)), "45m");
-        assert_eq!(length_text(Duration::minutes(60)), "1h");
-        assert_eq!(length_text(Duration::minutes(90)), "1h30");
-        assert_eq!(length_text(Duration::minutes(125)), "2h05");
+        assert_eq!(length_text(jiff::SignedDuration::from_mins(45)), "45m");
+        assert_eq!(length_text(jiff::SignedDuration::from_mins(60)), "1h");
+        assert_eq!(length_text(jiff::SignedDuration::from_mins(90)), "1h30");
+        assert_eq!(length_text(jiff::SignedDuration::from_mins(125)), "2h05");
     }
 
     #[test]
     fn the_when_line_names_the_day_once_unless_it_runs_over() {
-        let start = Utc.with_ymd_and_hms(2026, 11, 24, 15, 0, 0).unwrap();
+        let start = jiff::civil::datetime(2026, 11, 24, 15, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         assert_eq!(
-            when_line(start, start + Duration::minutes(90), &Utc),
+            when_line(
+                start,
+                start + jiff::SignedDuration::from_mins(90),
+                &jiff::tz::TimeZone::UTC
+            ),
             "Tue 24 Nov, 15:00 \u{2013} 16:30"
         );
         assert_eq!(
-            when_line(start, start + Duration::hours(10), &Utc),
+            when_line(
+                start,
+                start + jiff::SignedDuration::from_hours(10),
+                &jiff::tz::TimeZone::UTC
+            ),
             "Tue 24 Nov, 15:00 \u{2013} Wed 25 Nov, 01:00"
         );
     }

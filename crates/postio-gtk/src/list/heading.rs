@@ -97,7 +97,12 @@ impl DayHeading {
         let today = postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive();
         let said = row
             .day()
-            .map(|day| postio_ui::focus_row::day_heading(day, today))
+            .map(|day| {
+                postio_ui::focus_row::day_heading(
+                    postio_model::chrono_bridge::to_date(day),
+                    postio_model::chrono_bridge::to_date(today),
+                )
+            })
             .unwrap_or_default();
         self.imp().label.set_text(&said);
     }

@@ -187,8 +187,10 @@ impl MessageHeader {
             to,
             cc,
             subject,
-            date,
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+            postio_model::chrono_bridge::to_timestamp(date),
+            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
+                &postio_ui::clock::now(),
+            )),
         );
 
         // The last message's warning was about its sender, not this one's.

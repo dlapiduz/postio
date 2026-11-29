@@ -2123,7 +2123,7 @@ fn saving_from_the_popover_writes_what_it_says_and_a_notify_search_starts_seen()
             pin: true,
             notify: true,
             dates: postio_ui::saved_search::Dates::Rolling {
-                today: today().date_naive()
+                today: postio_model::chrono_bridge::to_date(today().date_naive())
             },
         }
     );

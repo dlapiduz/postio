@@ -438,7 +438,10 @@ impl Bar {
             let text = self.entry.text();
             let today =
                 postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive();
-            for chip in postio_ui::search_view::field_chips(&text, today) {
+            for chip in postio_ui::search_view::field_chips(
+                &text,
+                postio_model::chrono_bridge::to_date(today),
+            ) {
                 let (start, end, operator_end) =
                     (chip.start as u32, chip.end as u32, chip.operator_end as u32);
                 let mut ground = gtk::pango::AttrColor::new_background(0x8000, 0x8000, 0x8000);

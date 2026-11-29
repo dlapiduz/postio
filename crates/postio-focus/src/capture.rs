@@ -119,7 +119,7 @@ impl FocusController {
                 .sentence
                 .clone()
                 .unwrap_or_else(|| source.subject.clone()),
-            due: source.due,
+            due: source.due.map(postio_model::chrono_bridge::from_date),
             source,
             picture: None,
             project: None,
@@ -148,7 +148,12 @@ impl FocusController {
         };
         let row = rows.position_of(message).and_then(|at| rows.row(at));
         let title = self.reading_subject(message).unwrap_or_default();
-        words::source(message, row.as_ref(), &title, self.now())
+        words::source(
+            message,
+            row.as_ref(),
+            &title,
+            postio_model::chrono_bridge::to_system_zoned(self.now()),
+        )
     }
 
     fn reading_subject(&self, message: MessageId) -> Option<String> {
@@ -297,7 +302,7 @@ impl FocusController {
                             capture.mode,
                             &capture.place(),
                             match capture.mode {
-                                Mode::Task => capture.due,
+                                Mode::Task => capture.due.map(postio_model::chrono_bridge::to_date),
                                 Mode::Note => None,
                             },
                         );
@@ -402,8 +407,11 @@ impl FocusController {
             subject_key: hints::key(&keymap, CommandId::CaptureUseSubject),
             has_due: mode.has_due(),
             due: capture.due,
-            due_label: words::due_label(capture.due),
-            picks: words::quick_picks(today, capture.due),
+            due_label: words::due_label(capture.due.map(postio_model::chrono_bridge::to_date)),
+            picks: words::quick_picks(
+                postio_model::chrono_bridge::to_date(today),
+                capture.due.map(postio_model::chrono_bridge::to_date),
+            ),
             project_title: words::project_title(named.as_deref()),
             project,
             project_note,
@@ -413,7 +421,11 @@ impl FocusController {
             projects,
             preview_title: mode.preview_title().to_owned(),
             preview,
-            footnote: words::footnote(mode, &capture.place(), capture.due),
+            footnote: words::footnote(
+                mode,
+                &capture.place(),
+                capture.due.map(postio_model::chrono_bridge::to_date),
+            ),
             button: mode.button().to_owned(),
             button_key: hints::key(&keymap, CommandId::CaptureWrite),
             error: capture.error.clone(),

@@ -762,7 +762,10 @@ pub fn row_metrics(density: DensityFfi) -> RowMetricsFfi {
 #[uniffi::export]
 pub fn row_timestamp(received_at: i64) -> String {
     let received = chrono::DateTime::from_timestamp(received_at, 0).unwrap_or_default();
-    postio_ui::row::timestamp(received, chrono::Local::now())
+    postio_ui::row::timestamp(
+        postio_model::chrono_bridge::to_timestamp(received),
+        postio_model::chrono_bridge::to_system_zoned(chrono::Local::now()),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]

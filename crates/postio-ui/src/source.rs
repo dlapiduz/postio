@@ -370,8 +370,12 @@ fn hop(value: &str) -> (Hop, Option<i64>) {
     let at = date.filter(|date| !date.is_empty());
     let seconds = at
         .as_deref()
-        .and_then(|date| chrono::DateTime::parse_from_rfc2822(date).ok())
-        .map(|time| time.timestamp());
+        .and_then(|date| {
+            jiff::fmt::rfc2822::DateTimeParser::new()
+                .parse_timestamp(date)
+                .ok()
+        })
+        .map(|time| time.as_second());
     (
         Hop {
             from,
@@ -768,8 +772,8 @@ fn signature_section(signature: &SignatureInput) -> Section {
     let source = key_sources(&signature.sources, address);
     let seen = signature
         .first_seen
-        .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
-        .map(|at| format!(", first seen {}", at.format("%-d %B %Y")))
+        .and_then(|at| jiff::Timestamp::from_second(at).ok())
+        .map(|at| format!(", first seen {}", at.strftime("%-d %B %Y")))
         .unwrap_or_default();
     let intro = match (signature.status.as_str(), signature.scope.as_str()) {
         ("good", "whole") => format!("Good signature by a key from {source}{seen}."),
@@ -806,11 +810,11 @@ fn signature_section(signature: &SignatureInput) -> Section {
         ));
         match signature
             .accepted_at
-            .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
+            .and_then(|at| jiff::Timestamp::from_second(at).ok())
         {
             Some(at) => lines.push(Line::text(format!(
                 "You accepted this key for {address} on {}.",
-                at.format("%-d %B %Y")
+                at.strftime("%-d %B %Y")
             ))),
             None => lines.push(Line {
                 action: Some((

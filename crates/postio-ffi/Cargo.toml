@@ -42,6 +42,7 @@ postio-model.workspace = true
 postio-contact-sync.workspace = true
 # One clock for relative date operators, so both frontends resolve `after:yesterday` the same way.
 chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 # Parsed and highlighted in one place: two parsers accept different queries (#660).
 postio-search.workspace = true
 postio-session.workspace = true

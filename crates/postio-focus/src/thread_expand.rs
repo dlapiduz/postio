@@ -320,8 +320,19 @@ impl FocusController {
         let now = self.pickers.clock.unwrap_or_else(Local::now);
         let keymap = self.keymap();
         (0..view.members.len())
-            .filter_map(|index| ChildRowView::member(view, index, &[], keymap, now))
-            .chain(ChildRowView::draft(view, now))
+            .filter_map(|index| {
+                ChildRowView::member(
+                    view,
+                    index,
+                    &[],
+                    keymap,
+                    postio_model::chrono_bridge::to_system_zoned(now),
+                )
+            })
+            .chain(ChildRowView::draft(
+                view,
+                postio_model::chrono_bridge::to_system_zoned(now),
+            ))
             .collect()
     }
 

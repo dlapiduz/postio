@@ -4459,7 +4459,12 @@ fn deliver_due_at(
 ) -> usize {
     world
         .rt
-        .block_on(crate::focus::deliver_due(&world.database, config, &now))
+        .block_on(crate::focus::deliver_due(&world.database, config, &{
+            let offset =
+                jiff::tz::Offset::from_seconds(now.offset().local_minus_utc()).expect("an offset");
+            postio_model::chrono_bridge::to_timestamp(now.to_utc())
+                .to_zoned_datetime(jiff::tz::TimeZone::fixed(offset))
+        }))
         .expect("the timer's pass")
 }
 

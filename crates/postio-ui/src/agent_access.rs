@@ -3,11 +3,9 @@
 //! Revoking only removes the account's table; a call in flight finishes, the next sees it gone.
 //! The log holds ids only, resolved by the caller (ARCHITECTURE.md §11).
 
-use std::collections::{BTreeSet, HashMap};
-
-use chrono::{DateTime, Utc};
 use postio_config::McpConfig;
 use serde_json::Value;
+use std::collections::{BTreeSet, HashMap};
 
 pub const TITLE: &str = "Agents";
 
@@ -89,7 +87,7 @@ pub enum CallOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentCall {
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
     pub tool: String,
     pub accounts: Vec<i64>,
     pub mailboxes: Vec<i64>,
@@ -119,9 +117,7 @@ fn parse_line(line: &str) -> Option<AgentCall> {
             .unwrap_or_default()
     };
     Some(AgentCall {
-        at: DateTime::parse_from_rfc3339(value.get("at")?.as_str()?)
-            .ok()?
-            .with_timezone(&Utc),
+        at: value.get("at")?.as_str()?.parse::<jiff::Timestamp>().ok()?,
         tool: value.get("tool")?.as_str()?.to_owned(),
         accounts: ids("accounts"),
         mailboxes: ids("mailboxes"),
@@ -252,8 +248,8 @@ pub fn call_line(call: &AgentCall, names: &Names) -> String {
 }
 
 /// `just now`, `5 min ago`, `3 h ago`, `2 days ago`; a date past a week.
-pub fn when_label(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let seconds = (now - at).num_seconds().max(0);
+pub fn when_label(at: jiff::Timestamp, now: jiff::Timestamp) -> String {
+    let seconds = now.duration_since(at).as_secs().max(0);
     match seconds {
         0..=59 => "just now".to_owned(),
         60..=3599 => format!("{} min ago", seconds / 60),
@@ -262,12 +258,12 @@ pub fn when_label(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
             1 => "1 day ago".to_owned(),
             days => format!("{days} days ago"),
         },
-        _ => at.format("%-d %b %Y").to_string(),
+        _ => at.strftime("%-d %b %Y").to_string(),
     }
 }
 
 /// The line over the activity list: `12 calls · last 5 min ago`.
-pub fn activity_summary(calls: &[AgentCall], now: DateTime<Utc>) -> String {
+pub fn activity_summary(calls: &[AgentCall], now: jiff::Timestamp) -> String {
     match calls.first() {
         None => NO_ACTIVITY.to_owned(),
         Some(latest) => {
@@ -293,7 +289,7 @@ pub struct Activity {
     pub calls: Vec<CallRow>,
 }
 
-pub fn activity(calls: &[AgentCall], names: &Names, now: DateTime<Utc>) -> Activity {
+pub fn activity(calls: &[AgentCall], names: &Names, now: jiff::Timestamp) -> Activity {
     Activity {
         summary: activity_summary(calls, now),
         calls: calls
@@ -313,10 +309,8 @@ mod tests {
 
     use super::*;
 
-    fn at(text: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(text)
-            .unwrap()
-            .with_timezone(&Utc)
+    fn at(text: &str) -> jiff::Timestamp {
+        text.parse().unwrap()
     }
 
     #[test]

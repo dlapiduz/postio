@@ -255,10 +255,10 @@ fn a_match_child_carries_its_sender_initials_and_time() {
         .collect();
     let said = |number: i64| {
         postio_ui::row::timestamp(
-            postio_model::chrono_bridge::from_timestamp(
+            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
                 view_of(HARBOR, 6).members[number as usize - 1].at,
-            ),
-            today(),
+            )),
+            postio_model::chrono_bridge::to_system_zoned(today()),
         )
     };
     assert_eq!(

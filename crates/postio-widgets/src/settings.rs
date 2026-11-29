@@ -1292,9 +1292,9 @@ impl SettingsPanel {
 
         // Both frontends date and read an activation the same way through `postio_ui::unsubscribe`
         // (#1585).
-        let when = postio_ui::unsubscribe::activated_on(
+        let when = postio_ui::unsubscribe::activated_on(postio_model::chrono_bridge::to_timestamp(
             postio_model::chrono_bridge::from_timestamp(activation.activated_at),
-        );
+        ));
         let when_label = gtk::Label::new(Some(&when));
         when_label.add_css_class("postio-settings-unsubscribe-when");
         when_label.set_xalign(1.0);
@@ -1310,7 +1310,9 @@ impl SettingsPanel {
         row.update_property(&[gtk::accessible::Property::Label(
             &postio_ui::unsubscribe::activation_label(
                 &activation.list_identifier,
-                postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                ),
             ),
         )]);
         row

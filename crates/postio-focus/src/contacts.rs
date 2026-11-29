@@ -416,7 +416,11 @@ impl FocusController {
         let contacts = self.contacts.as_ref()?;
         let row = contacts.drawn(index)?;
         let before = contacts.before(index);
-        let mut view = words::row(row, before.as_deref(), self.bar.now());
+        let mut view = words::row(
+            row,
+            before.as_deref(),
+            postio_model::chrono_bridge::to_system_zoned(self.bar.now()),
+        );
         view.marked = contacts.marks.contains(&row.id);
         Some(view)
     }
@@ -470,7 +474,11 @@ impl FocusController {
     pub fn contacts_card(&self) -> Option<CardView> {
         let contacts = self.contacts.as_ref()?;
         let card = contacts.card.as_ref()?;
-        Some(words::card(card, self.bar.keymap(), self.bar.now()))
+        Some(words::card(
+            card,
+            self.bar.keymap(),
+            postio_model::chrono_bridge::to_system_zoned(self.bar.now()),
+        ))
     }
 
     pub fn contacts_cursor(&self) -> Option<u32> {

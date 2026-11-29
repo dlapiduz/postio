@@ -354,7 +354,11 @@ impl FocusController {
         };
         let keymap = self.bar.keymap();
         let now = self.bar.now();
-        let view = postio_ui::contacts_view::card(card, keymap, now);
+        let view = postio_ui::contacts_view::card(
+            card,
+            keymap,
+            postio_model::chrono_bridge::to_system_zoned(now),
+        );
         let Some(switch) = view
             .switches
             .get(index as usize)
@@ -372,7 +376,11 @@ impl FocusController {
         };
         let on = !CardSwitch::is_on(switch, &card.settings);
         switch.set(&mut card.settings, on);
-        let drawn = postio_ui::contacts_view::card(card, keymap, now);
+        let drawn = postio_ui::contacts_view::card(
+            card,
+            keymap,
+            postio_model::chrono_bridge::to_system_zoned(now),
+        );
         let command = Command::ContactEdit {
             action: ContactEditAction::Switch {
                 address,

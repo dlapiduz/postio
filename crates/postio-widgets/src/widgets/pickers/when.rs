@@ -78,18 +78,29 @@ impl WhenPicker {
         now: DateTime<Local>,
     ) {
         let presets = match self.when {
-            When::Snooze => postio_ui::schedule::snooze_presets(now),
-            When::Remind => postio_ui::schedule::remind_presets(now),
+            When::Snooze => postio_ui::schedule::snooze_presets(
+                postio_model::chrono_bridge::to_system_zoned(now),
+            ),
+            When::Remind => postio_ui::schedule::remind_presets(
+                postio_model::chrono_bridge::to_system_zoned(now),
+            ),
         };
-        self.presets
-            .replace(presets.iter().map(|(_, at)| *at).collect());
+        self.presets.replace(
+            presets
+                .iter()
+                .map(|(_, at)| postio_model::chrono_bridge::from_zoned(at))
+                .collect(),
+        );
         self.now.replace(Some(now));
         self.picker.set_rows(
             presets
                 .iter()
                 .map(|(name, at)| Row {
                     name: (*name).to_owned(),
-                    detail: pickers::when_label(*at, now),
+                    detail: pickers::when_label(
+                        at.clone(),
+                        postio_model::chrono_bridge::to_system_zoned(now),
+                    ),
                     numbered: true,
                     ..Row::default()
                 })
@@ -98,7 +109,9 @@ impl WhenPicker {
         self.picker.set_target(target);
         self.picker.set_footnote(&match self.when {
             When::Snooze => pickers::snooze_footnote(&self.keymap.borrow()),
-            When::Remind => pickers::remind_footnote(now),
+            When::Remind => {
+                pickers::remind_footnote(postio_model::chrono_bridge::to_system_zoned(now))
+            }
         });
         self.picker.open(parent, rect);
         self.preview("");
@@ -111,8 +124,10 @@ impl WhenPicker {
         let hint = if text.trim().is_empty() {
             "Tab to type".to_owned()
         } else {
-            match pickers::typed(text, now) {
-                Some(at) => pickers::when_label(at, now),
+            match pickers::typed(text, postio_model::chrono_bridge::to_system_zoned(now)) {
+                Some(at) => {
+                    pickers::when_label(at, postio_model::chrono_bridge::to_system_zoned(now))
+                }
                 None => "A day and a time: \u{201c}tue 9am\u{201d}".to_owned(),
             }
         };
@@ -127,7 +142,11 @@ impl WhenPicker {
             }
             Picked::Confirm { typed, .. } => {
                 let now = *self.now.borrow();
-                now.and_then(|now| pickers::typed(&typed, now))
+                (now.and_then(|now| {
+                    pickers::typed(&typed, postio_model::chrono_bridge::to_system_zoned(now))
+                }))
+                .as_ref()
+                .map(postio_model::chrono_bridge::from_zoned)
             }
             Picked::Toggle(_) => None,
         };

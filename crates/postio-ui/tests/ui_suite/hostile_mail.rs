@@ -1,4 +1,3 @@
-use chrono::{Local, TimeZone, Utc};
 use postio_model::mime::{self, ParsedMessage};
 use postio_model::promoted::PromotedHeaders;
 use postio_model::test_corpus;
@@ -20,8 +19,11 @@ fn header(parsed: &ParsedMessage) -> MessageHeader {
         &parsed.to,
         &parsed.cc,
         parsed.subject.as_deref(),
-        Utc.with_ymd_and_hms(2026, 3, 1, 10, 15, 0).unwrap(),
-        Local::now(),
+        jiff::civil::datetime(2026, 3, 1, 10, 15, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
+        jiff::ZonedDateTime::now(),
     )
 }
 

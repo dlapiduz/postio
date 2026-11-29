@@ -1,7 +1,5 @@
 //! What Focus says about its own state: the one banner under the header strip (the one that
 //! asks something of the person first) and the sync label in the top bar.
-
-use chrono::{DateTime, Local, TimeZone};
 use postio_config::FocusConfig;
 use postio_core::{CommandId, ConnectionState, FailureReason, Keymap};
 use postio_model::{AccountId, MailboxId};
@@ -205,15 +203,12 @@ pub fn syncing(done: u32, total: u32) -> String {
 /// The link speaks first (failing, then offline), then a running pass, then a folder whose
 /// last pass failed (#1731), and only then when mail last synced: "Synced 16:09" claims a
 /// comparison a failed folder never had.
-pub fn sync_label<Tz: TimeZone>(
+pub fn sync_label(
     statuses: &[(AccountId, SyncStatus)],
-    last_synced: Option<DateTime<chrono::Utc>>,
+    last_synced: Option<jiff::Timestamp>,
     folders: &[(MailboxId, String)],
-    zone: &Tz,
-) -> SyncLabel
-where
-    Tz::Offset: std::fmt::Display,
-{
+    zone: &jiff::tz::TimeZone,
+) -> SyncLabel {
     let states = || statuses.iter().map(|(_, status)| status.state);
     if states().any(|state| matches!(state, ConnectionState::Failing { .. })) {
         return SyncLabel::plain("Sync failed", "dialog-warning-symbolic");
@@ -235,7 +230,10 @@ where
     }
     if let Some(at) = last_synced {
         return SyncLabel::plain(
-            format!("Synced {}", at.with_timezone(zone).format("%H:%M")),
+            format!(
+                "Synced {}",
+                at.to_zoned_datetime(zone.clone()).strftime("%H:%M")
+            ),
             "emblem-ok-symbolic",
         );
     }
@@ -285,10 +283,15 @@ fn cannot_sync(
 
 pub fn sync_label_here(
     statuses: &[(AccountId, SyncStatus)],
-    last_synced: Option<DateTime<chrono::Utc>>,
+    last_synced: Option<jiff::Timestamp>,
     folders: &[(MailboxId, String)],
 ) -> SyncLabel {
-    sync_label(statuses, last_synced, folders, &Local)
+    sync_label(
+        statuses,
+        last_synced,
+        folders,
+        &jiff::tz::TimeZone::system(),
+    )
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -304,7 +307,7 @@ pub struct EmptyInbox {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum InboxSaying {
     Empty {
-        last_synced: Option<DateTime<chrono::Utc>>,
+        last_synced: Option<jiff::Timestamp>,
     },
     Syncing {
         progress: Option<(u32, u32)>,
@@ -315,7 +318,7 @@ pub enum InboxSaying {
 
 pub fn inbox_saying(
     statuses: &[(AccountId, SyncStatus)],
-    last_synced: Option<DateTime<chrono::Utc>>,
+    last_synced: Option<jiff::Timestamp>,
 ) -> InboxSaying {
     let passed = last_synced.is_some() || statuses.iter().any(|(_, s)| s.last_sync.is_some());
     if passed {
@@ -347,17 +350,23 @@ pub fn inbox_saying(
 }
 
 impl EmptyInbox {
-    pub fn saying<Tz: TimeZone>(mut self, saying: &InboxSaying, keymap: &Keymap, zone: &Tz) -> Self
-    where
-        Tz::Offset: std::fmt::Display,
-    {
+    pub fn saying(
+        mut self,
+        saying: &InboxSaying,
+        keymap: &Keymap,
+        zone: &jiff::tz::TimeZone,
+    ) -> Self {
         let retry = crate::hints::key(keymap, CommandId::Refresh)
             .map(|key| format!(" Press {key} to sync again."))
             .unwrap_or_default();
         match saying {
             InboxSaying::Empty { last_synced } => {
-                self.detail = last_synced
-                    .map(|at| format!("Synced {}", at.with_timezone(zone).format("%H:%M")));
+                self.detail = last_synced.map(|at| {
+                    format!(
+                        "Synced {}",
+                        at.to_zoned_datetime(zone.clone()).strftime("%H:%M")
+                    )
+                });
                 return self;
             }
             InboxSaying::Syncing { progress } => {
@@ -388,15 +397,12 @@ impl EmptyInbox {
     }
 }
 
-pub fn empty_inbox<Tz: TimeZone>(
+pub fn empty_inbox(
     focus: &FocusConfig,
     filtered_today: u32,
     keymap: &Keymap,
-    now: &DateTime<Tz>,
-) -> EmptyInbox
-where
-    Tz::Offset: std::fmt::Display,
-{
+    now: &jiff::ZonedDateTime,
+) -> EmptyInbox {
     let next_digest = focus
         .digests
         .iter()
@@ -407,10 +413,12 @@ where
         })
         .min_by_key(|(when, _)| when.clone())
         .map(|(when, rule)| {
-            let day = if when.clone() - now.clone() < chrono::Duration::days(7) {
-                when.format("%A %H:%M").to_string()
+            let day = if when.timestamp().duration_since(now.timestamp())
+                < jiff::SignedDuration::from_hours(24 * 7)
+            {
+                when.strftime("%A %H:%M").to_string()
             } else {
-                when.format("%A %-d %B %H:%M").to_string()
+                when.strftime("%A %-d %B %H:%M").to_string()
             };
             format!(
                 "Next digest: {} \u{b7} {}, {day}",
@@ -594,8 +602,6 @@ mod tests {
         assert!(START_OVER_UNDER_ANOTHER_KEY.contains("won\u{2019}t help"));
         assert!(!START_OVER_UNDER_ANOTHER_KEY.contains("keeps your accounts"));
     }
-
-    use chrono::{FixedOffset, TimeZone, Utc};
 
     use super::*;
 
@@ -870,8 +876,13 @@ mod tests {
 
     #[test]
     fn the_label_says_the_same_in_a_word_or_two() {
-        let zone = FixedOffset::east_opt(0).expect("UTC");
-        let synced = Utc.with_ymd_and_hms(2026, 9, 26, 16, 9, 0).single();
+        let zone = jiff::tz::TimeZone::UTC;
+        let synced = Some(
+            jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        );
         let label = |state, progress| {
             sync_label(&[(account(1), status(state, progress))], synced, &[], &zone).text
         };
@@ -926,11 +937,9 @@ mod tests {
             .remove(0)
     }
 
-    fn wednesday() -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(0)
-            .expect("UTC")
-            .with_ymd_and_hms(2026, 9, 23, 10, 0, 0)
-            .single()
+    fn wednesday() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 23, 10, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
             .expect("a date")
     }
 
@@ -999,8 +1008,11 @@ mod tests {
         );
     }
 
-    fn at(hour: u32) -> Option<DateTime<chrono::Utc>> {
-        chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 10, 1, hour, 0, 0).single()
+    fn at(hour: u32) -> Option<jiff::Timestamp> {
+        jiff::civil::datetime(2026, 10, 1, hour as i8, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .ok()
+            .map(|at| at.timestamp())
     }
 
     #[test]
@@ -1041,7 +1053,7 @@ mod tests {
     #[test]
     fn the_words_say_why_there_are_no_rows() {
         let keymap = Keymap::defaults();
-        let zone = FixedOffset::east_opt(0).expect("UTC");
+        let zone = jiff::tz::TimeZone::UTC;
         let page = || empty_inbox(&FocusConfig::default(), 0, keymap, &wednesday());
         let syncing = page().saying(
             &InboxSaying::Syncing {
@@ -1065,8 +1077,13 @@ mod tests {
 
     #[test]
     fn the_label_names_a_folder_that_cannot_sync() {
-        let zone = FixedOffset::east_opt(0).expect("UTC");
-        let synced = Utc.with_ymd_and_hms(2026, 9, 26, 16, 9, 0).single();
+        let zone = jiff::tz::TimeZone::UTC;
+        let synced = Some(
+            jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        );
         let folders = [
             (MailboxId::new(3), "Inbox".to_owned()),
             (MailboxId::new(7), "Sent Messages".to_owned()),
@@ -1113,7 +1130,7 @@ mod tests {
 
     #[test]
     fn the_label_puts_the_worst_account_first() {
-        let zone = FixedOffset::east_opt(0).expect("UTC");
+        let zone = jiff::tz::TimeZone::UTC;
         let label = sync_label(
             &[
                 (account(1), status(ConnectionState::Online, None)),

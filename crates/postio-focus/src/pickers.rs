@@ -218,15 +218,21 @@ impl Pickers {
                 words::SNOOZE_TITLE,
                 PickerField::Date,
                 words::DATE_PLACEHOLDER,
-                Some(words::date_hint(&open.typed, open.now)),
+                Some(words::date_hint(
+                    &open.typed,
+                    postio_model::chrono_bridge::to_system_zoned(open.now),
+                )),
                 words::snooze_footnote(keymap),
             ),
             PickerKind::Remind => (
                 words::REMIND_TITLE,
                 PickerField::Date,
                 words::DATE_PLACEHOLDER,
-                Some(words::date_hint(&open.typed, open.now)),
-                words::remind_footnote(open.now),
+                Some(words::date_hint(
+                    &open.typed,
+                    postio_model::chrono_bridge::to_system_zoned(open.now),
+                )),
+                words::remind_footnote(postio_model::chrono_bridge::to_system_zoned(open.now)),
             ),
             PickerKind::Label => (
                 words::LABEL_TITLE,
@@ -281,16 +287,28 @@ impl Pickers {
         match open.kind {
             PickerKind::Snooze | PickerKind::Remind => {
                 let presets = match open.kind {
-                    PickerKind::Snooze => postio_ui::schedule::snooze_presets(open.now),
-                    _ => postio_ui::schedule::remind_presets(open.now),
+                    PickerKind::Snooze => postio_ui::schedule::snooze_presets(
+                        postio_model::chrono_bridge::to_system_zoned(open.now),
+                    ),
+                    _ => postio_ui::schedule::remind_presets(
+                        postio_model::chrono_bridge::to_system_zoned(open.now),
+                    ),
                 };
                 for (name, at) in presets {
                     let line = PickerRow {
                         name: name.to_owned(),
-                        detail: words::when_label(at, open.now),
+                        detail: words::when_label(
+                            at.clone(),
+                            postio_model::chrono_bridge::to_system_zoned(open.now),
+                        ),
                         ..blank()
                     };
-                    row(self, Choice::At(at), true, line);
+                    row(
+                        self,
+                        Choice::At(postio_model::chrono_bridge::from_zoned(&at)),
+                        true,
+                        line,
+                    );
                 }
             }
             PickerKind::Label => {
@@ -696,8 +714,13 @@ impl FocusController {
         };
         let kind = open.kind;
         match kind {
-            PickerKind::Snooze | PickerKind::Remind => match words::typed(&open.typed, open.now) {
-                Some(at) => self.picker_act(when(kind, at)),
+            PickerKind::Snooze | PickerKind::Remind => match words::typed(
+                &open.typed,
+                postio_model::chrono_bridge::to_system_zoned(open.now),
+            ) {
+                Some(at) => {
+                    self.picker_act(when(kind, postio_model::chrono_bridge::from_zoned(&at)))
+                }
                 None => Vec::new(),
             },
             PickerKind::Label => {

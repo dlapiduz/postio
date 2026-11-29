@@ -268,7 +268,8 @@ fn a_number_key_picks_a_numbered_preset() {
     let effects = run(&mut focus, CommandId::Snooze, &rows);
     let view = opened(&effects);
     let now = saturday_afternoon();
-    let presets = postio_ui::schedule::snooze_presets(now);
+    let presets =
+        postio_ui::schedule::snooze_presets(postio_model::chrono_bridge::to_system_zoned(now));
     let drawn: Vec<(&str, &str, Option<&str>)> = view
         .rows
         .iter()
@@ -277,7 +278,16 @@ fn a_number_key_picks_a_numbered_preset() {
     let wanted: Vec<(String, String, Option<&str>)> = presets
         .iter()
         .zip(["1", "2", "3", "4"])
-        .map(|((name, at), key)| ((*name).to_owned(), pickers::when_label(*at, now), Some(key)))
+        .map(|((name, at), key)| {
+            (
+                (*name).to_owned(),
+                pickers::when_label(
+                    at.clone(),
+                    postio_model::chrono_bridge::to_system_zoned(now),
+                ),
+                Some(key),
+            )
+        })
         .collect();
     assert_eq!(
         drawn,
@@ -297,9 +307,7 @@ fn a_number_key_picks_a_numbered_preset() {
         (
             Command::Snooze {
                 target: MessageTarget::Selection,
-                until: Some(postio_model::chrono_bridge::to_timestamp(
-                    presets[1].1.to_utc()
-                )),
+                until: Some(presets[1].1.timestamp()),
             },
             vec![MessageTarget::Threads(vec![ThreadId::new(500)])],
         ),
@@ -380,7 +388,9 @@ fn remind_offers_its_presets_and_sets_a_reminder() {
     );
     assert_eq!(
         view.footnote,
-        pickers::remind_footnote(saturday_afternoon())
+        pickers::remind_footnote(postio_model::chrono_bridge::to_system_zoned(
+            saturday_afternoon()
+        ))
     );
     let effects = focus.handle_on(Input::PickerChoose(token(&view, "Tomorrow")), &rows);
     assert_eq!(

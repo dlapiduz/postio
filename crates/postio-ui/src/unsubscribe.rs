@@ -1,7 +1,5 @@
 //! One-click unsubscribe: what a message offers and what the privacy pane says afterwards (#971).
 //! Only on deliberate activation; nothing here contacts anything.
-
-use chrono::{DateTime, Utc};
 use postio_config::AfterUnsubscribe;
 use postio_model::{DraftState, EmailAddress, UnsubscribeActivation};
 
@@ -59,11 +57,11 @@ pub fn banner(
 }
 
 /// A plain ISO date, which can be matched against mail, unlike "3 weeks ago".
-pub fn activated_on(at: DateTime<Utc>) -> String {
-    at.format("%Y-%m-%d").to_string()
+pub fn activated_on(at: jiff::Timestamp) -> String {
+    at.strftime("%Y-%m-%d").to_string()
 }
 
-pub fn activation_label(list: &str, at: DateTime<Utc>) -> String {
+pub fn activation_label(list: &str, at: jiff::Timestamp) -> String {
     format!("Left {list} on {}", activated_on(at))
 }
 
@@ -324,9 +322,7 @@ mod tests {
             id: postio_model::ids::UnsubscribeActivationId::new(id),
             account_id: postio_model::ids::AccountId::new(account),
             list_identifier: list.to_owned(),
-            activated_at: postio_model::chrono_bridge::to_timestamp(
-                chrono::DateTime::from_timestamp_millis(millis).expect("an instant"),
-            ),
+            activated_at: jiff::Timestamp::from_millisecond(millis).expect("an instant"),
         }
     }
 
@@ -481,9 +477,7 @@ mod tests {
 
     #[test]
     fn an_activation_is_listed_under_a_plain_date() {
-        let at = chrono::DateTime::parse_from_rfc3339("2026-09-21T14:03:00Z")
-            .expect("a fixed instant")
-            .with_timezone(&Utc);
+        let at: jiff::Timestamp = "2026-09-21T14:03:00Z".parse().expect("a fixed instant");
         assert_eq!(activated_on(at), "2026-09-21");
         assert_eq!(
             activation_label("news.example.org", at),

@@ -154,7 +154,9 @@ impl App {
             Part::CapturePick => {
                 sheet.focus(Field::Due);
                 match sheet.view().picks.get(index).map(|pick| pick.day) {
-                    Some(day) => self.tell(Told::CaptureDue(day)),
+                    Some(day) => self.tell(Told::CaptureDue(
+                        day.map(postio_model::chrono_bridge::from_date),
+                    )),
                     None => Vec::new(),
                 }
             }

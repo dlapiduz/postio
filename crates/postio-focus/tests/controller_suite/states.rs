@@ -278,10 +278,16 @@ fn an_empty_inbox_before_its_first_sync_offers_only_compose() {
     );
     let effects = read_accounts(&mut focus, &effects, None);
     let keymap = focus.keymap().clone();
-    let page = focus_state::empty_inbox(&FocusConfig::default(), 0, &keymap, &at()).saying(
+    let page = focus_state::empty_inbox(
+        &FocusConfig::default(),
+        0,
+        &keymap,
+        &postio_model::chrono_bridge::to_system_zoned(at()),
+    )
+    .saying(
         &InboxSaying::Syncing { progress: None },
         &keymap,
-        &Local,
+        &jiff::tz::TimeZone::system(),
     );
     assert_eq!(empties(&effects), vec![Some(page.clone())]);
     assert_eq!(

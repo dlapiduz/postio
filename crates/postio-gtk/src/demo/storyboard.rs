@@ -234,7 +234,7 @@ impl Preset {
                 panel.set_agent_activity(postio_ui::agent_access::activity(
                     &[],
                     &Default::default(),
-                    frozen_now(),
+                    postio_model::chrono_bridge::to_timestamp(frozen_now()),
                 ));
                 pump(Duration::from_millis(200));
                 Ok(())
@@ -249,7 +249,7 @@ impl Preset {
                 panel.set_agent_activity(postio_ui::agent_access::activity(
                     &calls,
                     &agent_names(),
-                    frozen_now(),
+                    postio_model::chrono_bridge::to_timestamp(frozen_now()),
                 ));
                 pump(Duration::from_millis(300));
                 Ok(())

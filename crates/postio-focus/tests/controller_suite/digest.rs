@@ -45,7 +45,7 @@ impl List {
             count: 3,
             senders: vec![EmailAddress::new(Some("Ledger"), "news@ledger.example")],
             summary_line: None,
-            at: Utc::now(),
+            at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
         }
     }
 }

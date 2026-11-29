@@ -408,8 +408,10 @@ pub(crate) fn empty(parts: EmptyParts<'_>) -> DropdownView {
             detail: vec![Run::plain(words::results_count(recent.hits, recent.capped))],
             folder: None,
             right: Some(words::recent_when(
-                recent.last_run_at.with_timezone(&Local),
-                parts.now,
+                postio_model::chrono_bridge::to_system_zoned(
+                    recent.last_run_at.with_timezone(&Local),
+                ),
+                postio_model::chrono_bridge::to_system_zoned(parts.now),
             )),
             key: None,
             selectable: true,
@@ -633,8 +635,10 @@ pub(crate) fn hit_row(
         detail,
         folder: wheres.place(hit.best, hit.mailbox_id),
         right: Some(words::hit_date(
-            postio_model::chrono_bridge::from_timestamp(hit.newest_match).with_timezone(&Local),
-            now,
+            postio_model::chrono_bridge::to_system_zoned(
+                postio_model::chrono_bridge::from_timestamp(hit.newest_match).with_timezone(&Local),
+            ),
+            postio_model::chrono_bridge::to_system_zoned(now),
         )),
         key: None,
         selectable: true,
@@ -818,11 +822,12 @@ impl Offer {
                         words::person_detail(
                             &person.address,
                             person.received + person.sent,
-                            person.last.map(|last| {
-                                postio_model::chrono_bridge::from_timestamp(last)
-                                    .with_timezone(&now.timezone())
-                            }),
-                            now.clone(),
+                            person
+                                .last
+                                .map(|last| last.to_zoned_datetime(jiff::tz::TimeZone::system())),
+                            postio_model::chrono_bridge::to_system_zoned(
+                                now.with_timezone(&chrono::Local),
+                            ),
                         ),
                         RunStyle::Mono,
                     )],

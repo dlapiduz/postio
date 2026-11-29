@@ -1348,8 +1348,12 @@ impl Bar {
             tiles,
             lowered: Some(chips_text),
             note: postio_ui::search_view::plain_results_note(
-                after.map(postio_model::chrono_bridge::from_date),
-                before.map(postio_model::chrono_bridge::from_date),
+                after
+                    .map(postio_model::chrono_bridge::from_date)
+                    .map(postio_model::chrono_bridge::to_date),
+                before
+                    .map(postio_model::chrono_bridge::from_date)
+                    .map(postio_model::chrono_bridge::to_date),
             ),
             ..Drop::new(DropdownState::PlainEnglish)
         });

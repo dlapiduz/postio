@@ -240,7 +240,7 @@ impl FocusController {
             cadence: digest.cadence,
             count: digest.count,
             senders: digest.senders.len(),
-            at: digest.at,
+            at: postio_model::chrono_bridge::from_timestamp(digest.at),
             rule_when,
             rows: Vec::new(),
             summary: None,
@@ -565,8 +565,8 @@ impl FocusController {
         let mut subtitle = words::window_subtitle(
             window.count,
             window.senders,
-            window.at.with_timezone(&chrono::Local),
-            now,
+            postio_model::chrono_bridge::to_system_zoned(window.at.with_timezone(&chrono::Local)),
+            postio_model::chrono_bridge::to_system_zoned(now),
         );
         let email = window.email.map(|(message, _)| {
             let cited = window.cited(message);
@@ -630,8 +630,10 @@ impl FocusController {
                     subject: row.subject.clone().unwrap_or_default(),
                     preview: row.preview.clone(),
                     time: postio_ui::row::timestamp(
-                        postio_model::chrono_bridge::from_timestamp(row.received_at),
-                        now,
+                        postio_model::chrono_bridge::to_timestamp(
+                            postio_model::chrono_bridge::from_timestamp(row.received_at),
+                        ),
+                        postio_model::chrono_bridge::to_system_zoned(now),
                     ),
                     summary: row.clone(),
                 })
@@ -885,9 +887,13 @@ impl FocusController {
             weekdays: words::WEEKDAYS
                 .iter()
                 .map(|day| {
-                    chrono::NaiveDate::from_isoywd_opt(2026, 1, *day)
-                        .map(|date| date.format("%A").to_string())
-                        .unwrap_or_default()
+                    chrono::NaiveDate::from_isoywd_opt(
+                        2026,
+                        1,
+                        postio_model::chrono_bridge::from_weekday(*day),
+                    )
+                    .map(|date| date.format("%A").to_string())
+                    .unwrap_or_default()
                 })
                 .collect(),
             note: rule.form.note().to_owned(),
@@ -907,9 +913,11 @@ impl FocusController {
                         .map(|row| RulePreviewLine {
                             subject: row.subject.clone().unwrap_or_default(),
                             day: words::preview_day(
-                                postio_model::chrono_bridge::from_timestamp(row.received_at)
-                                    .with_timezone(&chrono::Local),
-                                now,
+                                postio_model::chrono_bridge::to_system_zoned(
+                                    postio_model::chrono_bridge::from_timestamp(row.received_at)
+                                        .with_timezone(&chrono::Local),
+                                ),
+                                postio_model::chrono_bridge::to_system_zoned(now),
                             ),
                         })
                         .collect()

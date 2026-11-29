@@ -1,7 +1,5 @@
 //! Row geometry per density, in logical pixels, shared so "compact" means the same on both
 //! platforms.
-
-use chrono::{DateTime, Datelike, Local, Utc};
 use postio_config::Density;
 use postio_core::CommandId;
 use postio_model::EmailAddress;
@@ -76,14 +74,14 @@ pub fn initials(from: Option<&EmailAddress>) -> String {
 }
 
 /// Past the year it carries the year: "12 Aug" two years ago would mislead.
-pub fn timestamp(received: DateTime<Utc>, now: DateTime<Local>) -> String {
-    let local = received.with_timezone(&now.timezone());
-    let days = (now.date_naive() - local.date_naive()).num_days();
+pub fn timestamp(received: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
+    let local = received.to_zoned_datetime(now.time_zone().clone());
+    let days = i64::from((now.date() - local.date()).get_days());
     match days {
-        0 => local.format("%H:%M").to_string(),
-        1..=6 => local.format("%a").to_string(),
-        _ if local.year() == now.year() => local.format("%-d %b").to_string(),
-        _ => local.format("%-d %b %y").to_string(),
+        0 => local.strftime("%H:%M").to_string(),
+        1..=6 => local.strftime("%a").to_string(),
+        _ if local.year() == now.year() => local.strftime("%-d %b").to_string(),
+        _ => local.strftime("%-d %b %y").to_string(),
     }
 }
 
@@ -134,7 +132,6 @@ pub fn send_state_word(state: postio_model::DraftState) -> &'static str {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
     fn addr(name: Option<&str>, address: &str) -> EmailAddress {
         EmailAddress::new(name, address)
@@ -162,20 +159,22 @@ mod tests {
     fn a_time_reads_as_the_clock_today_the_day_this_week_and_a_date_beyond() {
         // Instants are built in the local zone: the function renders in the reader's zone, so UTC
         // fixtures fail on offset machines.
-        let now = Local.with_ymd_and_hms(2026, 9, 6, 18, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 9, 6, 18, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         let at = |y, m, d, h, mi| {
-            Local
-                .with_ymd_and_hms(y, m, d, h, mi, 0)
+            jiff::civil::datetime(y as i16, m as i8, d as i8, h as i8, mi as i8, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
                 .unwrap()
-                .with_timezone(&Utc)
+                .timestamp()
         };
 
-        assert_eq!(timestamp(at(2026, 9, 6, 9, 14), now), "09:14");
-        let recent = timestamp(at(2026, 9, 3, 9, 14), now);
+        assert_eq!(timestamp(at(2026, 9, 6, 9, 14), now.clone()), "09:14");
+        let recent = timestamp(at(2026, 9, 3, 9, 14), now.clone());
         assert_eq!(recent.len(), 3, "{recent}");
         assert!(!recent.contains(':'), "{recent}");
-        assert_eq!(timestamp(at(2026, 8, 12, 9, 14), now), "12 Aug");
-        assert_eq!(timestamp(at(2024, 8, 12, 9, 14), now), "12 Aug 24");
+        assert_eq!(timestamp(at(2026, 8, 12, 9, 14), now.clone()), "12 Aug");
+        assert_eq!(timestamp(at(2024, 8, 12, 9, 14), now.clone()), "12 Aug 24");
     }
 
     #[test]

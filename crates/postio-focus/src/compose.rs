@@ -340,7 +340,10 @@ impl FocusController {
         words::forward_chooser(
             chooser.form,
             chooser.messages,
-            chooser.of.as_ref().map(|(who, at)| (who, *at)),
+            chooser
+                .of
+                .as_ref()
+                .map(|(who, at)| (who, postio_model::chrono_bridge::to_timestamp(*at))),
             self.keymap(),
         )
     }
@@ -363,12 +366,16 @@ impl FocusController {
                 number: at + 1,
                 total: view.members.len(),
                 who: Author::of(answered),
-                at: postio_model::chrono_bridge::from_timestamp(answered.at),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(answered.at),
+                ),
                 newer: newer
                     .iter()
                     .map(|member| words::NewerMessage {
                         who: Author::of(member),
-                        at: postio_model::chrono_bridge::from_timestamp(member.at),
+                        at: postio_model::chrono_bridge::to_timestamp(
+                            postio_model::chrono_bridge::from_timestamp(member.at),
+                        ),
                     })
                     .collect(),
             },
@@ -593,7 +600,9 @@ impl FocusController {
                     postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now())
                 });
                 vec![Step::Show(Intent::Toast {
-                    text: postio_ui::compose::saved_at(now.to_utc()),
+                    text: postio_ui::compose::saved_at(postio_model::chrono_bridge::to_timestamp(
+                        now.to_utc(),
+                    )),
                     kind: ToastKind::Completed {
                         undoable: false,
                         seconds: None,

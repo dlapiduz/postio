@@ -277,7 +277,8 @@ mod tests {
     }
 
     fn snooze_presets() -> [(&'static str, DateTime<Local>); 4] {
-        postio_ui::schedule::snooze_presets(Local::now())
+        postio_ui::schedule::snooze_presets(jiff::ZonedDateTime::now())
+            .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at)))
     }
 
     fn labelled(app: &mut App) -> Vec<crate::app::Effect> {
@@ -324,7 +325,13 @@ mod tests {
                 .find(|line| line.contains(name))
                 .unwrap_or_else(|| panic!("no {name}:\n{drawn}"));
             assert!(line.contains(&format!("{}", index + 1)), "{line}");
-            assert!(line.contains(&when_label(*at, now)), "{line}");
+            assert!(
+                line.contains(&when_label(
+                    postio_model::chrono_bridge::to_system_zoned(*at),
+                    postio_model::chrono_bridge::to_system_zoned(now)
+                )),
+                "{line}"
+            );
         }
         assert!(drawn.contains("Or type a date: “tue 9am”"), "{drawn}");
         assert!(drawn.contains("tab"), "{drawn}");
@@ -359,9 +366,13 @@ mod tests {
         let drawn = screen(120, 36, &app);
         assert!(drawn.contains("tue 9am"), "{drawn}");
         let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
-        let wanted = postio_ui::pickers::typed("tue 9am", Local::now())
-            .unwrap()
-            .with_timezone(&Utc);
+        let wanted = postio_ui::pickers::typed(
+            "tue 9am",
+            postio_model::chrono_bridge::to_system_zoned(Local::now()),
+        )
+        .unwrap()
+        .timestamp();
+        let wanted = postio_model::chrono_bridge::from_timestamp(wanted);
         assert!(
             sent(&effects).iter().any(|command| matches!(
                 command,

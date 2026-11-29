@@ -606,7 +606,13 @@ impl FocusController {
             .matches
             .as_ref()
             .map_or(&[], |matches| matches.messages.as_slice());
-        thread_bar::bar(&walk.view, at, matched, self.bar_room, now)
+        thread_bar::bar(
+            &walk.view,
+            at,
+            matched,
+            self.bar_room,
+            postio_model::chrono_bridge::to_system_zoned(now),
+        )
     }
 
     pub(crate) fn bar_room(&mut self, room: u32) -> Vec<Step> {

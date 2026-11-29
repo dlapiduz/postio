@@ -1,4 +1,3 @@
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use postio_model::EmailAddress;
 use postio_model::calendar::{
     AgendaEntry, EventDetail, EventStatus, Frequency, Participation, Repeat,
@@ -6,20 +5,22 @@ use postio_model::calendar::{
 use postio_model::ids::{CalendarId, EventId};
 use postio_ui::calendar::{AgendaRow, CalendarStrip, Chip, agenda_rows, empty_line, event_view};
 
-fn at(day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, day, hour, minute, 0)
+fn at(day: u32, hour: u32, minute: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 11, day as i8, hour as i8, minute as i8, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .unwrap()
+        .timestamp()
 }
 
-fn noon() -> DateTime<Utc> {
+fn noon() -> jiff::Timestamp {
     at(24, 12, 0)
 }
 
-fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 11, 24).unwrap()
+fn today() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 11, 24).ok().unwrap()
 }
 
-fn entry(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> AgendaEntry {
+fn entry(id: i64, start: jiff::Timestamp, minutes: i64, title: &str) -> AgendaEntry {
     AgendaEntry {
         event: EventId::new(id),
         calendar: CalendarId::new(1),
@@ -27,8 +28,8 @@ fn entry(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> AgendaEntr
         colour: Some("#3584e4".to_owned()),
         title: title.to_owned(),
         location: "Room 2".to_owned(),
-        start: postio_model::chrono_bridge::to_timestamp(start),
-        end: postio_model::chrono_bridge::to_timestamp(start + chrono::Duration::minutes(minutes)),
+        start,
+        end: start + jiff::SignedDuration::from_mins(minutes),
         all_day: false,
         floating: false,
         recurrence_id: None,
@@ -57,7 +58,7 @@ fn occurrences_are_grouped_under_their_local_day() {
     ];
 
     assert_eq!(
-        occurrences(&agenda_rows(&entries, noon(), &Utc)),
+        occurrences(&agenda_rows(&entries, noon(), &jiff::tz::TimeZone::UTC)),
         [
             "# Today \u{b7} Tuesday 24 November",
             "09:30 Standup",
@@ -72,7 +73,11 @@ fn occurrences_are_grouped_under_their_local_day() {
 
 #[test]
 fn a_row_says_its_calendar_in_words_not_only_in_colour() {
-    let rows = agenda_rows(&[entry(1, at(24, 9, 30), 15, "Standup")], noon(), &Utc);
+    let rows = agenda_rows(
+        &[entry(1, at(24, 9, 30), 15, "Standup")],
+        noon(),
+        &jiff::tz::TimeZone::UTC,
+    );
     let AgendaRow::Occurrence(row) = &rows[1] else {
         panic!("an occurrence row");
     };
@@ -86,7 +91,7 @@ fn an_all_day_event_says_all_day() {
     let mut offsite = entry(1, at(24, 0, 0), 3 * 24 * 60, "Offsite");
     offsite.all_day = true;
 
-    let rows = agenda_rows(&[offsite], noon(), &Utc);
+    let rows = agenda_rows(&[offsite], noon(), &jiff::tz::TimeZone::UTC);
 
     assert_eq!(occurrences(&rows)[1], "All day Offsite");
 }
@@ -104,16 +109,17 @@ fn the_answer_shows_as_a_chip_and_a_queued_change_as_a_mark() {
     let mut waiting = entry(5, at(24, 13, 0), 30, "Dentist");
     waiting.queued = true;
 
-    let chips: Vec<(Option<String>, bool)> =
-        agenda_rows(&[invited, maybe, no, cancelled, waiting], noon(), &Utc)
-            .iter()
-            .filter_map(|row| match row {
-                AgendaRow::Occurrence(row) => {
-                    Some((row.chip.as_ref().map(Chip::label), row.queued))
-                }
-                AgendaRow::Day { .. } => None,
-            })
-            .collect();
+    let chips: Vec<(Option<String>, bool)> = agenda_rows(
+        &[invited, maybe, no, cancelled, waiting],
+        noon(),
+        &jiff::tz::TimeZone::UTC,
+    )
+    .iter()
+    .filter_map(|row| match row {
+        AgendaRow::Occurrence(row) => Some((row.chip.as_ref().map(Chip::label), row.queued)),
+        AgendaRow::Day { .. } => None,
+    })
+    .collect();
 
     assert_eq!(
         chips,
@@ -190,23 +196,22 @@ fn the_open_event_says_when_how_often_who_and_where() {
             frequency: Frequency::Weekly,
             interval: 1,
             weekdays: [
-                chrono::Weekday::Mon,
-                chrono::Weekday::Tue,
-                chrono::Weekday::Wed,
-                chrono::Weekday::Thu,
-                chrono::Weekday::Fri,
+                jiff::civil::Weekday::Monday,
+                jiff::civil::Weekday::Tuesday,
+                jiff::civil::Weekday::Wednesday,
+                jiff::civil::Weekday::Thursday,
+                jiff::civil::Weekday::Friday,
             ]
             .into_iter()
-            .map(postio_model::chrono_bridge::to_weekday)
             .collect(),
-            until: NaiveDate::from_ymd_opt(2026, 12, 18).map(postio_model::chrono_bridge::to_date),
+            until: jiff::civil::Date::new(2026, 12, 18).ok(),
             count: None,
         }),
         minutes_before: vec![10],
         writable: true,
     };
 
-    let view = event_view(&detail, &Utc, today());
+    let view = event_view(&detail, &jiff::tz::TimeZone::UTC, today());
 
     assert_eq!(view.title, "Standup");
     assert_eq!(view.when, "Today \u{b7} 09:30\u{2013}09:45");
@@ -244,9 +249,7 @@ fn a_repeat_is_said_in_words() {
     assert_eq!(words(repeat(Frequency::Yearly, 1, None)), "Every year");
     assert_eq!(
         words(Repeat {
-            weekdays: vec![postio_model::chrono_bridge::to_weekday(
-                chrono::Weekday::Tue
-            )],
+            weekdays: vec![jiff::civil::Weekday::Tuesday],
             ..repeat(Frequency::Weekly, 1, None)
         }),
         "Every Tuesday"

@@ -172,7 +172,6 @@ fn person_name(person: &Contact) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
 
     use super::*;
     use postio_model::{AddressId, ContactAddress};
@@ -199,9 +198,13 @@ mod tests {
     ) -> Correspondent {
         let mut contact = person(name, &[address]);
         contact.times_seen = seen;
-        contact.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 9, 26, 16, 0, 0).unwrap() - chrono::Duration::days(days_ago),
-        ));
+        contact.last_seen_at = Some(
+            jiff::civil::datetime(2026, 9, 26, 16, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp()
+                - jiff::SignedDuration::from_hours(24 * days_ago),
+        );
         Correspondent {
             contact,
             sent_count: sent,

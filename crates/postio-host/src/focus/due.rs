@@ -2,7 +2,7 @@
 //! A rule delivers as of the latest due time passed, so several missed deliveries arrive once,
 //! never empty; the first tick is at once.
 
-use chrono::{DateTime, TimeZone, Utc};
+use chrono::{DateTime, Utc};
 use postio_config::FocusConfig;
 use postio_model::EmailAddress;
 use postio_storage::repository::{
@@ -13,20 +13,17 @@ use postio_ui::schedule::next_due;
 
 type Failure = postio_storage::Error;
 
-pub(crate) async fn deliver_due<Tz>(
+pub(crate) async fn deliver_due(
     database: &Store,
     config: &FocusConfig,
-    now: &DateTime<Tz>,
-) -> Result<usize, Failure>
-where
-    Tz: TimeZone,
-{
+    now: &jiff::ZonedDateTime,
+) -> Result<usize, Failure> {
     let rules = config.applicable_digests();
     if rules.is_empty() {
         return Ok(0);
     }
     let connection = database.connect_background().await?;
-    let zone = now.timezone();
+    let zone = now.time_zone().clone();
     let mut delivered = 0;
     for (rule, due) in rules {
         let name = rule.name.trim();
@@ -36,10 +33,7 @@ where
         else {
             continue;
         };
-        let Some(mut due_at) = next_due(
-            &due,
-            &postio_model::chrono_bridge::from_timestamp(since).with_timezone(&zone),
-        ) else {
+        let Some(mut due_at) = next_due(&due, &since.to_zoned_datetime(zone.clone())) else {
             continue;
         };
         if due_at > *now {
@@ -53,11 +47,7 @@ where
             .acquire(WritePriority::Background)
             .await;
         let made = DigestRepository::new(&connection)
-            .deliver(
-                name,
-                postio_model::chrono_bridge::to_timestamp(due_at.with_timezone(&Utc)),
-                postio_model::chrono_bridge::to_timestamp(now.with_timezone(&Utc)),
-            )
+            .deliver(name, due_at.timestamp(), now.timestamp())
             .await?;
         delivered += usize::from(made.is_some());
     }

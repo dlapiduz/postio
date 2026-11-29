@@ -548,7 +548,9 @@ impl From<postio_focus::CaptureView> for CaptureViewFfi {
                 .into_iter()
                 .map(|pick| CapturePickFfi {
                     words: pick.words,
-                    day: pick.day.map(day),
+                    day: pick
+                        .day
+                        .map(|picked| day(postio_model::chrono_bridge::from_date(picked))),
                 })
                 .collect(),
             project_title: view.project_title,

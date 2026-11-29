@@ -336,7 +336,11 @@ impl FocusController {
         let Some(calendar) = self.calendar.as_ref() else {
             return Vec::new();
         };
-        let rows = words::agenda_rows(&calendar.entries, self.now().to_utc(), &Local);
+        let rows = words::agenda_rows(
+            &calendar.entries,
+            postio_model::chrono_bridge::to_timestamp(self.now().to_utc()),
+            &jiff::tz::TimeZone::system(),
+        );
         let Some(AgendaRow::Occurrence(picked)) = rows.get(row) else {
             return self.draw_calendar();
         };
@@ -513,7 +517,11 @@ impl FocusController {
         };
         let now = self.now();
         let today = now.date_naive();
-        let rows = words::agenda_rows(&calendar.entries, self.now().to_utc(), &Local);
+        let rows = words::agenda_rows(
+            &calendar.entries,
+            postio_model::chrono_bridge::to_timestamp(self.now().to_utc()),
+            &jiff::tz::TimeZone::system(),
+        );
         let cursor = calendar.cursor.and_then(|at| {
             let event = calendar.entries.get(at)?.cursor();
             rows.iter().position(|row| match row {
@@ -529,10 +537,13 @@ impl FocusController {
             loaded: calendar.loaded,
             empty,
             footer: words::footer(self.bar.keymap()),
-            open: calendar
-                .open
-                .as_ref()
-                .map(|detail| words::event_view(detail, &Local, today)),
+            open: calendar.open.as_ref().map(|detail| {
+                words::event_view(
+                    detail,
+                    &jiff::tz::TimeZone::system(),
+                    postio_model::chrono_bridge::to_date(today),
+                )
+            }),
             popped: calendar.popped,
             open_keys: words::open_keys(
                 self.bar.keymap(),

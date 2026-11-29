@@ -44,9 +44,12 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
             .single()
             .expect("a time")
     };
-    let presets = postio_ui::schedule::snooze_presets(now);
+    let presets =
+        postio_ui::schedule::snooze_presets(postio_model::chrono_bridge::to_system_zoned(now));
     assert_eq!(
-        presets.map(|(_, at)| at),
+        presets
+            .clone()
+            .map(|(_, at)| postio_model::chrono_bridge::from_zoned(&at)),
         [
             local(26, 18),
             local(27, 8),
@@ -71,7 +74,10 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
         "the coming Tuesday at 09:00, local time"
     );
 
-    let chosen = presets.iter().map(|(_, at)| *at).chain([typed]);
+    let chosen = presets
+        .iter()
+        .map(|(_, at)| postio_model::chrono_bridge::from_zoned(at))
+        .chain([typed]);
     for until in chosen {
         let until = until.with_timezone(&Utc);
         world.send(&client, snooze(until, world.message()));
@@ -224,9 +230,12 @@ fn reminders_on(world: &World, thread: postio_model::ThreadId) -> Vec<Answered> 
 }
 
 fn tuesday_at_nine() -> DateTime<Utc> {
-    postio_ui::schedule::remind_presets(saturday_at_nine_past_four())[1]
+    let at = postio_ui::schedule::remind_presets(postio_model::chrono_bridge::to_system_zoned(
+        saturday_at_nine_past_four(),
+    ))[1]
         .1
-        .with_timezone(&Utc)
+        .timestamp();
+    postio_model::chrono_bridge::from_timestamp(at)
 }
 
 fn remind(message: MessageId, at: Option<DateTime<Utc>>) -> Command {

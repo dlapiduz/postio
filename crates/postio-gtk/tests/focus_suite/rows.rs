@@ -88,7 +88,10 @@ pub fn rows_sit_under_their_day_s_heading() {
         let day = (support::now() - chrono::Duration::minutes(5))
             .with_timezone(&chrono::Local)
             .date_naive();
-        let expected = postio_ui::focus_row::day_heading(day, chrono::Local::now().date_naive());
+        let expected = postio_ui::focus_row::day_heading(
+            postio_model::chrono_bridge::to_date(day),
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
+        );
         assert!(
             crate::settle_until(async || {
                 with_class(&window, "focus-day-heading")
@@ -206,7 +209,7 @@ pub fn a_selected_digest_row_is_drawn_selected() {
             count: 6,
             senders: Vec::new(),
             summary_line: None,
-            at: chrono::Utc::now(),
+            at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         });
         let picked = postio_ui::selection::SelectionState::new();
         let row = RowWidget::default();

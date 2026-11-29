@@ -1,7 +1,5 @@
 //! The message window's thread bar and the words around it, drawn identically by both frontends
 //! (spec 013).
-
-use chrono::{DateTime, Local};
 use postio_core::{CommandId, Keymap};
 use postio_model::MessageId;
 use postio_model::thread_view::{Line, ThreadMember, ThreadView};
@@ -30,7 +28,7 @@ pub fn chips(
     current: usize,
     matches: &[MessageId],
     room: u32,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> Vec<Chip> {
     let count = members.len();
     let chip = |index: usize| {
@@ -43,10 +41,7 @@ pub fn chips(
         Chip::Message {
             index: index as u32,
             initials: row::initials(member.from.as_ref()),
-            label: format!(
-                "{who} \u{b7} {}",
-                row::timestamp(postio_model::chrono_bridge::from_timestamp(member.at), now)
-            ),
+            label: format!("{who} \u{b7} {}", row::timestamp(member.at, now.clone())),
             current: index == current,
             unread: !member.seen,
             matched: matches.contains(&member.id),
@@ -142,14 +137,14 @@ pub fn bar(
     current: usize,
     matches: &[MessageId],
     room: u32,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> ThreadBarView {
     let many = view.members.len() > 1;
     ThreadBarView {
         title: "Thread".to_owned(),
         count_line: count_line(view),
         chips: if many {
-            chips(&view.members, current, matches, room, now)
+            chips(&view.members, current, matches, room, now.clone())
         } else {
             Vec::new()
         },
@@ -272,9 +267,10 @@ pub fn reply_to_row(view: &ThreadView, index: usize) -> Option<String> {
             .as_ref()
             .map_or("Unknown sender", |f| f.display())
     };
-    let day = postio_model::chrono_bridge::from_timestamp(answered.at)
-        .with_timezone(&Local)
-        .format("%a %-d %b");
+    let day = answered
+        .at
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .strftime("%a %-d %b");
     let number = view
         .members
         .iter()
@@ -294,21 +290,25 @@ pub fn count_line(view: &ThreadView) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::{Duration, TimeZone, Utc};
     use postio_model::{EmailAddress, ThreadId};
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 26, 16, 41, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 16, 41, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn members(count: usize, unread: &[usize]) -> Vec<ThreadMember> {
-        let first = Utc.with_ymd_and_hms(2026, 9, 21, 12, 0, 0).unwrap();
+        let first = jiff::civil::datetime(2026, 9, 21, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         (0..count)
             .map(|index| ThreadMember {
                 id: MessageId::new(index as i64 + 1),
                 from: Some(EmailAddress::new(Some("Ben Adeyemi"), "ben@example.net")),
                 own: false,
-                at: postio_model::chrono_bridge::to_timestamp(first + Duration::days(index as i64)),
+                at: first + jiff::SignedDuration::from_hours(24 * (index as i64)),
                 seen: !unread.contains(&index),
                 has_attachments: false,
                 line: postio_model::thread_view::Line::Quoted,
@@ -362,12 +362,10 @@ mod tests {
     #[test]
     fn a_chip_says_who_and_when_and_what_marks_it() {
         let mut all = members(6, &[5]);
-        all[5].at = postio_model::chrono_bridge::to_timestamp(
-            Local
-                .with_ymd_and_hms(2026, 9, 26, 13, 40, 0)
-                .unwrap()
-                .with_timezone(&Utc),
-        );
+        all[5].at = jiff::civil::datetime(2026, 9, 26, 13, 40, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
+            .timestamp();
         all[2].own = true;
         let bar = chips(&all, 5, &[MessageId::new(2)], 8, now());
         let Chip::Message {

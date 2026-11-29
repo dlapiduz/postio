@@ -5714,6 +5714,7 @@ dependencies = [
  "async-channel",
  "async-trait",
  "chrono",
+ "jiff 1.0.2",
  "postio-account",
  "postio-body",
  "postio-client",
@@ -5789,6 +5790,7 @@ dependencies = [
  "gio",
  "glib",
  "gtk4",
+ "jiff 1.0.2",
  "libadwaita",
  "mimalloc",
  "pango",
@@ -6190,6 +6192,7 @@ dependencies = [
  "crossterm",
  "futures-util",
  "image",
+ "jiff 1.0.2",
  "postio-account",
  "postio-body",
  "postio-client",
@@ -6222,7 +6225,6 @@ dependencies = [
 name = "postio-ui"
 version = "0.6.2"
 dependencies = [
- "chrono",
  "jiff 1.0.2",
  "postio-body",
  "postio-config",
@@ -6269,6 +6271,7 @@ dependencies = [
  "glib",
  "glib-build-tools",
  "gtk4",
+ "jiff 1.0.2",
  "libadwaita",
  "pango",
  "postio-body",

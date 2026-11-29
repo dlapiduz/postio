@@ -1,6 +1,5 @@
 //! What Focus's Filtered view says: tabs, reason pill, the note beside the tabs, the footer.
 
-use chrono::NaiveDate;
 use postio_core::{CommandId, Keymap};
 
 use crate::focus_dialog::Verb;
@@ -157,7 +156,7 @@ pub fn tab_tooltip(name: &str, key: &str) -> String {
 
 /// `Some` for the first row of each local day ("Today · 9"), `None` for the rest; `days` is newest
 /// first.
-pub fn day_headings(days: &[NaiveDate], today: NaiveDate) -> Vec<Option<String>> {
+pub fn day_headings(days: &[jiff::civil::Date], today: jiff::civil::Date) -> Vec<Option<String>> {
     let mut previous = None;
     days.iter()
         .map(|day| {
@@ -232,7 +231,7 @@ mod tests {
 
     #[test]
     fn each_day_gets_one_heading_with_its_count() {
-        let day = |d| NaiveDate::from_ymd_opt(2026, 10, d).unwrap();
+        let day = |d| jiff::civil::Date::new(2026, 10, d as i8).ok().unwrap();
         let headings = day_headings(&[day(2), day(2), day(1)], day(2));
         assert_eq!(
             headings[0].as_deref(),

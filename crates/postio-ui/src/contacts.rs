@@ -1,7 +1,5 @@
 //! The Contacts screen's rules without a toolkit: row wording, "show mail" queries, command
 //! applicability.
-
-use chrono::{DateTime, Local, Utc};
 use postio_core::CommandId;
 use postio_model::{Contact, ContactId, ContactListRow, ContactSource};
 
@@ -30,16 +28,12 @@ pub fn is_made(source: ContactSource) -> bool {
     !matches!(source, ContactSource::Mail)
 }
 
-pub fn secondary_line(row: &ContactListRow, now: DateTime<Local>) -> String {
+pub fn secondary_line(row: &ContactListRow, now: jiff::ZonedDateTime) -> String {
     let count = match row.address_count {
         1 => "1 address".to_owned(),
         n => format!("{n} addresses"),
     };
-    match last_in_touch(
-        row.last_seen_at
-            .map(postio_model::chrono_bridge::from_timestamp),
-        now,
-    ) {
+    match last_in_touch(row.last_seen_at, now) {
         Some(when) => format!("{count} · {when}"),
         None => count,
     }
@@ -69,7 +63,7 @@ pub fn applies(command: CommandId, kind: RowKind) -> Result<(), Hint> {
     }
 }
 
-fn last_in_touch(at: Option<DateTime<Utc>>, now: DateTime<Local>) -> Option<String> {
+fn last_in_touch(at: Option<jiff::Timestamp>, now: jiff::ZonedDateTime) -> Option<String> {
     at.map(|at| crate::row::timestamp(at, now))
 }
 
@@ -215,16 +209,15 @@ pub fn join_name_choices(people: &[Contact]) -> JoinChoices {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
     use postio_model::{ContactId, ContactState};
 
-    fn row(addresses: u32, last: Option<DateTime<Utc>>, source: ContactSource) -> ContactListRow {
+    fn row(addresses: u32, last: Option<jiff::Timestamp>, source: ContactSource) -> ContactListRow {
         ContactListRow {
             id: ContactId::new(1),
             name: "Ada Lovelace".into(),
             preferred: Some("ada@example.com".into()),
             address_count: addresses,
-            last_seen_at: last.map(postio_model::chrono_bridge::to_timestamp),
+            last_seen_at: last,
             source,
             state: ContactState::Live,
             sort_key: "ada lovelace".into(),
@@ -238,8 +231,10 @@ mod tests {
         }
     }
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 24, 12, 0, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 24, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     #[test]
@@ -257,10 +252,7 @@ mod tests {
     #[test]
     fn show_mail_query_is_read_back_as_the_filter_it_means() {
         let query = show_mail_query(&["ada@work.example".into(), "ada@home.example".into()]);
-        let parsed = postio_search::parse(
-            &query,
-            postio_model::chrono_bridge::to_date(now().date_naive()),
-        );
+        let parsed = postio_search::parse(&query, now().date());
         let filters: Vec<_> = parsed.filters().map(|c| c.filter.clone()).collect();
         assert_eq!(
             filters,
@@ -274,10 +266,7 @@ mod tests {
     #[test]
     fn an_address_that_could_not_be_typed_back_is_quoted() {
         let query = show_mail_query(&["odd one@example.com".into()]);
-        let parsed = postio_search::parse(
-            &query,
-            postio_model::chrono_bridge::to_date(now().date_naive()),
-        );
+        let parsed = postio_search::parse(&query, now().date());
         let filters: Vec<_> = parsed.filters().map(|c| c.filter.clone()).collect();
         assert_eq!(
             filters,
@@ -296,7 +285,10 @@ mod tests {
 
     #[test]
     fn the_secondary_line_counts_addresses_and_says_when() {
-        let today = Utc.with_ymd_and_hms(2026, 9, 24, 9, 14, 0).unwrap();
+        let today = jiff::civil::datetime(2026, 9, 24, 9, 14, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         assert!(
             secondary_line(&row(2, Some(today), ContactSource::Mail), now())
                 .starts_with("2 addresses · "),
@@ -651,7 +643,6 @@ mod window_tests {
 #[cfg(test)]
 mod join_tests {
     use super::*;
-    use chrono::TimeZone;
     use postio_model::{AddressId, Contact, ContactAddress, ContactId, EmailAddress};
 
     fn person(
@@ -672,9 +663,12 @@ mod join_tests {
         person.name = name.map(str::to_owned);
         person.seen_name = seen.map(str::to_owned);
         person.organization = organization.map(str::to_owned);
-        person.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 3, day, 12, 0, 0).unwrap(),
-        ));
+        person.last_seen_at = Some(
+            jiff::civil::datetime(2026, 3, day as i8, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        );
         person
     }
 

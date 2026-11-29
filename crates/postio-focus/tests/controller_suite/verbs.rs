@@ -55,7 +55,7 @@ impl Rows for List {
                 count: 3,
                 senders: Vec::new(),
                 summary_line: None,
-                at: chrono::Utc::now(),
+                at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
             })
         })
     }

@@ -876,7 +876,7 @@ pub fn digest_row(
             })
             .collect(),
         summary_line: None,
-        at: local(23, 11, 0),
+        at: postio_model::chrono_bridge::to_timestamp(local(23, 11, 0)),
     })
 }
 

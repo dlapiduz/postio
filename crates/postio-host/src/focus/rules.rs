@@ -98,7 +98,9 @@ pub(crate) async fn save(
         ));
     }
     let today = Local::now().date_naive();
-    if !postio_ui::digest::unreadable_queries(&rule, today).is_empty() {
+    if !postio_ui::digest::unreadable_queries(&rule, postio_model::chrono_bridge::to_date(today))
+        .is_empty()
+    {
         return Err(StoreError::new(
             "Postio cannot read one of that rule's queries",
         ));

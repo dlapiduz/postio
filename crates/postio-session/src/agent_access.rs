@@ -61,7 +61,11 @@ pub async fn activity(database: Option<&Store>, log: &str, now: DateTime<Utc>) -
             }
         }
     }
-    agent::activity(&calls, &names, now)
+    agent::activity(
+        &calls,
+        &names,
+        postio_model::chrono_bridge::to_timestamp(now),
+    )
 }
 
 pub async fn activity_beside(database: Option<&Store>, store: &Path) -> Activity {

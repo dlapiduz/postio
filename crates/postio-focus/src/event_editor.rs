@@ -35,8 +35,17 @@ impl Editor {
             .unwrap_or(now)
             .to_utc();
         let mut texts = HashMap::new();
-        texts.insert(EditorField::Starts, words::start_text(start, &Local));
-        texts.insert(EditorField::Ends, words::length_text(Duration::hours(1)));
+        texts.insert(
+            EditorField::Starts,
+            words::start_text(
+                postio_model::chrono_bridge::to_timestamp(start),
+                &jiff::tz::TimeZone::system(),
+            ),
+        );
+        texts.insert(
+            EditorField::Ends,
+            words::length_text(postio_model::chrono_bridge::to_duration(Duration::hours(1))),
+        );
         Editor {
             mode: Mode::Edit,
             target: None,
@@ -51,11 +60,13 @@ impl Editor {
     pub(crate) fn of(detail: &EventDetail) -> Self {
         let entry = &detail.entry;
         let starts = words::start_text(
-            postio_model::chrono_bridge::from_timestamp(entry.start),
-            &Local,
+            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+                entry.start,
+            )),
+            &jiff::tz::TimeZone::system(),
         );
-        let ends = words::length_text(postio_model::chrono_bridge::from_duration(
-            entry.end.duration_since(entry.start),
+        let ends = words::length_text(postio_model::chrono_bridge::to_duration(
+            postio_model::chrono_bridge::from_duration(entry.end.duration_since(entry.start)),
         ));
         let people = detail
             .attendees
@@ -221,9 +232,13 @@ impl FocusController {
                 .iter()
                 .map(|field| (*field, editor.text(*field).to_owned()))
                 .collect(),
-            when: editor
-                .moved_to(now)
-                .map(|(start, end)| words::when_line(start, end, &Local)),
+            when: editor.moved_to(now).map(|(start, end)| {
+                words::when_line(
+                    postio_model::chrono_bridge::to_timestamp(start),
+                    postio_model::chrono_bridge::to_timestamp(end),
+                    &jiff::tz::TimeZone::system(),
+                )
+            }),
             scope: editor.recurs.then_some(editor.scope),
             error: editor.error.clone(),
             keys,

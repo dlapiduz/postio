@@ -75,8 +75,8 @@ pub fn resuming_replaces_the_draft_the_composer_was_holding() {
     settle();
     assert_eq!(
         composer.status(),
-        postio_ui::compose::saved_at(postio_model::chrono_bridge::from_timestamp(
-            saved.updated_at
+        postio_ui::compose::saved_at(postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_timestamp(saved.updated_at)
         )),
         "a reopened draft exists in Drafts; it must not claim to be in the \
          composer only"

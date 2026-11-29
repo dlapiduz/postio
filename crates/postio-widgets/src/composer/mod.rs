@@ -3112,11 +3112,18 @@ impl Composer {
         // Rebuilt every time the picker opens: the presets are relative to the moment it opens.
         imp.schedule_send.set_create_popup_func(|button| {
             let menu = gio::Menu::new();
-            for (label, when) in schedule_presets(Local::now()) {
+            for (label, when) in
+                schedule_presets(postio_model::chrono_bridge::to_system_zoned(Local::now()))
+            {
                 let item = gio::MenuItem::new(Some(label), None);
                 item.set_action_and_target_value(
                     Some("compose-schedule.choose"),
-                    Some(&when.with_timezone(&Utc).timestamp_millis().to_variant()),
+                    Some(
+                        &postio_model::chrono_bridge::from_zoned(&when)
+                            .with_timezone(&Utc)
+                            .timestamp_millis()
+                            .to_variant(),
+                    ),
                 );
                 menu.append_item(&item);
             }
@@ -4472,7 +4479,8 @@ mod tests {
     #[test]
     fn an_ordinary_morning_offers_the_same_evening_and_tomorrow() {
         let now = local_at(2024, 1, 1, 9, 0);
-        let presets = schedule_presets(now);
+        let presets = schedule_presets(postio_model::chrono_bridge::to_system_zoned(now))
+            .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at)));
 
         assert_eq!(preset(&presets, "In 1 hour"), local_at(2024, 1, 1, 10, 0));
         assert_eq!(
@@ -4494,7 +4502,8 @@ mod tests {
     #[test]
     fn the_evening_rolls_to_tomorrow_and_says_so_once_it_has_passed() {
         let now = local_at(2024, 1, 1, 19, 0);
-        let presets = schedule_presets(now);
+        let presets = schedule_presets(postio_model::chrono_bridge::to_system_zoned(now))
+            .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at)));
 
         assert_eq!(
             preset(&presets, "Tomorrow evening"),
@@ -4506,7 +4515,8 @@ mod tests {
     #[test]
     fn monday_morning_is_the_nearest_monday_still_ahead() {
         let now = local_at(2024, 1, 3, 8, 0);
-        let presets = schedule_presets(now);
+        let presets = schedule_presets(postio_model::chrono_bridge::to_system_zoned(now))
+            .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at)));
 
         assert_eq!(
             preset(&presets, "Monday morning"),
@@ -4521,8 +4531,12 @@ mod tests {
             local_at(2024, 1, 1, 17, 59),
             local_at(2024, 1, 1, 23, 55),
         ] {
-            for (label, when) in schedule_presets(now) {
-                assert!(when > now, "{label} is not ahead of {now}: {when}");
+            for (label, when) in schedule_presets(postio_model::chrono_bridge::to_system_zoned(now))
+            {
+                assert!(
+                    when > postio_model::chrono_bridge::to_system_zoned(now),
+                    "{label} is not ahead of {now}: {when}"
+                );
             }
         }
     }

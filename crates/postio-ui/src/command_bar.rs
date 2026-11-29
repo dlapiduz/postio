@@ -289,7 +289,6 @@ pub fn said_of(from: &postio_model::EmailAddress) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use postio_model::MailboxId;
     use postio_model::ids::ThreadId;
 
@@ -302,7 +301,7 @@ mod tests {
             mailbox_id: MailboxId::new(1),
             subject: None,
             from: None,
-            received_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            received_at: jiff::Timestamp::now(),
             preview: None,
             snippet: String::new(),
             score: 0.0,
@@ -371,9 +370,7 @@ mod tests {
         let parse = |text: &str| {
             postio_search::natural::lower(
                 text,
-                postio_model::chrono_bridge::to_date(
-                    chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap(),
-                ),
+                jiff::civil::Date::new(2026, 10, 2).ok().unwrap(),
                 &|_| None,
             )
         };

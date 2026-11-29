@@ -153,7 +153,9 @@ fn with_a_vault_t_opens_capture_on_the_markers_sentence_and_its_day() {
     assert_eq!(view.text, ASK);
     assert_eq!(view.due, Some(friday()));
     assert!(
-        view.picks.iter().any(|pick| pick.day == Some(friday())),
+        view.picks
+            .iter()
+            .any(|pick| pick.day == Some(postio_model::chrono_bridge::to_date(friday()))),
         "the mail's day among the quick picks"
     );
     assert_eq!(focus.key_context(), KeyContext::Capture);
@@ -276,7 +278,7 @@ fn the_vault_suggests_a_project_and_mod_return_writes_the_line() {
     assert!(shown(&effects).iter().any(|intent| matches!(
         intent,
         Intent::Toast { text, .. }
-            if *text == postio_ui::capture::added(CaptureMode::Task, "Review", Some(friday()))
+            if *text == postio_ui::capture::added(CaptureMode::Task, "Review", Some(postio_model::chrono_bridge::to_date(friday())))
     )));
 }
 

@@ -168,7 +168,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut 
         y += 1;
         let mut at = x + 5;
         for (index, (pick, word)) in picks.iter().zip(words).enumerate() {
-            let chosen = pick.day == view.due;
+            let chosen = pick.day == view.due.map(postio_model::chrono_bridge::to_date);
             let style = match (chosen, focused(Field::Due)) {
                 (true, true) => text.add_modifier(Modifier::REVERSED | Modifier::BOLD),
                 (true, false) => text.add_modifier(Modifier::BOLD | Modifier::UNDERLINED),
