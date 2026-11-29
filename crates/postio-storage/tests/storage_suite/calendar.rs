@@ -331,3 +331,38 @@ async fn a_reminder_is_planned_once_fired_once_and_snoozed_forward() {
         .expect("fired");
     assert_eq!(calendars.next_reminder().await.expect("read"), None);
 }
+
+#[tokio::test]
+async fn an_account_s_calendars_are_off_until_turned_on_and_keep_a_typed_address() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await;
+    let calendars = CalendarRepository::new(&connection);
+    assert!(calendars.synced_accounts().await.expect("read").is_empty());
+
+    calendars.turn_on(account.id, None).await.expect("turn on");
+    assert_eq!(
+        calendars.synced_accounts().await.expect("read"),
+        vec![(account.id, None)]
+    );
+    calendars
+        .turn_on(account.id, Some("https://dav.example.com/"))
+        .await
+        .expect("typed");
+    assert_eq!(
+        calendars.synced_accounts().await.expect("read"),
+        vec![(account.id, Some("https://dav.example.com/".to_owned()))]
+    );
+
+    calendars.turn_off(account.id).await.expect("turn off");
+    assert!(calendars.synced_accounts().await.expect("read").is_empty());
+    calendars.turn_on(account.id, None).await.expect("again");
+    AccountRepository::new(&connection)
+        .delete(account.id)
+        .await
+        .expect("delete");
+    assert!(
+        calendars.synced_accounts().await.expect("read").is_empty(),
+        "the switch goes with the account"
+    );
+}

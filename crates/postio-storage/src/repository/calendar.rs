@@ -529,6 +529,39 @@ impl CalendarRepository<'_> {
         Ok(CalendarId::new(id))
     }
 
+    /// The accounts whose calendars sync, with the address typed for one the preset table lacks.
+    pub async fn synced_accounts(&self) -> Result<Vec<(AccountId, Option<String>)>> {
+        sql::all(
+            self.connection,
+            "SELECT account_id, url FROM calendar_accounts ORDER BY account_id",
+            (),
+            |row| Ok((AccountId::new(row.col(0)?), row.col(1)?)),
+        )
+        .await
+    }
+
+    pub async fn turn_on(&self, account: AccountId, url: Option<&str>) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "INSERT INTO calendar_accounts (account_id, url) VALUES (?1, ?2)
+             ON CONFLICT (account_id) DO UPDATE SET url = excluded.url",
+            bind![account.get(), url.map(str::to_owned)],
+        )
+        .await?;
+        Ok(())
+    }
+
+    /// Leaves the account's calendars and events in place; only their syncing stops.
+    pub async fn turn_off(&self, account: AccountId) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "DELETE FROM calendar_accounts WHERE account_id = ?1",
+            [account.get()],
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn remote(&self, account: AccountId) -> Result<Vec<RemoteCalendar>> {
         sql::all_unbounded(
             self.connection,

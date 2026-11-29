@@ -717,8 +717,18 @@ CREATE INDEX idx_markers_dismissed ON markers (dismissed_at, message_id);
     },
     Migration {
         from: stamp(0x9364_970d),
-        to: FINGERPRINT,
+        to: stamp(0xa85c_b0e7),
         statements: "ALTER TABLE mailboxes ADD COLUMN pending_create INTEGER NOT NULL DEFAULT 0;",
+    },
+    Migration {
+        from: stamp(0xa85c_b0e7),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE calendar_accounts (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT
+);
+",
     },
 ];
 

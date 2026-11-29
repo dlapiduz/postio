@@ -84,4 +84,11 @@ CREATE TABLE event_reminders (
 
 CREATE INDEX idx_event_reminders_due ON event_reminders (state, due_at);
 
+-- A row turns an account's calendars on. The address is typed by the person
+-- when the preset table has none.
+CREATE TABLE calendar_accounts (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT
+);
+
 INSERT INTO calendars (account_id, href, name) VALUES (NULL, NULL, 'On this computer');
