@@ -282,7 +282,7 @@ impl Verbs {
         self.remember(rows);
     }
 
-    fn remember(&mut self, rows: Vec<MessageId>) {
+    pub(crate) fn remember(&mut self, rows: Vec<MessageId>) {
         self.removed.extend(rows);
         let excess = self.removed.len().saturating_sub(REMEMBERED);
         self.removed.drain(..excess);

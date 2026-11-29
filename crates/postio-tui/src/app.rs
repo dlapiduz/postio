@@ -2232,6 +2232,7 @@ impl App {
         };
         match id {
             postio_core::CommandId::Move
+            | postio_core::CommandId::CreateFolder
             | postio_core::CommandId::AddLabel
             | postio_core::CommandId::Snooze
             | postio_core::CommandId::RemindIfNoReply => self.open_picker(id),

@@ -385,6 +385,32 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 Err(error) => Err(error.to_string()),
             },
         },
+        Request::CreateFolder {
+            message,
+            account,
+            name,
+            stamp,
+        } => Reply::FolderAsked {
+            stamp,
+            answer: create_folder(client, message, account, name).await,
+        },
+        Request::FolderNamed {
+            account,
+            path,
+            stamp,
+        } => Reply::FolderCreated {
+            stamp,
+            answer: client
+                .mailboxes(account)
+                .await
+                .map_err(|error| error.to_string())
+                .and_then(|folders| {
+                    folders
+                        .into_iter()
+                        .find(|folder| folder.path == path)
+                        .ok_or_else(|| "the new folder is not in the store".to_owned())
+                }),
+        },
         Request::Folders { stamp } => Reply::Folders {
             stamp,
             answer: folders(client).await,
@@ -788,6 +814,39 @@ async fn labels(
         counts,
         carried,
     })
+}
+
+async fn create_folder(
+    client: &Client,
+    message: Option<postio_model::MessageId>,
+    account: Option<postio_model::AccountId>,
+    name: String,
+) -> Result<(postio_core::InvocationId, postio_model::AccountId, String), String> {
+    let owner = match message {
+        Some(message) => client.account_of(message).await.ok().flatten(),
+        None => None,
+    };
+    let account = match owner.or(account) {
+        Some(account) => account,
+        None => client
+            .accounts()
+            .await
+            .map_err(|error| error.to_string())?
+            .into_iter()
+            .find(|account| account.enabled)
+            .map(|account| account.id)
+            .ok_or_else(|| "there is no account to make a folder in".to_owned())?,
+    };
+    let path = name.trim().to_owned();
+    let invocation = client
+        .send_tracked(Command::CreateFolder {
+            account: Some(account),
+            parent: None,
+            name: Some(path.clone()),
+        })
+        .await
+        .map_err(|error| error.to_string())?;
+    Ok((invocation, account, path))
 }
 
 async fn folders(client: &Client) -> Result<crate::FoldersRead, String> {

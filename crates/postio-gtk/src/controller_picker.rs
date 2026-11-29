@@ -1,20 +1,30 @@
-//! The move picker the controller drives: `MoveThisMessage` aims a move at one message, which GTK's
-//! own `MovePicker` (aimed at the cursor's row and the selection) cannot say. The controller owns
-//! what it acts on and lists.
+//! The move and new-folder pickers the controller drives: it owns what they act on and list, so the
+//! "Create folder" row and what it does are the controller's, as on the terminal and the Mac.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use gtk::gdk;
 use gtk::prelude::*;
+use postio_core::CommandId;
 use postio_core::Keymap;
-use postio_focus::{Input, PickerView};
+use postio_focus::{Input, PickerKind, PickerView};
 use postio_ui::pickers;
 use postio_widgets::widgets::pickers::{Field, Picked, Picker, Row};
 
 type Handler = Rc<dyn Fn(Input)>;
 
+pub fn drives(kind: PickerKind) -> bool {
+    matches!(kind, PickerKind::Move | PickerKind::NewFolder)
+}
+
+/// The move picker's "Create folder" row is where a pointer makes a folder.
+pub fn controls() -> Vec<CommandId> {
+    vec![CommandId::CreateFolder]
+}
+
 pub struct ControllerPicker {
+    kind: PickerKind,
     picker: Rc<Picker>,
     tokens: RefCell<Vec<u64>>,
     handler: RefCell<Option<Handler>>,
@@ -23,14 +33,14 @@ pub struct ControllerPicker {
 }
 
 impl ControllerPicker {
-    pub fn new(keymap: &Keymap) -> Rc<Self> {
-        let picker = Picker::new(
-            keymap,
-            pickers::MOVE_TITLE,
-            Field::Filter(pickers::MOVE_FILTER),
-            &pickers::move_footnote(keymap),
-        );
+    pub fn new(keymap: &Keymap, kind: PickerKind) -> Rc<Self> {
+        let (title, field) = match kind {
+            PickerKind::NewFolder => (pickers::NEW_FOLDER_TITLE, pickers::NEW_FOLDER_FIELD),
+            _ => (pickers::MOVE_TITLE, pickers::MOVE_FILTER),
+        };
+        let picker = Picker::new(keymap, title, Field::Filter(field), "");
         let this = Rc::new(ControllerPicker {
+            kind,
             picker,
             tokens: RefCell::default(),
             handler: RefCell::default(),
@@ -47,8 +57,13 @@ impl ControllerPicker {
                         Picked::Toggle(_) => None,
                     };
                     let token = index.and_then(|index| this.tokens.borrow().get(index).copied());
-                    if let Some(token) = token {
-                        this.say(Input::PickerChoose(token));
+                    match (token, picked) {
+                        (Some(token), _) => this.say(Input::PickerChoose(token)),
+                        // Return on a name typed before its row is drawn: the controller makes it.
+                        (None, Picked::Confirm { .. }) => {
+                            this.say(Input::Command(CommandId::PickerConfirm));
+                        }
+                        (None, _) => {}
                     }
                 }
             }
@@ -71,6 +86,10 @@ impl ControllerPicker {
             }
         });
         this
+    }
+
+    pub fn kind(&self) -> PickerKind {
+        self.kind
     }
 
     pub fn picker(&self) -> &Rc<Picker> {
