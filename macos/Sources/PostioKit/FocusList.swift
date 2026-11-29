@@ -119,6 +119,8 @@ public struct FocusRowModel: Equatable, Sendable {
 
     public struct Marker: Equatable, Sendable {
         public let chip: String
+        public let spoken: String
+        public let automated: Bool
         public let date: String?
         public let quoted: String?
         public let status: String?
@@ -178,6 +180,8 @@ public struct FocusRowModel: Equatable, Sendable {
         marker = row.marker.map { line in
             Marker(
                 chip: line.chip,
+                spoken: line.spoken,
+                automated: line.automated,
                 date: line.date,
                 quoted: line.quote.map { "\u{201c}\($0)\u{201d}" },
                 status: line.status,
@@ -221,7 +225,7 @@ public struct FocusRowModel: Equatable, Sendable {
         if unread { parts.append("unread") }
         if let sendState { parts.append(sendState) }
         if let marker {
-            var said = marker.chip
+            var said = marker.spoken
             if let date = marker.date { said += " \(date)" }
             if let quoted = marker.quoted { said += ": \(quoted)" }
             if let status = marker.status { said += ", \(status)" }
