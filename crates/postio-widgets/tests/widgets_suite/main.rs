@@ -306,6 +306,10 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
+        "composer_native_render::an_empty_code_block_already_sits_on_the_code_ground",
+        composer_native_render::an_empty_code_block_already_sits_on_the_code_ground as fn(),
+    ),
+    (
         "composer_native_render::the_reply_quote_is_one_unit_no_caret_enters",
         composer_native_render::the_reply_quote_is_one_unit_no_caret_enters as fn(),
     ),

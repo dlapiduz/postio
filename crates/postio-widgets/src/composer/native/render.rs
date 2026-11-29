@@ -151,7 +151,7 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
         let end = line.text_start + line.len;
         match line.style.kind {
             LineKind::Heading(level) => tag(&format!("heading-{}", level.digit()), line.start, end),
-            LineKind::Code => tag("code-block", line.start, end),
+            LineKind::Code => tag("code-block", line.start, end.max(line.start + 1)),
             LineKind::Paragraph => {}
         }
         if line.style.list_depth > 0 {
