@@ -417,7 +417,9 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         &events,
         Command::MoveEventTo {
             event: target(&days[1]),
-            start: postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
+            start: postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
+            ),
             scope: None,
         },
     );
@@ -432,7 +434,9 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         &events,
         Command::MoveEventTo {
             event: target(&days[1]),
-            start: postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
+            start: postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
+            ),
             scope: Some(EditScope::This),
         },
     );

@@ -116,7 +116,7 @@ impl Actions {
                 .into_iter()
                 .map(|(at, anchors)| Command::RemindIfNoReply {
                     target: MessageTarget::Messages(anchors),
-                    at,
+                    at: at.map(postio_model::chrono_bridge::to_timestamp),
                 })
                 .collect(),
         })

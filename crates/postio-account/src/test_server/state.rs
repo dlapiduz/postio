@@ -1,11 +1,9 @@
 //! One `ServerState` is shared by every connection behind a mutex, so two clients selecting a
 //! mailbox see each other's changes. Nothing awaits under the lock.
 
+use postio_model::{Flag, FlagSet, ModSeq, UidValidity};
 use std::collections::BTreeSet;
 use std::time::Duration;
-
-use chrono::{DateTime, Utc};
-use postio_model::{Flag, FlagSet, ModSeq, UidValidity};
 
 use super::{Fault, Quirk};
 
@@ -14,7 +12,7 @@ pub(super) struct Message {
     pub(super) uid: u32,
     pub(super) raw: Vec<u8>,
     pub(super) flags: FlagSet,
-    pub(super) internal_date: DateTime<Utc>,
+    pub(super) internal_date: jiff::Timestamp,
     pub(super) mod_seq: u64,
 }
 
@@ -39,7 +37,7 @@ impl Mailbox {
         self.highest_mod_seq
     }
 
-    pub(super) fn push(&mut self, raw: Vec<u8>, flags: FlagSet, at: DateTime<Utc>) -> u32 {
+    pub(super) fn push(&mut self, raw: Vec<u8>, flags: FlagSet, at: jiff::Timestamp) -> u32 {
         let uid = self.uid_next;
         self.uid_next += 1;
         let mod_seq = self.bump();
@@ -177,8 +175,8 @@ pub(super) fn flag_list(flags: &FlagSet) -> String {
     flags.iter().map(Flag::as_str).collect::<Vec<_>>().join(" ")
 }
 
-pub(super) fn internal_date(at: DateTime<Utc>) -> String {
-    at.format("%d-%b-%Y %H:%M:%S %z").to_string()
+pub(super) fn internal_date(at: jiff::Timestamp) -> String {
+    at.strftime("%d-%b-%Y %H:%M:%S %z").to_string()
 }
 
 pub(super) fn seed(
@@ -188,7 +186,7 @@ pub(super) fn seed(
     subscribed: bool,
     uid_validity: UidValidity,
     highest_mod_seq: ModSeq,
-    messages: Vec<(Vec<u8>, FlagSet, Option<DateTime<Utc>>)>,
+    messages: Vec<(Vec<u8>, FlagSet, Option<jiff::Timestamp>)>,
 ) -> Mailbox {
     let mut mailbox = Mailbox {
         path,
@@ -207,7 +205,8 @@ pub(super) fn seed(
         mailbox.uid_next += 1;
         mailbox.messages.push(Message {
             uid,
-            internal_date: at.unwrap_or_else(|| date_header(&raw).unwrap_or_else(Utc::now)),
+            internal_date: at
+                .unwrap_or_else(|| date_header(&raw).unwrap_or_else(jiff::Timestamp::now)),
             raw,
             flags,
             mod_seq: mailbox.highest_mod_seq,
@@ -217,16 +216,14 @@ pub(super) fn seed(
     mailbox
 }
 
-fn date_header(raw: &[u8]) -> Option<DateTime<Utc>> {
+fn date_header(raw: &[u8]) -> Option<jiff::Timestamp> {
     let text = String::from_utf8_lossy(&raw[..raw.len().min(8 * 1024)]);
     for line in text.split("\r\n") {
         if line.is_empty() {
             break;
         }
         if let Some(value) = line.strip_prefix("Date:") {
-            return DateTime::parse_from_rfc2822(value.trim())
-                .ok()
-                .map(|at| at.with_timezone(&Utc));
+            return crate::chrono_edge::parse_rfc2822(value);
         }
     }
     None

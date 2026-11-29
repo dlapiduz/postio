@@ -5495,6 +5495,7 @@ dependencies = [
  "io-oauth",
  "io-pim-discovery",
  "io-sasl",
+ "jiff 1.0.2",
  "oo7",
  "pimalaya-stream",
  "postio-account",
@@ -5649,7 +5650,7 @@ name = "postio-core"
 version = "0.6.2"
 dependencies = [
  "async-channel",
- "chrono",
+ "jiff 1.0.2",
  "postio-config",
  "postio-model",
  "postio-test-support",
@@ -5766,8 +5767,8 @@ name = "postio-gmail"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "io-gmail",
+ "jiff 1.0.2",
  "pimalaya-stream",
  "postio-account",
  "postio-model",
@@ -5886,8 +5887,8 @@ name = "postio-jmap"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "io-jmap",
+ "jiff 1.0.2",
  "pimalaya-stream",
  "postio-account",
  "postio-model",

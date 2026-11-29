@@ -393,7 +393,7 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
         assert!(sink.emit(postio_core::Event::ReminderDue {
             event: postio_model::ids::EventId::new(7),
             title: "Standup".to_owned(),
-            starts,
+            starts: postio_model::chrono_bridge::to_timestamp(starts),
             missed: true,
         }));
 

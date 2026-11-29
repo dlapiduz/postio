@@ -3295,7 +3295,7 @@ impl FocusWindow {
             } => self.remind(&postio_ui::notify::reminder(
                 event.get(),
                 title,
-                *starts,
+                postio_model::chrono_bridge::from_timestamp(*starts),
                 postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
                 *missed,
                 &chrono::Local,
@@ -5966,11 +5966,11 @@ impl FocusWindow {
                 move |at| window.send(match when {
                     When::Snooze => Command::Snooze {
                         target: MessageTarget::Selection,
-                        until: Some(at.to_utc()),
+                        until: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
                     },
                     When::Remind => Command::RemindIfNoReply {
                         target: MessageTarget::Selection,
-                        at: Some(at.to_utc()),
+                        at: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
                     },
                 })
             ));

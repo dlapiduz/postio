@@ -269,7 +269,7 @@ impl FocusController {
                         calendar.follow = Some(start);
                         Command::MoveEventTo {
                             event,
-                            start,
+                            start: postio_model::chrono_bridge::to_timestamp(start),
                             scope,
                         }
                     }

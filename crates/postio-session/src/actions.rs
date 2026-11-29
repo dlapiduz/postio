@@ -336,11 +336,22 @@ impl Actions {
                 vec![self.set_label(target, label, *on).await?]
             }
             Command::Snooze { target, until } => {
-                let until = until.unwrap_or_else(|| now() + DEFAULT_SNOOZE);
-                vec![self.snooze(target, until).await?]
+                let until = until.unwrap_or_else(|| {
+                    postio_model::chrono_bridge::to_timestamp(now() + DEFAULT_SNOOZE)
+                });
+                vec![
+                    self.snooze(target, postio_model::chrono_bridge::from_timestamp(until))
+                        .await?,
+                ]
             }
             Command::Unsnooze { target } => vec![self.unsnooze(target).await?],
-            Command::RemindIfNoReply { target, at } => vec![self.remind(target, *at).await?],
+            Command::RemindIfNoReply { target, at } => vec![
+                self.remind(
+                    target,
+                    (*at).map(postio_model::chrono_bridge::from_timestamp),
+                )
+                .await?,
+            ],
             Command::AcceptInvite { message } => {
                 vec![
                     self.answer(*message, postio_calendar::Answer::Accept)
@@ -1191,7 +1202,7 @@ impl Actions {
                 .into_iter()
                 .map(|(until, ids)| Command::Snooze {
                     target: MessageTarget::Messages(ids),
-                    until: Some(until),
+                    until: Some(postio_model::chrono_bridge::to_timestamp(until)),
                 })
                 .collect(),
         })
@@ -1701,7 +1712,14 @@ impl Actions {
                 event,
                 start,
                 scope,
-            } => self.move_event(event, *start, *scope).await?,
+            } => {
+                self.move_event(
+                    event,
+                    postio_model::chrono_bridge::from_timestamp(*start),
+                    *scope,
+                )
+                .await?
+            }
             Command::MoveEvent => return Err(CommandError::rejected("Pick when to move it to")),
             Command::DuplicateEventOf { event } => self.duplicate_event(*event).await?,
             Command::DuplicateEvent => return Err(CommandError::rejected("Pick an event first")),

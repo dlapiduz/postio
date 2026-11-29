@@ -549,18 +549,18 @@ fn entry_id(entry: &Entry) -> Option<String> {
 fn delivered_at(
     file: &std::path::Path,
     parsed: &postio_model::mime::ParsedMessage,
-) -> chrono::DateTime<chrono::Utc> {
+) -> jiff::Timestamp {
     std::fs::metadata(file)
         .and_then(|metadata| metadata.modified())
-        .map(chrono::DateTime::<chrono::Utc>::from)
         .ok()
-        .or(parsed.date.map(postio_model::chrono_bridge::from_timestamp))
+        .and_then(|modified| jiff::Timestamp::try_from(modified).ok())
+        .or(parsed.date)
         .unwrap_or_default()
 }
 
 fn envelope_of(parsed: &postio_model::mime::ParsedMessage) -> crate::backend::Envelope {
     crate::backend::Envelope {
-        date: parsed.date.map(postio_model::chrono_bridge::from_timestamp),
+        date: parsed.date,
         subject: parsed.subject.clone(),
         from: parsed.from.clone(),
         sender: parsed.sender.clone(),

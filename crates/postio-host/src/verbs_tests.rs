@@ -29,7 +29,7 @@ fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
 fn snooze(until: DateTime<Utc>, message: MessageId) -> Command {
     Command::Snooze {
         target: MessageTarget::Messages(vec![message]),
-        until: Some(until),
+        until: Some(postio_model::chrono_bridge::to_timestamp(until)),
     }
 }
 
@@ -226,7 +226,7 @@ fn tuesday_at_nine() -> DateTime<Utc> {
 fn remind(message: MessageId, at: Option<DateTime<Utc>>) -> Command {
     Command::RemindIfNoReply {
         target: MessageTarget::Messages(vec![message]),
-        at,
+        at: at.map(postio_model::chrono_bridge::to_timestamp),
     }
 }
 

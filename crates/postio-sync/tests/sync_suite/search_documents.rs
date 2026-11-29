@@ -24,10 +24,11 @@ fn addressed(n: u32) -> Vec<u8> {
 async fn a_first_sync_writes_each_search_document_once() {
     let mut inbox = MockMailbox::new("INBOX").uid_validity(UidValidity::new(7));
     for n in 1..=12 {
-        inbox = inbox.message(
-            MockMessage::new(addressed(n))
-                .with_internal_date(Utc.timestamp_opt(1_770_000_000 + i64::from(n), 0).unwrap()),
-        );
+        inbox = inbox.message(MockMessage::new(addressed(n)).with_internal_date(
+            postio_model::chrono_bridge::to_timestamp(
+                Utc.timestamp_opt(1_770_000_000 + i64::from(n), 0).unwrap(),
+            ),
+        ));
     }
     let backend = MockBackend::builder().mailbox(inbox).build();
     backend.connect().await.expect("connect");

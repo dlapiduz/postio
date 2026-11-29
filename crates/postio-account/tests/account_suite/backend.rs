@@ -1,7 +1,3 @@
-use std::sync::Arc;
-use std::time::Duration;
-
-use chrono::{TimeZone, Utc};
 use postio_account::backend::{
     AppendMessage, BackendError, BodyPart, Capabilities, Capability, Disposition, Envelope, Fault,
     FetchedMessage, FlagChange, Held, MailBackend, MailboxFilter, MailboxStatus, MailboxSummary,
@@ -12,6 +8,8 @@ use postio_model::{
     AccountId, BodyState, EmailAddress, Flag, FlagSet, MailboxId, MailboxRole, MessageId, ModSeq,
     RfcMessageId, Uid, UidValidity,
 };
+use std::sync::Arc;
+use std::time::Duration;
 
 const EXTENSION_RICH: [&str; 8] = [
     "IMAP4rev1",
@@ -638,7 +636,12 @@ async fn append_assigns_the_next_uid_and_keeps_the_flags() {
 
     let message = AppendMessage::new(b"Subject: hello\r\n\r\nbody\r\n".to_vec())
         .with_flags(FlagSet::from_iter([Flag::Seen]))
-        .with_internal_date(Utc.with_ymd_and_hms(2026, 8, 22, 12, 0, 0).unwrap());
+        .with_internal_date(
+            jiff::civil::datetime(2026, 8, 22, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        );
     let mapping = backend.append("Archive", &message).await.unwrap();
 
     let mapping = mapping.expect("UIDPLUS is advertised, so APPENDUID is reported");
@@ -1026,7 +1029,12 @@ async fn the_mock_counts_the_calls_it_served() {
 #[test]
 fn a_fetched_message_becomes_a_domain_message() {
     let envelope = Envelope {
-        date: Some(Utc.with_ymd_and_hms(2026, 8, 20, 9, 30, 0).unwrap()),
+        date: Some(
+            jiff::civil::datetime(2026, 8, 20, 9, 30, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        ),
         subject: Some("Re: the plan".to_owned()),
         from: vec![EmailAddress::new(Some("Ada"), "ada@example.com")],
         sender: None,
@@ -1047,7 +1055,10 @@ fn a_fetched_message_becomes_a_domain_message() {
         uid_validity: UidValidity::new(4_242),
         mod_seq: Some(ModSeq::new(901)),
         flags: FlagSet::from_iter([Flag::Seen, Flag::Recent]),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 4_096,
         envelope: Some(envelope),
         structure: None,
@@ -1071,9 +1082,10 @@ fn a_fetched_message_becomes_a_domain_message() {
     assert_eq!(message.sync.body_state, BodyState::HeadersOnly);
     assert_eq!(
         message.received_at,
-        postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap()
-        )
+        jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
     );
     assert_eq!(
         message.reference_chain().collect::<Vec<_>>(),
@@ -1098,7 +1110,10 @@ fn a_fetched_message_with_a_body_structure_carries_its_own_content_type() {
         uid_validity: UidValidity::new(1),
         mod_seq: None,
         flags: FlagSet::new(),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 100,
         envelope: None,
         structure: Some(structure),
@@ -1119,7 +1134,10 @@ fn a_fetched_message_with_no_body_structure_has_no_content_type() {
         uid_validity: UidValidity::new(1),
         mod_seq: None,
         flags: FlagSet::new(),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 100,
         envelope: None,
         structure: None,
@@ -1183,7 +1201,10 @@ fn a_fetched_message_carries_the_sections_holding_its_own_text() {
         uid_validity: UidValidity::new(1),
         mod_seq: None,
         flags: FlagSet::new(),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 40 * 1024 * 1024,
         envelope: None,
         structure: Some(structure),
@@ -1207,7 +1228,10 @@ fn a_fetched_message_with_no_body_structure_names_no_text_sections() {
         uid_validity: UidValidity::new(1),
         mod_seq: None,
         flags: FlagSet::new(),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 100,
         envelope: None,
         structure: None,
@@ -1326,7 +1350,10 @@ fn a_fetched_message_carries_the_backend_neutral_identity() {
         uid_validity: UidValidity::new(4_242),
         mod_seq: None,
         flags: FlagSet::default(),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 1,
         envelope: None,
         structure: None,
@@ -1547,7 +1574,10 @@ fn what_a_fetch_knew_of_the_promoted_headers_reaches_the_domain_message() {
         uid_validity: UidValidity::new(4_242),
         mod_seq: None,
         flags: FlagSet::new(),
-        internal_date: Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap(),
+        internal_date: jiff::civil::datetime(2026, 8, 20, 9, 31, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         size: 4_096,
         envelope: None,
         structure: None,

@@ -531,7 +531,10 @@ async fn a_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() {
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(1_707_000_000))
-                .message(MockMessage::new(raw.clone()).with_internal_date(at(8))),
+                .message(
+                    MockMessage::new(raw.clone())
+                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8))),
+                ),
         )
         .mailbox(MockMailbox::new(ARCHIVE))
         .mailbox(MockMailbox::new(TRASH))
@@ -608,7 +611,10 @@ async fn a_bulk_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() 
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(1_707_000_000))
-                .message(MockMessage::new(raw.clone()).with_internal_date(at(8))),
+                .message(
+                    MockMessage::new(raw.clone())
+                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8))),
+                ),
         )
         .mailbox(MockMailbox::new(ARCHIVE))
         .mailbox(MockMailbox::new(TRASH))

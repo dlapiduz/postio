@@ -783,7 +783,10 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
         panic!("one move: {effects:?}");
     };
     assert_eq!(event.occurrence.event, EventId::new(2));
-    assert_eq!(*start, local(24, 14) + Duration::days(7));
+    assert_eq!(
+        *start,
+        postio_model::chrono_bridge::to_timestamp(local(24, 14) + Duration::days(7))
+    );
 }
 
 #[test]

@@ -29,7 +29,8 @@ pub async fn run(
     let accounts = AccountRepository::new(&connection).list_enabled().await?;
     for account in accounts {
         for role in AutoEmpty::ROLES {
-            let Some(cutoff) = policy.cutoff(role, now) else {
+            let Some(cutoff) = policy.cutoff(role, postio_model::chrono_bridge::to_timestamp(now))
+            else {
                 continue;
             };
             for _ in 0..PAGES_PER_PASS {
@@ -41,7 +42,9 @@ pub async fn run(
                     .expired_in(
                         account.id,
                         role,
-                        postio_model::chrono_bridge::to_timestamp(cutoff),
+                        postio_model::chrono_bridge::to_timestamp(
+                            postio_model::chrono_bridge::from_timestamp(cutoff),
+                        ),
                         PAGE,
                     )
                     .await?;

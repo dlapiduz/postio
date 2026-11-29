@@ -1564,7 +1564,7 @@ fn a_statement() -> postio_account::backend::MockMessage {
           --b--\r\n"
             .to_vec(),
     )
-    .with_internal_date(at(8))
+    .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8)))
     .with_structure(structure)
     .with_part("1", &b"Your statement is attached."[..])
     .with_part("2", STATEMENT_BASE64.as_bytes())
