@@ -517,6 +517,14 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::BarEvents { text, stamp } => Reply::BarEvents {
+            stamp,
+            answer: client
+                .event_search(&text, crate::bar::EVENTS_COUNTED)
+                .await
+                .map(|(found, _)| found.len() as u64)
+                .map_err(|error| error.to_string()),
+        },
         Request::EventSearch { text, limit, stamp } => Reply::EventSearch {
             stamp,
             answer: client

@@ -2211,6 +2211,69 @@ mod dropdown {
     }
 
     #[test]
+    fn words_that_find_only_an_event_offer_it_rather_than_nothing() {
+        let rows = List::of(3);
+        let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+        let _ = focus.handle(Input::Clock(Some(today())));
+        let _ = opened(&mut focus, &rows);
+        let nothing = ConversationResults {
+            hits: Vec::new(),
+            total: 0,
+            files: 0,
+            people: 0,
+            facets: SearchFacets::default(),
+            ..atlas_budget()
+        };
+        let asked = typed(&mut focus, "dentist", &rows);
+        let _ = answer(
+            &mut focus,
+            &asked,
+            is_conversations,
+            |request| {
+                let Request::Conversations { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::Conversations {
+                    stamp: *stamp,
+                    answer: Ok(Box::new(nothing)),
+                }
+            },
+            &rows,
+        );
+        let effects = answer(
+            &mut focus,
+            &asked,
+            |request| matches!(request, Request::BarEvents { text, .. } if text == "dentist"),
+            |request| {
+                let Request::BarEvents { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::BarEvents {
+                    stamp: *stamp,
+                    answer: Ok(1),
+                }
+            },
+            &rows,
+        );
+        let view = dropdown(&effects);
+        let row = view
+            .sections
+            .iter()
+            .flat_map(|section| &section.rows)
+            .find(|row| row.kind == DropdownRowKind::ShowAll)
+            .unwrap_or_else(|| panic!("a row to the results: {view:?}"));
+        assert_eq!(text(&row.title), "Show 1 result");
+        assert_eq!(view.highlight, Some(row.token));
+        assert!(
+            view.count
+                .as_deref()
+                .is_some_and(|count| count.starts_with("1 match")),
+            "{:?}",
+            view.count
+        );
+    }
+
+    #[test]
     fn a_recent_search_run_puts_its_query_in_the_field() {
         let rows = List::of(1);
         let mut focus = mac_search();

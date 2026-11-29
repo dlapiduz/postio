@@ -444,6 +444,9 @@ Desktop notifications for new mail and, later, mail that needs a response,
 configurable per account and per mailbox. Never a read receipt: a notification
 is Postio telling the user something, never the sender (§21).
 
+Event reminders notify while Postio runs, with Open and Snooze. One missed
+while it was closed shows once at the next start, within 12 hours.
+
 ---
 
 ## 18. Performance is a functional requirement

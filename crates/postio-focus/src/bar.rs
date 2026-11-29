@@ -108,7 +108,11 @@ pub(crate) struct Bar {
     /// Searched as typed, not lowered, while the field still begins with it.
     literal: Option<String>,
     settled: bool,
+    calendar: bool,
+    events_by_stamp: Option<(u64, u64)>,
 }
+
+pub(crate) const EVENTS_COUNTED: u32 = 100;
 
 #[derive(Debug)]
 struct Drop {
@@ -154,7 +158,7 @@ impl Drop {
 }
 
 impl Bar {
-    pub(crate) fn new(platform: postio_config::paths::Platform) -> Self {
+    pub(crate) fn new(platform: postio_config::paths::Platform, calendar: bool) -> Self {
         Bar {
             mode: None,
             typed: String::new(),
@@ -190,7 +194,41 @@ impl Bar {
             highlighted: None,
             literal: None,
             settled: false,
+            calendar,
+            events_by_stamp: None,
         }
+    }
+
+    fn ask_events(&self) -> Option<Step> {
+        self.calendar.then(|| {
+            Step::Ask(Request::BarEvents {
+                text: self.typed.trim().to_owned(),
+                stamp: self.stamp,
+            })
+        })
+    }
+
+    fn events_now(&self) -> u64 {
+        match self.events_by_stamp {
+            Some((stamp, count)) if stamp == self.stamp => count,
+            _ => 0,
+        }
+    }
+
+    pub(crate) fn events_counted(&mut self, stamp: u64, answer: Result<u64, String>) -> Vec<Step> {
+        if !self.is_open() || stamp != self.stamp {
+            return Vec::new();
+        }
+        let count = answer.unwrap_or_else(|error| {
+            tracing::debug!(%error, "the bar's events could not be counted");
+            0
+        });
+        self.events_by_stamp = Some((stamp, count));
+        let Some(landed) = self.drop.as_mut().and_then(|drop| drop.landed.as_mut()) else {
+            return Vec::new();
+        };
+        landed.events = count;
+        vec![self.draw(None)]
     }
 
     pub(crate) fn set_clock(&mut self, clock: Option<chrono::DateTime<chrono::Local>>) {
@@ -852,12 +890,20 @@ impl FocusController {
             },
             Run::Action(BarAction::Go { destination, name }) => {
                 let mut steps = self.dismiss_bar(false);
+                steps.extend(self.leave_calendar());
                 steps.extend(self.go_to(destination, &name, rows));
                 steps
             }
             Run::Action(BarAction::Command(id)) => {
                 let aim = self.bar.aim;
                 let mut steps = self.dismiss_bar(false);
+                if self.surfaces.top() == Some(SurfaceKind::Calendar) {
+                    if Self::calendar_answers(id) {
+                        steps.extend(self.calendar_command(id, rows).unwrap_or_default());
+                        return steps;
+                    }
+                    steps.extend(self.leave_calendar());
+                }
                 if let Some(aim) = aim
                     && self.cursor.row(rows).map(|row| row.id) != Some(aim)
                     && let Some(at) = rows.position_of(aim)
@@ -888,6 +934,7 @@ impl FocusController {
             .collect();
         let typed = self.bar.typed.clone();
         let mut steps = self.dismiss_bar(true);
+        steps.extend(self.leave_calendar());
         self.bar.found = found;
         self.bar.held = Some((typed, message));
         steps.extend(self.show_hit(message));
@@ -1002,6 +1049,7 @@ impl FocusController {
                 steps
             }
             Reply::Conversations { stamp, answer } => self.bar.conversations(stamp, answer),
+            Reply::BarEvents { stamp, answer } => self.bar.events_counted(stamp, answer),
             Reply::Passages { stamp, answer } => self.bar.passages(stamp, answer),
             Reply::Suggest { stamp, answer } => self.bar.suggested(stamp, answer),
             Reply::LatestFrom {
@@ -1159,6 +1207,7 @@ impl Bar {
                 limit: dropdown::TOP_HITS,
                 stamp: self.stamp,
             }));
+            steps.extend(self.ask_events());
         }
         steps
     }
@@ -1203,6 +1252,7 @@ impl Bar {
                 limit: dropdown::HITS_SO_FAR,
                 stamp: self.stamp,
             }));
+            steps.extend(self.ask_events());
         }
         steps
     }
@@ -1298,6 +1348,7 @@ impl Bar {
                 limit: dropdown::PLAIN_RESULTS,
                 stamp: self.stamp,
             }));
+            steps.extend(self.ask_events());
         }
         steps
     }
@@ -1510,6 +1561,7 @@ impl Bar {
             capped: results.capped,
             elapsed: results.elapsed,
             wheres,
+            events: self.events_now(),
         };
         let Some(drop) = self.drop.as_mut() else {
             return Vec::new();

@@ -10,8 +10,8 @@ description: "Task list for spec 017, calendar"
 
 **This file is the tracker.** These tasks get no issues (CLAUDE.md,
 spec-driven work). Tick a box in the commit that finishes it. The branch
-lands once, with `scripts/issue-land.sh --detach --full-suite --title
-'feat: a calendar beside mail'`. It is not yet scheduled.
+lands in slices, each with `scripts/issue-land.sh --detach --title
+'feat(calendar): …'`, and stays open for the next.
 
 **Tests are required** (constitution IV). Each implementation task follows
 the task that writes its test, and that test task names what is seen red. A
@@ -127,7 +127,8 @@ the plan's research section it settles. Spike code is not merged.
 
   Then implement them in `crates/postio-host/src/calendar/` and the marker code in `crates/postio-host/src/focus/`.
 - [x] T019 [US2] Add `tentative_invite` (`alt+y`) beside `accept_invite` in `crates/postio-calendar/src/reply.rs` and the RSVP path, with cases
-- [ ] T020 [US2] Draw the new chips in each frontend's marker (`crates/postio-widgets/src/`, `crates/postio-tui/src/view/list.rs`, `macos/Sources/PostioKit/`), with one frontend case each
+- [x] T020 [US2] Draw the new chips in the Linux frontends' marker (`crates/postio-gtk/src/list/row.rs`, `crates/postio-tui/src/view/list.rs`), with one frontend case each
+- [ ] T047 [P] [US2] Mac: the same chips in `macos/Sources/PostioKit/`'s marker, with a `macos/Tests/PostioKitTests/` case
 
 ## Phase 6: User Story 7, pop out (P2)
 
@@ -165,7 +166,8 @@ focused window.
 
   Then implement the verbs in `crates/postio-host/src/calendar/`.
 - [x] T029 [US3] Extend the date grammar with durations ("1h", "until 4") in `crates/postio-search/src/date.rs`, with unit cases, for the editor (plan R6)
-- [ ] T030 [US3] The event editor dialog in `crates/postio-widgets/src/calendar/`, the terminal and the Mac, with one frontend case per path (`c`, type, `mod+s`; `v` "Next week"; `#` then `z`)
+- [x] T030 [US3] The event editor dialog in GTK and the terminal, with one frontend case per path (`c`, type, `mod+s`; `v` "Next week"; `#` then `z`)
+- [ ] T048 [P] [US3] Mac: the event editor in `macos/Sources/PostioKit/`, with the same three cases in `macos/Tests/PostioKitTests/`
 
 ## Phase 8: User Story 4, CalDAV sync: generic, iCloud, Fastmail (P2) ⛔ S2
 
@@ -183,9 +185,9 @@ scenario 5.
   - 403, failed;
   - `egress_log` rows with `caldav`.
 
-  Then implement the queue drain and the poll in `crates/postio-sync/src/`.
+  Then implement the queue drain and the poll in `crates/postio-sync/src/`, and run it from the session for each account with calendars on.
 - [x] T035 [US4] Add the scheduling path to RSVP and invitations: with `calendars.schedules`, a PUT and no mail. Add the case to `crates/postio-host/tests/host_suite/calendar_invitations.rs`
-- [ ] T036 [US4] Settings: turn on an account's calendars, show or hide each, the default reminder, "Enter a calendar address". Do this in the settings model in `crates/postio-ui/src/` and each frontend, with cases. Show the conflict state with "Keep this one" for each version.
+- [ ] T036 [US4] Settings: turn on an account's calendars, show or hide each, the default reminder, "Enter a calendar address". Do this in the settings model in `crates/postio-ui/src/` and each frontend, with cases. Show the conflict state with "Keep this one" for each version. The Mac's pane is T050.
 
 ## Phase 9: User Story 5, reminders (P2)
 
@@ -201,7 +203,9 @@ once.
   - nothing over 12 hours.
 
   Then implement the reminder timer and the `reminders` maintenance in `crates/postio-host/src/calendar/`.
-- [ ] T038 [US5] Deliver through the existing notifier (`crates/postio-host/src/notify.rs` and each frontend's delivery), with Open and Snooze as `open_reminder` and `snooze_reminder`, and one frontend case each. Settings states that reminders need Postio running
+- [ ] T038 [US5] Deliver through the existing notifier (`crates/postio-host/src/notify.rs` and each frontend's delivery), with Open and Snooze as `open_reminder` and `snooze_reminder`, and one frontend case each. Settings states that reminders need Postio running. GTK and the terminal here; the Mac is T049
+- [ ] T049 [P] [US5] Mac: reminders through `UNUserNotificationCenter` with Open and Snooze, with a `macos/Tests/PostioKitTests/` case
+- [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
 
 ## Phase 10: User Story 6, Day, Week and Month (P3) ⛔ handoff
 
@@ -219,7 +223,7 @@ Every task here is held for the designer handoff (Q4 = C).
 ## Phase 12: Polish and landing
 
 - [x] T044 [P] Add the hostile event fixtures' zero-connection test to `crates/postio-host/tests/host_suite/calendar_privacy.rs` (spec SC-007)
-- [ ] T045 [P] Update `docs/ARCHITECTURE.md` (the diagram and §9 for `postio-dav`) and `docs/PRODUCT.md` (a calendar section, and §17 for reminders)
+- [x] T045 [P] Update `docs/ARCHITECTURE.md` (the diagram and §9 for `postio-dav`) and `docs/PRODUCT.md` (a calendar section, and §17 for reminders)
 - [ ] T046 Run `/ux-review` on every calendar storyboard, then land with `scripts/issue-land.sh --detach --full-suite`
 
 ## Dependencies and order
