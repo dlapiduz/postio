@@ -52,7 +52,7 @@ fn sample_account() -> Account {
         max_message_size: Some(25_000_000),
         default_signature_id: Some(SignatureId::new(4)),
         backend: postio_model::account::Backend::Imap,
-        created_at: at(1_000),
+        created_at: stamp(1_000),
         pending_deletion: false,
         is_default: true,
     }
@@ -96,7 +96,7 @@ fn sample_mailbox() -> Mailbox {
         generation: Some(Generation::new(12)),
         uid_next: Some(Uid::new(900)),
         highest_mod_seq: Some(ModSeq::new(4_000)),
-        last_synced_at: Some(at(2_000)),
+        last_synced_at: Some(stamp(2_000)),
         signature_id: Some(SignatureId::new(5)),
         backfill_excluded: false,
         pending_create: false,
@@ -242,13 +242,13 @@ fn sample_draft() -> Draft {
         body_markdown: Some("sure".into()),
         labels: vec![LabelId::new(2), LabelId::new(4)],
         calendar_reply: Some("BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR\r\n".into()),
-        remind_at: Some(Utc.with_ymd_and_hms(2026, 9, 29, 7, 0, 0).unwrap()),
+        remind_at: Some("2026-09-29T07:00:00Z".parse().unwrap()),
         attachments: vec![],
         state: DraftState::Editing,
         rfc_message_id: Some(postio_model::RfcMessageId::new("reserved@example.com")),
         server: ServerIdentifiers::default(),
-        created_at: at(3_200),
-        updated_at: at(3_300),
+        created_at: stamp(3_200),
+        updated_at: stamp(3_300),
     }
 }
 
@@ -266,7 +266,7 @@ fn sample_contact_group() -> ContactGroup {
         id: ContactGroupId::new(3),
         name: "Book club".into(),
         uid: Some("group-uid-1".into()),
-        created_at: at(3_400),
+        created_at: stamp(3_400),
     }
 }
 

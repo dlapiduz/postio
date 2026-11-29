@@ -812,7 +812,7 @@ pub async fn stamp_synced(database: &Store, report: &SeedReport, at: DateTime<Ut
     let repository = MailboxRepository::new(&connection);
     for mailbox in &report.mailboxes {
         let mut mailbox = mailbox.clone();
-        mailbox.last_synced_at = Some(at);
+        mailbox.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(at));
         repository
             .update(&mailbox)
             .await

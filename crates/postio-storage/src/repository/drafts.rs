@@ -20,7 +20,7 @@ pub struct ServerCopyLocation {
     pub uid_validity: UidValidity,
 }
 
-use super::{OperationQueueRepository, QueuedOperation};
+use super::{OperationQueueRepository, QueuedOperation, timestamp_from_millis};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelSendOutcome {
@@ -101,13 +101,13 @@ impl<'a> DraftRepository<'a> {
                             .remote_id
                             .as_ref()
                             .map(|id| id.as_str().to_owned()),
-                        to_millis(draft.updated_at),
+                        draft.updated_at.as_millisecond(),
                         reservation_for(draft),
                         optional_message(draft.forwarded_from),
                         draft.body_markdown,
                         label_ids(draft),
                         draft.calendar_reply,
-                        draft.remind_at.map(to_millis),
+                        draft.remind_at.map(|at| at.as_millisecond()),
                     ],
                 )
                 .await?;
@@ -150,14 +150,14 @@ impl<'a> DraftRepository<'a> {
                             .remote_id
                             .as_ref()
                             .map(|id| id.as_str().to_owned()),
-                        to_millis(draft.created_at),
-                        to_millis(draft.updated_at),
+                        draft.created_at.as_millisecond(),
+                        draft.updated_at.as_millisecond(),
                         reservation_for(draft),
                         optional_message(draft.forwarded_from),
                         draft.body_markdown,
                         label_ids(draft),
                         draft.calendar_reply,
-                        draft.remind_at.map(to_millis),
+                        draft.remind_at.map(|at| at.as_millisecond()),
                     ],
                 )
                 .await?;
@@ -248,7 +248,7 @@ impl<'a> DraftRepository<'a> {
         sql::in_scope(self.connection, |scope| async move {
             reserve_message_id(&scope, draft).await?;
             draft.state = DraftState::Queued;
-            draft.updated_at = at;
+            draft.updated_at = postio_model::chrono_bridge::to_timestamp(at);
             DraftRepository::new(&scope).save(draft).await?;
             let queued = OperationQueueRepository::new(&scope)
                 .enqueue(
@@ -275,7 +275,7 @@ impl<'a> DraftRepository<'a> {
         sql::in_scope(self.connection, |scope| async move {
             reserve_message_id(&scope, draft).await?;
             draft.state = DraftState::Queued;
-            draft.updated_at = at;
+            draft.updated_at = postio_model::chrono_bridge::to_timestamp(at);
             DraftRepository::new(&scope).save(draft).await?;
             let queued = OperationQueueRepository::new(&scope)
                 .enqueue_not_before(
@@ -404,7 +404,7 @@ impl<'a> DraftRepository<'a> {
 
             queue.delete(pending.id).await?;
             draft.state = DraftState::Editing;
-            draft.updated_at = at;
+            draft.updated_at = postio_model::chrono_bridge::to_timestamp(at);
             drafts.save(&mut draft).await?;
 
             Ok(CancelSendOutcome::Cancelled)
@@ -782,7 +782,11 @@ async fn list_row(connection: &Connection, draft: &Draft) -> Result<()> {
     .await?
     .flatten();
 
-    let mut message = postio_model::Message::new(draft.account_id, mailbox.id, draft.updated_at);
+    let mut message = postio_model::Message::new(
+        draft.account_id,
+        mailbox.id,
+        postio_model::chrono_bridge::from_timestamp(draft.updated_at),
+    );
     message.subject = (!draft.subject.trim().is_empty()).then(|| draft.subject.clone());
     message.preview = preview(draft.body.text.as_deref());
     message.to = draft.to.clone();
@@ -1044,9 +1048,10 @@ fn read_draft(row: &Row) -> Result<Draft> {
             .map(LabelId::new)
             .collect(),
         calendar_reply: row.col(21)?,
-        remind_at: row.col::<Option<i64>>(22)?.map(from_millis),
-        created_at: from_millis(row.col(15)?),
-        updated_at: from_millis(row.col(16)?),
+        remind_at: (row.col::<Option<i64>>(22)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
+        created_at: timestamp_from_millis(row.col(15)?),
+        updated_at: timestamp_from_millis(row.col(16)?),
     })
 }
 

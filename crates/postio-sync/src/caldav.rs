@@ -46,7 +46,7 @@ pub async fn sync_account<Z: TimeZone + Sync>(
     let log = EgressLogRepository::new(&connection);
     for opened in backend.connections() {
         log.record(&EgressEvent {
-            at: now,
+            at: postio_model::chrono_bridge::to_timestamp(now),
             subsystem: EgressSubsystem::Caldav,
             account: Some(account),
             host: opened.host,

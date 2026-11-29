@@ -93,7 +93,10 @@ async fn a_join_keeps_every_address_sighting_group_and_note() {
     .expect("a note");
     let groups = ContactGroupRepository::new(&connection);
     let family = groups
-        .create(&mut ContactGroup::new("Family", at(0)))
+        .create(&mut ContactGroup::new(
+            "Family",
+            postio_model::chrono_bridge::to_timestamp(at(0)),
+        ))
         .await
         .expect("group");
     groups.add_member(family, home.id).await.expect("member");
@@ -142,7 +145,10 @@ async fn unjoining_puts_both_people_back_exactly() {
     let home = owner(&connection, "ada@home.example").await;
     let groups = ContactGroupRepository::new(&connection);
     let family = groups
-        .create(&mut ContactGroup::new("Family", at(0)))
+        .create(&mut ContactGroup::new(
+            "Family",
+            postio_model::chrono_bridge::to_timestamp(at(0)),
+        ))
         .await
         .expect("group");
     groups.add_member(family, home.id).await.expect("member");

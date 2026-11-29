@@ -582,7 +582,8 @@ fn save_and_send_queues_one_invitation_behind_the_window_and_undo_takes_both_bac
             .expect("held back")
     });
     assert_eq!(
-        (not_before - invitation.updated_at).num_seconds(),
+        (not_before - postio_model::chrono_bridge::from_timestamp(invitation.updated_at))
+            .num_seconds(),
         postio_core::command::RSVP_WINDOW.as_secs() as i64,
         "held back for exactly the undo window"
     );

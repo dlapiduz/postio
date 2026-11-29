@@ -324,7 +324,9 @@ mod tests {
             id: postio_model::ids::UnsubscribeActivationId::new(id),
             account_id: postio_model::ids::AccountId::new(account),
             list_identifier: list.to_owned(),
-            activated_at: chrono::DateTime::from_timestamp_millis(millis).expect("an instant"),
+            activated_at: postio_model::chrono_bridge::to_timestamp(
+                chrono::DateTime::from_timestamp_millis(millis).expect("an instant"),
+            ),
         }
     }
 

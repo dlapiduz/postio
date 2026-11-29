@@ -1659,7 +1659,10 @@ impl FocusWindow {
                 }
             }
             if window.imp().last_synced.get().is_none() {
-                window.imp().last_synced.set(last);
+                window
+                    .imp()
+                    .last_synced
+                    .set(last.map(postio_model::chrono_bridge::from_timestamp));
             }
             window.show_state();
         });

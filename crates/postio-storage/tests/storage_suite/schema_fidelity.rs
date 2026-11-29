@@ -49,7 +49,9 @@ async fn store_account(connection: &Connection, account: &Account) -> i64 {
                     AuthMethod::XOAuth2 => "xoauth2",
                 },
                 account.enabled,
-                millis(account.created_at),
+                millis(postio_model::chrono_bridge::from_timestamp(
+                    account.created_at
+                )),
             ],
         )
         .await
@@ -536,7 +538,9 @@ async fn a_draft_and_its_recipients_are_storable() {
                 account_id,
                 draft.subject,
                 draft.body.text,
-                millis(draft.created_at)
+                millis(postio_model::chrono_bridge::from_timestamp(
+                    draft.created_at
+                ))
             ],
         )
         .await

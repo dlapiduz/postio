@@ -2097,7 +2097,7 @@ async fn a_draft_s_remind_if_no_reply_becomes_a_reminder_on_its_conversation() {
     let (account, sent) = account_with_sent(&connection).await;
     let due = at(9) + chrono::Duration::days(3);
     let mut draft = a_draft(&account, "grace@example.net");
-    draft.remind_at = Some(due);
+    draft.remind_at = Some(postio_model::chrono_bridge::to_timestamp(due));
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
         .build();
