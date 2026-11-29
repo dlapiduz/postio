@@ -46,7 +46,7 @@ pub(crate) async fn page(
                 message,
                 reason: decision.reason.as_str().to_owned(),
                 source: decision.source,
-                at: decision.decided_at,
+                at: postio_model::chrono_bridge::from_timestamp(decision.decided_at),
             })
         })
         .collect())

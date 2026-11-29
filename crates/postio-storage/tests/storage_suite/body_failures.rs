@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::{BodyState, Message, MessageId, ModSeq, RemoteId, Uid, UidValidity};
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
@@ -8,12 +7,8 @@ async fn one_message_owing_its_body() -> (postio_storage::Store, postio_model::M
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let at = Utc.timestamp_opt(1_770_000_000, 0).single().unwrap();
-    let mut message = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at),
-    );
+    let at = jiff::Timestamp::new(1_770_000_000, 0).unwrap();
+    let mut message = Message::new(account.id, inbox, at);
     message.size = 2_048;
     message.server.uid = Some(Uid::new(7));
     message.server.uid_validity = Some(UidValidity::new(99));

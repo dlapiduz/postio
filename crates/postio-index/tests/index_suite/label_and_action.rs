@@ -97,7 +97,13 @@ async fn mark(connection: &Connection, message: MessageId, dismissed: Option<Dat
         .await
         .expect("a marker");
     if let Some(when) = dismissed {
-        markers.dismiss(message, Some(when)).await.expect("dismiss");
+        markers
+            .dismiss(
+                message,
+                Some(postio_model::chrono_bridge::to_timestamp(when)),
+            )
+            .await
+            .expect("dismiss");
     }
 }
 

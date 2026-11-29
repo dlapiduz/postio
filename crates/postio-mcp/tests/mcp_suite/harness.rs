@@ -261,7 +261,7 @@ impl World {
             for account in [self.ada, self.other] {
                 all.extend(
                     queue
-                        .pending(account, far)
+                        .pending(account, postio_model::chrono_bridge::to_timestamp(far))
                         .await
                         .expect("the queue")
                         .into_iter()

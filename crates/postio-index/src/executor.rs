@@ -1418,12 +1418,16 @@ impl Plan {
                         thread_id: row.col::<Option<i64>>(1)?.map(ThreadId::new),
                         mailbox_id: MailboxId::new(row.col(2)?),
                         subject: row.col(3)?,
-                        received_at: postio_storage::repository::from_millis(row.col(4)?),
+                        received_at: postio_model::chrono_bridge::from_timestamp(
+                            postio_storage::repository::from_millis(row.col(4)?),
+                        ),
                         from_name: row.col(5)?,
                         from_address: row.col(6)?,
                         sender_times_seen: row.col::<Option<i64>>(7)?.unwrap_or(0),
                         preview: row.col(8)?,
-                        aged_from: postio_storage::repository::from_millis(row.col(9)?),
+                        aged_from: postio_model::chrono_bridge::from_timestamp(
+                            postio_storage::repository::from_millis(row.col(9)?),
+                        ),
                         bm25: 0.0,
                         snippet: String::new(),
                         score: 0.0,

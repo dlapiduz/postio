@@ -39,7 +39,10 @@ async fn mark(connection: &Connection, message: MessageId, dismissed: bool) {
         .expect("a marker");
     if dismissed {
         markers
-            .dismiss(message, Some(now()))
+            .dismiss(
+                message,
+                Some(postio_model::chrono_bridge::to_timestamp(now())),
+            )
             .await
             .expect("dismiss it");
     }

@@ -1,4 +1,3 @@
-use chrono::{TimeDelta, TimeZone, Utc};
 use postio_model::promoted::{PRECEDENCE_BULK, PromotedHeaders};
 use postio_model::{Message, MessageId, RemoteId, Uid, UidValidity};
 use postio_storage::Connection;
@@ -19,10 +18,11 @@ fn fetched(
     let mut message = Message::new(
         account,
         mailbox,
-        postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap()
-                + TimeDelta::seconds(i64::from(uid)),
-        ),
+        jiff::civil::datetime(2026, 9, 26, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(i64::from(uid)),
     );
     message.server.uid = Some(Uid::new(uid));
     message.server.uid_validity = Some(UidValidity::new(7));

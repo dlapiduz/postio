@@ -1,4 +1,3 @@
-use chrono::{Duration, TimeZone, Utc};
 use postio_model::{Flag, MailboxRole, Message, MessageId, Operation};
 use postio_storage::Connection;
 use postio_storage::repository::{
@@ -7,8 +6,11 @@ use postio_storage::repository::{
 use postio_storage::test_support;
 use postio_storage::test_support::counting::counted_async;
 
-fn now() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 10, 19, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn folder(
@@ -36,7 +38,7 @@ async fn file(
     let mut message = Message::new(
         account.id,
         mailbox,
-        postio_model::chrono_bridge::to_timestamp(now() - Duration::days(days_old)),
+        now() - jiff::SignedDuration::from_hours(24 * days_old),
     );
     if flagged {
         message.flags.insert(Flag::Flagged);
@@ -64,7 +66,7 @@ async fn only_old_unflagged_mail_in_the_asked_folder_kind_is_found() {
         .expired_in(
             account.id,
             MailboxRole::Junk,
-            now() - Duration::days(30),
+            now() - jiff::SignedDuration::from_hours(24 * 30),
             100,
         )
         .await
@@ -89,7 +91,7 @@ async fn a_pass_reads_a_page_in_one_statement_oldest_first() {
             .expired_in(
                 account.id,
                 MailboxRole::Trash,
-                now() - Duration::days(30),
+                now() - jiff::SignedDuration::from_hours(24 * 30),
                 3,
             )
             .await

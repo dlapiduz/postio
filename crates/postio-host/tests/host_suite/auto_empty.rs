@@ -17,7 +17,10 @@ fn runtime() -> tokio::runtime::Runtime {
 async fn purges(database: &postio_storage::Store, account: postio_model::AccountId) -> usize {
     let connection = database.connect().await.expect("checkout");
     OperationQueueRepository::new(&connection)
-        .pending(account, Utc::now())
+        .pending(
+            account,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
         .expect("queue")
         .iter()

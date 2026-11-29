@@ -37,7 +37,9 @@ pub(crate) async fn surfaced(inner: &Inner) -> Result<Vec<Surfaced>, StoreError>
             count: delivery.count,
             senders: named,
             summary_line: super::summary::line_of(delivery.summary.as_deref()),
-            at: postio_model::chrono_bridge::to_timestamp(delivery.due_at),
+            at: postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(delivery.due_at),
+            ),
             position: threads.focus_position(&inboxes, delivery.due_at).await?,
         });
     }
@@ -66,9 +68,13 @@ pub(crate) async fn surfaced(inner: &Inner) -> Result<Vec<Surfaced>, StoreError>
         rows.push(Surfaced::Reminder {
             reminder: reminder.id,
             thread: reminder.thread,
-            since: postio_model::chrono_bridge::to_timestamp(reminder.set_at),
+            since: postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(reminder.set_at),
+            ),
             representative,
-            at: postio_model::chrono_bridge::to_timestamp(fired_at),
+            at: postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(fired_at),
+            ),
             position: threads.focus_position(&inboxes, fired_at).await?,
         });
     }

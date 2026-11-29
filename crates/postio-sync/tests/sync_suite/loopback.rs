@@ -540,7 +540,7 @@ async fn a_bulk_move_over_a_predicate_still_reaches_the_server() {
                 from: inbox.id,
                 to: archive.id,
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue_set")
@@ -887,7 +887,12 @@ async fn enqueue(
     when: DateTime<Utc>,
 ) {
     OperationQueueRepository::new(connection)
-        .enqueue(account, OperationTarget::Message(message), &operation, when)
+        .enqueue(
+            account,
+            OperationTarget::Message(message),
+            &operation,
+            postio_model::chrono_bridge::to_timestamp(when),
+        )
         .await
         .expect("enqueue");
 }

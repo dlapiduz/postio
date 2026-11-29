@@ -35,7 +35,7 @@ pub async fn with_events(fixture: &Fixture) {
                 .into_bytes(),
                 title: title.to_owned(),
                 location: String::new(),
-                starts_at: start,
+                starts_at: postio_model::chrono_bridge::to_timestamp(start),
                 recurs: false,
                 status: postio_model::calendar::EventStatus::Confirmed,
                 my_partstat: None,
@@ -47,8 +47,8 @@ pub async fn with_events(fixture: &Fixture) {
             .set_occurrences(
                 event,
                 &[StoredOccurrence {
-                    start,
-                    end: start + Duration::minutes(30),
+                    start: postio_model::chrono_bridge::to_timestamp(start),
+                    end: postio_model::chrono_bridge::to_timestamp(start + Duration::minutes(30)),
                     all_day: false,
                     floating: false,
                     recurrence_id: None,

@@ -65,7 +65,10 @@ async fn file(
 async fn queued_purges(world: &World) -> usize {
     let connection = world.database.connect().await.expect("checkout");
     OperationQueueRepository::new(&connection)
-        .pending(world.account.id, now())
+        .pending(
+            world.account.id,
+            postio_model::chrono_bridge::to_timestamp(now()),
+        )
         .await
         .expect("queue")
         .iter()
@@ -113,7 +116,12 @@ async fn due_mail_is_purged_and_flagged_or_young_mail_is_kept() {
         (MailboxRole::Trash, world.trash, old_trash),
     ] {
         let found = ExpiryRepository::new(&connection)
-            .expired_in(world.account.id, role, now(), 100)
+            .expired_in(
+                world.account.id,
+                role,
+                postio_model::chrono_bridge::to_timestamp(now()),
+                100,
+            )
             .await
             .expect("read");
         assert!(

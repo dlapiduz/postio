@@ -39,7 +39,10 @@ async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
             .await
             .expect("insert a message");
         MessageRepository::new(&connection)
-            .snooze(&[message_id], Utc::now() - Duration::from_secs(1))
+            .snooze(
+                &[message_id],
+                postio_model::chrono_bridge::to_timestamp(Utc::now() - Duration::from_secs(1)),
+            )
             .await
             .expect("snooze it into the past, so it is already due");
         (account, inbox, message_id)

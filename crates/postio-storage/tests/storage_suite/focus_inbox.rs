@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::ids::{AccountId, MailboxId, MessageId, ThreadId};
 use postio_model::listing::{InviteAnswer, MarkerKind, MarkerSummary, MarkerWhen};
 use postio_model::{EmailAddress, Message, RfcMessageId};
@@ -11,8 +10,12 @@ use postio_storage::repository::{
 use postio_storage::test_support;
 use postio_storage::test_support::counting::{counted_async, scans};
 
-fn at(hour: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap() + TimeDelta::hours(hour)
+fn at(hour: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(hour)
 }
 
 /// Files a message from `sender` and threads it, as a sync pass does.
@@ -24,11 +27,7 @@ async fn file(
     references: &[&str],
     sender: &str,
 ) -> (MessageId, ThreadId) {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(hour)),
-    );
+    let mut message = Message::new(account, mailbox, at(hour));
     message.rfc_message_id = Some(RfcMessageId::new(rfc));
     message.references = references.iter().map(RfcMessageId::new).collect();
     message.subject = Some(format!("About {rfc}"));
@@ -121,7 +120,10 @@ async fn world(connection: &Connection) -> Vec<(AccountId, MailboxId)> {
     )
     .await;
     MessageRepository::new(connection)
-        .snooze(&[snoozed], Utc::now() + TimeDelta::days(1))
+        .snooze(
+            &[snoozed],
+            jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24),
+        )
         .await
         .expect("snooze");
     file(
@@ -691,9 +693,7 @@ async fn mark_ada_s(connection: &Connection) -> Vec<(&'static str, Option<Marker
             "About <weir@example.com>",
             Some(MarkerSummary {
                 kind: MarkerKind::Todo,
-                when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                    due,
-                ))),
+                when: Some(MarkerWhen::Due(due)),
                 excerpt: Some("Send the weir readings.".to_owned()),
                 answer: None,
                 cancelled: false,
@@ -707,10 +707,7 @@ async fn mark_ada_s(connection: &Connection) -> Vec<(&'static str, Option<Marker
             "About <lock@example.com>",
             Some(MarkerSummary {
                 kind: MarkerKind::Invite,
-                when: Some(MarkerWhen::Event {
-                    starts_at: postio_model::chrono_bridge::to_timestamp(starts_at),
-                    ends_at: postio_model::chrono_bridge::to_timestamp(ends_at),
-                }),
+                when: Some(MarkerWhen::Event { starts_at, ends_at }),
                 excerpt: None,
                 answer: Some(InviteAnswer::Accepted),
                 cancelled: true,

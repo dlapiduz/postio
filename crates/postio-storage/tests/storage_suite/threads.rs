@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_storage::Connection;
 
 use postio_model::{
@@ -9,10 +8,8 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 async fn message(
@@ -22,11 +19,7 @@ async fn message(
     sender: &str,
     seconds: i64,
 ) -> Message {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(seconds)),
-    );
+    let mut message = Message::new(account, mailbox, at(seconds));
     message.subject = Some(format!("Re: Tide gate interlock {seconds}"));
     message.from = vec![EmailAddress::new(
         Some(sender),
@@ -79,14 +72,8 @@ async fn a_thread_round_trips_with_its_membership_derived_from_its_messages() {
     assert_eq!(stored.root_message_id(), Some(root.id));
     assert_eq!(stored.latest_message_id(), Some(reply.id));
     assert_eq!(stored.message_count, 2);
-    assert_eq!(
-        stored.first_at,
-        postio_model::chrono_bridge::to_timestamp(at(100))
-    );
-    assert_eq!(
-        stored.last_at,
-        postio_model::chrono_bridge::to_timestamp(at(200))
-    );
+    assert_eq!(stored.first_at, at(100));
+    assert_eq!(stored.last_at, at(200));
     assert_eq!(stored.mailbox_ids, vec![inbox]);
     assert_eq!(
         stored
@@ -162,16 +149,9 @@ async fn adding_a_message_updates_the_threads_aggregates() {
     assert_eq!(after_root.message_count, 1);
     assert_eq!(after_root.unread_count, 0);
     assert!(!after_root.is_flagged && !after_root.has_attachments);
-    assert_eq!(
-        after_root.last_at,
-        postio_model::chrono_bridge::to_timestamp(at(100))
-    );
+    assert_eq!(after_root.last_at, at(100));
 
-    let mut reply = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(300)),
-    );
+    let mut reply = Message::new(account.id, inbox, at(300));
     reply.subject = Some("Re: Tide gate interlock".to_owned());
     reply.from = vec![EmailAddress::new(None::<String>, "quinn@example.com")];
     reply.flags = [Flag::Flagged].into_iter().collect();
@@ -196,16 +176,8 @@ async fn adding_a_message_updates_the_threads_aggregates() {
         "one flagged member flags the thread"
     );
     assert!(after_reply.has_attachments);
-    assert_eq!(
-        after_reply.last_at,
-        postio_model::chrono_bridge::to_timestamp(at(300)),
-        "the thread moves to the top"
-    );
-    assert_eq!(
-        after_reply.first_at,
-        postio_model::chrono_bridge::to_timestamp(at(100)),
-        "and keeps its start"
-    );
+    assert_eq!(after_reply.last_at, at(300), "the thread moves to the top");
+    assert_eq!(after_reply.first_at, at(100), "and keeps its start");
 }
 
 #[tokio::test]
@@ -216,18 +188,10 @@ async fn the_threads_subject_is_the_normalized_subject_of_its_root() {
     let threads = ThreadRepository::new(&connection);
     let messages = MessageRepository::new(&connection);
 
-    let mut root = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(10)),
-    );
+    let mut root = Message::new(account.id, inbox, at(10));
     root.subject = Some("Tide gate interlock".to_owned());
     messages.create(&mut root).await.expect("create");
-    let mut reply = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(20)),
-    );
+    let mut reply = Message::new(account.id, inbox, at(20));
     reply.subject = Some("Re: Re: Tide gate interlock".to_owned());
     messages.create(&mut reply).await.expect("create");
 
@@ -278,10 +242,7 @@ async fn a_locally_deleted_message_leaves_the_threads_counts() {
         stored.message_count, 1,
         "the list hides it, so it is not counted"
     );
-    assert_eq!(
-        stored.last_at,
-        postio_model::chrono_bridge::to_timestamp(at(100))
-    );
+    assert_eq!(stored.last_at, at(100));
     assert_eq!(
         stored.message_ids,
         vec![root.id],
@@ -714,11 +675,7 @@ async fn merging_moves_every_message_and_leaves_one_thread() {
         .expect("the thread");
     assert_eq!(merged.message_ids, vec![older.id, newer.id]);
     assert_eq!(merged.message_count, 2);
-    assert_eq!(
-        merged.last_at,
-        postio_model::chrono_bridge::to_timestamp(at(500)),
-        "the aggregates were recomputed"
-    );
+    assert_eq!(merged.last_at, at(500), "the aggregates were recomputed");
     assert!(
         threads.get(absorb.id).await.expect("get").is_none(),
         "the absorbed thread is gone, not left empty"
@@ -757,11 +714,7 @@ async fn unread_in(
     thread: ThreadId,
     seconds: i64,
 ) -> MessageId {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(seconds)),
-    );
+    let mut message = Message::new(account, mailbox, at(seconds));
     message.subject = Some("Tide gate interlock".to_owned());
     message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
     let id = MessageRepository::new(connection)
@@ -1137,11 +1090,7 @@ async fn a_message_belonging_to_no_thread_is_still_a_row() {
     let threaded = a_thread(&connection, account.id).await;
     unread_in(&connection, account.id, inbox, threaded.id, 10).await;
 
-    let mut orphan = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(20)),
-    );
+    let mut orphan = Message::new(account.id, inbox, at(20));
     orphan.subject = Some("Never threaded".to_owned());
     orphan.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     let orphan = MessageRepository::new(&connection)
@@ -1179,11 +1128,7 @@ async fn two_unthreaded_messages_are_two_rows_rather_than_one() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     for second in [10, 20, 30] {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(second)),
-        );
+        let mut message = Message::new(account.id, inbox, at(second));
         message.subject = Some(format!("Never threaded {second}"));
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1275,8 +1220,8 @@ async fn a_threads_aggregates_are_written_back_and_a_missing_thread_is_refused()
     thread.unread_count = 1;
     thread.has_attachments = true;
     thread.is_flagged = true;
-    thread.first_at = postio_model::chrono_bridge::to_timestamp(at(10));
-    thread.last_at = postio_model::chrono_bridge::to_timestamp(at(500));
+    thread.first_at = at(10);
+    thread.last_at = at(500);
     threads.update(&thread).await.expect("written back");
     let read = threads
         .get(thread.id)
@@ -1293,13 +1238,7 @@ async fn a_threads_aggregates_are_written_back_and_a_missing_thread_is_refused()
         ),
         (4, 1, true, true)
     );
-    assert_eq!(
-        (read.first_at, read.last_at),
-        (
-            postio_model::chrono_bridge::to_timestamp(at(10)),
-            postio_model::chrono_bridge::to_timestamp(at(500))
-        )
-    );
+    assert_eq!((read.first_at, read.last_at), (at(10), at(500)));
 
     let mut missing = thread.clone();
     missing.id = ThreadId::new(thread.id.get() + 1_000);
@@ -1486,11 +1425,7 @@ mod mute_and_split {
             references: &[&str],
             minutes: i64,
         ) -> (MessageId, ThreadId) {
-            let mut message = Message::new(
-                self.account,
-                self.inbox,
-                postio_model::chrono_bridge::to_timestamp(at(minutes * 60)),
-            );
+            let mut message = Message::new(self.account, self.inbox, at(minutes * 60));
             message.rfc_message_id = Some(RfcMessageId::new(format!("<{rfc}@example.com>")));
             message.references = references
                 .iter()
@@ -1607,7 +1542,7 @@ mod mute_and_split {
             &std::collections::BTreeMap::from([(scene.inbox, vec![reply])]),
             archive,
             postio_storage::actions::Relocation::Move,
-            Utc::now(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("archived");

@@ -45,12 +45,17 @@ async fn with_history() -> std::sync::Arc<Session> {
                 "from:ada invoice",
                 6,
                 false,
-                now - chrono::TimeDelta::days(3),
+                postio_model::chrono_bridge::to_timestamp(now - chrono::TimeDelta::days(3)),
             )
             .await
             .expect("remembered");
         searches
-            .remember("atlas budget", 48, false, now - chrono::TimeDelta::hours(2))
+            .remember(
+                "atlas budget",
+                48,
+                false,
+                postio_model::chrono_bridge::to_timestamp(now - chrono::TimeDelta::hours(2)),
+            )
             .await
             .expect("remembered");
     }

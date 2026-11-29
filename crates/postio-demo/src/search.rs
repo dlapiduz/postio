@@ -740,7 +740,12 @@ pub async fn search_demo() -> (Store, AccountId) {
     for (query, days) in recent_searches(today.date_naive()) {
         let found = found(&connection, &query, today).await;
         searches
-            .remember(&query, found.0, found.1, today - Duration::days(days))
+            .remember(
+                &query,
+                found.0,
+                found.1,
+                postio_model::chrono_bridge::to_timestamp(today - Duration::days(days)),
+            )
             .await
             .expect("a recent search");
     }

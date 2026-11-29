@@ -132,12 +132,20 @@ fn a_delivered_digest(world: &World) -> (postio_model::DeliveryId, [postio_model
         let at = chrono::Utc::now() - chrono::TimeDelta::hours(1);
         for message in [ledger, weekly] {
             digests
-                .hold(message, "Newsletters", at)
+                .hold(
+                    message,
+                    "Newsletters",
+                    postio_model::chrono_bridge::to_timestamp(at),
+                )
                 .await
                 .expect("held");
         }
         digests
-            .deliver("Newsletters", at, at)
+            .deliver(
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(at),
+                postio_model::chrono_bridge::to_timestamp(at),
+            )
             .await
             .expect("delivered")
             .expect("a delivery")
@@ -310,7 +318,7 @@ fn a_reference_that_no_longer_resolves_is_not_shown() {
             .set_summary(
                 delivery,
                 &serde_json::to_string(&stored).expect("json"),
-                chrono::Utc::now(),
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
             )
             .await
             .expect("written");

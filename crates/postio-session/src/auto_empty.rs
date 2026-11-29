@@ -38,7 +38,12 @@ pub async fn run(
                     .acquire(WritePriority::Background)
                     .await;
                 let page = ExpiryRepository::new(&connection)
-                    .expired_in(account.id, role, cutoff, PAGE)
+                    .expired_in(
+                        account.id,
+                        role,
+                        postio_model::chrono_bridge::to_timestamp(cutoff),
+                        PAGE,
+                    )
                     .await?;
                 if page.messages.is_empty() {
                     break;
@@ -55,8 +60,14 @@ pub async fn run(
                     &connection,
                     |scope| async move {
                         for (mailbox, ids) in by_mailbox {
-                            postio_storage::actions::purge(&scope, account_id, mailbox, &ids, now)
-                                .await?;
+                            postio_storage::actions::purge(
+                                &scope,
+                                account_id,
+                                mailbox,
+                                &ids,
+                                postio_model::chrono_bridge::to_timestamp(now),
+                            )
+                            .await?;
                         }
                         Ok(())
                     },

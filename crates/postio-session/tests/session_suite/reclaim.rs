@@ -268,7 +268,7 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
                         from: inbox,
                         to: archive.id,
                     },
-                    at,
+                    postio_model::chrono_bridge::to_timestamp(at),
                 )
                 .await
                 .expect("enqueue");
@@ -277,9 +277,15 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
         let (old_done, old_at) = enqueued[0];
         let (recent_done, recent_at) = enqueued[1];
         let (pending, _) = enqueued[2];
-        queue.mark_done(old_done, old_at).await.expect("settle");
         queue
-            .mark_done(recent_done, recent_at)
+            .mark_done(old_done, postio_model::chrono_bridge::to_timestamp(old_at))
+            .await
+            .expect("settle");
+        queue
+            .mark_done(
+                recent_done,
+                postio_model::chrono_bridge::to_timestamp(recent_at),
+            )
             .await
             .expect("settle");
         (old_done, recent_done, pending)

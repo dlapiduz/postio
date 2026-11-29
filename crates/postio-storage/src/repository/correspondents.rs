@@ -4,7 +4,6 @@
 //! resync adoption is not double counted); a failed send takes its one back. The sender's own
 //! addresses are never counted.
 
-use chrono::{DateTime, Utc};
 use postio_model::{AccountId, EmailAddress, MessageId};
 
 use super::from_millis;
@@ -17,7 +16,7 @@ use crate::store::Connection;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Correspondent {
     pub sent_count: u32,
-    pub last_sent_at: Option<DateTime<Utc>>,
+    pub last_sent_at: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug)]

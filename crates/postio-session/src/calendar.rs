@@ -61,7 +61,10 @@ pub async fn search_events<Z: TimeZone>(
         })
         .unwrap_or(now);
     let entries = CalendarRepository::new(&connection)
-        .next_of(&hits.events, from)
+        .next_of(
+            &hits.events,
+            postio_model::chrono_bridge::to_timestamp(from),
+        )
         .await
         .map_err(failed)?;
     tracing::info!(found = entries.len(), "searched the calendar");

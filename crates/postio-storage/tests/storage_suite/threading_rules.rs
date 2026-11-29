@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::test_corpus::{self, Category};
 use postio_model::{AccountId, MailboxId, Message, ThreadId};
 use postio_storage::Connection;
@@ -140,7 +139,10 @@ async fn cost_of_subject_path(others: i64) -> (usize, usize, ThreadId, ThreadId)
     let threading = ThreadingRepository::new(&connection, account.id);
     let messages = MessageRepository::new(&connection);
 
-    let start = Utc.with_ymd_and_hms(2026, 1, 1, 9, 0, 0).unwrap();
+    let start = jiff::civil::datetime(2026, 1, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut newest = ThreadId::new(0);
     for n in 0..others {
         let root = written(
@@ -149,7 +151,7 @@ async fn cost_of_subject_path(others: i64) -> (usize, usize, ThreadId, ThreadId)
             inbox,
             n,
             "Dock",
-            start + TimeDelta::hours(n),
+            start + jiff::SignedDuration::from_hours(n),
         )
         .await;
         newest = threading.thread(&root).await.expect("thread").thread_id;
@@ -160,7 +162,7 @@ async fn cost_of_subject_path(others: i64) -> (usize, usize, ThreadId, ThreadId)
         inbox,
         others,
         "Re: Dock",
-        start + TimeDelta::hours(others) + TimeDelta::days(1),
+        start + jiff::SignedDuration::from_hours(others) + jiff::SignedDuration::from_hours(24),
     )
     .await;
     let mut joined = ThreadId::new(0);
@@ -177,13 +179,9 @@ async fn written(
     inbox: MailboxId,
     n: i64,
     subject: &str,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> Message {
-    let mut message = Message::new(
-        account,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at),
-    );
+    let mut message = Message::new(account, inbox, at);
     message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
         "<dock-{n}@example.com>"
     )));

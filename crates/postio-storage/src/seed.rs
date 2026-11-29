@@ -2,7 +2,6 @@
 //! store.
 //! Bodies live in the blob store and are not written, so `body_state` is `NotFetched`.
 
-use chrono::{DateTime, Duration, TimeZone, Utc};
 use postio_model::{
     Account, Attachment, BodyState, EmailAddress, Flag, FlagSet, Mailbox, MailboxRole, Message,
     RfcMessageId,
@@ -50,10 +49,11 @@ pub const LONG_THREAD: &[usize] = &[7];
 const BATCH_SIZE: usize = 1_000;
 
 /// Fixed, not `Utc::now`, so one seed gives one store.
-fn anchor() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 6, 1, 9, 0, 0)
-        .single()
-        .expect("a fixed, valid calendar date")
+fn anchor() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 6, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 /// Seeds the `.eml` corpus, for a screenshot or UI test. Panics if a write fails.
@@ -138,14 +138,10 @@ async fn seed_corpus(database: &Store, seed: u64, downloaded: bool) -> SeedRepor
         let mailbox = weighted_mailbox(&folders, &mut rng);
         let received_at = recency(&mut rng, SMALL_SPREAD_DAYS);
         let parsed = postio_model::mime::parse(fixture.bytes());
-        let mut message = parsed.into_message(
-            account.id,
-            mailbox.id,
-            postio_model::chrono_bridge::to_timestamp(received_at),
-        );
+        let mut message = parsed.into_message(account.id, mailbox.id, received_at);
         message.account_id = account.id;
         message.mailbox_id = mailbox.id;
-        message.received_at = postio_model::chrono_bridge::to_timestamp(received_at);
+        message.received_at = received_at;
         message.date = Some(message.received_at);
         message.flags = assign_flags(&mut rng, mailbox.role);
         message.sync.body_state = BodyState::NotFetched;
@@ -227,8 +223,8 @@ pub async fn seed_extra_account(
         let mut message = fixture.parse();
         message.account_id = account.id;
         message.mailbox_id = mailbox.id;
-        message.received_at = postio_model::chrono_bridge::to_timestamp(received_at);
-        message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
+        message.received_at = received_at;
+        message.date = Some(received_at);
         message.flags = assign_flags(&mut rng, mailbox.role);
         message.sync.body_state = BodyState::NotFetched;
         file_message(&connection, account.id, &own, message).await;
@@ -256,7 +252,7 @@ pub async fn seed_conversations(database: &Store, seed: u64, lengths: &[usize]) 
     let mut rng = Rng::new(seed);
 
     let mut number = 0usize;
-    let mut offset = Duration::zero();
+    let mut offset = jiff::SignedDuration::ZERO;
     let mut message_count = 0;
     for (index, &length) in lengths.iter().enumerate() {
         let topic = TOPICS[index % TOPICS.len()];
@@ -265,14 +261,11 @@ pub async fn seed_conversations(database: &Store, seed: u64, lengths: &[usize]) 
             EmailAddress::new(Some(SENDERS[sender]), format!("sender{sender}@example.com"));
         let tail = if length >= 6 { 2 } else { 1 };
         for position in 0..length {
-            let received_at =
-                anchor() - offset - Duration::minutes(15 * (length - 1 - position) as i64);
-            let mut message = Message::new(
-                account.id,
-                inbox.id,
-                postio_model::chrono_bridge::to_timestamp(received_at),
-            );
-            message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
+            let received_at = anchor()
+                - offset
+                - jiff::SignedDuration::from_mins(15 * (length - 1 - position) as i64);
+            let mut message = Message::new(account.id, inbox.id, received_at);
+            message.date = Some(received_at);
             let from_correspondent = position % 2 == 0;
             let (from, to) = if from_correspondent {
                 (correspondent.clone(), account.address.clone())
@@ -321,7 +314,8 @@ pub async fn seed_conversations(database: &Store, seed: u64, lengths: &[usize]) 
             number += 1;
             message_count += 1;
         }
-        offset += Duration::minutes(15 * length as i64) + Duration::hours(3);
+        offset += jiff::SignedDuration::from_mins(15 * length as i64)
+            + jiff::SignedDuration::from_hours(3);
     }
     drop(connection);
 
@@ -391,7 +385,7 @@ pub async fn seed_recent_with_bodies(
     database: &Store,
     report: &SeedReport,
     count: usize,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
     seed: u64,
 ) -> Vec<MessageId> {
     let inbox = report
@@ -431,16 +425,13 @@ fn recent_message(
     n: usize,
     account: &Account,
     inbox: &Mailbox,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
     rng: &mut Rng,
 ) -> (Message, postio_model::MessageBody) {
-    let received_at = now - Duration::minutes(i64::from(rng.below(30 * 24 * 60 - 60)));
-    let mut message = Message::new(
-        account.id,
-        inbox.id,
-        postio_model::chrono_bridge::to_timestamp(received_at),
-    );
-    message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
+    let received_at =
+        now - jiff::SignedDuration::from_mins(i64::from(rng.below(30 * 24 * 60 - 60)));
+    let mut message = Message::new(account.id, inbox.id, received_at);
+    message.date = Some(received_at);
     let (name, address) = RECENT_SENDERS[rng.below(RECENT_SENDERS.len() as u32) as usize];
     let topic = TOPICS[rng.below(TOPICS.len() as u32) as usize].to_lowercase();
     message.from = vec![EmailAddress::new(Some(name), address)];
@@ -706,10 +697,10 @@ fn weighted_mailbox<'a>(folders: &'a [Mailbox], rng: &mut Rng) -> &'a Mailbox {
         .expect("create_folders always creates at least one folder")
 }
 
-fn recency(rng: &mut Rng, spread_days: i64) -> DateTime<Utc> {
+fn recency(rng: &mut Rng, spread_days: i64) -> jiff::Timestamp {
     let minutes = spread_days.saturating_mul(24 * 60);
     let back = i64::from(rng.below(minutes.min(u32::MAX as i64) as u32));
-    anchor() - Duration::minutes(back)
+    anchor() - jiff::SignedDuration::from_mins(back)
 }
 
 fn assign_flags(rng: &mut Rng, role: MailboxRole) -> FlagSet {
@@ -763,12 +754,8 @@ const SENDERS: &[&str] = &[
 
 fn synthetic_message(n: usize, account: &Account, mailbox: &Mailbox, rng: &mut Rng) -> Message {
     let received_at = recency(rng, LARGE_SPREAD_DAYS);
-    let mut message = Message::new(
-        account.id,
-        mailbox.id,
-        postio_model::chrono_bridge::to_timestamp(received_at),
-    );
-    message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
+    let mut message = Message::new(account.id, mailbox.id, received_at);
+    message.date = Some(received_at);
 
     let sender = rng.below(SENDERS.len() as u32) as usize;
     let topic = TOPICS[rng.below(TOPICS.len() as u32) as usize];
@@ -823,12 +810,12 @@ impl Rng {
 }
 
 /// Stamps every folder `report` created as synced at `at`. Panics if a write fails.
-pub async fn stamp_synced(database: &Store, report: &SeedReport, at: DateTime<Utc>) {
+pub async fn stamp_synced(database: &Store, report: &SeedReport, at: jiff::Timestamp) {
     let connection = database.connect().await.expect("a checked-out connection");
     let repository = MailboxRepository::new(&connection);
     for mailbox in &report.mailboxes {
         let mut mailbox = mailbox.clone();
-        mailbox.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(at));
+        mailbox.last_synced_at = Some(at);
         repository
             .update(&mailbox)
             .await
@@ -838,7 +825,7 @@ pub async fn stamp_synced(database: &Store, report: &SeedReport, at: DateTime<Ut
 
 /// Queues one message to send and leaves it unsent, through `queue_send` as the composer does.
 /// Panics if a write fails.
-pub async fn queue_one_to_send(database: &Store, account: AccountId, at: DateTime<Utc>) {
+pub async fn queue_one_to_send(database: &Store, account: AccountId, at: jiff::Timestamp) {
     let connection = database.connect().await.expect("a checked-out connection");
     let drafts = crate::repository::DraftRepository::new(&connection);
     let mut draft = postio_model::Draft::new(account);

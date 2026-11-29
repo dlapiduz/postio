@@ -129,7 +129,10 @@ mod tests {
             .expect("a thread");
         let earlier = member(&connection, account.id, inbox, thread.id, 10).await;
         MessageRepository::new(&connection)
-            .snooze(&[earlier.id], later())
+            .snooze(
+                &[earlier.id],
+                postio_model::chrono_bridge::to_timestamp(later()),
+            )
             .await
             .expect("asleep");
         Scene {
@@ -219,7 +222,13 @@ mod tests {
             20,
         )
         .await;
-        messages.snooze(&[old.id], later()).await.expect("asleep");
+        messages
+            .snooze(
+                &[old.id],
+                postio_model::chrono_bridge::to_timestamp(later()),
+            )
+            .await
+            .expect("asleep");
         let old = messages.get(old.id).await.expect("read").expect("there");
         assert!(old.snoozed_until.is_some());
         let filed = [FiledMessage {

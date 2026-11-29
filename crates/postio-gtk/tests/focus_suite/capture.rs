@@ -53,12 +53,12 @@ pub(crate) async fn harbor_to_do(fixture: &Fixture) -> postio_model::MessageId {
             excerpt: Some(sentence.to_owned()),
             starts_at: None,
             ends_at: None,
-            due_at: Some(
+            due_at: Some(postio_model::chrono_bridge::to_timestamp(
                 chrono::Utc
                     .with_ymd_and_hms(2026, 9, 30, 12, 0, 0)
                     .single()
                     .expect("a time"),
-            ),
+            )),
             invite: None,
             invite_state: None,
             answer: None,

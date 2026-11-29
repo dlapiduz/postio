@@ -419,7 +419,11 @@ fn a_focus_select_all_archives_what_focus_lists_and_never_held_mail() {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(held, "The Ledger", Utc::now())
+            .hold(
+                held,
+                "The Ledger",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held for its digest");
     });
@@ -3873,9 +3877,7 @@ fn a_to_do_with_a_deadline_is_marked_due_that_day() {
         marker.excerpt.as_deref(),
         Some("Please leave comments by Wednesday")
     );
-    let due = marker
-        .due_at
-        .expect("a due date")
+    let due = postio_model::chrono_bridge::from_timestamp(marker.due_at.expect("a due date"))
         .with_timezone(&chrono::Local)
         .date_naive();
     assert_eq!(
@@ -3934,7 +3936,11 @@ fn a_question_brings_its_message_out_of_a_digest_hold() {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(question, "Newsletters", Utc::now())
+            .hold(
+                question,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held at filing");
     });
@@ -4169,8 +4175,16 @@ fn an_invitation_is_marked_with_its_event_and_can_be_answered() {
         marker.source,
         postio_storage::repository::MarkerSource::Calendar
     );
-    assert_eq!(marker.starts_at, Some(start));
-    assert_eq!(marker.ends_at, Some(start + chrono::TimeDelta::minutes(45)));
+    assert_eq!(
+        marker.starts_at,
+        Some(postio_model::chrono_bridge::to_timestamp(start))
+    );
+    assert_eq!(
+        marker.ends_at,
+        Some(postio_model::chrono_bridge::to_timestamp(
+            start + chrono::TimeDelta::minutes(45)
+        ))
+    );
     assert_eq!(
         marker.invite_state,
         Some(postio_storage::repository::InviteState::Open)
@@ -4211,7 +4225,7 @@ fn a_floating_time_is_placed_on_the_user_s_clock() {
         .with_timezone(&Utc);
     assert_eq!(
         marker_on(&world, request).and_then(|marker| marker.starts_at),
-        Some(ten)
+        Some(postio_model::chrono_bridge::to_timestamp(ten))
     );
 }
 
@@ -4316,7 +4330,10 @@ fn an_update_moves_the_invitation_to_its_new_time() {
     focus_caught_up(&world);
 
     let marker = marker_on(&world, request).expect("a marker");
-    assert_eq!(marker.starts_at, Some(moved));
+    assert_eq!(
+        marker.starts_at,
+        Some(postio_model::chrono_bridge::to_timestamp(moved))
+    );
     assert_eq!(marker.invite.map(|invite| invite.sequence), Some(1));
 }
 
@@ -4379,14 +4396,18 @@ fn held_at(world: &World, at: chrono::DateTime<Utc>) -> MessageId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(message, "Newsletters", at)
+            .hold(
+                message,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(at),
+            )
             .await
             .expect("held");
     });
     message
 }
 
-pub(crate) fn deliveries(world: &World) -> Vec<(String, chrono::DateTime<Utc>, Vec<MessageId>)> {
+pub(crate) fn deliveries(world: &World) -> Vec<(String, jiff::Timestamp, Vec<MessageId>)> {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let rows: Vec<(i64, String, i64)> = postio_storage::sql::all(
@@ -4453,7 +4474,7 @@ fn held_mail_is_delivered_as_one_digest_when_its_rule_comes_due() {
         deliveries(&world),
         vec![(
             "Newsletters".to_owned(),
-            on(27, 9).with_timezone(&Utc),
+            postio_model::chrono_bridge::to_timestamp(on(27, 9).with_timezone(&Utc)),
             vec![wednesday]
         )]
     );
@@ -4475,7 +4496,7 @@ fn a_digest_missed_while_focus_was_closed_is_delivered_once() {
         deliveries(&world),
         vec![(
             "Newsletters".to_owned(),
-            on(27, 9).with_timezone(&Utc),
+            postio_model::chrono_bridge::to_timestamp(on(27, 9).with_timezone(&Utc)),
             held
         )],
         "one digest, as of the last due time, nothing lost or doubled"
@@ -4856,7 +4877,11 @@ fn a_conversation_search_says_which_of_its_hits_a_digest_holds() {
     seed.rt.block_on(async {
         let connection = seed.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(best, "Newsletters", Utc::now())
+            .hold(
+                best,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held");
     });

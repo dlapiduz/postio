@@ -1,8 +1,6 @@
 //! A thread never spans accounts (ADR 0005 Q2); the unified list folds threads from different
 //! accounts into one row when their roots share an `RfcMessageId` or, roots missing, their subjects
 //! match within the coalescing window. Dedupe is display-only, and the view is the inboxes (#1692).
-
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::ids::{AccountId, MailboxId, MessageId, ThreadId};
 use postio_model::{Message, RfcMessageId};
 use postio_storage::Connection;
@@ -11,8 +9,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(hour: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 10, 0, 0, 0).unwrap() + TimeDelta::hours(hour)
+fn at(hour: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 10, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(hour)
 }
 
 async fn file(
@@ -24,11 +26,7 @@ async fn file(
     references: &[&str],
     subject: &str,
 ) -> (MessageId, ThreadId) {
-    let mut message = Message::new(
-        account,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(at(hour)),
-    );
+    let mut message = Message::new(account, mailbox, at(hour));
     message.rfc_message_id = rfc.map(RfcMessageId::new);
     message.references = references.iter().map(RfcMessageId::new).collect();
     message.subject = Some(subject.to_owned());

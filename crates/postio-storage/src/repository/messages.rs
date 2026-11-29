@@ -7,7 +7,6 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, Attachment, BlobId, BodyState, Disposition, DraftState, EmailAddress, Flag, FlagSet,
     Generation, LabelId, LocalSyncState, MailboxId, MailboxRole, Message, MessageId, ModSeq,
@@ -19,7 +18,7 @@ pub use postio_model::ListScope;
 
 use postio_model::promoted::PromotedHeaders;
 
-use super::{from_millis, require_persisted, timestamp_from_millis, to_millis, unknown_enum};
+use super::{from_millis, require_persisted, to_millis, unknown_enum};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -37,7 +36,7 @@ pub struct MessageListRow {
     pub from: Option<EmailAddress>,
     pub subject: Option<String>,
     pub preview: Option<String>,
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
     pub seen: bool,
     pub flagged: bool,
     pub answered: bool,
@@ -45,14 +44,14 @@ pub struct MessageListRow {
     /// distinct states.
     pub send_state: Option<DraftState>,
     /// `None` for everything else, including a send waiting only on the drainer.
-    pub send_at: Option<DateTime<Utc>>,
+    pub send_at: Option<jiff::Timestamp>,
     pub has_attachments: bool,
     pub size: u64,
     /// A column of the list query: a lookup per row through `ThreadRepository::get` cost five
     /// statements per row (#1613).
     pub thread_count: Option<u32>,
     /// `received_at` when filed, the wake time once a snooze has woken it.
-    pub sort_at: DateTime<Utc>,
+    pub sort_at: jiff::Timestamp,
 }
 
 impl MessageListRow {
@@ -71,8 +70,8 @@ impl MessageListRow {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ListCursor {
-    pub received_at: DateTime<Utc>,
-    pub sort_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
+    pub sort_at: jiff::Timestamp,
     /// Breaks ties between messages received in the same millisecond, making the order total.
     pub id: MessageId,
 }
@@ -411,7 +410,7 @@ pub struct BackfillCandidate {
     /// it, so a short note carrying a big PDF still has its words fetched. An estimate; equals
     /// `size` when the structure was never recorded.
     pub text_size: u64,
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
     pub mailbox_role: MailboxRole,
 }
 
@@ -602,7 +601,7 @@ impl<'a> MessageRepository<'a> {
                             &transaction,
                             message.account_id,
                             message.mailbox_id,
-                            postio_model::chrono_bridge::from_timestamp(message.received_at),
+                            message.received_at,
                             message.size,
                         )
                         .await?
@@ -706,9 +705,9 @@ impl<'a> MessageRepository<'a> {
     pub async fn focus_inbox_window(
         &self,
         mailbox: MailboxId,
-        after: Option<(DateTime<Utc>, MessageId)>,
+        after: Option<(jiff::Timestamp, MessageId)>,
         limit: u32,
-    ) -> Result<Vec<(MessageId, DateTime<Utc>)>> {
+    ) -> Result<Vec<(MessageId, jiff::Timestamp)>> {
         let (at, id) = after.map_or((i64::MAX, i64::MAX), |(at, id)| (to_millis(at), id.get()));
         sql::all(
             self.connection,
@@ -991,7 +990,7 @@ impl<'a> MessageRepository<'a> {
 
     /// Never touched by `insert`/`write_update`: a row is never born snoozed, so a header sync has
     /// nothing to clobber (migration 0021).
-    pub async fn snooze(&self, ids: &[MessageId], until: DateTime<Utc>) -> Result<usize> {
+    pub async fn snooze(&self, ids: &[MessageId], until: jiff::Timestamp) -> Result<usize> {
         if ids.is_empty() {
             return Ok(0);
         }
@@ -1045,7 +1044,11 @@ impl<'a> MessageRepository<'a> {
     /// Visibility never depends on this running: queries read `snoozed_until` against wall-clock
     /// time. This clears the column (so the `mailboxes.snoozed_count` trigger fires) and names what
     /// to repaint.
-    pub async fn wake_due(&self, account: AccountId, now: DateTime<Utc>) -> Result<Vec<MailboxId>> {
+    pub async fn wake_due(
+        &self,
+        account: AccountId,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<MailboxId>> {
         let now_millis = to_millis(now);
         // Cached: this runs every five seconds for the life of the process, and preparing it afresh
         // put `sqlite3RunParser` into an idle profile (#1237).
@@ -2559,9 +2562,8 @@ fn read_message(row: &Row) -> Result<Message> {
         cc: Vec::new(),
         bcc: Vec::new(),
         subject: row.col(7)?,
-        date: (row.col::<Option<i64>>(8)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
-        received_at: timestamp_from_millis(row.col(9)?),
+        date: (row.col::<Option<i64>>(8)?.map(from_millis)),
+        received_at: from_millis(row.col(9)?),
         body: postio_model::MessageBody::default(),
         preview: row.col(10)?,
         attachments: Vec::new(),
@@ -2594,8 +2596,7 @@ fn read_message(row: &Row) -> Result<Message> {
             flags_dirty: row.col(19)?,
             has_pending_operations: row.col(20)?,
             deleted_locally: row.col(21)?,
-            last_synced_at: (row.col::<Option<i64>>(22)?.map(from_millis))
-                .map(postio_model::chrono_bridge::to_timestamp),
+            last_synced_at: (row.col::<Option<i64>>(22)?.map(from_millis)),
         },
         raw_blob_id: row.col::<Option<String>>(23)?.map(BlobId::new),
         content_type: row.col(24)?,
@@ -2604,8 +2605,7 @@ fn read_message(row: &Row) -> Result<Message> {
         text_part_headers: row.col(27)?,
         html_part_id: row.col(28)?,
         html_part_headers: row.col(29)?,
-        snoozed_until: (row.col::<Option<i64>>(30)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
+        snoozed_until: (row.col::<Option<i64>>(30)?.map(from_millis)),
         text_is_flowed: row.col(31)?,
         read_receipt_requested: row.col(32)?,
         promoted: match (row.col::<Option<bool>>(33)?, row.col::<Option<i64>>(34)?) {
@@ -2835,7 +2835,7 @@ async fn find_awaiting_headerless(
     connection: &Connection,
     account_id: AccountId,
     mailbox_id: MailboxId,
-    received_at: DateTime<Utc>,
+    received_at: jiff::Timestamp,
     size: u64,
 ) -> Result<Option<MessageId>> {
     let mut statement = sql::statement(

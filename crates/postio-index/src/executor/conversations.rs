@@ -919,8 +919,8 @@ fn candidate(fold: &Fold, conversation: &Conversation, rows: &HashMap<i64, Hydra
         subject: row.and_then(|row| row.subject.clone()),
         from_name: row.and_then(|row| row.from_name.clone()),
         from_address: row.and_then(|row| row.from_address.clone()),
-        received_at: from_millis(best.received_at),
-        aged_from: from_millis(best.aged_from),
+        received_at: postio_model::chrono_bridge::from_timestamp(from_millis(best.received_at)),
+        aged_from: postio_model::chrono_bridge::from_timestamp(from_millis(best.aged_from)),
         preview: None,
         snippet: String::new(),
         bm25: best.text,
@@ -1106,14 +1106,14 @@ fn hit(
         matches.push(Match {
             source: Source::Subject,
             passage: None,
-            when,
+            when: when.map(postio_model::chrono_bridge::from_timestamp),
         });
     }
     if best.in_body {
         matches.push(Match {
             source: Source::Body,
             passage: None,
-            when,
+            when: when.map(postio_model::chrono_bridge::from_timestamp),
         });
     }
     let named: Vec<&(AttachmentId, String)> = row
@@ -1128,7 +1128,7 @@ fn hit(
                 name: name.clone(),
             },
             passage: None,
-            when,
+            when: when.map(postio_model::chrono_bridge::from_timestamp),
         });
     }
     let read: Vec<&super::FileMatch> = files
@@ -1143,7 +1143,7 @@ fn hit(
                 location: file.location.clone(),
             },
             passage: None,
-            when,
+            when: when.map(postio_model::chrono_bridge::from_timestamp),
         });
     }
 
@@ -1195,7 +1195,7 @@ fn hit(
             .from_address
             .clone()
             .map(|address| EmailAddress::new(row.from_name.clone(), address)),
-        newest_match: from_millis(conversation.newest),
+        newest_match: postio_model::chrono_bridge::from_timestamp(from_millis(conversation.newest)),
         messages,
         unread,
         has_attachments,
