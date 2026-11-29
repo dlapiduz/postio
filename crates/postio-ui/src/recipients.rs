@@ -199,9 +199,9 @@ mod tests {
     ) -> Correspondent {
         let mut contact = person(name, &[address]);
         contact.times_seen = seen;
-        contact.last_seen_at = Some(
+        contact.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
             Utc.with_ymd_and_hms(2026, 9, 26, 16, 0, 0).unwrap() - chrono::Duration::days(days_ago),
-        );
+        ));
         Correspondent {
             contact,
             sent_count: sent,

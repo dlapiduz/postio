@@ -315,7 +315,10 @@ pub fn intro_view(
     keymap: &Keymap,
     now: DateTime<Local>,
 ) -> IntroView {
-    let when = introduction.last_at.map(|at| {
+    let last_at = introduction
+        .last_at
+        .map(postio_model::chrono_bridge::from_timestamp);
+    let when = last_at.map(|at| {
         let local = at.with_timezone(&now.timezone());
         format!("{} {}", last_word(Some(at), now), local.format("%H:%M"))
     });
@@ -326,9 +329,7 @@ pub fn intro_view(
         (n, None) => format!("Sent {n} messages"),
     };
     let first = if stats.messages <= 1 {
-        let day = introduction
-            .last_at
-            .map_or_else(|| "today".to_owned(), |at| last_word(Some(at), now));
+        let day = last_at.map_or_else(|| "today".to_owned(), |at| last_word(Some(at), now));
         format!("First email {day}")
     } else {
         format!("{} emails so far", stats.messages)
@@ -560,7 +561,9 @@ mod tests {
                 phones: vec!["+1 555 0142".into()],
                 websites: vec!["harbordata.example".into()],
             },
-            last_at: Some(now().with_timezone(&Utc)),
+            last_at: Some(postio_model::chrono_bridge::to_timestamp(
+                now().with_timezone(&Utc),
+            )),
             with: vec!["Ben Adeyemi".into()],
         };
         let popover = view(
@@ -759,7 +762,7 @@ mod tests {
         person.title = None;
         person.organization = None;
         assert_eq!(role_line(&person), "Seen in your mail");
-        person.saved_at = Some(Utc::now());
+        person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
         assert_eq!(role_line(&person), "In your contacts");
         person.kind = ContactKind::Newsletter;
         assert_eq!(role_line(&person), "Newsletter");

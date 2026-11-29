@@ -114,7 +114,10 @@ async fn an_address_with_mail_and_no_person_gets_one_on_demand_and_only_once() {
     );
     assert_eq!(ada.times_seen, 3, "three messages, once each");
     assert_eq!(ada.written, 1, "one of them was sent from my own address");
-    assert_eq!(ada.last_seen_at, Some(at(5)));
+    assert_eq!(
+        ada.last_seen_at,
+        Some(postio_model::chrono_bridge::to_timestamp(at(5)))
+    );
     assert_eq!(ada.addresses.len(), 1);
     assert_eq!(
         contacts.count(ContactView::Written).await.unwrap(),
@@ -375,7 +378,10 @@ async fn new_mail_from_an_address_the_catch_up_has_not_reached_keeps_its_history
         ada.written, 1,
         "the history includes the message the user sent"
     );
-    assert_eq!(ada.last_seen_at, Some(at(9)));
+    assert_eq!(
+        ada.last_seen_at,
+        Some(postio_model::chrono_bridge::to_timestamp(at(9)))
+    );
     assert_eq!(
         contacts.unowned_count().await.unwrap(),
         0,
