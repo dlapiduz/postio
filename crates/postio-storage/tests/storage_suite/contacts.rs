@@ -116,7 +116,10 @@ async fn seeing_the_same_address_twice_is_one_person_seen_twice() {
         stored.times_seen, 2,
         "addresses compare case-insensitively (FR-011)"
     );
-    assert_eq!(stored.last_seen_at, Some(at(1)));
+    assert_eq!(
+        stored.last_seen_at,
+        Some(postio_model::chrono_bridge::to_timestamp(at(1)))
+    );
     assert_eq!(
         stored.addresses.len(),
         1,
@@ -162,7 +165,7 @@ async fn last_seen_never_moves_backwards_and_an_older_name_does_not_win() {
     assert_eq!(stored.times_seen, 2, "a late message is still a sighting");
     assert_eq!(
         stored.last_seen_at,
-        Some(at(10)),
+        Some(postio_model::chrono_bridge::to_timestamp(at(10))),
         "but it does not make them more recent"
     );
     assert_eq!(stored.display_name(), "Ada Now");

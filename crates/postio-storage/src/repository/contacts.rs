@@ -17,7 +17,7 @@ use postio_model::{
     SuggestionReason,
 };
 
-use super::{from_millis, to_millis};
+use super::{from_millis, timestamp_from_millis, to_millis};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -380,7 +380,7 @@ impl<'a> ContactRepository<'a> {
             sql::all_unbounded(self.connection, &queries[3], ids(), |row| {
                 Ok(postio_model::RecentMessage {
                     message: postio_model::MessageId::new(row.col(0)?),
-                    at: postio_model::chrono_bridge::to_timestamp(from_millis(row.col(1)?)),
+                    at: timestamp_from_millis(row.col(1)?),
                     outgoing: row.col::<String>(2)? == "out",
                 })
             })
@@ -391,7 +391,7 @@ impl<'a> ContactRepository<'a> {
             messages: count(messages),
             from_you: count(from_you),
             opened: count(opened),
-            last: last.map(|ms| postio_model::chrono_bridge::to_timestamp(from_millis(ms))),
+            last: last.map(timestamp_from_millis),
             months,
             recent,
         })
@@ -1012,7 +1012,7 @@ impl ContactRepository<'_> {
                 Ok(IssueRead {
                     message: postio_model::MessageId::new(row.col(0)?),
                     subject: row.col(1)?,
-                    at: from_millis(row.col(2)?),
+                    at: timestamp_from_millis(row.col(2)?),
                     opened: row.col::<i64>(3)? != 0,
                 })
             })
@@ -1399,7 +1399,7 @@ fn read_list_row(row: &Row) -> Result<ContactListRow> {
         name: row.col(1)?,
         preferred: row.col(2)?,
         address_count: row.col(3)?,
-        last_seen_at: row.col::<Option<i64>>(4)?.map(from_millis),
+        last_seen_at: row.col::<Option<i64>>(4)?.map(timestamp_from_millis),
         source: ContactSource::from_name(&source).ok_or_else(|| Error::UnknownEnum {
             column: "contacts.source",
             value: source.clone(),
@@ -3066,9 +3066,7 @@ async fn note_month_and_ring(
     now: &Recording<'_>,
     seen: &Seen<'_>,
 ) -> Result<()> {
-    let month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(from_millis(
-        now.at,
-    )));
+    let month = postio_model::month_key(timestamp_from_millis(now.at));
     sql::execute(
         connection,
         "INSERT INTO address_months (address_id, month, n) VALUES (?1, ?2, 1)
@@ -3370,9 +3368,7 @@ impl ContactRepository<'_> {
                         .as_deref()
                         .and_then(postio_model::AddressLabel::from_name),
                     bounced: row.col::<Option<i64>>(2)?.is_some(),
-                    bounced_at: row
-                        .col::<Option<i64>>(2)?
-                        .map(|ms| postio_model::chrono_bridge::to_timestamp(from_millis(ms))),
+                    bounced_at: row.col::<Option<i64>>(2)?.map(timestamp_from_millis),
                 })
             },
         )
@@ -3970,9 +3966,7 @@ impl ContactRepository<'_> {
         })
         .await?;
         Ok(postio_model::SenderPrior {
-            saved_at: held
-                .0
-                .map(|ms| postio_model::chrono_bridge::to_timestamp(from_millis(ms))),
+            saved_at: held.0.map(timestamp_from_millis),
             title: held.1,
             organization: held.2,
             added,
@@ -4355,7 +4349,7 @@ pub(super) fn read_person(row: &Row) -> Result<Contact> {
         addresses: Vec::new(),
         seen_name: row.col(7)?,
         times_seen: row.col(8)?,
-        last_seen_at: row.col::<Option<i64>>(9)?.map(from_millis),
+        last_seen_at: row.col::<Option<i64>>(9)?.map(timestamp_from_millis),
         written: row.col(10)?,
         kind: ContactKind::from_name(&kind).ok_or_else(|| Error::UnknownEnum {
             column: "contacts.kind",
@@ -4365,7 +4359,7 @@ pub(super) fn read_person(row: &Row) -> Result<Contact> {
             column: "contacts.kind_source",
             value: kind_source.clone(),
         })?,
-        saved_at: row.col::<Option<i64>>(13)?.map(from_millis),
+        saved_at: row.col::<Option<i64>>(13)?.map(timestamp_from_millis),
         given_name: row.col(14)?,
         family_name: row.col(15)?,
         show_as: ShowAs::from_name(&show_as).ok_or_else(|| Error::UnknownEnum {
@@ -4384,7 +4378,7 @@ fn read_address(row: &Row, at: usize) -> Result<ContactAddress> {
             row.col::<String>(at + 1)?,
         ),
         times_seen: row.col(at + 3)?,
-        last_seen_at: row.col::<Option<i64>>(at + 4)?.map(from_millis),
+        last_seen_at: row.col::<Option<i64>>(at + 4)?.map(timestamp_from_millis),
         written: row.col(at + 5)?,
     })
 }

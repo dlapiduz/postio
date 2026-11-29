@@ -762,7 +762,7 @@ mod tests {
         person.title = None;
         person.organization = None;
         assert_eq!(role_line(&person), "Seen in your mail");
-        person.saved_at = Some(Utc::now());
+        person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
         assert_eq!(role_line(&person), "In your contacts");
         person.kind = ContactKind::Newsletter;
         assert_eq!(role_line(&person), "Newsletter");

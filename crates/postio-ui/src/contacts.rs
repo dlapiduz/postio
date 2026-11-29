@@ -35,7 +35,11 @@ pub fn secondary_line(row: &ContactListRow, now: DateTime<Local>) -> String {
         1 => "1 address".to_owned(),
         n => format!("{n} addresses"),
     };
-    match last_in_touch(row.last_seen_at, now) {
+    match last_in_touch(
+        row.last_seen_at
+            .map(postio_model::chrono_bridge::from_timestamp),
+        now,
+    ) {
         Some(when) => format!("{count} · {when}"),
         None => count,
     }
@@ -220,7 +224,7 @@ mod tests {
             name: "Ada Lovelace".into(),
             preferred: Some("ada@example.com".into()),
             address_count: addresses,
-            last_seen_at: last,
+            last_seen_at: last.map(postio_model::chrono_bridge::to_timestamp),
             source,
             state: ContactState::Live,
             sort_key: "ada lovelace".into(),
@@ -662,7 +666,9 @@ mod join_tests {
         person.name = name.map(str::to_owned);
         person.seen_name = seen.map(str::to_owned);
         person.organization = organization.map(str::to_owned);
-        person.last_seen_at = Some(Utc.with_ymd_and_hms(2026, 3, day, 12, 0, 0).unwrap());
+        person.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 3, day, 12, 0, 0).unwrap(),
+        ));
         person
     }
 
