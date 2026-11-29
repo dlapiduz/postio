@@ -136,6 +136,14 @@ pub fn from_millis(millis: i64) -> DateTime<Utc> {
     })
 }
 
+pub fn timestamp_from_millis(millis: i64) -> jiff::Timestamp {
+    jiff::Timestamp::from_millisecond(millis).unwrap_or(if millis < 0 {
+        jiff::Timestamp::MIN
+    } else {
+        jiff::Timestamp::MAX
+    })
+}
+
 /// Only fires for a database written by a newer Postio or edited by hand: guessing would be worse.
 pub(crate) fn unknown_enum(column: &'static str, value: impl Into<String>) -> Error {
     Error::UnknownEnum {

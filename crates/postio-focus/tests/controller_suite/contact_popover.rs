@@ -406,7 +406,7 @@ fn jonas() -> ContactGlance {
             phones: vec!["+1 555 0142".into()],
             websites: Vec::new(),
         },
-        last_at: Some(Utc::now()),
+        last_at: Some(postio_model::chrono_bridge::to_timestamp(Utc::now())),
         with: vec!["Ben Adeyemi".into()],
     });
     glance

@@ -45,7 +45,9 @@ fn row(n: i64, name: &str, kind: ContactKind) -> ContactListRow {
             name.to_lowercase().replace(' ', ".")
         )),
         address_count: 1,
-        last_seen_at: Some(Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap()),
+        last_seen_at: Some(postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+        )),
         source: ContactSource::Mail,
         state: ContactState::Live,
         sort_key: name.to_lowercase(),
@@ -480,7 +482,9 @@ fn unsubscribe_on_a_lists_card_acts_on_its_newest_message() {
     list.issues = vec![postio_model::IssueRead {
         message: postio_model::MessageId::new(77),
         subject: "Minutes".into(),
-        at: Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+        at: postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+        ),
         opened: false,
     }];
     focus.handle_on(
