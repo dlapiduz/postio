@@ -2123,7 +2123,7 @@ fn saving_from_the_popover_writes_what_it_says_and_a_notify_search_starts_seen()
             pin: true,
             notify: true,
             dates: postio_ui::saved_search::Dates::Rolling {
-                today: postio_model::chrono_bridge::to_date(today().date_naive())
+                today: today().date()
             },
         }
     );
@@ -2184,10 +2184,7 @@ fn ways_out_counted(
     query: &str,
     counts: &[Counted],
 ) -> Vec<(postio_search::relax::Relaxation, Counted)> {
-    let parsed = postio_search::parse(
-        query,
-        postio_model::chrono_bridge::to_date(today().date_naive()),
-    );
+    let parsed = postio_search::parse(query, today().date());
     let offered = postio_search::relax::relax(&parsed);
     assert_eq!(offered.len(), counts.len(), "{offered:?}");
     offered.into_iter().zip(counts.iter().copied()).collect()

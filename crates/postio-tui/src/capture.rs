@@ -136,7 +136,7 @@ impl Sheet {
         let picks = &self.view.picks;
         let at = picks
             .iter()
-            .position(|pick| pick.day == self.view.due.map(postio_model::chrono_bridge::to_date))
+            .position(|pick| pick.day == self.view.due)
             .unwrap_or(picks.len().saturating_sub(1));
         let next = at
             .saturating_add_signed(by)

@@ -1,7 +1,5 @@
 //! Thread ▾'s menu and the outline, over the message window, and the thread verbs they and the
 //! keys share: mute, split, and the two "this message only" verbs.
-
-use chrono::Local;
 use postio_core::{Command, CommandId, MessageTarget};
 use postio_model::{ThreadId, ThreadView};
 use postio_ui::thread_outline::{self as words, OutlineRow};
@@ -249,14 +247,12 @@ impl FocusController {
         current: usize,
         from_row: Option<u32>,
     ) -> Vec<Step> {
-        let now = self.pickers.clock.unwrap_or_else(Local::now);
-        let all = words::rows_of(
-            &view,
-            current,
-            &[],
-            self.keymap(),
-            postio_model::chrono_bridge::to_system_zoned(now),
-        );
+        let now = self
+            .pickers
+            .clock
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
+        let all = words::rows_of(&view, current, &[], self.keymap(), now);
         let outline = Outline {
             view,
             all,

@@ -1,5 +1,4 @@
 use crate::search_support::{List, asks, results_view, settle, shown};
-use chrono::{DateTime, Duration, Local, TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::CommandId;
 use postio_focus::{
@@ -13,16 +12,15 @@ use postio_ui::calendar::AgendaRow;
 use postio_ui::calendar::editor::EditorField;
 use postio_ui::keymap::KeyContext;
 
-fn local(day: u32, hour: u32) -> DateTime<Utc> {
-    Local
-        .with_ymd_and_hms(2026, 11, day, hour, 0, 0)
-        .earliest()
-        .expect("a local time")
-        .to_utc()
+fn local(day: u32, hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 11, day as i8, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
+        .timestamp()
 }
 
 fn stamp(day: u32, hour: u32) -> jiff::Timestamp {
-    postio_model::chrono_bridge::to_timestamp(local(day, hour))
+    local(day, hour)
 }
 
 fn linux() -> FocusController {
@@ -31,15 +29,14 @@ fn linux() -> FocusController {
         &postio_config::KeyBindings::default(),
         Platform::Freedesktop,
     )));
-    let noon = Local
-        .with_ymd_and_hms(2026, 11, 24, 12, 0, 0)
-        .earliest()
+    let noon = jiff::civil::datetime(2026, 11, 24, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap();
     let _ = focus.handle(Input::Clock(Some(noon)));
     focus
 }
 
-fn entry(id: i64, start: DateTime<Utc>, title: &str) -> AgendaEntry {
+fn entry(id: i64, start: jiff::Timestamp, title: &str) -> AgendaEntry {
     AgendaEntry {
         event: EventId::new(id),
         calendar: CalendarId::new(1),
@@ -47,8 +44,8 @@ fn entry(id: i64, start: DateTime<Utc>, title: &str) -> AgendaEntry {
         colour: None,
         title: title.to_owned(),
         location: String::new(),
-        start: postio_model::chrono_bridge::to_timestamp(start),
-        end: postio_model::chrono_bridge::to_timestamp(start + Duration::minutes(30)),
+        start,
+        end: start + jiff::SignedDuration::from_mins(30),
         all_day: false,
         floating: false,
         recurrence_id: None,
@@ -158,7 +155,13 @@ fn the_walk_near_the_end_asks_for_the_next_page_and_moves_on_into_it() {
     let mut focus = linux();
     let asked = run(&mut focus, CommandId::GoToCalendar);
     let first: Vec<AgendaEntry> = (0..50)
-        .map(|n| entry(n, local(24, 13) + Duration::hours(n), "Slot"))
+        .map(|n| {
+            entry(
+                n,
+                local(24, 13) + jiff::SignedDuration::from_hours(n),
+                "Slot",
+            )
+        })
         .collect();
     let mut drawn = answer(&mut focus, &asked, first);
     for _ in 0..45 {
@@ -180,7 +183,13 @@ fn the_walk_near_the_end_asks_for_the_next_page_and_moves_on_into_it() {
     assert!(matches!(anchor, AgendaAnchor::After(_)));
 
     let more = (50..60)
-        .map(|n| entry(n, local(24, 13) + Duration::hours(n), "Later"))
+        .map(|n| {
+            entry(
+                n,
+                local(24, 13) + jiff::SignedDuration::from_hours(n),
+                "Later",
+            )
+        })
         .collect();
     let _ = answer(&mut focus, &drawn, more);
     let view = frame(&run(&mut focus, CommandId::LastMessage)).expect("redrawn");
@@ -192,14 +201,10 @@ fn brackets_move_a_week_and_t_comes_back_to_today() {
     let (mut focus, _) = opened();
 
     let (_, anchor, _, _) = page_asked(&run(&mut focus, CommandId::CalendarNext));
-    let december = Local
-        .with_ymd_and_hms(2026, 12, 1, 0, 0, 0)
-        .earliest()
+    let december = jiff::civil::datetime(2026, 12, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap();
-    assert_eq!(
-        anchor,
-        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(december.to_utc()))
-    );
+    assert_eq!(anchor, AgendaAnchor::From(december.timestamp()));
     let (_, anchor, _, _) = page_asked(&run(&mut focus, CommandId::CalendarToday));
     assert_eq!(anchor, AgendaAnchor::From(stamp(24, 0)));
 }
@@ -649,7 +654,7 @@ fn c_opens_a_new_event_at_the_next_hour_and_save_posts_it_and_follows_it() {
     );
     assert_eq!(
         fields.end.duration_since(fields.start),
-        postio_model::chrono_bridge::to_duration(Duration::minutes(90))
+        jiff::SignedDuration::from_mins(90)
     );
     assert!(frame(&effects).expect("redrawn").editor.is_none());
 
@@ -719,7 +724,7 @@ fn mod_e_edits_the_open_event_keeping_its_time_and_a_series_asks_which() {
         (fields.start, fields.end),
         (
             stamp(24, 14),
-            postio_model::chrono_bridge::to_timestamp(local(24, 14) + Duration::minutes(30))
+            local(24, 14) + jiff::SignedDuration::from_mins(30)
         )
     );
 }
@@ -785,7 +790,7 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
     assert_eq!(event.occurrence.event, EventId::new(2));
     assert_eq!(
         *start,
-        postio_model::chrono_bridge::to_timestamp(local(24, 14) + Duration::days(7))
+        local(24, 14) + jiff::SignedDuration::from_hours(24 * 7)
     );
 }
 

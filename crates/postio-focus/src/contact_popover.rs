@@ -249,11 +249,7 @@ impl FocusController {
             card: self.policy.caps.contacts_view,
             introduction: glance.introduction.as_ref(),
         };
-        let view = words::view(
-            &facts,
-            self.bar.keymap(),
-            postio_model::chrono_bridge::to_system_zoned(self.bar.now()),
-        );
+        let view = words::view(&facts, self.bar.keymap(), self.bar.now());
         vec![Step::Show(Intent::ContactPopover(Box::new(view)))]
     }
 }

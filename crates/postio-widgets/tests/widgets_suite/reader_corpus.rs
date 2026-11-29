@@ -1,6 +1,13 @@
 //! Run as cases on the suite's main thread: a dropped web view queues teardown onto its thread's
 //! WebKit `RunLoop`, which nothing drains on a spawned thread (#272).
 
+use gtk::glib;
+use gtk::prelude::*;
+use postio_model::address::EmailAddress;
+use postio_model::message::MessageBody;
+use postio_model::test_corpus;
+use postio_ui::reader::document;
+use postio_widgets::reader::{BlobSource, Reader, RemoteImageAllowList};
 use std::cell::RefCell;
 use std::collections::HashMap;
 use std::io::Write;
@@ -10,15 +17,6 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::{Duration, Instant};
-
-use chrono::{TimeZone, Utc};
-use gtk::glib;
-use gtk::prelude::*;
-use postio_model::address::EmailAddress;
-use postio_model::message::MessageBody;
-use postio_model::test_corpus;
-use postio_ui::reader::document;
-use postio_widgets::reader::{BlobSource, Reader, RemoteImageAllowList};
 
 pub fn the_reader_renders_and_hardens_the_corpus() {
     assert_eq!(
@@ -329,7 +327,10 @@ pub fn the_reader_renders_and_hardens_the_corpus() {
     let ada = EmailAddress::new(Some("Ada Lovelace"), "ada@example.com");
     let bob = EmailAddress::new(Some("Bob"), "bob@example.com");
     let carol = EmailAddress::new(None::<&str>, "carol@example.org");
-    let date = Utc.with_ymd_and_hms(2026, 8, 12, 14, 32, 0).unwrap();
+    let date = jiff::civil::datetime(2026, 8, 12, 14, 32, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     header.set_message(
         std::slice::from_ref(&ada),
         std::slice::from_ref(&bob),

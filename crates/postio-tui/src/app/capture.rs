@@ -99,7 +99,9 @@ impl App {
             .as_ref()
             .and_then(|sheet| sheet.pick_by(by))
         {
-            Some(day) => self.tell(Told::CaptureDue(day)),
+            Some(day) => self.tell(Told::CaptureDue(
+                day.map(postio_model::chrono_bridge::to_date),
+            )),
             None => Vec::new(),
         }
     }
@@ -155,7 +157,8 @@ impl App {
                 sheet.focus(Field::Due);
                 match sheet.view().picks.get(index).map(|pick| pick.day) {
                     Some(day) => self.tell(Told::CaptureDue(
-                        day.map(postio_model::chrono_bridge::from_date),
+                        day.map(postio_model::chrono_bridge::from_date)
+                            .map(postio_model::chrono_bridge::to_date),
                     )),
                     None => Vec::new(),
                 }
@@ -469,7 +472,9 @@ mod tests {
         );
         assert_eq!(
             app.capture().unwrap().view().due,
-            Some(crate::test_support::now().date_naive())
+            Some(postio_model::chrono_bridge::to_date(
+                crate::test_support::now().date_naive()
+            ))
         );
         update(
             &mut app,

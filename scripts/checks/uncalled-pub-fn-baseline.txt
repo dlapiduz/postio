@@ -94,6 +94,7 @@ temporary_directory               # crates/postio-storage/src/blob.rs:145
 text_bytes                        # crates/postio-storage/src/repository/messages.rs:547
 thread_page                       # crates/postio-runtime/src/store/local.rs -- the threaded window under MailStore::list_page; for runtime_suite/thread_store, which measures it on purpose
 timing_out_after_the_payload      # crates/postio-smtp/src/transport.rs:594
+to_duration                       # crates/postio-model/src/chrono_bridge.rs:76 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 user_names                        # crates/postio-storage/src/repository/contacts.rs:924 -- what with_user_names reads
 vanishing_after_the_payload       # crates/postio-smtp/src/transport.rs:583
 vanishing_at                      # crates/postio-smtp/src/transport.rs:572

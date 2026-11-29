@@ -232,11 +232,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         } => Reply::Relaxations {
             stamp,
             answer: client
-                .relaxations(
-                    postio_model::AccountScope::Unified,
-                    query,
-                    postio_model::chrono_bridge::to_date(today),
-                )
+                .relaxations(postio_model::AccountScope::Unified, query, today)
                 .await
                 .map_err(|error| error.to_string()),
         },
@@ -273,9 +269,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                     negated: false,
                     filter: postio_search::query::Filter::From(address.clone()),
                 }),
-                postio_model::chrono_bridge::to_date(
-                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
-                ),
+                (postio_ui::clock::now()).clone().date(),
             );
             Reply::LatestFrom {
                 stamp,
@@ -365,11 +359,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         }
         Request::SavedCounts { searches, today } => Reply::SavedCounts(
             client
-                .saved_counts(
-                    postio_model::AccountScope::Unified,
-                    postio_model::chrono_bridge::to_date(today),
-                    searches,
-                )
+                .saved_counts(postio_model::AccountScope::Unified, today, searches)
                 .await
                 .map_err(|error| error.to_string()),
         ),
@@ -490,7 +480,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         } => Reply::DigestPreview {
             stamp,
             answer: client
-                .digest_preview(queries, postio_model::chrono_bridge::to_timestamp(since))
+                .digest_preview(queries, since)
                 .await
                 .map_err(|error| error.to_string()),
         },
@@ -708,11 +698,10 @@ async fn accounts(client: &Client) -> Result<crate::AccountsRead, String> {
         });
         if let Ok(mailboxes) = client.mailboxes(account.id).await {
             read.last_synced = read.last_synced.max(
-                (mailboxes
+                mailboxes
                     .iter()
                     .filter_map(|mailbox| mailbox.last_synced_at)
-                    .max())
-                .map(postio_model::chrono_bridge::from_timestamp),
+                    .max(),
             );
         }
     }

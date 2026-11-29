@@ -514,7 +514,9 @@ pub fn the_dialog_follows_the_message_dialogs_size_rule() {
         };
         fits("with no reminder");
         let composer = window.composer().expect("the composer");
-        composer.set_remind_at(Some(chrono::Utc::now() + chrono::Duration::days(3)));
+        composer.set_remind_at(Some(postio_model::chrono_bridge::to_timestamp(
+            chrono::Utc::now() + chrono::Duration::days(3),
+        )));
         crate::settle();
         fits("with a reminder chosen");
         assert_eq!(

@@ -2,14 +2,12 @@
 //! what a verb would aim at when it opened, wherever the cursor goes since. A queued send's toast
 //! carries an Undo of its own, which Undo runs first (#1752).
 
-use std::collections::{HashMap, HashSet};
-
-use chrono::{DateTime, Local};
 use postio_core::state::Selection;
 use postio_core::{Command, CommandId, Keymap, MessageTarget};
 use postio_model::{AccountId, Label, LabelId, Mailbox, MailboxId, MessageId, ThreadId};
 use postio_ui::focus_target::{Aim, AimRow};
 use postio_ui::pickers as words;
+use std::collections::{HashMap, HashSet};
 
 use crate::cursor::Rows;
 use crate::feed::Step;
@@ -116,7 +114,7 @@ impl Aimed {
 
 #[derive(Debug, Clone)]
 enum Choice {
-    At(DateTime<Local>),
+    At(jiff::ZonedDateTime),
     Label(Label),
     Create(String),
     Folder(MailboxId),
@@ -135,7 +133,7 @@ struct Open {
     kind: PickerKind,
     anchor: Anchor,
     target: String,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     aimed: Aimed,
     typed: String,
     shown: Vec<Shown>,
@@ -154,7 +152,7 @@ struct Open {
 
 #[derive(Debug, Default)]
 pub(crate) struct Pickers {
-    pub(crate) clock: Option<DateTime<Local>>,
+    pub(crate) clock: Option<jiff::ZonedDateTime>,
     open: Option<Open>,
     /// A read asked under an older stamp is for a picker no longer up.
     stamp: u64,
@@ -218,21 +216,15 @@ impl Pickers {
                 words::SNOOZE_TITLE,
                 PickerField::Date,
                 words::DATE_PLACEHOLDER,
-                Some(words::date_hint(
-                    &open.typed,
-                    postio_model::chrono_bridge::to_system_zoned(open.now),
-                )),
+                Some(words::date_hint(&open.typed, open.now.clone())),
                 words::snooze_footnote(keymap),
             ),
             PickerKind::Remind => (
                 words::REMIND_TITLE,
                 PickerField::Date,
                 words::DATE_PLACEHOLDER,
-                Some(words::date_hint(
-                    &open.typed,
-                    postio_model::chrono_bridge::to_system_zoned(open.now),
-                )),
-                words::remind_footnote(postio_model::chrono_bridge::to_system_zoned(open.now)),
+                Some(words::date_hint(&open.typed, open.now.clone())),
+                words::remind_footnote(open.now.clone()),
             ),
             PickerKind::Label => (
                 words::LABEL_TITLE,
@@ -287,28 +279,16 @@ impl Pickers {
         match open.kind {
             PickerKind::Snooze | PickerKind::Remind => {
                 let presets = match open.kind {
-                    PickerKind::Snooze => postio_ui::schedule::snooze_presets(
-                        postio_model::chrono_bridge::to_system_zoned(open.now),
-                    ),
-                    _ => postio_ui::schedule::remind_presets(
-                        postio_model::chrono_bridge::to_system_zoned(open.now),
-                    ),
+                    PickerKind::Snooze => postio_ui::schedule::snooze_presets(open.now.clone()),
+                    _ => postio_ui::schedule::remind_presets(open.now.clone()),
                 };
                 for (name, at) in presets {
                     let line = PickerRow {
                         name: name.to_owned(),
-                        detail: words::when_label(
-                            at.clone(),
-                            postio_model::chrono_bridge::to_system_zoned(open.now),
-                        ),
+                        detail: words::when_label(at.clone(), open.now.clone()),
                         ..blank()
                     };
-                    row(
-                        self,
-                        Choice::At(postio_model::chrono_bridge::from_zoned(&at)),
-                        true,
-                        line,
-                    );
+                    row(self, Choice::At(at.clone()), true, line);
                 }
             }
             PickerKind::Label => {
@@ -615,7 +595,8 @@ impl FocusController {
         let now = self
             .pickers
             .clock
-            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()));
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
         let ask = match kind {
             PickerKind::Label => Some(Request::Labels {
                 message: aimed.message,
@@ -714,15 +695,12 @@ impl FocusController {
         };
         let kind = open.kind;
         match kind {
-            PickerKind::Snooze | PickerKind::Remind => match words::typed(
-                &open.typed,
-                postio_model::chrono_bridge::to_system_zoned(open.now),
-            ) {
-                Some(at) => {
-                    self.picker_act(when(kind, postio_model::chrono_bridge::from_zoned(&at)))
+            PickerKind::Snooze | PickerKind::Remind => {
+                match words::typed(&open.typed, open.now.clone()) {
+                    Some(at) => self.picker_act(when(kind, at.clone())),
+                    None => Vec::new(),
                 }
-                None => Vec::new(),
-            },
+            }
             PickerKind::Label => {
                 let names = open.labels.iter().map(|label| label.name.as_str());
                 if words::offers_create(names, &open.typed) {
@@ -783,9 +761,7 @@ impl FocusController {
                 return Vec::new();
             };
             let mut steps = self.close_picker(true);
-            steps.push(Step::Show(Intent::DraftReminder {
-                at: postio_model::chrono_bridge::from_timestamp(at),
-            }));
+            steps.push(Step::Show(Intent::DraftReminder { at }));
             return steps;
         }
         let Some(aimed) = self.pickers.open.as_ref().map(|open| open.aimed.clone()) else {
@@ -1054,15 +1030,15 @@ impl FocusController {
     }
 }
 
-fn when(kind: PickerKind, at: DateTime<Local>) -> Command {
+fn when(kind: PickerKind, at: jiff::ZonedDateTime) -> Command {
     match kind {
         PickerKind::Remind => Command::RemindIfNoReply {
             target: MessageTarget::Selection,
-            at: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
+            at: Some(at.timestamp()),
         },
         _ => Command::Snooze {
             target: MessageTarget::Selection,
-            until: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
+            until: Some(at.timestamp()),
         },
     }
 }

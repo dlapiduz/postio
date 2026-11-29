@@ -2836,7 +2836,10 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             vec![Effect::Redraw]
         }
         Input::Queued { at, queued } => match queued {
-            Ok(draft) => app.tell(postio_focus::Input::SendQueued { draft, at }),
+            Ok(draft) => app.tell(postio_focus::Input::SendQueued {
+                draft,
+                at: at.map(postio_model::chrono_bridge::to_timestamp),
+            }),
             Err(reason) => app.say(&format!(
                 "Not sent: {reason}. The draft is still in Drafts."
             )),

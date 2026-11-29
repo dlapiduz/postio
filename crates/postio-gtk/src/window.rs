@@ -5985,11 +5985,11 @@ impl FocusWindow {
                 move |at| window.send(match when {
                     When::Snooze => Command::Snooze {
                         target: MessageTarget::Selection,
-                        until: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
+                        until: Some(at.timestamp()),
                     },
                     When::Remind => Command::RemindIfNoReply {
                         target: MessageTarget::Selection,
-                        at: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
+                        at: Some(at.timestamp()),
                     },
                 })
             ));
@@ -6003,7 +6003,9 @@ impl FocusWindow {
             &anchor,
             Some(&rect),
             &self.picker_target(),
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+            postio_model::chrono_bridge::to_system_zoned(postio_model::chrono_bridge::from_zoned(
+                &postio_ui::clock::now(),
+            )),
         );
     }
 

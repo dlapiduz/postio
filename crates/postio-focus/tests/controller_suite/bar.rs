@@ -979,7 +979,6 @@ fn the_bar_answers_its_own_keys_while_open() {
 
 mod dropdown {
     use super::*;
-    use chrono::{DateTime, Local, NaiveDate, TimeZone};
     use postio_client::protocol::{RecentSearch, SavedCount};
     use postio_focus::{DropdownRowKind, DropdownState, DropdownView, Lane, RunStyle};
     use postio_model::{AddressId, EmailAddress, LabelId};
@@ -991,8 +990,10 @@ mod dropdown {
     };
     use postio_search::suggest::{Completion, Person, Suggestions};
 
-    fn today() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 26, 15, 0, 0).unwrap()
+    fn today() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 15, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn mac_search() -> FocusController {
@@ -1022,9 +1023,7 @@ mod dropdown {
     fn recent(query: &str, days_ago: i64, hits: u64) -> RecentSearch {
         RecentSearch {
             query: query.to_owned(),
-            last_run_at: postio_model::chrono_bridge::to_timestamp(
-                (today() - chrono::TimeDelta::days(days_ago)).to_utc(),
-            ),
+            last_run_at: (today() - jiff::SignedDuration::from_hours(24 * days_ago)).timestamp(),
             hits,
             capped: false,
         }
@@ -1140,12 +1139,10 @@ mod dropdown {
             mailbox_id: MailboxId::new(1),
             subject: Some(subject.to_owned()),
             from: Some(from),
-            newest_match: postio_model::chrono_bridge::to_timestamp(
-                Local
-                    .with_ymd_and_hms(2026, 9, 26, 9, 0, 0)
-                    .unwrap()
-                    .to_utc(),
-            ),
+            newest_match: jiff::civil::datetime(2026, 9, 26, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp(),
             messages: 3,
             unread: false,
             has_attachments: false,
@@ -1383,7 +1380,7 @@ mod dropdown {
             })
             .expect("the saved searches are counted as the bar opens");
         assert_eq!(counts.0, keyed(&saved()), "every one, keyed by its key");
-        assert_eq!(counts.1, NaiveDate::from_ymd_opt(2026, 9, 26).unwrap());
+        assert_eq!(counts.1, jiff::civil::Date::new(2026, 9, 26).ok().unwrap());
     }
 
     #[test]
@@ -2565,7 +2562,7 @@ mod dropdown {
             address: address.to_owned(),
             received,
             sent,
-            last: Some(postio_model::chrono_bridge::to_timestamp(today().to_utc())),
+            last: Some(today().timestamp()),
         }
     }
 

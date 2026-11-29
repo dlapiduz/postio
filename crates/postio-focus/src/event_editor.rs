@@ -1,9 +1,7 @@
-use std::collections::HashMap;
-
-use chrono::{DateTime, Duration, Local, NaiveTime, Timelike, Utc};
 use postio_core::{Command, CommandId};
 use postio_model::calendar::{AgendaEntry, EditScope, EventDetail, EventFields, EventTarget};
 use postio_ui::calendar::editor::{self as words, EditorField, EditorView};
+use std::collections::HashMap;
 
 use crate::FocusController;
 use crate::feed::Step;
@@ -11,7 +9,10 @@ use crate::feed::Step;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Edit,
-    Move { keep: NaiveTime, length: Duration },
+    Move {
+        keep: jiff::civil::Time,
+        length: jiff::SignedDuration,
+    },
     Delete,
 }
 
@@ -21,30 +22,29 @@ pub(crate) struct Editor {
     target: Option<EventTarget>,
     recurs: bool,
     texts: HashMap<EditorField, String>,
-    opened: Option<(String, DateTime<Utc>, String, DateTime<Utc>)>,
+    opened: Option<(String, jiff::Timestamp, String, jiff::Timestamp)>,
     scope: EditScope,
     error: Option<String>,
 }
 
 impl Editor {
-    pub(crate) fn new(now: DateTime<Local>) -> Self {
-        let start = (now + Duration::hours(1))
-            .with_minute(0)
-            .and_then(|at| at.with_second(0))
-            .and_then(|at| at.with_nanosecond(0))
+    pub(crate) fn new(now: jiff::ZonedDateTime) -> Self {
+        let start = (now.clone() + jiff::SignedDuration::from_hours(1))
+            .with()
+            .minute(0)
+            .second(0)
+            .subsec_nanosecond(0)
+            .build()
             .unwrap_or(now)
-            .to_utc();
+            .timestamp();
         let mut texts = HashMap::new();
         texts.insert(
             EditorField::Starts,
-            words::start_text(
-                postio_model::chrono_bridge::to_timestamp(start),
-                &jiff::tz::TimeZone::system(),
-            ),
+            words::start_text(start, &jiff::tz::TimeZone::system()),
         );
         texts.insert(
             EditorField::Ends,
-            words::length_text(postio_model::chrono_bridge::to_duration(Duration::hours(1))),
+            words::length_text(jiff::SignedDuration::from_hours(1)),
         );
         Editor {
             mode: Mode::Edit,
@@ -59,15 +59,8 @@ impl Editor {
 
     pub(crate) fn of(detail: &EventDetail) -> Self {
         let entry = &detail.entry;
-        let starts = words::start_text(
-            postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
-                entry.start,
-            )),
-            &jiff::tz::TimeZone::system(),
-        );
-        let ends = words::length_text(postio_model::chrono_bridge::to_duration(
-            postio_model::chrono_bridge::from_duration(entry.end.duration_since(entry.start)),
-        ));
+        let starts = words::start_text(entry.start, &jiff::tz::TimeZone::system());
+        let ends = words::length_text(entry.end.duration_since(entry.start));
         let people = detail
             .attendees
             .iter()
@@ -90,12 +83,7 @@ impl Editor {
             }),
             recurs: detail.repeat.is_some() || entry.recurrence_id.is_some(),
             texts,
-            opened: Some((
-                starts,
-                postio_model::chrono_bridge::from_timestamp(entry.start),
-                ends,
-                postio_model::chrono_bridge::from_timestamp(entry.end),
-            )),
+            opened: Some((starts, entry.start, ends, entry.end)),
             scope: EditScope::This,
             error: None,
         }
@@ -117,16 +105,15 @@ impl Editor {
     }
 
     pub(crate) fn moving(entry: &AgendaEntry) -> Self {
-        let keep = postio_model::chrono_bridge::from_timestamp(entry.start)
-            .with_timezone(&Local)
+        let keep = entry
+            .start
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
             .time();
         Editor::on(
             entry,
             Mode::Move {
                 keep,
-                length: postio_model::chrono_bridge::from_duration(
-                    entry.end.duration_since(entry.start),
-                ),
+                length: entry.end.duration_since(entry.start),
             },
         )
     }
@@ -135,18 +122,17 @@ impl Editor {
         Editor::on(entry, Mode::Delete)
     }
 
-    fn moved_to(&self, now: DateTime<Local>) -> Result<(DateTime<Utc>, DateTime<Utc>), String> {
+    fn moved_to(
+        &self,
+        now: jiff::ZonedDateTime,
+    ) -> Result<(jiff::Timestamp, jiff::Timestamp), String> {
         let Mode::Move { keep, length } = self.mode else {
             return self.when(now);
         };
         let typed = self.text(EditorField::Starts);
-        let start = postio_search::date::parse_move(
-            typed,
-            postio_model::chrono_bridge::to_system_zoned(now),
-            postio_model::chrono_bridge::to_time(keep),
-        )
-        .map(|at| postio_model::chrono_bridge::from_zoned(&at).to_utc())
-        .ok_or_else(|| words::unread_start(typed))?;
+        let start = postio_search::date::parse_move(typed, now, keep)
+            .map(|at| at.clone().timestamp())
+            .ok_or_else(|| words::unread_start(typed))?;
         Ok((start, start + length))
     }
 
@@ -154,31 +140,28 @@ impl Editor {
         self.texts.get(&field).map_or("", String::as_str)
     }
 
-    fn when(&self, now: DateTime<Local>) -> Result<(DateTime<Utc>, DateTime<Utc>), String> {
+    fn when(&self, now: jiff::ZonedDateTime) -> Result<(jiff::Timestamp, jiff::Timestamp), String> {
         let (starts, ends) = (self.text(EditorField::Starts), self.text(EditorField::Ends));
         let opened = self.opened.as_ref();
         let start = match opened {
             Some((text, start, ..)) if text == starts => *start,
-            _ => postio_search::date::parse_when(
-                starts,
-                postio_model::chrono_bridge::to_system_zoned(now),
-            )
-            .map(|at| postio_model::chrono_bridge::from_zoned(&at).to_utc())
-            .ok_or_else(|| words::unread_start(starts))?,
+            _ => postio_search::date::parse_when(starts, now)
+                .map(|at| at.clone().timestamp())
+                .ok_or_else(|| words::unread_start(starts))?,
         };
         let end = match opened {
             Some((_, from, text, end)) if text == ends => start + (*end - *from),
             _ => postio_search::date::parse_end(
                 ends,
-                postio_model::chrono_bridge::to_system_zoned(start.with_timezone(&Local)),
+                start.to_zoned_datetime(jiff::tz::TimeZone::system()),
             )
-            .map(|at| postio_model::chrono_bridge::from_zoned(&at).to_utc())
+            .map(|at| at.clone().timestamp())
             .ok_or_else(|| words::unread_end(ends))?,
         };
         Ok((start, end))
     }
 
-    fn fields(&self, now: DateTime<Local>) -> Result<EventFields, String> {
+    fn fields(&self, now: jiff::ZonedDateTime) -> Result<EventFields, String> {
         let title = self.text(EditorField::Title).trim();
         if title.is_empty() {
             return Err(words::NO_TITLE.to_owned());
@@ -186,8 +169,8 @@ impl Editor {
         let (start, end) = self.when(now)?;
         Ok(EventFields {
             title: title.to_owned(),
-            start: postio_model::chrono_bridge::to_timestamp(start),
-            end: postio_model::chrono_bridge::to_timestamp(end),
+            start,
+            end,
             all_day: false,
             location: self.text(EditorField::Location).trim().to_owned(),
             notes: self.text(EditorField::Notes).to_owned(),
@@ -232,13 +215,9 @@ impl FocusController {
                 .iter()
                 .map(|field| (*field, editor.text(*field).to_owned()))
                 .collect(),
-            when: editor.moved_to(now).map(|(start, end)| {
-                words::when_line(
-                    postio_model::chrono_bridge::to_timestamp(start),
-                    postio_model::chrono_bridge::to_timestamp(end),
-                    &jiff::tz::TimeZone::system(),
-                )
-            }),
+            when: editor
+                .moved_to(now)
+                .map(|(start, end)| words::when_line(start, end, &jiff::tz::TimeZone::system())),
             scope: editor.recurs.then_some(editor.scope),
             error: editor.error.clone(),
             keys,
@@ -294,7 +273,7 @@ impl FocusController {
                         calendar.follow = Some(start);
                         Command::MoveEventTo {
                             event,
-                            start: postio_model::chrono_bridge::to_timestamp(start),
+                            start,
                             scope,
                         }
                     }
@@ -304,9 +283,7 @@ impl FocusController {
                     }
                 },
                 _ => {
-                    calendar.undo_follows = Some(postio_model::chrono_bridge::from_timestamp(
-                        event.occurrence.start,
-                    ));
+                    calendar.undo_follows = Some(event.occurrence.start);
                     Command::DeleteEvent { event, scope }
                 }
             };
@@ -337,7 +314,7 @@ impl FocusController {
         let scope = editor.recurs.then_some(editor.scope);
         calendar.editor = None;
         calendar.open = None;
-        calendar.follow = Some(postio_model::chrono_bridge::from_timestamp(fields.start));
+        calendar.follow = Some(fields.start);
         let command = if send {
             Command::SaveAndSendEvent {
                 event,

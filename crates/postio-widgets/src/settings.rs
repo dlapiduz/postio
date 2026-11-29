@@ -1292,9 +1292,7 @@ impl SettingsPanel {
 
         // Both frontends date and read an activation the same way through `postio_ui::unsubscribe`
         // (#1585).
-        let when = postio_ui::unsubscribe::activated_on(postio_model::chrono_bridge::to_timestamp(
-            postio_model::chrono_bridge::from_timestamp(activation.activated_at),
-        ));
+        let when = postio_ui::unsubscribe::activated_on(activation.activated_at);
         let when_label = gtk::Label::new(Some(&when));
         when_label.add_css_class("postio-settings-unsubscribe-when");
         when_label.set_xalign(1.0);
@@ -1310,9 +1308,7 @@ impl SettingsPanel {
         row.update_property(&[gtk::accessible::Property::Label(
             &postio_ui::unsubscribe::activation_label(
                 &activation.list_identifier,
-                postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
-                ),
+                activation.activated_at,
             ),
         )]);
         row
@@ -1395,9 +1391,10 @@ impl SettingsPanel {
             row.set_activatable(false);
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
             let when = gtk::Label::new(Some(
-                &postio_model::chrono_bridge::from_timestamp(entry.at)
-                    .with_timezone(&chrono::Local)
-                    .format(postio_ui::privacy::CONNECTION_WHEN)
+                &entry
+                    .at
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .strftime(postio_ui::privacy::CONNECTION_WHEN)
                     .to_string(),
             ));
             when.add_css_class("postio-settings-egress-when");

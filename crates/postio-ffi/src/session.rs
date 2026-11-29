@@ -3223,7 +3223,7 @@ impl Session {
             Ok(_) => {
                 self.focus_list.input(postio_focus::Input::SendQueued {
                     draft: draft.id,
-                    at: Some(when),
+                    at: Some(postio_model::chrono_bridge::to_timestamp(when)),
                 });
                 None
             }

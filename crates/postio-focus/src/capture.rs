@@ -1,7 +1,6 @@
 //! Capture: a task or note written to the vault from a message, and the `postio://` links back.
 //! Capture opens only when a vault is configured, and says how to name one otherwise.
 
-use chrono::NaiveDate;
 use postio_client::protocol::VaultPicture;
 use postio_core::CommandId;
 use postio_model::MessageId;
@@ -22,7 +21,7 @@ pub struct CaptureView {
     pub text: String,
     pub subject_key: Option<String>,
     pub has_due: bool,
-    pub due: Option<NaiveDate>,
+    pub due: Option<jiff::civil::Date>,
     pub due_label: String,
     pub picks: Vec<Pick>,
     pub project_title: String,
@@ -55,7 +54,7 @@ pub(crate) struct Capture {
     mode: Mode,
     source: Source,
     text: String,
-    due: Option<NaiveDate>,
+    due: Option<jiff::civil::Date>,
     picture: Option<VaultPicture>,
     project: Option<Project>,
     suggested: bool,
@@ -71,7 +70,7 @@ impl Capture {
         Task {
             text: self.text.clone(),
             message: self.source.message,
-            due: self.due.map(postio_model::chrono_bridge::to_date),
+            due: self.due,
         }
     }
 
@@ -119,7 +118,7 @@ impl FocusController {
                 .sentence
                 .clone()
                 .unwrap_or_else(|| source.subject.clone()),
-            due: source.due.map(postio_model::chrono_bridge::from_date),
+            due: source.due,
             source,
             picture: None,
             project: None,
@@ -148,12 +147,7 @@ impl FocusController {
         };
         let row = rows.position_of(message).and_then(|at| rows.row(at));
         let title = self.reading_subject(message).unwrap_or_default();
-        words::source(
-            message,
-            row.as_ref(),
-            &title,
-            postio_model::chrono_bridge::to_system_zoned(self.now()),
-        )
+        words::source(message, row.as_ref(), &title, self.now())
     }
 
     fn reading_subject(&self, message: MessageId) -> Option<String> {
@@ -302,7 +296,7 @@ impl FocusController {
                             capture.mode,
                             &capture.place(),
                             match capture.mode {
-                                Mode::Task => capture.due.map(postio_model::chrono_bridge::to_date),
+                                Mode::Task => capture.due,
                                 Mode::Note => None,
                             },
                         );
@@ -330,7 +324,7 @@ impl FocusController {
     }
 
     pub(crate) fn capture_view(&mut self) -> Option<CaptureView> {
-        let today = self.now().date_naive();
+        let today = self.now().date();
         let keymap = self.keymap().clone();
         let mut next = self.stamps;
         let capture = self.capture.as_mut()?;
@@ -407,11 +401,8 @@ impl FocusController {
             subject_key: hints::key(&keymap, CommandId::CaptureUseSubject),
             has_due: mode.has_due(),
             due: capture.due,
-            due_label: words::due_label(capture.due.map(postio_model::chrono_bridge::to_date)),
-            picks: words::quick_picks(
-                postio_model::chrono_bridge::to_date(today),
-                capture.due.map(postio_model::chrono_bridge::to_date),
-            ),
+            due_label: words::due_label(capture.due),
+            picks: words::quick_picks(today, capture.due),
             project_title: words::project_title(named.as_deref()),
             project,
             project_note,
@@ -421,11 +412,7 @@ impl FocusController {
             projects,
             preview_title: mode.preview_title().to_owned(),
             preview,
-            footnote: words::footnote(
-                mode,
-                &capture.place(),
-                capture.due.map(postio_model::chrono_bridge::to_date),
-            ),
+            footnote: words::footnote(mode, &capture.place(), capture.due),
             button: mode.button().to_owned(),
             button_key: hints::key(&keymap, CommandId::CaptureWrite),
             error: capture.error.clone(),

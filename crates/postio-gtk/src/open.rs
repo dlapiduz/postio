@@ -1502,8 +1502,10 @@ impl OpenMessage {
                     &row.to,
                     &row.cc,
                     row.subject.as_deref(),
-                    postio_model::chrono_bridge::from_timestamp(
-                        row.date.unwrap_or(row.received_at),
+                    postio_model::chrono_bridge::to_timestamp(
+                        postio_model::chrono_bridge::from_timestamp(
+                            row.date.unwrap_or(row.received_at),
+                        ),
                     ),
                 );
                 // A message is read once, and its warning rides the same reading as the header it

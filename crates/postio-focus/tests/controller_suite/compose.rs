@@ -1,7 +1,6 @@
 use std::time::Duration;
 
 use crate::search_support::{shown, shown_but_the_footer};
-use chrono::{NaiveDate, TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId};
 use postio_focus::{
@@ -44,7 +43,10 @@ impl Rows for List {
     }
     fn row(&self, position: u32) -> Option<FocusRow> {
         let state = *self.states.get(position as usize)?;
-        let at = Utc.with_ymd_and_hms(2026, 9, 28, 9, 0, 0).unwrap();
+        let at = jiff::civil::datetime(2026, 9, 28, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let id = MessageId::new(100 + i64::from(position));
         let thread = ThreadId::new(500 + i64::from(position));
         Some(FocusRow::conversation(ThreadSummary {
@@ -55,7 +57,7 @@ impl Rows for List {
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                 subject: Some("Quarterly review".to_owned()),
                 preview: None,
-                received_at: postio_model::chrono_bridge::to_timestamp(at),
+                received_at: at,
                 seen: false,
                 flagged: false,
                 answered: false,
@@ -71,7 +73,7 @@ impl Rows for List {
             unread_count: 1,
             flagged: false,
             has_attachments: false,
-            last_at: postio_model::chrono_bridge::to_timestamp(at),
+            last_at: at,
             marker: None,
             copies: Vec::new(),
             muted: None,
@@ -81,13 +83,11 @@ impl Rows for List {
 
 fn controller(platform: Platform) -> FocusController {
     let mut focus = FocusController::new(Policy::for_platform(platform));
-    let at = chrono::Local
-        .from_local_datetime(
-            &NaiveDate::from_ymd_opt(2026, 9, 28)
-                .unwrap()
-                .and_hms_opt(16, 12, 0)
-                .unwrap(),
-        )
+    let at = jiff::civil::Date::new(2026, 9, 28)
+        .ok()
+        .unwrap()
+        .at(16, 12, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap();
     let _ = focus.handle(Input::Clock(Some(at)));
     focus

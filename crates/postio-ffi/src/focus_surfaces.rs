@@ -541,7 +541,9 @@ impl From<postio_focus::CaptureView> for CaptureViewFfi {
             text: view.text,
             subject_key: view.subject_key,
             has_due: view.has_due,
-            due: view.due.map(day),
+            due: view
+                .due
+                .map(|picked| day(postio_model::chrono_bridge::from_date(picked))),
             due_label: view.due_label,
             picks: view
                 .picks
@@ -697,8 +699,9 @@ impl Session {
     /// that does not read is none.
     pub fn focus_capture_due(&self, day: Option<String>) {
         let due = day.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok());
-        self.focus_driver()
-            .input(postio_focus::Input::CaptureDue(due));
+        self.focus_driver().input(postio_focus::Input::CaptureDue(
+            due.map(postio_model::chrono_bridge::to_date),
+        ));
     }
 
     pub fn focus_capture_filter(&self, text: String) {

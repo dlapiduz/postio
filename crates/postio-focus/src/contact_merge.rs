@@ -22,7 +22,7 @@ impl MergeSheet {
             self.kept,
             (!self.manual).then_some(self.groups.len()),
             controller.bar.keymap(),
-            postio_model::chrono_bridge::to_system_zoned(controller.bar.now()),
+            controller.bar.now(),
             None,
         )
     }

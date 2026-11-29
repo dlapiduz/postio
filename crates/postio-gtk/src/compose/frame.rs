@@ -200,7 +200,7 @@ impl Frame {
                     .and_then(|value| value.get::<i64>())
                     .and_then(DateTime::<Utc>::from_timestamp_millis)
                 {
-                    composer.send_later(when);
+                    composer.send_later(postio_model::chrono_bridge::to_timestamp(when));
                 }
             }
         ));

@@ -98,7 +98,7 @@ pub(crate) struct Bar {
     /// read follows.
     places_stale: bool,
     filtering: bool,
-    clock: Option<chrono::DateTime<chrono::Local>>,
+    clock: Option<jiff::ZonedDateTime>,
     drop: Option<Drop>,
     recents: Vec<(u64, postio_client::protocol::RecentSearch)>,
     saved_counts: Vec<SavedCount>,
@@ -231,13 +231,12 @@ impl Bar {
         vec![self.draw(None)]
     }
 
-    pub(crate) fn set_clock(&mut self, clock: Option<chrono::DateTime<chrono::Local>>) {
+    pub(crate) fn set_clock(&mut self, clock: Option<jiff::ZonedDateTime>) {
         self.clock = clock;
     }
 
-    pub(crate) fn now(&self) -> chrono::DateTime<chrono::Local> {
-        self.clock
-            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()))
+    pub(crate) fn now(&self) -> jiff::ZonedDateTime {
+        self.clock.clone().unwrap_or_else(postio_ui::clock::now)
     }
 
     pub(crate) fn is_open(&self) -> bool {
@@ -357,7 +356,7 @@ impl Bar {
             if !self.saved.is_empty() {
                 steps.push(Step::Ask(Request::SavedCounts {
                     searches: keyed(self.saved.iter()),
-                    today: self.now().date_naive(),
+                    today: self.now().date(),
                 }));
             }
         }
@@ -437,13 +436,9 @@ impl Bar {
     /// Read as plain English, asked forgivingly ("tickt" finds the ticket). A saved search keeps
     /// the words, not this, so its rules stay exact (ADR 0037).
     pub(crate) fn lower(&self, typed: &str) -> postio_search::ParsedQuery {
-        postio_search::natural::lower(
-            typed,
-            postio_model::chrono_bridge::to_date(self.now().date_naive()),
-            &|name| self.names.lookup(name),
-        )
-        .forgiving()
-        .contact_aware()
+        postio_search::natural::lower(typed, self.now().date(), &|name| self.names.lookup(name))
+            .forgiving()
+            .contact_aware()
     }
 
     fn token(&mut self) -> u64 {
@@ -1167,19 +1162,15 @@ impl Bar {
         if self.literal.is_none() && is_prefix(typed) {
             return self.answer_prefix(typed, offset);
         }
-        let lowered = postio_search::natural::lower_with_origins(
-            typed,
-            postio_model::chrono_bridge::to_date(self.now().date_naive()),
-            &|name| self.names.lookup(name),
-        );
+        let lowered =
+            postio_search::natural::lower_with_origins(typed, self.now().date(), &|name| {
+                self.names.lookup(name)
+            });
         if self.literal.is_none() && understood(&lowered) {
             return self.answer_plain(lowered);
         }
         let parsed = match self.literal {
-            Some(_) => postio_search::parse(
-                typed,
-                postio_model::chrono_bridge::to_date(self.now().date_naive()),
-            ),
+            Some(_) => postio_search::parse(typed, self.now().date()),
             None => self.lower(typed),
         };
         self.answer_words(parsed)
@@ -1221,12 +1212,9 @@ impl Bar {
 
     fn answer_prefix(&mut self, typed: &str, piece: usize) -> Vec<Step> {
         // Half a word, not English: "at" is no stop word here.
-        let parsed = postio_search::parse(
-            typed,
-            postio_model::chrono_bridge::to_date(self.now().date_naive()),
-        )
-        .forgiving()
-        .contact_aware();
+        let parsed = postio_search::parse(typed, self.now().date())
+            .forgiving()
+            .contact_aware();
         self.chips.clear();
         let kept = self.kept(DropdownState::Prefix);
         let (landed, offers, ghost) = match kept {
@@ -1347,14 +1335,7 @@ impl Bar {
             landed,
             tiles,
             lowered: Some(chips_text),
-            note: postio_ui::search_view::plain_results_note(
-                after
-                    .map(postio_model::chrono_bridge::from_date)
-                    .map(postio_model::chrono_bridge::to_date),
-                before
-                    .map(postio_model::chrono_bridge::from_date)
-                    .map(postio_model::chrono_bridge::to_date),
-            ),
+            note: postio_ui::search_view::plain_results_note(after, before),
             ..Drop::new(DropdownState::PlainEnglish)
         });
         let mut steps = vec![self.draw(None)];
@@ -1467,7 +1448,7 @@ impl Bar {
     fn example(&self) -> String {
         let lowered = postio_search::natural::lower_with_origins(
             postio_ui::search_view::EXAMPLE,
-            postio_model::chrono_bridge::to_date(self.now().date_naive()),
+            self.now().date(),
             &|name| self.names.lookup(name),
         );
         lowered
@@ -1535,7 +1516,7 @@ impl Bar {
         let text = postio_search::edit::apply(
             self.typed.trim(),
             postio_search::edit::Edit::Add(clause),
-            postio_model::chrono_bridge::to_date(self.now().date_naive()),
+            self.now().date(),
         );
         self.retype(mode, text)
     }
@@ -1887,7 +1868,7 @@ impl Bar {
         }
         vec![Step::Ask(Request::SavedCounts {
             searches,
-            today: self.now().date_naive(),
+            today: self.now().date(),
         })]
     }
 

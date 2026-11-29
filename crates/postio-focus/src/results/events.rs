@@ -100,11 +100,8 @@ impl Results {
             .found
             .as_ref()?
             .get(usize::try_from(position).ok()?)?;
-        let found = postio_ui::calendar::found_event(
-            entry,
-            postio_model::chrono_bridge::to_date(with.now.date_naive()),
-            &jiff::tz::TimeZone::system(),
-        );
+        let found =
+            postio_ui::calendar::found_event(entry, with.now.date(), &jiff::tz::TimeZone::system());
         Some(EventRow {
             when: found.when,
             title: found.title,

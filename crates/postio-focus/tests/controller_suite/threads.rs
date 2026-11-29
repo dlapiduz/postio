@@ -1,5 +1,4 @@
 use crate::search_support::{asks, footer_of, shown};
-use chrono::{TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::{CommandId, Event};
 use postio_focus::{
@@ -81,9 +80,10 @@ impl Rows for List {
             from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
             subject: Some("Harbor API draft v3".into()),
             preview: None,
-            received_at: postio_model::chrono_bridge::to_timestamp(
-                Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
-            ),
+            received_at: jiff::civil::datetime(2026, 9, 21, 9, 14, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             seen: true,
             flagged: false,
             answered: false,
@@ -103,7 +103,10 @@ pub(crate) fn member_id(thread: ThreadId, index: usize) -> MessageId {
 }
 
 pub(crate) fn view(thread: ThreadId, members: usize, unread: usize, draft: bool) -> ThreadView {
-    let at = Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 9, 21, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     ThreadView {
         thread,
         subject: Some("Harbor API draft v3".into()),
@@ -112,9 +115,7 @@ pub(crate) fn view(thread: ThreadId, members: usize, unread: usize, draft: bool)
                 id: member_id(thread, index),
                 from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
                 own: index % 3 == 2,
-                at: postio_model::chrono_bridge::to_timestamp(
-                    at + chrono::Duration::minutes(index as i64),
-                ),
+                at: at + jiff::SignedDuration::from_mins(index as i64),
                 seen: index + unread < members,
                 has_attachments: false,
                 line: Line::Own(format!("Message {index} says its own thing.")),
@@ -125,7 +126,7 @@ pub(crate) fn view(thread: ThreadId, members: usize, unread: usize, draft: bool)
         draft: draft.then(|| ThreadDraft {
             id: DraftId::new(7),
             first_words: "Thanks, I will".into(),
-            updated_at: postio_model::chrono_bridge::to_timestamp(at),
+            updated_at: at,
         }),
         muted: None,
         labels: Vec::new(),
@@ -466,7 +467,10 @@ fn a_folder_list_expands_and_collapses_as_the_inbox_does() {
 }
 
 fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
-    let at = Utc.with_ymd_and_hms(2026, 10, 2, 9, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 10, 2, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     counts
         .iter()
         .enumerate()
@@ -479,7 +483,7 @@ fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
                     from: Some(EmailAddress::new(Some("Ledger"), "news@ledger.example")),
                     subject: Some(format!("Issue {id}")),
                     preview: None,
-                    received_at: postio_model::chrono_bridge::to_timestamp(at),
+                    received_at: at,
                     seen: true,
                     flagged: false,
                     answered: false,
@@ -491,7 +495,7 @@ fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
                 },
                 reason: "notification".to_owned(),
                 source: None,
-                at: postio_model::chrono_bridge::to_timestamp(at),
+                at,
             }
         })
         .collect()

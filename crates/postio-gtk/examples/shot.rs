@@ -933,7 +933,9 @@ fn stage(
                 return Err("the attachment never landed".into());
             }
             let due = chrono::Local::now() + chrono::Duration::days(3);
-            composer.set_remind_at(Some(due.with_timezone(&chrono::Utc)));
+            composer.set_remind_at(Some(postio_model::chrono_bridge::to_timestamp(
+                due.with_timezone(&chrono::Utc),
+            )));
             let typed = Instant::now();
             settle_until(|| typed.elapsed() > Duration::from_millis(500));
         }

@@ -1,6 +1,4 @@
 #![allow(dead_code)]
-
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::CommandId;
 use postio_focus::{
@@ -48,8 +46,10 @@ impl Rows for List {
     }
 }
 
-pub fn today() -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 9, 26, 15, 0, 0).unwrap()
+pub fn today() -> jiff::ZonedDateTime {
+    jiff::civil::datetime(2026, 9, 26, 15, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
 }
 
 pub fn mac() -> FocusController {
@@ -168,9 +168,7 @@ pub fn conversation_matches(key: ConversationKey) -> Vec<ConversationMatch> {
             found: Match {
                 source: Source::Body,
                 passage: Some(passage_for(MessageId::new(500 + n))),
-                when: Some(postio_model::chrono_bridge::to_timestamp(
-                    when(n) - chrono::TimeDelta::days(1),
-                )),
+                when: Some(when(n) - jiff::SignedDuration::from_hours(24)),
             },
             to: Vec::new(),
         },
@@ -180,7 +178,7 @@ pub fn conversation_matches(key: ConversationKey) -> Vec<ConversationMatch> {
             found: Match {
                 source: Source::Body,
                 passage: Some(passage_for(best.best)),
-                when: Some(postio_model::chrono_bridge::to_timestamp(when(n))),
+                when: Some(when(n)),
             },
             to: vec![
                 postio_search::results::Addressee {
@@ -243,8 +241,12 @@ pub fn ben() -> EmailAddress {
 
 pub const CONVERSATIONS: i64 = 120;
 
-pub fn when(n: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap() - chrono::TimeDelta::days(n * 2)
+pub fn when(n: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        - jiff::SignedDuration::from_hours(24 * (n * 2))
 }
 
 pub fn conversation(n: i64) -> ConversationHit {
@@ -256,7 +258,7 @@ pub fn conversation(n: i64) -> ConversationHit {
         mailbox_id: MailboxId::new(1),
         subject: Some(format!("Atlas budget, part {n}")),
         from: Some(from),
-        newest_match: postio_model::chrono_bridge::to_timestamp(when(n)),
+        newest_match: when(n),
         messages: if n == 0 { 3 } else { 1 },
         unread: n == 0,
         has_attachments: n == 0,
@@ -301,17 +303,13 @@ pub fn best_match() -> Vec<i64> {
 }
 
 pub fn months() -> [MonthCount; 12] {
-    let firsts = months_ending(postio_model::chrono_bridge::to_date(today().date_naive()));
+    let firsts = months_ending(today().date());
     firsts.map(|month| MonthCount {
         month,
         conversations: (0..CONVERSATIONS)
             .filter(|n| {
-                let day = when(*n).date_naive();
-                day >= postio_model::chrono_bridge::from_date(month)
-                    && day
-                        < postio_model::chrono_bridge::from_date(
-                            month.checked_add(jiff::Span::new().months(1)).unwrap(),
-                        )
+                let day = jiff::tz::Offset::UTC.to_datetime(when(*n)).date();
+                day >= month && day < month.checked_add(jiff::Span::new().months(1)).unwrap()
             })
             .count() as u64,
     })
@@ -343,14 +341,10 @@ pub fn matching(query: &postio_search::ParsedQuery) -> Vec<i64> {
         .filter(|n| !only || n % 2 == 0)
         .filter(|n| !never || n % 2 == 1)
         .filter(|n| {
-            after.is_none_or(|day| {
-                when(*n).date_naive() >= postio_model::chrono_bridge::from_date(day)
-            })
+            after.is_none_or(|day| jiff::tz::Offset::UTC.to_datetime(when(*n)).date() >= day)
         })
         .filter(|n| {
-            before.is_none_or(|day| {
-                when(*n).date_naive() < postio_model::chrono_bridge::from_date(day)
-            })
+            before.is_none_or(|day| jiff::tz::Offset::UTC.to_datetime(when(*n)).date() < day)
         })
         .collect()
 }
@@ -427,21 +421,16 @@ pub fn page(
         ..SearchFacets::default()
     };
     if found.len() as i64 != CONVERSATIONS {
-        facets.months = months_ending(postio_model::chrono_bridge::to_date(today().date_naive()))
-            .map(|month| MonthCount {
-                month,
-                conversations: found
-                    .iter()
-                    .filter(|n| {
-                        let day = when(**n).date_naive();
-                        day >= postio_model::chrono_bridge::from_date(month)
-                            && day
-                                < postio_model::chrono_bridge::from_date(
-                                    month.checked_add(jiff::Span::new().months(1)).unwrap(),
-                                )
-                    })
-                    .count() as u64,
-            });
+        facets.months = months_ending(today().date()).map(|month| MonthCount {
+            month,
+            conversations: found
+                .iter()
+                .filter(|n| {
+                    let day = jiff::tz::Offset::UTC.to_datetime(when(**n)).date();
+                    day >= month && day < month.checked_add(jiff::Span::new().months(1)).unwrap()
+                })
+                .count() as u64,
+        });
     }
     ConversationResults {
         hits,
@@ -580,8 +569,10 @@ pub fn search(focus: &mut FocusController, words: &str, rows: &List) -> Vec<Effe
     settle(focus, effects, rows)
 }
 
-pub fn month(year: i32, month: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(year, month, 1).unwrap()
+pub fn month(year: i32, month: u32) -> jiff::civil::Date {
+    jiff::civil::Date::new(year as i16, month as i8, 1)
+        .ok()
+        .unwrap()
 }
 
 pub fn copy_of(attachment: postio_model::AttachmentId) -> std::path::PathBuf {
@@ -615,7 +606,7 @@ pub fn files() -> Vec<postio_search::results::FileHit> {
                 .to_owned(),
             size: 48 * 1024,
             from: Some(ada()),
-            received_at: postio_model::chrono_bridge::to_timestamp(when(0)),
+            received_at: when(0),
             subject: Some("Re: Atlas Q3 budget, final numbers".to_owned()),
             matched: Some(Match {
                 source: Source::FileContent {
@@ -627,7 +618,7 @@ pub fn files() -> Vec<postio_search::results::FileHit> {
                     },
                 },
                 passage: Some(atlas_budget("Total Atlas budget 1,240,000")),
-                when: Some(postio_model::chrono_bridge::to_timestamp(when(0))),
+                when: Some(when(0)),
             }),
         },
         FileHit {
@@ -637,7 +628,7 @@ pub fn files() -> Vec<postio_search::results::FileHit> {
             mime_type: "application/pdf".to_owned(),
             size: 212 * 1024,
             from: Some(ada()),
-            received_at: postio_model::chrono_bridge::to_timestamp(when(11)),
+            received_at: when(11),
             subject: Some("Atlas September actuals".to_owned()),
             matched: Some(Match {
                 source: Source::FileContent {
@@ -646,7 +637,7 @@ pub fn files() -> Vec<postio_search::results::FileHit> {
                     location: Location::Page(2),
                 },
                 passage: Some(atlas_budget("Spend to date against budget: 71%")),
-                when: Some(postio_model::chrono_bridge::to_timestamp(when(11))),
+                when: Some(when(11)),
             }),
         },
         FileHit {
@@ -656,7 +647,7 @@ pub fn files() -> Vec<postio_search::results::FileHit> {
             mime_type: "application/pdf".to_owned(),
             size: 88 * 1024,
             from: Some(tomas()),
-            received_at: postio_model::chrono_bridge::to_timestamp(when(20)),
+            received_at: when(20),
             subject: Some("Notes".to_owned()),
             matched: Some(Match {
                 source: Source::FileName {
@@ -664,7 +655,7 @@ pub fn files() -> Vec<postio_search::results::FileHit> {
                     name: "budget-notes.pdf".to_owned(),
                 },
                 passage: Some(atlas_budget("budget-notes.pdf")),
-                when: Some(postio_model::chrono_bridge::to_timestamp(when(20))),
+                when: Some(when(20)),
             }),
         },
     ]
@@ -678,14 +669,14 @@ pub fn people() -> Vec<postio_search::suggest::Person> {
             address: ada().address,
             received: 2,
             sent: 1,
-            last: Some(postio_model::chrono_bridge::to_timestamp(when(0))),
+            last: Some(when(0)),
         },
         Person {
             name: tomas().name,
             address: tomas().address,
             received: 1,
             sent: 0,
-            last: Some(postio_model::chrono_bridge::to_timestamp(when(11))),
+            last: Some(when(11)),
         },
     ]
 }
