@@ -196,7 +196,8 @@ pub fn slash_opens_the_dropdown_and_a_word_finds_top_hits() {
         let field = bar.input().downcast::<gtk::Entry>().expect("an entry");
         assert_eq!(
             field.placeholder_text().as_deref(),
-            Some(postio_ui::search_view::PLACEHOLDER)
+            Some(postio_ui::search_view::PLACEHOLDER_WITH_EVENTS),
+            "the bar says it finds events, as it does"
         );
         assert!(
             !bar.dims_the_list(),
