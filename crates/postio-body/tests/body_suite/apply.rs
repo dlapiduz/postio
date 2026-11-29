@@ -759,10 +759,20 @@ fn a_rule_goes_after_the_text_with_a_line_for_the_caret() {
     );
     assert_eq!(
         empty.document,
-        doc(vec![Block::Rule, p("next")]),
-        "an empty line becomes the rule"
+        doc(vec![Block::Rule, p(""), p("next")]),
+        "an empty line becomes the rule, and the caret never lands in the words after it"
     );
     assert_eq!(empty.selection, caret(&[1], 0));
+    let blank_after = apply(
+        &doc(vec![p(""), p("")]),
+        &caret(&[0], 0),
+        EditIntent::InsertRule,
+    );
+    assert_eq!(
+        blank_after.document,
+        doc(vec![Block::Rule, p("")]),
+        "an empty line after it is the caret's"
+    );
 }
 
 #[test]
