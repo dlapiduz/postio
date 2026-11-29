@@ -204,7 +204,10 @@ const AGENDA: &str = "SELECT o.event_id, e.calendar_id, c.name, c.colour, e.titl
         o.start_utc, o.end_utc, o.all_day, o.floating, o.recurrence_id, e.status, e.my_partstat,
         c.account_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM event_changes x
-                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))
+                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed')),
+        EXISTS (SELECT 1 FROM event_changes x
+                 WHERE x.event_id = o.event_id AND x.state = 'conflict'
+                   AND x.theirs_object IS NOT NULL)
    FROM event_occurrences o
    JOIN events e ON e.id = o.event_id
    JOIN calendars c ON c.id = e.calendar_id";
@@ -927,6 +930,7 @@ fn read_entry(row: &Row) -> Result<AgendaEntry> {
         },
         my_partstat: row.col(12)?,
         queued: row.col(13)?,
+        conflict: row.col(14)?,
     })
 }
 

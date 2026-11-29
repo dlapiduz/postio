@@ -63,6 +63,7 @@ pub struct AgendaEntry {
     pub status: EventStatus,
     pub my_partstat: Option<String>,
     pub queued: bool,
+    pub conflict: bool,
 }
 
 impl AgendaEntry {

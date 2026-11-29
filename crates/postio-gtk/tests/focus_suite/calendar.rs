@@ -468,6 +468,13 @@ pub fn an_event_changed_in_both_places_opens_on_both_and_keep_this_one_keeps_it(
             crate::settle_until(async || view.ringed().is_some_and(|row| row.title == "Next up"))
                 .await
         );
+        assert!(
+            crate::settle_until(async || support::texts(&window)
+                .iter()
+                .any(|text| text == "Changed in both places"))
+            .await,
+            "the row says it changed in both places before it is opened"
+        );
         support::keys(&window, &["Return"]);
         let keeps = || -> Vec<gtk::Label> {
             support::descendants(&window)

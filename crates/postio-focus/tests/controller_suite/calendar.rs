@@ -51,6 +51,7 @@ fn entry(id: i64, start: DateTime<Utc>, title: &str) -> AgendaEntry {
         status: EventStatus::Confirmed,
         my_partstat: None,
         queued: false,
+        conflict: false,
     }
 }
 

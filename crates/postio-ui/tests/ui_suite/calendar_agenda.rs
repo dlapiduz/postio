@@ -35,6 +35,7 @@ fn entry(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> AgendaEntr
         status: EventStatus::Confirmed,
         my_partstat: None,
         queued: false,
+        conflict: false,
     }
 }
 
@@ -325,4 +326,21 @@ fn an_event_changed_in_both_places_shows_both_versions_each_with_keep_this_one()
     assert_eq!(mine.keep.label, "Keep this one");
     assert_eq!(theirs.keep.label, "Keep this one");
     assert_ne!(mine.keep.key, theirs.keep.key, "one key for each version");
+}
+
+#[test]
+fn an_event_changed_in_both_places_says_so_on_its_row() {
+    let mut changed = entry(1, at(24, 14, 0), 60, "Design review");
+    changed.conflict = true;
+
+    let rows = agenda_rows(&[changed], noon(), &Utc);
+
+    let chip = rows.iter().find_map(|row| match row {
+        AgendaRow::Occurrence(row) => row.chip.clone(),
+        AgendaRow::Day { .. } => None,
+    });
+    assert_eq!(
+        chip.map(|chip| chip.label()).as_deref(),
+        Some("Changed in both places")
+    );
 }

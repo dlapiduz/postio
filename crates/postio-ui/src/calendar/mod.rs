@@ -38,6 +38,7 @@ pub enum Chip {
     Clashes(String),
     Moved(String),
     Cancelled,
+    ChangedInBothPlaces,
 }
 
 impl Chip {
@@ -49,12 +50,16 @@ impl Chip {
             Chip::Clashes(other) => format!("Clashes with {other}"),
             Chip::Moved(to) => format!("Moved to {to}"),
             Chip::Cancelled => "Cancelled".to_owned(),
+            Chip::ChangedInBothPlaces => "Changed in both places".to_owned(),
         }
     }
 
     fn of(entry: &AgendaEntry) -> Option<Chip> {
         if entry.status == EventStatus::Cancelled {
             return Some(Chip::Cancelled);
+        }
+        if entry.conflict {
+            return Some(Chip::ChangedInBothPlaces);
         }
         match entry.my_partstat.as_deref() {
             Some("NEEDS-ACTION") => Some(Chip::Invite),
