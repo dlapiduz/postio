@@ -5,8 +5,6 @@
 
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, Utc};
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct RetryPolicy {
     pub base: Duration,
@@ -53,25 +51,27 @@ impl RetryPolicy {
     /// A `Retry-After` shorter than our own backoff is ignored.
     pub fn next_attempt_at(
         &self,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
         attempts: u32,
         server_asked_for: Option<Duration>,
-    ) -> DateTime<Utc> {
+    ) -> jiff::Timestamp {
         let wait = server_asked_for
             .unwrap_or_default()
             .max(self.backoff(attempts));
-        now + TimeDelta::from_std(wait).unwrap_or(TimeDelta::MAX)
+        now + jiff::SignedDuration::try_from(wait).unwrap_or(jiff::SignedDuration::MAX)
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 3, 1, hour as i8, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
     }
 
     #[test]
@@ -126,7 +126,7 @@ mod tests {
 
         assert_eq!(
             policy.next_attempt_at(at(9), 1, Some(Duration::from_secs(600))),
-            at(9) + TimeDelta::seconds(600)
+            at(9) + jiff::SignedDuration::from_secs(600)
         );
     }
 
@@ -136,7 +136,7 @@ mod tests {
 
         assert_eq!(
             policy.next_attempt_at(at(9), 5, Some(Duration::from_secs(1))),
-            at(9) + TimeDelta::seconds(32),
+            at(9) + jiff::SignedDuration::from_secs(32),
             "six failures in, one second is not a good idea whoever suggests it"
         );
     }
@@ -147,7 +147,7 @@ mod tests {
 
         assert_eq!(
             policy.next_attempt_at(at(9), 3, None),
-            at(9) + TimeDelta::seconds(8)
+            at(9) + jiff::SignedDuration::from_secs(8)
         );
     }
 }

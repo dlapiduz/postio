@@ -164,7 +164,11 @@ async fn drain_at(world: &World, backend: &MockBackend, account: AccountId, hour
     let connection = world.database.connect().await.expect("checkout");
     Drainer::new(backend)
         .with_blobs(&world.blobs)
-        .drain(&connection, account, at(hour))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(hour)),
+        )
         .await
         .expect("a drain pass");
 }
@@ -667,7 +671,11 @@ async fn a_removal_with_no_coordinate_anywhere_settles_without_reaching_a_server
     let connection = database.connect().await.expect("checkout");
     Drainer::new(&source_backend)
         .with_blobs(&blobs)
-        .drain(&connection, source.id, at(10))
+        .drain(
+            &connection,
+            source.id,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("a drain pass");
 
@@ -762,7 +770,11 @@ async fn a_copy_with_no_local_blob_yet_backs_off_rather_than_uploading_nothing()
     let connection = database.connect().await.expect("checkout");
     Drainer::new(&target_backend)
         .with_blobs(&blobs)
-        .drain(&connection, target.id, at(10))
+        .drain(
+            &connection,
+            target.id,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("a drain pass");
 

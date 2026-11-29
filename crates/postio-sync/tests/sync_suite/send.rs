@@ -117,7 +117,11 @@ async fn drain_one(
 ) -> postio_sync::DrainReport {
     Drainer::new(backend)
         .with_smtp(smtp)
-        .drain(connection, account, at(10))
+        .drain(
+            connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain")
 }
@@ -927,7 +931,11 @@ async fn a_deferred_send_goes_out_under_the_id_the_first_attempt_reserved() {
             tokens: &tokens,
             blobs: &blobs.store,
         })
-        .drain(&connection, account.id, at(11))
+        .drain(
+            &connection,
+            account.id,
+            postio_model::chrono_bridge::to_timestamp(at(11)),
+        )
         .await
         .expect("drain");
     assert_eq!(report.applied, 1, "{report:?}");

@@ -649,7 +649,11 @@ impl Outbox {
                     tokens: &tokens,
                     blobs: &world.host().wiring().blobs,
                 })
-                .drain(&connection, world.account, now)
+                .drain(
+                    &connection,
+                    world.account,
+                    postio_model::chrono_bridge::to_timestamp(now),
+                )
                 .await
                 .expect("a drain")
         })

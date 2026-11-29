@@ -142,7 +142,7 @@ fn request(mailbox: &Mailbox, id: MessageId, uid: u32, size: u64) -> BodyRequest
         size,
         text_size: size,
         rank: postio_sync::order::sync_priority(mailbox.role),
-        received_at: at(uid as i64),
+        received_at: postio_model::chrono_bridge::to_timestamp(at(uid as i64)),
         want: Want::Text,
     }
 }

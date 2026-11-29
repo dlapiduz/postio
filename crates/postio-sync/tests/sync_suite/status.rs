@@ -33,7 +33,10 @@ async fn a_full_pass_leaves_the_tracker_idle_with_a_last_sync_time() {
         2,
         &CancelToken::new(),
         |progress| {
-            if let Some(status) = tracker.on_progress(progress, chrono::Utc::now()) {
+            if let Some(status) = tracker.on_progress(
+                progress,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            ) {
                 reported.push(status);
             }
         },
@@ -41,7 +44,10 @@ async fn a_full_pass_leaves_the_tracker_idle_with_a_last_sync_time() {
     .await
     .expect("sync");
     let finished_at = chrono::Utc::now();
-    let final_status = tracker.on_sync_finished(inbox.id, finished_at);
+    let final_status = tracker.on_sync_finished(
+        inbox.id,
+        postio_model::chrono_bridge::to_timestamp(finished_at),
+    );
 
     assert!(
         !reported.is_empty(),
@@ -57,8 +63,11 @@ async fn a_full_pass_leaves_the_tracker_idle_with_a_last_sync_time() {
     assert_eq!(
         final_status,
         SyncStatus::Idle {
-            last_sync: Some(finished_at)
+            last_sync: Some(postio_model::chrono_bridge::to_timestamp(finished_at))
         }
     );
-    assert_eq!(tracker.last_sync(), Some(finished_at));
+    assert_eq!(
+        tracker.last_sync(),
+        Some(postio_model::chrono_bridge::to_timestamp(finished_at))
+    );
 }

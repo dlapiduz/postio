@@ -5,9 +5,6 @@
 //! change feed cannot hide new mail; the server's `HIGHESTMODSEQ` is recorded last so a failed
 //! sweep is retried.
 
-use std::collections::BTreeSet;
-
-use chrono::Utc;
 use postio_account::backend::{
     BackendError, MailBackend, MailboxStatus as ServerStatus, SelectMode, UidSet,
 };
@@ -22,6 +19,7 @@ use postio_storage::repository::{
     AccountRepository, MessageRepository, OperationQueueRepository, SyncStateRepository,
     ThreadingRepository,
 };
+use std::collections::BTreeSet;
 
 use crate::drain::SyncError;
 use crate::filing::{FiledMessage, FilingEffects, FilingPass};
@@ -226,11 +224,7 @@ pub async fn resync_mailbox_with_policy(
             let record_after = reason == FullResyncReason::ModSeqWentBackwards;
             if !record_after {
                 sync_state
-                    .observe(
-                        mailbox.id,
-                        &reported,
-                        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                    )
+                    .observe(mailbox.id, &reported, jiff::Timestamp::now())
                     .await?;
             }
             // A backend with no MODSEQ re-reads on every pass, so what it inserts is new mail and
@@ -252,11 +246,7 @@ pub async fn resync_mailbox_with_policy(
             .await?;
             if record_after {
                 sync_state
-                    .observe(
-                        mailbox.id,
-                        &reported,
-                        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                    )
+                    .observe(mailbox.id, &reported, jiff::Timestamp::now())
                     .await?;
             }
             Ok(Outcome::Full { reason, report })
@@ -299,11 +289,7 @@ pub async fn resync_mailbox_with_policy(
             match outcome {
                 Ok((outcome, swept)) => {
                     sync_state
-                        .observe(
-                            mailbox.id,
-                            &reported,
-                            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                        )
+                        .observe(mailbox.id, &reported, jiff::Timestamp::now())
                         .await?;
                     sync_state.record_flag_pass(mailbox.id, swept).await?;
                     if still_short_of_exists(connection, mailbox, &previous, selected.exists)
@@ -378,11 +364,7 @@ pub async fn resync_mailbox_with_policy(
                 Err(other) => return Err(other),
             };
             sync_state
-                .observe(
-                    mailbox.id,
-                    &reported,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                )
+                .observe(mailbox.id, &reported, jiff::Timestamp::now())
                 .await?;
             sync_state.record_flag_pass(mailbox.id, swept.swept).await?;
             // An idle server never moves `MODSEQ`, so a mailbox stamped synced but never enumerated
@@ -471,11 +453,7 @@ async fn rebuild(
     }
 
     SyncStateRepository::new(connection)
-        .observe(
-            mailbox.id,
-            &reported,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        )
+        .observe(mailbox.id, &reported, jiff::Timestamp::now())
         .await?;
 
     // A wiped mailbox has nothing to skip; an intact one is re-read, since the lost delta was

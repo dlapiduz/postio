@@ -255,7 +255,11 @@ async fn a_filtered_arrival_can_be_asked_for_once_its_move_has_drained() {
     let (id, _) = world.id_of("Arrival 1").await;
 
     let report = Drainer::new(&world.backend)
-        .drain(&world.connection, world.account.id, chrono::Utc::now())
+        .drain(
+            &world.connection,
+            world.account.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        )
         .await
         .expect("drain");
     assert_eq!(
@@ -644,7 +648,11 @@ async fn filtered_on(connection: &Connection) -> Vec<(String, FilterReason)> {
 
 async fn drain(world: &World) {
     let report = Drainer::new(&world.backend)
-        .drain(&world.connection, world.account.id, chrono::Utc::now())
+        .drain(
+            &world.connection,
+            world.account.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        )
         .await
         .expect("drain");
     assert!(
