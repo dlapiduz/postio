@@ -1286,7 +1286,7 @@ fn a_queued_send_is_dated_by_the_clock_seam() {
     postio_model::clock::thaw();
     let drafts = drafts_in(&world, account);
     assert_eq!(
-        drafts[0].updated_at.timestamp_millis(),
+        drafts[0].updated_at.as_millisecond(),
         frozen.timestamp_millis(),
         "stored to the millisecond"
     );
@@ -2437,7 +2437,9 @@ fn the_egress_log_is_read_newest_first() {
         let log = postio_storage::repository::EgressLogRepository::new(&connection);
         for (seconds, host) in [(1, "mail.example.test"), (2, "send.example.test")] {
             log.record(&EgressEvent {
-                at: chrono::DateTime::from_timestamp(1_790_000_000 + seconds, 0).expect("a time"),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    chrono::DateTime::from_timestamp(1_790_000_000 + seconds, 0).expect("a time"),
+                ),
                 subsystem: EgressSubsystem::Imap,
                 account: None,
                 host: host.into(),
@@ -2470,7 +2472,9 @@ fn the_privacy_pane_reads_its_log_and_its_count_in_one_call() {
         for (seconds, list) in [(1, "older.example.test"), (2, "newer.example.test")] {
             let at = chrono::DateTime::from_timestamp(1_790_000_000 + seconds, 0).expect("a time");
             log.record(&mut postio_model::UnsubscribeActivation::new(
-                account, list, at,
+                account,
+                list,
+                postio_model::chrono_bridge::to_timestamp(at),
             ))
             .await
             .expect("recorded");

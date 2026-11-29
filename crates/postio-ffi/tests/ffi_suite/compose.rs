@@ -1123,7 +1123,7 @@ async fn remind_if_no_reply_is_kept_with_the_draft() {
         .expect("a read")
         .expect("the draft is in the store");
     assert_eq!(
-        stored.remind_at.map(|at| at.timestamp_millis()),
+        stored.remind_at.map(|at| at.as_millisecond()),
         Some(tuesday)
     );
     let again = session.draft(saved.id).await.expect("reopened");

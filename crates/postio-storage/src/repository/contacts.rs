@@ -2519,7 +2519,10 @@ async fn import_group(
         Some(group) => group.id,
         None => {
             summary.groups_created += 1;
-            let mut group = postio_model::ContactGroup::new(card.name.trim(), Utc::now());
+            let mut group = postio_model::ContactGroup::new(
+                card.name.trim(),
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             group.uid = card.uid.clone();
             groups.create(&mut group).await?
         }

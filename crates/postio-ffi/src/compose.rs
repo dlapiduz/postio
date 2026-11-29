@@ -139,7 +139,7 @@ pub(crate) fn to_ffi(draft: &Draft, from: String, path: String) -> DraftFfi {
                 size: postio_ui::format::human_size(attachment.size),
             })
             .collect(),
-        remind_at: draft.remind_at.map(|at| at.timestamp_millis()),
+        remind_at: draft.remind_at.map(|at| at.as_millisecond()),
         labels: draft
             .labels
             .iter()
@@ -178,9 +178,10 @@ pub(crate) fn from_ffi(base: Draft, edited: &DraftFfi) -> Draft {
     draft.subject = edited.subject.clone();
     draft.body = body_of(edited);
     draft.rich = edited.rich;
-    draft.remind_at = edited
+    draft.remind_at = (edited
         .remind_at
-        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis);
+        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis))
+    .map(postio_model::chrono_bridge::to_timestamp);
     draft.labels = edited
         .labels
         .iter()
