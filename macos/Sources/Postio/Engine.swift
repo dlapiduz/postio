@@ -99,6 +99,8 @@ final class Engine {
             makeContactPopover(session)
             makeThreadPopovers(session)
             contactsView = ContactsModel(engine: session)
+            calendar = CalendarModel(engine: session)
+            sectionsChanged?()
             contactsSettings = ContactsSettingsModel(
                 engine: session,
                 makeBook: {
@@ -310,6 +312,7 @@ final class Engine {
 
     var mainContext: UiContext {
         if commandBar?.isOpen == true { return .search }
+        if calendar?.isOpen == true { return .calendar }
         if results?.isOpen == true { return .results }
         if contactPopover?.isOpen == true { return .contactPopover }
         if contactsView?.isOpen == true { return .contacts }
@@ -716,6 +719,11 @@ final class Engine {
     @ObservationIgnored private(set) var contactsIo: ContactsIoModel?
 
     @ObservationIgnored private(set) var contactsView: ContactsModel?
+
+    @ObservationIgnored private(set) var calendar: CalendarModel?
+
+    /// The toolbar's Mail and Calendar control redraws when the section changes.
+    @ObservationIgnored var sectionsChanged: (() -> Void)?
 
     @ObservationIgnored private(set) var contactPopover: ContactPopoverModel?
     @ObservationIgnored private(set) var contactPresenter: ContactPopover?
@@ -1261,6 +1269,10 @@ final class Engine {
             return
         }
         if contactsSettings?.apply(event) == true { return }
+        if let calendar, calendar.apply(event) {
+            if case .focusSection = event { sectionsChanged?() }
+            return
+        }
         if contactsView?.apply(event) != nil { return }
         if case let .focusWriteTo(address) = event {
             if let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
