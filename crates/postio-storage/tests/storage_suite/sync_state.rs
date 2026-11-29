@@ -160,7 +160,7 @@ async fn observing_persists_what_the_server_reported() {
     assert_eq!(returned.uid_next, Some(Uid::new(4_412)));
     assert_eq!(
         returned.last_seen_at,
-        Some(at(9)).map(postio_model::chrono_bridge::to_timestamp)
+        Some(postio_model::chrono_bridge::to_timestamp(at(9)))
     );
     assert!(!returned.has_synced(), "selected is not synchronized");
     assert_eq!(states.get(inbox).await.expect("get"), Some(returned));
