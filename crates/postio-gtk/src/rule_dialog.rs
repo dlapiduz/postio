@@ -531,7 +531,8 @@ impl RuleDialog {
                 subject.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 line.append(&subject);
                 let day = gtk::Label::new(Some(&digest::preview_day(
-                    row.received_at.with_timezone(&chrono::Local),
+                    postio_model::chrono_bridge::from_timestamp(row.received_at)
+                        .with_timezone(&chrono::Local),
                     now,
                 )));
                 day.add_css_class("dim-label");

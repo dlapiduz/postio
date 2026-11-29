@@ -1288,7 +1288,11 @@ fn a_delivered_digest_is_announced_and_listed_with_its_count_senders_and_place()
         ["news@ledger.example"]
     );
     let (_, due, _) = crate::tests::deliveries(&world).remove(0);
-    assert_eq!(*at, due, "it sits at the time it came due");
+    assert_eq!(
+        *at,
+        postio_model::chrono_bridge::to_timestamp(due),
+        "it sits at the time it came due"
+    );
     assert_eq!(
         *position, 1,
         "below the one conversation newer than it: the world's own message"
@@ -1332,7 +1336,11 @@ fn a_fired_reminder_is_announced_and_listed_with_its_conversation() {
         panic!("one reminder row: {rows:?}");
     };
     assert_eq!(*surfaced_thread, thread);
-    assert_eq!(*since, set_at, "No reply since the day it was set");
+    assert_eq!(
+        *since,
+        postio_model::chrono_bridge::to_timestamp(set_at),
+        "No reply since the day it was set"
+    );
     assert_eq!(
         representative.id, budget,
         "the conversation's latest message"

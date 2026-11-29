@@ -30,7 +30,7 @@ fn conversation(id: i64) -> FocusRow {
             preview: Some(format!(
                 "Peter, Vincent -- the lag decay was applied twice for run {id}, once in..."
             )),
-            received_at: at,
+            received_at: postio_model::chrono_bridge::to_timestamp(at),
             seen: id % 3 == 0,
             flagged: false,
             answered: false,
@@ -46,7 +46,7 @@ fn conversation(id: i64) -> FocusRow {
         unread_count: u32::from(id % 3 != 0),
         flagged: false,
         has_attachments: id % 4 == 0,
-        last_at: at,
+        last_at: postio_model::chrono_bridge::to_timestamp(at),
         marker: None,
         copies: Vec::new(),
         muted: None,

@@ -687,7 +687,9 @@ async fn mark_ada_s(connection: &Connection) -> Vec<(&'static str, Option<Marker
             "About <weir@example.com>",
             Some(MarkerSummary {
                 kind: MarkerKind::Todo,
-                when: Some(MarkerWhen::Due(due)),
+                when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                    due,
+                ))),
                 excerpt: Some("Send the weir readings.".to_owned()),
                 answer: None,
                 cancelled: false,
@@ -701,7 +703,10 @@ async fn mark_ada_s(connection: &Connection) -> Vec<(&'static str, Option<Marker
             "About <lock@example.com>",
             Some(MarkerSummary {
                 kind: MarkerKind::Invite,
-                when: Some(MarkerWhen::Event { starts_at, ends_at }),
+                when: Some(MarkerWhen::Event {
+                    starts_at: postio_model::chrono_bridge::to_timestamp(starts_at),
+                    ends_at: postio_model::chrono_bridge::to_timestamp(ends_at),
+                }),
                 excerpt: None,
                 answer: Some(InviteAnswer::Accepted),
                 cancelled: true,

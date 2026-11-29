@@ -305,7 +305,10 @@ fn conversation_row(
         from_address: message.from.as_ref().map(|from| from.address.clone()),
         subject: message.subject.clone().unwrap_or_default(),
         preview: message.preview.clone(),
-        time: postio_ui::row::timestamp(summary.last_at, now),
+        time: postio_ui::row::timestamp(
+            postio_model::chrono_bridge::from_timestamp(summary.last_at),
+            now,
+        ),
         day_heading,
         unread: summary.has_unread(),
         count_badge: focus_row::count_badge(summary.message_count),

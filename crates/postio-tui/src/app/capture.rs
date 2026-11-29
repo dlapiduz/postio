@@ -221,14 +221,14 @@ mod tests {
         seed_places(&mut app, places);
         let todo = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(
+            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
                 due_day()
                     .and_hms_opt(12, 0, 0)
                     .unwrap()
                     .and_local_timezone(chrono::Local)
                     .unwrap()
                     .with_timezone(&chrono::Utc),
-            )),
+            ))),
             excerpt: Some("Please send the Atlas figures by Friday".into()),
             answer: None,
             cancelled: false,

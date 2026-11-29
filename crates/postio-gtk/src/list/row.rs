@@ -647,7 +647,10 @@ impl RowWidget {
 
         // The trailing column first, from the right edge in, so the middle knows how much room it
         // has.
-        let time = postio_ui::row::timestamp(summary.last_at, postio_ui::clock::now());
+        let time = postio_ui::row::timestamp(
+            postio_model::chrono_bridge::from_timestamp(summary.last_at),
+            postio_ui::clock::now(),
+        );
         let time_layout = self.layout(&time, bold, 1.0);
         let (time_width, _) = time_layout.pixel_size();
         let mut trailing = width - TRAILING - time_width as f32;

@@ -629,7 +629,10 @@ impl FocusController {
                         .unwrap_or_default(),
                     subject: row.subject.clone().unwrap_or_default(),
                     preview: row.preview.clone(),
-                    time: postio_ui::row::timestamp(row.received_at, now),
+                    time: postio_ui::row::timestamp(
+                        postio_model::chrono_bridge::from_timestamp(row.received_at),
+                        now,
+                    ),
                     summary: row.clone(),
                 })
                 .collect(),
@@ -904,7 +907,8 @@ impl FocusController {
                         .map(|row| RulePreviewLine {
                             subject: row.subject.clone().unwrap_or_default(),
                             day: words::preview_day(
-                                row.received_at.with_timezone(&chrono::Local),
+                                postio_model::chrono_bridge::from_timestamp(row.received_at)
+                                    .with_timezone(&chrono::Local),
                                 now,
                             ),
                         })

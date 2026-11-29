@@ -1182,7 +1182,9 @@ mod tests {
         harbor.message_count = 6;
         harbor.marker = Some(MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(local(30, 9, 0))),
+            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                local(30, 9, 0),
+            ))),
             excerpt: Some(QUOTE.into()),
             answer: None,
             cancelled: false,

@@ -644,7 +644,10 @@ impl DigestWindow {
             preview.set_hexpand(true);
             preview.set_ellipsize(gtk::pango::EllipsizeMode::End);
             line.append(&preview);
-            let time = gtk::Label::new(Some(&postio_ui::row::timestamp(row.received_at, now)));
+            let time = gtk::Label::new(Some(&postio_ui::row::timestamp(
+                postio_model::chrono_bridge::from_timestamp(row.received_at),
+                now,
+            )));
             line.append(&time);
             let item = gtk::ListBoxRow::new();
             item.set_child(Some(&line));

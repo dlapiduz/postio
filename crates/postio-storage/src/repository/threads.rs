@@ -18,7 +18,7 @@ use postio_model::{
 use super::messages::{
     LIST_COLUMNS, MessageListRow, list_columns_of, placeholders, read_list_row, read_list_row_at,
 };
-use super::{from_millis, require_persisted, to_millis};
+use super::{from_millis, require_persisted, timestamp_from_millis, to_millis};
 
 use crate::error::{Error, Result};
 use crate::repository::MessageRepository;
@@ -1402,8 +1402,8 @@ impl<'a> ThreadRepository<'a> {
             }
             let base = arguments.len();
             arguments.extend([
-                to_millis(*starts_at).bind(),
-                to_millis(*ends_at).bind(),
+                (*starts_at).as_millisecond().bind(),
+                (*ends_at).as_millisecond().bind(),
                 uid.unwrap_or_default().bind(),
             ]);
             arms.push(format!(
@@ -2821,8 +2821,10 @@ async fn recompute_in(connection: &Connection, id: ThreadId) -> Result<()> {
 }
 
 fn read_marker_summary(row: &Row, first: usize) -> Result<MarkerSummary> {
-    let time = |index: usize| -> Result<Option<DateTime<Utc>>> {
-        Ok(row.col::<Option<i64>>(first + index)?.map(from_millis))
+    let time = |index: usize| -> Result<Option<jiff::Timestamp>> {
+        Ok(row
+            .col::<Option<i64>>(first + index)?
+            .map(timestamp_from_millis))
     };
     let when = match (time(1)?, time(2)?, time(3)?) {
         (Some(starts_at), Some(ends_at), _) => Some(MarkerWhen::Event { starts_at, ends_at }),
@@ -2845,7 +2847,8 @@ fn read_marker_summary(row: &Row, first: usize) -> Result<MarkerSummary> {
             .transpose()?,
         cancelled: state == Some(super::InviteState::Cancelled),
         clash: None,
-        moved_from: row.col::<Option<i64>>(first + 7)?.map(from_millis),
+        moved_from: (row.col::<Option<i64>>(first + 7)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
         notice: row.col::<String>(first + 9)? == "notice",
     })
 }

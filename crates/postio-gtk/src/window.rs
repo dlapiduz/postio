@@ -1117,7 +1117,10 @@ impl FocusWindow {
                         format!(
                             "{} \u{b7} {}",
                             row.from.as_ref().map_or("", |from| from.display()),
-                            postio_ui::row::timestamp(row.received_at, postio_ui::clock::now())
+                            postio_ui::row::timestamp(
+                                postio_model::chrono_bridge::from_timestamp(row.received_at),
+                                postio_ui::clock::now()
+                            )
                         ),
                         row.preview.clone().unwrap_or_default(),
                     )
