@@ -744,6 +744,41 @@ fn shift_tab_on_a_nested_item_carries_the_items_after_it() {
 }
 
 #[test]
+fn enter_on_a_code_blocks_second_empty_last_line_leaves_it() {
+    let code = |text: &str| Block::Code {
+        language: None,
+        text: text.into(),
+    };
+    let inside = apply(
+        &doc(vec![code("x\n")]),
+        &caret(&[0], 2),
+        EditIntent::SplitBlock,
+    );
+    assert_eq!(
+        inside.document,
+        doc(vec![code("x\n\n")]),
+        "one blank line is code"
+    );
+    let out = apply(
+        &doc(vec![code("x\n\n"), p("after")]),
+        &caret(&[0], 3),
+        EditIntent::SplitBlock,
+    );
+    assert_eq!(out.document, doc(vec![code("x"), p(""), p("after")]));
+    assert_eq!(out.selection, caret(&[1], 0));
+    let middle = apply(
+        &doc(vec![code("x\n\ny")]),
+        &caret(&[0], 2),
+        EditIntent::SplitBlock,
+    );
+    assert_eq!(
+        middle.document,
+        doc(vec![code("x\n\n\ny")]),
+        "blank lines inside the code stay code"
+    );
+}
+
+#[test]
 fn a_rule_goes_after_the_text_with_a_line_for_the_caret() {
     let at_end = apply(
         &doc(vec![p("abc")]),
