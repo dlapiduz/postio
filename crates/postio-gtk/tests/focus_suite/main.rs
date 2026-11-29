@@ -388,6 +388,10 @@ const CASES: &[(&str, fn())] = &[
         compose_layout::send_is_the_one_primary_and_nothing_wears_the_accent as fn(),
     ),
     (
+        "compose_layout::a_shift_in_a_keycap_is_drawn_as_an_arrow",
+        compose_layout::a_shift_in_a_keycap_is_drawn_as_an_arrow as fn(),
+    ),
+    (
         "compose_layout::the_keycaps_are_short",
         compose_layout::the_keycaps_are_short as fn(),
     ),
