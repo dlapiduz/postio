@@ -1,0 +1,451 @@
+use std::time::Duration as Wait;
+
+use crate::search_support::{asks, shown};
+use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone, Utc};
+use postio_config::paths::Platform;
+use postio_core::CommandId;
+use postio_focus::{
+    Effect, FocusController, Input, Intent, NoRows, Policy, Reply, Request, Section, SurfaceKind,
+    Ticket,
+};
+use postio_model::calendar::{AgendaEntry, CalendarMark, EventStatus, RangeOccurrence};
+use postio_model::ids::{CalendarId, EventId};
+use postio_ui::calendar::screen::{CalendarScreen, GridView, day_number};
+use postio_ui::keymap::KeyContext;
+
+fn date(m: u32, d: u32) -> NaiveDate {
+    NaiveDate::from_ymd_opt(2026, m, d).unwrap()
+}
+
+fn local(m: u32, d: u32, h: u32, min: u32) -> DateTime<Utc> {
+    Local
+        .with_ymd_and_hms(2026, m, d, h, min, 0)
+        .earliest()
+        .expect("a local time")
+        .to_utc()
+}
+
+fn set_clock(focus: &mut FocusController, m: u32, d: u32, h: u32, min: u32, s: u32) {
+    let at = Local
+        .with_ymd_and_hms(2026, m, d, h, min, s)
+        .earliest()
+        .unwrap();
+    let _ = focus.handle(Input::Clock(Some(at)));
+}
+
+/// Monday 28 September 2026, 11:20, on the Mac at 1440 wide.
+fn mac() -> FocusController {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
+    let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        Platform::Apple,
+    )));
+    set_clock(&mut focus, 9, 28, 11, 20, 0);
+    let _ = focus.handle(Input::CalendarWidth(1440.0));
+    focus
+}
+
+fn event(id: i64, start: DateTime<Utc>, minutes: i64, title: &str) -> RangeOccurrence {
+    RangeOccurrence {
+        entry: AgendaEntry {
+            event: EventId::new(id),
+            calendar: CalendarId::new(1),
+            calendar_name: "Work".to_owned(),
+            colour: Some("#2f7d5b".to_owned()),
+            title: title.to_owned(),
+            location: String::new(),
+            start,
+            end: start + Duration::minutes(minutes),
+            all_day: false,
+            floating: false,
+            recurrence_id: None,
+            status: EventStatus::Confirmed,
+            my_partstat: None,
+            queued: false,
+        },
+        uid: format!("{id}@example.com"),
+        calendars: vec![CalendarMark {
+            calendar: CalendarId::new(1),
+            name: "Work".to_owned(),
+            colour: None,
+            writable: true,
+        }],
+    }
+}
+
+/// What the store holds: a busy Monday, a Tuesday call, a quiet rest of the week, and a Monday
+/// the week after.
+fn store() -> Vec<RangeOccurrence> {
+    vec![
+        event(1, local(9, 28, 9, 0), 15, "Standup"),
+        event(2, local(9, 28, 11, 0), 45, "1:1 Ada Moreno"),
+        event(3, local(9, 28, 14, 0), 60, "Harbor API review"),
+        event(4, local(9, 29, 15, 0), 60, "Vendor call"),
+        event(5, local(10, 2, 13, 0), 120, "Quarter close"),
+        event(6, local(10, 5, 9, 0), 15, "Standup"),
+        event(7, local(10, 15, 19, 0), 150, "Concert"),
+    ]
+}
+
+fn range_asked(effects: &[Effect]) -> Option<(Ticket, DateTime<Utc>, DateTime<Utc>, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::CalendarRange { from, to, stamp } => Some((ticket, from, to, stamp)),
+            _ => None,
+        })
+}
+
+/// Answers a range read from `store()` as the host would: what overlaps it.
+fn answer(focus: &mut FocusController, effects: &[Effect]) -> Vec<Effect> {
+    let Some((ticket, from, to, stamp)) = range_asked(effects) else {
+        return Vec::new();
+    };
+    let found = store()
+        .into_iter()
+        .filter(|found| found.entry.start < to && found.entry.end > from)
+        .collect();
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(found),
+            },
+        ),
+        &NoRows,
+    )
+}
+
+fn run(focus: &mut FocusController, command: CommandId) -> Vec<Effect> {
+    let asked = focus.handle_on(Input::Command(command), &NoRows);
+    let answered = answer(focus, &asked);
+    asked.into_iter().chain(answered).collect()
+}
+
+fn drawn(effects: &[Effect]) -> Option<CalendarScreen> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::CalendarScreen(screen) => Some(*screen),
+            _ => None,
+        })
+}
+
+fn ringed(screen: &CalendarScreen) -> Option<String> {
+    screen
+        .columns
+        .iter()
+        .flat_map(|column| column.cards.iter())
+        .find(|card| card.cursor)
+        .map(|card| match &card.lines[0] {
+            postio_ui::calendar::card::CardLine::Title(title) => title.clone(),
+            other => panic!("a card starts with its title, not {other:?}"),
+        })
+}
+
+fn opened() -> (FocusController, CalendarScreen) {
+    let mut focus = mac();
+    let screen = drawn(&run(&mut focus, CommandId::GoToCalendar)).expect("drawn");
+    (focus, screen)
+}
+
+fn sections(effects: &[Effect]) -> Vec<Section> {
+    shown(effects)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::Section(section) => Some(section),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn mod_2_opens_plan_on_today_with_the_ring_on_the_next_event_not_over() {
+    let mut focus = mac();
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    let (_, from, to, _) = range_asked(&asked).expect("the seven days are read");
+    assert_eq!((from, to), (local(9, 28, 0, 0), local(10, 5, 0, 0)));
+    assert_eq!(sections(&asked), [Section::Calendar]);
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+
+    let screen = drawn(&answer(&mut focus, &asked)).expect("drawn");
+    assert_eq!(screen.view, GridView::Plan);
+    assert_eq!(screen.anchor, day_number(date(9, 28)));
+    assert_eq!(
+        ringed(&screen).as_deref(),
+        Some("1:1 Ada Moreno"),
+        "Standup at 09:00 is over by 11:20; the 1:1 runs to 11:45"
+    );
+}
+
+#[test]
+fn j_and_k_walk_the_events_in_time_order_across_the_days() {
+    let (mut focus, _) = opened();
+    let screen = drawn(&run(&mut focus, CommandId::NextMessage)).expect("redrawn");
+    assert_eq!(ringed(&screen).as_deref(), Some("Harbor API review"));
+    let screen = drawn(&run(&mut focus, CommandId::NextMessage)).expect("redrawn");
+    assert_eq!(
+        ringed(&screen).as_deref(),
+        Some("Vendor call"),
+        "on to Tuesday"
+    );
+    let screen = drawn(&run(&mut focus, CommandId::PrevMessage)).expect("redrawn");
+    assert_eq!(ringed(&screen).as_deref(), Some("Harbor API review"));
+}
+
+#[test]
+fn j_past_the_last_event_shown_moves_the_view_to_the_next_one() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::LastMessage);
+    let moved = run(&mut focus, CommandId::NextMessage);
+    let screen = drawn(&moved).expect("redrawn");
+    assert_eq!(
+        screen.anchor,
+        day_number(date(9, 29)),
+        "Plan moves a day so the next event is in view"
+    );
+    assert_eq!(ringed(&screen).as_deref(), Some("Standup"));
+    assert_eq!(screen.columns[6].day, day_number(date(10, 5)));
+}
+
+#[test]
+fn h_and_l_move_the_wide_day_and_the_ring_with_it() {
+    let (mut focus, _) = opened();
+    let screen = drawn(&run(&mut focus, CommandId::CalendarNextDay)).expect("redrawn");
+    assert_eq!(screen.anchor, day_number(date(9, 29)));
+    assert!(screen.columns[0].wide);
+    assert_eq!(screen.subtitle, "Tue 29 Sep and the next 6 days");
+    assert_eq!(ringed(&screen).as_deref(), Some("Vendor call"));
+
+    let screen = drawn(&run(&mut focus, CommandId::CalendarPreviousDay)).expect("redrawn");
+    assert_eq!(screen.anchor, day_number(date(9, 28)));
+}
+
+#[test]
+fn brackets_move_a_week_and_dot_comes_back_to_today() {
+    let (mut focus, _) = opened();
+    let screen = drawn(&run(&mut focus, CommandId::CalendarNext)).expect("redrawn");
+    assert_eq!(screen.anchor, day_number(date(10, 5)));
+    assert_eq!(ringed(&screen).as_deref(), Some("Standup"));
+
+    let screen = drawn(&run(&mut focus, CommandId::CalendarToday)).expect("redrawn");
+    assert_eq!(screen.anchor, day_number(date(9, 28)));
+    assert_eq!(ringed(&screen).as_deref(), Some("1:1 Ada Moreno"));
+}
+
+#[test]
+fn the_digits_switch_views_and_keep_the_date() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::CalendarNextDay);
+    let asked = focus.handle_on(Input::Command(CommandId::CalendarWeek), &NoRows);
+    let (_, from, to, _) = range_asked(&asked).expect("the week is read");
+    assert_eq!((from, to), (local(9, 28, 0, 0), local(10, 5, 0, 0)));
+    let screen = drawn(&answer(&mut focus, &asked)).expect("redrawn");
+    assert_eq!(screen.view, GridView::Week);
+    assert_eq!(screen.title, "Week 40");
+    assert_eq!(
+        ringed(&screen).as_deref(),
+        Some("Vendor call"),
+        "the ring stays on what it was on"
+    );
+
+    let screen = drawn(&run(&mut focus, CommandId::CalendarDay)).expect("redrawn");
+    assert_eq!(screen.view, GridView::Day);
+    assert_eq!(screen.columns[0].day, day_number(date(9, 29)));
+}
+
+#[test]
+fn return_on_an_event_opens_day_on_it_and_escape_goes_back() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::NextMessage);
+    let _ = run(&mut focus, CommandId::NextMessage);
+    let screen = drawn(&run(&mut focus, CommandId::OpenMessage)).expect("Day");
+    assert_eq!(screen.view, GridView::Day);
+    assert_eq!(screen.anchor, day_number(date(9, 29)));
+    assert_eq!(ringed(&screen).as_deref(), Some("Vendor call"));
+
+    let screen = drawn(&run(&mut focus, CommandId::Back)).expect("back");
+    assert_eq!(screen.view, GridView::Plan);
+    assert_eq!(screen.anchor, day_number(date(9, 28)));
+    assert_eq!(ringed(&screen).as_deref(), Some("Vendor call"));
+    assert_eq!(focus.key_context(), KeyContext::Calendar, "still Calendar");
+}
+
+#[test]
+fn month_s_cursor_is_a_day_that_j_moves_a_week() {
+    let (mut focus, _) = opened();
+    let asked = focus.handle_on(Input::Command(CommandId::CalendarMonth), &NoRows);
+    let (_, from, to, _) = range_asked(&asked).expect("the month's weeks are read");
+    assert_eq!((from, to), (local(8, 31, 0, 0), local(10, 5, 0, 0)));
+    let screen = drawn(&answer(&mut focus, &asked)).expect("Month");
+    assert_eq!(screen.title, "September 2026");
+
+    let screen = drawn(&run(&mut focus, CommandId::NextMessage)).expect("a week on");
+    assert_eq!(screen.anchor, day_number(date(10, 5)));
+    assert_eq!(screen.title, "October 2026", "the month follows the day");
+    let ringed: Vec<i32> = screen
+        .month
+        .expect("Month")
+        .weeks
+        .iter()
+        .flatten()
+        .filter(|cell| cell.cursor)
+        .map(|cell| cell.day)
+        .collect();
+    assert_eq!(ringed, [day_number(date(10, 5))]);
+
+    let screen = drawn(&run(&mut focus, CommandId::CalendarPreviousDay)).expect("a day back");
+    assert_eq!(screen.anchor, day_number(date(10, 4)));
+    let screen = drawn(&run(&mut focus, CommandId::CalendarNext)).expect("a month on");
+    assert_eq!(screen.anchor, day_number(date(11, 4)));
+}
+
+#[test]
+fn return_in_month_opens_the_day_s_popover_then_the_day() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::CalendarMonth);
+    let screen = drawn(&run(&mut focus, CommandId::OpenMessage)).expect("popover");
+    let popover = screen.day_popover.expect("the day's popover");
+    assert_eq!(popover.title, "Monday 28 September");
+    assert_eq!(popover.lines.len(), 3);
+
+    let screen = drawn(&run(&mut focus, CommandId::Back)).expect("closed");
+    assert!(screen.day_popover.is_none());
+    assert_eq!(screen.view, GridView::Month);
+
+    let _ = run(&mut focus, CommandId::OpenMessage);
+    let screen = drawn(&run(&mut focus, CommandId::OpenMessage)).expect("Day");
+    assert_eq!(screen.view, GridView::Day);
+    assert!(screen.day_popover.is_none());
+    let screen = drawn(&run(&mut focus, CommandId::Back)).expect("back to Month");
+    assert_eq!(screen.view, GridView::Month);
+}
+
+#[test]
+fn mod_1_shows_mail_and_mod_2_comes_back_where_calendar_was() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::CalendarWeek);
+    let _ = run(&mut focus, CommandId::CalendarNext);
+
+    let mail = run(&mut focus, CommandId::GoToMail);
+    assert!(shown(&mail).contains(&Intent::CloseSurface(SurfaceKind::Calendar)));
+    assert_eq!(sections(&mail), [Section::Mail]);
+    assert_eq!(focus.key_context(), KeyContext::List);
+
+    let back = run(&mut focus, CommandId::GoToCalendar);
+    let screen = drawn(&back).expect("drawn");
+    assert_eq!(screen.view, GridView::Week);
+    assert_eq!(screen.anchor, day_number(date(10, 5)));
+    assert_eq!(ringed(&screen).as_deref(), Some("Standup"));
+}
+
+#[test]
+fn escape_at_calendar_s_root_shows_mail_and_keeps_calendar_s_place() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::CalendarNextDay);
+    let mail = run(&mut focus, CommandId::Back);
+    assert!(shown(&mail).contains(&Intent::CloseSurface(SurfaceKind::Calendar)));
+    assert_eq!(sections(&mail), [Section::Mail]);
+    let screen = drawn(&run(&mut focus, CommandId::GoToCalendar)).expect("drawn");
+    assert_eq!(screen.anchor, day_number(date(9, 29)));
+}
+
+#[test]
+fn mod_1_in_mail_changes_nothing() {
+    let mut focus = mac();
+    let effects = focus.handle_on(Input::Command(CommandId::GoToMail), &NoRows);
+    assert!(shown(&effects).is_empty(), "{effects:?}");
+}
+
+#[test]
+fn the_now_line_moves_on_a_minute_tick_from_the_controller_s_clock() {
+    let mut focus = mac();
+    set_clock(&mut focus, 9, 28, 11, 20, 30);
+    let effects = run(&mut focus, CommandId::GoToCalendar);
+    let ticks: Vec<(u64, Wait)> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Timer { token, after } => Some((*token, *after)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(ticks.len(), 1, "one tick armed: {ticks:?}");
+    let (token, after) = ticks[0];
+    assert_eq!(after, Wait::from_secs(30), "the next minute's start");
+    assert_eq!(drawn(&effects).unwrap().now.unwrap().label, "11:20");
+
+    set_clock(&mut focus, 9, 28, 11, 21, 0);
+    let ticked = focus.handle_on(Input::Timer(token), &NoRows);
+    assert_eq!(drawn(&ticked).expect("redrawn").now.unwrap().label, "11:21");
+    assert!(
+        ticked.iter().any(
+            |effect| matches!(effect, Effect::Timer { after, .. } if *after == Wait::from_secs(60))
+        ),
+        "and armed again: {ticked:?}"
+    );
+
+    let _ = run(&mut focus, CommandId::GoToMail);
+    let quiet = focus.handle_on(Input::Timer(token), &NoRows);
+    assert!(drawn(&quiet).is_none(), "nothing to draw under Mail");
+    assert!(
+        !quiet
+            .iter()
+            .any(|effect| matches!(effect, Effect::Timer { .. })),
+        "and nothing armed"
+    );
+}
+
+#[test]
+fn a_new_width_lays_the_grid_out_again() {
+    let (mut focus, screen) = opened();
+    assert_eq!(screen.columns[0].w, 380.0);
+    let narrow = focus.handle_on(Input::CalendarWidth(900.0), &NoRows);
+    let screen = drawn(&narrow).expect("relaid");
+    assert!(screen.columns[0].w < 380.0);
+    assert!(range_asked(&narrow).is_none(), "nothing is read again");
+}
+
+#[test]
+fn a_change_in_the_store_reads_the_range_again_and_keeps_the_ring() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::NextMessage);
+    let asked = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+    let (_, from, to, _) = range_asked(&asked).expect("read again");
+    assert_eq!((from, to), (local(9, 28, 0, 0), local(10, 5, 0, 0)));
+    let screen = drawn(&answer(&mut focus, &asked)).expect("redrawn");
+    assert_eq!(ringed(&screen).as_deref(), Some("Harbor API review"));
+}
+
+#[test]
+fn an_answer_for_a_range_left_behind_is_not_drawn() {
+    let (mut focus, _) = opened();
+    let first = focus.handle_on(Input::Command(CommandId::CalendarNext), &NoRows);
+    let _ = run(&mut focus, CommandId::CalendarNext);
+    let stale = answer(&mut focus, &first);
+    assert!(drawn(&stale).is_none(), "{stale:?}");
+}
+
+#[test]
+fn a_click_on_a_card_rings_it() {
+    let (mut focus, screen) = opened();
+    let vendor = screen.columns[1].cards[0].id.clone();
+    let clicked = focus.handle_on(Input::CalendarPick(vendor), &NoRows);
+    assert_eq!(
+        ringed(&drawn(&clicked).expect("redrawn")).as_deref(),
+        Some("Vendor call")
+    );
+}
+
+#[test]
+fn linux_still_opens_agenda_on_g_e() {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    assert!(range_asked(&asked).is_none());
+    assert!(
+        asks(&asked)
+            .iter()
+            .any(|(_, request)| matches!(request, Request::AgendaPage { .. }))
+    );
+}

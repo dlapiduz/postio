@@ -14,6 +14,7 @@ use postio_ui::focus_list::FocusRow;
 
 mod bar;
 mod calendar;
+mod calendar_grid;
 mod capture;
 mod compose;
 mod confirm;
@@ -45,6 +46,7 @@ mod walk;
 
 pub use bar::{BarLine, BarLineKind, BarMode, BarView, PlacesRead};
 pub use calendar::{AGENDA_PAGE, CalendarView, Placement};
+pub use calendar_grid::Section;
 pub use capture::{CaptureProject, CaptureView};
 pub use compose::{AUTOSAVE, ComposerKind};
 pub use confirm::Confirm;
@@ -95,6 +97,8 @@ pub struct Capabilities {
     pub stacking: bool,
     pub contacts_view: bool,
     pub calendar: bool,
+    /// Calendar is a section with Plan, Day, Week and Month; otherwise it is Agenda.
+    pub calendar_grids: bool,
 }
 
 impl Policy {
@@ -107,6 +111,7 @@ impl Policy {
                 stacking: linux,
                 contacts_view: true,
                 calendar: linux,
+                calendar_grids: !linux,
             },
         }
     }
@@ -244,6 +249,11 @@ pub enum Input {
     ContactsFilterTyped(String),
     ContactsPoint(u32),
     CalendarPoint(usize),
+    /// The calendar grid's width in points, the hour gutter included.
+    CalendarWidth(f32),
+    /// A click on an event in a grid, by its key, or on a Month day by its day number.
+    CalendarPick(String),
+    CalendarPickDay(i32),
     WindowFocused(Window),
     EventEditorTyped {
         field: postio_ui::calendar::editor::EditorField,
@@ -481,6 +491,8 @@ pub enum Intent {
     WriteTo(String),
     Contacts(Box<contacts::ContactsView>),
     Calendar(Box<calendar::CalendarView>),
+    CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),
+    Section(Section),
     CalendarWindow(bool),
     PresentWindow(Window),
     ContactsRows {
@@ -701,6 +713,11 @@ pub enum Request {
     },
     EventDetail {
         cursor: postio_model::calendar::AgendaCursor,
+        stamp: u64,
+    },
+    CalendarRange {
+        from: chrono::DateTime<chrono::Utc>,
+        to: chrono::DateTime<chrono::Utc>,
         stamp: u64,
     },
     EventSearch {
@@ -932,6 +949,10 @@ pub enum Reply {
         stamp: u64,
         answer: Result<Option<Box<postio_model::calendar::EventDetail>>, String>,
     },
+    CalendarRange {
+        stamp: u64,
+        answer: Result<Vec<postio_model::calendar::RangeOccurrence>, String>,
+    },
     EventSearch {
         stamp: u64,
         answer: Result<(Vec<postio_model::calendar::AgendaEntry>, Vec<String>), String>,
@@ -1005,6 +1026,7 @@ pub struct FocusController {
     contacts: Option<contacts::Contacts>,
     source: Option<source::Source>,
     calendar: Option<calendar::Calendar>,
+    grids: calendar_grid::Grids,
     focused: Window,
     contacts_settings: Option<contacts_settings::Settings>,
     import_found: Vec<postio_model::ContactId>,
@@ -1054,6 +1076,7 @@ impl FocusController {
             contacts: None,
             source: None,
             calendar: None,
+            grids: calendar_grid::Grids::default(),
             focused: Window::Main,
             contacts_settings: None,
             import_found: Vec::new(),
@@ -1292,6 +1315,7 @@ impl FocusController {
                 | Reply::ContactsOverview(_)
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
+                | Reply::CalendarRange { .. }
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1550,6 +1574,18 @@ impl FocusController {
                 let steps = self.calendar_point(row);
                 self.effects(steps)
             }
+            Input::CalendarWidth(width) => {
+                let steps = self.grid_width(width);
+                self.effects(steps)
+            }
+            Input::CalendarPick(key) => {
+                let steps = self.grid_pick(key);
+                self.effects(steps)
+            }
+            Input::CalendarPickDay(day) => {
+                let steps = self.grid_pick_day(day);
+                self.effects(steps)
+            }
             Input::ContactsPoint(index) => {
                 let steps = self.contacts_point(index);
                 self.effects(steps)
@@ -1597,6 +1633,10 @@ impl FocusController {
             Input::Timer(token) if token == feed::THREAD_REFRESH_TIMER => {
                 let steps = self.feed.thread_refresh_due();
                 self.rereading(&steps, rows);
+                self.effects(steps)
+            }
+            Input::Timer(calendar_grid::NOW_TIMER) => {
+                let steps = self.grid_tick();
                 self.effects(steps)
             }
             Input::Timer(token) if surfaces::is_reader_timer(token) => {
@@ -1828,6 +1868,7 @@ impl FocusController {
             }
             CommandId::ContactPopover => return self.open_contact_popover(None, rows),
             CommandId::GoToCalendar => return self.open_calendar(),
+            CommandId::GoToMail => return Vec::new(),
             CommandId::OpenContacts => {
                 let mut steps = self.open_contacts();
                 steps.extend(self.contacts_go_to_import());
@@ -2158,6 +2199,7 @@ impl FocusController {
                 | CommandId::DeleteThisMessage
                 | CommandId::OpenContacts
                 | CommandId::GoToCalendar
+                | CommandId::GoToMail
                 | CommandId::ContactsSuggestions
         ) || bar::goes(id)
             || compose::compose_key(id)
@@ -2413,6 +2455,7 @@ impl FocusController {
             | Reply::ContactPosition { .. }
             | Reply::ContactMergeOf(_)
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
+            reply @ Reply::CalendarRange { .. } => self.grid_reply(reply),
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }
