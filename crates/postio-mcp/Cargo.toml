@@ -21,7 +21,7 @@ workspace = true
 demo = ["dep:postio-demo", "dep:postio-storage", "dep:tempfile"]
 
 [dependencies]
-chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 postio-account.workspace = true
 # Bodies as text through the shared document (ADR 0004), never the raw `text/html`.
 postio-body.workspace = true

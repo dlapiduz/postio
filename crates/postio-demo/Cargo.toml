@@ -9,7 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
-chrono = { workspace = true }
+jiff = { workspace = true }
 postio-classify = { workspace = true }
 postio-index = { workspace = true }
 postio-model = { workspace = true }

@@ -510,7 +510,9 @@ impl RuleDialog {
             - chrono::Duration::days(PREVIEW_DAYS);
         glib::spawn_future_local(async move {
             // POSTIO-GLIB-SAFE: as `create`'s.
-            let read = client.digest_preview(queries, since).await;
+            let read = client
+                .digest_preview(queries, postio_model::chrono_bridge::to_timestamp(since))
+                .await;
             let Some(this) = weak.upgrade() else {
                 return;
             };

@@ -4818,16 +4818,21 @@ impl SearchSeed {
 
     fn conversations(&self, text: &str) -> postio_search::results::ConversationResults {
         self.rt
-            .block_on(self.client.conversations(
-                self.scope(),
-                postio_search::parse(
-                    text,
-                    postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+            .block_on(
+                self.client.conversations(
+                    self.scope(),
+                    postio_search::parse(
+                        text,
+                        postio_model::chrono_bridge::to_date(
+                            postio_model::chrono_bridge::from_timestamp(postio_demo::today())
+                                .date_naive(),
+                        ),
+                    ),
+                    postio_search::results::ConversationOrder::BestMatch,
+                    0,
+                    20,
                 ),
-                postio_search::results::ConversationOrder::BestMatch,
-                0,
-                20,
-            ))
+            )
             .expect("an answer")
             .expect("the store was read")
     }
@@ -4842,7 +4847,7 @@ impl Drop for SearchSeed {
 #[test]
 fn the_plain_english_example_finds_adas_invoices_of_last_month() {
     let seed = SearchSeed::new();
-    let today = postio_demo::today()
+    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today())
         .with_timezone(&chrono::Local)
         .date_naive();
     let ada = |name: &str| name.eq_ignore_ascii_case("ada").then(|| "ada".to_owned());
@@ -4937,7 +4942,9 @@ fn focus_asks_the_host_for_conversations_then_their_passages() {
         .block_on(seed.client.passages(
             postio_search::parse(
                 "atlas budget",
-                postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+                postio_model::chrono_bridge::to_date(
+                    postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
+                ),
             ),
             asked.clone(),
             postio_search::passage::FirstLine::Avoided,
@@ -4985,7 +4992,9 @@ fn focus_asks_the_host_for_a_conversations_matches() {
         .block_on(seed.client.conversation_matches(
             postio_search::parse(
                 "atlas budget",
-                postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+                postio_model::chrono_bridge::to_date(
+                    postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
+                ),
             ),
             hit.key,
         ))
@@ -5018,14 +5027,18 @@ fn focus_asks_the_host_for_a_conversations_matches() {
 fn focus_asks_the_host_for_the_ways_out_of_no_results() {
     let seed = SearchSeed::new();
     let text = "budget invoice from:priya@example.com label:Atlas";
-    let today = postio_demo::today().date_naive();
+    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
     let query = postio_search::parse(text, postio_model::chrono_bridge::to_date(today));
     assert_eq!(seed.conversations(text).total, 0, "nothing says all of it");
 
     let offered = postio_search::relax::relax(&query);
     let answered = seed
         .rt
-        .block_on(seed.client.relaxations(seed.scope(), query, today))
+        .block_on(seed.client.relaxations(
+            seed.scope(),
+            query,
+            postio_model::chrono_bridge::to_date(today),
+        ))
         .expect("an answer");
 
     let mut expected: Vec<(postio_search::relax::Relaxation, Counted)> = offered
@@ -5117,7 +5130,9 @@ fn focus_asks_the_host_who_the_results_are_from_and_to() {
     let seed = SearchSeed::new();
     let query = postio_search::parse(
         "atlas",
-        postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+        postio_model::chrono_bridge::to_date(
+            postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
+        ),
     );
     let people = seed
         .rt
@@ -5163,7 +5178,9 @@ fn a_search_whose_caller_has_gone_stops_on_the_host() {
     let host = seed.host.as_ref().expect("running");
     let query = postio_search::parse(
         "atlas budget",
-        postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+        postio_model::chrono_bridge::to_date(
+            postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive(),
+        ),
     );
     seed.conversations("atlas budget");
     assert_eq!(
@@ -5271,12 +5288,12 @@ fn focus_remembers_the_searches_it_ran_and_forgets_them_on_request() {
 #[test]
 fn focus_counts_each_saved_search_and_nothing_is_new_before_it_is_seen() {
     let seed = SearchSeed::new();
-    let today = postio_demo::today().date_naive();
+    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
     let counts = seed
         .rt
         .block_on(seed.client.saved_counts(
             seed.scope(),
-            today,
+            postio_model::chrono_bridge::to_date(today),
             vec![
                 ("budget".into(), "atlas budget".into()),
                 ("nothing".into(), "zzzqxv".into()),
@@ -5314,7 +5331,7 @@ fn focus_counts_each_saved_search_and_nothing_is_new_before_it_is_seen() {
 fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it() {
     let seed = SearchSeed::new();
     let events = seed.client.events();
-    let today = postio_demo::today().date_naive();
+    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
     let all = |text: &str| {
         seed.rt
             .block_on(seed.client.conversations(
@@ -5421,22 +5438,24 @@ fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it
 #[test]
 fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() {
     let seed = SearchSeed::new();
-    let today = postio_demo::today().date_naive();
+    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
     let searches = vec![
         ("budget".to_owned(), "atlas budget".to_owned()),
         ("dinner".to_owned(), "dinner saturday".to_owned()),
     ];
     let counts = || {
         seed.rt
-            .block_on(
-                seed.client
-                    .saved_counts(seed.scope(), today, searches.clone()),
-            )
+            .block_on(seed.client.saved_counts(
+                seed.scope(),
+                postio_model::chrono_bridge::to_date(today),
+                searches.clone(),
+            ))
             .expect("an answer")
     };
     // On the clock seam, past everything the seed holds (its newest mail is dated this afternoon).
-    let seen = (postio_demo::today() + chrono::TimeDelta::hours(1)).with_timezone(&chrono::Local);
-    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(seen));
+    let seen = (postio_demo::today() + jiff::SignedDuration::from_hours(1))
+        .to_zoned_datetime(jiff::tz::TimeZone::system());
+    postio_model::clock::freeze(seen.clone());
     seed.rt
         .block_on(seed.client.mark_seen("budget".to_owned()))
         .expect("marked");
@@ -5462,9 +5481,7 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
         let mut message = Message::new(
             seed.account,
             inbox,
-            postio_model::chrono_bridge::to_timestamp(
-                (seen + chrono::TimeDelta::minutes(1)).to_utc(),
-            ),
+            seen.timestamp() + jiff::SignedDuration::from_mins(1),
         );
         message.subject = Some("Atlas budget, one more line".to_owned());
         MessageRepository::new(&connection)
@@ -5491,9 +5508,7 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
         "a search never seen has no badge"
     );
 
-    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
-        seen + chrono::TimeDelta::minutes(2),
-    ));
+    postio_model::clock::freeze(seen.clone() + jiff::SignedDuration::from_mins(2));
     seed.rt
         .block_on(seed.client.mark_seen("budget".to_owned()))
         .expect("marked");
@@ -5512,9 +5527,10 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
     // merge path's 10 s budget (#2019).
     let world = World::new();
     let (client, _events) = world.frontend(ClientKind::Focus);
-    let today = postio_demo::today().date_naive();
-    let seen = (postio_demo::today() + chrono::TimeDelta::hours(1)).with_timezone(&chrono::Local);
-    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(seen));
+    let today = postio_model::chrono_bridge::from_timestamp(postio_demo::today()).date_naive();
+    let seen = (postio_demo::today() + jiff::SignedDuration::from_hours(1))
+        .to_zoned_datetime(jiff::tz::TimeZone::system());
+    postio_model::clock::freeze(seen.clone());
     world
         .rt
         .block_on(client.mark_seen("budget".to_owned()))
@@ -5532,9 +5548,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
             let mut message = Message::new(
                 world.account,
                 world.inbox,
-                postio_model::chrono_bridge::to_timestamp(
-                    (seen + chrono::TimeDelta::minutes(minute)).to_utc(),
-                ),
+                seen.timestamp() + jiff::SignedDuration::from_mins(minute),
             );
             message.subject = Some(format!("Atlas budget, line {minute}"));
             MessageRepository::new(&connection)
@@ -5547,7 +5561,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
         .rt
         .block_on(client.saved_counts(
             postio_model::AccountScope::Account(world.account),
-            today,
+            postio_model::chrono_bridge::to_date(today),
             vec![("budget".to_owned(), "atlas budget".to_owned())],
         ))
         .expect("an answer");

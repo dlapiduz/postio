@@ -202,7 +202,9 @@ pub async fn recent(
         .into_iter()
         .map(|search| postio_client::protocol::RecentSearch {
             query: search.query,
-            last_run_at: postio_model::chrono_bridge::from_timestamp(search.last_run_at),
+            last_run_at: postio_model::chrono_bridge::to_timestamp(
+                postio_model::chrono_bridge::from_timestamp(search.last_run_at),
+            ),
             hits: search.hits,
             capped: search.capped,
         })

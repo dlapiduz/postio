@@ -491,7 +491,7 @@ fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
                 },
                 reason: "notification".to_owned(),
                 source: None,
-                at,
+                at: postio_model::chrono_bridge::to_timestamp(at),
             }
         })
         .collect()
