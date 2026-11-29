@@ -234,7 +234,11 @@ pub fn install_send(
                 return;
             };
             last_id.set(None);
-            let queued = client.queue_send(composer.generation(), draft.clone(), Some(send_at));
+            let queued = client.queue_send(
+                composer.generation(),
+                draft.clone(),
+                Some(postio_model::chrono_bridge::to_timestamp(send_at)),
+            );
             let on_queued = on_queued.clone();
             glib::spawn_future_local(async move {
                 // POSTIO-GLIB-SAFE: a client call is a oneshot receive.

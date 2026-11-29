@@ -409,7 +409,8 @@ pub(crate) fn empty(parts: EmptyParts<'_>) -> DropdownView {
             folder: None,
             right: Some(words::recent_when(
                 postio_model::chrono_bridge::to_system_zoned(
-                    recent.last_run_at.with_timezone(&Local),
+                    postio_model::chrono_bridge::from_timestamp(recent.last_run_at)
+                        .with_timezone(&Local),
                 ),
                 postio_model::chrono_bridge::to_system_zoned(parts.now),
             )),

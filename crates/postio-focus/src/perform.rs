@@ -232,7 +232,11 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         } => Reply::Relaxations {
             stamp,
             answer: client
-                .relaxations(postio_model::AccountScope::Unified, query, today)
+                .relaxations(
+                    postio_model::AccountScope::Unified,
+                    query,
+                    postio_model::chrono_bridge::to_date(today),
+                )
                 .await
                 .map_err(|error| error.to_string()),
         },
@@ -361,7 +365,11 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         }
         Request::SavedCounts { searches, today } => Reply::SavedCounts(
             client
-                .saved_counts(postio_model::AccountScope::Unified, today, searches)
+                .saved_counts(
+                    postio_model::AccountScope::Unified,
+                    postio_model::chrono_bridge::to_date(today),
+                    searches,
+                )
                 .await
                 .map_err(|error| error.to_string()),
         ),
@@ -482,7 +490,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         } => Reply::DigestPreview {
             stamp,
             answer: client
-                .digest_preview(queries, since)
+                .digest_preview(queries, postio_model::chrono_bridge::to_timestamp(since))
                 .await
                 .map_err(|error| error.to_string()),
         },

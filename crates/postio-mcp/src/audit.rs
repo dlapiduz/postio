@@ -67,7 +67,7 @@ impl Audit {
             return;
         };
         let line = serde_json::json!({
-            "at": chrono::Utc::now().to_rfc3339(),
+            "at": jiff::Timestamp::now().to_string(),
             "tool": tool,
             "accounts": access.accounts,
             "mailboxes": access.mailboxes,

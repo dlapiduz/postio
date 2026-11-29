@@ -71,7 +71,7 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
         },
         reason: reason.to_owned(),
         source: Some("Ledger".to_owned()),
-        at,
+        at: postio_model::chrono_bridge::to_timestamp(at),
     }
 }
 

@@ -1022,7 +1022,9 @@ mod dropdown {
     fn recent(query: &str, days_ago: i64, hits: u64) -> RecentSearch {
         RecentSearch {
             query: query.to_owned(),
-            last_run_at: (today() - chrono::TimeDelta::days(days_ago)).to_utc(),
+            last_run_at: postio_model::chrono_bridge::to_timestamp(
+                (today() - chrono::TimeDelta::days(days_ago)).to_utc(),
+            ),
             hits,
             capped: false,
         }

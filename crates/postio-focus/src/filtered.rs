@@ -706,7 +706,11 @@ impl FocusController {
         let days: Vec<_> = filtered
             .rows
             .iter()
-            .map(|row| row.at.with_timezone(&chrono::Local).date_naive())
+            .map(|row| {
+                postio_model::chrono_bridge::from_timestamp(row.at)
+                    .with_timezone(&chrono::Local)
+                    .date_naive()
+            })
             .collect();
         let days: Vec<jiff::civil::Date> = days
             .into_iter()
@@ -753,7 +757,9 @@ impl FocusController {
                     preview: row.message.preview.clone(),
                     pill: words::pill(&row.reason, row.source.as_deref()),
                     time: postio_ui::row::timestamp(
-                        postio_model::chrono_bridge::to_timestamp(row.at),
+                        postio_model::chrono_bridge::to_timestamp(
+                            postio_model::chrono_bridge::from_timestamp(row.at),
+                        ),
                         postio_model::chrono_bridge::to_system_zoned(now),
                     ),
                     heading,

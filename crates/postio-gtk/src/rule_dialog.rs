@@ -506,8 +506,8 @@ impl RuleDialog {
         let queries = self.form.borrow().queries().to_vec();
         let client = self.client.clone();
         let weak = self.me.borrow().clone();
-        let since = postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc()
-            - chrono::Duration::days(PREVIEW_DAYS);
+        let since = postio_ui::clock::now().timestamp()
+            - jiff::SignedDuration::from_hours(24 * PREVIEW_DAYS);
         glib::spawn_future_local(async move {
             // POSTIO-GLIB-SAFE: as `create`'s.
             let read = client.digest_preview(queries, since).await;

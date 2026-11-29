@@ -381,7 +381,11 @@ async fn write_drafts(
                 at,
             } => {
                 let queued = client
-                    .queue_send(generation, *draft, at)
+                    .queue_send(
+                        generation,
+                        *draft,
+                        at.map(postio_model::chrono_bridge::to_timestamp),
+                    )
                     .await
                     .map(|queued| queued.draft)
                     .map_err(|error| error.message().to_owned());
