@@ -72,10 +72,15 @@ pub fn offline_search_answers_locally_one_request_a_keystroke() {
         assert_eq!(count("Conversations"), 5, "{asked:?}");
         assert_eq!(count("Suggest"), 3, "{asked:?}");
         assert!((1..=5).contains(&count("Passages")), "{asked:?}");
+        assert_eq!(
+            count("EventSearch"),
+            count("Conversations"),
+            "the events are counted beside the mail, once a search: {asked:?}"
+        );
         assert!(
-            asked
-                .iter()
-                .all(|(family, _)| ["Conversations", "Suggest", "Passages"].contains(family)),
+            asked.iter().all(|(family, _)| {
+                ["Conversations", "Suggest", "Passages", "EventSearch"].contains(family)
+            }),
             "something else was asked: {asked:?}"
         );
     });

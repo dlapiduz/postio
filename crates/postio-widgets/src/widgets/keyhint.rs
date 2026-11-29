@@ -13,7 +13,20 @@ pub fn cap(key: &str) -> gtk::Label {
     // control's height.
     label.set_valign(gtk::Align::Center);
     label.set_accessible_role(gtk::AccessibleRole::Presentation);
+    shift_in_sans(&label);
+    label.connect_label_notify(shift_in_sans);
     label
+}
+
+fn shift_in_sans(label: &gtk::Label) {
+    let attributes = gtk::pango::AttrList::new();
+    for (at, shift) in label.label().match_indices('\u{21e7}') {
+        let mut face = gtk::pango::AttrString::new_family("Adwaita Sans");
+        face.set_start_index(u32::try_from(at).unwrap_or(u32::MAX));
+        face.set_end_index(u32::try_from(at + shift.len()).unwrap_or(u32::MAX));
+        attributes.insert(face);
+    }
+    label.set_attributes(Some(&attributes));
 }
 
 /// Marks a `dress`ed button: once it has a child, `GtkButton::label` is empty.
@@ -66,6 +79,8 @@ pub fn framed_cap(key: &str) -> gtk::Label {
     label.add_css_class("postio-key");
     label.set_valign(gtk::Align::Center);
     label.set_accessible_role(gtk::AccessibleRole::Presentation);
+    shift_in_sans(&label);
+    label.connect_label_notify(shift_in_sans);
     label
 }
 

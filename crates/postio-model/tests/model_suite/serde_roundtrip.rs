@@ -7,6 +7,10 @@ fn at(secs: i64) -> DateTime<Utc> {
         .expect("valid timestamp")
 }
 
+fn stamp(secs: i64) -> jiff::Timestamp {
+    jiff::Timestamp::from_second(secs).expect("valid timestamp")
+}
+
 fn roundtrip<T>(value: &T) -> T
 where
     T: serde::Serialize + serde::de::DeserializeOwned + PartialEq + std::fmt::Debug,
@@ -192,24 +196,24 @@ fn sample_contact() -> Contact {
                 id: AddressId::new(7),
                 address: EmailAddress::new(Some("Alice"), "alice@work.example"),
                 times_seen: 10,
-                last_seen_at: Some(at(3_000)),
+                last_seen_at: Some(stamp(3_000)),
                 written: 2,
             },
             ContactAddress {
                 id: AddressId::new(8),
                 address: EmailAddress::new(None::<String>, "alice@home.example"),
                 times_seen: 2,
-                last_seen_at: Some(at(2_000)),
+                last_seen_at: Some(stamp(2_000)),
                 written: 1,
             },
         ],
         seen_name: Some("Alice".into()),
         times_seen: 12,
-        last_seen_at: Some(at(3_000)),
+        last_seen_at: Some(stamp(3_000)),
         written: 3,
         kind: postio_model::ContactKind::Company,
         kind_source: postio_model::KindSource::User,
-        saved_at: Some(at(2_500)),
+        saved_at: Some(stamp(2_500)),
         given_name: Some("Alice".into()),
         family_name: Some("Example".into()),
         show_as: postio_model::ShowAs::LastFirst,

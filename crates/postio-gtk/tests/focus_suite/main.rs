@@ -167,8 +167,8 @@ const CASES: &[(&str, fn())] = &[
         calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window as fn(),
     ),
     (
-        "calendar::slash_searches_events_and_escape_brings_the_agenda_back",
-        calendar::slash_searches_events_and_escape_brings_the_agenda_back as fn(),
+        "calendar::slash_in_calendar_finds_an_event_and_return_opens_it_there",
+        calendar::slash_in_calendar_finds_an_event_and_return_opens_it_there as fn(),
     ),
     (
         "calendar::c_types_a_new_event_and_mod_s_puts_it_in_the_agenda",
@@ -386,6 +386,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "compose_layout::send_is_the_one_primary_and_nothing_wears_the_accent",
         compose_layout::send_is_the_one_primary_and_nothing_wears_the_accent as fn(),
+    ),
+    (
+        "compose_layout::a_shift_in_a_keycap_is_drawn_as_an_arrow",
+        compose_layout::a_shift_in_a_keycap_is_drawn_as_an_arrow as fn(),
     ),
     (
         "compose_layout::the_keycaps_are_short",

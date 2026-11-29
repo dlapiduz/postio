@@ -71,8 +71,8 @@ pub use postio_ui::capture::{Mode as CaptureMode, Pick as CapturePick};
 pub use postio_ui::digest::{Page as DigestPage, Schedule as RuleSchedule};
 pub use postio_ui::search_view::FilePreview;
 pub use results::{
-    Chip, DatePresetView, FileCard, FileCopy, FilePurpose, FilesHeader, FilterButton, LabelPill,
-    MatchCard, MonthBar, NoResultsView, PersonRow, PopoverRow, PopoverView, QueryView,
+    Chip, DatePresetView, EventRow, FileCard, FileCopy, FilePurpose, FilesHeader, FilterButton,
+    LabelPill, MatchCard, MonthBar, NoResultsView, PersonRow, PopoverRow, PopoverView, QueryView,
     QuickLookView, RelaxationView, ResultGroup, ResultRow, ResultSplice, ResultsTabView,
     ResultsView, SaveView, TermEdit, file_copies,
 };
@@ -94,6 +94,7 @@ pub struct Capabilities {
     pub reading_pane: bool,
     pub stacking: bool,
     pub contacts_view: bool,
+    pub calendar: bool,
 }
 
 impl Policy {
@@ -105,6 +106,7 @@ impl Policy {
                 reading_pane: linux,
                 stacking: linux,
                 contacts_view: true,
+                calendar: linux,
             },
         }
     }
@@ -243,7 +245,6 @@ pub enum Input {
     ContactsPoint(u32),
     CalendarPoint(usize),
     WindowFocused(Window),
-    CalendarFilterTyped(String),
     EventEditorTyped {
         field: postio_ui::calendar::editor::EditorField,
         text: String,
@@ -482,7 +483,6 @@ pub enum Intent {
     Calendar(Box<calendar::CalendarView>),
     CalendarWindow(bool),
     PresentWindow(Window),
-    CalendarFocusFilter,
     ContactsRows {
         first: u32,
         count: u32,
@@ -540,6 +540,10 @@ pub enum Request {
         messages: Vec<MessageId>,
     },
     Places,
+    BarEvents {
+        text: String,
+        stamp: u64,
+    },
     Conversations {
         query: postio_search::ParsedQuery,
         order: postio_search::results::ConversationOrder,
@@ -765,10 +769,12 @@ impl Request {
     pub fn lane(&self) -> Option<Lane> {
         match self {
             Request::Conversations { .. } => Some(Lane::Conversations),
+            Request::BarEvents { .. } => Some(Lane::BarEvents),
             Request::Passages { .. } => Some(Lane::Passages),
             Request::QuickLookMatches { .. } => Some(Lane::Matches),
             Request::Files { .. } => Some(Lane::Files),
             Request::People { .. } => Some(Lane::People),
+            Request::EventSearch { .. } => Some(Lane::Events),
             Request::Relaxations { .. } => Some(Lane::Relaxations),
             Request::Facets { .. } => Some(Lane::Facets),
             Request::Suggest { .. } => Some(Lane::Suggest),
@@ -796,6 +802,10 @@ pub enum Reply {
     Noted,
     Sent(Result<(), String>),
     Places(Result<PlacesRead, String>),
+    BarEvents {
+        stamp: u64,
+        answer: Result<u64, String>,
+    },
     Conversations {
         stamp: u64,
         answer: Result<Box<postio_search::results::ConversationResults>, String>,
@@ -1029,7 +1039,7 @@ impl FocusController {
             cursor: cursor::Cursor::default(),
             verbs: verbs::Verbs::default(),
             surfaces: surfaces::Surfaces::default(),
-            bar: bar::Bar::new(policy.platform),
+            bar: bar::Bar::new(policy.platform, policy.caps.calendar),
             pickers: pickers::Pickers::default(),
             toast_undo: None,
             shown: None,
@@ -1282,7 +1292,6 @@ impl FocusController {
                 | Reply::ContactsOverview(_)
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
-                | Reply::EventSearch { .. }
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1307,6 +1316,7 @@ impl FocusController {
                 | Reply::ResultsPassages { .. }
                 | Reply::Files { .. }
                 | Reply::People { .. }
+                | Reply::EventSearch { .. }
                 | Reply::AttachmentCopy { .. }
                 | Reply::QuickLookMatches { .. }
                 | Reply::Facets { .. }
@@ -1366,6 +1376,7 @@ impl FocusController {
                 _,
                 reply @ (Reply::Places(_)
                 | Reply::Conversations { .. }
+                | Reply::BarEvents { .. }
                 | Reply::Passages { .. }
                 | Reply::Suggest { .. }
                 | Reply::LatestFrom { .. }
@@ -1521,10 +1532,6 @@ impl FocusController {
             }
             Input::ContactsFilterTyped(text) => {
                 let steps = self.contacts_filter_typed(text);
-                self.effects(steps)
-            }
-            Input::CalendarFilterTyped(text) => {
-                let steps = self.calendar_filter_typed(text);
                 self.effects(steps)
             }
             Input::EventEditorTyped { field, text } => {
@@ -2406,9 +2413,9 @@ impl FocusController {
             | Reply::ContactPosition { .. }
             | Reply::ContactMergeOf(_)
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
-            reply @ (Reply::AgendaPage { .. }
-            | Reply::EventDetail { .. }
-            | Reply::EventSearch { .. }) => self.calendar_reply(reply),
+            reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
+                self.calendar_reply(reply)
+            }
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),
             Reply::ThreadOf { message, thread } => self.walk_followed(message, thread),

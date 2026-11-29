@@ -159,6 +159,12 @@ button.postio-icon-button.circular {
   border-radius: 999px;
 }
 
+/* Among capped buttons, which hug their icon and cap, a capless one hugs its
+   icon too, or its empty width reads as a group break. */
+.postio-toolbar-with-caps > button.postio-icon-button {
+  min-width: 0;
+}
+
 button.postio-icon-button:hover {
   background-color: var(--postio-hover-bg);
   color: var(--postio-ink);

@@ -2,7 +2,6 @@
 //! one person.
 //! Mail statistics stay with the address; name, organisation and note belong to the person.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
@@ -179,15 +178,15 @@ pub struct KindSignals {
 }
 
 /// `year * 12 + month - 1`, the key of `address_months`.
-pub fn month_key(at: DateTime<Utc>) -> i64 {
-    use chrono::Datelike as _;
-    i64::from(at.year()) * 12 + i64::from(at.month0())
+pub fn month_key(at: jiff::Timestamp) -> i64 {
+    let date = jiff::tz::Offset::UTC.to_datetime(at).date();
+    i64::from(date.year()) * 12 + i64::from(date.month()) - 1
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct RecentMessage {
     pub message: crate::MessageId,
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
     pub outgoing: bool,
 }
 
@@ -198,7 +197,7 @@ pub struct ContactStats {
     pub messages: u32,
     pub from_you: u32,
     pub opened: u32,
-    pub last: Option<DateTime<Utc>>,
+    pub last: Option<jiff::Timestamp>,
     /// `(month key, messages)` for the months asked, oldest first, with no
     /// entry for a month with no mail.
     pub months: Vec<(i64, u32)>,
@@ -211,17 +210,17 @@ impl ContactStats {
     /// message back. `None` with fewer than [`MIN_REPLIES`] answered
     /// messages, and a gap longer than [`MAX_REPLY_GAP`] is a conversation
     /// picked up again, not an answer.
-    pub fn reply_median(&self) -> Option<chrono::Duration> {
+    pub fn reply_median(&self) -> Option<jiff::SignedDuration> {
         let mut ring: Vec<&RecentMessage> = self.recent.iter().collect();
         ring.sort_by_key(|message| message.at);
-        let mut gaps: Vec<chrono::Duration> = Vec::new();
-        let mut asked: Option<DateTime<Utc>> = None;
+        let mut gaps: Vec<jiff::SignedDuration> = Vec::new();
+        let mut asked: Option<jiff::Timestamp> = None;
         for message in ring {
             if message.outgoing {
                 asked = Some(message.at);
             } else if let Some(at) = asked.take() {
-                let gap = message.at - at;
-                if gap >= chrono::Duration::zero() && gap <= MAX_REPLY_GAP {
+                let gap = message.at.duration_since(at);
+                if !gap.is_negative() && gap <= MAX_REPLY_GAP {
                     gaps.push(gap);
                 }
             }
@@ -236,7 +235,7 @@ impl ContactStats {
 
 pub const MIN_REPLIES: usize = 3;
 
-pub const MAX_REPLY_GAP: chrono::Duration = chrono::Duration::days(30);
+pub const MAX_REPLY_GAP: jiff::SignedDuration = jiff::SignedDuration::from_hours(30 * 24);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 pub enum OpenSide {
@@ -273,7 +272,7 @@ pub struct ContactAddress {
     pub id: AddressId,
     pub address: EmailAddress,
     pub times_seen: u32,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     pub written: u32,
 }
 
@@ -288,7 +287,7 @@ impl ContactAddress {
         }
     }
 
-    pub fn record_seen(&mut self, at: DateTime<Utc>) {
+    pub fn record_seen(&mut self, at: jiff::Timestamp) {
         self.times_seen = self.times_seen.saturating_add(1);
         if self.last_seen_at.is_none_or(|last| at > last) {
             self.last_seen_at = Some(at);
@@ -312,13 +311,13 @@ pub struct Contact {
     pub addresses: Vec<ContactAddress>,
     pub seen_name: Option<String>,
     pub times_seen: u32,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     /// More than zero puts the person in the Contacts list's default view.
     pub written: u32,
     pub kind: ContactKind,
     pub kind_source: KindSource,
     /// `None` for someone known only from mail, however often they write.
-    pub saved_at: Option<DateTime<Utc>>,
+    pub saved_at: Option<jiff::Timestamp>,
     pub given_name: Option<String>,
     pub family_name: Option<String>,
     pub show_as: ShowAs,
@@ -407,7 +406,7 @@ pub struct ContactListRow {
     pub name: String,
     pub preferred: Option<String>,
     pub address_count: u32,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     pub source: ContactSource,
     pub state: ContactState,
     pub sort_key: String,
@@ -488,7 +487,7 @@ pub struct FileChip {
 pub struct IssueRead {
     pub message: crate::MessageId,
     pub subject: String,
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
     pub opened: bool,
 }
 
@@ -756,8 +755,8 @@ mod tests {
     #[test]
     fn an_address_counts_its_sightings_and_keeps_the_latest_date() {
         let mut addr = address(1, Some("Ada"), "ada@example.com");
-        let later = DateTime::from_timestamp(20, 0).unwrap();
-        let earlier = DateTime::from_timestamp(10, 0).unwrap();
+        let later = jiff::Timestamp::from_second(20).unwrap();
+        let earlier = jiff::Timestamp::from_second(10).unwrap();
         addr.record_seen(later);
         addr.record_seen(earlier);
         assert_eq!(addr.times_seen, 2);
@@ -767,19 +766,19 @@ mod tests {
 
 #[cfg(test)]
 mod reply_time_tests {
-    use chrono::TimeZone;
+    use jiff::SignedDuration;
 
     use super::*;
 
     fn ring(events: &[(i64, bool)]) -> ContactStats {
-        let base = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
+        let base: jiff::Timestamp = "2026-01-01T00:00:00Z".parse().unwrap();
         ContactStats {
             recent: events
                 .iter()
                 .enumerate()
                 .map(|(n, (minutes, outgoing))| RecentMessage {
                     message: crate::MessageId::new(n as i64 + 1),
-                    at: base + chrono::Duration::minutes(*minutes),
+                    at: base + SignedDuration::from_mins(*minutes),
                     outgoing: *outgoing,
                 })
                 .rev()
@@ -800,7 +799,7 @@ mod reply_time_tests {
             (300, true),
             (420, false),
         ]);
-        assert_eq!(stats.reply_median(), Some(chrono::Duration::minutes(120)));
+        assert_eq!(stats.reply_median(), Some(SignedDuration::from_mins(120)));
     }
 
     #[test]
@@ -823,5 +822,16 @@ mod reply_time_tests {
     fn mail_they_sent_unprompted_is_no_answer() {
         let stats = ring(&[(0, false), (10, false), (20, true), (80, false)]);
         assert_eq!(stats.reply_median(), None);
+    }
+}
+
+#[cfg(test)]
+mod month_key_tests {
+    use super::month_key;
+
+    #[test]
+    fn a_month_key_counts_months_from_year_zero_in_utc() {
+        let at: jiff::Timestamp = "2026-03-31T23:30:00-05:00".parse().unwrap();
+        assert_eq!(month_key(at), 2026 * 12 + 3, "04:30 UTC on 1 April");
     }
 }

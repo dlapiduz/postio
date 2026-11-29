@@ -27,6 +27,7 @@ chacha20poly1305 = "0.11.0"
 # because every thread here is a runtime worker (`store::GateInner`).
 tokio = { workspace = true, features = ["sync"] }
 chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 postio-model = { version = "0.6.2", path = "../postio-model" }
 # Turso (docs/archive/specs/004-turso-store): encryption is the engine's own AES-256-GCM, which
 # takes `openssl-src` out of the graph.

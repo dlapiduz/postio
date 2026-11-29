@@ -655,6 +655,9 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<
     let calendars = CalendarRepository::new(connection);
     let local = calendars.local().await.expect("On this computer").id;
     let midnight = today.with_timezone(&Local).date_naive();
+    postio_index::events::ensure(connection)
+        .await
+        .expect("the events' index");
     for (n, (title, day, minute, length, place)) in EVENTS.into_iter().enumerate() {
         let start = Local
             .from_local_datetime(
@@ -705,6 +708,17 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<
             )
             .await
             .expect("its occurrence");
+        postio_index::events::index_event(
+            connection,
+            event,
+            &postio_index::events::EventDocument {
+                title: title.to_owned(),
+                location: place.to_owned(),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("its search words");
     }
 }
 
@@ -1559,10 +1573,10 @@ async fn people(connection: &postio_storage::Connection) {
                      SELECT a.id, ?2 - ?3, ?4 FROM addresses a WHERE a.contact_id = ?1",
                     postio_storage::sql::bind![
                         person.get(),
-                        postio_model::month_key(
+                        postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
                             chrono::DateTime::from_timestamp_millis(1_790_000_000_000)
-                                .expect("a date")
-                        ),
+                                .expect("a date"),
+                        )),
                         back,
                         share
                     ],

@@ -2967,7 +2967,20 @@ impl Composer {
     fn show_toolbar_caps(&self, shown: bool) {
         let imp = self.imp();
         imp.toolbar_caps.set(shown);
-        for button in self.toolbar_buttons() {
+        let buttons = self.toolbar_buttons();
+        if let Some(toolbar) = buttons
+            .first()
+            .and_then(WidgetExt::parent)
+            .and_downcast::<gtk::Box>()
+        {
+            toolbar.set_spacing(if shown { crate::widgets::space::S3 } else { 2 });
+            if shown {
+                toolbar.add_css_class("postio-toolbar-with-caps");
+            } else {
+                toolbar.remove_css_class("postio-toolbar-with-caps");
+            }
+        }
+        for button in buttons {
             if let Some(cap) = button.child().and_then(|face| face.last_child())
                 && cap.has_css_class("postio-keyhint")
             {

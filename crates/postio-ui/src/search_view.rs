@@ -103,6 +103,8 @@ pub fn show_all(total: u64, capped: bool, typed: Option<&str>) -> String {
 }
 
 pub const PLACEHOLDER: &str = "Search mail, people and files, or type > for commands";
+pub const PLACEHOLDER_WITH_EVENTS: &str =
+    "Search mail, events, people and files, or type > for commands";
 pub const RESTING_PLACEHOLDER: &str = "Search mail or run a command";
 pub const RECENT: &str = "Recent";
 pub const FORGETS_ONE: &str = "forgets one";
@@ -1454,6 +1456,38 @@ pub fn person_accessible(name: &str, address: &str, messages: &str, last: &str) 
         said.push(format!("last {last}"));
     }
     said.join(", ")
+}
+
+pub const EVENTS_TAB: &str = "Events";
+
+pub fn events_count_line(events: u64, capped: bool) -> String {
+    plural(events, capped, "event", "events")
+}
+
+pub fn events_hints(keymap: &Keymap) -> Vec<Hint> {
+    let mut out = Vec::new();
+    out.extend(hints::pair(
+        keymap,
+        CommandId::NextMessage,
+        CommandId::PrevMessage,
+        "move",
+    ));
+    out.extend(hints::hint(
+        keymap,
+        CommandId::OpenMessage,
+        "open the event",
+    ));
+    out.extend(hints::run(
+        keymap,
+        &[
+            CommandId::ResultsConversations,
+            CommandId::ResultsFiles,
+            CommandId::ResultsPeople,
+            CommandId::ResultsEvents,
+        ],
+        "switch tab",
+    ));
+    out
 }
 
 pub fn people_hints(keymap: &Keymap) -> Vec<Hint> {

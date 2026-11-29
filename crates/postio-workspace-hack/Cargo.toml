@@ -56,6 +56,7 @@ inout-6f8ce4dd05d13bba = { package = "inout", version = "0.2", default-features 
 inout-c65f7effa3be6d31 = { package = "inout", version = "0.1", default-features = false, features = ["block-padding"] }
 io-http = { version = "0.9", default-features = false, features = ["rustls-ring"] }
 itertools = { version = "0.14" }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 lazy_static = { version = "1", default-features = false, features = ["spin_no_std"] }
 libc = { version = "0.2" }
 litemap = { version = "0.8", default-features = false, features = ["alloc"] }
@@ -171,6 +172,7 @@ inout-6f8ce4dd05d13bba = { package = "inout", version = "0.2", default-features 
 inout-c65f7effa3be6d31 = { package = "inout", version = "0.1", default-features = false, features = ["block-padding"] }
 io-http = { version = "0.9", default-features = false, features = ["rustls-ring"] }
 itertools = { version = "0.14" }
+jiff = { version = "1", features = ["serde", "tzdb-bundle-always"] }
 lazy_static = { version = "1", default-features = false, features = ["spin_no_std"] }
 libc = { version = "0.2" }
 litemap = { version = "0.8", default-features = false, features = ["alloc"] }

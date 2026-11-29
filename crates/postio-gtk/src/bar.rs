@@ -573,7 +573,7 @@ impl Bar {
         self.input
             .set_width_request(if dropping { WIDTH } else { FIELD_WIDTH });
         self.entry.set_placeholder_text(Some(if dropping {
-            postio_ui::search_view::PLACEHOLDER
+            postio_ui::search_view::PLACEHOLDER_WITH_EVENTS
         } else {
             BLEND_PLACEHOLDER
         }));

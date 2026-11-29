@@ -213,7 +213,11 @@ pub fn row(row: &ContactListRow, before: Option<&str>, now: DateTime<Local>) -> 
         name: row.name.clone(),
         tag: tag_of(row),
         address,
-        when: when_word(row.last_seen_at, now),
+        when: when_word(
+            row.last_seen_at
+                .map(postio_model::chrono_bridge::from_timestamp),
+            now,
+        ),
         count_line: count_line(row),
         letter: before
             .map(letter_of)
@@ -403,7 +407,7 @@ pub fn frequency(recent: &[RecentMessage]) -> Option<(String, Option<Weekday>)> 
     let mut ins: Vec<DateTime<Utc>> = recent
         .iter()
         .filter(|message| !message.outgoing)
-        .map(|message| message.at)
+        .map(|message| postio_model::chrono_bridge::from_timestamp(message.at))
         .collect();
     if ins.len() < 3 {
         return None;
@@ -493,7 +497,10 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
             let note = if primary {
                 "primary · replies go here".to_owned()
             } else {
-                match owned.last_seen_at {
+                match owned
+                    .last_seen_at
+                    .map(postio_model::chrono_bridge::from_timestamp)
+                {
                     Some(at) => format!(
                         "last used {} · {}",
                         at.with_timezone(&now.timezone()).format("%B %Y"),
@@ -511,6 +518,7 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                     .iter()
                     .find(|note| note.address == owned.id)
                     .and_then(|note| note.bounced_at)
+                    .map(postio_model::chrono_bridge::from_timestamp)
                     .map(|at| {
                         format!(
                             "bounced {}",
@@ -662,12 +670,19 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                 caption: "from you".to_owned(),
             },
             Tile {
-                value: reply_word(stats.reply_median()),
+                value: reply_word(
+                    stats
+                        .reply_median()
+                        .map(postio_model::chrono_bridge::from_duration),
+                ),
                 caption: "replies in".to_owned(),
             },
             Tile {
-                value: when_word(stats.last, now),
-                caption: match stats.last {
+                value: when_word(
+                    stats.last.map(postio_model::chrono_bridge::from_timestamp),
+                    now,
+                ),
+                caption: match stats.last.map(postio_model::chrono_bridge::from_timestamp) {
                     Some(at) => {
                         format!("last {}", at.with_timezone(&now.timezone()).format("%H:%M"))
                     }
@@ -698,12 +713,17 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                     .unwrap_or_else(|| "between issues".to_owned()),
             },
             Tile {
-                value: when_word(stats.last, now),
+                value: when_word(
+                    stats.last.map(postio_model::chrono_bridge::from_timestamp),
+                    now,
+                ),
                 caption: "last issue".to_owned(),
             },
         ]
     };
-    let this_month = postio_model::month_key(now.with_timezone(&Utc));
+    let this_month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
+        now.with_timezone(&Utc),
+    ));
     let by_month = |month: i64| {
         stats
             .months
@@ -750,7 +770,10 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
             card.issues
                 .iter()
                 .map(|issue| CardLine {
-                    label: when_word(Some(issue.at), now),
+                    label: when_word(
+                        Some(postio_model::chrono_bridge::from_timestamp(issue.at)),
+                        now,
+                    ),
                     text: issue.subject.clone(),
                     state: if issue.opened { "opened" } else { "not opened" }.to_owned(),
                     yours: false,
@@ -890,7 +913,9 @@ mod tests {
             name: name.to_owned(),
             preferred: Some("ada@example.org".to_owned()),
             address_count: 3,
-            last_seen_at: Some(now().with_timezone(&Utc)),
+            last_seen_at: Some(postio_model::chrono_bridge::to_timestamp(
+                now().with_timezone(&Utc),
+            )),
             source: ContactSource::Mail,
             state: ContactState::Live,
             sort_key: name.to_lowercase(),
@@ -1029,7 +1054,9 @@ mod tests {
     fn address(id: i64, email: &str, name: Option<&str>, seen: u32) -> ContactAddress {
         let mut owned = ContactAddress::new(AddressId::new(id), EmailAddress::new(name, email));
         owned.times_seen = seen;
-        owned.last_seen_at = Some(Utc.with_ymd_and_hms(2025, 3, 4, 9, 0, 0).unwrap());
+        owned.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2025, 3, 4, 9, 0, 0).unwrap(),
+        ));
         owned
     }
 
@@ -1038,7 +1065,7 @@ mod tests {
         person.id = ContactId::new(7);
         person.title = Some("Finance lead".into());
         person.organization = Some("Northwind Partners".into());
-        person.saved_at = Some(Utc::now());
+        person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
         person.note = Some("Prefers numbers in a sheet.".into());
         person
             .addresses
@@ -1046,7 +1073,9 @@ mod tests {
         person
             .addresses
             .push(address(3, "ada.moreno@example.com", Some("Ada M."), 6));
-        let month = postio_model::month_key(now().with_timezone(&Utc));
+        let month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
+            now().with_timezone(&Utc),
+        ));
         ContactCardRead {
             person,
             groups: vec!["Atlas core".into(), "Finance".into()],
@@ -1054,7 +1083,9 @@ mod tests {
                 messages: 431,
                 from_you: 168,
                 opened: 400,
-                last: Some(now().with_timezone(&Utc)),
+                last: Some(postio_model::chrono_bridge::to_timestamp(
+                    now().with_timezone(&Utc),
+                )),
                 months: vec![(month - 11, 10), (month - 1, 20), (month, 40)],
                 recent: Vec::new(),
             },
@@ -1182,7 +1213,9 @@ mod tests {
         list.issues = vec![IssueRead {
             message: MessageId::new(9),
             subject: "Minutes".into(),
-            at: Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+            at: postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+            ),
             opened: false,
         }];
         let view = card(&list, &keymap(), now());
@@ -1228,8 +1261,10 @@ mod tests {
         news.stats.recent = (0..4)
             .map(|week| RecentMessage {
                 message: MessageId::new(week + 1),
-                at: Utc.with_ymd_and_hms(2026, 9, 5, 12, 0, 0).unwrap()
-                    + chrono::Duration::days(7 * week),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 9, 5, 12, 0, 0).unwrap()
+                        + chrono::Duration::days(7 * week),
+                ),
                 outgoing: false,
             })
             .collect();
@@ -1239,13 +1274,17 @@ mod tests {
             IssueRead {
                 message: MessageId::new(4),
                 subject: "The quiet season".into(),
-                at: Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
+                ),
                 opened: false,
             },
             IssueRead {
                 message: MessageId::new(3),
                 subject: "Seed saving, done properly".into(),
-                at: Utc.with_ymd_and_hms(2026, 9, 19, 12, 0, 0).unwrap(),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 9, 19, 12, 0, 0).unwrap(),
+                ),
                 opened: true,
             },
         ];
