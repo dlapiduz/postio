@@ -2122,6 +2122,11 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   box-shadow: inset 0 0 0 2px var(--postio-accent);
 }
 
+/* Under the merge sheet the cursor keeps its place in a quiet mark. */
+.focus-contacts-list.focus-keyboard-away > row:selected {
+  box-shadow: inset 0 0 0 2px var(--postio-hairline-strong);
+}
+
 .focus-contacts-letter {
   min-height: 26px;
   padding: 0 var(--postio-space-6);
@@ -2359,6 +2364,17 @@ button.focus-filtered-tab.focus-filtered-tab-on {
 .focus-merge-card-kept {
   border-color: var(--postio-hairline-strong);
   box-shadow: inset 0 0 0 1px var(--postio-hairline-strong);
+}
+
+/* The accent ring means the keyboard is here: the sheet holds it, and the
+   kept card's ring is what j and k move, so a card draws no second ring. */
+.focus-merge:focus-within .focus-merge-card-kept {
+  border-color: var(--postio-accent);
+  box-shadow: inset 0 0 0 1px var(--postio-accent);
+}
+
+.focus-merge-card:focus-visible {
+  outline: none;
 }
 
 .focus-merge-keep {
@@ -2604,15 +2620,18 @@ button.postio-button-ghost.focus-thread-menu-entry {
 .focus-outline-row {
   padding: 0 var(--postio-space-2);
   border-radius: var(--postio-radius-lg);
-  border: 1px solid transparent;
 }
 
+/* The ring is where the keyboard is, the row Return shows, as the list
+   cursor's is (FR-091); the message on screen keeps a fill, so a filter
+   that hides it still leaves a ring (#2246). */
 .focus-outline-cursor {
-  background-color: var(--postio-selected-bg);
+  outline: 2px solid var(--postio-accent);
+  outline-offset: -2px;
 }
 
 .focus-outline-current {
-  border-color: var(--postio-accent);
+  background-color: var(--postio-selected-bg);
 }
 
 .focus-outline-unread {
@@ -2790,4 +2809,12 @@ button.postio-button-ghost.focus-thread-menu-entry {
 .focus-calendar-past .focus-calendar-time {
   color: var(--postio-ink-secondary);
   font-weight: normal;
+}
+
+/* The Signed mark (spec 016): a quiet word beside the sender, neutral, never the accent. */
+button.focus-open-mark {
+  background: none;
+  border-color: var(--postio-hairline);
+  color: var(--postio-dim);
+  font-family: inherit;
 }

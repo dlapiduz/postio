@@ -30,6 +30,7 @@ use postio_storage::{Checkout, Store, WritePermit, WritePriority};
 
 mod calendar;
 mod focus;
+mod keys;
 pub use focus::invitation_of;
 
 fn now() -> chrono::DateTime<Utc> {
@@ -60,7 +61,10 @@ pub const WIRED: &[CommandId] = &[
     CommandId::CancelSend,
     CommandId::Undo,
     CommandId::MapMailboxRole,
+    CommandId::CreateFolder,
     CommandId::RestoreFiltered,
+    CommandId::AcceptKey,
+    CommandId::ForgetKey,
     CommandId::SweepInbox,
     CommandId::ContactSetArrival,
     CommandId::ContactJoin,
@@ -152,6 +156,32 @@ struct Applied {
     /// closes.
     lasts: Option<std::time::Duration>,
     surfaced: bool,
+}
+
+impl Applied {
+    fn changed_one(
+        kind: UndoKind,
+        account: AccountId,
+        message: MessageId,
+        inverse: Command,
+    ) -> Applied {
+        Applied {
+            kind,
+            account,
+            messages: vec![message],
+            count: 1,
+            rows: None,
+            removed: Vec::new(),
+            arrived: None,
+            reloaded: Vec::new(),
+            changed: vec![message],
+            mailboxes_changed: false,
+            contacts_changed: None,
+            inverse: vec![inverse],
+            lasts: None,
+            surfaced: false,
+        }
+    }
 }
 
 #[derive(Clone, Copy)]
@@ -343,6 +373,19 @@ impl Actions {
                 stopped,
                 kept,
             } => vec![self.stop_digesting(target, *stopped, kept.as_ref()).await?],
+            Command::AcceptKey {
+                message,
+                accepted,
+                kept,
+            } => vec![
+                self.accept_key(*message, *accepted, kept.as_deref())
+                    .await?,
+            ],
+            Command::ForgetKey {
+                message,
+                forgotten,
+                kept,
+            } => vec![self.forget_key(*message, *forgotten, kept.as_ref()).await?],
             Command::SweepInbox => self.sweep().await?,
             Command::UnsweepInbox { target } => self.unsweep(target).await?,
             // Deliberately `Some(true)` rather than a toggle: a dwell says
@@ -350,6 +393,15 @@ impl Actions {
             Command::MarkSent { draft } => vec![self.mark_sent(*draft).await?],
             Command::RetrySend { draft } => vec![self.retry_send(*draft).await?],
             Command::CancelSend { draft } => vec![self.cancel_send(*draft).await?],
+            Command::CreateFolder {
+                account,
+                parent,
+                name,
+            } => vec![
+                self.create_folder(*account, *parent, name.as_deref())
+                    .await?,
+            ],
+            Command::DiscardFolder { mailbox } => vec![self.discard_folder(*mailbox).await?],
             Command::MapMailboxRole {
                 account,
                 role,
@@ -409,19 +461,30 @@ impl Actions {
                 self.rules_follow_people().await;
                 vec![applied]
             }
-            // Not an undo unit: it hides a suggestion and touches nobody.
-            Command::SuggestionDismiss { pair } => {
-                let (a, b) =
-                    pair.ok_or_else(|| CommandError::rejected("Choose a suggestion first"))?;
+            Command::SuggestionDismiss { pairs, again } => {
+                if pairs.is_empty() {
+                    return Err(CommandError::rejected("Choose a suggestion first"));
+                }
                 let (connection, _permit) = self.connect().await?;
-                ContactRepository::new(&connection)
-                    .dismiss(a, b)
-                    .await
-                    .map_err(contact_failure)?;
-                events.emit(Event::ContactsChanged {
-                    names_changed: false,
-                });
-                Vec::new()
+                let contacts = ContactRepository::new(&connection);
+                if *again {
+                    contacts.undismiss(pairs).await
+                } else {
+                    contacts.dismiss(pairs).await
+                }
+                .map_err(contact_failure)?;
+                vec![contacts_applied(
+                    if *again {
+                        UndoKind::SuggestedAgain
+                    } else {
+                        UndoKind::KeptApart
+                    },
+                    false,
+                    vec![Command::SuggestionDismiss {
+                        pairs: pairs.clone(),
+                        again: !again,
+                    }],
+                )]
             }
             Command::ContactGroupNew { action } => vec![self.new_group(action).await?],
             Command::ContactGroupRename { group, name } => {
@@ -1846,6 +1909,129 @@ impl Actions {
                 role: Some(role),
                 path: previous,
             }],
+        })
+    }
+
+    async fn create_folder(
+        &self,
+        account: Option<AccountId>,
+        parent: Option<MailboxId>,
+        name: Option<&str>,
+    ) -> Result<Applied, CommandError> {
+        let Some(account) = account else {
+            return Err(CommandError::rejected("Pick an account first"));
+        };
+        let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+            return Err(CommandError::rejected("A new folder needs a name"));
+        };
+        let (mut connection, _permit) = self.connect().await?;
+        let transaction = connection.transaction().await.map_err(store_failure)?;
+        let mailboxes = MailboxRepository::new(&transaction);
+        let existing = mailboxes
+            .list_for_account(account)
+            .await
+            .map_err(store_failure)?;
+        let parent_row = match parent {
+            None => None,
+            Some(id) => Some(
+                existing
+                    .iter()
+                    .find(|mailbox| mailbox.id == id)
+                    .ok_or_else(|| CommandError::rejected("This account has no such folder"))?,
+            ),
+        };
+        let delimiter = parent_row
+            .and_then(|parent| parent.delimiter)
+            .or_else(|| {
+                existing
+                    .iter()
+                    .find(|mailbox| mailbox.role == MailboxRole::Inbox)
+                    .and_then(|inbox| inbox.delimiter)
+            })
+            .unwrap_or('/');
+        if name.contains(delimiter) {
+            return Err(CommandError::rejected(format!(
+                "A folder's name cannot hold \"{delimiter}\""
+            )));
+        }
+        if parent_row.is_none() && MailboxRole::guess_from_name(name).is_special() {
+            return Err(CommandError::rejected("That name is a special folder's"));
+        }
+        let path = match parent_row {
+            Some(parent) => format!("{}{delimiter}{name}", parent.path),
+            None => name.to_owned(),
+        };
+        if existing
+            .iter()
+            .any(|mailbox| mailbox.path.eq_ignore_ascii_case(&path))
+        {
+            return Err(CommandError::rejected("There is a folder by that name"));
+        }
+        let mut folder = postio_model::Mailbox::new(account, &path, Some(delimiter));
+        folder.role = MailboxRole::Regular;
+        folder.parent_id = parent;
+        folder.pending_create = true;
+        let id = mailboxes.create(&mut folder).await.map_err(store_failure)?;
+        OperationQueueRepository::new(&transaction)
+            .enqueue(
+                account,
+                OperationTarget::Mailbox(id),
+                &Operation::CreateMailbox { mailbox: id },
+                now(),
+            )
+            .await
+            .map_err(store_failure)?;
+        transaction.commit().await.map_err(store_failure)?;
+        Ok(Applied {
+            rows: None,
+            lasts: None,
+            surfaced: false,
+            account,
+            kind: UndoKind::CreateFolder,
+            count: 1,
+            messages: Vec::new(),
+            removed: Vec::new(),
+            arrived: None,
+            reloaded: Vec::new(),
+            changed: Vec::new(),
+            mailboxes_changed: true,
+            contacts_changed: None,
+            inverse: vec![Command::DiscardFolder { mailbox: id }],
+        })
+    }
+
+    async fn discard_folder(&self, mailbox: MailboxId) -> Result<Applied, CommandError> {
+        let (connection, _permit) = self.connect().await?;
+        let mailboxes = MailboxRepository::new(&connection);
+        let folder = mailboxes
+            .get(mailbox)
+            .await
+            .map_err(store_failure)?
+            .ok_or_else(|| CommandError::rejected("That folder is gone already"))?;
+        if !folder.pending_create {
+            return Err(CommandError::rejected(
+                "The server has that folder now, so undo cannot take it away",
+            ));
+        }
+        if folder.counts.total > 0 {
+            return Err(CommandError::rejected("Move its mail out first"));
+        }
+        mailboxes.delete(mailbox).await.map_err(store_failure)?;
+        Ok(Applied {
+            rows: None,
+            lasts: None,
+            surfaced: false,
+            account: folder.account_id,
+            kind: UndoKind::CreateFolder,
+            count: 1,
+            messages: Vec::new(),
+            removed: Vec::new(),
+            arrived: None,
+            reloaded: Vec::new(),
+            changed: Vec::new(),
+            mailboxes_changed: true,
+            contacts_changed: None,
+            inverse: Vec::new(),
         })
     }
 
@@ -6578,29 +6764,42 @@ mod tests {
         }
 
         #[tokio::test]
-        async fn a_dismissal_hides_the_pair_and_is_not_an_undo() {
+        async fn not_the_same_hides_the_group_and_one_undo_suggests_it_again() {
             let world = world().await;
             let a = person(&world, "Ada Lovelace", &["ada@work.example"]).await;
             let b = person(&world, "Ada Lovelace", &["ada@home.example"]).await;
-            world
-                .run(Command::SuggestionDismiss { pair: Some((a, b)) })
-                .await
-                .expect("dismiss");
-            let events = world.drained().await;
-            assert_eq!(changed(&events), Some(false), "no name moved");
-            assert!(
-                !events
-                    .iter()
-                    .any(|e| matches!(e, Event::ActionCompleted { undoable: true, .. })),
-                "nothing to take back: {events:?}"
-            );
-            let connection = world.database.connect().await.expect("a connection");
-            assert!(
+            let c = person(&world, "Ada Lovelace", &["ada@club.example"]).await;
+            let suggested = async || {
+                let connection = world.database.connect().await.expect("a connection");
                 ContactRepository::new(&connection)
                     .suggestions(10)
                     .await
                     .expect("suggestions")
-                    .is_empty()
+                    .len()
+            };
+            let before = suggested().await;
+            assert!(before > 0, "the three are suggested to begin with");
+            world
+                .run(Command::SuggestionDismiss {
+                    pairs: vec![(a, b), (a, c), (b, c)],
+                    again: false,
+                })
+                .await
+                .expect("dismiss");
+            let events = world.drained().await;
+            assert_eq!(changed(&events), Some(false), "no name moved");
+            assert_eq!(suggested().await, 0, "the group is not suggested");
+            assert_eq!(
+                world.actions.peek_description().as_deref(),
+                Some("Marked as not the same person"),
+                "one undo waits for the whole group"
+            );
+
+            world.run(Command::Undo).await.expect("undo");
+            assert_eq!(suggested().await, before, "undo suggests them again");
+            assert!(
+                world.actions.peek_description().is_none(),
+                "and the one undo took it all back"
             );
         }
 

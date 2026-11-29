@@ -3,7 +3,10 @@
 # records that look like one person. The arrows choose whose name and photo
 # are kept; n says they are two people and moves on; Escape is Later; Return
 # merges, and the next group follows. Every line under "Why we think so" is
-# one the scorer (`postio-classify` duplicates::score) said.
+# one the scorer (`postio-classify` duplicates::score) said. The counter says
+# how many groups are left, as the strip's Worth a look does (#2243). While
+# the sheet is up the keyboard is in it, on the kept card, and its foot
+# teaches the keys; Not the same is taken back with z, as a merge is (#2258).
 apps   = ["focus", "macos"]
 source = { kind = "spec", ref = "specs/011-focus-contacts S10" }
 seed   = "small"
@@ -15,7 +18,7 @@ wait    = { until = { cursor.index = 0 } }
 [[step]]
 id      = "sheet"
 command = "contacts_suggestions"
-expect  = "A sheet 780 wide hangs from the strip over a dimmed Contacts view: “These N look like the same person”, what merging keeps, a card per record (avatar, name, saved or not saved, address, messages and last, and “Keep this name and photo” on the one with the accent ring, “Address kept” on the rest), “Why we think so” with a tick on each line, what the merge would make (name, role, starred address first, Result with the messages added up and what is folded in), and along the foot “Undo with ⌘Z. Merged records can be split again from the card.”, Not the same n, Later Esc and Merge ↩ filled."
+expect  = "A sheet 780 wide hangs from the strip over a dimmed Contacts view: “These N look like the same person”, what merging keeps, a card per record (avatar, name, saved or not saved, address, messages and last, and “Keep this name and photo” on the one with the accent ring, “Address kept” on the rest), “Why we think so” with a tick on each line, what the merge would make (name, role, starred address first, Result with the messages added up and what is folded in), and along the foot j/k as a keycap with “choose whose name and photo”, “Undo with” and its keycap, “Merged records can be split again from the card.”, Not the same n, Later Esc and Merge ↩ filled. The keyboard is in the sheet: the kept card's ring is the accent, and nothing in the list behind wears one."
 
 [[step]]
 id      = "choose"
@@ -33,9 +36,68 @@ command = "contacts_suggestions"
 [[step]]
 id      = "not-the-same"
 command = "suggestion_dismiss"
-expect  = "Not the same: this group is gone and the next, if any, is drawn; the Worth a look count is one lower."
+check   = { notice.undo = true }
+expect  = "Not the same: this group is gone and the next, if any, is drawn; the Worth a look count is one lower, and the toast offers Undo."
+
+[[step]]
+id      = "kept-apart-undone"
+command = "undo"
+check   = { notice.tone = "success" }
+expect  = "z takes Not the same back with the sheet still up: the group is in the queue again, and the counter and the strip count it."
+
+[[step]]
+id      = "not-the-same-again"
+command = "suggestion_dismiss"
+check   = { notice.undo = true }
+expect  = "Not the same once more: the group goes and the next is drawn, the ring on its kept card."
 
 [[step]]
 id      = "merge"
 command = "contact_show_mail"
-expect  = "Return merges into the kept record; with nothing left the sheet closes and the list shows one person where there were several."
+check   = { notice.undo = true }
+expect  = "Return merges into the kept record and the last group follows; the counter says one is left, as the strip's Worth a look says one set. The list under the sheet shows its rows in every frame, one person where there were several: it never blanks while it is read again."
+
+[[step]]
+id      = "undo"
+command = "undo"
+check   = { notice.tone = "success" }
+expect  = "z, as the sheet's foot teaches, takes the merge back with the sheet still up: the toast says it was undone, the records are apart again in the list behind, and the group is back in the queue: the counter says two sets are left, as the strip does."
+
+[[step]]
+id      = "again"
+command = "contact_show_mail"
+expect  = "Return merges the group on screen once more, and the one the undo brought back follows: one set left, in the counter and the strip."
+
+[[step]]
+id      = "last"
+command = "contact_show_mail"
+expect  = "Merging the last group leaves nothing to review: the sheet closes onto Contacts, the list shows one person where there were several, and Worth a look is one set lower."
+
+# The sheet's counter, which only Postio publishes: how many groups are left,
+# the one on screen among them (#2243).
+[app.focus.step.sheet]
+check = { app.focus.contacts.merge = "3 sets left", keyboard.region = "dialog", app.focus.contacts.merge_ring = "accent", app.focus.contacts.merge_keys = "j/k | z | n | Escape | Return" }
+
+[app.focus.step.choose]
+check = { keyboard.region = "dialog", app.focus.contacts.merge_ring = "accent" }
+
+[app.focus.step.not-the-same]
+check = { notice.undo = true, app.focus.contacts.merge = "2 sets left" }
+
+[app.focus.step.kept-apart-undone]
+check = { notice.tone = "success", app.focus.contacts.merge = "3 sets left" }
+
+[app.focus.step.not-the-same-again]
+check = { notice.undo = true, app.focus.contacts.merge = "2 sets left", app.focus.contacts.merge_ring = "accent" }
+
+[app.focus.step.merge]
+check = { notice.undo = true, app.focus.contacts.merge = "1 set left" }
+
+[app.focus.step.undo]
+check = { notice.tone = "success", app.focus.contacts.merge = "2 sets left" }
+
+[app.focus.step.again]
+check = { app.focus.contacts.merge = "1 set left" }
+
+[app.focus.step.last]
+check = { app.focus.contacts.merge = { absent = true } }

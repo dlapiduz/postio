@@ -29,6 +29,7 @@ pub enum SurfaceKind {
     RowMenu,
     ThreadMenu,
     Outline,
+    Source,
 }
 
 impl SurfaceKind {
@@ -56,6 +57,7 @@ impl SurfaceKind {
             SurfaceKind::Calendar => KeyContext::Calendar,
             SurfaceKind::ThreadMenu => KeyContext::Reader,
             SurfaceKind::Outline => KeyContext::Outline,
+            SurfaceKind::Source => KeyContext::Source,
             // Their keys are the list's context, and only the ones that
             // close them are the window's (GTK's dialog close rule).
             SurfaceKind::Settings
@@ -82,6 +84,7 @@ impl SurfaceKind {
                 | SurfaceKind::Calendar
                 | SurfaceKind::ThreadMenu
                 | SurfaceKind::Outline
+                | SurfaceKind::Source
         )
     }
 }
@@ -116,7 +119,6 @@ pub enum ReaderVerb {
     /// When there is none, say `Input::MatchEdge`.
     PrevMatch,
     SwitchTreatment,
-    ViewSource,
     ShowMore,
     /// Said only when the controller holds no walk.
     StepThread(i32),
@@ -201,10 +203,11 @@ impl Surfaces {
     pub(crate) fn answers(&self, id: CommandId) -> Option<bool> {
         let top = self.top()?;
         match top {
-            SurfaceKind::Message => {
-                (id == CommandId::Back || id == CommandId::PrevView || reader_verb(id).is_some())
-                    .then_some(true)
-            }
+            SurfaceKind::Message => (id == CommandId::Back
+                || id == CommandId::PrevView
+                || id == CommandId::ViewSource
+                || reader_verb(id).is_some())
+            .then_some(true),
             // They take the keyboard: every key but Quit is theirs, and
             // only their close keys do anything.
             SurfaceKind::KeyMap | SurfaceKind::Dialog => Some(crate::keys::key_map_takes(id)),
@@ -223,7 +226,10 @@ impl Surfaces {
         };
         match top {
             SurfaceKind::Message => {
-                if matches!(id, CommandId::Back | CommandId::PrevView) || reader_verb(id).is_some()
+                if matches!(
+                    id,
+                    CommandId::Back | CommandId::PrevView | CommandId::ViewSource
+                ) || reader_verb(id).is_some()
                 {
                     Route::Controller
                 } else {
@@ -255,6 +261,8 @@ impl Surfaces {
             | SurfaceKind::Picker
             | SurfaceKind::RowMenu => Route::Surface(top),
             SurfaceKind::Bar | SurfaceKind::Filtered => Route::List,
+            SurfaceKind::Source if crate::source::Source::owns(id) => Route::Controller,
+            SurfaceKind::Source => Route::Toolkit,
         }
     }
 
@@ -430,17 +438,13 @@ impl Surfaces {
 
     pub(crate) fn landed(&mut self, rows: &dyn Rows) -> Option<Landing> {
         let stepping = self.stepping.take()?;
-        // The row is still there: the archive has not reached the list, and
-        // the next landing is waited for -- until the timer gives up.
+        // Not gone from the list yet: wait for the next landing, until the timer gives up.
         if rows.position_of(stepping.message).is_some() {
             self.stepping = Some(stepping);
             return None;
         }
-        let unread_or_message = |at: &u32| rows.facts(*at).is_none_or(|row| !row.digest);
         let from = stepping.index.min(rows.len().saturating_sub(1));
-        let next = (from..rows.len())
-            .find(unread_or_message)
-            .or_else(|| (0..from).rev().find(unread_or_message));
+        let next = readable_toward(rows, from, 1).or_else(|| readable_toward(rows, from, -1));
         match next {
             Some(index) => Some(Landing::Open(index)),
             None => {
@@ -456,13 +460,21 @@ pub(crate) enum Landing {
     Close,
 }
 
+pub(crate) fn readable_toward(rows: &dyn Rows, from: u32, by: i32) -> Option<u32> {
+    let readable = |at: &u32| rows.facts(*at).is_none_or(|row| !row.digest);
+    if by > 0 {
+        (from..rows.len()).find(readable)
+    } else {
+        (0..from).rev().find(readable)
+    }
+}
+
 fn reader_verb(id: CommandId) -> Option<ReaderVerb> {
     Some(match id {
         CommandId::FindInMessage => ReaderVerb::FindInMessage,
         CommandId::FindNext => ReaderVerb::FindNext,
         CommandId::FindPrevious => ReaderVerb::FindPrevious,
         CommandId::SwitchTreatment => ReaderVerb::SwitchTreatment,
-        CommandId::ViewSource => ReaderVerb::ViewSource,
         CommandId::MoreActions => ReaderVerb::ShowMore,
         CommandId::NextInConversation => ReaderVerb::StepThread(1),
         CommandId::PrevInConversation => ReaderVerb::StepThread(-1),

@@ -1440,7 +1440,7 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             let people = &groups[0].people;
             for (i, a) in people.iter().enumerate() {
                 for b in &people[i + 1..] {
-                    contacts.dismiss(a.id, b.id).await.unwrap();
+                    contacts.dismiss(&[(a.id, b.id)]).await.unwrap();
                 }
             }
         }

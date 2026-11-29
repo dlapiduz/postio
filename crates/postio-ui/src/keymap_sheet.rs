@@ -133,7 +133,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::PickerChoose4
         | C::PickerTypeDate
         | C::PickerToggle
-        | C::PickerConfirm => Some(G::Act),
+        | C::PickerConfirm
+        | C::CreateFolder => Some(G::Act),
 
         C::AcceptInvite | C::DeclineInvite | C::TentativeInvite => Some(G::Invites),
 
@@ -305,6 +306,15 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ForwardWhat3 => None,
         C::EditExternally | C::TogglePreview => None,
         C::ToggleFold | C::ExpandAll => None,
+        C::SourceTabVerification
+        | C::SourceTabHeaders
+        | C::SourceTabRaw
+        | C::CopySource
+        | C::SaveSource
+        | C::UnfoldPart
+        | C::AcceptKey
+        | C::ForgetKey
+        | C::ImportKey => None,
         C::ToggleAccountEnabled
         | C::RemoveAccount
         | C::UpdateCredential

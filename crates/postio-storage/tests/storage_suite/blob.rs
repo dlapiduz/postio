@@ -246,6 +246,41 @@ fn a_temporary_file_left_by_a_crash_is_purged_and_never_served() {
     assert!(!orphan.exists());
 }
 
+#[test]
+fn a_fetch_still_being_written_survives_the_debris_purge() {
+    let (_directory, store) = store();
+    let mut writer = store.writer().expect("a writer");
+    writer
+        .write(b"Subject: on the wire\r\n\r\nhalf")
+        .expect("a chunk");
+
+    let purged = store.purge_temporary().expect("purge");
+    writer.write(b" and the rest").expect("the next chunk");
+    let id = writer
+        .finish()
+        .expect("a fetch the purge ran beside still lands");
+
+    assert_eq!(purged, 0, "a live fetch is not debris");
+    assert_eq!(
+        store.get(&id).expect("read"),
+        b"Subject: on the wire\r\n\r\nhalf and the rest"
+    );
+}
+
+#[test]
+fn debris_from_an_earlier_start_under_the_same_sandbox_pid_is_purged() {
+    let (_directory, store) = store();
+    let orphan = store
+        .temporary_directory()
+        .join(format!("{}-1-0.part", std::process::id()));
+    std::fs::write(&orphan, b"half a message").expect("write a leftover temp file");
+
+    let purged = store.purge_temporary().expect("purge");
+
+    assert_eq!(purged, 1);
+    assert!(!orphan.exists());
+}
+
 async fn database() -> postio_storage::test_support::TempStore {
     let database = postio_storage::test_support::temp().await;
     let connection = database.connect().await.expect("checkout");
@@ -841,4 +876,43 @@ async fn a_store_already_under_its_budget_evicts_nothing() {
 
     assert_eq!(report.removed, 0);
     assert!(store.contains(&raw));
+}
+
+#[tokio::test]
+async fn signed_mail_keeps_its_raw_source_longest() {
+    let (_directory, store) = store();
+    let database = database().await;
+    let connection = database.connect().await.expect("checkout");
+
+    let signed_raw = store.put(&vec![b's'; 40_000]).expect("put");
+    let plain_raw = store.put(&vec![b'r'; 40_000]).expect("put");
+    let payload = store.put(&vec![b'p'; 40_000]).expect("put");
+    let signed = insert_message_at(&connection, 1_000, Some(&signed_raw)).await;
+    connection
+        .execute(
+            "UPDATE messages SET content_type = 'multipart/signed' WHERE id = ?1",
+            bind![signed],
+        )
+        .await
+        .expect("a signed message");
+    let plain = insert_message_at(&connection, 2_000, Some(&plain_raw)).await;
+    attach(&connection, plain, &payload, 40_000).await;
+
+    let one = store.len_of(&signed_raw).expect("len") + 16;
+    store
+        .evict_to_fit(&connection, 2 * one)
+        .await
+        .expect("evict");
+    assert!(
+        !store.contains(&plain_raw),
+        "unsigned raw source goes first, though newer"
+    );
+    assert!(store.contains(&payload) && store.contains(&signed_raw));
+
+    store.evict_to_fit(&connection, one).await.expect("evict");
+    assert!(!store.contains(&payload), "then attachment payloads");
+    assert!(
+        store.contains(&signed_raw),
+        "a signature needs the exact bytes, so signed raw source goes last"
+    );
 }

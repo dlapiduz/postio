@@ -878,16 +878,24 @@ fn with_the_mouse_off_no_pointer_input_does_anything_and_every_key_still_does() 
 }
 
 #[test]
-fn a_click_outside_a_frame_does_nothing() {
+fn a_click_outside_a_frame_does_nothing_first_half() {
+    clicks_outside_the_frame(0);
+}
+
+#[test]
+fn a_click_outside_a_frame_does_nothing_second_half() {
+    clicks_outside_the_frame(1);
+}
+
+fn clicks_outside_the_frame(half: usize) {
     let mut problems = Vec::new();
-    for case in cases() {
+    let modal = cases().into_iter().filter(|case| case.modal);
+    for (_, case) in modal.enumerate().filter(|(index, _)| index % 2 == half) {
         let (width, height) = case.size;
         let app = app_of(&case);
         let hits = hits_of(width, height, &app);
         let regions = hits.regions();
-        if !case.modal {
-            continue;
-        }
+        let before = unchanged(&case, "");
         let Some(frame) = regions
             .iter()
             .rposition(|(_, target)| *target == Target::Overlay)
@@ -903,7 +911,7 @@ fn a_click_outside_a_frame_does_nothing() {
                 continue;
             }
             let clicked = outcome(&case, "", |app| click_at(app, case.size, (x, y)));
-            if clicked != unchanged(&case, "") {
+            if clicked != before {
                 problems.push(format!(
                     "{}: a click at {x},{y} on {target:?} does something",
                     case.surface

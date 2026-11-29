@@ -211,7 +211,12 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
         );
         let composer = window.composer().expect("the composer");
         let toggle = heading_toggle(&composer);
-        assert!(toggle.icon_name().is_some(), "the Heading toggle is drawn");
+        let face = toggle.child().and_then(|face| face.first_child());
+        assert!(
+            face.and_downcast::<gtk::Image>()
+                .is_some_and(|image| image.icon_name().is_some()),
+            "the Heading toggle is drawn"
+        );
         composer.test_focus_field(postio_widgets::composer::Field::Body);
         composer.test_set_body("Agenda");
         assert!(

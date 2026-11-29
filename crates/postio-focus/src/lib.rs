@@ -34,6 +34,7 @@ mod keys;
 mod perform;
 mod pickers;
 mod results;
+mod source;
 mod states;
 mod surface_host;
 mod surfaces;
@@ -75,6 +76,7 @@ pub use results::{
     QuickLookView, RelaxationView, ResultGroup, ResultRow, ResultSplice, ResultsTabView,
     ResultsView, SaveView, TermEdit, file_copies,
 };
+pub use source::{Over, SourceVerb};
 pub use states::{AccountsRead, BannerButton, BannerView};
 pub use surface_host::Window;
 pub use surfaces::{Host, ReaderVerb, Route, SurfaceKind};
@@ -391,6 +393,12 @@ pub enum Intent {
     },
     CloseSurface(SurfaceKind),
     Reader(ReaderVerb),
+    OpenSource {
+        message: MessageId,
+        tab: postio_ui::source::Tab,
+        over: Over,
+    },
+    Source(SourceVerb),
     /// Said on every message the window shows, with no chips for a thread of one.
     ThreadBar(postio_ui::thread_bar::ThreadBarView),
     Kicker(String),
@@ -986,6 +994,7 @@ pub struct FocusController {
     capture: Option<capture::Capture>,
     contact_popover: Option<contact_popover::ContactPopover>,
     contacts: Option<contacts::Contacts>,
+    source: Option<source::Source>,
     calendar: Option<calendar::Calendar>,
     focused: Window,
     contacts_settings: Option<contacts_settings::Settings>,
@@ -997,6 +1006,7 @@ pub struct FocusController {
     results: Option<results::Results>,
     history: history::History,
     expansion: Option<thread_expand::Expansion>,
+    folded: Option<thread_expand::Folded>,
     pending: Option<thread_expand::Pending>,
     /// The row is not opened again for showing a message other than its own.
     opened_from: Option<(MessageId, MessageId)>,
@@ -1033,6 +1043,7 @@ impl FocusController {
             capture: None,
             contact_popover: None,
             contacts: None,
+            source: None,
             calendar: None,
             focused: Window::Main,
             contacts_settings: None,
@@ -1044,6 +1055,7 @@ impl FocusController {
             results: None,
             history: history::History::default(),
             expansion: None,
+            folded: None,
             pending: None,
             opened_from: None,
             walk: None,
@@ -1629,10 +1641,18 @@ impl FocusController {
     pub fn landed(&mut self, rows: &dyn Rows, opened: bool) -> Vec<Effect> {
         let raw = rows;
         let mut steps = self.expansion_followed(rows);
+        let unfolded = self
+            .verbs
+            .restoring_rows()
+            .and_then(|restored| self.unfold_restored(raw, &restored));
+        let child = unfolded.and_then(|(unfold, child)| {
+            steps.extend(unfold);
+            child
+        });
         let through = self.through(rows);
         let rows: &dyn Rows = through.as_ref().map_or(rows, |through| through);
         steps.extend(self.cursor.landed(rows, opened));
-        steps.extend(self.verbs.landed(&mut self.cursor, rows));
+        steps.extend(self.verbs.landed(&mut self.cursor, rows, child));
         match self.surfaces.landed(rows) {
             Some(surfaces::Landing::Open(index)) => {
                 steps.extend(self.cursor.place(index, rows));
@@ -1653,7 +1673,10 @@ impl FocusController {
         steps.extend(self.show_empty());
         let mut effects = self.effects(steps);
         if self.surfaces.has(SurfaceKind::Message) {
-            let steps = self.walk_after(&effects, rows);
+            let mut steps = self.walk_after(&effects, rows);
+            if !self.verbs.restored() {
+                steps.extend(self.cursor_to_walk(rows));
+            }
             effects.extend(self.effects(steps));
         }
         // A landing that did not move the cursor may still be the first with its row read, so the
@@ -1783,6 +1806,13 @@ impl FocusController {
                 return self.open_capture(postio_ui::capture::Mode::Note, rows);
             }
             CommandId::DigestRule => return self.new_rule(rows),
+            CommandId::ViewSource => {
+                return self
+                    .cursor
+                    .row(rows)
+                    .map(|row| self.open_source(row.id, Over::List))
+                    .unwrap_or_default();
+            }
             CommandId::MuteThread | CommandId::ThreadOutline => {
                 return self.thread_list_command(id, rows);
             }
@@ -1918,6 +1948,12 @@ impl FocusController {
             Some(SurfaceKind::ThreadMenu | SurfaceKind::Outline) => {
                 return self.thread_surface_command(id, rows);
             }
+            Some(SurfaceKind::Source) => return Some(self.source_command(id)),
+            Some(SurfaceKind::Message) if id == CommandId::ViewSource => {
+                if let Some(message) = self.surfaces.reading() {
+                    return Some(self.open_source(message, Over::Message));
+                }
+            }
             _ => {}
         }
         if self.surfaces.top() != Some(SurfaceKind::Message) {
@@ -1951,11 +1987,18 @@ impl FocusController {
                 Some(steps)
             }
             CommandId::NextMessage | CommandId::PrevMessage => {
-                let by = if id == CommandId::NextMessage { 1 } else { -1 };
-                let (mut steps, moved) = self.cursor.step(by, rows);
-                if moved && let Some(at) = self.cursor.position() {
-                    steps.extend(self.open_at(at, rows));
-                }
+                let next = match self.cursor.position() {
+                    Some(at) if id == CommandId::NextMessage => {
+                        surfaces::readable_toward(rows, at + 1, 1)
+                    }
+                    Some(at) => surfaces::readable_toward(rows, at, -1),
+                    None => surfaces::readable_toward(rows, 0, 1),
+                };
+                let Some(next) = next else {
+                    return Some(Vec::new());
+                };
+                let mut steps = self.cursor.place(next, rows);
+                steps.extend(self.open_at(next, rows));
                 Some(steps)
             }
             CommandId::FirstMessage | CommandId::LastMessage => {
@@ -1985,8 +2028,12 @@ impl FocusController {
                     .or_else(|| self.hit_facts(reading))?;
                 let mut steps = self.verbs.command_on(id, &row)?;
                 if self.leaves_the_list(id)
-                    && let Some(at) = position
+                    && let Some(mut at) = position
                 {
+                    // The whole thread goes: the next row lands where the thread's own row was.
+                    while at > 0 && rows.is_child(at) {
+                        at -= 1;
+                    }
                     steps.push(self.surfaces.step_past(at, row.id));
                 }
                 Some(steps)
@@ -2060,6 +2107,7 @@ impl FocusController {
             Some(SurfaceKind::ThreadMenu | SurfaceKind::Outline) => {
                 Self::thread_surface_answers(id)
             }
+            Some(SurfaceKind::Source) => source::Source::owns(id),
             _ => false,
         };
         if own {
@@ -2139,6 +2187,7 @@ impl FocusController {
     /// The caller opens the place and names it with `note_place`.
     pub fn leave_list(&mut self) -> Vec<Effect> {
         self.expansion = None;
+        self.folded = None;
         let mut steps = self.cursor.leave(self.feed.total());
         steps.push(feed::Step::Show(Intent::SingleHeading(None)));
         self.effects(steps)
@@ -2154,6 +2203,7 @@ impl FocusController {
 
     pub fn open(&mut self, scope: ListScope) -> Vec<Effect> {
         self.expansion = None;
+        self.folded = None;
         self.cursor.opening();
         let request = self.feed.open(scope);
         vec![Effect::Ask(self.ticket(), request)]
@@ -2225,6 +2275,7 @@ impl FocusController {
                 feed::Step::Ask(request) => Effect::Ask(self.ticket(), request),
                 feed::Step::Open(scope) => {
                     self.expansion = None;
+                    self.folded = None;
                     self.cursor.opening();
                     let request = self.feed.open(scope);
                     Effect::Ask(self.ticket(), request)
@@ -2256,6 +2307,54 @@ impl FocusController {
         self.bar.places_forgotten();
     }
 
+    fn open_source(&mut self, message: MessageId, over: Over) -> Vec<feed::Step> {
+        self.source = Some(source::Source::new(message));
+        let mut steps = self
+            .surfaces
+            .opened(SurfaceKind::Source, self.policy.caps.stacking);
+        steps.push(feed::Step::Show(Intent::OpenSource {
+            message,
+            tab: postio_ui::source::Tab::Verification,
+            over,
+        }));
+        steps
+    }
+
+    fn source_command(&mut self, id: CommandId) -> Vec<feed::Step> {
+        if id == CommandId::Back {
+            self.surfaces.dismiss(SurfaceKind::Source);
+            self.source = None;
+            let mut steps = vec![feed::Step::Show(Intent::CloseSurface(SurfaceKind::Source))];
+            if self.surfaces.top().is_none() {
+                steps.push(feed::Step::Show(Intent::KeyboardHome));
+            }
+            return steps;
+        }
+        if let Some(message) = self.source.as_ref().map(|source| source.message) {
+            let command = match id {
+                CommandId::AcceptKey => Some(Command::AcceptKey {
+                    message: Some(message),
+                    accepted: true,
+                    kept: None,
+                }),
+                CommandId::ForgetKey => Some(Command::ForgetKey {
+                    message: Some(message),
+                    forgotten: true,
+                    kept: None,
+                }),
+                _ => None,
+            };
+            if let Some(command) = command {
+                return vec![feed::Step::Ask(Request::Post(command))];
+            }
+        }
+        self.source
+            .as_mut()
+            .and_then(|source| source.verb(id))
+            .map(|verb| vec![feed::Step::Show(Intent::Source(verb))])
+            .unwrap_or_default()
+    }
+
     fn forget_closed(&mut self) {
         if !self.surfaces.has(SurfaceKind::Filtered) {
             self.filtered = None;
@@ -2274,6 +2373,9 @@ impl FocusController {
         }
         if !self.surfaces.has(SurfaceKind::Contacts) {
             self.contacts = None;
+        }
+        if !self.surfaces.has(SurfaceKind::Source) {
+            self.source = None;
         }
         if !self.surfaces.has(SurfaceKind::Calendar) && !self.calendar_popped() {
             self.calendar = None;

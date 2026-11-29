@@ -232,6 +232,21 @@ pub enum Req {
     /// The ask itself marks the session open, so ask once per process.
     RecoverDraft(AccountId),
     Search(Search),
+    SearchPage {
+        account: postio_model::AccountScope,
+        query: String,
+        mailboxes: Vec<MailboxId>,
+        newest_first: bool,
+        offset: u32,
+        limit: u32,
+    },
+    MailStats {
+        account: postio_model::AccountScope,
+        query: String,
+        mailboxes: Vec<MailboxId>,
+        group_by: postio_search::results::GroupBy,
+        groups: u32,
+    },
     SearchHits {
         account: postio_model::AccountScope,
         query: postio_search::ParsedQuery,
@@ -386,6 +401,14 @@ pub enum Req {
     SweepPreview,
     /// Fetched from the server on this request when never downloaded.
     RawSource(MessageId),
+    SourceView {
+        message: MessageId,
+        offline: bool,
+    },
+    GnupgKeyring {
+        on: bool,
+    },
+    ImportKeys(ImportFrom),
     Surfaced,
     /// Fails with a sentence when no `[focus.vault]` is configured.
     Vault {
@@ -563,6 +586,8 @@ pub enum Resp {
     RemoteImage(Result<postio_model::Attachment, postio_ui::compose::RemoteRefusal>),
     Bytes(Option<Vec<u8>>),
     Found(Option<Found>),
+    SearchPage(Option<postio_search::results::SearchPage>),
+    Stats(Option<postio_search::results::MailStats>),
     Hits(Option<Box<Hits>>),
     Facets(Option<postio_search::facets::Facets>),
     Conversations(Option<Box<Conversations>>),
@@ -599,6 +624,9 @@ pub enum Resp {
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     RawSource(Vec<u8>),
+    SourceView(Box<postio_ui::source::SourceView>),
+    GnupgKeyring(postio_ui::settings::GnupgKeyring),
+    Imported(postio_ui::source::Imported),
     Vault(VaultPicture),
     Captured(postio_vault::Captured),
     /// The sentence is for the user.
@@ -629,8 +657,7 @@ pub struct Reading {
     pub body: Body,
     pub row: Option<Box<postio_model::Message>>,
     pub send_state: Option<postio_model::DraftState>,
-    /// The quiet line shown when the sender may not be who they say (#1928).
-    pub sender_warning: Option<String>,
+    pub authenticity: postio_ui::reader::authenticity::HeaderAuthenticity,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -871,4 +898,10 @@ mod tests {
             Err(postio_ui::digest::TIME_ERROR.to_owned())
         );
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ImportFrom {
+    File(std::path::PathBuf),
+    Message(MessageId),
 }

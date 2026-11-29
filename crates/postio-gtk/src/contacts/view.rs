@@ -427,8 +427,7 @@ impl ContactsView {
         match index {
             Some(at) if at < self.model.n_items() => {
                 self.selection.set_selected(at);
-                // A row already on screen stays put: marking it, or rows refreshing under it, must
-                // not move the list.
+                // A row on screen stays put: a mark or a refresh under it must not move the list.
                 if !self.row_on_screen(at) {
                     self.list.scroll_to(at, gtk::ListScrollFlags::NONE, None);
                 }
@@ -527,24 +526,39 @@ impl ContactsView {
     }
 
     pub fn show_merge(&self, sheet: Option<MergeSheetView>) {
-        if let Some(old) = self.merge.take() {
-            self.shell.remove_overlay(&old);
+        let closed = self.merge.take();
+        if let Some(old) = &closed {
+            self.shell.remove_overlay(old);
+        }
+        if sheet.is_some() {
+            self.list.add_css_class(AWAY);
+        } else {
+            self.list.remove_css_class(AWAY);
         }
         let Some(sheet) = sheet else {
             if self.form.borrow().is_none() {
                 self.footer.set(&self.frame_hints.borrow().clone());
+                if closed.is_some() {
+                    self.list.grab_focus();
+                }
             }
             return;
         };
         // Under the sheet the footer teaches the sheet's keys, not the list's.
-        let hints: Vec<postio_ui::hints::Hint> = [&sheet.merge, &sheet.later, &sheet.not_same]
-            .into_iter()
-            .filter_map(|button| {
-                button.key.as_ref().map(|key| postio_ui::hints::Hint {
-                    key: key.clone(),
-                    label: button.label.to_lowercase(),
-                })
-            })
+        let hints: Vec<postio_ui::hints::Hint> = sheet
+            .choose
+            .iter()
+            .cloned()
+            .chain(
+                [&sheet.merge, &sheet.later, &sheet.not_same]
+                    .into_iter()
+                    .filter_map(|button| {
+                        button.key.as_ref().map(|key| postio_ui::hints::Hint {
+                            key: key.clone(),
+                            label: button.label.to_lowercase(),
+                        })
+                    }),
+            )
             .collect();
         self.footer.set(&hints);
         let weak = self.weak();
@@ -564,7 +578,27 @@ impl ContactsView {
         };
         let widget = merge::build(&sheet, &hooks);
         self.shell.add_overlay(&widget);
+        // Focus order and a screen reader start in the sheet, not on the list behind it.
+        if let Some(kept) = merge::kept_card(&widget) {
+            kept.grab_focus();
+        }
         self.merge.replace(Some(widget));
+    }
+
+    pub fn merge_has_keyboard(&self, focus: Option<&gtk::Widget>) -> bool {
+        let merge = self.merge.borrow();
+        let (Some(sheet), Some(focus)) = (merge.as_ref(), focus) else {
+            return false;
+        };
+        focus == sheet || focus.is_ancestor(sheet)
+    }
+
+    pub fn merge_foot_keys(&self) -> Vec<String> {
+        self.merge
+            .borrow()
+            .as_ref()
+            .map(merge::foot_keys)
+            .unwrap_or_default()
     }
 
     fn card_hooks(&self) -> CardHooks {
@@ -678,6 +712,10 @@ impl ContactsView {
         self.form.borrow().is_some()
     }
 
+    pub fn merge_position(&self) -> Option<String> {
+        self.merge.borrow().as_ref().and_then(merge::position)
+    }
+
     pub fn merge_texts(&self) -> Vec<String> {
         self.merge
             .borrow()
@@ -730,6 +768,8 @@ fn clear(widget: &gtk::Box) {
         widget.remove(&child);
     }
 }
+
+const AWAY: &str = "focus-keyboard-away";
 
 pub(crate) fn texts_of(root: &impl IsA<gtk::Widget>) -> Vec<String> {
     let mut said = Vec::new();

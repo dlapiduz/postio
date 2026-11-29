@@ -148,6 +148,8 @@ impl Req {
             Req::InlineImage { .. } => "InlineImage",
             Req::AttachRemoteImage { .. } => "AttachRemoteImage",
             Req::Search(_) => "Search",
+            Req::SearchPage { .. } => "SearchPage",
+            Req::MailStats { .. } => "MailStats",
             Req::SearchHits { .. } => "SearchHits",
             Req::Facets { .. } => "Facets",
             Req::Conversations { .. } => "Conversations",
@@ -195,6 +197,9 @@ impl Req {
             Req::SaveAccount { .. } => "SaveAccount",
             Req::SweepPreview => "SweepPreview",
             Req::RawSource(_) => "RawSource",
+            Req::SourceView { .. } => "SourceView",
+            Req::GnupgKeyring { .. } => "GnupgKeyring",
+            Req::ImportKeys(_) => "ImportKeys",
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
@@ -1250,6 +1255,52 @@ impl Client {
             .await
     }
 
+    pub async fn search_page(
+        &self,
+        account: postio_model::AccountScope,
+        query: String,
+        mailboxes: Vec<postio_model::MailboxId>,
+        newest_first: bool,
+        offset: u32,
+        limit: u32,
+    ) -> Result<Option<postio_search::results::SearchPage>, StoreError> {
+        self.read(
+            Req::SearchPage {
+                account,
+                query,
+                mailboxes,
+                newest_first,
+                offset,
+                limit,
+            },
+            "a page of a search",
+            only!(Resp::SearchPage),
+        )
+        .await
+    }
+
+    pub async fn mail_stats(
+        &self,
+        account: postio_model::AccountScope,
+        query: String,
+        mailboxes: Vec<postio_model::MailboxId>,
+        group_by: postio_search::results::GroupBy,
+        groups: u32,
+    ) -> Result<Option<postio_search::results::MailStats>, StoreError> {
+        self.read(
+            Req::MailStats {
+                account,
+                query,
+                mailboxes,
+                group_by,
+                groups,
+            },
+            "counts of a search",
+            only!(Resp::Stats),
+        )
+        .await
+    }
+
     pub async fn search_hits(
         &self,
         account: postio_model::AccountScope,
@@ -1686,6 +1737,44 @@ impl Client {
             Req::RawSource(message),
             "the message's source",
             only!(Resp::RawSource),
+        )
+        .await
+    }
+
+    pub async fn source_view(
+        &self,
+        message: MessageId,
+        offline: bool,
+    ) -> Result<postio_ui::source::SourceView, StoreError> {
+        self.read(
+            Req::SourceView { message, offline },
+            "the message's source",
+            only!(Resp::SourceView),
+        )
+        .await
+        .map(|view| *view)
+    }
+
+    pub async fn gnupg_keyring(
+        &self,
+        on: bool,
+    ) -> Result<postio_ui::settings::GnupgKeyring, StoreError> {
+        self.read(
+            Req::GnupgKeyring { on },
+            "the GnuPG keyring",
+            only!(Resp::GnupgKeyring),
+        )
+        .await
+    }
+
+    pub async fn import_keys(
+        &self,
+        from: crate::protocol::ImportFrom,
+    ) -> Result<postio_ui::source::Imported, StoreError> {
+        self.read(
+            Req::ImportKeys(from),
+            "the key import",
+            only!(Resp::Imported),
         )
         .await
     }

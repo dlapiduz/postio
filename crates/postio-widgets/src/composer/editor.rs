@@ -9,10 +9,11 @@ use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use postio_body::markdown::DocPosition;
-use postio_body::{Document, EditHistory, parse};
+use postio_body::{Document, EditHistory, EditStep, Join, Selection, parse};
 use webkit6::prelude::*;
 
 use super::scheme;
+use super::surface::{Format, FormatState};
 use crate::reader::BlobSource;
 use postio_ui::editor::document as editor_document;
 
@@ -255,18 +256,6 @@ type ChangedHandler = Box<dyn Fn(&Document)>;
 
 type FormatWatcher = Box<dyn Fn(FormatState)>;
 
-/// `bold` is true when the selection is inside `Strong`, not when a mode is armed: there are no
-/// modes.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct FormatState {
-    pub bold: bool,
-    pub italic: bool,
-    pub heading_1: bool,
-    pub bullet_list: bool,
-    pub numbered_list: bool,
-    pub quote_block: bool,
-}
-
 struct EditorState {
     document: RefCell<Document>,
     history: RefCell<EditHistory>,
@@ -491,7 +480,6 @@ impl Editor {
         self.state.changed.borrow_mut().push(Box::new(handler));
     }
 
-    /// Called only on change, never per keystroke.
     pub fn connect_format_state(&self, handler: impl Fn(FormatState) + 'static) {
         self.state
             .format_watchers
@@ -500,24 +488,35 @@ impl Editor {
     }
 
     pub fn undo(&self) {
-        let Some(document) = self.state.history.borrow_mut().undo() else {
-            return;
-        };
-        self.show(document);
+        let mut document = self.state.document.borrow().clone();
+        if self
+            .state
+            .history
+            .borrow_mut()
+            .undo(&mut document)
+            .is_some()
+        {
+            self.show(document);
+        }
     }
 
     pub fn redo(&self) {
-        let Some(document) = self.state.history.borrow_mut().redo() else {
-            return;
-        };
-        self.show(document);
+        let mut document = self.state.document.borrow().clone();
+        if self
+            .state
+            .history
+            .borrow_mut()
+            .redo(&mut document)
+            .is_some()
+        {
+            self.show(document);
+        }
     }
 
     pub fn can_undo(&self) -> bool {
         self.state.history.borrow().can_undo()
     }
 
-    /// `None` when there is no caret, or it is in a carried quote.
     pub fn caret(&self, done: impl FnOnce(Option<DocPosition>) + 'static) {
         self.view.evaluate_javascript(
             "window.postioMarkedBody()",
@@ -537,12 +536,10 @@ impl Editor {
     /// written there (FR-028).
     pub fn show_at(&self, document: Document, at: Option<&DocPosition>) {
         let before = self.state.document.borrow().clone();
-        if before != document {
-            self.state
-                .history
-                .borrow_mut()
-                .record(before, document.clone());
-        }
+        self.state
+            .history
+            .borrow_mut()
+            .record(snapshot_step(&before, &document), Join::New);
         self.state.last_edit.set(None);
         let marked = at.map_or_else(
             || document.clone(),
@@ -574,6 +571,10 @@ impl Editor {
     }
 }
 
+fn snapshot_step(before: &Document, after: &Document) -> EditStep {
+    EditStep::between(before, after, Selection::default(), Selection::default())
+}
+
 /// A free function over the shared state: the script-message handler holds only the `Rc`, so
 /// dropping the editor drops the state once WebKit lets go.
 fn absorb(state: &Rc<EditorState>, html: &str) {
@@ -582,16 +583,19 @@ fn absorb(state: &Rc<EditorState>, html: &str) {
         .last_edit
         .get()
         .is_some_and(|last| now.duration_since(last) < state.coalesce);
-    absorb_with(state, html, within_run);
+    if !within_run {
+        state.history.borrow_mut().seal();
+    }
+    absorb_with(state, html, Join::Run);
 }
 
 /// A markdown conversion must be something one undo can return to (FR-070): coalescing it into the
 /// typing run would make undo take back the whole sentence.
 fn absorb_as_new_step(state: &Rc<EditorState>, html: &str) {
-    absorb_with(state, html, false);
+    absorb_with(state, html, Join::New);
 }
 
-fn absorb_with(state: &Rc<EditorState>, html: &str, within_run: bool) {
+fn absorb_with(state: &Rc<EditorState>, html: &str, join: Join) {
     let after = parse(html);
     let before = state.document.borrow().clone();
     if after == before {
@@ -599,10 +603,10 @@ fn absorb_with(state: &Rc<EditorState>, html: &str, within_run: bool) {
     }
 
     {
-        let mut history = state.history.borrow_mut();
-        if !(within_run && history.amend(after.clone())) {
-            history.record(before, after.clone());
-        }
+        state
+            .history
+            .borrow_mut()
+            .record(snapshot_step(&before, &after), join);
     }
     state.last_edit.set(Some(Instant::now()));
 
@@ -719,16 +723,6 @@ impl Editor {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum Format {
-    Bold,
-    Italic,
-    Heading1,
-    BulletList,
-    NumberedList,
-    QuoteBlock,
-}
-
 impl Editor {
     /// Each fires an `input` event, so the edit crosses the bridge like any keystroke and lands on
     /// the same history.
@@ -760,8 +754,6 @@ impl Editor {
         ));
     }
 
-    /// Anything but http, https and mailto is refused here rather than silently dropped by the
-    /// parse later.
     pub fn create_link(&self, href: &str) -> bool {
         let allowed = ["http://", "https://", "mailto:"]
             .iter()

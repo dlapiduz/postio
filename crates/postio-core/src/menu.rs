@@ -140,6 +140,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
 
         C::Reply | C::ReplyAll | C::Forward => Some(M::Message),
         C::Archive | C::Delete | C::Move => Some(M::Message),
+        C::CreateFolder => Some(M::Go),
         C::Flag | C::ToggleRead | C::AddLabel => Some(M::Message),
         C::Snooze | C::Unsnooze => Some(M::Message),
         C::OpenMessage => Some(M::Message),
@@ -257,6 +258,15 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::FilteredTab5
         | C::FilteredTab6
         | C::FilteredTab7
+        | C::SourceTabVerification
+        | C::SourceTabHeaders
+        | C::SourceTabRaw
+        | C::CopySource
+        | C::SaveSource
+        | C::UnfoldPart
+        | C::AcceptKey
+        | C::ForgetKey
+        | C::ImportKey
         | C::SweepInbox
         | C::CaptureTask
         | C::CaptureNote
