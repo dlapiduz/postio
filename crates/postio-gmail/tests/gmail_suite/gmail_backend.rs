@@ -11,9 +11,16 @@ use postio_account::cancel::CancelToken;
 use postio_gmail::GmailBackend;
 use postio_model::{Flag, FlagSet, MailboxRole, RemoteId, Uid};
 
+struct Rule {
+    method: String,
+    prefix: String,
+    status: &'static str,
+    json: String,
+}
+
 struct ScriptedServer {
     port: u16,
-    rules: Arc<Mutex<VecDeque<(String, String, String)>>>,
+    rules: Arc<Mutex<VecDeque<Rule>>>,
     requests: Arc<Mutex<Vec<String>>>,
     _accept: thread::JoinHandle<()>,
 }
@@ -22,7 +29,7 @@ impl ScriptedServer {
     fn start() -> Self {
         let listener = TcpListener::bind("127.0.0.1:0").expect("bind");
         let port = listener.local_addr().expect("addr").port();
-        let rules: Arc<Mutex<VecDeque<(String, String, String)>>> = Arc::default();
+        let rules: Arc<Mutex<VecDeque<Rule>>> = Arc::default();
         let requests: Arc<Mutex<Vec<String>>> = Arc::default();
 
         let serve_rules = rules.clone();
@@ -75,16 +82,16 @@ impl ScriptedServer {
 
                     let canned = if authorized {
                         let mut rules = serve_rules.lock().expect("rules");
-                        let index = rules.iter().position(|(m, prefix, _)| {
-                            *m == method && path.starts_with(prefix.as_str())
+                        let index = rules.iter().position(|rule| {
+                            rule.method == method && path.starts_with(rule.prefix.as_str())
                         });
-                        index.map(|index| rules.remove(index).expect("indexed").2)
+                        index.map(|index| rules.remove(index).expect("indexed"))
                     } else {
                         None
                     };
                     let response = match (authorized, canned) {
                         (false, _) => plain("401 Unauthorized", b"{}"),
-                        (true, Some(json)) => plain("200 OK", json.as_bytes()),
+                        (true, Some(rule)) => plain(rule.status, rule.json.as_bytes()),
                         (true, None) => plain(
                             "500 Internal Server Error",
                             format!("nothing scripted for {method} {path}").as_bytes(),
@@ -106,11 +113,16 @@ impl ScriptedServer {
     }
 
     fn on(&self, method: &str, prefix: &str, json: &str) -> &Self {
-        self.rules.lock().expect("rules").push_back((
-            method.to_owned(),
-            prefix.to_owned(),
-            json.to_owned(),
-        ));
+        self.answer(method, prefix, "200 OK", json)
+    }
+
+    fn answer(&self, method: &str, prefix: &str, status: &'static str, json: &str) -> &Self {
+        self.rules.lock().expect("rules").push_back(Rule {
+            method: method.to_owned(),
+            prefix: prefix.to_owned(),
+            status,
+            json: json.to_owned(),
+        });
         self
     }
 
@@ -459,5 +471,107 @@ async fn find_by_message_id_asks_gmails_own_search() {
         server.requests()[0].contains("rfc822msgid"),
         "{:?}",
         server.requests()
+    );
+}
+
+fn label_creates(server: &ScriptedServer) -> Vec<serde_json::Value> {
+    server
+        .requests()
+        .iter()
+        .filter(|request| request.starts_with("POST /gmail/v1/users/me/labels"))
+        .map(|request| {
+            serde_json::from_str(request.split_once('\n').expect("a body").1).expect("json")
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_nested_folder_creates_each_missing_label_down_its_path() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    server.on(
+        "POST",
+        "/gmail/v1/users/me/labels",
+        r#"{"id": "Label_8", "name": "Receipts/2026", "type": "user"}"#,
+    );
+    server.on(
+        "POST",
+        "/gmail/v1/users/me/labels",
+        r#"{"id": "Label_9", "name": "Receipts/2026/Travel", "type": "user"}"#,
+    );
+    let backend = server.backend();
+
+    backend
+        .create_mailbox("Receipts/2026/Travel")
+        .await
+        .expect("create");
+
+    let names: Vec<_> = label_creates(&server)
+        .iter()
+        .map(|label| label["name"].clone())
+        .collect();
+    assert_eq!(
+        names,
+        ["Receipts/2026", "Receipts/2026/Travel"],
+        "Gmail nests a label only under a parent that exists, so the parent goes first"
+    );
+}
+
+#[tokio::test]
+async fn creating_a_label_that_exists_succeeds_without_asking_the_server() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    let backend = server.backend();
+
+    backend
+        .create_mailbox("Receipts")
+        .await
+        .expect("an existing label is success");
+
+    assert!(label_creates(&server).is_empty());
+}
+
+#[tokio::test]
+async fn a_label_another_client_just_made_is_success() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    server.answer(
+        "POST",
+        "/gmail/v1/users/me/labels",
+        "409 Conflict",
+        r#"{"error": {"code": 409, "message": "Label name exists or conflicts", "status": "ALREADY_EXISTS"}}"#,
+    );
+    let backend = server.backend();
+
+    backend
+        .create_mailbox("Projects")
+        .await
+        .expect("a lost race is still a folder that exists");
+}
+
+#[tokio::test]
+async fn a_name_gmail_refuses_is_a_rejection_not_a_retry() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    server.answer(
+        "POST",
+        "/gmail/v1/users/me/labels",
+        "400 Bad Request",
+        r#"{"error": {"code": 400, "message": "Invalid label name", "status": "INVALID_ARGUMENT"}}"#,
+    );
+    let backend = server.backend();
+
+    let error = backend
+        .create_mailbox("Projects")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("Invalid label name")
+        ),
+        "{error:?}"
     );
 }

@@ -15,6 +15,7 @@ use io_jmap::rfc8621::email::query::{JmapEmailComparator, JmapEmailFilter, JmapE
 use io_jmap::rfc8621::email::set::{JmapEmailPatch, JmapEmailSetArgs};
 use io_jmap::rfc8621::mailbox::JmapMailbox;
 use io_jmap::rfc8621::mailbox::get::JmapMailboxGetOptions;
+use io_jmap::rfc8621::mailbox::set::{JmapMailboxCreate, JmapMailboxSetArgs};
 use postio_account::backend::{
     AppendMessage, BackendError, BackendResult, BodyPart, BodySink, Capabilities, FetchedBody,
     FetchedMessage, FlagChange, FlagUpdate, MailBackend, MailboxEvent, MailboxFilter,
@@ -126,6 +127,40 @@ impl JmapBackend {
     }
 }
 
+fn missing_levels(
+    path: &str,
+    id_by_path: &BTreeMap<String, String>,
+) -> Option<BTreeMap<String, JmapMailboxCreate>> {
+    if id_by_path.contains_key(path) {
+        return None;
+    }
+    let mut create = BTreeMap::new();
+    let mut parent_id = None;
+    let mut prefix = String::new();
+    for name in path.split('/') {
+        if !prefix.is_empty() {
+            prefix.push('/');
+        }
+        prefix.push_str(name);
+        if let Some(id) = id_by_path.get(&prefix) {
+            parent_id = Some(id.clone());
+            continue;
+        }
+        // Padded: the map serialises sorted, and `c10` must precede the child naming `#c10`.
+        let creation_id = format!("c{:02}", create.len());
+        // The next level names this one by `#creation-id`: it has no id yet (RFC 8620 §5.3).
+        create.insert(
+            creation_id.clone(),
+            JmapMailboxCreate {
+                name: Some(name.to_owned()),
+                parent_id: parent_id.replace(format!("#{creation_id}")),
+                ..JmapMailboxCreate::default()
+            },
+        );
+    }
+    Some(create)
+}
+
 /// None of CONDSTORE, UIDPLUS or IDLE is claimed.
 fn capabilities(session_urns: impl IntoIterator<Item = String>) -> Capabilities {
     Capabilities::from_names(session_urns)
@@ -174,13 +209,37 @@ impl MailBackend for JmapBackend {
     }
 
     async fn create_mailbox(&self, path: &str) -> BackendResult<()> {
-        // Unsupported: a stub that succeeded would tell discovery a folder exists.
-        // Reported as a refusal so the caller records it and stops asking.
-        let _ = path;
-        Err(BackendError::Rejected {
-            command: "CREATE".to_owned(),
-            reason: "this backend cannot create folders yet".to_owned(),
-        })
+        let mailboxes = self.mailboxes().await?;
+        let by_id: BTreeMap<String, JmapMailbox> = mailboxes
+            .iter()
+            .filter_map(|mailbox| Some((mailbox.id.clone()?, mailbox.clone())))
+            .collect();
+        let id_by_path: BTreeMap<String, String> = mailboxes
+            .iter()
+            .filter_map(|mailbox| {
+                Some((convert::summary(mailbox, &by_id).path, mailbox.id.clone()?))
+            })
+            .collect();
+        let Some(create) = missing_levels(path, &id_by_path) else {
+            return Ok(());
+        };
+        self.connection
+            .run(&CancelToken::new(), move |client| {
+                let out = client
+                    .mailbox_set(JmapMailboxSetArgs {
+                        create: Some(create),
+                        ..JmapMailboxSetArgs::default()
+                    })
+                    .map_err(|error| backend_error("Mailbox/set", error))?;
+                match out.not_created.into_values().next() {
+                    None => Ok(()),
+                    Some(error) => Err(BackendError::Rejected {
+                        command: "Mailbox/set".to_owned(),
+                        reason: error.to_string(),
+                    }),
+                }
+            })
+            .await
     }
 
     async fn select(&self, path: &str, _mode: SelectMode) -> BackendResult<MailboxStatus> {
