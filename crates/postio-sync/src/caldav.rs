@@ -223,7 +223,13 @@ async fn pull<Z: TimeZone + Sync>(
         }
     }
     let window = backend
-        .listing(&calendar.href, Some((now - BEHIND, now + AHEAD)))
+        .listing(
+            &calendar.href,
+            Some((
+                postio_model::chrono_bridge::to_timestamp(now - BEHIND),
+                postio_model::chrono_bridge::to_timestamp(now + AHEAD),
+            )),
+        )
         .await?;
     synced.fetched += fetch_and_keep(connection, backend, calendar, &window, now, zone).await?;
     let seen: BTreeSet<&str> = window.iter().map(|item| item.href.as_str()).collect();

@@ -477,7 +477,13 @@ impl DigestRuleDraft {
         let (name, queries, due) = form.written(schedule)?;
         let (cadence, day, at) = match due {
             Due::Daily { at } => (Cadence::Daily, None, at),
-            Due::Weekly { day, at } => (Cadence::Weekly, Some(RuleDay::Weekday(day)), at),
+            Due::Weekly { day, at } => (
+                Cadence::Weekly,
+                Some(RuleDay::Weekday(postio_model::chrono_bridge::from_weekday(
+                    day,
+                ))),
+                at,
+            ),
             Due::Monthly { day, at } => (Cadence::Monthly, Some(RuleDay::OfMonth(day)), at),
         };
         Ok(DigestRuleDraft {
@@ -485,7 +491,7 @@ impl DigestRuleDraft {
             queries,
             cadence,
             day,
-            at,
+            at: postio_model::chrono_bridge::from_time(at),
         })
     }
 }

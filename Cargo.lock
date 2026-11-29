@@ -5625,7 +5625,7 @@ dependencies = [
 name = "postio-config"
 version = "0.6.2"
 dependencies = [
- "chrono",
+ "jiff 1.0.2",
  "notify",
  "postio-model",
  "postio-workspace-hack",
@@ -5667,9 +5667,9 @@ name = "postio-dav"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "io-http",
  "io-webdav",
+ "jiff 1.0.2",
  "postio-workspace-hack",
  "thiserror",
  "tokio",
@@ -6166,8 +6166,8 @@ name = "postio-transport"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "flate2",
+ "jiff 1.0.2",
  "postio-model",
  "postio-workspace-hack",
  "rustls",
@@ -6238,7 +6238,7 @@ dependencies = [
 name = "postio-vault"
 version = "0.6.2"
 dependencies = [
- "chrono",
+ "jiff 1.0.2",
  "postio-model",
  "postio-workspace-hack",
  "tempfile",

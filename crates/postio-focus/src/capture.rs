@@ -71,7 +71,7 @@ impl Capture {
         Task {
             text: self.text.clone(),
             message: self.source.message,
-            due: self.due,
+            due: self.due.map(postio_model::chrono_bridge::to_date),
         }
     }
 

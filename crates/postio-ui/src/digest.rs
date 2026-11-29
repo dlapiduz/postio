@@ -39,12 +39,17 @@ pub fn unreadable_queries(rule: &DigestRule, today: NaiveDate) -> Vec<String> {
 pub fn rule_when(rule: &DigestRule) -> Option<String> {
     use postio_config::Due;
     Some(match rule.due().ok()? {
-        Due::Daily { at } => format!("Daily, {}", at.format("%H:%M")),
+        Due::Daily { at } => format!("Daily, {}", at.strftime("%H:%M")),
         Due::Weekly { day, at } => {
-            let day = chrono::NaiveDate::from_isoywd_opt(2026, 1, day)?.format("%A");
-            format!("Weekly, {day} {}", at.format("%H:%M"))
+            let day = chrono::NaiveDate::from_isoywd_opt(
+                2026,
+                1,
+                postio_model::chrono_bridge::from_weekday(day),
+            )?
+            .format("%A");
+            format!("Weekly, {day} {}", at.strftime("%H:%M"))
         }
-        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.format("%H:%M")),
+        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.strftime("%H:%M")),
     })
 }
 
@@ -397,17 +402,20 @@ impl Schedule {
         match due {
             Due::Daily { at } => {
                 shown.cadence = 0;
-                shown.at = at.format("%H:%M").to_string();
+                shown.at = at.strftime("%H:%M").to_string();
             }
             Due::Weekly { day, at } => {
                 shown.cadence = 1;
-                shown.weekday = WEEKDAYS.iter().position(|each| each == day).unwrap_or(6);
-                shown.at = at.format("%H:%M").to_string();
+                shown.weekday = WEEKDAYS
+                    .iter()
+                    .position(|each| *each == postio_model::chrono_bridge::from_weekday(*day))
+                    .unwrap_or(6);
+                shown.at = at.strftime("%H:%M").to_string();
             }
             Due::Monthly { day, at } => {
                 shown.cadence = 2;
                 shown.month_day = day.saturating_sub(1) as usize;
-                shown.at = at.format("%H:%M").to_string();
+                shown.at = at.strftime("%H:%M").to_string();
             }
         }
         shown
@@ -427,14 +435,16 @@ impl Schedule {
         let at = chrono::NaiveTime::parse_from_str(self.at.trim(), "%H:%M")
             .map_err(|_| TIME_ERROR.to_owned())?;
         Ok(match self.cadence_kind() {
-            postio_model::listing::Cadence::Daily => Due::Daily { at },
+            postio_model::listing::Cadence::Daily => Due::Daily {
+                at: postio_model::chrono_bridge::to_time(at),
+            },
             postio_model::listing::Cadence::Weekly => Due::Weekly {
-                day: WEEKDAYS[self.weekday.min(6)],
-                at,
+                day: postio_model::chrono_bridge::to_weekday(WEEKDAYS[self.weekday.min(6)]),
+                at: postio_model::chrono_bridge::to_time(at),
             },
             postio_model::listing::Cadence::Monthly => Due::Monthly {
                 day: self.month_day.min(27) as u32 + 1,
-                at,
+                at: postio_model::chrono_bridge::to_time(at),
             },
         })
     }
@@ -754,8 +764,10 @@ mod tests {
         assert_eq!(
             due,
             postio_config::Due::Weekly {
-                day: chrono::Weekday::Sun,
-                at: chrono::NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+                day: postio_model::chrono_bridge::to_weekday(chrono::Weekday::Sun),
+                at: postio_model::chrono_bridge::to_time(
+                    chrono::NaiveTime::from_hms_opt(9, 0, 0).unwrap()
+                ),
             }
         );
     }
@@ -764,7 +776,9 @@ mod tests {
     fn a_schedule_round_trips_and_a_bad_time_says_so() {
         let monthly = postio_config::Due::Monthly {
             day: 15,
-            at: chrono::NaiveTime::from_hms_opt(18, 30, 0).unwrap(),
+            at: postio_model::chrono_bridge::to_time(
+                chrono::NaiveTime::from_hms_opt(18, 30, 0).unwrap(),
+            ),
         };
         let shown = Schedule::of(&monthly);
         assert_eq!(

@@ -258,7 +258,10 @@ fn the_vault_suggests_a_project_and_mod_return_writes_the_line() {
     assert_eq!(written.as_ref(), Some(&project));
     assert_eq!(task.text, ASK);
     assert_eq!(task.message, MessageId::new(42));
-    assert_eq!(task.due, Some(friday()));
+    assert_eq!(
+        task.due,
+        Some(postio_model::chrono_bridge::to_date(friday()))
+    );
     let effects = focus.handle_on(
         Input::Reply(
             *ticket,

@@ -48,8 +48,10 @@ fn ledger() -> DigestRule {
         "Ledger",
         vec!["from:News@Ledger.example".into()],
         Due::Weekly {
-            day: chrono::Weekday::Sat,
-            at: chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap(),
+            day: postio_model::chrono_bridge::to_weekday(chrono::Weekday::Sat),
+            at: postio_model::chrono_bridge::to_time(
+                chrono::NaiveTime::from_hms_opt(16, 0, 0).unwrap(),
+            ),
         },
     )
 }
@@ -276,7 +278,9 @@ async fn a_rule_that_is_not_one_senders_stays_in_the_file() {
         "Lists",
         vec!["list:dev.lists.example".into()],
         Due::Daily {
-            at: chrono::NaiveTime::from_hms_opt(8, 0, 0).unwrap(),
+            at: postio_model::chrono_bridge::to_time(
+                chrono::NaiveTime::from_hms_opt(8, 0, 0).unwrap(),
+            ),
         },
     );
     s.settings

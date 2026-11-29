@@ -2,7 +2,6 @@ use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
 use std::sync::{Arc, Mutex};
 
-use chrono::{TimeZone, Utc};
 use postio_dav::{CalendarBackend, DavError, WebdavBackend};
 
 const EVENT: &str = "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\n\
@@ -201,8 +200,8 @@ async fn discovery_lists_the_event_calendars_and_reports_one_connection() {
 async fn a_window_asks_the_server_for_its_range_and_fetch_brings_the_bytes() {
     let server = server();
     let backend = backend(&server);
-    let from = Utc.with_ymd_and_hms(2026, 11, 23, 0, 0, 0).unwrap();
-    let until = Utc.with_ymd_and_hms(2028, 11, 23, 0, 0, 0).unwrap();
+    let from: jiff::Timestamp = "2026-11-23T00:00:00Z".parse().unwrap();
+    let until: jiff::Timestamp = "2028-11-23T00:00:00Z".parse().unwrap();
 
     let windowed = backend
         .listing("work", Some((from, until)))

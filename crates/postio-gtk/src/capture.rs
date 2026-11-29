@@ -622,7 +622,7 @@ impl CaptureSheet {
         Some(Task {
             text: self.entry.text().to_string(),
             message: source.message,
-            due: self.due.get(),
+            due: self.due.get().map(postio_model::chrono_bridge::to_date),
         })
     }
 
@@ -672,7 +672,9 @@ impl CaptureSheet {
                     if let Some(sheet) = weak.upgrade() {
                         let said = due.map_or_else(
                             || format!("Task added to {place}"),
-                            |day| format!("Task added to {place} \u{b7} due {}", day.format("%a")),
+                            |day| {
+                                format!("Task added to {place} \u{b7} due {}", day.strftime("%a"))
+                            },
                         );
                         sheet.done(written.map(|_| said));
                     }
