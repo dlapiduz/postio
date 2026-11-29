@@ -12,5 +12,5 @@ check   = { cursor.index = 0 }
 
 [[step]]
 command = "compose"
-check   = { composer.open = true, keyboard.field = "to", app.focus.composer.toolbar_caps = "ctrl+b ctrl+i ctrl+⇧+8 ctrl+⇧+7 ctrl+⇧+9 ctrl+⇧+k ctrl+⇧+g" }
+check   = { composer.open = true, keyboard.field = "to", app.focus.composer.toolbar_caps = "ctrl+b ctrl+i ctrl+⇧+s ctrl+⇧+8 ctrl+⇧+7 ctrl+⇧+9 ctrl+⇧+k ctrl+⇧+g" }
 expect  = "A new message opens with the caret in To. The formatting toolbar under the fields shows each icon with a short keycap beside it (`ctrl+b`, `ctrl+⇧+8`, ...) when wide; Heading and Markdown source show their icons alone, with no cap wider than the rest."
