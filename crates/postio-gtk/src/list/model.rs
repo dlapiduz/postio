@@ -296,6 +296,11 @@ impl postio_focus::Rows for FocusList {
             .resident_at(position)
             .and_then(RowObject::item)
     }
+    fn said(&self, position: u32) -> Option<(String, String)> {
+        postio_focus::Rows::row(self, position)
+            .as_ref()
+            .and_then(postio_ui::focus_target::said)
+    }
 }
 
 impl WindowedModel for FocusList {

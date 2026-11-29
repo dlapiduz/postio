@@ -1015,6 +1015,7 @@ impl FocusWindow {
                 if let Some(driven) = self.imp().driven_picker.borrow().as_ref() {
                     driven.close();
                 }
+                self.focus_list_soon();
             }
             SurfaceKind::Filtered => self.hide_filtered(),
             SurfaceKind::Contacts => self.show_mail(),

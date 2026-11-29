@@ -40,8 +40,8 @@ expect  = "The filter holds \"Taxes\". No folder has that name, so the one row i
 [[step]]
 key     = "Return"
 settle  = { until = { overlay.kind = "none" } }
-check   = { overlay.kind = "none", keyboard.region = "list", notice.undo = true, rows.count = 60 }
-expect  = "The picker closes and the row leaves the inbox; the one below takes its place under the ring. The toast says the message moved and offers Undo with its key."
+check   = { overlay.kind = "none", keyboard.region = "list", notice.undo = true, rows.count = 60, app.focus.keyboard.row = "84" }
+expect  = "The picker closes and the row leaves the inbox; the one below takes its place under the ring, and the keyboard is on it. The toast says the message moved and offers Undo with its key."
 
 [[step]]
 command = "undo"
@@ -61,5 +61,5 @@ expect  = "The field holds \"Field notes\", and the one row is \"Create folder â
 [[step]]
 key     = "Return"
 settle  = { until = { overlay.kind = "none" } }
-check   = { overlay.kind = "none", keyboard.region = "list", notice.undo = true, cursor.id = { same_as = "row" } }
+check   = { overlay.kind = "none", keyboard.region = "list", notice.undo = true, cursor.id = { same_as = "row" }, app.focus.keyboard.row = "83" }
 expect  = "The picker closes and the cursor stays on the same row: nothing moved. The toast says a folder was created and offers Undo."

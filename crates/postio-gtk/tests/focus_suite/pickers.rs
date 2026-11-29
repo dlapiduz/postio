@@ -84,6 +84,12 @@ pub fn a_name_no_folder_has_makes_it_and_moves_the_mail_there() {
             "the folders never listed: {:?}",
             picker.texts()
         );
+        let named = postio_ui::pickers::target(1, "Ada Moreno", "Atlas budget");
+        assert!(
+            picker.texts().contains(&named),
+            "the picker does not name its thread: {:?}",
+            picker.texts()
+        );
         picker.entry().set_text("Taxes");
         let create = postio_ui::pickers::create_folder("Taxes");
         assert!(
