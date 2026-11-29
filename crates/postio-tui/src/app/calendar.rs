@@ -304,4 +304,68 @@ mod tests {
         assert!(saved, "{effects:?}");
         assert!(!screen(100, 24, &app).contains("New event"));
     }
+
+    fn posted(effects: &[crate::app::Effect]) -> Vec<&postio_core::Command> {
+        effects
+            .iter()
+            .filter_map(|effect| match effect {
+                crate::app::Effect::Focus {
+                    request: Request::Post(command),
+                    ..
+                } => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn v_asks_where_to_in_one_field_and_return_moves_the_event_a_week_on() {
+        let mut app = app((100, 24));
+        app.clock_for_tests(now());
+        agenda(&mut app);
+
+        update(&mut app, press('v'));
+        let drawn = screen(100, 24, &app);
+        assert!(drawn.contains("\u{25b8} Starts"), "{drawn}");
+        assert!(
+            !drawn.contains("Title"),
+            "one field, not the editor: {drawn}"
+        );
+
+        for letter in "next week".chars() {
+            update(&mut app, press(letter));
+        }
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        let starts = [local(23, 9, 0), local(23, 15, 0), local(24, 10, 0)];
+        assert!(
+            posted(&effects).iter().any(|command| matches!(
+                command,
+                postio_core::Command::MoveEventTo { start, .. }
+                    if starts.iter().any(|was| *start - *was == Duration::weeks(1))
+            )),
+            "a week on at its own time: {effects:?}"
+        );
+        assert!(!screen(100, 24, &app).contains("\u{25b8} Starts"));
+    }
+
+    #[test]
+    fn hash_deletes_the_ringed_event_and_z_asks_for_it_back() {
+        let mut app = app((100, 24));
+        app.clock_for_tests(now());
+        agenda(&mut app);
+
+        let effects = update(&mut app, press('#'));
+        assert!(
+            matches!(
+                posted(&effects)[..],
+                [postio_core::Command::DeleteEvent { scope: None, .. }]
+            ),
+            "a single event goes at once: {effects:?}"
+        );
+        let effects = update(&mut app, press('z'));
+        assert!(
+            matches!(posted(&effects)[..], [postio_core::Command::Undo]),
+            "{effects:?}"
+        );
+    }
 }
