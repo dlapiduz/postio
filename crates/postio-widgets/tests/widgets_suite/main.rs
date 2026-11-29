@@ -70,6 +70,7 @@ mod onboarding;
 mod onboarding_enter;
 mod onboarding_sync_window;
 mod one_allowlist;
+mod picker_frame;
 mod pickers;
 mod present_compose;
 mod present_config;
@@ -245,6 +246,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes",
         composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes as fn(),
+    ),
+    (
+        "picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only",
+        picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only as fn(),
     ),
     (
         "composer_formatting::typed_inline_sequences_become_their_marks",

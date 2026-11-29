@@ -196,10 +196,16 @@ command from inside a text field.
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
 | `Page_Down` or `space` | Scroll reading pane down | List, thread, reader |  | `scroll_reader_down` |
 | `Page_Up` or `shift+space` | Scroll reading pane up | List, thread, reader |  | `scroll_reader_up` |
+| `0` | Choose option 0 | Picker |  | `picker_choose_0` |
 | `1` | Choose option 1 | Picker |  | `picker_choose_1` |
 | `2` | Choose option 2 | Picker |  | `picker_choose_2` |
 | `3` | Choose option 3 | Picker |  | `picker_choose_3` |
 | `4` | Choose option 4 | Picker |  | `picker_choose_4` |
+| `5` | Choose option 5 | Picker |  | `picker_choose_5` |
+| `6` | Choose option 6 | Picker |  | `picker_choose_6` |
+| `7` | Choose option 7 | Picker |  | `picker_choose_7` |
+| `8` | Choose option 8 | Picker |  | `picker_choose_8` |
+| `9` | Choose option 9 | Picker |  | `picker_choose_9` |
 | `tab` | Type a date | Picker |  | `picker_type_date` |
 | `space` | Toggle option | Picker |  | `picker_toggle` |
 | `Return` | Confirm | Picker |  | `picker_confirm` |

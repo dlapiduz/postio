@@ -167,11 +167,26 @@ const CHOOSE: [CommandId; 4] = [
 
 /// The controller's always; nothing with no picker up (`Context::Picker` resolves them only while
 /// one is).
-const KEYS: [CommandId; 7] = [
+const FORMATTING_PICKER_DIGITS: [CommandId; 6] = [
+    CommandId::PickerChoose0,
+    CommandId::PickerChoose5,
+    CommandId::PickerChoose6,
+    CommandId::PickerChoose7,
+    CommandId::PickerChoose8,
+    CommandId::PickerChoose9,
+];
+
+const KEYS: [CommandId; 13] = [
+    CommandId::PickerChoose0,
     CommandId::PickerChoose1,
     CommandId::PickerChoose2,
     CommandId::PickerChoose3,
     CommandId::PickerChoose4,
+    CommandId::PickerChoose5,
+    CommandId::PickerChoose6,
+    CommandId::PickerChoose7,
+    CommandId::PickerChoose8,
+    CommandId::PickerChoose9,
     CommandId::PickerTypeDate,
     CommandId::PickerToggle,
     CommandId::PickerConfirm,
@@ -622,6 +637,7 @@ impl FocusController {
                 }
             }
             CommandId::PickerToggle => Vec::new(),
+            id if FORMATTING_PICKER_DIGITS.contains(&id) => Vec::new(),
             CommandId::PickerConfirm => self.picker_confirm(),
             _ => {
                 let number = CHOOSE.iter().position(|choose| *choose == id)?;

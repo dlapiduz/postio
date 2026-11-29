@@ -148,8 +148,8 @@ is a guard and says so.
 
 **Blocked on**: Phase 4, and for tasks marked ⛔ 014, spec 014's Part A merged. The mapping to 014's ids is `contracts/spec-014-unblock.md`. Each commit also edits `specs/014-compose-formatting/tasks.md` to tick the task and drop its marker (FR-024).
 
-- [ ] T061 [US6] ⛔ 014 Registry: **Red:** 014's T054 cases for the Held rows and `Context::TablePicker`. **Green:** register them. (014 T054)
-- [ ] T062 [US6] ⛔ 014 Picker frame keys `picker_choose_0` to `9`, with the guard that the four existing pickers ignore them. (014 T055)
+- [ ] T061 [US6] Registry: 014's T054 Held rows and `Context::TablePicker`, each row registered by the task that answers it, so that no key does nothing (014 `data-model.md`, Held): `picker_choose_0`, `5`–`9` in T062; `line_break` in T066, which moves `shift+Return` from the surface's editing keys to the command; `code_language` in T067; `formatting` in T070; `table`'s picker rows and `Context::TablePicker` in T072; `paste_markdown` in T073. Tick it with the last of them. (014 T054)
+- [x] T062 [US6] Picker frame keys `picker_choose_0` to `9`, with the guard that the four existing pickers ignore them. (014 T055)
 - [x] T063 [US6] **Red:** native-composer cases for 014 US1's scenarios 1 to 7 in `composer_formatting.rs` and `storyboards/compose/formatting-inline.toml` red. **Green:** inline typing rows of `contracts/sequences.md`. (014 T057)
 - [x] T064 [US6] Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
 - [ ] T065 [US6] ⛔ 014 **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)

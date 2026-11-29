@@ -195,7 +195,7 @@ On a later branch, `feature/compose-formatting-native`.
 ## Phase B1: Foundational (held)
 
 - [ ] T054 ⛔ ADR 0039. Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
-- [ ] T055 ⛔ ADR 0039. Widen the picker frame's keys to `picker_choose_0`–`9` in `crates/postio-widgets/src/widgets/pickers/mod.rs`. A guard shows the four existing pickers ignore the new keys.
+- [x] T055 Widen the picker frame's keys to `picker_choose_0`–`9` in `crates/postio-widgets/src/widgets/pickers/mod.rs`. A guard shows the four existing pickers ignore the new keys.
 - [ ] T056 ⛔ ADR 0039. Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
   - inline code over a selection;
   - toggle task list, and toggle task;

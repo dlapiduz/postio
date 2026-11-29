@@ -149,10 +149,16 @@ next_scope	g n
 refresh	F5
 scroll_reader_down	Page_Down | space
 scroll_reader_up	Page_Up | shift+space
+picker_choose_0	0
 picker_choose_1	1
 picker_choose_2	2
 picker_choose_3	3
 picker_choose_4	4
+picker_choose_5	5
+picker_choose_6	6
+picker_choose_7	7
+picker_choose_8	8
+picker_choose_9	9
 picker_type_date	tab
 picker_toggle	space
 picker_confirm	Return

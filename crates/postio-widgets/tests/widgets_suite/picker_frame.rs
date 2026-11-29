@@ -1,0 +1,44 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use postio_core::{CommandId, Keymap};
+use postio_widgets::widgets::pickers::{Field, Picked, Picker, Row};
+
+pub fn the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only() {
+    let picker = Picker::new(Keymap::defaults(), "Move to folder", Field::Filter(""), "");
+    let rows = (1..=6)
+        .map(|n| Row {
+            name: format!("Folder {n}"),
+            numbered: true,
+            ..Row::default()
+        })
+        .collect();
+    picker.set_rows(rows);
+    let picked = Rc::new(RefCell::new(Vec::new()));
+    picker.connect_picked({
+        let picked = Rc::clone(&picked);
+        move |choice| picked.borrow_mut().push(choice)
+    });
+
+    for command in [
+        CommandId::PickerChoose0,
+        CommandId::PickerChoose5,
+        CommandId::PickerChoose6,
+        CommandId::PickerChoose7,
+        CommandId::PickerChoose8,
+        CommandId::PickerChoose9,
+    ] {
+        assert!(
+            picker.command(command),
+            "{command:?} left the picker for the window beneath"
+        );
+    }
+    assert_eq!(
+        *picked.borrow(),
+        [],
+        "the formatting picker's digits chose a folder"
+    );
+
+    assert!(picker.command(CommandId::PickerChoose4));
+    assert_eq!(*picked.borrow(), [Picked::Choose(3)]);
+}

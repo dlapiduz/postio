@@ -234,10 +234,16 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::GoToFiltered
         | C::GoToDigestRules
         | C::ToggleHasAction
+        | C::PickerChoose0
         | C::PickerChoose1
         | C::PickerChoose2
         | C::PickerChoose3
         | C::PickerChoose4
+        | C::PickerChoose5
+        | C::PickerChoose6
+        | C::PickerChoose7
+        | C::PickerChoose8
+        | C::PickerChoose9
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm

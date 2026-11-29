@@ -127,10 +127,16 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CancelSend
         | C::DismissMarker
         | C::MoreActions
+        | C::PickerChoose0
         | C::PickerChoose1
         | C::PickerChoose2
         | C::PickerChoose3
         | C::PickerChoose4
+        | C::PickerChoose5
+        | C::PickerChoose6
+        | C::PickerChoose7
+        | C::PickerChoose8
+        | C::PickerChoose9
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm

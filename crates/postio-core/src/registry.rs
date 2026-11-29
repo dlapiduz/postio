@@ -1646,6 +1646,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::PickerChoose0,
+        title: "Choose option 0",
+        default_binding: "0",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::PickerChoose1,
         title: "Choose option 1",
         default_binding: "1",
@@ -1673,6 +1681,46 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::PickerChoose4,
         title: "Choose option 4",
         default_binding: "4",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose5,
+        title: "Choose option 5",
+        default_binding: "5",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose6,
+        title: "Choose option 6",
+        default_binding: "6",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose7,
+        title: "Choose option 7",
+        default_binding: "7",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose8,
+        title: "Choose option 8",
+        default_binding: "8",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose9,
+        title: "Choose option 9",
+        default_binding: "9",
         contexts: Context::Picker.as_set(),
         requires: FOCUS_MAIL,
         ..BASE
@@ -3315,6 +3363,23 @@ mod tests {
     }
 
     #[test]
+    fn the_picker_frame_answers_every_digit() {
+        for (id, digit) in [
+            (CommandId::PickerChoose0, "0"),
+            (CommandId::PickerChoose1, "1"),
+            (CommandId::PickerChoose4, "4"),
+            (CommandId::PickerChoose5, "5"),
+            (CommandId::PickerChoose9, "9"),
+        ] {
+            let spec = get(id);
+            assert_eq!(spec.title, format!("Choose option {digit}"));
+            assert_eq!(spec.default_binding, digit);
+            assert_eq!(spec.contexts, Context::Picker.as_set());
+            assert_eq!(spec.requires, FOCUS_MAIL);
+        }
+    }
+
+    #[test]
     fn no_held_formatting_command_is_registered() {
         // Held for ADR 0039's native composer (spec 014 D8): a row nothing
         // runs is a key that does nothing.
@@ -3325,8 +3390,6 @@ mod tests {
             "paste_markdown",
             "table_row_below",
             "table_delete",
-            "picker_choose_0",
-            "picker_choose_9",
         ] {
             assert!(held.parse::<CommandId>().is_err(), "`{held}` is registered");
         }
