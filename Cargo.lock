@@ -5538,10 +5538,10 @@ dependencies = [
 name = "postio-bench"
 version = "0.6.2"
 dependencies = [
- "chrono",
  "criterion",
  "futures-util",
  "gtk4",
+ "jiff 1.0.2",
  "libadwaita",
  "postio-account",
  "postio-body",
@@ -6189,7 +6189,6 @@ version = "0.6.2"
 dependencies = [
  "arboard",
  "async-channel",
- "chrono",
  "crossterm",
  "futures-util",
  "image",

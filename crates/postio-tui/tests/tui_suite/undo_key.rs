@@ -1,7 +1,5 @@
 //! `ctrl+z` undoes in the terminal: raw mode delivers undo's `mod+z` as a key, and nothing
 //! suspends the process.
-
-use chrono::Utc;
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use postio_core::bridge::event_channel;
 use postio_core::state::SharedState;
@@ -30,11 +28,7 @@ async fn after_an_archive_ctrl_z_puts_the_message_back() {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         test_support::mailbox(&connection, &account, "Archive").await;
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         let id = MessageRepository::new(&connection)
             .create(&mut message)
             .await

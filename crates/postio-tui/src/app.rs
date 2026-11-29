@@ -127,7 +127,7 @@ pub enum Input {
         found: Vec<postio_model::contact_group::RecipientCandidate>,
     },
     Queued {
-        at: Option<chrono::DateTime<chrono::Utc>>,
+        at: Option<jiff::Timestamp>,
         queued: Result<postio_model::DraftId, String>,
     },
     /// Taken back from the Outbox if queued; nothing when there is no local draft or its send has
@@ -201,7 +201,7 @@ pub enum Effect {
     QueueSend {
         generation: u64,
         draft: Box<postio_model::Draft>,
-        at: Option<chrono::DateTime<chrono::Utc>>,
+        at: Option<jiff::Timestamp>,
     },
     EditExternally {
         generation: u64,
@@ -283,7 +283,7 @@ pub struct App {
     counts: Option<postio_client::protocol::FocusCounts>,
     features: crate::places::Features,
     tracked: Vec<postio_model::AccountId>,
-    last_synced: Option<chrono::DateTime<chrono::Utc>>,
+    last_synced: Option<jiff::Timestamp>,
     scope: Option<ListScope>,
     notice: Option<String>,
     notice_tone: Tone,
@@ -306,12 +306,12 @@ pub struct App {
     composer: Option<crate::composer::Composer>,
     compositions: u64,
     accounts: Vec<postio_model::Account>,
-    scheduling: Option<[(&'static str, chrono::DateTime<chrono::Local>); 4]>,
+    scheduling: Option<[(&'static str, jiff::ZonedDateTime); 4]>,
     asked_at: Option<u64>,
     path_prompt: Option<tui_input::Input>,
     preview: postio_config::Preview,
     previewing: bool,
-    saved_at: Option<chrono::DateTime<chrono::Utc>>,
+    saved_at: Option<jiff::Timestamp>,
     closed_composer: Option<crate::composer::Composer>,
     writing: compose::Writing,
     detached: bool,
@@ -649,8 +649,7 @@ impl App {
     }
 
     pub fn saved_note(&self) -> Option<String> {
-        self.saved_at
-            .map(|at| postio_ui::compose::saved_at(postio_model::chrono_bridge::to_timestamp(at)))
+        self.saved_at.map(postio_ui::compose::saved_at)
     }
 
     /// The keymap is asked in text entry, so a plain letter is handed back rather than resolved.
@@ -1372,13 +1371,13 @@ impl App {
         vec![Effect::Redraw]
     }
 
-    pub fn scheduling(&self) -> Option<&[(&'static str, chrono::DateTime<chrono::Local>)]> {
+    pub fn scheduling(&self) -> Option<&[(&'static str, jiff::ZonedDateTime)]> {
         self.scheduling.as_ref().map(|times| times.as_slice())
     }
 
     fn schedule_key(&mut self, key: &KeyEvent) -> Vec<Effect> {
         use crossterm::event::KeyCode;
-        let Some(times) = self.scheduling else {
+        let Some(times) = self.scheduling.clone() else {
             return Vec::new();
         };
         match key.code {
@@ -1389,13 +1388,13 @@ impl App {
             KeyCode::Char(digit @ '1'..='4') => {
                 let index = usize::from(digit as u8 - b'1');
                 self.scheduling = None;
-                self.send_draft(Some(times[index].1.with_timezone(&chrono::Utc)))
+                self.send_draft(Some(times[index].1.timestamp()))
             }
             _ => Vec::new(),
         }
     }
 
-    fn send_draft(&mut self, at: Option<chrono::DateTime<chrono::Utc>>) -> Vec<Effect> {
+    fn send_draft(&mut self, at: Option<jiff::Timestamp>) -> Vec<Effect> {
         let Some(composer) = self.composer.as_ref() else {
             return Vec::new();
         };
@@ -1462,7 +1461,7 @@ impl App {
             "schedule_send" => {
                 self.scheduling = Some(
                     postio_ui::schedule::schedule_presets(jiff::ZonedDateTime::now())
-                        .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at))),
+                        .map(|(label, at)| (label, at.clone())),
                 );
                 vec![Effect::Redraw]
             }
@@ -1687,8 +1686,7 @@ impl App {
             .collect();
         postio_ui::focus_state::sync_label_here(
             &self.trackers.statuses(&self.tracked),
-            self.last_synced
-                .map(postio_model::chrono_bridge::to_timestamp),
+            self.last_synced,
             &folders,
         )
     }
@@ -1714,7 +1712,7 @@ impl App {
 
     pub fn empty_inbox(
         &self,
-        now: chrono::DateTime<chrono::Local>,
+        now: jiff::ZonedDateTime,
     ) -> Option<postio_ui::focus_state::EmptyInbox> {
         if self.scope != Some(ListScope::Focus(postio_model::FocusScope::Inbox))
             || self.list.total() > 0
@@ -1724,15 +1722,14 @@ impl App {
         let filtered = self.counts.map_or(0, |counts| counts.filtered_today);
         let saying = postio_ui::focus_state::inbox_saying(
             &self.trackers.statuses(&self.tracked),
-            self.last_synced
-                .map(postio_model::chrono_bridge::to_timestamp),
+            self.last_synced,
         );
         Some(
             postio_ui::focus_state::empty_inbox(
                 &self.features.focus(),
                 filtered,
                 self.keys.keymap(),
-                &postio_model::chrono_bridge::to_system_zoned(now),
+                &now,
             )
             .saying(&saying, self.keys.keymap(), &jiff::tz::TimeZone::system()),
         )
@@ -2396,7 +2393,7 @@ impl App {
             .collect();
         told.extend(self.tell(postio_focus::Input::SavedSearches(saved)));
         if self.last_synced.is_none() {
-            self.last_synced = (contents
+            self.last_synced = contents
                 .folders
                 .iter()
                 .filter(|folder| {
@@ -2406,8 +2403,7 @@ impl App {
                         .any(|account| account.enabled && account.id == folder.account_id)
                 })
                 .filter_map(|folder| folder.last_synced_at)
-                .max())
-            .map(postio_model::chrono_bridge::from_timestamp);
+                .max();
         }
         for account in &contents.accounts {
             self.trackers.note_last_sync(account.id, &contents.folders);
@@ -2577,7 +2573,7 @@ impl App {
         if let Event::SyncProgress { done, total, .. } = event
             && done >= total
         {
-            self.last_synced = Some(chrono::Utc::now());
+            self.last_synced = Some(jiff::Timestamp::now());
         }
         match event {
             Event::Error { message, .. } => return self.say_as(Tone::Failed, message, None),
@@ -2698,7 +2694,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
                         && composer.generation() == generation
                     {
                         composer.adopt_id(*id);
-                        app.saved_at = Some(chrono::Utc::now());
+                        app.saved_at = Some(jiff::Timestamp::now());
                     }
                     Ok(true)
                 }
@@ -2836,10 +2832,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             vec![Effect::Redraw]
         }
         Input::Queued { at, queued } => match queued {
-            Ok(draft) => app.tell(postio_focus::Input::SendQueued {
-                draft,
-                at: at.map(postio_model::chrono_bridge::to_timestamp),
-            }),
+            Ok(draft) => app.tell(postio_focus::Input::SendQueued { draft, at }),
             Err(reason) => app.say(&format!(
                 "Not sent: {reason}. The draft is still in Drafts."
             )),

@@ -689,14 +689,12 @@ impl Composer {
         self.draft.kind
     }
 
-    pub fn remind_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
-        self.draft
-            .remind_at
-            .map(postio_model::chrono_bridge::from_timestamp)
+    pub fn remind_at(&self) -> Option<jiff::Timestamp> {
+        self.draft.remind_at
     }
 
-    pub fn set_remind_at(&mut self, at: Option<chrono::DateTime<chrono::Utc>>) {
-        self.draft.remind_at = at.map(postio_model::chrono_bridge::to_timestamp);
+    pub fn set_remind_at(&mut self, at: Option<jiff::Timestamp>) {
+        self.draft.remind_at = at;
         self.edits += 1;
     }
 
@@ -1118,7 +1116,7 @@ pub(crate) mod tests {
         let mut message = postio_model::Message::new(
             account.id,
             postio_model::MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
         message.to = vec![EmailAddress::new(Some("Grace"), "grace@example.net")];

@@ -1,7 +1,5 @@
 //! The states of the terminal that `examples/shot.rs` draws and the surface tests drive: the
 //! inbox with one surface opened over it, reached as a person reaches it.
-
-use chrono::{TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyModifiers};
 use postio_model::mailbox::MailboxRole;
 use postio_model::{AccountId, EmailAddress, MailboxId, MessageId};
@@ -65,7 +63,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                 {
                     let mut inbox = crate::test_support::folder(1, "INBOX", MailboxRole::Inbox, 3);
                     inbox.last_synced_at =
-                        ((state != "first-sync").then(|| crate::test_support::local(23, 11, 9))).map(postio_model::chrono_bridge::to_timestamp);
+                        (state != "first-sync").then(|| crate::test_support::local(23, 11, 9));
                     inbox
                 },
                 crate::test_support::folder(2, "Archive", MailboxRole::Archive, 0),
@@ -129,12 +127,8 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
         let invite = MarkerSummary {
             kind: MarkerKind::Invite,
             when: Some(MarkerWhen::Event {
-                starts_at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
-                    29, 10, 0,
-                )),
-                ends_at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
-                    29, 10, 45,
-                )),
+                starts_at: crate::test_support::local(29, 10, 0),
+                ends_at: crate::test_support::local(29, 10, 45),
             }),
             excerpt: None,
             answer: None,
@@ -188,9 +182,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                 count: 14,
                 senders: Vec::new(),
                 summary_line: Some("Summary of 14 messages from 6 senders: rail".into()),
-                at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
-                    23, 11, 0,
-                )),
+                at: crate::test_support::local(23, 11, 0),
             }),
             pills(atlas, &["Atlas"]),
             FocusRow::conversation(crate::test_support::conversation(
@@ -214,9 +206,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             postio_ui::focus_list::FocusRow::surfaced(&postio_model::listing::Surfaced::Reminder {
                 reminder: postio_model::ids::ReminderId::new(1),
                 thread: postio_model::ids::ThreadId::new(9),
-                since: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
-                    20, 9, 0,
-                )),
+                since: crate::test_support::local(20, 9, 0),
                 representative: crate::test_support::conversation(
                     9,
                     "Ines Varga",
@@ -225,7 +215,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                     crate::test_support::local(20, 9, 0),
                 )
                 .representative,
-                at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(23, 8, 0)),
+                at: crate::test_support::local(23, 8, 0),
                 position: 0,
             })
             .expect("a reminder is a row");
@@ -350,10 +340,15 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             {
                 key(&mut app, KeyCode::Down, KeyModifiers::NONE);
             }
-            let at = |hour, minute| Utc.with_ymd_and_hms(2026, 9, 24, hour, minute, 0).unwrap();
+            let at = |hour, minute| {
+                jiff::civil::datetime(2026, 9, 24, hour as i8, minute as i8, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp()
+            };
             let connection = |hour, minute, subsystem, host: &str, port, failed| {
                 postio_model::egress::EgressEvent {
-                    at: postio_model::chrono_bridge::to_timestamp(at(hour, minute)),
+                    at: at(hour, minute),
                     subsystem,
                     account: None,
                     host: host.into(),
@@ -374,7 +369,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                             id: postio_model::ids::UnsubscribeActivationId::new(1),
                             account_id: AccountId::new(1),
                             list_identifier: "weekly.example.org".into(),
-                            activated_at: postio_model::chrono_bridge::to_timestamp(at(9, 12)),
+                            activated_at: at(9, 12),
                         }],
                         read_receipts: 3,
                     },
@@ -542,9 +537,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             use postio_model::listing::{MarkerKind, MarkerSummary, MarkerWhen};
             let todo = MarkerSummary {
                 kind: MarkerKind::Todo,
-                when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
-                    crate::test_support::local(25, 17, 0),
-                ))),
+                when: Some(MarkerWhen::Due(crate::test_support::local(25, 17, 0))),
                 excerpt: Some("Please send the Atlas figures by Friday".into()),
                 answer: None,
                 cancelled: false,

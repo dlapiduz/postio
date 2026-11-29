@@ -21,7 +21,6 @@ test-support = []
 
 [dependencies]
 async-channel = { workspace = true }
-chrono = { workspace = true, features = ["std"] }
 jiff = { workspace = true }
 # The terminal: crossterm for input, mouse, bracketed paste and the keyboard
 # protocol (research R3, R4).

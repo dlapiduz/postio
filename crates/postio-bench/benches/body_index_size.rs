@@ -46,11 +46,7 @@ async fn main() {
     let mut text: i64 = 0;
     let mut ids = Vec::with_capacity(MESSAGES);
     for n in 0..MESSAGES {
-        let mut message = Message::new(
-            account.id,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = Message::new(account.id, mailbox, jiff::Timestamp::now());
         message.subject = Some(format!("Re: engine notes {n}"));
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.sync.body_state = BodyState::Full;

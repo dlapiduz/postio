@@ -222,9 +222,7 @@ fn bench_unified_page(c: &mut Criterion) {
             let mut message = postio_model::Message::new(
                 account.id,
                 inbox.id,
-                postio_model::chrono_bridge::to_timestamp(
-                    chrono::Utc::now() - chrono::Duration::minutes(i as i64),
-                ),
+                jiff::Timestamp::now() - jiff::SignedDuration::from_mins(i as i64),
             );
             message.subject = Some(format!("Cross-account update {i}"));
             on_runtime(messages.create(&mut message)).expect("a message");
