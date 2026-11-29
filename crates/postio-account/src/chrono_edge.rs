@@ -1,6 +1,3 @@
-//! imap-types carries its dates as chrono values, and mail dates keep chrono's lenient RFC 2822
-//! reading, so this crate meets chrono here and nowhere else (#2145).
-
 use chrono::{DateTime, FixedOffset, Utc};
 use jiff::Timestamp;
 
@@ -14,7 +11,6 @@ pub(crate) fn from_chrono<Tz: chrono::TimeZone>(at: &DateTime<Tz>) -> Timestamp 
     })
 }
 
-/// Whole seconds in UTC: IMAP carries no fraction.
 pub(crate) fn to_wire(at: Timestamp) -> DateTime<FixedOffset> {
     DateTime::<Utc>::from_timestamp(at.as_second(), 0)
         .expect("every jiff instant is inside chrono's range")
