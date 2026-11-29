@@ -447,3 +447,144 @@ mod card {
         );
     }
 }
+
+mod load {
+    use super::*;
+    use postio_ui::calendar::grid::Reply;
+    use postio_ui::calendar::load::{
+        DayLoad, WorkDay, day_load, duration, header_note, month_summary, week_summary,
+    };
+
+    fn load_of(events: &[Occurrence]) -> DayLoad {
+        day_load(day(30), events, &WorkDay::default())
+    }
+
+    fn booked(meetings: usize, meeting_minutes: u32, focus_minutes: u32) -> DayLoad {
+        DayLoad {
+            meetings,
+            meeting_minutes,
+            focus_minutes,
+            work_minutes: 540,
+        }
+    }
+
+    #[test]
+    fn durations_read_as_hours_and_minutes() {
+        let words: Vec<String> = [0, 45, 60, 90, 120, 750].map(duration).to_vec();
+        assert_eq!(words, ["0m", "45m", "1h", "1h 30m", "2h", "12h 30m"]);
+    }
+
+    #[test]
+    fn overlapping_meetings_count_their_union_not_their_sum() {
+        let load = load_of(&[timed("a", (9, 0), (10, 0)), timed("b", (9, 30), (10, 30))]);
+        assert_eq!((load.meetings, load.meeting_minutes), (2, 90));
+    }
+
+    #[test]
+    fn only_the_working_day_counts_and_an_event_across_its_edge_is_clipped() {
+        let load = load_of(&[
+            timed("early", (7, 0), (8, 0)),
+            timed("edge", (8, 0), (10, 0)),
+            timed("late", (17, 30), (19, 0)),
+        ]);
+        assert_eq!((load.meetings, load.meeting_minutes), (2, 60 + 30));
+    }
+
+    #[test]
+    fn all_day_and_declined_events_are_not_meetings() {
+        let mut declined = timed("d", (11, 0), (12, 0));
+        declined.reply = Reply::Declined;
+        let banner = Occurrence::all_day("b", "b", day(30), day(30));
+        assert_eq!(load_of(&[declined, banner]).meetings, 0);
+    }
+
+    #[test]
+    fn a_configured_working_day_moves_the_window() {
+        let work = WorkDay {
+            start_minute: 8 * 60,
+            minutes: 8 * 60,
+        };
+        let load = day_load(day(30), &[timed("a", (8, 0), (9, 0))], &work);
+        assert_eq!((load.meeting_minutes, load.work_minutes), (60, 480));
+    }
+
+    #[test]
+    fn the_header_summary_names_meetings_and_free_time() {
+        assert_eq!(booked(6, 330, 0).summary(), "6 meetings \u{b7} 3h 30m free");
+    }
+
+    #[test]
+    fn focus_joins_the_summary_once_it_exists() {
+        assert_eq!(
+            booked(6, 330, 120).summary(),
+            "6 meetings \u{b7} 2h focus \u{b7} 1h 30m free"
+        );
+    }
+
+    #[test]
+    fn one_meeting_and_none_and_a_full_day_are_worded_alone() {
+        assert_eq!(booked(1, 60, 0).summary(), "1 meeting \u{b7} 8h free");
+        assert_eq!(booked(0, 0, 0).summary(), "No meetings \u{b7} 9h free");
+        assert_eq!(
+            booked(9, 600, 0).summary(),
+            "9 meetings \u{b7} no free time"
+        );
+    }
+
+    #[test]
+    fn the_bar_is_meetings_then_focus_as_fractions_of_the_working_day() {
+        let load = booked(6, 270, 135);
+        assert_eq!(load.meeting_fraction(), 0.5);
+        assert_eq!(load.focus_fraction(), 0.25);
+    }
+
+    #[test]
+    fn the_bar_never_overflows_its_track() {
+        let load = booked(9, 700, 200);
+        assert_eq!(load.meeting_fraction(), 1.0);
+        assert_eq!(load.focus_fraction(), 0.0);
+    }
+
+    #[test]
+    fn the_bar_has_a_spoken_equivalent() {
+        assert_eq!(
+            booked(6, 330, 0).tooltip(),
+            "6 meetings, 5h 30m booked of 9h, 3h 30m free"
+        );
+        assert_eq!(
+            booked(6, 330, 120).tooltip(),
+            "6 meetings, 5h 30m booked of 9h, 2h focus, 1h 30m free"
+        );
+    }
+
+    #[test]
+    fn a_header_says_as_much_as_its_column_has_room_for() {
+        let load = booked(6, 330, 0);
+        assert_eq!(header_note(&load, 380.0), load.summary());
+        assert_eq!(header_note(&load, 199.0), "5h 30m meetings");
+        assert_eq!(header_note(&load, 120.0), "");
+        assert_eq!(header_note(&booked(0, 0, 0), 199.0), "No meetings");
+    }
+
+    #[test]
+    fn the_week_footer_totals_meetings() {
+        let week = [booked(3, 480, 0), booked(4, 360, 0)];
+        assert_eq!(week_summary(&week), "This week: 14h meetings");
+        assert_eq!(week_summary(&[booked(0, 0, 0)]), "This week: no meetings");
+    }
+
+    #[test]
+    fn the_week_footer_adds_blocked_focus_only_when_there_is_some() {
+        let week = [booked(3, 480, 180), booked(4, 360, 180)];
+        assert_eq!(
+            week_summary(&week),
+            "This week: 14h meetings \u{b7} 6h focus blocked"
+        );
+    }
+
+    #[test]
+    fn the_month_footer_names_the_month() {
+        let loads = [booked(3, 3660, 0)];
+        assert_eq!(month_summary(day(30), &loads), "November: 61h meetings");
+    }
+}
