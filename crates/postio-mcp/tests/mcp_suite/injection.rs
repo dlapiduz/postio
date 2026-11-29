@@ -46,9 +46,10 @@ fn reading_instructions_in_a_message_causes_no_action() {
 }
 
 #[test]
-fn reading_instructions_moves_archives_and_labels_nothing_even_when_allowed() {
+fn reading_instructions_organizes_nothing_even_when_allowed() {
     // Even with every organizing verb on, the server acts on calls, never on what it reads.
     let mut world = World::new(crate::harness::ORGANIZE);
+    let folders = world.folder_paths();
     let mut message = test_corpus::load("untrusted-instructions").parse();
     message.account_id = world.ada;
     message.mailbox_id = world.inbox;
@@ -62,5 +63,6 @@ fn reading_instructions_moves_archives_and_labels_nothing_even_when_allowed() {
 
     assert_eq!(world.mailbox_of(hostile), world.inbox);
     assert!(world.labels_of(hostile).is_empty());
+    assert_eq!(world.folder_paths(), folders, "no folder was made");
     assert!(world.queued().is_empty(), "queued: {:?}", world.queued());
 }

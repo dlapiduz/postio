@@ -216,7 +216,12 @@ pub enum Typed {
     Enter,
 }
 
-pub fn conversion_before(block_text: &str, caret: usize, typed: Typed) -> Option<Conversion> {
+pub fn conversion_before(
+    block_text: &str,
+    caret: usize,
+    typed: Typed,
+    escaped: &[usize],
+) -> Option<Conversion> {
     let before: String = block_text
         .chars()
         .take(caret)
@@ -227,14 +232,115 @@ pub fn conversion_before(block_text: &str, caret: usize, typed: Typed) -> Option
         })
         .collect();
     let complete = caret >= block_text.chars().count();
+    let escaped: Vec<usize> = escaped.iter().copied().filter(|at| *at < caret).collect();
     SEQUENCES
         .iter()
         .find_map(|sequence| match (sequence.trigger, typed) {
             (LinePrefix, Typed::Text) => line_prefix(sequence, &before),
-            (Wrapping, Typed::Text) => wrapping(sequence, &before),
+            (Wrapping, Typed::Text) => wrapping(sequence, &before, &escaped),
             (LineComplete, Typed::Enter) if complete => line_complete(sequence, &before),
             _ => None,
         })
+        .filter(|conversion| {
+            matches!(conversion.kind, ConversionKind::Wrap { .. })
+                || escaped
+                    .iter()
+                    .all(|at| *at + (conversion.trigger_len as usize) < caret)
+        })
+}
+
+pub fn escape_before(block_text: &str, caret: usize, escaped: &[usize]) -> bool {
+    let Some(backslash) = caret.checked_sub(2) else {
+        return false;
+    };
+    let mut pair = block_text.chars().skip(backslash);
+    pair.next() == Some('\\')
+        && pair
+            .next()
+            .is_some_and(|marker| marker.is_ascii_punctuation())
+        && !escaped.contains(&backslash)
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct Escapes(Vec<u32>);
+
+impl Escapes {
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    pub fn mark(&mut self, offset: u32) {
+        if let Err(at) = self.0.binary_search(&offset) {
+            self.0.insert(at, offset);
+        }
+    }
+
+    pub fn shift(&mut self, at: u32, old: &str, new: &str) {
+        if self.0.is_empty() {
+            return;
+        }
+        let (old_len, new_len) = (chars(old), chars(new));
+        let prefix = old
+            .chars()
+            .zip(new.chars())
+            .take_while(|(a, b)| a == b)
+            .count() as u32;
+        let suffix = old
+            .chars()
+            .rev()
+            .zip(new.chars().rev())
+            .take_while(|(a, b)| a == b)
+            .count() as u32;
+        let suffix = suffix.min(old_len.min(new_len) - prefix);
+        self.0.retain_mut(|offset| {
+            let Some(inside) = offset.checked_sub(at) else {
+                return true;
+            };
+            if inside < prefix {
+                true
+            } else if inside >= old_len - suffix {
+                *offset = *offset + new_len - old_len;
+                true
+            } else {
+                false
+            }
+        });
+    }
+
+    pub fn relative_within(&self, range: std::ops::Range<u32>) -> Vec<usize> {
+        self.0
+            .iter()
+            .filter(|offset| range.contains(offset))
+            .map(|offset| (offset - range.start) as usize)
+            .collect()
+    }
+}
+
+pub fn autolink_before(block_text: &str, end: usize) -> Option<(usize, Conversion)> {
+    let before: String = block_text.chars().take(end).collect();
+    let word = before
+        .rsplit(char::is_whitespace)
+        .next()
+        .filter(|word| !word.is_empty())?;
+    let address = word.trim_end_matches(['.', ',', ':', ';', '!', '?', '\'', '"', ')']);
+    let href = if address.starts_with("https://") || address.starts_with("http://") {
+        Href::parse(address)?
+    } else if address.starts_with("www.") && address.len() > 4 {
+        Href::parse(&format!("http://{address}"))?
+    } else {
+        return None;
+    };
+    let address_end = chars(&before) - chars(word) + chars(address);
+    Some((
+        address_end as usize,
+        Conversion {
+            trigger_len: chars(address),
+            kind: ConversionKind::Link {
+                href,
+                label: (0, chars(address)),
+            },
+        },
+    ))
 }
 
 fn chars(text: &str) -> u32 {
@@ -270,7 +376,7 @@ fn heading_level(command: &str) -> Option<HeadingLevel> {
     HeadingLevel::from_digit(command.strip_prefix("heading_")?.parse().ok()?)
 }
 
-fn wrapping(sequence: &Sequence, before: &str) -> Option<Conversion> {
+fn wrapping(sequence: &Sequence, before: &str, escaped: &[usize]) -> Option<Conversion> {
     match sequence.marker {
         Literal(marker) => {
             let marks = sequence
@@ -283,11 +389,11 @@ fn wrapping(sequence: &Sequence, before: &str) -> Option<Conversion> {
                     _ => None,
                 })
                 .collect::<Option<Vec<_>>>()?;
-            wrapped(before, marker, marks)
+            wrapped(before, marker, marks, escaped)
         }
         Marker::BacktickRun => {
             let run = before.chars().rev().take_while(|c| *c == '`').count();
-            wrapped(before, &"`".repeat(run.max(1)), vec![Mark::Code])
+            wrapped(before, &"`".repeat(run.max(1)), vec![Mark::Code], escaped)
         }
         Marker::Link => {
             let inner = before.strip_suffix(')')?;
@@ -328,16 +434,25 @@ fn wrapping(sequence: &Sequence, before: &str) -> Option<Conversion> {
     }
 }
 
-fn wrapped(before: &str, marker: &str, marks: Vec<Mark>) -> Option<Conversion> {
+fn wrapped(before: &str, marker: &str, marks: Vec<Mark>, escaped: &[usize]) -> Option<Conversion> {
     let character = marker.chars().next()?;
     let width = marker.chars().count();
     let inner = before.strip_suffix(marker)?;
-    if inner.ends_with(character) {
+    let closer = chars(inner) as usize;
+    if inner.ends_with(character) || escaped.iter().any(|at| *at >= closer) {
         return None;
     }
+    let literal = |at: usize| {
+        let from = chars(&inner[..at]) as usize;
+        escaped.iter().any(|e| (from..from + width).contains(e))
+    };
     let mut search = inner;
     let open = loop {
         let at = search.rfind(marker)?;
+        if literal(at) {
+            search = &inner[..at];
+            continue;
+        }
         let run_before = inner[..at]
             .chars()
             .rev()
@@ -353,7 +468,17 @@ fn wrapped(before: &str, marker: &str, marks: Vec<Mark>) -> Option<Conversion> {
         search = &inner[..at];
     };
     let content = &inner[open + marker.len()..];
-    if content.is_empty() || content.contains(marker) {
+    let unescaped_marker = content
+        .match_indices(marker)
+        .any(|(at, _)| !literal(open + marker.len() + at));
+    if content.is_empty() || unescaped_marker {
+        return None;
+    }
+    let flanked =
+        !content.starts_with(char::is_whitespace) && !content.ends_with(char::is_whitespace);
+    let underscore_inside_a_word =
+        character == '_' && inner[..open].ends_with(char::is_alphanumeric);
+    if !flanked || underscore_inside_a_word {
         return None;
     }
     Some(Conversion {
@@ -446,11 +571,32 @@ mod tests {
     }
 
     #[test]
+    fn an_address_links_up_to_its_trailing_punctuation() {
+        let (end, conversion) =
+            autolink_before("see https://example.com/plan.", 29).expect("an address");
+        assert_eq!(end, 28);
+        assert_eq!(conversion.trigger_len, 24);
+        assert!(
+            autolink_before("see example.com", 15).is_none(),
+            "no scheme, no www"
+        );
+        assert!(autolink_before("www.example.com", 15).is_some());
+    }
+
+    #[test]
+    fn a_marker_converts_only_where_it_flanks_its_words() {
+        assert_eq!(kind("snake_case_", Typed::Text), None, "`_` inside a word");
+        assert_eq!(kind("2 * 3 *", Typed::Text), None, "a spaced asterisk");
+        assert!(kind("a _b_", Typed::Text).is_some());
+        assert!(kind("a*b*", Typed::Text).is_some(), "`*` may be intraword");
+    }
+
+    #[test]
     fn every_row_of_the_table_converts_to_what_it_names() {
         for sequence in SEQUENCES {
             let (text, typed) = example(sequence);
             let caret = text.chars().count();
-            match conversion_before(&text, caret, typed) {
+            match conversion_before(&text, caret, typed, &[]) {
                 Some(conversion) => {
                     assert!(
                         names(&conversion.kind, sequence.commands),
@@ -465,7 +611,7 @@ mod tests {
     }
 
     fn kind(text: &str, typed: Typed) -> Option<ConversionKind> {
-        conversion_before(text, text.chars().count(), typed).map(|c| c.kind)
+        conversion_before(text, text.chars().count(), typed, &[]).map(|c| c.kind)
     }
 
     #[test]
@@ -498,7 +644,7 @@ mod tests {
 
     #[test]
     fn a_wrapping_trigger_is_only_the_wrapped_words() {
-        let conversion = conversion_before("say **hi**", 10, Typed::Text).unwrap();
+        let conversion = conversion_before("say **hi**", 10, Typed::Text, &[]).unwrap();
         assert_eq!(conversion.trigger_len, 6);
     }
 
@@ -525,7 +671,7 @@ mod tests {
             Some(ConversionKind::Setext(HeadingLevel::Two))
         );
         assert_eq!(
-            conversion_before("---x", 3, Typed::Enter),
+            conversion_before("---x", 3, Typed::Enter, &[]),
             None,
             "the caret is not at the end"
         );
@@ -540,7 +686,8 @@ mod tests {
     #[test]
     fn a_link_names_its_label_inside_the_trigger() {
         let conversion =
-            conversion_before("see [the site](https://example.com/)", 36, Typed::Text).unwrap();
+            conversion_before("see [the site](https://example.com/)", 36, Typed::Text, &[])
+                .unwrap();
         assert_eq!(conversion.trigger_len, 32);
         assert_eq!(
             conversion.kind,
@@ -693,6 +840,71 @@ mod tests {
                 ("1.", "numbered_list", LinePrefix),
                 (">", "quote_block", LinePrefix),
             ]
+        );
+    }
+
+    fn escaped(text: &str, escaped: &[usize]) -> Option<ConversionKind> {
+        conversion_before(text, text.chars().count(), Typed::Text, escaped).map(|c| c.kind)
+    }
+
+    #[test]
+    fn a_backslash_makes_the_marker_typed_after_it_literal() {
+        assert!(escape_before("say \\*", 6, &[]));
+        assert!(
+            escape_before("\\\\", 2, &[]),
+            "a backslash escapes a backslash"
+        );
+        assert!(!escape_before("a*", 2, &[]));
+        assert!(
+            escape_before("\\,", 2, &[]),
+            "any ASCII punctuation (spec 014)"
+        );
+        assert!(
+            !escape_before("C:\\Users", 4, &[]),
+            "a letter is not a marker"
+        );
+        assert!(
+            !escape_before("\\*", 2, &[0]),
+            "an escaped backslash escapes nothing"
+        );
+    }
+
+    #[test]
+    fn an_escaped_marker_never_opens_or_closes() {
+        assert_eq!(escaped("*not italic*", &[0, 11]), None);
+        assert_eq!(escaped("*not italic*x*", &[0, 11]), None, "a later `*`");
+        assert_eq!(escaped("*not italic**", &[0, 11]), None, "a later `**`");
+        assert_eq!(
+            escaped("*a * b*", &[3]),
+            Some(ConversionKind::Wrap {
+                marks: vec![Mark::Emphasis],
+                marker_len: 1
+            }),
+            "an escaped marker inside the words is only words"
+        );
+        assert_eq!(escaped("# ", &[0]), None, "an escaped heading marker");
+        assert_eq!(escaped("[a](https://example.com/)", &[0]), None);
+    }
+
+    #[test]
+    fn an_escape_moves_with_the_edits_around_it_and_goes_with_its_character() {
+        let mut escapes = Escapes::default();
+        escapes.mark(5);
+        escapes.shift(2, "abcdef", "abXcdef");
+        assert_eq!(
+            escapes.relative_within(0..20),
+            [6],
+            "an insertion before it"
+        );
+        escapes.shift(0, "ab", "");
+        assert_eq!(escapes.relative_within(0..20), [4], "a deletion before it");
+        escapes.shift(10, "x", "xyz");
+        assert_eq!(escapes.relative_within(0..20), [4], "an edit after it");
+        assert_eq!(escapes.relative_within(2..6), [2], "relative to the block");
+        escapes.shift(3, "d*e", "de");
+        assert!(
+            escapes.relative_within(0..20).is_empty(),
+            "its character deleted"
         );
     }
 }

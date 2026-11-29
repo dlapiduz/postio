@@ -237,6 +237,112 @@ fn caps_in(button: &gtk::Widget) -> Vec<String> {
     caps
 }
 
+fn opened_wide() -> (Window, postio_widgets::composer::Composer) {
+    let display = gdk::Display::default().unwrap();
+    fonts::install().expect("the embedded fonts should install");
+    style::install(&display);
+    app::install_icons(&display);
+    let window = Window::default();
+    window.present();
+    pump();
+    let composer = composer::install(&window);
+    window.handle_key(
+        gdk::Key::from_name("c").unwrap(),
+        gdk::ModifierType::empty(),
+    );
+    pump();
+    (window, composer)
+}
+
+fn cap_of(button: &gtk::Widget) -> gtk::Label {
+    button
+        .first_child()
+        .and_then(|face| face.last_child())
+        .and_downcast::<gtk::Label>()
+        .filter(|cap| cap.has_css_class("postio-keyhint") && cap.is_visible())
+        .expect("a visible cap")
+}
+
+pub fn a_cap_sits_nearer_its_own_icon_than_the_next_button() {
+    let (window, composer) = opened_wide();
+    let bullet = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-bullet-list",
+    )
+    .unwrap();
+    let toolbar = bullet.parent().expect("the toolbar");
+    let left = |widget: &gtk::Widget| widget.compute_bounds(&toolbar).unwrap().x();
+    let right = |widget: &gtk::Widget| {
+        let bounds = widget.compute_bounds(&toolbar).unwrap();
+        bounds.x() + bounds.width()
+    };
+    let mut button = toolbar.first_child();
+    let mut measured = 0;
+    while let Some(this) = button {
+        let next = this.next_sibling();
+        if let Some(after) = next.as_ref().filter(|next| next.is_visible())
+            && this.is_visible()
+            && caps_in(&this).len() == 1
+        {
+            let cap = cap_of(&this);
+            let icon = this
+                .first_child()
+                .and_then(|face| face.first_child())
+                .unwrap();
+            let to_icon = left(cap.upcast_ref()) - right(&icon);
+            let to_next = left(after) - right(cap.upcast_ref());
+            assert!(
+                to_next > 2.0 * to_icon,
+                "{:?}'s cap is {to_icon}px from its icon and {to_next}px from the next button, \
+                 so it reads as the next button's key",
+                cap.label()
+            );
+            measured += 1;
+        }
+        button = next;
+    }
+    assert!(measured >= 5, "only {measured} caps were measured");
+
+    let ink = |widget: &gtk::Widget| {
+        let face = widget.first_child().expect("a face");
+        let mut drawn = Vec::new();
+        let mut part = face.first_child();
+        while let Some(this) = part {
+            part = this.next_sibling();
+            if this.is_visible() {
+                drawn.push(this);
+            }
+        }
+        let (first, last) = match (drawn.first(), drawn.last()) {
+            (Some(first), Some(last)) => (first.clone(), last.clone()),
+            _ => (face.clone(), face),
+        };
+        (left(&first), right(&last))
+    };
+    let mut gaps = Vec::new();
+    let mut button = toolbar.first_child();
+    while let Some(this) = button {
+        let next = this.next_sibling();
+        if let Some(after) = next
+            .as_ref()
+            .filter(|next| next.is_visible() && next.is::<gtk::Button>())
+            && this.is_visible()
+            && this.is::<gtk::Button>()
+        {
+            gaps.push(ink(after).0 - ink(&this).1);
+        }
+        button = next;
+    }
+    let (narrowest, widest) = gaps.iter().fold((f32::MAX, f32::MIN), |(lo, hi), gap| {
+        (lo.min(*gap), hi.max(*gap))
+    });
+    assert!(
+        widest - narrowest <= 1.0,
+        "the gaps between buttons are uneven, so a capless button reads as a group break: {gaps:?}"
+    );
+    window.close();
+}
+
 pub fn each_formatting_button_shows_its_key_from_the_keymap() {
     use postio_core::CommandId;
     let display = gdk::Display::default().unwrap();
@@ -257,6 +363,7 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
     let buttons = [
         ("postio-toolbar-bold", CommandId::Bold),
         ("postio-toolbar-italic", CommandId::Italic),
+        ("postio-toolbar-strikethrough", CommandId::Strikethrough),
         ("postio-toolbar-bullet-list", CommandId::BulletList),
         ("postio-toolbar-numbered-list", CommandId::NumberedList),
         ("postio-toolbar-quote-block", CommandId::QuoteBlock),
@@ -322,6 +429,10 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
     pump();
     let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
     assert!(bold.is_visible());
+    let allocated = Instant::now() + postio_test_support::scaled(SETTLE_DEADLINE);
+    while !caps_in(&bold).is_empty() && Instant::now() < allocated {
+        glib::MainContext::default().iteration(false);
+    }
     assert!(
         caps_in(&bold).is_empty(),
         "a column too narrow for the caps keeps the icons"

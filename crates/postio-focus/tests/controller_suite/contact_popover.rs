@@ -100,7 +100,7 @@ fn ada(arrival: Option<ContactArrival>) -> ContactGlance {
             messages: 431,
             from_you: 88,
             opened: 400,
-            last: Some(Utc::now()),
+            last: Some(postio_model::chrono_bridge::to_timestamp(Utc::now())),
             months: Vec::new(),
             recent: Vec::new(),
         },

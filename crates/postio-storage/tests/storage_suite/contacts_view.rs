@@ -2,7 +2,7 @@ use postio_model::{ContactArrival, ContactKind, ContactTab, ContactView, month_k
 use postio_storage::repository::{ContactCursor, ContactRepository};
 use postio_storage::test_support::counting::unbounded;
 
-use super::contact_stats::{at, mail, person, setup};
+use super::contact_stats::{at, mail, person, setup, stamp};
 
 async fn kind_of(connection: &postio_storage::Checkout, email: &str, kind: &str) {
     postio_storage::sql::execute(
@@ -291,7 +291,7 @@ async fn a_card_is_read_whole_from_the_rings() {
     let contacts = ContactRepository::new(&connection);
 
     let card = contacts
-        .card(sender, month_key(at(2026, 1, 1)))
+        .card(sender, month_key(stamp(2026, 1, 1)))
         .await
         .unwrap()
         .expect("a card");

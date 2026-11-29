@@ -1273,16 +1273,18 @@ fn write_inlines_text(out: &mut String, inlines: &[Inline], indent: &str, links:
                 write_inlines_text(out, inner, indent, links)
             }
             // "~~Tuesday~~ Wednesday" is not "Tuesday Wednesday"; not in a search index.
-            Inline::Strikethrough(inner) => {
-                let spelled = links == Links::Spelled;
-                if spelled {
-                    out.push_str("~~");
+            Inline::Strikethrough(inner) if links == Links::Spelled => {
+                let mut struck = String::new();
+                write_inlines_text(&mut struck, inner, indent, links);
+                let words = struck.trim();
+                let start = struck.find(words).unwrap_or(0);
+                out.push_str(&struck[..start]);
+                if !words.is_empty() {
+                    let _ = write!(out, "~~{words}~~");
                 }
-                write_inlines_text(out, inner, indent, links);
-                if spelled {
-                    out.push_str("~~");
-                }
+                out.push_str(&struck[start + words.len()..]);
             }
+            Inline::Strikethrough(inner) => write_inlines_text(out, inner, indent, links),
             Inline::RemoteImage { href, alt } => match links {
                 Links::LabelOnly => out.push_str(alt),
                 Links::Spelled if alt.trim().is_empty() => out.push_str(href.as_str()),
@@ -1458,6 +1460,22 @@ mod plain_text {
         ])]);
         for rendered in both(&document) {
             assert_eq!(rendered, "~~Tuesday~~ Wednesday");
+        }
+    }
+
+    #[test]
+    fn a_struck_run_keeps_its_edge_spaces_outside_the_tildes() {
+        let document = doc(vec![Block::Paragraph(vec![
+            text("italic"),
+            Inline::Strikethrough(vec![text(" or not ")]),
+            text("?"),
+            Inline::Strikethrough(vec![text(" ")]),
+        ])]);
+        for rendered in both(&document) {
+            assert_eq!(
+                rendered, "italic ~~or not~~ ? ",
+                "Markdown reads no strike that opens on a space"
+            );
         }
     }
 

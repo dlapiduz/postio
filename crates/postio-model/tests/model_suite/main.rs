@@ -2,6 +2,7 @@
 //! may set a process-global (`set_var`, crate attributes): a case that needs its own process
 //! belongs outside.
 
+mod chrono_bridge;
 mod corpus_loader;
 mod invariants;
 mod malformed_mime;

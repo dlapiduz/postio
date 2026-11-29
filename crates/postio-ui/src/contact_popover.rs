@@ -199,11 +199,18 @@ pub fn tiles(stats: &ContactStats, now: DateTime<Local>) -> [Tile; 3] {
     [
         count_tile(stats.messages, "message", "messages"),
         Tile {
-            value: reply_word(stats.reply_median()),
+            value: reply_word(
+                stats
+                    .reply_median()
+                    .map(postio_model::chrono_bridge::from_duration),
+            ),
             caption: "replies in".to_owned(),
         },
         Tile {
-            value: last_word(stats.last, now),
+            value: last_word(
+                stats.last.map(postio_model::chrono_bridge::from_timestamp),
+                now,
+            ),
             caption: "last".to_owned(),
         },
     ]
@@ -405,7 +412,9 @@ mod tests {
             messages: 431,
             from_you: 88,
             opened: 400,
-            last: Some(now().with_timezone(&Utc)),
+            last: Some(postio_model::chrono_bridge::to_timestamp(
+                now().with_timezone(&Utc),
+            )),
             months: Vec::new(),
             recent: Vec::new(),
         }

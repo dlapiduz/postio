@@ -217,6 +217,49 @@ pub fn the_keycaps_are_short() {
     });
 }
 
+fn family_drawing(label: &gtk::Label, at: usize) -> Option<String> {
+    let mut runs = label.layout().iter();
+    loop {
+        if let Some(run) = runs.run_readonly() {
+            let item = run.item();
+            let start = usize::try_from(item.offset()).unwrap_or_default();
+            let end = start + usize::try_from(item.length()).unwrap_or_default();
+            if (start..end).contains(&at) {
+                return item.analysis().font().describe().family().map(Into::into);
+            }
+        }
+        if !runs.next_run() {
+            return None;
+        }
+    }
+}
+
+pub fn a_shift_in_a_keycap_is_drawn_as_an_arrow() {
+    crate::gtk_case(async {
+        let (_window, dialog) = composing(None).await;
+        let shifted: Vec<gtk::Label> = support::with_class(&dialog, "postio-keyhint")
+            .into_iter()
+            .filter(gtk::Widget::is_mapped)
+            .filter_map(|cap| cap.downcast::<gtk::Label>().ok())
+            .filter(|cap| cap.text().contains('\u{21e7}'))
+            .collect();
+        assert!(
+            shifted.len() >= 3,
+            "too few shifted caps: {}",
+            shifted.len()
+        );
+        for cap in shifted {
+            let text = cap.text();
+            let at = text.find('\u{21e7}').expect("a shift");
+            assert_eq!(
+                family_drawing(&cap, at).as_deref(),
+                Some("Adwaita Sans"),
+                "the shift in {text:?} is drawn in Adwaita Mono, whose hairline ⇧ reads as an empty box at cap size"
+            );
+        }
+    });
+}
+
 pub fn the_field_rows_share_their_edges() {
     crate::gtk_case(async {
         let (window, dialog) = composing(None).await;
