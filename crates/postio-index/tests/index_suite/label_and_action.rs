@@ -55,7 +55,11 @@ async fn message(
         Some(inbox) => inbox.id,
         None => test_support::mailbox(connection, account, "INBOX").await.id,
     };
-    let mut message = Message::new(account.id, inbox, at(hour));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(hour)),
+    );
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.subject = Some(subject.to_owned());
     MessageRepository::new(connection)

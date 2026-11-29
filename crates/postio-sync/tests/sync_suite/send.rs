@@ -1070,7 +1070,11 @@ async fn an_unconfirmed_send_resolves_when_its_message_turns_up() {
         .await
         .expect("the state an interrupted submission leaves");
 
-    let mut message = postio_model::Message::new(account.id, sent, at(10));
+    let mut message = postio_model::Message::new(
+        account.id,
+        sent,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     message.rfc_message_id = Some(reserved.clone());
     let message_id = MessageRepository::new(&connection)
         .create(&mut message)
@@ -1125,7 +1129,11 @@ async fn an_unconfirmed_send_is_not_resolved_by_a_different_message() {
         .await
         .expect("the state an interrupted submission leaves");
 
-    let mut other = postio_model::Message::new(account.id, sent, at(10));
+    let mut other = postio_model::Message::new(
+        account.id,
+        sent,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     other.rfc_message_id = Some(postio_model::RfcMessageId::new(
         "<someone-else@example.com>",
     ));
@@ -1336,7 +1344,11 @@ async fn a_reply_joins_its_conversation_locally_before_the_server_is_told() {
     let (account, sent) = account_with_sent(&connection).await;
     let messages = MessageRepository::new(&connection);
 
-    let mut parent = postio_model::Message::new(account.id, sent, at(8));
+    let mut parent = postio_model::Message::new(
+        account.id,
+        sent,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     parent.subject = Some("Analytical engine".to_owned());
     parent.rfc_message_id = Some(postio_model::RfcMessageId::new("parent@example.invalid"));
     let parent_id = messages.create(&mut parent).await.expect("the parent");
@@ -1955,7 +1967,11 @@ async fn labels_chosen_before_sending_are_carried_by_the_conversation() {
     labels.create(&mut harbour).await.expect("a label");
     labels.create(&mut travel).await.expect("a label");
 
-    let mut parent = postio_model::Message::new(account.id, inbox, at(8));
+    let mut parent = postio_model::Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     parent.subject = Some("Harbour plan".to_owned());
     parent.rfc_message_id = Some(postio_model::RfcMessageId::new("plan@example.invalid"));
     parent.from = vec![EmailAddress::new(None::<String>, "grace@example.net")];
@@ -2236,7 +2252,11 @@ async fn reply_to_a_parent(
         .await
         .id;
     let messages = MessageRepository::new(&connection);
-    let mut parent = postio_model::Message::new(account.id, inbox, at(8));
+    let mut parent = postio_model::Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     parent.subject = Some("Harbour plan".to_owned());
     parent.rfc_message_id = Some(postio_model::RfcMessageId::new("plan@example.invalid"));
     parent.from = vec![EmailAddress::new(None::<String>, "grace@example.net")];

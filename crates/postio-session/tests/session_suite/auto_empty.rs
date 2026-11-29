@@ -48,7 +48,11 @@ async fn file(
     flagged: bool,
 ) -> MessageId {
     let connection = world.database.connect().await.expect("checkout");
-    let mut message = Message::new(world.account.id, mailbox, now() - Duration::days(days));
+    let mut message = Message::new(
+        world.account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(now() - Duration::days(days)),
+    );
     if flagged {
         message.flags.insert(Flag::Flagged);
     }
@@ -133,7 +137,11 @@ async fn a_big_folder_is_emptied_a_page_at_a_time() {
     let total = postio_session::auto_empty::PAGE as usize + 5;
     let connection = world.database.connect().await.expect("checkout");
     for n in 0..total {
-        let mut message = Message::new(world.account.id, world.trash, now() - Duration::days(60));
+        let mut message = Message::new(
+            world.account.id,
+            world.trash,
+            postio_model::chrono_bridge::to_timestamp(now() - Duration::days(60)),
+        );
         message.subject = Some(format!("old {n}"));
         MessageRepository::new(&connection)
             .create(&mut message)

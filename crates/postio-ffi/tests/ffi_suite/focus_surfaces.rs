@@ -33,10 +33,14 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         .into_iter()
         .enumerate()
         {
-            let mut message = Message::new(account.id, inbox, at);
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
             message.from = vec![postio_model::EmailAddress::new(Some(name), address)];
             message.subject = Some(subject.to_owned());
-            message.date = Some(at);
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
             let id = messages.create(&mut message).await.expect("a message");
             messages
                 .set_body(

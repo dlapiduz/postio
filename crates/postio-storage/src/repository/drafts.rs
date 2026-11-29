@@ -785,7 +785,9 @@ async fn list_row(connection: &Connection, draft: &Draft) -> Result<()> {
     let mut message = postio_model::Message::new(
         draft.account_id,
         mailbox.id,
-        postio_model::chrono_bridge::from_timestamp(draft.updated_at),
+        postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+            draft.updated_at,
+        )),
     );
     message.subject = (!draft.subject.trim().is_empty()).then(|| draft.subject.clone());
     message.preview = preview(draft.body.text.as_deref());

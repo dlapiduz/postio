@@ -36,7 +36,11 @@ async fn a_repeated_message_write_compiles_nothing() {
     let repository = MessageRepository::new(&connection);
 
     let message_numbered = |n: i64| {
-        let mut message = Message::new(account.id, mailbox.id, Utc.timestamp_opt(n, 0).unwrap());
+        let mut message = Message::new(
+            account.id,
+            mailbox.id,
+            postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(n, 0).unwrap()),
+        );
         message.subject = Some(format!("interlock report {n}"));
         message.from = vec![EmailAddress::new(None::<String>, "ada@example.com")];
         message.to = vec![EmailAddress::new(None::<String>, "postio@example.net")];

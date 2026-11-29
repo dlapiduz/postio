@@ -14,7 +14,11 @@ fn at(seconds: i64) -> chrono::DateTime<Utc> {
 }
 
 fn from_server(mailbox: MailboxId, account: postio_model::AccountId, n: u32) -> Message {
-    let mut message = Message::new(account, mailbox, at(i64::from(n)));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(i64::from(n))),
+    );
     message.rfc_message_id = Some(RfcMessageId::new(format!("<server-{n}@example.com>")));
     message.server.uid = Some(Uid::new(n));
     message.server.uid_validity = Some(UidValidity::new(7));
@@ -23,7 +27,11 @@ fn from_server(mailbox: MailboxId, account: postio_model::AccountId, n: u32) -> 
 }
 
 fn local_copy(mailbox: MailboxId, account: postio_model::AccountId, n: u32) -> Message {
-    let mut message = Message::new(account, mailbox, at(i64::from(n)));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(i64::from(n))),
+    );
     message.rfc_message_id = Some(RfcMessageId::new(format!("<local-{n}@example.com>")));
     message
 }

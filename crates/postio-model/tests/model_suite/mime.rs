@@ -932,7 +932,10 @@ fn a_parsed_message_becomes_a_domain_message() {
 
     assert_eq!(message.account_id, AccountId::new(7));
     assert_eq!(message.mailbox_id, MailboxId::new(3));
-    assert_eq!(message.received_at, received_at());
+    assert_eq!(
+        message.received_at,
+        postio_model::chrono_bridge::to_timestamp(received_at())
+    );
     assert_eq!(message.subject, expected_subject);
     assert!(
         !message.is_persisted(),
@@ -959,10 +962,16 @@ fn the_date_header_is_kept_separate_from_the_receive_time() {
 
     assert_eq!(
         message.date,
-        Some(Utc.with_ymd_and_hms(2026, 2, 10, 9, 15, 0).unwrap()),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 2, 10, 9, 15, 0).unwrap()
+        )),
         "what the sender claimed"
     );
-    assert_eq!(message.received_at, received_at(), "what the server saw");
+    assert_eq!(
+        message.received_at,
+        postio_model::chrono_bridge::to_timestamp(received_at()),
+        "what the server saw"
+    );
     assert_eq!(message.best_date(), message.date.unwrap());
 }
 
@@ -975,7 +984,10 @@ fn a_message_with_no_date_sorts_by_when_it_arrived() {
     );
 
     assert!(message.date.is_none());
-    assert_eq!(message.best_date(), received_at());
+    assert_eq!(
+        message.best_date(),
+        postio_model::chrono_bridge::to_timestamp(received_at())
+    );
 }
 
 #[test]

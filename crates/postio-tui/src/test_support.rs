@@ -598,7 +598,11 @@ pub fn open_message(app: &mut App, message: MessageId, to: Vec<EmailAddress>, bo
 pub fn header(app: &App, message: MessageId) -> Box<postio_model::Message> {
     let row = app.row(message);
     let at = row.map_or_else(|| local(23, 9, 0), |row| row.when);
-    let mut header = postio_model::Message::new(AccountId::new(1), MailboxId::new(1), at);
+    let mut header = postio_model::Message::new(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
     header.id = message;
     if let Some(row) = row {
         let address = row.address.clone().unwrap_or_default();

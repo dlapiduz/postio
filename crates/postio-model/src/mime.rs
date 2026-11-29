@@ -74,7 +74,11 @@ impl ParsedMessage {
         mailbox_id: MailboxId,
         received_at: DateTime<Utc>,
     ) -> Message {
-        let mut message = Message::new(account_id, mailbox_id, received_at);
+        let mut message = Message::new(
+            account_id,
+            mailbox_id,
+            crate::chrono_bridge::to_timestamp(received_at),
+        );
 
         message.rfc_message_id = self.rfc_message_id;
         message.in_reply_to = self.in_reply_to;
@@ -88,7 +92,7 @@ impl ParsedMessage {
         message.cc = self.cc;
         message.bcc = self.bcc;
         message.subject = self.subject;
-        message.date = self.date;
+        message.date = self.date.map(crate::chrono_bridge::to_timestamp);
         message.body = self.body;
         message.text_is_flowed = self.text_is_flowed;
         message.preview = self.preview;

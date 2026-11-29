@@ -24,7 +24,11 @@ async fn stored(
     from: EmailAddress,
     to: Vec<EmailAddress>,
 ) {
-    let mut message = Message::new(account.id, inbox, at(day));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(day)),
+    );
     message.from = vec![from];
     message.to = to;
     MessageRepository::new(connection)
@@ -352,7 +356,11 @@ async fn new_mail_from_an_address_the_catch_up_has_not_reached_keeps_its_history
     )
     .await;
     test_support::mark_contacts_history(&connection).await;
-    let mut live = Message::new(account.id, inbox, at(9));
+    let mut live = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     live.from = vec![who(Some("Ada"), "ada@example.org")];
     live.to = vec![me.clone()];
     MessageRepository::new(&connection)
@@ -388,7 +396,11 @@ async fn new_mail_from_an_address_the_catch_up_has_not_reached_keeps_its_history
         "and the catch-up has nothing left of them"
     );
 
-    let mut next = Message::new(account.id, inbox, at(10));
+    let mut next = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     next.from = vec![who(Some("Ada"), "ada@example.org")];
     next.to = vec![me];
     MessageRepository::new(&connection)

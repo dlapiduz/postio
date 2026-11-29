@@ -124,8 +124,11 @@ async fn recent_mail_is_in_the_last_month_with_its_bodies() {
     let messages = MessageRepository::new(&connection);
     for id in &ids {
         let message = messages.get(*id).await.expect("a read").expect("there");
-        assert!(message.received_at <= now);
-        assert!(now - message.received_at < chrono::TimeDelta::days(30));
+        assert!(message.received_at <= postio_model::chrono_bridge::to_timestamp(now));
+        assert!(
+            now - postio_model::chrono_bridge::from_timestamp(message.received_at)
+                < chrono::TimeDelta::days(30)
+        );
         assert_eq!(message.sync.body_state, BodyState::Full);
         assert!(
             messages

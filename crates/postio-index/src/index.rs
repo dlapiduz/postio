@@ -1339,7 +1339,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Quarterly report".to_string());
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1360,7 +1364,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.list_id = Some("harbour-dev.lists.example.org".to_string());
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1378,7 +1386,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.to = vec![EmailAddress::new(Some("Bob"), "bob@example.com")];
         MessageRepository::new(&connection)
@@ -1400,7 +1412,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let mut attachment = Attachment::new(message.id, "application/pdf", 1024);
         attachment.filename = Some("invoice-august.pdf".to_string());
         message.attachments = vec![attachment];
@@ -1435,7 +1451,11 @@ mod tests {
         mailbox: postio_model::MailboxId,
         n: u32,
     ) -> Message {
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some(format!("Harbour schedule {n}"));
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.to = vec![
@@ -1487,7 +1507,11 @@ mod tests {
             "and searchable"
         );
 
-        let mut later = Message::new(account.id, mailbox, Utc::now());
+        let mut later = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         later.subject = Some("Lighthouse".to_owned());
         MessageRepository::new(&connection)
             .create(&mut later)
@@ -1552,7 +1576,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         MessageRepository::new(&connection)
             .create(&mut message)
             .await
@@ -1579,7 +1607,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Draft subject".to_string());
         let repository = MessageRepository::new(&connection);
         repository
@@ -1604,7 +1636,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Ephemeral".to_string());
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1649,7 +1685,11 @@ mod tests {
         ensure_schema(&connection).await.expect("schema");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-        let mut message = Message::new(account.id, mailbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Rebuildable".to_string());
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1703,7 +1743,11 @@ mod tests {
         let (second, second_inbox) = second_account(&connection).await;
 
         let messages = MessageRepository::new(&connection);
-        let mut a = Message::new(first.id, first_inbox, Utc::now());
+        let mut a = Message::new(
+            first.id,
+            first_inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         a.sync.body_state = postio_model::BodyState::Full;
         messages.create(&mut a).await.expect("create a");
         index_body_of(
@@ -1717,7 +1761,11 @@ mod tests {
         .await
         .expect("index a's body");
 
-        let mut b = Message::new(second.id, second_inbox, Utc::now());
+        let mut b = Message::new(
+            second.id,
+            second_inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         b.sync.body_state = postio_model::BodyState::Full;
         messages.create(&mut b).await.expect("create b");
         index_body_of(
@@ -1772,7 +1820,9 @@ mod tests {
             let mut message = Message::new(
                 account.id,
                 inbox,
-                Utc::now() - chrono::Duration::minutes(minute),
+                postio_model::chrono_bridge::to_timestamp(
+                    Utc::now() - chrono::Duration::minutes(minute),
+                ),
             );
             message.sync.body_state = postio_model::BodyState::Full;
             messages.create(&mut message).await.expect("create");
@@ -1824,7 +1874,9 @@ mod tests {
             let mut message = Message::new(
                 account.id,
                 inbox,
-                Utc::now() - chrono::Duration::minutes(minute),
+                postio_model::chrono_bridge::to_timestamp(
+                    Utc::now() - chrono::Duration::minutes(minute),
+                ),
             );
             message.sync.body_state = postio_model::BodyState::Full;
             messages.create(&mut message).await.expect("create");
@@ -1881,7 +1933,11 @@ mod tests {
             text: "Subject: hi".to_owned(),
             truncated: false,
         };
-        let mut a = Message::new(first.id, first_inbox, Utc::now());
+        let mut a = Message::new(
+            first.id,
+            first_inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         messages.create(&mut a).await.expect("create a");
         messages
             .set_headers(a.id, Some(&block))
@@ -1891,7 +1947,11 @@ mod tests {
             .await
             .expect("index a's headers");
 
-        let mut b = Message::new(second.id, second_inbox, Utc::now());
+        let mut b = Message::new(
+            second.id,
+            second_inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         messages.create(&mut b).await.expect("create b");
         messages
             .set_headers(b.id, Some(&block))

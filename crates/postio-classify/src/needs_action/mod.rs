@@ -127,7 +127,8 @@ pub(crate) fn speaks_to_a_machine(text: &OwnText<'_>) -> bool {
 /// A deadline is read from when the message was written, in this machine's zone.
 pub(crate) fn detect(message: &BodyMessage<'_>, text: &OwnText<'_>) -> Option<MarkerCandidate> {
     let mail = message.filed.message;
-    let sent = mail.date.unwrap_or(mail.received_at).with_timezone(&Local);
+    let sent = postio_model::chrono_bridge::from_timestamp(mail.date.unwrap_or(mail.received_at))
+        .with_timezone(&Local);
     let found = find(text.as_str(), &Reader::of(message), &sent)?;
     Some(MarkerCandidate {
         kind: found.kind,
@@ -890,7 +891,11 @@ mod tests {
     }
 
     fn direct() -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Tove"), "tove@example.org")];
         message.to = vec![user()];
         message.promoted = Some(PromotedHeaders::default());

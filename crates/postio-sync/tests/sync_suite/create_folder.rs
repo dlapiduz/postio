@@ -117,7 +117,11 @@ async fn a_move_into_a_folder_still_being_created_waits_instead_of_failing() {
     let backend = server().await;
     backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
 
-    let mut message = Message::new(local.account, local.inbox, at(8));
+    let mut message = Message::new(
+        local.account,
+        local.inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));
     let message = MessageRepository::new(&connection)
         .create(&mut message)

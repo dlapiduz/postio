@@ -12,7 +12,11 @@ async fn a_message_to_answer() -> (std::sync::Arc<Session>, postio_storage::Stor
     let message = {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Radon reduction".to_owned());
         message.from = vec![EmailAddress::new(Some("Ada Norwood"), "ada@example.com")];
         message.to = vec![
@@ -810,7 +814,11 @@ async fn an_html_only_message() -> (std::sync::Arc<Session>, postio_storage::Sto
     let message = {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("The gate".to_owned());
         message.from = vec![EmailAddress::new(Some("Ada Norwood"), "ada@example.com")];
         message.to = vec![account.address.clone()];
@@ -1086,7 +1094,11 @@ async fn a_drafts_message_row_leads_back_to_the_draft() {
             .await
             .expect("a read")
             .expect("the message");
-        let mut copy = Message::new(replied.account_id, replied.mailbox_id, Utc::now());
+        let mut copy = Message::new(
+            replied.account_id,
+            replied.mailbox_id,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         MessageRepository::new(&connection)
             .create(&mut copy)
             .await

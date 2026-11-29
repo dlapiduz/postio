@@ -33,7 +33,11 @@ async fn received(
     inbox: MailboxId,
     from: EmailAddress,
 ) {
-    let mut message = Message::new(account.id, inbox, at(0));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     message.from = vec![from];
     ContactRepository::new(connection)
         .record_message(&message, std::slice::from_ref(&account.address))
@@ -42,7 +46,11 @@ async fn received(
 }
 
 async fn sent(connection: &Connection, account: &Account, inbox: MailboxId, to: EmailAddress) {
-    let mut message = Message::new(account.id, inbox, at(1));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(1)),
+    );
     message.from = vec![account.address.clone()];
     message.to = vec![to];
     ContactRepository::new(connection)
@@ -292,7 +300,11 @@ async fn the_detail_counts_messages_once_however_many_of_their_addresses_they_ca
         )
         .await
         .expect("create ada");
-    let mut both = Message::new(account.id, inbox, at(3));
+    let mut both = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(3)),
+    );
     both.from = vec![address(Some("Someone"), "someone@example.org")];
     both.to = vec![
         address(None, "ada@work.example"),
@@ -302,7 +314,11 @@ async fn the_detail_counts_messages_once_however_many_of_their_addresses_they_ca
         .create(&mut both)
         .await
         .expect("store a message");
-    let mut one = Message::new(account.id, inbox, at(4));
+    let mut one = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(4)),
+    );
     one.from = vec![address(None, "ada@home.example")];
     postio_storage::repository::MessageRepository::new(&connection)
         .create(&mut one)

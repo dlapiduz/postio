@@ -80,7 +80,7 @@ async fn a_surfaced_row_s_position_is_one_statement() {
         let mut message = postio_model::Message::new(
             account.id,
             inbox,
-            now - chrono::TimeDelta::minutes(minutes),
+            postio_model::chrono_bridge::to_timestamp(now - chrono::TimeDelta::minutes(minutes)),
         );
         postio_storage::repository::MessageRepository::new(&connection)
             .create(&mut message)

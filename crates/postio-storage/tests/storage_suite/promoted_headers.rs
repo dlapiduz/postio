@@ -19,7 +19,10 @@ fn fetched(
     let mut message = Message::new(
         account,
         mailbox,
-        Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap() + TimeDelta::seconds(i64::from(uid)),
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap()
+                + TimeDelta::seconds(i64::from(uid)),
+        ),
     );
     message.server.uid = Some(Uid::new(uid));
     message.server.uid_validity = Some(UidValidity::new(7));

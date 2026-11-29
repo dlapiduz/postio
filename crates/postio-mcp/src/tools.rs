@@ -1124,7 +1124,7 @@ fn header(shared: &Shared, row: &Message) -> Value {
         "thread": row.thread_id.map(ThreadId::get),
         "account": row.account_id.get(),
         "mailbox": shared.path(row.mailbox_id),
-        "date": row.date.unwrap_or(row.received_at).to_rfc3339(),
+        "date": postio_model::chrono_bridge::from_timestamp(row.date.unwrap_or(row.received_at)).to_rfc3339(),
         "from": people(&row.from),
         "to": people(&row.to),
         "cc": people(&row.cc),

@@ -34,7 +34,11 @@ async fn world() -> World {
         .expect("schema");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let store = async |build: &dyn Fn(&mut Message), hour: u32| {
-        let mut message = Message::new(account.id, inbox, at(hour));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(hour)),
+        );
         message.from = vec![address("someone@example.org")];
         build(&mut message);
         MessageRepository::new(&connection)

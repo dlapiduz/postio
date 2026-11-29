@@ -15,7 +15,11 @@ async fn message(
     subject: &str,
     received_at: chrono::DateTime<Utc>,
 ) -> Message {
-    let mut message = Message::new(account.id, mailbox, received_at);
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(received_at),
+    );
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.subject = Some(subject.to_string());
     MessageRepository::new(connection)

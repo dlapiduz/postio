@@ -1071,7 +1071,9 @@ fn a_fetched_message_becomes_a_domain_message() {
     assert_eq!(message.sync.body_state, BodyState::HeadersOnly);
     assert_eq!(
         message.received_at,
-        Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap()
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 8, 20, 9, 31, 0).unwrap()
+        )
     );
     assert_eq!(
         message.reference_chain().collect::<Vec<_>>(),

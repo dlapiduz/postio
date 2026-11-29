@@ -731,7 +731,11 @@ async fn mail_that_arrives_during_a_long_download_is_still_noticed() {
     // on purpose: it charges latency on entry, so each costs a round trip.
     {
         let connection = database.connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(account.id, mailbox.id, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account.id,
+            mailbox.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         for uid in 500u32..800 {
             message.id = postio_model::ids::MessageId::new(0);
             message.subject = Some(format!("queued {uid}"));

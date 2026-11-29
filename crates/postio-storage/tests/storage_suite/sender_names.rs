@@ -20,7 +20,11 @@ async fn from(
     day: u32,
 ) -> MessageId {
     let at = Utc.with_ymd_and_hms(2026, 3, day, 12, 0, 0).unwrap();
-    let mut message = Message::new(account.id, inbox, at);
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
     message.from = vec![EmailAddress::new(Some(name), email)];
     message.subject = Some(subject.into());
     let id = MessageRepository::new(connection)

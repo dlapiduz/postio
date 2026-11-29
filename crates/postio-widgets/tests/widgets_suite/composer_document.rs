@@ -96,8 +96,11 @@ pub fn the_body_round_trips_through_the_neutral_document() {
 fn html_only_message() -> postio_model::Message {
     use postio_model::ids::{AccountId, MailboxId};
 
-    let mut message =
-        postio_model::Message::new(AccountId::new(1), MailboxId::new(1), chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.rfc_message_id = Some(postio_model::ids::RfcMessageId::new(
         "html-only@example.com",
     ));

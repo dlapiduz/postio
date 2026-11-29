@@ -281,14 +281,26 @@ mod tests {
         let at = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
         let account = postio_model::AccountId::new(1);
         let inbox = postio_model::MailboxId::new(1);
-        let backlog = postio_model::Message::new(account, inbox, at);
-        let mut list = postio_model::Message::new(account, inbox, at);
+        let backlog = postio_model::Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
+        let mut list = postio_model::Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         list.list_id = Some("news.example.org".into());
         list.promoted = Some(postio_model::promoted::PromotedHeaders {
             unsubscribe_offered: true,
             automation: postio_model::promoted::PRECEDENCE_BULK,
         });
-        let mut plain = postio_model::Message::new(account, inbox, at);
+        let mut plain = postio_model::Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         plain.promoted = Some(postio_model::promoted::PromotedHeaders::default());
 
         tally.unfiled(&backlog, false);

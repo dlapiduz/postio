@@ -103,7 +103,11 @@ async fn build_corpus() -> Corpus {
         // is forced onto sender 42 so `from:sender42 quarterly` has at least one hit.
         let sender = if i == 0 { 42 } else { rng.below(SENDER_COUNT) };
         let received_at = base + chrono::Duration::minutes(i as i64);
-        let mut message = Message::new(account.id, mailbox, received_at);
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(received_at),
+        );
         message.from = vec![EmailAddress::new(
             Some(format!("Sender {sender}")),
             format!("sender{sender}@example.com"),
@@ -312,7 +316,11 @@ async fn build_multi_account_corpus() -> MultiAccount {
             // Interleaved in time across accounts, so a unified recency order cannot be served from
             // one account's index.
             let received_at = base + chrono::Duration::minutes((i * ACCOUNTS + a) as i64);
-            let mut message = Message::new(account.id, mailbox, received_at);
+            let mut message = Message::new(
+                account.id,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(received_at),
+            );
             message.from = vec![EmailAddress::new(
                 Some(format!("Sender {}", rng.below(SENDER_COUNT))),
                 format!("sender{}@example.com", rng.below(SENDER_COUNT)),

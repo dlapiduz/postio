@@ -76,8 +76,12 @@ impl Rules for StopsTodos {
 }
 
 fn message_for(addressing: &str, user: &EmailAddress, sent: DateTime<Utc>) -> Message {
-    let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
-    message.date = Some(sent);
+    let mut message = Message::new(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(sent),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(sent));
     message.to = vec![user.clone()];
     let service = EmailAddress::new(Some("Service"), "billing@service.example");
     let (from, unsubscribe_offered, automation) = match addressing {

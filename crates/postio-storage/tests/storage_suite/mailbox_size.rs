@@ -10,7 +10,9 @@ fn message(
     let mut message = postio_model::Message::new(
         account,
         mailbox,
-        chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 3, 1, 9, 0, uid).unwrap(),
+        postio_model::chrono_bridge::to_timestamp(
+            chrono::TimeZone::with_ymd_and_hms(&chrono::Utc, 2026, 3, 1, 9, 0, uid).unwrap(),
+        ),
     );
     message.server.uid = Some(postio_model::Uid::new(uid));
     message.server.uid_validity = Some(postio_model::UidValidity::new(1));

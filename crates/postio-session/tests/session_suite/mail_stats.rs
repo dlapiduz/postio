@@ -37,7 +37,11 @@ async fn world() -> World {
         ("test@example.com", 3, inbox, false, false),
         ("tomas@example.net", 4, archive, true, true),
     ] {
-        let mut message = Message::new(account.id, mailbox, day(nth));
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(day(nth)),
+        );
         message.from = vec![EmailAddress::new(None::<String>, from)];
         message.subject = Some("Harbour plan".to_owned());
         if !unread {
@@ -230,7 +234,11 @@ async fn stats_cost_the_same_statements_whatever_the_folder_holds() {
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let messages = MessageRepository::new(&connection);
         for nth in 0..size {
-            let mut message = Message::new(account.id, inbox, day(nth % 60));
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(day(nth % 60)),
+            );
             message.from = vec![EmailAddress::new(
                 None::<String>,
                 format!("sender{}@example.com", nth % 7),

@@ -22,7 +22,11 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
     index::ensure_schema(&connection).await.unwrap();
     let repo = MessageRepository::new(&connection);
     let now = Utc::now();
-    let mut first = Message::new(account.id, inbox, now);
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(now),
+    );
     first.subject = Some("shared nebula".into());
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "email-1"));
     repo.create(&mut first).await.unwrap();
@@ -133,7 +137,11 @@ async fn body_and_header_indexes_are_owned_once_and_repair_invalidates_them() {
     index::ensure_schema(&connection).await.unwrap();
     let repo = MessageRepository::new(&connection);
     let now = Utc::now();
-    let mut first = Message::new(account.id, inbox, now);
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(now),
+    );
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "email-1"));
     repo.create(&mut first).await.unwrap();
     let mut second = first.clone();

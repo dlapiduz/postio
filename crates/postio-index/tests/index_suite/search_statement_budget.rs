@@ -30,7 +30,11 @@ async fn a_search_costs_the_same_queries_however_much_it_matches() {
     for nth in 0..MATCHES {
         let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
             + chrono::Duration::seconds(nth as i64);
-        let mut message = Message::new(account.id, mailbox, received);
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly report {nth}"));
         messages.create(&mut message).await.expect("create message");
@@ -174,7 +178,11 @@ async fn the_facets_walk_the_match_once_per_scope() {
         let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
             + chrono::Duration::seconds(nth as i64);
         let folder = if nth % 3 == 0 { archive } else { inbox };
-        let mut message = Message::new(account.id, folder, received);
+        let mut message = Message::new(
+            account.id,
+            folder,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly report {nth}"));
         if nth % 5 == 0 {
@@ -258,7 +266,11 @@ async fn conversation_corpus(size: usize) -> (postio_storage::Store, postio_stor
     for nth in 0..size {
         let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
             - chrono::Duration::hours(nth as i64);
-        let mut message = Message::new(account.id, inbox, received);
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         let sender = format!("sender{}", nth % 4);
         message.from = vec![EmailAddress::new(
             Some(sender.as_str()),

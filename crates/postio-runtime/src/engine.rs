@@ -3755,8 +3755,11 @@ mod tests {
                 .await;
 
         let repository = MessageRepository::new(&connection);
-        let mut message =
-            postio_model::Message::new(account_of(&parts).await.id, inbox.id, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account_of(&parts).await.id,
+            inbox.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.size = 5_000;
         message.server.uid = Some(postio_model::Uid::new(1));
         message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));

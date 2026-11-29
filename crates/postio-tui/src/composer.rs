@@ -1118,7 +1118,7 @@ pub(crate) mod tests {
         let mut message = postio_model::Message::new(
             account.id,
             postio_model::MailboxId::new(1),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
         message.to = vec![EmailAddress::new(Some("Grace"), "grace@example.net")];

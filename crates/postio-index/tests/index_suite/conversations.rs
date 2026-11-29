@@ -44,7 +44,11 @@ pub(crate) async fn file(
     } else {
         mail.from
     };
-    let mut message = Message::new(account.id, mailbox, now() - mail.ago);
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(now() - mail.ago),
+    );
     message.from = vec![EmailAddress::new(Some(from), format!("{from}@example.com"))];
     message.to = mail
         .to
@@ -233,7 +237,8 @@ async fn a_thread_whose_messages_match_is_one_hit() {
     assert_eq!(threaded.subject.as_deref(), Some("Atlas kickoff"));
     assert_eq!(threaded.mailbox_id, inbox);
     assert_eq!(
-        threaded.newest_match, later.received_at,
+        threaded.newest_match,
+        postio_model::chrono_bridge::from_timestamp(later.received_at),
         "the newest *matching* message, not the thread's newest"
     );
     assert_eq!(threaded.reasons.last(), Some(&RankReason::Matches(3)));
@@ -370,7 +375,12 @@ async fn the_reasons_say_why_a_conversation_ranks_where_it_does() {
         }]
     );
     let found = &hit(&results, ConversationKey::Lone(replied.id)).matches[0];
-    assert_eq!(found.when, Some(replied.received_at));
+    assert_eq!(
+        found.when,
+        Some(postio_model::chrono_bridge::from_timestamp(
+            replied.received_at
+        ))
+    );
     assert_eq!(found.passage, None, "passages are a read of their own");
 }
 
@@ -613,7 +623,11 @@ async fn a_message_filed_twice_is_one_match() {
         .await
         .expect("an archive");
     let messages = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, now() - Duration::hours(2));
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(now() - Duration::hours(2)),
+    );
     first.from = vec![EmailAddress::new(Some("ada"), "ada@example.com".to_owned())];
     first.subject = Some("Nebula survey".to_owned());
     first.server.content_identity = Some(postio_model::ContentIdentity::new("jmap-email", "e-1"));

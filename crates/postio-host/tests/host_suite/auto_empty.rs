@@ -46,7 +46,11 @@ fn start(
             .await
             .expect("role");
         for (days, flagged) in [(60, false), (60, false), (60, true), (2, false)] {
-            let mut message = Message::new(account.id, trash.id, Utc::now() - Days::days(days));
+            let mut message = Message::new(
+                account.id,
+                trash.id,
+                postio_model::chrono_bridge::to_timestamp(Utc::now() - Days::days(days)),
+            );
             if flagged {
                 message.flags.insert(Flag::Flagged);
             }

@@ -121,7 +121,11 @@ async fn a_verdict_is_one_row_per_message_read_back_by_its_id() {
     let database = test_support::memory().await;
     let connection = database.connect().await.unwrap();
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     let message = postio_storage::repository::MessageRepository::new(&connection)
         .create(&mut message)
         .await
@@ -268,7 +272,11 @@ async fn a_senders_signed_messages_are_theirs_that_carry_a_verdict() {
         (EmailAddress::new(None::<String>, "grace@example.net"), true),
         (ada(), true),
     ] {
-        let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.from = vec![sender];
         let id = messages.create(&mut message).await.unwrap();
         if signed {

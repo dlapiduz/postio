@@ -92,7 +92,7 @@ async fn build_corpus() -> Corpus {
         let mut message = Message::new(
             account.id,
             mailbox,
-            base + chrono::Duration::minutes(i as i64),
+            postio_model::chrono_bridge::to_timestamp(base + chrono::Duration::minutes(i as i64)),
         );
         message.from = vec![EmailAddress::new(
             Some(format!("Sender {}", i % 500)),

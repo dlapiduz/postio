@@ -17,7 +17,11 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
     index::ensure_schema(&connection).await.expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut message = Message::new(account.id, mailbox, Utc::now());
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     message.subject = Some("Quarterly report".to_string());
     MessageRepository::new(&connection)

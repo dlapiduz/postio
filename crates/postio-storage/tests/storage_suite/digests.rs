@@ -14,7 +14,11 @@ async fn messages(connection: &Connection, count: u32) -> Vec<MessageId> {
     for hour in 0..count {
         ids.push(
             MessageRepository::new(connection)
-                .create(&mut Message::new(account.id, inbox, at(23, hour)))
+                .create(&mut Message::new(
+                    account.id,
+                    inbox,
+                    postio_model::chrono_bridge::to_timestamp(at(23, hour)),
+                ))
                 .await
                 .expect("a message"),
         );
@@ -400,7 +404,11 @@ async fn messages_from(connection: &Connection, senders: &[(&str, &str)]) -> Vec
     let (account, inbox) = test_support::account_with_inbox(connection).await;
     let mut ids = Vec::new();
     for (hour, (name, address)) in senders.iter().enumerate() {
-        let mut message = Message::new(account.id, inbox, at(23, hour as u32));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(23, hour as u32)),
+        );
         message.from = vec![postio_model::EmailAddress::new(Some(*name), *address)];
         ids.push(
             MessageRepository::new(connection)

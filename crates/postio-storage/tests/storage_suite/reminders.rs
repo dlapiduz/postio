@@ -17,7 +17,11 @@ async fn file(
     references: &[&str],
     sender: &str,
 ) -> (MessageId, ThreadId) {
-    let mut message = Message::new(account, mailbox, at(hour));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(hour)),
+    );
     message.rfc_message_id = Some(RfcMessageId::new(rfc));
     message.references = references.iter().map(RfcMessageId::new).collect();
     message.from = vec![EmailAddress::new(None::<String>, sender)];

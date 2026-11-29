@@ -768,9 +768,11 @@ async fn eviction_cannot_reach_the_text_that_search_is_made_of() {
     let mut message = postio_model::Message::new(
         account.id,
         inbox,
-        chrono::TimeZone::timestamp_opt(&chrono::Utc, 1_000, 0)
-            .single()
-            .expect("a timestamp"),
+        postio_model::chrono_bridge::to_timestamp(
+            chrono::TimeZone::timestamp_opt(&chrono::Utc, 1_000, 0)
+                .single()
+                .expect("a timestamp"),
+        ),
     );
     let messages = postio_storage::repository::MessageRepository::new(&connection);
     let id = messages.create(&mut message).await.expect("create");

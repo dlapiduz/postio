@@ -16,7 +16,9 @@ async fn file(
     let mut message = Message::new(
         account.id,
         mailbox,
-        Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap(),
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap(),
+        ),
     );
     message.list_id = list.map(str::to_owned);
     message.from = vec![EmailAddress::new(None::<String>, from)];

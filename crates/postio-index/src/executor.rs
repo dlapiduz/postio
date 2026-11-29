@@ -2096,9 +2096,13 @@ mod tests {
             .expect("a folder");
         let mut ids = Vec::new();
         for (mailbox, body) in [(inbox, None), (sent.id, Some("the nebula, mapped"))] {
-            let mut message = Message::new(account.id, mailbox, at(1));
+            let mut message = Message::new(
+                account.id,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(at(1)),
+            );
             message.rfc_message_id = Some(RfcMessageId::new("<survey-1@example.com>"));
-            message.date = Some(at(1));
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at(1)));
             message.size = 4_096;
             message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
             message.subject = Some("Nebula survey".to_owned());

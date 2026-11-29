@@ -859,7 +859,9 @@ impl DigestWindow {
                     &row.to,
                     &row.cc,
                     row.subject.as_deref(),
-                    row.date.unwrap_or(row.received_at),
+                    postio_model::chrono_bridge::from_timestamp(
+                        row.date.unwrap_or(row.received_at),
+                    ),
                 );
                 window
                     .reader

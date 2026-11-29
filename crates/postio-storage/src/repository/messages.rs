@@ -19,7 +19,7 @@ pub use postio_model::ListScope;
 
 use postio_model::promoted::PromotedHeaders;
 
-use super::{from_millis, require_persisted, to_millis, unknown_enum};
+use super::{from_millis, require_persisted, timestamp_from_millis, to_millis, unknown_enum};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -602,7 +602,7 @@ impl<'a> MessageRepository<'a> {
                             &transaction,
                             message.account_id,
                             message.mailbox_id,
-                            message.received_at,
+                            postio_model::chrono_bridge::from_timestamp(message.received_at),
                             message.size,
                         )
                         .await?
@@ -2302,8 +2302,8 @@ fn row_values(id: i64, message: &Message) -> Vec<turso::Value> {
         text(references),
         maybe_text(message.subject.clone()),
         maybe_text(message.subject.as_deref().map(normalize_subject)),
-        maybe_integer(message.date.map(to_millis)),
-        integer(to_millis(message.received_at)),
+        maybe_integer(message.date.map(|at| at.as_millisecond())),
+        integer(message.received_at.as_millisecond()),
         maybe_text(message.preview.clone()),
         integer(message.size as i64),
         text(flag_text(&flags)),
@@ -2332,7 +2332,7 @@ fn row_values(id: i64, message: &Message) -> Vec<turso::Value> {
         boolean(message.sync.flags_dirty),
         boolean(message.sync.has_pending_operations),
         boolean(message.sync.deleted_locally),
-        maybe_integer(message.sync.last_synced_at.map(to_millis)),
+        maybe_integer(message.sync.last_synced_at.map(|at| at.as_millisecond())),
         maybe_text(
             message
                 .raw_blob_id
@@ -2559,8 +2559,9 @@ fn read_message(row: &Row) -> Result<Message> {
         cc: Vec::new(),
         bcc: Vec::new(),
         subject: row.col(7)?,
-        date: row.col::<Option<i64>>(8)?.map(from_millis),
-        received_at: from_millis(row.col(9)?),
+        date: (row.col::<Option<i64>>(8)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
+        received_at: timestamp_from_millis(row.col(9)?),
         body: postio_model::MessageBody::default(),
         preview: row.col(10)?,
         attachments: Vec::new(),
@@ -2593,7 +2594,8 @@ fn read_message(row: &Row) -> Result<Message> {
             flags_dirty: row.col(19)?,
             has_pending_operations: row.col(20)?,
             deleted_locally: row.col(21)?,
-            last_synced_at: row.col::<Option<i64>>(22)?.map(from_millis),
+            last_synced_at: (row.col::<Option<i64>>(22)?.map(from_millis))
+                .map(postio_model::chrono_bridge::to_timestamp),
         },
         raw_blob_id: row.col::<Option<String>>(23)?.map(BlobId::new),
         content_type: row.col(24)?,
@@ -2602,7 +2604,8 @@ fn read_message(row: &Row) -> Result<Message> {
         text_part_headers: row.col(27)?,
         html_part_id: row.col(28)?,
         html_part_headers: row.col(29)?,
-        snoozed_until: row.col::<Option<i64>>(30)?.map(from_millis),
+        snoozed_until: (row.col::<Option<i64>>(30)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
         text_is_flowed: row.col(31)?,
         read_receipt_requested: row.col(32)?,
         promoted: match (row.col::<Option<bool>>(33)?, row.col::<Option<i64>>(34)?) {

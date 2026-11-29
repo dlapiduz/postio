@@ -55,7 +55,11 @@ mod tests {
 
     #[test]
     fn what_the_promoted_headers_said_is_read_off_the_message() {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            crate::chrono_bridge::to_timestamp(Utc::now()),
+        );
         assert_eq!(filed(&message).unsubscribe_offered(), None, "not known");
         assert_eq!(filed(&message).automation(), None, "not known");
 
@@ -72,7 +76,11 @@ mod tests {
 
     #[test]
     fn a_calendar_part_in_the_structure_is_an_invitation_s() {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            crate::chrono_bridge::to_timestamp(Utc::now()),
+        );
         assert!(!filed(&message).has_calendar());
 
         let part = |mime_type: &str| vec![Attachment::new(MessageId::new(1), mime_type, 2_048)];

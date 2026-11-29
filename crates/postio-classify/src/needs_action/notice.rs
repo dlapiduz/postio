@@ -11,7 +11,8 @@ use crate::outcome::{MarkedBy, MarkerCandidate, MarkerKind};
 
 pub(crate) fn notice(message: &BodyMessage<'_>, text: &OwnText<'_>) -> Option<MarkerCandidate> {
     let mail = message.filed.message;
-    let sent = mail.date.unwrap_or(mail.received_at).with_timezone(&Local);
+    let sent = postio_model::chrono_bridge::from_timestamp(mail.date.unwrap_or(mail.received_at))
+        .with_timezone(&Local);
     let whole = flat(text.as_str());
     if lexicon::NOTICE_NO_ACTION
         .iter()

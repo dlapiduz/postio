@@ -24,7 +24,9 @@ async fn store() -> (test_support::TempStore, postio_model::ids::AccountId) {
         let mut message = Message::new(
             account.id,
             inbox,
-            chrono::Utc::now() - chrono::Duration::minutes(offset),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now() - chrono::Duration::minutes(offset),
+            ),
         );
         message.subject = Some(subject.to_string());
         message.sync.body_state = BodyState::Full;

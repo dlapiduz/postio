@@ -18,7 +18,11 @@ async fn indexed(count: usize) -> (postio_storage::Store, postio_model::ids::Acc
     let repository = MessageRepository::new(&connection);
     for n in 0..count {
         let body = format!("message {n} about the {COMMON} numbers we discussed");
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some(format!("Report {n}"));
         message.sync.body_state = BodyState::Full;
         repository.create(&mut message).await.expect("a message");

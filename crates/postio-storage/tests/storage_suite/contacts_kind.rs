@@ -26,7 +26,11 @@ async fn received(
     promoted: Option<PromotedHeaders>,
     list_id: Option<&str>,
 ) {
-    let mut message = Message::new(account.id, inbox, at(day));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(day)),
+    );
     message.from = vec![EmailAddress::new(Some("Ledger Weekly"), from)];
     message.to = vec![account.address.clone()];
     message.promoted = promoted;

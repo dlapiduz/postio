@@ -54,7 +54,11 @@ fn no_generated_line_exceeds_the_998_octet_limit_or_the_78_recommendation() {
 
 #[test]
 fn a_long_reference_chain_folds_and_survives_the_round_trip() {
-    let mut parent = Message::new(AccountId::new(1), MailboxId::new(1), chrono::Utc::now());
+    let mut parent = Message::new(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     parent.rfc_message_id = Some(RfcMessageId::new("parent.0123456789@example.com"));
     parent.references = (0..25)
         .map(|n| {

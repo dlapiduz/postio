@@ -209,7 +209,11 @@ mod tests {
             cc: &[&str],
             minutes: i64,
         ) -> (Message, ThreadId) {
-            let mut message = Message::new(self.account, self.inbox, at(minutes));
+            let mut message = Message::new(
+                self.account,
+                self.inbox,
+                postio_model::chrono_bridge::to_timestamp(at(minutes)),
+            );
             message.rfc_message_id = Some(RfcMessageId::new(format!("<{rfc}@example.com>")));
             message.references = references
                 .iter()

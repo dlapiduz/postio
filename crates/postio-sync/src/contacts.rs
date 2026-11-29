@@ -49,7 +49,11 @@ mod tests {
         account: &Account,
         mailbox: postio_model::MailboxId,
     ) -> Message {
-        let mut message = Message::new(account.id, mailbox, chrono::Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.to = vec![
             account.address.clone(),
@@ -120,7 +124,11 @@ mod tests {
             EmailAddress::new(Some("Ada at Work"), "ada.work@example.com"),
         ));
 
-        let mut message = Message::new(account.id, mailbox, chrono::Utc::now());
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Bob"), "bob@example.com")];
         message.to = vec![EmailAddress::new(
             Some("Ada at Work"),
@@ -152,7 +160,11 @@ mod tests {
             EmailAddress::new(Some("Ada at Work"), "ada.work@example.com"),
         ));
 
-        let mut sent = Message::new(account.id, mailbox, chrono::Utc::now());
+        let mut sent = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         sent.from = vec![EmailAddress::new(
             Some("Ada at Work"),
             "Ada.Work@example.com",
@@ -181,7 +193,11 @@ mod tests {
         let database = test_support::memory().await;
         let connection = database.connect().await.expect("checkout");
         let (account, mailbox) = test_support::account_with_inbox(&connection).await;
-        let mut sent = Message::new(account.id, mailbox, chrono::Utc::now());
+        let mut sent = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         sent.rfc_message_id = Some(postio_model::ids::RfcMessageId::new(
             "question@example.test",
         ));
@@ -196,7 +212,11 @@ mod tests {
             .await
             .expect("sent");
         record(&connection, &account, &sent).await.expect("record");
-        let mut reply = Message::new(account.id, mailbox, chrono::Utc::now());
+        let mut reply = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         reply.rfc_message_id = Some(postio_model::ids::RfcMessageId::new("answer@example.test"));
         reply.in_reply_to = Some(postio_model::ids::RfcMessageId::new(
             "question@example.test",

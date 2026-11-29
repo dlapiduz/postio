@@ -41,7 +41,11 @@ async fn store_bodiless(
     account: postio_model::AccountId,
     inbox: MailboxId,
 ) -> MessageId {
-    let mut message = postio_model::Message::new(account, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        account,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("Harbor survey".to_owned());
     message.from = vec![postio_model::EmailAddress::new(
         Some("Lena Park"),
@@ -569,7 +573,11 @@ async fn a_message_on_its_own_is_a_conversation_of_one() {
 
 async fn mail_with_sheet(world: &World) -> (MessageId, postio_model::AttachmentId) {
     use postio_storage::sql::{self, RowExt as _};
-    let mut message = postio_model::Message::new(world.account, world.inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        world.account,
+        world.inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("Q3 numbers".to_owned());
     message.from = vec![postio_model::EmailAddress::new(
         Some("Ada Moreno"),

@@ -36,7 +36,11 @@ async fn mail(
     sent: bool,
 ) {
     for day in 0..times {
-        let mut message = Message::new(account.id, inbox, at(i64::from(day)));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(i64::from(day))),
+        );
         if sent {
             message.from = vec![account.address.clone()];
             message.to = vec![address(Some("Ada"), email)];

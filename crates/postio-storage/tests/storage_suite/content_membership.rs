@@ -18,7 +18,11 @@ async fn account_wide_identity_shares_body_and_preserves_occurrences() {
         .await
         .unwrap();
     let repo = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, Utc::now());
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     first.server.remote_id = Some(RemoteId::new("native-1"));
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "native-1"));
     first.server.uid = Some(Uid::new(7));
@@ -156,7 +160,11 @@ async fn matching_rfc_id_and_imap_coordinates_do_not_share_content() {
         .await
         .unwrap();
     let repo = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, Utc::now());
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     first.rfc_message_id = Some(RfcMessageId::new("<same@example.test>"));
     first.server.remote_id = Some(RemoteId::new("9:7"));
     first.server.uid = Some(Uid::new(7));
@@ -188,7 +196,11 @@ async fn content_keys_are_scoped_to_account_and_namespace() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let (other_account, other_inbox) = test_support::account_with_inbox(&connection).await;
     let repo = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, Utc::now());
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "native-1"));
     repo.create(&mut first).await.unwrap();
     repo.set_body(
@@ -208,7 +220,11 @@ async fn content_keys_are_scoped_to_account_and_namespace() {
         (other_account.id, other_inbox, "jmap-email"),
         (account.id, inbox, "gmail-message"),
     ] {
-        let mut other = Message::new(account_id, mailbox, Utc::now());
+        let mut other = Message::new(
+            account_id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         other.server.content_identity = Some(ContentIdentity::new(namespace, "native-1"));
         repo.create(&mut other).await.unwrap();
         assert_eq!(repo.body(other.id).await.unwrap().unwrap().text, None);
@@ -231,7 +247,11 @@ async fn existing_memberships_and_late_memberships_reuse_inline_parts() {
     let connection = store.connect().await.unwrap();
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let repo = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, Utc::now());
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "native-1"));
     first.sync.body_state = BodyState::HeadersOnly;
     let mut earlier = first.clone();
@@ -258,7 +278,11 @@ async fn existing_memberships_and_late_memberships_reuse_inline_parts() {
     repo.set_body(first.id, &body, BodyState::Full)
         .await
         .unwrap();
-    let mut late = Message::new(account.id, inbox, Utc::now());
+    let mut late = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     late.server.content_identity = first.server.content_identity.clone();
     late.sync.body_state = BodyState::HeadersOnly;
     repo.create(&mut late).await.unwrap();
@@ -280,7 +304,11 @@ async fn empty_content_identity_cannot_merge_messages() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let repo = MessageRepository::new(&connection);
     for (namespace, key) in [("", "native-1"), ("jmap-email", "")] {
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.server.content_identity = Some(ContentIdentity::new(namespace, key));
         assert!(
             repo.create(&mut message).await.is_err(),
@@ -299,7 +327,11 @@ async fn evicting_shared_blobs_cannot_restore_missing_bytes_on_a_late_membership
         BlobStore::open(store.directory().join("blobs"), &test_support::blob_keys()).unwrap();
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let repo = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, Utc::now());
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "native-1"));
     first.content_type = Some("multipart/mixed".into());
     let mut attachment = Attachment::new(MessageId::UNASSIGNED, "application/octet-stream", 10);
@@ -343,7 +375,11 @@ async fn evicting_shared_blobs_cannot_restore_missing_bytes_on_a_late_membership
         .await;
         assert!(scans.is_empty(), "eviction scans: {scans:?}: {query}");
     }
-    let mut late = Message::new(account.id, inbox, Utc::now());
+    let mut late = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     late.server.content_identity = first.server.content_identity.clone();
     repo.create(&mut late).await.unwrap();
     assert_eq!(late.raw_blob_id, None);
@@ -380,7 +416,11 @@ async fn payload_completion_survives_a_later_header_write() {
     let connection = store.connect().await.unwrap();
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let repo = MessageRepository::new(&connection);
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     repo.create(&mut message).await.unwrap();
     repo.set_body(
         message.id,

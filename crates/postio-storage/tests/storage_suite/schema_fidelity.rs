@@ -17,8 +17,8 @@ async fn migrated() -> (postio_storage::Store, postio_storage::Checkout) {
     (store, connection)
 }
 
-fn millis(datetime: chrono::DateTime<Utc>) -> i64 {
-    datetime.timestamp_millis()
+fn millis(at: jiff::Timestamp) -> i64 {
+    at.as_millisecond()
 }
 
 async fn store_account(connection: &Connection, account: &Account) -> i64 {
@@ -49,8 +49,8 @@ async fn store_account(connection: &Connection, account: &Account) -> i64 {
                     AuthMethod::XOAuth2 => "xoauth2",
                 },
                 account.enabled,
-                millis(postio_model::chrono_bridge::from_timestamp(
-                    account.created_at
+                millis(postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(account.created_at)
                 )),
             ],
         )
@@ -91,7 +91,7 @@ fn a_full_message(account_id: i64, mailbox_id: i64) -> Message {
     let mut message = Message::new(
         AccountId::new(account_id),
         MailboxId::new(mailbox_id),
-        received_at,
+        postio_model::chrono_bridge::to_timestamp(received_at),
     );
     message.rfc_message_id = Some(RfcMessageId::new("child@example.com"));
     message.in_reply_to = Some(RfcMessageId::new("<parent@example.com>"));
@@ -109,7 +109,9 @@ fn a_full_message(account_id: i64, mailbox_id: i64) -> Message {
     message.cc = vec![EmailAddress::new(None::<String>, "dave@example.com")];
     message.bcc = vec![EmailAddress::new(None::<String>, "erin@example.com")];
     message.subject = Some("Re: Invoice 42".to_owned());
-    message.date = Some(Utc.with_ymd_and_hms(2026, 2, 3, 4, 0, 0).unwrap());
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 2, 3, 4, 0, 0).unwrap(),
+    ));
     message.preview = Some("Here is the invoice you asked for".to_owned());
     message.size = 8_192;
     message.flags = [Flag::Seen, Flag::Flagged, Flag::parse("Work")]
@@ -124,7 +126,9 @@ fn a_full_message(account_id: i64, mailbox_id: i64) -> Message {
     message.sync.body_state = BodyState::Full;
     message.sync.flags_dirty = true;
     message.sync.has_pending_operations = true;
-    message.sync.last_synced_at = Some(Utc.with_ymd_and_hms(2026, 2, 3, 5, 0, 0).unwrap());
+    message.sync.last_synced_at = Some(postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 2, 3, 5, 0, 0).unwrap(),
+    ));
     message.raw_blob_id = Some(postio_model::BlobId::new("blake3:deadbeef"));
     message
 }
@@ -171,7 +175,9 @@ async fn insert_message(connection: &Connection, message: &Message) -> i64 {
                 message.subject,
                 message.normalized_subject(),
                 message.date.map(millis),
-                millis(message.received_at),
+                millis(postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(message.received_at)
+                )),
                 message.preview,
                 message.size as i64,
                 flags,
@@ -323,7 +329,12 @@ async fn a_fully_populated_message_round_trips_through_the_schema() {
 
     assert_eq!(stored.subject, message.subject);
     assert_eq!(stored.date, message.date.map(millis));
-    assert_eq!(stored.received_at, millis(message.received_at));
+    assert_eq!(
+        stored.received_at,
+        millis(postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_timestamp(message.received_at)
+        ))
+    );
     assert_eq!(stored.size as u64, message.size);
     assert_eq!(stored.preview, message.preview);
     assert_eq!(stored.body_state, "full");
@@ -538,8 +549,8 @@ async fn a_draft_and_its_recipients_are_storable() {
                 account_id,
                 draft.subject,
                 draft.body.text,
-                millis(postio_model::chrono_bridge::from_timestamp(
-                    draft.created_at
+                millis(postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(draft.created_at)
                 ))
             ],
         )
@@ -626,8 +637,8 @@ async fn a_thread_and_its_membership_are_storable() {
                 thread.unread_count,
                 thread.has_attachments,
                 thread.is_flagged,
-                millis(thread.first_at),
-                millis(thread.last_at),
+                millis(postio_model::chrono_bridge::to_timestamp(thread.first_at)),
+                millis(postio_model::chrono_bridge::to_timestamp(thread.last_at)),
             ],
         )
         .await
@@ -739,7 +750,9 @@ async fn a_person_owns_addresses_and_each_address_keeps_its_own_sightings() {
                      ?1, 'Ada', 'ada lovelace', 'ada lovelace', 5, ?2, 1, 1, 1)",
             bind![
                 home,
-                millis(Utc.with_ymd_and_hms(2026, 2, 3, 0, 0, 0).unwrap())
+                millis(postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 2, 3, 0, 0, 0).unwrap()
+                ))
             ],
         )
         .await

@@ -74,7 +74,9 @@ impl ModelLayer for NeedsActionModel {
             return Ok(None);
         }
         let mail = message.filed.message;
-        let sent = mail.date.unwrap_or(mail.received_at).with_timezone(&Local);
+        let sent =
+            postio_model::chrono_bridge::from_timestamp(mail.date.unwrap_or(mail.received_at))
+                .with_timezone(&Local);
         let instructions = format!(
             "{ASKED}\n\nThe email was sent on {}. The reader goes by: {}.",
             sent.format("%A %Y-%m-%d"),
@@ -173,8 +175,12 @@ mod tests {
             .single()
             .expect("a real time")
             .with_timezone(&Utc);
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
-        message.date = Some(sent);
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(sent),
+        );
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(sent));
         message.from = vec![EmailAddress::new(Some("Tove"), "tove@example.org")];
         message.to = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
         message

@@ -13,7 +13,11 @@ async fn statements_to_thread(references: usize) -> usize {
     let account = test_support::account(&connection).await;
     let mailbox = test_support::mailbox(&connection, &account, "INBOX").await;
 
-    let mut message = Message::new(account.id, mailbox.id, Utc.timestamp_opt(0, 0).unwrap());
+    let mut message = Message::new(
+        account.id,
+        mailbox.id,
+        postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(0, 0).unwrap()),
+    );
     message.rfc_message_id = Some(RfcMessageId::new("<subject@example.com>"));
     message.references = (0..references)
         .map(|n| RfcMessageId::new(format!("<ancestor-{n}@example.com>")))

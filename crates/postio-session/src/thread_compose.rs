@@ -154,7 +154,7 @@ async fn rebuild(
                         &member
                             .message
                             .best_date()
-                            .format("%Y-%m-%d %H:%M")
+                            .strftime("%Y-%m-%d %H:%M")
                             .to_string(),
                     ),
                     body: member.message.body.clone(),

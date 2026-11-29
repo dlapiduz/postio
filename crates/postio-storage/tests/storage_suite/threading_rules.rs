@@ -179,7 +179,11 @@ async fn written(
     subject: &str,
     at: DateTime<Utc>,
 ) -> Message {
-    let mut message = Message::new(account, inbox, at);
+    let mut message = Message::new(
+        account,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
     message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
         "<dock-{n}@example.com>"
     )));

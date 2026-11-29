@@ -1162,7 +1162,10 @@ impl Actions {
         let mut asleep: BTreeMap<chrono::DateTime<Utc>, Vec<MessageId>> = BTreeMap::new();
         for message in &rows {
             if let Some(until) = message.snoozed_until {
-                asleep.entry(until).or_default().push(message.id);
+                asleep
+                    .entry(postio_model::chrono_bridge::from_timestamp(until))
+                    .or_default()
+                    .push(message.id);
             }
         }
         Ok(Applied {
@@ -3183,7 +3186,11 @@ mod tests {
     impl World {
         async fn message(&self, mailbox: MailboxId, flags: &[Flag]) -> MessageId {
             let connection = self.database.connect().await.expect("a connection");
-            let mut message = Message::new(self.account.id, mailbox, Utc::now());
+            let mut message = Message::new(
+                self.account.id,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             for flag in flags {
                 message.flags.insert(flag.clone());
             }
@@ -3245,7 +3252,11 @@ mod tests {
             flags: &[Flag],
         ) -> MessageId {
             let connection = self.database.connect().await.expect("a connection");
-            let mut message = Message::new(account.id, mailbox, Utc::now());
+            let mut message = Message::new(
+                account.id,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             for flag in flags {
                 message.flags.insert(flag.clone());
             }
@@ -3389,12 +3400,13 @@ mod tests {
 
         async fn snoozed_until_of(&self, message: MessageId) -> Option<chrono::DateTime<Utc>> {
             let connection = self.database.connect().await.expect("a connection");
-            MessageRepository::new(&connection)
+            (MessageRepository::new(&connection)
                 .get(message)
                 .await
                 .expect("a read")
                 .expect("the message is still there")
-                .snoozed_until
+                .snoozed_until)
+                .map(postio_model::chrono_bridge::from_timestamp)
         }
 
         async fn queued(&self) -> Vec<(OperationTarget, Operation)> {
@@ -3450,7 +3462,11 @@ mod tests {
         let mine = world.message(world.inbox, &[]).await;
         let theirs = {
             let connection = world.database.connect().await.expect("a connection");
-            let mut message = Message::new(other_account.id, other_inbox, Utc::now());
+            let mut message = Message::new(
+                other_account.id,
+                other_inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             MessageRepository::new(&connection)
                 .create(&mut message)
                 .await
@@ -5155,7 +5171,11 @@ mod tests {
 
         let file = async |account: AccountId, mailbox: MailboxId| -> ThreadId {
             let connection = world.database.connect().await.expect("a connection");
-            let mut message = Message::new(account, mailbox, Utc::now());
+            let mut message = Message::new(
+                account,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.rfc_message_id = Some(postio_model::RfcMessageId::new("<pair@example.com>"));
             message.subject = Some("Paired".to_owned());
             MessageRepository::new(&connection)
@@ -5302,7 +5322,11 @@ mod tests {
 
         let source = {
             let connection = world.database.connect().await.expect("a connection");
-            let mut message = Message::new(world.account.id, world.inbox, Utc::now());
+            let mut message = Message::new(
+                world.account.id,
+                world.inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.server.uid = Some(4242.into());
             message.server.uid_validity = Some(9.into());
             message.server.mod_seq = Some(777.into());
@@ -6904,7 +6928,9 @@ mod tests {
         let mut message = Message::new(
             world.account.id,
             world.inbox,
-            Utc::now() + chrono::TimeDelta::minutes(minutes),
+            postio_model::chrono_bridge::to_timestamp(
+                Utc::now() + chrono::TimeDelta::minutes(minutes),
+            ),
         );
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
             "<{rfc}@example.com>"

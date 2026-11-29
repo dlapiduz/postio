@@ -22,7 +22,11 @@ async fn message(
     sender: &str,
     seconds: i64,
 ) -> Message {
-    let mut message = Message::new(account, mailbox, at(seconds));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(seconds)),
+    );
     message.subject = Some(format!("Re: Tide gate interlock {seconds}"));
     message.from = vec![EmailAddress::new(
         Some(sender),
@@ -154,7 +158,11 @@ async fn adding_a_message_updates_the_threads_aggregates() {
     assert!(!after_root.is_flagged && !after_root.has_attachments);
     assert_eq!(after_root.last_at, at(100));
 
-    let mut reply = Message::new(account.id, inbox, at(300));
+    let mut reply = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(300)),
+    );
     reply.subject = Some("Re: Tide gate interlock".to_owned());
     reply.from = vec![EmailAddress::new(None::<String>, "quinn@example.com")];
     reply.flags = [Flag::Flagged].into_iter().collect();
@@ -191,10 +199,18 @@ async fn the_threads_subject_is_the_normalized_subject_of_its_root() {
     let threads = ThreadRepository::new(&connection);
     let messages = MessageRepository::new(&connection);
 
-    let mut root = Message::new(account.id, inbox, at(10));
+    let mut root = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     root.subject = Some("Tide gate interlock".to_owned());
     messages.create(&mut root).await.expect("create");
-    let mut reply = Message::new(account.id, inbox, at(20));
+    let mut reply = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(20)),
+    );
     reply.subject = Some("Re: Re: Tide gate interlock".to_owned());
     messages.create(&mut reply).await.expect("create");
 
@@ -717,7 +733,11 @@ async fn unread_in(
     thread: ThreadId,
     seconds: i64,
 ) -> MessageId {
-    let mut message = Message::new(account, mailbox, at(seconds));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(seconds)),
+    );
     message.subject = Some("Tide gate interlock".to_owned());
     message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
     let id = MessageRepository::new(connection)
@@ -1093,7 +1113,11 @@ async fn a_message_belonging_to_no_thread_is_still_a_row() {
     let threaded = a_thread(&connection, account.id).await;
     unread_in(&connection, account.id, inbox, threaded.id, 10).await;
 
-    let mut orphan = Message::new(account.id, inbox, at(20));
+    let mut orphan = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(20)),
+    );
     orphan.subject = Some("Never threaded".to_owned());
     orphan.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     let orphan = MessageRepository::new(&connection)
@@ -1131,7 +1155,11 @@ async fn two_unthreaded_messages_are_two_rows_rather_than_one() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     for second in [10, 20, 30] {
-        let mut message = Message::new(account.id, inbox, at(second));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(second)),
+        );
         message.subject = Some(format!("Never threaded {second}"));
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1428,7 +1456,11 @@ mod mute_and_split {
             references: &[&str],
             minutes: i64,
         ) -> (MessageId, ThreadId) {
-            let mut message = Message::new(self.account, self.inbox, at(minutes * 60));
+            let mut message = Message::new(
+                self.account,
+                self.inbox,
+                postio_model::chrono_bridge::to_timestamp(at(minutes * 60)),
+            );
             message.rfc_message_id = Some(RfcMessageId::new(format!("<{rfc}@example.com>")));
             message.references = references
                 .iter()

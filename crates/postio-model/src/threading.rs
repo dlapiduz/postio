@@ -36,7 +36,7 @@ impl ThreadCue {
             is_reply: is_reply(subject),
             // Received times on both sides: a thread's `first_at` and `last_at`
             // are received times, so the window compares like with like.
-            date: message.received_at,
+            date: crate::chrono_bridge::from_timestamp(message.received_at),
             is_list: message.list_id.is_some()
                 || message
                     .promoted
@@ -701,7 +701,11 @@ mod tests {
         use crate::ids::{AccountId, MailboxId};
         use chrono::Utc;
 
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            crate::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.rfc_message_id = Some(id("<c@example.com>"));
         message.references = vec![id("<a@example.com>")];
         message.in_reply_to = Some(id("<b@example.com>"));
@@ -716,7 +720,10 @@ mod tests {
             "In-Reply-To appended, as `reference_chain` gives it"
         );
         assert_eq!(cue.subject, "contract");
-        assert_eq!(cue.date, message.received_at);
+        assert_eq!(
+            cue.date,
+            crate::chrono_bridge::from_timestamp(message.received_at)
+        );
         assert!(!cue.is_list);
 
         message.list_id = Some("dev.example.com".to_owned());
