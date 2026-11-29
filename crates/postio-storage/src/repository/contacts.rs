@@ -3370,7 +3370,9 @@ impl ContactRepository<'_> {
                         .as_deref()
                         .and_then(postio_model::AddressLabel::from_name),
                     bounced: row.col::<Option<i64>>(2)?.is_some(),
-                    bounced_at: row.col::<Option<i64>>(2)?.map(from_millis),
+                    bounced_at: row
+                        .col::<Option<i64>>(2)?
+                        .map(|ms| postio_model::chrono_bridge::to_timestamp(from_millis(ms))),
                 })
             },
         )
@@ -3968,7 +3970,9 @@ impl ContactRepository<'_> {
         })
         .await?;
         Ok(postio_model::SenderPrior {
-            saved_at: held.0.map(from_millis),
+            saved_at: held
+                .0
+                .map(|ms| postio_model::chrono_bridge::to_timestamp(from_millis(ms))),
             title: held.1,
             organization: held.2,
             added,
@@ -3989,7 +3993,7 @@ impl ContactRepository<'_> {
               WHERE id = ?1",
             bind![
                 person.get(),
-                prior.saved_at.map(to_millis),
+                prior.saved_at.map(|at| at.as_millisecond()),
                 prior.title.clone(),
                 prior.organization.clone(),
                 to_millis(Utc::now())

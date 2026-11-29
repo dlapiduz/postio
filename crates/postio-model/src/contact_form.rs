@@ -43,7 +43,7 @@ pub struct AddressNote {
     pub address: AddressId,
     pub label: Option<AddressLabel>,
     pub bounced: bool,
-    pub bounced_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub bounced_at: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -190,13 +190,13 @@ pub struct SeenItem {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Introduction {
     pub details: SignatureDetails,
-    pub last_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub last_at: Option<jiff::Timestamp>,
     pub with: Vec<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct SenderPrior {
-    pub saved_at: Option<chrono::DateTime<chrono::Utc>>,
+    pub saved_at: Option<jiff::Timestamp>,
     pub title: Option<String>,
     pub organization: Option<String>,
     pub added: Vec<(DetailKind, String)>,

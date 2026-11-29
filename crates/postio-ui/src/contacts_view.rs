@@ -511,6 +511,7 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                     .iter()
                     .find(|note| note.address == owned.id)
                     .and_then(|note| note.bounced_at)
+                    .map(postio_model::chrono_bridge::from_timestamp)
                     .map(|at| {
                         format!(
                             "bounced {}",
