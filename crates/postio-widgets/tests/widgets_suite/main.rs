@@ -27,6 +27,7 @@ mod composer_markdown;
 mod composer_markdown_source;
 mod composer_native_a11y;
 mod composer_native_basic;
+mod composer_native_blocks;
 mod composer_native_caret;
 mod composer_native_clipboard;
 mod composer_native_counts;
@@ -250,6 +251,34 @@ const CASES: &[(&str, fn())] = &[
     (
         "picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only",
         picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only as fn(),
+    ),
+    (
+        "composer_native_blocks::four_hashes_and_a_space_make_a_level_4_heading",
+        composer_native_blocks::four_hashes_and_a_space_make_a_level_4_heading as fn(),
+    ),
+    (
+        "composer_native_blocks::equals_under_a_line_make_it_a_level_1_heading",
+        composer_native_blocks::equals_under_a_line_make_it_a_level_1_heading as fn(),
+    ),
+    (
+        "composer_native_blocks::dashes_alone_are_a_divider_and_under_a_break_a_level_2_heading",
+        composer_native_blocks::dashes_alone_are_a_divider_and_under_a_break_a_level_2_heading as fn(),
+    ),
+    (
+        "composer_native_blocks::a_tasks_box_is_a_checkbox_that_marks_it_done",
+        composer_native_blocks::a_tasks_box_is_a_checkbox_that_marks_it_done as fn(),
+    ),
+    (
+        "composer_native_blocks::seven_dot_space_starts_a_list_at_7",
+        composer_native_blocks::seven_dot_space_starts_a_list_at_7 as fn(),
+    ),
+    (
+        "composer_native_blocks::a_rust_fence_opens_a_labelled_code_block_that_keeps_markers_literal",
+        composer_native_blocks::a_rust_fence_opens_a_labelled_code_block_that_keeps_markers_literal as fn(),
+    ),
+    (
+        "composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper",
+        composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper as fn(),
     ),
     (
         "composer_formatting::typed_inline_sequences_become_their_marks",

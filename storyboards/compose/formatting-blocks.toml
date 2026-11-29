@@ -1,0 +1,101 @@
+# Typing the block constructs (spec 014 US2, scenarios 1, 3, 4, 5, 6 and 8):
+# `#### ` is a level-4 heading, `---` and Enter a divider, `7. ` a list
+# starting at seven, ```` ```rust ```` and Enter a code block labelled rust
+# whose `**` stays literal, `- [ ] ` a task with a box, and Tab nests it.
+#
+# New behaviour, red on `main`: the WebView leaves the sequences as typed.
+# On the native surface by its preset until spec 015's step 4 makes it the
+# only one.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/014-compose-formatting US2" }
+preset = "native-composer"
+proof  = "base"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "A reply opens with the caret in the body, above the quote."
+
+[[step]]
+type    = "#### Plan"
+check   = { keyboard.field = "body", app.focus.compose.typed = "#### Plan" }
+expect  = "Plan is a small heading, heavier than body text, with no hash left in front of it."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "---"
+check   = { keyboard.field = "body" }
+expect  = "The new line under the heading reads --- as typed."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body", app.focus.compose.typed = "#### Plan\n\n----\n\n" }
+expect  = "The dashes are a divider rule across the body, not a heading, and the caret is on the line after it."
+
+[[step]]
+type    = "7. seventh"
+check   = { keyboard.field = "body", app.focus.compose.typed = "#### Plan\n\n----\n\n7. seventh" }
+expect  = "seventh is a numbered item that reads 7, with no 7. left as typed text."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "The numbered list has ended and the caret is on a plain line under it."
+
+[[step]]
+type    = "```rust"
+check   = { keyboard.field = "body" }
+expect  = "The line reads ```rust as typed: the fence waits for Enter."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "A code block labelled rust is open, in the monospace face on its code ground."
+
+[[step]]
+type    = "**x**"
+check   = { keyboard.field = "body" }
+expect  = "**x** stays as typed inside the code block, asterisks and all, and nothing is bold."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "The code block has ended and the caret is on a plain line under it."
+
+[[step]]
+type    = "- [ ] buy milk"
+check   = { keyboard.field = "body" }
+expect  = "buy milk is a task: an empty box in front of it, no dash or brackets left."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "oat"
+check   = { keyboard.field = "body" }
+expect  = "oat is a second task with its own empty box, under buy milk."
+
+[[step]]
+key     = "Tab"
+check   = { keyboard.field = "body" }
+expect  = "oat moves in one level, nested under buy milk, and the caret stays in the body."
