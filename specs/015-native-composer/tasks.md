@@ -155,7 +155,7 @@ is a guard and says so.
 - [x] T065 [US6] **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
 - [ ] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060) **Done but** `line_break`: registering it moves `shift+Return` from the surface's editing keys to a command the WebView and the Markdown view must then answer too
 - [ ] T067 [US6] ⛔ 014 The code language picker's words and picker. (014 T061)
-- [ ] T068 [US6] ⛔ 014 `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
+- [x] T068 [US6] `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
 - [ ] T069 [US6] ⛔ 014 `focus_suite/formatting_picker.rs` for US4's scenarios 1 to 6, `formatting-picker.toml` red. (014 T063)
 - [ ] T070 [US6] ⛔ 014 The picker at the caret on the frame, the toolbar's new buttons and their overflow; then the Mac's SwiftUI picker (Mac session); `/ux-review`. (014 T064)
 - [ ] T071 [US6] ⛔ 014 **Red:** US5's scenarios 1 to 5 and `formatting-table.toml`. (014 T065)

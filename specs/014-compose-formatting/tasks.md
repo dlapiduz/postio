@@ -216,7 +216,7 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B4: User Story 4 — the formatting picker and toolbar (P2) ⛔
 
-- [ ] T062 ⛔ ADR 0039. Write failing cases, then implement `crates/postio-ui/src/format_picker.rs` (`contracts/formatting-picker.md`, "Model")
+- [x] T062 Write failing cases, then implement `crates/postio-ui/src/format_picker.rs` (`contracts/formatting-picker.md`, "Model")
 - [ ] T063 ⛔ ADR 0039. Write failing `crates/postio-gtk/tests/focus_suite/formatting_picker.rs` cases for US4's scenarios 1–6, and `storyboards/compose/formatting-picker.toml` red
 - [ ] T064 ⛔ ADR 0039. Build the picker at the caret on the frame, and the toolbar's new buttons, their reflection and the overflow rule. Then the Mac's SwiftUI picker, and `/ux-review`.
 
