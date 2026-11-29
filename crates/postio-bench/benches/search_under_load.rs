@@ -179,7 +179,12 @@ async fn one_search(query: &str) -> Duration {
         order: postio_search::ResultOrder::Relevance,
     };
     let start = Instant::now();
-    let results = on_runtime(search(&connection, &request, now())).expect("search");
+    let results = on_runtime(search(
+        &connection,
+        &request,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    ))
+    .expect("search");
     let elapsed = start.elapsed();
     assert!(!results.hits.is_empty(), "query {query:?} matched nothing");
     elapsed

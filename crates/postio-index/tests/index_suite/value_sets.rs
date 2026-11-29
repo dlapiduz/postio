@@ -1,6 +1,3 @@
-use std::collections::BTreeSet;
-
-use chrono::Duration;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, Label, MailboxRole, MessageId};
 use postio_search::facets::Scope;
@@ -10,6 +7,7 @@ use postio_search::results::{ConversationKey, ConversationOrder};
 use postio_storage::Connection;
 use postio_storage::repository::{LabelRepository, MailboxRepository};
 use postio_storage::sql::RowExt as _;
+use std::collections::BTreeSet;
 
 use crate::conversations::{Mail, conversations, file, now, store, today};
 
@@ -36,7 +34,7 @@ async fn world() -> World {
         from,
         subject,
         body: "the budget, attached",
-        ago: Duration::hours(hours),
+        ago: jiff::SignedDuration::from_hours(hours),
         ..Mail::default()
     };
     let ada = file(&connection, &account, inbox, mail("ada", "Atlas budget", 1)).await;
@@ -75,7 +73,7 @@ async fn world() -> World {
 }
 
 async fn searched(connection: &Connection, query: &str) -> BTreeSet<MessageId> {
-    let parsed = parse(query, postio_model::chrono_bridge::to_date(today()));
+    let parsed = parse(query, today());
     search(
         connection,
         &SearchRequest {

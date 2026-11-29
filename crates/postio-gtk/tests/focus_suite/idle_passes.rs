@@ -30,7 +30,7 @@ async fn hits(fixture: &Fixture, account: AccountId, query: &str) -> Vec<Message
             limit: 50,
             order: postio_search::ResultOrder::Relevance,
         },
-        Utc::now(),
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
     )
     .await
     .expect("the search runs")

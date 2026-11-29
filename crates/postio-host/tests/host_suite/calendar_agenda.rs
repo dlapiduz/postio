@@ -271,9 +271,15 @@ async fn a_search_finds_events_by_their_words_and_bounds_and_names_what_it_ignor
     store(&database, DST).await;
     store(&database, FLOATING).await;
 
-    let found = postio_host::calendar::search_events(&database, "design", &Utc, now(), 20)
-        .await
-        .expect("searched");
+    let found = postio_host::calendar::search_events(
+        &database,
+        "design",
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+        20,
+    )
+    .await
+    .expect("searched");
     assert_eq!(found.entries.len(), 1);
     assert_eq!(found.entries[0].title, "Design sync");
     assert_eq!(
@@ -286,8 +292,8 @@ async fn a_search_finds_events_by_their_words_and_bounds_and_names_what_it_ignor
     let found = postio_host::calendar::search_events(
         &database,
         "after:2026-11-15 with:ada.norwood@example.com is:unread",
-        &Utc,
-        now(),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
         20,
     )
     .await

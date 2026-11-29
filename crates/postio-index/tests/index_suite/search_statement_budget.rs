@@ -1,7 +1,5 @@
 //! POSTIO-MEASUREMENT: each case indexes a corpus large enough for a non-flat statement count to
 //! show (83 s and 106 s), so they run on the nightly timer with `total_hits_cap`.
-
-use chrono::{TimeZone, Utc};
 use postio_index::{SearchRequest, search};
 use postio_model::AccountScope;
 use postio_model::{EmailAddress, Message};
@@ -13,8 +11,8 @@ use postio_storage::test_support::counting::{Counts, counted_async, install};
 
 const MATCHES: usize = 2_500;
 
-async fn today() -> chrono::NaiveDate {
-    chrono::NaiveDate::from_ymd_opt(2026, 8, 21).expect("a real date")
+async fn today() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 8, 21).expect("a real date")
 }
 
 #[tokio::test]
@@ -28,13 +26,12 @@ async fn a_search_costs_the_same_queries_however_much_it_matches() {
 
     let messages = MessageRepository::new(&connection);
     for nth in 0..MATCHES {
-        let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
-            + chrono::Duration::seconds(nth as i64);
-        let mut message = Message::new(
-            account.id,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(received),
-        );
+        let received = jiff::civil::datetime(2026, 8, 20, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(nth as i64);
+        let mut message = Message::new(account.id, mailbox, received);
         message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly report {nth}"));
         messages.create(&mut message).await.expect("create message");
@@ -46,15 +43,12 @@ async fn a_search_costs_the_same_queries_however_much_it_matches() {
             .expect("index headers");
     }
 
-    let broad_query = parse(
-        "quarterly",
-        postio_model::chrono_bridge::to_date(today().await),
-    );
-    let narrow_query = parse(
-        &format!("{}", MATCHES - 1),
-        postio_model::chrono_bridge::to_date(today().await),
-    );
-    let now = Utc.with_ymd_and_hms(2026, 8, 21, 12, 0, 0).unwrap();
+    let broad_query = parse("quarterly", today().await);
+    let narrow_query = parse(&format!("{}", MATCHES - 1), today().await);
+    let now = jiff::civil::datetime(2026, 8, 21, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
 
     install(&connection);
     let run = async |query, limit| {
@@ -123,13 +117,10 @@ async fn a_search_costs_the_same_queries_however_much_it_matches() {
          equalities either side of this are not measuring what they claim"
     );
 
-    let header_broad_query = parse(
-        "header:x-mailer=mutt",
-        postio_model::chrono_bridge::to_date(today().await),
-    );
+    let header_broad_query = parse("header:x-mailer=mutt", today().await);
     let header_narrow_query = parse(
         &format!("header:x-mailer=\"build {}\"", MATCHES - 1),
-        postio_model::chrono_bridge::to_date(today().await),
+        today().await,
     );
     let (header_broad, header_broad_hits) = run(&header_broad_query, 25).await;
     let (header_narrow, header_narrow_hits) = run(&header_narrow_query, 25).await;
@@ -184,14 +175,13 @@ async fn the_facets_walk_the_match_once_per_scope() {
         .id;
     let messages = MessageRepository::new(&connection);
     for nth in 0..30 {
-        let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
-            + chrono::Duration::seconds(nth as i64);
+        let received = jiff::civil::datetime(2026, 8, 20, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(nth as i64);
         let folder = if nth % 3 == 0 { archive } else { inbox };
-        let mut message = Message::new(
-            account.id,
-            folder,
-            postio_model::chrono_bridge::to_timestamp(received),
-        );
+        let mut message = Message::new(account.id, folder, received);
         message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly report {nth}"));
         if nth % 5 == 0 {
@@ -199,10 +189,7 @@ async fn the_facets_walk_the_match_once_per_scope() {
         }
         messages.create(&mut message).await.expect("create message");
     }
-    let query = parse(
-        "quarterly",
-        postio_model::chrono_bridge::to_date(today().await),
-    );
+    let query = parse("quarterly", today().await);
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -276,13 +263,12 @@ async fn conversation_corpus(size: usize) -> (postio_storage::Store, postio_stor
     let mut ids = Vec::with_capacity(size);
     let mut thread = None;
     for nth in 0..size {
-        let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
-            - chrono::Duration::hours(nth as i64);
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(received),
-        );
+        let received = jiff::civil::datetime(2026, 8, 20, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            - jiff::SignedDuration::from_hours(nth as i64);
+        let mut message = Message::new(account.id, inbox, received);
         let sender = format!("sender{}", nth % 4);
         message.from = vec![EmailAddress::new(
             Some(sender.as_str()),
@@ -378,7 +364,10 @@ async fn a_conversation_search_costs_the_same_statements_whatever_the_corpus() {
         "kestrel",
         "kestrel from:sender0",
     ];
-    let now = Utc.with_ymd_and_hms(2026, 8, 21, 12, 0, 0).unwrap();
+    let now = jiff::civil::datetime(2026, 8, 21, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut costs: Vec<Vec<usize>> = Vec::new();
     for size in [100, 2_000] {
         let (_database, connection) = conversation_corpus(size).await;
@@ -390,7 +379,7 @@ async fn a_conversation_search_costs_the_same_statements_whatever_the_corpus() {
                 (ConversationOrder::BestMatch, 50),
                 (ConversationOrder::Newest, 50),
             ] {
-                let query = parse(shape, postio_model::chrono_bridge::to_date(today().await));
+                let query = parse(shape, today().await);
                 let request = ConversationRequest {
                     account: AccountScope::Unified,
                     query: &query,

@@ -1,4 +1,3 @@
-use chrono::Duration;
 use postio_model::{Account, LabelId, MessageId};
 use postio_search::facets::{SearchFacets, months_ending, preset_starts};
 use postio_search::results::ConversationOrder;
@@ -39,10 +38,7 @@ async fn mark(connection: &Connection, message: MessageId, dismissed: bool) {
         .expect("a marker");
     if dismissed {
         markers
-            .dismiss(
-                message,
-                Some(postio_model::chrono_bridge::to_timestamp(now())),
-            )
+            .dismiss(message, Some(now()))
             .await
             .expect("dismiss it");
     }
@@ -56,7 +52,7 @@ async fn world() -> (postio_storage::Store, postio_storage::Checkout) {
     let atlas = label(&connection, &account, "Atlas").await;
     let q3 = label(&connection, &account, "Q3 close").await;
     let labels = LabelRepository::new(&connection);
-    let days = Duration::days;
+    let days = |n: i64| jiff::SignedDuration::from_hours(24 * n);
     let mail = |from, to, subject, body, ago| Mail {
         from,
         to,
@@ -265,11 +261,7 @@ async fn a_conversation_is_in_the_month_of_its_newest_match() {
     let (_, facets) = facets(&connection, "atlas").await;
 
     let months: Vec<jiff::civil::Date> = facets.months.iter().map(|month| month.month).collect();
-    assert_eq!(
-        months,
-        months_ending(postio_model::chrono_bridge::to_date(today())),
-        "the last twelve months"
-    );
+    assert_eq!(months, months_ending(today()), "the last twelve months");
     let counts: Vec<u64> = facets
         .months
         .iter()
@@ -285,10 +277,7 @@ async fn the_date_presets_count_what_their_after_would_find() {
 
     assert_eq!(facets.presets, [1, 2, 2, 3, 4]);
     assert_eq!(facets.presets[4], total_hits, "any time is everything");
-    for (start, count) in preset_starts(postio_model::chrono_bridge::to_date(today()))
-        .iter()
-        .zip(facets.presets)
-    {
+    for (start, count) in preset_starts(today()).iter().zip(facets.presets) {
         let query = match start {
             Some(start) => format!("atlas after:{start}"),
             None => "atlas".to_owned(),
@@ -312,7 +301,7 @@ async fn a_match_past_the_cap_makes_every_count_a_floor() {
             .collect::<Vec<_>>()
             .join(",")
     );
-    let received = now().timestamp_millis() - 86_400_000;
+    let received = now().as_millisecond() - 86_400_000;
     connection.execute("BEGIN", ()).await.expect("begin");
     postio_index::index::defer_documents(&connection)
         .await
@@ -347,7 +336,7 @@ async fn a_match_past_the_cap_makes_every_count_a_floor() {
         walked.rows
     );
 
-    let query = postio_search::parse("is:unread", postio_model::chrono_bridge::to_date(today()));
+    let query = postio_search::parse("is:unread", today());
     let gtk = postio_index::search(
         &connection,
         &postio_index::SearchRequest {

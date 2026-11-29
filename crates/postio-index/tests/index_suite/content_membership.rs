@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_index::executor::facets;
 use postio_index::{SearchRequest, index, search};
 use postio_model::{AccountScope, ContentIdentity, Flag, Mailbox, MailboxRole, Message};
@@ -21,12 +20,8 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
         .unwrap();
     index::ensure_schema(&connection).await.unwrap();
     let repo = MessageRepository::new(&connection);
-    let now = Utc::now();
-    let mut first = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(now),
-    );
+    let now = jiff::Timestamp::now();
+    let mut first = Message::new(account.id, inbox, now);
     first.subject = Some("shared nebula".into());
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "email-1"));
     repo.create(&mut first).await.unwrap();
@@ -41,7 +36,7 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
         ("nebula is:unread", Scope::AllMail, Some(first.id)),
         ("nebula", Scope::Inbox, Some(first.id)),
     ] {
-        let query = parse(text, postio_model::chrono_bridge::to_date(now.date_naive()));
+        let query = parse(text, jiff::tz::Offset::UTC.to_datetime(now).date());
         for order in [ResultOrder::Relevance, ResultOrder::Newest] {
             let results = search(
                 &connection,
@@ -69,10 +64,7 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
             .await
             .unwrap();
     assert_eq!(documents, 1);
-    let query = parse(
-        "nebula",
-        postio_model::chrono_bridge::to_date(now.date_naive()),
-    );
+    let query = parse("nebula", jiff::tz::Offset::UTC.to_datetime(now).date());
     let counts = facets(
         &connection,
         &SearchRequest {
@@ -108,10 +100,7 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
         );
     }
     repo.delete(&[first.id]).await.unwrap();
-    let query = parse(
-        "nebula",
-        postio_model::chrono_bridge::to_date(now.date_naive()),
-    );
+    let query = parse("nebula", jiff::tz::Offset::UTC.to_datetime(now).date());
     let results = search(
         &connection,
         &SearchRequest {
@@ -142,12 +131,8 @@ async fn body_and_header_indexes_are_owned_once_and_repair_invalidates_them() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     index::ensure_schema(&connection).await.unwrap();
     let repo = MessageRepository::new(&connection);
-    let now = Utc::now();
-    let mut first = Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(now),
-    );
+    let now = jiff::Timestamp::now();
+    let mut first = Message::new(account.id, inbox, now);
     first.server.content_identity = Some(ContentIdentity::new("jmap-email", "email-1"));
     repo.create(&mut first).await.unwrap();
     let mut second = first.clone();
@@ -188,7 +173,7 @@ async fn body_and_header_indexes_are_owned_once_and_repair_invalidates_them() {
     .unwrap();
     repo.delete(&[first.id]).await.unwrap();
     for text in ["uniquequasar", "header:x-mailer=shared-fixture"] {
-        let query = parse(text, postio_model::chrono_bridge::to_date(now.date_naive()));
+        let query = parse(text, jiff::tz::Offset::UTC.to_datetime(now).date());
         let results = search(
             &connection,
             &SearchRequest {

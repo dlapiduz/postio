@@ -1,4 +1,3 @@
-use chrono::Duration;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, MailboxId};
 use postio_search::facets::Scope;
@@ -11,7 +10,7 @@ async fn found(
     connection: &postio_storage::Checkout,
     mailboxes: Option<&[MailboxId]>,
 ) -> (Vec<postio_model::MessageId>, u64) {
-    let query = parse("harbour", postio_model::chrono_bridge::to_date(today()));
+    let query = parse("harbour", today());
     let request = SearchRequest {
         account: AccountScope::Unified,
         query: &query,
@@ -33,9 +32,9 @@ async fn a_folder_limit_keeps_other_folders_out_of_the_hits_and_the_total() {
     let archive = test_support::mailbox(&connection, &account, "Archive")
         .await
         .id;
-    let mail = |days| Mail {
+    let mail = |days: i64| Mail {
         subject: "Harbour plan",
-        ago: Duration::days(days),
+        ago: jiff::SignedDuration::from_hours(24 * days),
         ..Mail::default()
     };
     let shared = file(&connection, &account, inbox, mail(3)).await;

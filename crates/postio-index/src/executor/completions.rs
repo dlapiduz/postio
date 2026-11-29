@@ -6,14 +6,12 @@
 //! People for `from:` and `to:` rank by how often they wrote to you plus how often you wrote to
 //! them.
 
-use std::collections::{HashMap, HashSet};
-
-use chrono::{DateTime, NaiveDate, Utc};
 use postio_model::AccountScope;
 use postio_search::query::{Clause, Field, Filter, spell};
 use postio_search::suggest::{Completion, Person, Suggestions, Term, rank_words};
 use postio_storage::Connection;
 use postio_storage::sql::{self, RowExt as _};
+use std::collections::{HashMap, HashSet};
 
 use super::escape_like;
 use super::relaxations::counts;
@@ -40,8 +38,8 @@ pub const COMPLETION_COUNT_CAP: u64 = 1_000;
 const UNIT: char = '\u{1f}';
 
 /// The counted queries name no dates, so any day reads them the same.
-fn undated() -> NaiveDate {
-    NaiveDate::default()
+fn undated() -> jiff::civil::Date {
+    jiff::civil::Date::default()
 }
 
 pub async fn completions(
@@ -297,12 +295,7 @@ async fn count_all(
     let queries: Vec<postio_search::ParsedQuery> = groups
         .iter()
         .flat_map(|group| group.iter())
-        .map(|completion| {
-            postio_search::parse(
-                &completion.query,
-                postio_model::chrono_bridge::to_date(undated()),
-            )
-        })
+        .map(|completion| postio_search::parse(&completion.query, undated()))
         .collect();
     let mut found = counts(connection, account, &queries, COMPLETION_COUNT_CAP)
         .await?
@@ -458,13 +451,13 @@ async fn people(
             .into_iter()
             .flatten()
             .max()
-            .and_then(DateTime::<Utc>::from_timestamp_millis);
+            .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok());
         Ok(Person {
             address: row.text(0)?,
             name: row.opt_text(1)?.filter(|name| !name.is_empty()),
             received: u64::try_from(received).unwrap_or(0),
             sent: u64::try_from(sent).unwrap_or(0),
-            last: last.map(postio_model::chrono_bridge::to_timestamp),
+            last,
         })
     })
     .await?;

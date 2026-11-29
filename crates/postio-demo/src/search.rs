@@ -787,9 +787,9 @@ async fn found(connection: &Connection, query: &str, now: DateTime<Utc>) -> (u64
             order: postio_search::results::ConversationOrder::BestMatch,
             offset: 0,
             limit: 0,
-            today: now.date_naive(),
+            today: postio_model::chrono_bridge::to_date(now.date_naive()),
         },
-        now,
+        postio_model::chrono_bridge::to_timestamp(now),
     )
     .await
     .expect("a recent search runs");

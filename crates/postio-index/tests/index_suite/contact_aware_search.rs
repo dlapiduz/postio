@@ -1,5 +1,3 @@
-use chrono::{TimeZone, Utc};
-
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, EmailAddress, Message, MessageId};
 use postio_search::facets::Scope;
@@ -8,8 +6,11 @@ use postio_storage::Connection;
 use postio_storage::repository::{ContactGroupRepository, ContactRepository, MessageRepository};
 use postio_storage::test_support;
 
-fn at(hour: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -30,11 +31,7 @@ async fn world() -> World {
         .expect("schema");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let store = async |name: Option<&str>, from: &str, to: &str, hour: u32| {
-        let mut message = Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(at(hour)),
-        );
+        let mut message = Message::new(account.id, inbox, at(hour));
         message.from = vec![EmailAddress::new(name, from)];
         message.to = vec![EmailAddress::new(None::<String>, to)];
         MessageRepository::new(&connection)
@@ -68,10 +65,7 @@ async fn world() -> World {
         .await
         .expect("grace");
     let groups = ContactGroupRepository::new(&connection);
-    let mut group = postio_model::ContactGroup::new(
-        "Analysts",
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-    );
+    let mut group = postio_model::ContactGroup::new("Analysts", at(0));
     let group = groups.create(&mut group).await.expect("a group");
     groups.add_member(group, ada).await.expect("ada joins");
     groups.add_member(group, grace).await.expect("grace joins");
@@ -88,10 +82,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str, aware: bool) -> Vec<MessageId> {
-    let mut parsed = parse(
-        query,
-        postio_model::chrono_bridge::to_date(at(12).date_naive()),
-    );
+    let mut parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     if aware {
         parsed = parsed.contact_aware();
     }

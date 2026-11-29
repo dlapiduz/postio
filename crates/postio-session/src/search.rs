@@ -104,7 +104,9 @@ async fn run(
             limit: HIT_LIMIT,
             order,
         },
-        postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
+        postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
+        ),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))
@@ -183,9 +185,13 @@ pub async fn conversations(
             order,
             offset,
             limit,
-            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            today: postio_model::chrono_bridge::to_date(
+                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            ),
         },
-        postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
+        postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
+        ),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the conversation search did not run"))
@@ -220,7 +226,9 @@ pub async fn files(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            today: postio_model::chrono_bridge::to_date(
+                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            ),
         },
     )
     .await
@@ -246,7 +254,9 @@ pub async fn people(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            today: postio_model::chrono_bridge::to_date(
+                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            ),
         },
     )
     .await
@@ -272,9 +282,13 @@ pub async fn matching(
             order: ConversationOrder::Newest,
             offset: 0,
             limit: u32::MAX,
-            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            today: postio_model::chrono_bridge::to_date(
+                postio_model::chrono_bridge::from_zoned(&now).date_naive(),
+            ),
         },
-        postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
+        postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
+        ),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the match to act on could not be walked"))
@@ -916,10 +930,15 @@ pub async fn relaxations(
     )>,
 > {
     let offered = postio_search::relax::relax(query);
-    let counts = postio_index::executor::relaxation_counts(connection, account, &offered, today)
-        .await
-        .map_err(|error| tracing::warn!(%error, "the relaxations could not be counted"))
-        .ok()?;
+    let counts = postio_index::executor::relaxation_counts(
+        connection,
+        account,
+        &offered,
+        postio_model::chrono_bridge::to_date(today),
+    )
+    .await
+    .map_err(|error| tracing::warn!(%error, "the relaxations could not be counted"))
+    .ok()?;
     let mut counted: Vec<_> = offered
         .into_iter()
         .zip(counts)
@@ -1086,7 +1105,9 @@ async fn limited(
             limit,
             order,
         },
-        postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
+        postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
+        ),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))

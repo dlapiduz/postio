@@ -41,9 +41,13 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
         limit: 10,
         order: postio_search::ResultOrder::Relevance,
     };
-    let results = search(&connection, &request, Utc::now())
-        .await
-        .expect("search");
+    let results = search(
+        &connection,
+        &request,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    )
+    .await
+    .expect("search");
 
     assert_eq!(results.hits.len(), 1);
     assert_eq!(results.hits[0].message_id, message.id);

@@ -1,4 +1,3 @@
-use chrono::Duration;
 use postio_index::executor::completions;
 use postio_model::{AccountScope, MessageId};
 use postio_search::query::Field;
@@ -28,7 +27,7 @@ async fn on_list(connection: &Connection, message: MessageId, id: &str) {
 #[tokio::test]
 async fn a_prefix_offers_the_word_a_label_a_list_and_files_each_counted() {
     let (_database, connection, account, inbox) = store().await;
-    let days = Duration::days;
+    let days = |n: i64| jiff::SignedDuration::from_hours(24 * n);
     let mut atlas = postio_model::Label::new(account.id, "Atlas");
     let atlas = LabelRepository::new(&connection)
         .create(&mut atlas)
@@ -132,7 +131,7 @@ async fn a_prefix_offers_the_word_a_label_a_list_and_files_each_counted() {
 #[tokio::test]
 async fn bodies_are_read_only_when_the_metadata_says_fewer_than_three_words() {
     let (_database, connection, account, inbox) = store().await;
-    let days = Duration::days;
+    let days = |n: i64| jiff::SignedDuration::from_hours(24 * n);
     for (subject, body, ago) in [
         ("Harbor review", "plain text", days(1)),
         ("Hardware order", "plain text", days(2)),
@@ -247,7 +246,7 @@ async fn person(
 #[tokio::test]
 async fn from_offers_people_ranked_by_how_often_you_write_to_each_other() {
     let (_database, connection, account, _inbox) = store().await;
-    let at = |days: i64| (now() - Duration::days(days)).timestamp_millis();
+    let at = |days: i64| (now() - jiff::SignedDuration::from_hours(24 * days)).as_millisecond();
     let people = [
         ("ada@example.com", Some("Ada Moreno"), 5, 0, 1),
         ("adam@example.net", Some("Adam Okoro"), 1, 6, 9),
@@ -407,7 +406,7 @@ async fn a_completion_count_stops_at_its_cap_and_says_it_is_a_floor() {
             .collect::<Vec<_>>()
             .join(",")
     );
-    let received = now().timestamp_millis() - 86_400_000;
+    let received = now().as_millisecond() - 86_400_000;
     connection.execute("BEGIN", ()).await.expect("begin");
     postio_index::index::defer_documents(&connection)
         .await
@@ -488,7 +487,7 @@ async fn from_never_offers_you_however_often_you_write() {
             address,
             None,
             seen,
-            now().timestamp_millis(),
+            now().as_millisecond(),
             false,
         )
         .await;

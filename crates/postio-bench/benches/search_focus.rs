@@ -554,9 +554,9 @@ async fn run_once(shape: &Shape, query: &ParsedQuery) -> u64 {
                     order: ConversationOrder::BestMatch,
                     offset: 0,
                     limit: 50,
-                    today: now.date_naive(),
+                    today: postio_model::chrono_bridge::to_date(now.date_naive()),
                 },
-                now.with_timezone(&Utc),
+                postio_model::chrono_bridge::to_timestamp(now.with_timezone(&Utc)),
             )
             .await
             .expect("search");
@@ -619,7 +619,7 @@ async fn run_once(shape: &Shape, query: &ParsedQuery) -> u64 {
                     order: ConversationOrder::Newest,
                     offset: 0,
                     limit: 1_000,
-                    today: now.date_naive(),
+                    today: postio_model::chrono_bridge::to_date(now.date_naive()),
                 },
             )
             .await
@@ -655,9 +655,14 @@ async fn run_once(shape: &Shape, query: &ParsedQuery) -> u64 {
         }
         Kind::Relaxations => {
             let offered = postio_search::relax::relax(query);
-            let counts = relaxation_counts(&corpus.connection, account, &offered, now.date_naive())
-                .await
-                .expect("relaxations");
+            let counts = relaxation_counts(
+                &corpus.connection,
+                account,
+                &offered,
+                postio_model::chrono_bridge::to_date(now.date_naive()),
+            )
+            .await
+            .expect("relaxations");
             counts.iter().filter(|c| c.conversations > 0).count() as u64
         }
     }

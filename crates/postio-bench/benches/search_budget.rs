@@ -204,7 +204,13 @@ async fn run(query: &str, limit: u32) -> Duration {
     };
 
     let start = Instant::now();
-    let results = search(&connection, &request, now()).await.expect("search");
+    let results = search(
+        &connection,
+        &request,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    )
+    .await
+    .expect("search");
     let elapsed = start.elapsed();
     assert!(!results.hits.is_empty(), "query {query:?} matched nothing");
     elapsed
@@ -376,7 +382,13 @@ async fn run_multi_account(query: &str, account: AccountScope) -> Duration {
     };
 
     let start = Instant::now();
-    let results = search(&connection, &request, now()).await.expect("search");
+    let results = search(
+        &connection,
+        &request,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    )
+    .await
+    .expect("search");
     let elapsed = start.elapsed();
     assert!(!results.hits.is_empty(), "query {query:?} matched nothing");
     elapsed

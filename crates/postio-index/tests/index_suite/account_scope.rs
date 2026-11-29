@@ -1,5 +1,4 @@
 use super::executor::at;
-use chrono::Utc;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, EmailAddress, Message};
 use postio_search::facets::Scope;
@@ -13,13 +12,9 @@ async fn message(
     account: &postio_model::Account,
     mailbox: postio_model::MailboxId,
     subject: &str,
-    received_at: chrono::DateTime<Utc>,
+    received_at: jiff::Timestamp,
 ) -> Message {
-    let mut message = Message::new(
-        account.id,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(received_at),
-    );
+    let mut message = Message::new(account.id, mailbox, received_at);
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.subject = Some(subject.to_string());
     MessageRepository::new(connection)
@@ -94,10 +89,7 @@ async fn run(
     scope: Scope,
     account: AccountScope,
 ) -> Vec<postio_model::MessageId> {
-    let parsed = parse(
-        query,
-        postio_model::chrono_bridge::to_date(at(12).date_naive()),
-    );
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account,
