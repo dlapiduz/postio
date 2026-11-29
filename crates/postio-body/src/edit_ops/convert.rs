@@ -163,6 +163,9 @@ fn block_conversion(
         ConversionKind::Setext(level) => {
             let (parent, index) = tree::split(&path)?;
             let parent = parent.to_vec();
+            if flat::of_block(block_at(blocks, &path)?)?.is_empty() {
+                return heading_above(blocks, &parent, index, level);
+            }
             let block = tree::block_mut(blocks, &path)?;
             let cells = flat::of_block(block)?;
             let mut heading = Block::Heading {
@@ -192,4 +195,28 @@ fn boxless_bullet_item(blocks: &[Block], path: &[u32]) -> bool {
         block_at(blocks, &list),
         Some(Block::List { kind: ListKind::Bullet, items }) if items[item].task.is_none()
     )
+}
+
+fn heading_above(
+    blocks: &mut Vec<Block>,
+    parent: &[u32],
+    index: usize,
+    level: HeadingLevel,
+) -> Option<Outcome> {
+    let above = tree::join(parent, index.checked_sub(1)?);
+    let block = tree::block_mut(blocks, &above)?;
+    let cells = flat::of_block(block)?;
+    let one_line = matches!(block, Block::Paragraph(_))
+        && !cells.is_empty()
+        && cells.iter().all(|cell| cell.atom != flat::Atom::Break);
+    if !one_line {
+        return None;
+    }
+    let mut heading = Block::Heading {
+        level,
+        inlines: Vec::new(),
+    };
+    flat::set_block(&mut heading, &cells);
+    *block = heading;
+    Outcome::at(DocPosition::new(tree::join(parent, index), 0), Join::New)
 }

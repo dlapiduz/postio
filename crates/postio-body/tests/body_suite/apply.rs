@@ -1027,6 +1027,33 @@ fn a_line_complete_sequence_becomes_a_rule_a_code_block_or_a_heading_over_its_li
         doc(vec![h(HeadingLevel::One, "Title"), p("")])
     );
     assert_eq!(setext.selection, caret(&[1], 0));
+
+    let under = convert(
+        doc(vec![p("Plan"), p("===")]),
+        caret(&[1], 3),
+        3,
+        K::Setext(HeadingLevel::One),
+    );
+    assert_eq!(
+        under.document,
+        doc(vec![h(HeadingLevel::One, "Plan"), p("")]),
+        "the paragraph above is the heading and the === line is gone"
+    );
+    assert_eq!(under.selection, caret(&[1], 0));
+    let alone = doc(vec![p("===")]);
+    assert_eq!(
+        apply(
+            &alone,
+            &caret(&[0], 3),
+            EditIntent::Convert(postio_body::Conversion {
+                trigger_len: 3,
+                kind: K::Setext(HeadingLevel::One)
+            })
+        )
+        .document,
+        alone,
+        "with no paragraph above there is nothing to head"
+    );
 }
 
 #[test]

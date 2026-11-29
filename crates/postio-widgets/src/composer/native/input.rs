@@ -148,8 +148,9 @@ impl Inner {
     fn key(&self, edit: KeyEdit) -> bool {
         if edit == KeyEdit::SplitBlock
             && let Some(conversion) = self.conversion(Typed::Enter)
+            && self.dispatch(EditIntent::Convert(conversion))
         {
-            return self.dispatch(EditIntent::Convert(conversion));
+            return true;
         }
         self.dispatch(edit.intent())
     }
