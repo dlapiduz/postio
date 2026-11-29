@@ -6609,6 +6609,10 @@ impl FocusWindow {
                 serde_json::json!(composer.body_reads_as()),
             );
             app.insert(
+                "focus.composer.toolbar_caps".to_owned(),
+                serde_json::json!(composer.toolbar_caps().join(" ")),
+            );
+            app.insert(
                 "focus.composer.marks".to_owned(),
                 serde_json::json!(composer.marks_lit().join(" ")),
             );

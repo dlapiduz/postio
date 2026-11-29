@@ -3302,6 +3302,17 @@ impl Composer {
             .then(|| format!("text box: {}", native::a11y::BODY))
     }
 
+    pub fn toolbar_caps(&self) -> Vec<String> {
+        self.toolbar_buttons()
+            .iter()
+            .filter(|button| button.is_visible())
+            .filter_map(|button| button.child().and_then(|face| face.last_child()))
+            .filter(|cap| cap.has_css_class("postio-keyhint") && cap.is_visible())
+            .filter_map(|cap| cap.downcast::<gtk::Label>().ok())
+            .map(|cap| cap.label().to_string())
+            .collect()
+    }
+
     pub fn marks_lit(&self) -> Vec<&'static str> {
         self.imp()
             .format_toggles
