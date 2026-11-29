@@ -30,7 +30,10 @@ async fn corpus(connection: &Connection) -> (AccountId, Vec<(&'static str, Messa
 }
 
 async fn found(connection: &Connection, account: AccountId, text: &str) -> BTreeSet<MessageId> {
-    let query = parse(text, now().date_naive());
+    let query = parse(
+        text,
+        postio_model::chrono_bridge::to_date(now().date_naive()),
+    );
     search(
         connection,
         &SearchRequest {

@@ -814,8 +814,8 @@ async fn mail_stats(
             json!({
                 "key": group.key,
                 "count": group.count,
-                "first": group.first.to_rfc3339(),
-                "last": group.last.to_rfc3339(),
+                "first": postio_model::chrono_bridge::from_timestamp(group.first).to_rfc3339(),
+                "last": postio_model::chrono_bridge::from_timestamp(group.last).to_rfc3339(),
                 "unread": group.unread,
                 "flagged": group.flagged,
                 "automated": group.automated,

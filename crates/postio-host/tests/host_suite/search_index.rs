@@ -65,7 +65,10 @@ async fn give_body(
 
 async fn hits(database: &Store, account: AccountId, query: &str) -> Vec<MessageId> {
     let connection = database.connect().await.expect("a connection");
-    let parsed = parse(query, Utc::now().date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     search(
         &connection,
         &SearchRequest {

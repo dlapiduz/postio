@@ -1,5 +1,3 @@
-use chrono::{DateTime, Utc};
-
 use postio_model::MailboxRole;
 
 use crate::facts::Facts;
@@ -65,7 +63,7 @@ pub struct NeedsAction {
     /// An invitation is never the model's to find: it comes from the calendar part.
     pub kind: MarkerKind,
     pub span: Span,
-    pub due_at: Option<DateTime<Utc>>,
+    pub due_at: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
@@ -378,11 +376,8 @@ mod tests {
     }
 
     fn message() -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(Some("Forge"), "notify@forge.example.com")];
         message.to = vec![ada()];
         message.promoted = Some(PromotedHeaders {
@@ -401,11 +396,8 @@ mod tests {
     }
 
     fn letter() -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(Some("Tove"), "tove@example.org")];
         message.to = vec![ada()];
         message.promoted = Some(PromotedHeaders::default());
@@ -764,11 +756,8 @@ mod tests {
     }
 
     fn from(from: EmailAddress, said: Option<PromotedHeaders>) -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.from = vec![from];
         message.to = vec![ada()];
         message.promoted = said;
@@ -1008,7 +997,7 @@ mod tests {
             owned
                 .iter()
                 .map(|(name, queries)| (name.as_str(), queries.as_slice())),
-            chrono::NaiveDate::from_ymd_opt(2026, 9, 23).expect("a date"),
+            jiff::civil::Date::new(2026, 9, 23).expect("a date"),
         ))
     }
 

@@ -265,7 +265,7 @@ mod tests {
     fn parse(query: &str) -> ParsedQuery {
         crate::parse(
             query,
-            chrono::NaiveDate::from_ymd_opt(2026, 8, 22).expect("a real date"),
+            jiff::civil::Date::new(2026, 8, 22).expect("a real date"),
         )
     }
 

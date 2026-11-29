@@ -647,9 +647,7 @@ fn detected(message: MessageId, text: &OwnText<'_>, candidate: MarkerCandidate) 
         excerpt: Some(text.excerpt(&span)),
         starts_at: None,
         ends_at: None,
-        due_at: candidate
-            .due_at
-            .map(postio_model::chrono_bridge::to_timestamp),
+        due_at: candidate.due_at,
         invite: None,
         invite_state: None,
         answer: None,

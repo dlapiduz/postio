@@ -43,7 +43,7 @@ impl BuiltIn {
                 applicable
                     .iter()
                     .map(|(rule, _)| (rule.name.as_str(), rule.queries.as_slice())),
-                Local::now().date_naive(),
+                postio_model::chrono_bridge::to_date(Local::now().date_naive()),
             ),
         }
     }

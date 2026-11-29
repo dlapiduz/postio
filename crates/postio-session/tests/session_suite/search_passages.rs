@@ -102,7 +102,10 @@ async fn world() -> World {
 }
 
 fn parse(text: &str) -> postio_search::ParsedQuery {
-    postio_search::parse(text, chrono::Utc::now().date_naive())
+    postio_search::parse(
+        text,
+        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+    )
 }
 
 async fn search(world: &World, text: &str) -> ConversationResults {

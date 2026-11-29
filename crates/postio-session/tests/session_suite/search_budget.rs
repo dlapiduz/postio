@@ -54,7 +54,10 @@ async fn cost_of_searching(
 ) -> (usize, usize) {
     let (database, account) = store;
     let connection = database.connect().await.expect("a connection");
-    let query = postio_search::parse(COMMON, Utc::now().date_naive());
+    let query = postio_search::parse(
+        COMMON,
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
 
     let run = async |connection: &postio_storage::Checkout| {
         postio_session::search::execute(
@@ -134,7 +137,10 @@ async fn the_finder_s_search_cuts_one_excerpt_before_it_answers() {
     let store = indexed(120).await;
     let (database, account) = &store;
     let connection = database.connect().await.expect("a connection");
-    let query = postio_search::parse(COMMON, Utc::now().date_naive());
+    let query = postio_search::parse(
+        COMMON,
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     let run = async |snippets: usize| {
         postio_session::search::execute_with_snippets(
             &connection,

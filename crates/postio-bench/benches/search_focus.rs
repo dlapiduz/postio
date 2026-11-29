@@ -683,7 +683,7 @@ fn main() {
     );
     let mut over = Vec::new();
     for shape in SHAPES {
-        let query = parse(shape.query, today);
+        let query = parse(shape.query, postio_model::chrono_bridge::to_date(today));
         let mut found = 0;
         for _ in 0..WARMUP {
             found = on_runtime(run_once(shape, &query));

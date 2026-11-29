@@ -5522,8 +5522,8 @@ dependencies = [
 name = "postio-ai"
 version = "0.6.2"
 dependencies = [
- "chrono",
  "io-http",
+ "jiff 1.0.2",
  "postio-classify",
  "postio-config",
  "postio-model",
@@ -5595,7 +5595,7 @@ dependencies = [
 name = "postio-classify"
 version = "0.6.2"
 dependencies = [
- "chrono",
+ "jiff 1.0.2",
  "postio-body",
  "postio-model",
  "postio-search",
@@ -5871,6 +5871,7 @@ name = "postio-index"
 version = "0.6.2"
 dependencies = [
  "chrono",
+ "jiff 1.0.2",
  "postio-body",
  "postio-extract",
  "postio-model",
@@ -6008,7 +6009,7 @@ dependencies = [
 name = "postio-search"
 version = "0.6.2"
 dependencies = [
- "chrono",
+ "jiff 1.0.2",
  "postio-model",
  "postio-workspace-hack",
 ]
@@ -6223,6 +6224,7 @@ name = "postio-ui"
 version = "0.6.2"
 dependencies = [
  "chrono",
+ "jiff 1.0.2",
  "postio-body",
  "postio-config",
  "postio-contact-sync",

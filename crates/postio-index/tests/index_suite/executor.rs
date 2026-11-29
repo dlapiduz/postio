@@ -64,7 +64,10 @@ async fn a_composed_operator_and_free_text_query_narrows_correctly() {
     .await;
     let _wrong_text = message(&connection, &account, mailbox, "ada", "Lunch plans", at(10)).await;
 
-    let query = parse("report from:ada", at(12).date_naive());
+    let query = parse(
+        "report from:ada",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -122,7 +125,10 @@ async fn list_names_a_mailing_list_by_its_list_id_not_by_a_recipient_address() {
         .await
         .expect("update message");
 
-    let query = parse("list:harbour-dev", at(12).date_naive());
+    let query = parse(
+        "list:harbour-dev",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -169,7 +175,10 @@ async fn found_by(
     account: postio_model::AccountId,
     text: &str,
 ) -> Vec<postio_model::MessageId> {
-    let query = parse(text, at(12).date_naive());
+    let query = parse(
+        text,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account),
@@ -241,7 +250,10 @@ async fn negated_only_free_text_excludes_without_a_positive_match_expression() {
         .await
         .expect("index body");
 
-    let query = parse("-watches", at(12).date_naive());
+    let query = parse(
+        "-watches",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -277,7 +289,10 @@ async fn total_hits_counts_every_match_regardless_of_the_page_limit() {
         .await;
     }
 
-    let query = parse("standup", at(12).date_naive());
+    let query = parse(
+        "standup",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -305,7 +320,10 @@ async fn a_structured_only_query_orders_newest_first_and_carries_no_snippet() {
     let older = message(&connection, &account, mailbox, "ada", "One", at(8)).await;
     let newer = message(&connection, &account, mailbox, "ada", "Two", at(10)).await;
 
-    let query = parse("from:ada", at(12).date_naive());
+    let query = parse(
+        "from:ada",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -402,7 +420,10 @@ async fn search_never_crosses_accounts() {
     )
     .await;
 
-    let query = parse("shared", at(12).date_naive());
+    let query = parse(
+        "shared",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account_a.id),
@@ -443,7 +464,10 @@ async fn a_matching_query_leaves_the_snippet_for_a_layer_that_can_read_bodies() 
     .await
     .expect("index body");
 
-    let query = parse("rebuild", at(12).date_naive());
+    let query = parse(
+        "rebuild",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -500,7 +524,10 @@ async fn filename_and_has_attachment_operators_filter_correctly() {
         .await
         .expect("create");
 
-    let query = parse("has:attach filename:timings", at(12).date_naive());
+    let query = parse(
+        "has:attach filename:timings",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -558,7 +585,10 @@ async fn a_scope_narrows_the_search_without_touching_the_query() {
         .expect("schema");
     let (account, total) = split_across_scopes(&connection).await;
 
-    let query = parse("quarterly", at(12).date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let counts = async |scope| {
         let request = SearchRequest {
             mailboxes: None,
@@ -593,7 +623,10 @@ async fn the_scope_column_counts_what_switching_would_find() {
         .expect("schema");
     let (account, total) = split_across_scopes(&connection).await;
 
-    let query = parse("quarterly", at(12).date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -646,7 +679,10 @@ async fn refinements_are_measured_against_the_result_set_and_not_the_mailbox() {
             .expect("create");
     }
 
-    let query = parse("quarterly", at(12).date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -687,7 +723,10 @@ async fn a_folder_the_matches_are_in_is_offered_as_a_token_that_parses_back() {
         .expect("schema");
     let (account, _) = split_across_scopes(&connection).await;
 
-    let query = parse("quarterly", at(12).date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -707,7 +746,10 @@ async fn a_folder_the_matches_are_in_is_offered_as_a_token_that_parses_back() {
         .expect("the matches are in folders, so a folder chip is offered");
 
     let refined = postio_search::facets::append(query.input(), &folder.token);
-    let refined = parse(&refined, at(12).date_naive());
+    let refined = parse(
+        &refined,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -750,7 +792,10 @@ async fn the_size_refinement_is_spelled_the_way_the_parser_reads_it() {
             .expect("create");
     }
 
-    let query = parse("quarterly", at(12).date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -772,7 +817,7 @@ async fn the_size_refinement_is_spelled_the_way_the_parser_reads_it() {
 
     let refined = parse(
         &postio_search::facets::append(query.input(), &large.token),
-        at(12).date_naive(),
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
     );
     let request = SearchRequest {
         mailboxes: None,
@@ -800,7 +845,10 @@ async fn a_query_that_matches_nothing_offers_nothing_rather_than_dead_ends() {
         .expect("schema");
     let (account, _) = split_across_scopes(&connection).await;
 
-    let query = parse("nothingmatchesthis", at(12).date_naive());
+    let query = parse(
+        "nothingmatchesthis",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -837,7 +885,10 @@ async fn found(
     account: postio_model::AccountId,
     text: &str,
 ) -> Vec<postio_model::MessageId> {
-    let query = parse(text, at(12).date_naive());
+    let query = parse(
+        text,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account),
@@ -1139,7 +1190,10 @@ async fn newest_order_answers_in_date_order_however_the_ranking_disagrees() {
     )
     .await;
 
-    let query = parse("report", at(12).date_naive());
+    let query = parse(
+        "report",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let ranked = search(
         &connection,
         &SearchRequest {
@@ -1216,7 +1270,10 @@ async fn search_for(
     account: &postio_model::Account,
     query: &str,
 ) -> postio_search::SearchResults {
-    let parsed = parse(query, at(12).date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: postio_model::AccountScope::Account(account.id),
@@ -1320,7 +1377,10 @@ async fn the_caveat_is_about_the_scope_that_was_searched() {
     let unread = message(&connection, &account, archive, "bob", "Quarterly", at(8)).await;
     body_not_here(&connection, &unread).await;
 
-    let parsed = parse("quarterly", at(12).date_naive());
+    let parsed = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let inbox_only = SearchRequest {
         mailboxes: None,
         account: postio_model::AccountScope::Account(account.id),
@@ -1387,7 +1447,10 @@ async fn sender_affinity_from_contacts_reaches_the_ranking() {
         .await
         .expect("seed ada's contact");
 
-    let query = parse("report", at(12).date_naive());
+    let query = parse(
+        "report",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -1741,7 +1804,10 @@ async fn all_mail_leaves_out_drafts_junk_and_trash_unless_in_names_one() {
     let account = a_quarterly_in_every_role(&connection).await;
 
     let hits = async |text: &str| {
-        let query = parse(text, at(12).date_naive());
+        let query = parse(
+            text,
+            postio_model::chrono_bridge::to_date(at(12).date_naive()),
+        );
         let request = SearchRequest {
             mailboxes: None,
             account: AccountScope::Account(account.id),
@@ -1765,7 +1831,10 @@ async fn all_mail_leaves_out_drafts_junk_and_trash_unless_in_names_one() {
     assert_eq!(hits("quarterly in:junk").await, 1, "in: reaches junk");
     assert_eq!(hits("quarterly in:drafts").await, 1, "in: reaches drafts");
 
-    let query = parse("quarterly", at(12).date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -1821,7 +1890,10 @@ async fn whether_the_corpus_is_complete_is_read_off_the_folders_not_the_messages
         .await
         .expect("schema");
     let (account, _) = test_support::account_with_inbox(&connection).await;
-    let parsed = parse("quarterly", at(12).date_naive());
+    let parsed = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: postio_model::AccountScope::Account(account.id),
@@ -1905,7 +1977,10 @@ async fn a_message_moved_today_is_as_old_as_its_own_date() {
     repository.create(&mut older).await.expect("older");
     repository.create(&mut newer).await.expect("newer");
 
-    let query = parse("invoice", now.date_naive());
+    let query = parse(
+        "invoice",
+        postio_model::chrono_bridge::to_date(now.date_naive()),
+    );
     let ranked = search(
         &connection,
         &SearchRequest {
@@ -1968,7 +2043,10 @@ async fn a_senders_mail_found_by_its_name_comes_newest_first() {
         repository.create(&mut issue).await.expect("issue");
         issues.push((age, issue.id));
     }
-    let query = parse("weekly engineer", now.date_naive());
+    let query = parse(
+        "weekly engineer",
+        postio_model::chrono_bridge::to_date(now.date_naive()),
+    );
     let ranked = search(
         &connection,
         &SearchRequest {
@@ -2028,7 +2106,10 @@ async fn a_subject_that_says_part_of_the_query_beats_a_passing_mention() {
         days(1),
     )
     .await;
-    let query = parse("zoom link voice lessons", now.date_naive());
+    let query = parse(
+        "zoom link voice lessons",
+        postio_model::chrono_bridge::to_date(now.date_naive()),
+    );
     let ranked = search(
         &connection,
         &SearchRequest {
@@ -2116,7 +2197,10 @@ async fn searched(
     forgiving: bool,
 ) -> Vec<postio_model::MessageId> {
     let connection = database.connect().await.expect("checkout");
-    let mut query = parse(text, at(12).date_naive());
+    let mut query = parse(
+        text,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     if forgiving {
         query = query.forgiving();
     }
@@ -2200,7 +2284,10 @@ async fn conversed(
     (offset, limit): (u32, u32),
 ) -> postio_search::results::ConversationResults {
     let connection = database.connect().await.expect("checkout");
-    let mut query = parse(text, at(12).date_naive());
+    let mut query = parse(
+        text,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     if forgiving {
         query = query.forgiving();
     }
@@ -2652,7 +2739,10 @@ async fn gtk_search_path_is_pinned() {
 
     let now = Utc.with_ymd_and_hms(2026, 8, 30, 12, 0, 0).unwrap();
     for expected in &PINNED_ANSWERS {
-        let query = parse(expected.query, now.date_naive());
+        let query = parse(
+            expected.query,
+            postio_model::chrono_bridge::to_date(now.date_naive()),
+        );
         let request = SearchRequest {
             mailboxes: None,
             account: AccountScope::Account(account.id),

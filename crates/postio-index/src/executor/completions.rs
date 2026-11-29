@@ -297,7 +297,12 @@ async fn count_all(
     let queries: Vec<postio_search::ParsedQuery> = groups
         .iter()
         .flat_map(|group| group.iter())
-        .map(|completion| postio_search::parse(&completion.query, undated()))
+        .map(|completion| {
+            postio_search::parse(
+                &completion.query,
+                postio_model::chrono_bridge::to_date(undated()),
+            )
+        })
         .collect();
     let mut found = counts(connection, account, &queries, COMPLETION_COUNT_CAP)
         .await?
@@ -459,7 +464,7 @@ async fn people(
             name: row.opt_text(1)?.filter(|name| !name.is_empty()),
             received: u64::try_from(received).unwrap_or(0),
             sent: u64::try_from(sent).unwrap_or(0),
-            last,
+            last: last.map(postio_model::chrono_bridge::to_timestamp),
         })
     })
     .await?;

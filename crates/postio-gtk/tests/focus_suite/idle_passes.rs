@@ -16,7 +16,10 @@ use crate::support::{self, Fixture};
 
 async fn hits(fixture: &Fixture, account: AccountId, query: &str) -> Vec<MessageId> {
     let connection = fixture.database.connect().await.expect("a connection");
-    let parsed = parse(query, Utc::now().date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     search(
         &connection,
         &SearchRequest {

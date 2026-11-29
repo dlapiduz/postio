@@ -41,7 +41,7 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
         ("nebula is:unread", Scope::AllMail, Some(first.id)),
         ("nebula", Scope::Inbox, Some(first.id)),
     ] {
-        let query = parse(text, now.date_naive());
+        let query = parse(text, postio_model::chrono_bridge::to_date(now.date_naive()));
         for order in [ResultOrder::Relevance, ResultOrder::Newest] {
             let results = search(
                 &connection,
@@ -69,7 +69,10 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
             .await
             .unwrap();
     assert_eq!(documents, 1);
-    let query = parse("nebula", now.date_naive());
+    let query = parse(
+        "nebula",
+        postio_model::chrono_bridge::to_date(now.date_naive()),
+    );
     let counts = facets(
         &connection,
         &SearchRequest {
@@ -105,7 +108,10 @@ async fn one_content_hit_uses_a_qualifying_mailbox_occurrence() {
         );
     }
     repo.delete(&[first.id]).await.unwrap();
-    let query = parse("nebula", now.date_naive());
+    let query = parse(
+        "nebula",
+        postio_model::chrono_bridge::to_date(now.date_naive()),
+    );
     let results = search(
         &connection,
         &SearchRequest {
@@ -182,7 +188,7 @@ async fn body_and_header_indexes_are_owned_once_and_repair_invalidates_them() {
     .unwrap();
     repo.delete(&[first.id]).await.unwrap();
     for text in ["uniquequasar", "header:x-mailer=shared-fixture"] {
-        let query = parse(text, now.date_naive());
+        let query = parse(text, postio_model::chrono_bridge::to_date(now.date_naive()));
         let results = search(
             &connection,
             &SearchRequest {

@@ -257,7 +257,10 @@ mod tests {
     #[test]
     fn show_mail_query_is_read_back_as_the_filter_it_means() {
         let query = show_mail_query(&["ada@work.example".into(), "ada@home.example".into()]);
-        let parsed = postio_search::parse(&query, now().date_naive());
+        let parsed = postio_search::parse(
+            &query,
+            postio_model::chrono_bridge::to_date(now().date_naive()),
+        );
         let filters: Vec<_> = parsed.filters().map(|c| c.filter.clone()).collect();
         assert_eq!(
             filters,
@@ -271,7 +274,10 @@ mod tests {
     #[test]
     fn an_address_that_could_not_be_typed_back_is_quoted() {
         let query = show_mail_query(&["odd one@example.com".into()]);
-        let parsed = postio_search::parse(&query, now().date_naive());
+        let parsed = postio_search::parse(
+            &query,
+            postio_model::chrono_bridge::to_date(now().date_naive()),
+        );
         let filters: Vec<_> = parsed.filters().map(|c| c.filter.clone()).collect();
         assert_eq!(
             filters,

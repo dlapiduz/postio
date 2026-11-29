@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 # Owns the HTML-to-text extraction the `body` column requires: "raw markup must never reach this
 # column" is enforced by the crate that holds it (#327).
 postio-body = { workspace = true }

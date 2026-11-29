@@ -88,7 +88,10 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str, aware: bool) -> Vec<MessageId> {
-    let mut parsed = parse(query, at(12).date_naive());
+    let mut parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     if aware {
         parsed = parsed.contact_aware();
     }

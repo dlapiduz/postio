@@ -364,7 +364,9 @@ pub fn results_arrive(app: &mut App, opened: &[Effect], subjects: &[&str]) {
                 mailbox_id: MailboxId::new(1),
                 subject: Some((*subject).to_owned()),
                 from: Some(EmailAddress::new(Some("Ada Moreno"), "ada@example.com")),
-                newest_match: Utc.with_ymd_and_hms(2026, 9, 20, 9, 0, 0).unwrap(),
+                newest_match: postio_model::chrono_bridge::to_timestamp(
+                    Utc.with_ymd_and_hms(2026, 9, 20, 9, 0, 0).unwrap(),
+                ),
                 messages: 1,
                 unread: false,
                 has_attachments: false,

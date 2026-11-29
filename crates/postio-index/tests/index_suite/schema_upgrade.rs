@@ -34,7 +34,10 @@ async fn a_listed_message(connection: &Connection, subject: &str) -> Message {
 }
 
 async fn hits(connection: &Connection, account: postio_model::AccountId, query: &str) -> Vec<i64> {
-    let parsed = postio_search::parse(query, chrono::Utc::now().date_naive());
+    let parsed = postio_search::parse(
+        query,
+        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+    );
     postio_index::search(
         connection,
         &postio_index::SearchRequest {

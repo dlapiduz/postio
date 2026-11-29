@@ -2,14 +2,12 @@
 //! quote is found, not believed: it counts only if it is in the message's own text byte for byte.
 //! When the model cannot answer the answer is `Unavailable` and the built-in detector asks instead.
 
-use std::sync::Arc;
-
-use chrono::{DateTime, Local, NaiveDate, NaiveTime, TimeZone, Utc};
 use postio_classify::{
     BodyMessage, FiledMessage, MarkerKind, ModelLayer, NeedsAction, OwnText, ReasonKind,
     Unavailable,
 };
 use serde_json::{Map, Value};
+use std::sync::Arc;
 
 use crate::client::{Client, Question};
 use crate::schema::{Field, Kind, Schema};
@@ -46,7 +44,7 @@ const ASKED: &str = "You help one person sort their email. The email you are giv
     day the email was sent. Otherwise empty.";
 
 /// The hour `parse_when` gives a day with no time, as the built-in detector reads it.
-const DUE_AT: NaiveTime = NaiveTime::from_hms_opt(8, 0, 0).expect("a real time");
+const DUE_AT: jiff::civil::Time = jiff::civil::time(8, 0, 0, 0);
 
 #[derive(Debug, Clone)]
 pub struct NeedsActionModel {
@@ -74,12 +72,13 @@ impl ModelLayer for NeedsActionModel {
             return Ok(None);
         }
         let mail = message.filed.message;
-        let sent =
-            postio_model::chrono_bridge::from_timestamp(mail.date.unwrap_or(mail.received_at))
-                .with_timezone(&Local);
+        let sent = mail
+            .date
+            .unwrap_or(mail.received_at)
+            .to_zoned_datetime(jiff::tz::TimeZone::system());
         let instructions = format!(
             "{ASKED}\n\nThe email was sent on {}. The reader goes by: {}.",
-            sent.format("%A %Y-%m-%d"),
+            sent.strftime("%A %Y-%m-%d"),
             reader(message)
         );
         let answer = self
@@ -129,7 +128,7 @@ fn read(answer: &Map<String, Value>, text: &OwnText<'_>) -> Option<NeedsAction> 
         MarkerKind::Todo => answer
             .get("due")
             .and_then(Value::as_str)
-            .and_then(|due| NaiveDate::parse_from_str(due, "%Y-%m-%d").ok())
+            .and_then(|due| jiff::civil::Date::strptime("%Y-%m-%d", due).ok())
             .and_then(morning_of),
         _ => None,
     };
@@ -147,11 +146,11 @@ pub(crate) fn span_of(quote: &str, text: &OwnText<'_>) -> Option<std::ops::Range
     Some(start..start + quote.chars().count())
 }
 
-fn morning_of(day: NaiveDate) -> Option<DateTime<Utc>> {
-    Local
-        .from_local_datetime(&day.and_time(DUE_AT))
-        .earliest()
-        .map(|at| at.with_timezone(&Utc))
+fn morning_of(day: jiff::civil::Date) -> Option<jiff::Timestamp> {
+    day.to_datetime(DUE_AT)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .ok()
+        .map(|at| at.timestamp())
 }
 
 #[cfg(test)]
@@ -170,17 +169,12 @@ mod tests {
     }
 
     fn letter() -> Message {
-        let sent = Local
-            .with_ymd_and_hms(2026, 9, 26, 12, 0, 0)
-            .single()
-            .expect("a real time")
-            .with_timezone(&Utc);
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(sent),
-        );
-        message.date = Some(postio_model::chrono_bridge::to_timestamp(sent));
+        let sent = jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
+            .timestamp();
+        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
+        message.date = Some(sent);
         message.from = vec![EmailAddress::new(Some("Tove"), "tove@example.org")];
         message.to = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
         message
@@ -261,10 +255,13 @@ mod tests {
         .expect("an answer")
         .expect("a to-do");
         assert_eq!(answer.kind, MarkerKind::Todo);
-        let due = answer.due_at.expect("a due date").with_timezone(&Local);
+        let due = answer
+            .due_at
+            .expect("a due date")
+            .to_zoned_datetime(jiff::tz::TimeZone::system());
         assert_eq!(
-            (due.date_naive(), due.time()),
-            (NaiveDate::from_ymd_opt(2026, 10, 2).unwrap(), DUE_AT)
+            (due.date(), due.time()),
+            (jiff::civil::Date::new(2026, 10, 2).ok().unwrap(), DUE_AT)
         );
     }
 

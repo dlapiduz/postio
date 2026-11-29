@@ -32,7 +32,10 @@ async fn results_for(
     account: &postio_model::Account,
     typed: &str,
 ) -> postio_search::SearchResults {
-    let query = parse(typed, at(12).date_naive());
+    let query = parse(
+        typed,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),

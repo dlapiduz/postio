@@ -1138,10 +1138,12 @@ mod dropdown {
             mailbox_id: MailboxId::new(1),
             subject: Some(subject.to_owned()),
             from: Some(from),
-            newest_match: Local
-                .with_ymd_and_hms(2026, 9, 26, 9, 0, 0)
-                .unwrap()
-                .to_utc(),
+            newest_match: postio_model::chrono_bridge::to_timestamp(
+                Local
+                    .with_ymd_and_hms(2026, 9, 26, 9, 0, 0)
+                    .unwrap()
+                    .to_utc(),
+            ),
             messages: 3,
             unread: false,
             has_attachments: false,
@@ -2561,7 +2563,7 @@ mod dropdown {
             address: address.to_owned(),
             received,
             sent,
-            last: Some(today().to_utc()),
+            last: Some(postio_model::chrono_bridge::to_timestamp(today().to_utc())),
         }
     }
 

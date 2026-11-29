@@ -10,6 +10,7 @@ repository.workspace = true
 
 [dependencies]
 chrono = { workspace = true }
+jiff = { workspace = true }
 postio-client = { workspace = true }
 postio-config = { workspace = true }
 postio-core = { workspace = true }
@@ -23,7 +24,6 @@ postio-workspace-hack.workspace = true
 
 [dev-dependencies]
 async-channel = { workspace = true }
-jiff = { workspace = true }
 tempfile = { workspace = true }
 
 [lints]

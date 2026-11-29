@@ -56,7 +56,8 @@ pub async fn people(
                     address,
                     received: counted.from,
                     sent: counted.to,
-                    last: DateTime::from_timestamp_millis(counted.last),
+                    last: DateTime::from_timestamp_millis(counted.last)
+                        .map(postio_model::chrono_bridge::to_timestamp),
                 },
             ))
         })

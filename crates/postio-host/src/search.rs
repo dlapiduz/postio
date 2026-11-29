@@ -295,7 +295,7 @@ pub async fn saved_counts(
     });
     let mut counted = Vec::with_capacity(searches.len());
     for ((key, text), seen) in searches.iter().zip(seen) {
-        let query = postio_search::parse(text, today);
+        let query = postio_search::parse(text, postio_model::chrono_bridge::to_date(today));
         let limit = if seen.is_some() { NEW_CAP } else { 1 };
         let found = conversations(
             database,
@@ -318,7 +318,10 @@ pub async fn saved_counts(
                     .hits
                     .iter()
                     .take_while(|hit| {
-                        hit.newest_match > postio_model::chrono_bridge::from_timestamp(seen)
+                        hit.newest_match
+                            > postio_model::chrono_bridge::to_timestamp(
+                                postio_model::chrono_bridge::from_timestamp(seen),
+                            )
                     })
                     .count() as u64;
                 let stopped = fresh == u64::from(NEW_CAP)

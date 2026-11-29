@@ -1,9 +1,8 @@
-use chrono::NaiveDate;
 use postio_search::parse;
 use postio_search::query::{Field, Filter, ParsedQuery, State, TokenKind};
 
-fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 8, 22).unwrap()
+fn today() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 8, 22).ok().unwrap()
 }
 
 fn q(input: &str) -> ParsedQuery {
@@ -18,8 +17,10 @@ fn text(input: &str) -> Vec<String> {
     q(input).text_terms().map(|t| t.value.clone()).collect()
 }
 
-fn date(y: i32, m: u32, d: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(y, m, d).unwrap()
+fn date(y: i32, m: u32, d: u32) -> jiff::civil::Date {
+    jiff::civil::Date::new(y as i16, m as i8, d as i8)
+        .ok()
+        .unwrap()
 }
 
 #[test]

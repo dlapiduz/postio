@@ -107,13 +107,23 @@ pub async fn search_events<Z: TimeZone>(
         let not = if clause.negated { "NOT " } else { "" };
         let condition = match &clause.filter {
             Filter::After(day) => {
-                let at = bind(midnight(*day, zone).timestamp_millis().bind(), &mut params);
+                let at = bind(
+                    midnight(postio_model::chrono_bridge::from_date(*day), zone)
+                        .timestamp_millis()
+                        .bind(),
+                    &mut params,
+                );
                 format!(
                     "{not}EXISTS (SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id AND o.start_utc >= {at})"
                 )
             }
             Filter::Before(day) => {
-                let at = bind(midnight(*day, zone).timestamp_millis().bind(), &mut params);
+                let at = bind(
+                    midnight(postio_model::chrono_bridge::from_date(*day), zone)
+                        .timestamp_millis()
+                        .bind(),
+                    &mut params,
+                );
                 format!(
                     "{not}EXISTS (SELECT 1 FROM event_occurrences o WHERE o.event_id = e.id AND o.start_utc < {at})"
                 )

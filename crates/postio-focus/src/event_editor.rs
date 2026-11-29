@@ -129,9 +129,13 @@ impl Editor {
             return self.when(now);
         };
         let typed = self.text(EditorField::Starts);
-        let start = postio_search::date::parse_move(typed, now, keep)
-            .map(|at| at.to_utc())
-            .ok_or_else(|| words::unread_start(typed))?;
+        let start = postio_search::date::parse_move(
+            typed,
+            postio_model::chrono_bridge::to_system_zoned(now),
+            postio_model::chrono_bridge::to_time(keep),
+        )
+        .map(|at| postio_model::chrono_bridge::from_zoned(&at).to_utc())
+        .ok_or_else(|| words::unread_start(typed))?;
         Ok((start, start + length))
     }
 
@@ -144,15 +148,21 @@ impl Editor {
         let opened = self.opened.as_ref();
         let start = match opened {
             Some((text, start, ..)) if text == starts => *start,
-            _ => postio_search::date::parse_when(starts, now)
-                .map(|at| at.to_utc())
-                .ok_or_else(|| words::unread_start(starts))?,
+            _ => postio_search::date::parse_when(
+                starts,
+                postio_model::chrono_bridge::to_system_zoned(now),
+            )
+            .map(|at| postio_model::chrono_bridge::from_zoned(&at).to_utc())
+            .ok_or_else(|| words::unread_start(starts))?,
         };
         let end = match opened {
             Some((_, from, text, end)) if text == ends => start + (*end - *from),
-            _ => postio_search::date::parse_end(ends, start.with_timezone(&Local))
-                .map(|at| at.to_utc())
-                .ok_or_else(|| words::unread_end(ends))?,
+            _ => postio_search::date::parse_end(
+                ends,
+                postio_model::chrono_bridge::to_system_zoned(start.with_timezone(&Local)),
+            )
+            .map(|at| postio_model::chrono_bridge::from_zoned(&at).to_utc())
+            .ok_or_else(|| words::unread_end(ends))?,
         };
         Ok((start, end))
     }

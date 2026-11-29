@@ -80,7 +80,7 @@ impl Report {
         let today = postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive();
         let quoted = format!("\"{words}\"");
         for (label, typed) in [("as typed", words), ("quoted", quoted.as_str())] {
-            let parsed = postio_search::parse(typed, today);
+            let parsed = postio_search::parse(typed, postio_model::chrono_bridge::to_date(today));
             for run in 1..=2 {
                 let started = std::time::Instant::now();
                 let found = crate::search::execute_with_snippets(

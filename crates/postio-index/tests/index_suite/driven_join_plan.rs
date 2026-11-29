@@ -43,7 +43,7 @@ async fn a_word_with_a_date_filter_seeks_each_hit_by_its_content() {
         "quarterly before:2025-04-01",
         "quarterly after:2025-02-01 before:2025-06-01",
     ] {
-        let query = parse(text, today);
+        let query = parse(text, postio_model::chrono_bridge::to_date(today));
         for order in [ResultOrder::Relevance, ResultOrder::Newest] {
             let request = SearchRequest {
                 mailboxes: None,
@@ -197,7 +197,7 @@ async fn a_conversation_search_with_a_date_filter_seeks_each_hit_by_its_content(
         "quarterly from:ada after:2026-06-01",
         "quarterly -figures before:2026-08-01",
     ] {
-        let query = parse(text, today());
+        let query = parse(text, postio_model::chrono_bridge::to_date(today()));
         let relaxations = postio_search::relax::relax(&query);
         for scope in scopes {
             for order in [ConversationOrder::BestMatch, ConversationOrder::Newest] {
@@ -359,7 +359,7 @@ async fn the_walk_reads_its_people_labels_and_files_from_the_row() {
         "is:replied",
         "quarterly is:replied",
     ] {
-        let query = parse(text, today());
+        let query = parse(text, postio_model::chrono_bridge::to_date(today()));
         let request = ConversationRequest {
             account: AccountScope::Account(account.id),
             query: &query,

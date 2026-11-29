@@ -59,7 +59,9 @@ pub async fn execute_with_snippets(
     {
         let offered = postio_search::parse(
             &offer.term,
-            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
+            postio_model::chrono_bridge::to_date(
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
+            ),
         );
         if let Some(mut found) = run(connection, account, &offered, scope, order).await
             && found.total_hits > 0
@@ -705,7 +707,9 @@ async fn read_matches(
                         name: name.clone(),
                     },
                     passage: Some(whole(name, marks)),
-                    when: when.map(postio_model::chrono_bridge::from_timestamp),
+                    when: when
+                        .map(postio_model::chrono_bridge::from_timestamp)
+                        .map(postio_model::chrono_bridge::to_timestamp),
                 },
             });
         }
@@ -721,7 +725,9 @@ async fn read_matches(
                         location: file.location.clone(),
                     },
                     passage: postio_search::passage::cut(&file.text, &words, FirstLine::Any),
-                    when: when.map(postio_model::chrono_bridge::from_timestamp),
+                    when: when
+                        .map(postio_model::chrono_bridge::from_timestamp)
+                        .map(postio_model::chrono_bridge::to_timestamp),
                 },
             });
         }
@@ -729,7 +735,9 @@ async fn read_matches(
             let own = body.own_match(&words, FirstLine::Avoided);
             let has_own = own.is_some() || !in_files.is_empty();
             if let Some(mut own) = own {
-                own.when = when.map(postio_model::chrono_bridge::from_timestamp);
+                own.when = when
+                    .map(postio_model::chrono_bridge::from_timestamp)
+                    .map(postio_model::chrono_bridge::to_timestamp);
                 found.push(ConversationMatch {
                     message: Some(member.id),
                     to: to.clone(),
@@ -978,7 +986,7 @@ pub async fn stats(
     let base = limited(
         connection,
         account,
-        &postio_search::parse(query, today),
+        &postio_search::parse(query, postio_model::chrono_bridge::to_date(today)),
         mailboxes,
         ResultOrder::Newest,
         STATS_CAP,
@@ -986,7 +994,10 @@ pub async fn stats(
     .await?;
     let mut sets: Vec<HashSet<MessageId>> = Vec::with_capacity(4);
     for state in ["is:unread", "is:flagged", "is:automated", "is:replied"] {
-        let narrowed = postio_search::parse(&format!("{query} {state}"), today);
+        let narrowed = postio_search::parse(
+            &format!("{query} {state}"),
+            postio_model::chrono_bridge::to_date(today),
+        );
         let found = limited(
             connection,
             account,
@@ -1022,7 +1033,9 @@ pub async fn stats(
                 .rsplit_once('@')
                 .map(|(_, domain)| domain.to_owned())
                 .unwrap_or(address),
-            GroupBy::Month => hit.received_at.format("%Y-%m").to_string(),
+            GroupBy::Month => postio_model::chrono_bridge::from_timestamp(hit.received_at)
+                .format("%Y-%m")
+                .to_string(),
         };
         let group = by_key.entry(key.clone()).or_insert_with(|| StatsGroup {
             key,

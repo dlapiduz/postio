@@ -594,26 +594,32 @@ pub fn filter_button_label(
         });
         return match (after, before) {
             (Some(after), Some(before)) if after.day() == 1 && before.day() == 1 => {
-                let last = before.pred_opt().unwrap_or(before);
+                let last = before.yesterday().unwrap_or(before);
                 if (last.year(), last.month()) == (after.year(), after.month()) {
-                    month_word(after, today)
+                    month_word(postio_model::chrono_bridge::from_date(after), today)
                 } else {
                     format!(
                         "{} \u{2013} {}",
-                        month_word(after, today),
-                        month_word(last, today)
+                        month_word(postio_model::chrono_bridge::from_date(after), today),
+                        month_word(postio_model::chrono_bridge::from_date(last), today)
                     )
                 }
             }
             (Some(after), Some(before)) => {
                 format!(
                     "{} \u{2013} {}",
-                    day_word(after, today),
-                    day_word(before, today)
+                    day_word(postio_model::chrono_bridge::from_date(after), today),
+                    day_word(postio_model::chrono_bridge::from_date(before), today)
                 )
             }
-            (Some(after), None) => format!("Since {}", day_word(after, today)),
-            (None, Some(before)) => format!("Before {}", day_word(before, today)),
+            (Some(after), None) => format!(
+                "Since {}",
+                day_word(postio_model::chrono_bridge::from_date(after), today)
+            ),
+            (None, Some(before)) => format!(
+                "Before {}",
+                day_word(postio_model::chrono_bridge::from_date(before), today)
+            ),
             (None, None) => kind.title().to_owned(),
         };
     }
@@ -828,10 +834,10 @@ pub struct DatePreset {
 
 /// Custom… (`CUSTOM_DATE`) follows them and writes nothing itself.
 pub fn date_presets(today: chrono::NaiveDate) -> [DatePreset; 5] {
-    let starts = postio_search::facets::preset_starts(today);
+    let starts = postio_search::facets::preset_starts(postio_model::chrono_bridge::to_date(today));
     let preset = |label, count_at: usize| DatePreset {
         label,
-        start: starts[count_at],
+        start: starts[count_at].map(postio_model::chrono_bridge::from_date),
         count_at,
     };
     [
@@ -962,7 +968,7 @@ pub struct FieldChip {
 
 pub fn field_chips(typed: &str, today: chrono::NaiveDate) -> Vec<FieldChip> {
     use postio_search::query::TokenKind;
-    postio_search::parse(typed, today)
+    postio_search::parse(typed, postio_model::chrono_bridge::to_date(today))
         .tokens()
         .iter()
         .filter_map(|token| {
@@ -2409,7 +2415,7 @@ mod tests {
             line(
                 &[
                     Filter::From("ada@example.com".into()),
-                    Filter::After(date(2026, 7, 1))
+                    Filter::After(postio_model::chrono_bridge::to_date(date(2026, 7, 1)))
                 ],
                 9,
                 1
@@ -2439,7 +2445,7 @@ mod tests {
                 &[
                     Filter::In("Archive".into()),
                     Filter::Label("Atlas".into()),
-                    Filter::Before(date(2026, 3, 1))
+                    Filter::Before(postio_model::chrono_bridge::to_date(date(2026, 3, 1)))
                 ],
                 0,
                 1
@@ -2482,27 +2488,47 @@ mod tests {
         );
         assert_eq!(label(FilterKind::Date, &[]), "Date");
         assert_eq!(
-            label(FilterKind::Date, &[Filter::After(date(2026, 7, 1))]),
+            label(
+                FilterKind::Date,
+                &[Filter::After(postio_model::chrono_bridge::to_date(date(
+                    2026, 7, 1
+                )))]
+            ),
             "Since July"
         );
         assert_eq!(
-            label(FilterKind::Date, &[Filter::After(date(2026, 7, 14))]),
+            label(
+                FilterKind::Date,
+                &[Filter::After(postio_model::chrono_bridge::to_date(date(
+                    2026, 7, 14
+                )))]
+            ),
             "Since 14 Jul"
         );
         assert_eq!(
-            label(FilterKind::Date, &[Filter::After(date(2025, 7, 1))]),
+            label(
+                FilterKind::Date,
+                &[Filter::After(postio_model::chrono_bridge::to_date(date(
+                    2025, 7, 1
+                )))]
+            ),
             "Since July 2025"
         );
         assert_eq!(
-            label(FilterKind::Date, &[Filter::Before(date(2026, 3, 1))]),
+            label(
+                FilterKind::Date,
+                &[Filter::Before(postio_model::chrono_bridge::to_date(date(
+                    2026, 3, 1
+                )))]
+            ),
             "Before March"
         );
         assert_eq!(
             label(
                 FilterKind::Date,
                 &[
-                    Filter::After(date(2026, 7, 1)),
-                    Filter::Before(date(2026, 10, 1))
+                    Filter::After(postio_model::chrono_bridge::to_date(date(2026, 7, 1))),
+                    Filter::Before(postio_model::chrono_bridge::to_date(date(2026, 10, 1)))
                 ]
             ),
             "July \u{2013} September"
@@ -2511,8 +2537,8 @@ mod tests {
             label(
                 FilterKind::Date,
                 &[
-                    Filter::After(date(2026, 8, 1)),
-                    Filter::Before(date(2026, 9, 1))
+                    Filter::After(postio_model::chrono_bridge::to_date(date(2026, 8, 1))),
+                    Filter::Before(postio_model::chrono_bridge::to_date(date(2026, 9, 1)))
                 ]
             ),
             "August"
@@ -2821,7 +2847,12 @@ mod tests {
     fn a_saved_search_is_named_from_its_words_and_its_people() {
         let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 26).unwrap();
         let ada = |address: &str| (address == "ada@example.com").then(|| "Ada Moreno".to_owned());
-        let named = |query: &str| save_name(&postio_search::parse(query, today), &ada);
+        let named = |query: &str| {
+            save_name(
+                &postio_search::parse(query, postio_model::chrono_bridge::to_date(today)),
+                &ada,
+            )
+        };
         assert_eq!(
             named("from:ada@example.com after:2026-07-01 atlas budget"),
             "Atlas budget from Ada",
@@ -2907,7 +2938,7 @@ mod tests {
         let query = postio_search::parse(
             "from:{ada@example.com tomas@example.com} to:{ada@example.com bo} \
              label:{Atlas Harbor} in:{Inbox Archive} subject:{budget plan}",
-            today,
+            postio_model::chrono_bridge::to_date(today),
         );
         let lines: Vec<String> = postio_search::relax::relax(&query)
             .iter()
@@ -2932,7 +2963,7 @@ mod tests {
         let ada = |address: &str| address.starts_with("ada").then(|| "Ada Moreno".to_owned());
         let query = postio_search::parse(
             "from:ada has:attachment before:2026-03-01 subject:\"budget v4\"",
-            today,
+            postio_model::chrono_bridge::to_date(today),
         );
         let lines: Vec<String> = postio_search::relax::relax(&query)
             .iter()
@@ -2952,7 +2983,7 @@ mod tests {
 
         let other = postio_search::parse(
             "label:Atlas after:2026-07-01 -from:ben@example.org is:unread atlas budget",
-            today,
+            postio_model::chrono_bridge::to_date(today),
         );
         let lines: Vec<String> = postio_search::relax::relax(&other)
             .iter()

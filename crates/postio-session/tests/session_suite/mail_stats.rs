@@ -78,7 +78,10 @@ async fn world() -> World {
 #[tokio::test]
 async fn pages_walk_the_shared_folders_newest_first_and_stop_at_the_end() {
     let world = world().await;
-    let query = postio_search::parse("harbour", day(50).date_naive());
+    let query = postio_search::parse(
+        "harbour",
+        postio_model::chrono_bridge::to_date(day(50).date_naive()),
+    );
     let shared = [world.inbox];
     let first = page(
         &world.connection,
@@ -154,8 +157,8 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
             StatsGroup {
                 key: "ada@example.com".to_owned(),
                 count: 3,
-                first: day(0),
-                last: day(40),
+                first: postio_model::chrono_bridge::to_timestamp(day(0)),
+                last: postio_model::chrono_bridge::to_timestamp(day(40)),
                 unread: 1,
                 flagged: 1,
                 automated: 0,
@@ -164,8 +167,8 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
             StatsGroup {
                 key: "grace@example.net".to_owned(),
                 count: 1,
-                first: day(2),
-                last: day(2),
+                first: postio_model::chrono_bridge::to_timestamp(day(2)),
+                last: postio_model::chrono_bridge::to_timestamp(day(2)),
                 unread: 1,
                 flagged: 0,
                 automated: 0,

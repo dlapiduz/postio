@@ -772,9 +772,13 @@ fn recent_searches(today: chrono::NaiveDate) -> [(String, i64); 3] {
 }
 
 async fn found(connection: &Connection, query: &str, now: DateTime<Utc>) -> (u64, bool) {
-    let parsed = postio_search::natural::lower(query, now.date_naive(), &|_| None)
-        .forgiving()
-        .contact_aware();
+    let parsed = postio_search::natural::lower(
+        query,
+        postio_model::chrono_bridge::to_date(now.date_naive()),
+        &|_| None,
+    )
+    .forgiving()
+    .contact_aware();
     let results = postio_index::executor::search_conversations(
         connection,
         &postio_index::executor::ConversationRequest {

@@ -190,7 +190,10 @@ fn now() -> DateTime<Utc> {
 async fn run(query: &str, limit: u32) -> Duration {
     let corpus = corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(corpus.account_id),
@@ -210,7 +213,10 @@ async fn run(query: &str, limit: u32) -> Duration {
 async fn run_facets(query: &str) -> Duration {
     let corpus = corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(corpus.account_id),
@@ -356,7 +362,10 @@ async fn build_multi_account_corpus() -> MultiAccount {
 async fn run_multi_account(query: &str, account: AccountScope) -> Duration {
     let corpus = multi_account_corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account,

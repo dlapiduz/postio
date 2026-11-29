@@ -4,8 +4,6 @@
 //! runs to the end of input. Anything that is not a known keyword stays free text, so `foo:bar` and
 //! `https://example.com` search for themselves.
 
-use chrono::NaiveDate;
-
 use crate::date::parse_date;
 use crate::query::{
     Clause, Field, Filter, ParsedQuery, Partial, Span, State, TextTerm, Token, TokenKind,
@@ -15,7 +13,7 @@ use crate::size::parse_size;
 /// `today` is a parameter, not a clock read, so the function is pure and the bar can re-parse on
 /// every keystroke. Never fails: half-typed operators become [`Partial`]s, unknown operators free
 /// text.
-pub fn parse(input: &str, today: NaiveDate) -> ParsedQuery {
+pub fn parse(input: &str, today: jiff::civil::Date) -> ParsedQuery {
     let mut tokens = Vec::new();
     let mut cursor = 0usize;
 
@@ -84,7 +82,7 @@ fn opens_set(before: &str) -> bool {
         .is_some_and(|keyword| !keyword.contains([':', '"']) && Field::parse(keyword).is_some())
 }
 
-fn classify(raw: &str, today: NaiveDate) -> Option<TokenKind> {
+fn classify(raw: &str, today: jiff::civil::Date) -> Option<TokenKind> {
     if raw.chars().all(|ch| ch == '-' || ch == '"') {
         return None;
     }
@@ -129,7 +127,7 @@ fn unquote(value: &str) -> String {
 /// Unquoting happens here because `header:` splits its own value first: `header:x-mailer="mutt
 /// 1.5"` opens its quote inside the value, so stripping the outer quotes before the `=` leaves the
 /// opening one in.
-fn operator(negated: bool, field: Field, raw: &str, today: NaiveDate) -> TokenKind {
+fn operator(negated: bool, field: Field, raw: &str, today: jiff::civil::Date) -> TokenKind {
     let partial = |value: String| {
         TokenKind::Partial(Partial {
             negated,
@@ -214,7 +212,7 @@ fn operator(negated: bool, field: Field, raw: &str, today: NaiveDate) -> TokenKi
     }
 }
 
-fn set(field: Field, raw: &str, today: NaiveDate) -> Option<Filter> {
+fn set(field: Field, raw: &str, today: jiff::civil::Date) -> Option<Filter> {
     if !field.takes_set() {
         return None;
     }
@@ -292,8 +290,8 @@ fn header(negated: bool, raw: &str) -> TokenKind {
 mod tests {
     use super::*;
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 8, 22).unwrap()
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 8, 22).ok().unwrap()
     }
 
     #[test]

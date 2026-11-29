@@ -19,10 +19,8 @@ pub(crate) fn guarded(filed: &FiledMessage<'_>, facts: &dyn Facts) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::cell::RefCell;
-
-    use chrono::Utc;
     use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, Message, ThreadId};
+    use std::cell::RefCell;
 
     use super::*;
 
@@ -90,11 +88,8 @@ mod tests {
     }
 
     fn from(addresses: &[&str]) -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.from = addresses
             .iter()
             .map(|address| EmailAddress::new(None::<&str>, *address))

@@ -58,7 +58,13 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
         ],
         "screen 11's four times"
     );
-    let typed = postio_search::date::parse_when("tue 9am", now).expect("a time it reads");
+    let typed = postio_search::date::parse_when(
+        "tue 9am",
+        postio_model::chrono_bridge::to_system_zoned(now),
+    )
+    .as_ref()
+    .map(postio_model::chrono_bridge::from_zoned)
+    .expect("a time it reads");
     assert_eq!(
         typed,
         local(29, 9),
@@ -2016,7 +2022,7 @@ fn a_query_rule_s_preview_lists_what_it_matches_and_the_rule_holds_the_same() {
     assert_eq!(listed, receipts);
     let rule = postio_search::matcher::Matcher::new(&postio_search::parse(
         query,
-        chrono::Local::now().date_naive(),
+        postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
     ))
     .expect("a rule can hold by it as mail is filed");
     world.rt.block_on(async {

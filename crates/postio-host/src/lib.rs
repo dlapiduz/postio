@@ -2264,7 +2264,10 @@ impl Inner {
         offset: u32,
         limit: u32,
     ) -> Option<postio_search::results::SearchPage> {
-        let parsed = postio_search::parse(query, chrono::Local::now().date_naive());
+        let parsed = postio_search::parse(
+            query,
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
+        );
         let order = if newest_first {
             postio_search::ResultOrder::Newest
         } else {
@@ -2322,7 +2325,10 @@ impl Inner {
         &self,
         search: postio_client::protocol::Search,
     ) -> Option<postio_client::protocol::Found> {
-        let query = postio_search::parse(&search.query, chrono::Local::now().date_naive());
+        let query = postio_search::parse(
+            &search.query,
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
+        );
         let order = if search.newest_first {
             postio_search::ResultOrder::Newest
         } else {

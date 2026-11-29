@@ -25,7 +25,10 @@ pub async fn relaxation_counts(
 ) -> Result<Vec<Counted>> {
     let mut counts = Vec::with_capacity(relaxations.len());
     for relaxation in relaxations {
-        let query = postio_search::parse(&relaxation.query, today);
+        let query = postio_search::parse(
+            &relaxation.query,
+            postio_model::chrono_bridge::to_date(today),
+        );
         counts.push(count(connection, account, &query).await?);
     }
     Ok(counts)

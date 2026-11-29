@@ -166,7 +166,10 @@ fn now() -> DateTime<Utc> {
 async fn one_search(query: &str) -> Duration {
     let corpus = corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(corpus.account_id),
