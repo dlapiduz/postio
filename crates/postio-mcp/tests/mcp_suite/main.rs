@@ -2,6 +2,7 @@ mod app_socket;
 mod at_scale;
 mod audit;
 mod drafts;
+mod folders;
 mod harness;
 mod injection;
 mod one_store_at_a_time;
