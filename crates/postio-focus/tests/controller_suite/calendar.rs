@@ -912,3 +912,42 @@ fn a_calendar_change_reads_the_open_event_again() {
         "{effects:?}"
     );
 }
+
+#[test]
+fn the_reminder_keys_open_and_snooze_the_last_reminder_shown() {
+    let mut focus = linux();
+    assert!(
+        posted(&run(&mut focus, CommandId::SnoozeReminder)).is_empty(),
+        "nothing to snooze before a reminder"
+    );
+    let starts = local(24, 14);
+    let due = starts - chrono::Duration::minutes(10);
+    focus.handle_on(
+        Input::Event(postio_core::Event::ReminderDue {
+            event: EventId::new(2),
+            title: "Review".to_owned(),
+            starts,
+            due,
+            missed: false,
+        }),
+        &NoRows,
+    );
+
+    assert_eq!(
+        posted(&run(&mut focus, CommandId::SnoozeReminder)),
+        [postio_core::Command::SnoozeReminderOf {
+            event: EventId::new(2),
+            starts,
+            due,
+        }]
+    );
+    let effects = run(&mut focus, CommandId::OpenReminder);
+    assert!(
+        asks(&effects).iter().any(|(_, request)| matches!(
+            request,
+            Request::EventDetail { cursor, .. }
+                if cursor.event == EventId::new(2) && cursor.start == starts
+        )),
+        "Open goes to Calendar on the reminder's event: {effects:?}"
+    );
+}

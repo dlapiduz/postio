@@ -826,3 +826,58 @@ fn keeping_the_server_s_version_of_a_conflict_puts_it_here() {
         Some("Theirs")
     );
 }
+
+#[test]
+fn snoozing_a_reminder_brings_it_back_five_minutes_on() {
+    let world = World::new();
+    local_event(&world, "Standup", ahead(), 30);
+    let (event, due) = world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendars = CalendarRepository::new(&connection);
+        let local = calendars.local().await.expect("local").id;
+        calendars
+            .set_default_alarm(local, Some(10))
+            .await
+            .expect("a default");
+        let event = calendars
+            .held_uid(local, "Standup@example.com")
+            .await
+            .expect("a read")
+            .expect("held")
+            .id;
+        postio_session::reminders::plan_reminders(
+            world.database(),
+            Utc::now(),
+            ahead() + chrono::TimeDelta::days(1),
+        )
+        .await
+        .expect("planned");
+        let due = postio_session::reminders::next_due(world.database())
+            .await
+            .expect("a read")
+            .expect("one reminder");
+        (event, due)
+    });
+    let (client, events) = world.frontend(ClientKind::Focus);
+
+    let before = Utc::now();
+    world.send(
+        &client,
+        Command::SnoozeReminderOf {
+            event,
+            starts: ahead(),
+            due,
+        },
+    );
+    world.hear(&events, |event| matches!(event, Event::CalendarChanged));
+
+    let next = world
+        .rt
+        .block_on(postio_session::reminders::next_due(world.database()))
+        .expect("a read")
+        .expect("snoozed, not gone");
+    assert!(
+        next >= before + chrono::TimeDelta::minutes(5) && next != due,
+        "{next} after {due}"
+    );
+}

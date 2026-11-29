@@ -90,7 +90,9 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::SaveAndSendEvent
         | C::EmailAttendees
         | C::KeepMine
-        | C::KeepTheirs => None,
+        | C::KeepTheirs
+        | C::OpenReminder
+        | C::SnoozeReminder => None,
         C::PopOut | C::PopIn | C::CloseWindow => Some(M::App),
         C::NextInConversation | C::PrevInConversation => Some(M::Go),
         C::FirstInConversation | C::LatestInConversation | C::FirstUnreadInConversation => {

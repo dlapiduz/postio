@@ -381,9 +381,14 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
         ));
         support::rows_shown(&window, 1).await;
         let told: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        let notices: std::rc::Rc<std::cell::RefCell<Vec<postio_ui::notify::ReminderNotice>>> =
+            std::rc::Rc::default();
         window.set_reminder_sink({
-            let told = std::rc::Rc::clone(&told);
-            move |notice| told.borrow_mut().push(notice.body.clone())
+            let (told, notices) = (std::rc::Rc::clone(&told), std::rc::Rc::clone(&notices));
+            move |notice| {
+                told.borrow_mut().push(notice.body.clone());
+                notices.borrow_mut().push(notice.clone());
+            }
         });
         let starts = postio_model::clock::now().to_utc() - Duration::hours(2);
 
@@ -391,6 +396,7 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             event: postio_model::ids::EventId::new(7),
             title: "Standup".to_owned(),
             starts,
+            due: starts - Duration::minutes(10),
             missed: true,
         }));
 
@@ -402,6 +408,14 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             told.borrow()[0].starts_with("While Postio was closed: Standup at "),
             "{:?}",
             told.borrow()
+        );
+        let notice = notices.borrow()[0].clone();
+        assert_eq!(notice.buttons, ["Open", "Snooze 5 min"]);
+
+        window.reminder_action("open-reminder", &notice.target);
+        assert!(
+            crate::settle_until(async || window.calendar().is_some()).await,
+            "Open goes to Calendar"
         );
     });
 }

@@ -89,6 +89,7 @@ pub const WIRED: &[CommandId] = &[
     CommandId::SaveAndSendEvent,
     CommandId::KeepMine,
     CommandId::KeepTheirs,
+    CommandId::SnoozeReminder,
 ];
 
 /// How long `Command::Snooze` hides a message when it names no time.
@@ -1691,6 +1692,12 @@ impl Actions {
             Command::RevertEventChange { change } => self.revert_event_change(*change).await?,
             Command::KeepEventVersion { change, theirs } => {
                 self.keep_event_version(*change, *theirs).await?
+            }
+            Command::SnoozeReminderOf { event, starts, due } => {
+                self.snooze_reminder(*event, *starts, *due).await?
+            }
+            Command::SnoozeReminder => {
+                return Err(CommandError::rejected("No reminder is showing"));
             }
             Command::KeepMine | Command::KeepTheirs => {
                 return Err(CommandError::rejected(

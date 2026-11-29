@@ -1906,7 +1906,9 @@ impl FocusWindow {
             | CommandId::CalendarAgenda
             | CommandId::CalendarPrevious
             | CommandId::CalendarNext
-            | CommandId::CalendarToday => {
+            | CommandId::CalendarToday
+            | CommandId::OpenReminder
+            | CommandId::SnoozeReminder => {
                 self.run_in_controller(id);
             }
             CommandId::ContactOpenCard
@@ -3291,11 +3293,13 @@ impl FocusWindow {
                 event,
                 title,
                 starts,
+                due,
                 missed,
             } => self.remind(&postio_ui::notify::reminder(
                 event.get(),
                 title,
                 *starts,
+                *due,
                 postio_ui::clock::now().to_utc(),
                 *missed,
                 &chrono::Local,
@@ -3324,6 +3328,24 @@ impl FocusWindow {
         self.imp().reminder_sink.replace(Some(Rc::new(sink)));
     }
 
+    pub fn reminder_action(&self, name: &str, target: &str) {
+        let Some((event, starts, due)) = postio_ui::notify::parse_reminder_target(target) else {
+            return;
+        };
+        let event = postio_model::ids::EventId::new(event);
+        match name {
+            "open-reminder" => {
+                self.present();
+                if let Some(pane) = self.pane() {
+                    pane.feed()
+                        .input(postio_focus::Input::ReminderOpened { event, starts });
+                }
+            }
+            "snooze-reminder" => self.post(Command::SnoozeReminderOf { event, starts, due }),
+            _ => {}
+        }
+    }
+
     fn remind(&self, notice: &postio_ui::notify::ReminderNotice) {
         let sink = self.imp().reminder_sink.borrow().clone();
         if let Some(sink) = sink {
@@ -3333,21 +3355,27 @@ impl FocusWindow {
         let Some(application) = gtk::prelude::GtkWindowExt::application(self) else {
             return;
         };
-        if application.lookup_action("open-calendar").is_none() {
-            let open = gio::SimpleAction::new("open-calendar", None);
-            open.connect_activate(glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |_, _| {
-                    window.present();
-                    window.act(CommandId::GoToCalendar);
-                }
-            ));
-            application.add_action(&open);
+        for name in ["open-reminder", "snooze-reminder"] {
+            if application.lookup_action(name).is_none() {
+                let action = gio::SimpleAction::new(name, Some(glib::VariantTy::STRING));
+                action.connect_activate(glib::clone!(
+                    #[weak(rename_to = window)]
+                    self,
+                    move |_, target| {
+                        if let Some(target) = target.and_then(|target| target.str()) {
+                            window.reminder_action(name, target);
+                        }
+                    }
+                ));
+                application.add_action(&action);
+            }
         }
         let built = gio::Notification::new(&notice.title);
         built.set_body(Some(&notice.body));
-        built.add_button("Open", "app.open-calendar");
+        let [open, snooze] = notice.buttons;
+        let target = notice.target.to_variant();
+        built.add_button_with_target_value(open, "app.open-reminder", Some(&target));
+        built.add_button_with_target_value(snooze, "app.snooze-reminder", Some(&target));
         application.send_notification(Some(&notice.identifier), &built);
     }
 

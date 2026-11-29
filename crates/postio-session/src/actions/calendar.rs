@@ -439,6 +439,30 @@ impl Actions {
         })
     }
 
+    pub(super) async fn snooze_reminder(
+        &self,
+        event: EventId,
+        starts: DateTime<Utc>,
+        due: DateTime<Utc>,
+    ) -> Result<Changed, CommandError> {
+        let due = postio_storage::repository::DueReminder {
+            event,
+            occurrence: starts,
+            due,
+            title: String::new(),
+        };
+        let (connection, _permit) = self.connect().await?;
+        CalendarRepository::new(&connection)
+            .snooze_reminder(&due, super::now() + crate::reminders::SNOOZE)
+            .await
+            .map_err(store_failure)?;
+        Ok(Changed {
+            kind: UndoKind::SaveEvent,
+            inverse: Vec::new(),
+            lasts: None,
+        })
+    }
+
     pub(super) async fn keep_event_version(
         &self,
         change: EventChangeId,

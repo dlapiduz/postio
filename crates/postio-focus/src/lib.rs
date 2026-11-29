@@ -259,6 +259,10 @@ pub enum Input {
     ContactsSuggestion(u32),
     CalendarSettingsOpened,
     CalendarSetting(postio_ui::calendar::settings::Control),
+    ReminderOpened {
+        event: postio_model::ids::EventId,
+        starts: chrono::DateTime<chrono::Utc>,
+    },
     ContactsImported {
         made: Vec<postio_model::ContactId>,
         touched: Vec<postio_model::ContactId>,
@@ -1015,6 +1019,11 @@ pub struct FocusController {
     focused: Window,
     contacts_settings: Option<contacts_settings::Settings>,
     calendar_settings: Option<calendar_settings::Settings>,
+    last_reminder: Option<(
+        postio_model::ids::EventId,
+        chrono::DateTime<chrono::Utc>,
+        chrono::DateTime<chrono::Utc>,
+    )>,
     import_found: Vec<postio_model::ContactId>,
     import_cursor: Option<postio_model::ContactId>,
     confirm: Option<confirm::Asked>,
@@ -1065,6 +1074,7 @@ impl FocusController {
             focused: Window::Main,
             contacts_settings: None,
             calendar_settings: None,
+            last_reminder: None,
             import_found: Vec::new(),
             import_cursor: None,
             confirm: None,
@@ -1600,6 +1610,10 @@ impl FocusController {
                 let steps = self.calendar_control(control);
                 self.effects(steps)
             }
+            Input::ReminderOpened { event, starts } => {
+                let steps = self.open_reminder(Some((event, starts)));
+                self.effects(steps)
+            }
             Input::ContactArrival(arrival) => {
                 let steps = self.contact_arrival_picked(arrival);
                 self.effects(steps)
@@ -1846,6 +1860,8 @@ impl FocusController {
             }
             CommandId::ContactPopover => return self.open_contact_popover(None, rows),
             CommandId::GoToCalendar => return self.open_calendar(),
+            CommandId::OpenReminder => return self.open_reminder(None),
+            CommandId::SnoozeReminder => return self.snooze_reminder(),
             CommandId::OpenContacts => {
                 let mut steps = self.open_contacts();
                 steps.extend(self.contacts_go_to_import());
@@ -2176,6 +2192,8 @@ impl FocusController {
                 | CommandId::DeleteThisMessage
                 | CommandId::OpenContacts
                 | CommandId::GoToCalendar
+                | CommandId::OpenReminder
+                | CommandId::SnoozeReminder
                 | CommandId::ContactsSuggestions
         ) || bar::goes(id)
             || compose::compose_key(id)

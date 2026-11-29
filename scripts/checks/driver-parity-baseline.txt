@@ -1,14 +1,17 @@
 # A gap without a why predates this check; a new one needs `# why`.
 postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
+postio-ffi Input::CalendarPoint # the Mac's Agenda is PostioKit work (specs/017 T016), built on a Mac
 postio-ffi Input::CalendarSetting # the Mac's Calendars settings are PostioKit work (specs/017 T050), built on a Mac
 postio-ffi Input::CalendarSettingsOpened # the Mac's Calendars settings are PostioKit work (specs/017 T050), built on a Mac
-postio-ffi Input::CalendarPoint # the Mac's Agenda is PostioKit work (specs/017 T016), built on a Mac
 postio-ffi Input::Clock
 postio-ffi Input::EditRule
+postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
+postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
 postio-ffi Input::PlacesShown
 postio-ffi Input::Post
+postio-ffi Input::ReminderOpened # the Mac's reminders are PostioKit work (specs/017 T049), built on a Mac
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Input::WindowFocused # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
@@ -86,6 +89,7 @@ postio-tui Input::PopoverDone
 postio-tui Input::PopoverFilter
 postio-tui Input::PopoverToggle
 postio-tui Input::Post
+postio-tui Input::ReminderOpened # a terminal has no notification button; alt+O opens the reminder instead
 postio-tui Input::ResultsOrder
 postio-tui Input::SavedSearches
 postio-tui Input::SearchExclude
@@ -125,5 +129,3 @@ postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
-postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
-postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac

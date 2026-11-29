@@ -427,6 +427,38 @@ mod tests {
     }
 
     #[test]
+    fn a_due_reminder_is_said_with_its_keys_and_alt_b_snoozes_it() {
+        let mut app = app((120, 24));
+        app.clock_for_tests(now());
+        let starts = local(23, 9, 30);
+        let due = starts - Duration::minutes(10);
+        update(
+            &mut app,
+            crate::app::Input::Host(postio_core::Event::ReminderDue {
+                event: EventId::new(7),
+                title: "Standup".to_owned(),
+                starts,
+                due,
+                missed: false,
+            }),
+        );
+        let drawn = screen(120, 24, &app);
+        assert!(drawn.contains("Standup \u{b7} 09:30"), "{drawn}");
+        assert!(drawn.contains("alt+O open \u{b7} alt+b snooze"), "{drawn}");
+
+        let effects = update(&mut app, key(KeyCode::Char('b'), KeyModifiers::ALT));
+
+        assert_eq!(
+            posted(&effects),
+            [&postio_core::Command::SnoozeReminderOf {
+                event: EventId::new(7),
+                starts,
+                due,
+            }]
+        );
+    }
+
+    #[test]
     fn settings_calendars_draws_each_account_and_its_keys_ask_for_their_change() {
         use postio_model::calendar::{
             CalendarAccount, CalendarChoice, CalendarSetting, CalendarSettings,

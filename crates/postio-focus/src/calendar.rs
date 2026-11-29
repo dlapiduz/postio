@@ -112,15 +112,23 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_show(&mut self, found: &AgendaEntry) -> Vec<Step> {
+        self.calendar_show_at(found.start, found.cursor())
+    }
+
+    fn calendar_show_at(
+        &mut self,
+        start: DateTime<chrono::Utc>,
+        cursor: AgendaCursor,
+    ) -> Vec<Step> {
         let mut steps = self.calendar_up();
-        steps.extend(self.calendar_go_to(found.start.with_timezone(&Local).date_naive()));
+        steps.extend(self.calendar_go_to(start.with_timezone(&Local).date_naive()));
         let Some(calendar) = self.calendar.as_mut() else {
             return steps;
         };
-        calendar.pending_cursor = Some(found.start);
+        calendar.pending_cursor = Some(start);
         calendar.detail_stamp += 1;
         steps.push(Step::Ask(Request::EventDetail {
-            cursor: found.cursor(),
+            cursor,
             stamp: calendar.detail_stamp,
         }));
         steps
@@ -469,7 +477,33 @@ impl FocusController {
         }
     }
 
+    pub(crate) fn open_reminder(
+        &mut self,
+        shown: Option<(postio_model::ids::EventId, DateTime<chrono::Utc>)>,
+    ) -> Vec<Step> {
+        let Some((event, start)) =
+            shown.or_else(|| self.last_reminder.map(|(event, starts, _)| (event, starts)))
+        else {
+            return Vec::new();
+        };
+        self.calendar_show_at(start, AgendaCursor { start, event })
+    }
+
+    pub(crate) fn snooze_reminder(&mut self) -> Vec<Step> {
+        let Some((event, starts, due)) = self.last_reminder else {
+            return Vec::new();
+        };
+        self.verbs
+            .post(postio_core::Command::SnoozeReminderOf { event, starts, due })
+    }
+
     pub(crate) fn calendar_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        if let postio_core::Event::ReminderDue {
+            event, starts, due, ..
+        } = event
+        {
+            self.last_reminder = Some((*event, *starts, *due));
+        }
         if !matches!(event, postio_core::Event::CalendarChanged) {
             return Vec::new();
         }

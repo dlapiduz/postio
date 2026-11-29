@@ -253,3 +253,5 @@ save_and_send_event	ctrl+Return | alt+Return
 email_attendees	alt+e
 keep_mine	m
 keep_theirs	s
+open_reminder	alt+O
+snooze_reminder	alt+b

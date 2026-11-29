@@ -415,12 +415,40 @@ pub struct ReminderNotice {
     pub identifier: String,
     pub title: String,
     pub body: String,
+    pub buttons: [&'static str; 2],
+    pub target: String,
+}
+
+pub const OPEN_REMINDER: &str = "Open";
+pub const SNOOZE_REMINDER: &str = "Snooze 5 min";
+
+pub fn reminder_target(
+    event: i64,
+    starts: chrono::DateTime<chrono::Utc>,
+    due: chrono::DateTime<chrono::Utc>,
+) -> String {
+    format!("{event}:{}:{}", starts.timestamp(), due.timestamp())
+}
+
+pub fn parse_reminder_target(
+    target: &str,
+) -> Option<(
+    i64,
+    chrono::DateTime<chrono::Utc>,
+    chrono::DateTime<chrono::Utc>,
+)> {
+    let mut parts = target.split(':');
+    let event = parts.next()?.parse().ok()?;
+    let starts = chrono::DateTime::from_timestamp(parts.next()?.parse().ok()?, 0)?;
+    let due = chrono::DateTime::from_timestamp(parts.next()?.parse().ok()?, 0)?;
+    parts.next().is_none().then_some((event, starts, due))
 }
 
 pub fn reminder<Z: chrono::TimeZone>(
     event: i64,
     title: &str,
     starts: chrono::DateTime<chrono::Utc>,
+    due: chrono::DateTime<chrono::Utc>,
     now: chrono::DateTime<chrono::Utc>,
     missed: bool,
     zone: &Z,
@@ -448,6 +476,8 @@ where
         }
         .to_owned(),
         body,
+        buttons: [OPEN_REMINDER, SNOOZE_REMINDER],
+        target: reminder_target(event, starts, due),
     }
 }
 
@@ -465,6 +495,7 @@ mod reminder_tests {
             "Standup",
             starts,
             starts - Duration::minutes(10),
+            starts - Duration::minutes(10),
             false,
             &Utc,
         );
@@ -475,6 +506,7 @@ mod reminder_tests {
             7,
             "Standup",
             starts,
+            starts - Duration::minutes(10),
             starts + Duration::hours(2),
             true,
             &Utc,
@@ -482,7 +514,12 @@ mod reminder_tests {
         assert_eq!(missed.body, "While Postio was closed: Standup at 09:30");
         assert_ne!(
             soon.identifier,
-            reminder(8, "Standup", starts, starts, false, &Utc).identifier
+            reminder(8, "Standup", starts, starts, starts, false, &Utc).identifier
+        );
+        assert_eq!(soon.buttons, ["Open", "Snooze 5 min"]);
+        assert_eq!(
+            super::parse_reminder_target(&soon.target),
+            Some((7, starts, starts - Duration::minutes(10)))
         );
     }
 }

@@ -93,6 +93,7 @@ pub enum Event {
         event: postio_model::ids::EventId,
         title: String,
         starts: chrono::DateTime<chrono::Utc>,
+        due: chrono::DateTime<chrono::Utc>,
         missed: bool,
     },
 

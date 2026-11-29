@@ -264,6 +264,8 @@ pub enum Effect {
     },
 }
 
+const REMINDER_LONG_ENOUGH_TO_ACT_ON: std::time::Duration = std::time::Duration::from_secs(60);
+
 pub const TOAST: std::time::Duration =
     std::time::Duration::from_secs(postio_ui::focus_target::TOAST_SECONDS as u64);
 
@@ -2172,6 +2174,16 @@ impl App {
                     postio_core::CommandId::GoToFiltered,
                 ));
             }
+            "open_reminder" => {
+                return self.tell(postio_focus::Input::Command(
+                    postio_core::CommandId::OpenReminder,
+                ));
+            }
+            "snooze_reminder" => {
+                return self.tell(postio_focus::Input::Command(
+                    postio_core::CommandId::SnoozeReminder,
+                ));
+            }
             "go_to_digest_rules" => return self.go_to_digest_rules(),
             "digest_rule" => {
                 return self.tell(postio_focus::Input::Command(
@@ -2668,6 +2680,41 @@ impl App {
         }
         match event {
             Event::Error { message, .. } => return self.say_as(Tone::Failed, message, None),
+            Event::ReminderDue {
+                event: id,
+                title,
+                starts,
+                due,
+                missed,
+            } => {
+                let notice = postio_ui::notify::reminder(
+                    id.get(),
+                    title,
+                    *starts,
+                    *due,
+                    postio_ui::clock::now().to_utc(),
+                    *missed,
+                    &chrono::Local,
+                );
+                let keys: Vec<String> = [
+                    (postio_core::CommandId::OpenReminder, "open"),
+                    (postio_core::CommandId::SnoozeReminder, "snooze"),
+                ]
+                .into_iter()
+                .filter_map(|(command, label)| {
+                    postio_ui::hints::hint(self.keymap(), command, label)
+                })
+                .map(|hint| format!("{} {}", hint.key, hint.label))
+                .collect();
+                let mut effects = self.tell(postio_focus::Input::Event(event.clone()));
+                effects.extend(self.say_for(
+                    Tone::Plain,
+                    &format!("{} \u{b7} {}", notice.body, keys.join(" \u{b7} ")),
+                    None,
+                    REMINDER_LONG_ENOUGH_TO_ACT_ON,
+                ));
+                return effects;
+            }
             // Only a message already drawn is read again: a read still on its way will see the
             // words, and the list is never re-read (#1788).
             Event::BodyLoaded { message, .. }

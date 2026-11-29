@@ -577,6 +577,8 @@ commands! {
     EmailAttendees => "email_attendees",
     KeepMine => "keep_mine",
     KeepTheirs => "keep_theirs",
+    OpenReminder => "open_reminder",
+    SnoozeReminder => "snooze_reminder",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.
@@ -618,6 +620,11 @@ commands! {
         change: EventChangeId,
         theirs: bool,
     } => KeepMine,
+    SnoozeReminderOf {
+        event: EventId,
+        starts: DateTime<Utc>,
+        due: DateTime<Utc>,
+    } => SnoozeReminder,
 }
 
 impl fmt::Display for CommandId {

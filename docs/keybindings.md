@@ -299,6 +299,8 @@ command from inside a text field.
 | `alt+e` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
 | `m` | Keep this computer's version | Calendar, calendar window |  | `keep_mine` |
 | `s` | Keep the server's version | Calendar, calendar window |  | `keep_theirs` |
+| `alt+O` | Open the reminder's event | Everywhere |  | `open_reminder` |
+| `alt+b` | Snooze the reminder 5 min | Everywhere |  | `snooze_reminder` |
 
 ## The one box
 

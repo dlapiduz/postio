@@ -2545,6 +2545,20 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::OpenReminder,
+        title: "Open the reminder's event",
+        default_binding: "alt+O",
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::SnoozeReminder,
+        title: "Snooze the reminder 5 min",
+        default_binding: "alt+b",
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
 ];
 
 pub fn all() -> impl Iterator<Item = &'static CommandSpec> {
@@ -2714,6 +2728,8 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::EmailAttendees
                         | C::KeepMine
                         | C::KeepTheirs
+                        | C::OpenReminder
+                        | C::SnoozeReminder
                         | C::ResultsEvents
                 ),
                 Platform::Apple
@@ -2770,7 +2786,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 22] = [
+    const NOT_ON_THE_MAC: [CommandId; 24] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
@@ -2793,6 +2809,8 @@ mod tests {
         CommandId::EmailAttendees,
         CommandId::KeepMine,
         CommandId::KeepTheirs,
+        CommandId::OpenReminder,
+        CommandId::SnoozeReminder,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];

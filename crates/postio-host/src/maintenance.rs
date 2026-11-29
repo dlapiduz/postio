@@ -111,6 +111,7 @@ pub fn remind(wiring: &Wiring) {
                             event: notice.reminder.event,
                             title: notice.reminder.title,
                             starts: notice.reminder.occurrence,
+                            due: notice.reminder.due,
                             missed: notice.missed,
                         });
                     }

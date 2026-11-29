@@ -164,7 +164,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::EditConfig
         | C::Quit
         | C::CloseWindow
-        | C::GoToCalendar => Some(G::GoAndFind),
+        | C::GoToCalendar
+        | C::OpenReminder
+        | C::SnoozeReminder => Some(G::GoAndFind),
 
         C::SaveSearch
         | C::BackToWords
