@@ -503,6 +503,41 @@ mod tests {
     }
 
     #[test]
+    fn a_folder_name_nobody_has_offers_to_make_it_and_move_there() {
+        let mut app = opened(36);
+        let opened = update(&mut app, press('v'));
+        folders_arrive(&mut app, &opened, places().folders, Vec::new());
+        type_text(&mut app, "Taxes");
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("Create folder “Taxes”"), "{drawn}");
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            crate::test_support::asked(&effects)
+                .iter()
+                .any(|(_, request)| matches!(
+                    request,
+                    postio_focus::Request::CreateFolder { name, .. } if name == "Taxes"
+                )),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn f7_asks_for_the_new_folders_name() {
+        let mut app = opened(36);
+        update(&mut app, key(KeyCode::F(7), KeyModifiers::NONE));
+        let drawn = screen(120, 36, &app);
+        assert!(
+            drawn.contains(postio_ui::pickers::NEW_FOLDER_TITLE),
+            "{drawn}"
+        );
+        assert!(
+            drawn.contains(postio_ui::pickers::NEW_FOLDER_FIELD),
+            "{drawn}"
+        );
+    }
+
+    #[test]
     fn a_click_chooses_a_row_and_a_click_outside_does_nothing() {
         let mut app = opened(36);
         update(&mut app, press('b'));

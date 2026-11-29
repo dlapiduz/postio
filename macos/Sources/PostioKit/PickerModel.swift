@@ -28,6 +28,7 @@ public enum PickerCommand {
         case .remind: return "remind_if_no_reply"
         case .label: return "add_label"
         case .move: return "move"
+        case .newFolder: return "create_folder"
         }
     }
 }

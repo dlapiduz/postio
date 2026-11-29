@@ -1,4 +1,6 @@
 use gtk::gdk;
+use gtk::prelude::*;
+use postio_model::listing::MailStore as _;
 
 use crate::support::{self};
 
@@ -58,5 +60,52 @@ pub fn m_moves_three_to_receipts_and_ctrl_z_returns_them() {
             "one Ctrl+Z did not return all three: {:?}",
             support::subjects(&window)
         );
+    });
+}
+
+pub fn a_name_no_folder_has_makes_it_and_moves_the_mail_there() {
+    crate::gtk_case(async {
+        let fixture = support::Fixture::empty().await;
+        fixture
+            .file(
+                ("Ada Moreno", "ada@example.com"),
+                "Atlas budget",
+                "Hello.",
+                10,
+            )
+            .await;
+        fixture.folder("Travel").await;
+        let (window, client) = fixture.open().await;
+        support::rows_shown(&window, 1).await;
+        support::press(&window, "v", gdk::ModifierType::empty());
+        let picker = window.open_picker().expect("v opened the move picker");
+        assert!(
+            crate::settle_until(async || picker.texts().iter().any(|line| line == "Travel")).await,
+            "the folders never listed: {:?}",
+            picker.texts()
+        );
+        picker.entry().set_text("Taxes");
+        let create = postio_ui::pickers::create_folder("Taxes");
+        assert!(
+            crate::settle_until(async || picker.texts().contains(&create)).await,
+            "no {create:?} in {:?}",
+            picker.texts()
+        );
+        support::press(&window, "Return", gdk::ModifierType::empty());
+        assert!(
+            crate::settle_until(async || support::subjects(&window).is_empty()).await,
+            "the message did not leave the inbox: {:?}",
+            support::subjects(&window)
+        );
+        assert!(!picker.is_open(), "moving closed the picker");
+        let folders = client
+            .mailboxes(fixture.account.id)
+            .await
+            .expect("the folders");
+        let taxes = folders
+            .iter()
+            .find(|folder| folder.path == "Taxes")
+            .expect("the new folder is in the store");
+        assert_eq!(taxes.counts.total, 1, "the message is in it: {folders:?}");
     });
 }
