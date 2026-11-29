@@ -31,6 +31,7 @@ pub enum EditIntent {
     Indent,
     Outdent,
     InsertRule,
+    ToggleTask,
     Paste(Document),
     Convert(Conversion),
     CommitPreedit(String),
@@ -222,6 +223,7 @@ fn run(blocks: &mut Vec<Block>, selection: &Selection, intent: EditIntent) -> Op
         EditIntent::Indent => blocks::indent(blocks, selection),
         EditIntent::Outdent => blocks::outdent(blocks, selection),
         EditIntent::InsertRule => blocks::insert_rule(blocks, selection),
+        EditIntent::ToggleTask => lists::toggle_task(blocks, selection),
         EditIntent::Paste(pasted) => paste::paste(blocks, selection, pasted),
         EditIntent::Convert(conversion) => convert::convert(blocks, selection, conversion),
         EditIntent::CommitPreedit(text) => {

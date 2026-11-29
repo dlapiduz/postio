@@ -64,6 +64,10 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .build());
     add(gtk::TextTag::builder().name("rule").editable(false).build());
     add(gtk::TextTag::builder()
+        .name("task-glyph")
+        .foreground_rgba(&gtk::gdk::RGBA::TRANSPARENT)
+        .build());
+    add(gtk::TextTag::builder()
         .name("block-end")
         .pixels_below_lines(READER_PARAGRAPH_MARGIN)
         .build());
@@ -117,8 +121,10 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
                 }
             }
             Run::Prefix { kind, .. } => {
-                let _: &PrefixKind = kind;
                 tag("prefix", at, to);
+                if matches!(kind, PrefixKind::Task(_)) {
+                    tag("task-glyph", at, at + 1);
+                }
             }
             Run::Atomic { kind, .. } => match kind {
                 AtomicKind::Quoted => {
@@ -169,5 +175,6 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
             );
         }
     }
+    super::tasks::queue(inner);
     applied
 }

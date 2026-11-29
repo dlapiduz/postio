@@ -108,13 +108,17 @@ pub fn a_tasks_box_is_a_checkbox_that_marks_it_done() {
     };
     assert_eq!(shown.surface.document().blocks[0], item(Task::Open));
 
-    let mut child = shown.surface.view().first_child();
     let mut boxes = Vec::new();
-    while let Some(widget) = child {
+    let mut unseen = vec![shown.surface.view().clone().upcast::<gtk::Widget>()];
+    while let Some(widget) = unseen.pop() {
         if widget.accessible_role() == gtk::AccessibleRole::Checkbox {
             boxes.push(widget.clone());
         }
-        child = widget.next_sibling();
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            unseen.push(next);
+        }
     }
     let [task_box] = boxes.as_slice() else {
         panic!("one checkbox for one task, found {}", boxes.len());

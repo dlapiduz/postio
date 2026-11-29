@@ -779,6 +779,32 @@ fn enter_on_a_code_blocks_second_empty_last_line_leaves_it() {
 }
 
 #[test]
+fn toggling_a_task_marks_its_item_done_and_back_and_a_plain_item_not_at_all() {
+    use postio_body::Task;
+    let tasks = doc(vec![ul(vec![
+        ListItem::task(Task::Open, vec![p("milk")]),
+        li(vec![p("plain")]),
+    ])]);
+    let done = apply(&tasks, &caret(&[0, 0, 0], 2), EditIntent::ToggleTask);
+    assert_eq!(
+        done.document,
+        doc(vec![ul(vec![
+            ListItem::task(Task::Done, vec![p("milk")]),
+            li(vec![p("plain")]),
+        ])])
+    );
+    assert_eq!(done.selection, caret(&[0, 0, 0], 2), "the caret stays");
+    let open = apply(
+        &done.document,
+        &caret(&[0, 0, 0], 0),
+        EditIntent::ToggleTask,
+    );
+    assert_eq!(open.document, tasks);
+    let plain = apply(&tasks, &caret(&[0, 1, 0], 0), EditIntent::ToggleTask);
+    assert_eq!(plain.document, tasks, "a plain item has no box to tick");
+}
+
+#[test]
 fn a_rule_goes_after_the_text_with_a_line_for_the_caret() {
     let at_end = apply(
         &doc(vec![p("abc")]),

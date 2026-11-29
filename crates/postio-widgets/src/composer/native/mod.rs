@@ -11,6 +11,7 @@ mod preedit;
 mod quoted;
 mod render;
 mod selection;
+mod tasks;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -56,6 +57,9 @@ pub(crate) struct Inner {
     pending: RefCell<Vec<input::Pending>>,
     quote_folded: Cell<bool>,
     escapes: RefCell<Escapes>,
+    task_boxes: RefCell<Vec<gtk::CheckButton>>,
+    boxes_queued: Cell<bool>,
+    me: std::rc::Weak<Inner>,
 }
 
 impl NativeSurface {
@@ -74,7 +78,7 @@ impl NativeSurface {
         view.set_vexpand(true);
         view.add_css_class("postio-editor-view");
         a11y::name_view(&view);
-        let inner = Rc::new(Inner {
+        let inner = Rc::new_cyclic(|me| Inner {
             view,
             buffer,
             document: RefCell::new(Document::new()),
@@ -92,6 +96,9 @@ impl NativeSurface {
             pending: RefCell::new(Vec::new()),
             escapes: RefCell::default(),
             quote_folded: Cell::new(true),
+            task_boxes: RefCell::default(),
+            boxes_queued: Cell::new(false),
+            me: me.clone(),
         });
         input::wire(&inner);
         selection::wire(&inner);
