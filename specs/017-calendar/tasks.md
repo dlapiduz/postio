@@ -254,13 +254,13 @@ tasks below. Each line says why.
   - `go_to_mail` (`mod+1`) and `go_to_calendar`'s `mod+2`, graphical;
   - `calendar_day`, `calendar_plan`, `calendar_week`, `calendar_month` (`1` to `4`), graphical; retire `calendar_agenda`;
   - `calendar_previous_day`, `calendar_next_day` (`h`, `l`); `calendar_today` to `.`;
-  - `email_attendees` to `E`; `reschedule_event` (`r`), `propose_time` (`p`), `join_call` (`mod+j`), `calendars_popover` (`C`, O2);
+  - `email_attendees` to `E`; `reschedule_event` (`r`), `propose_time` (`p`), `join_call` (`mod+j`), `calendars_popover` (`C`, O2, confirmed);
   - `cheat_sheet` in the Calendar contexts;
   - `Context::CalendarsPopover` and `Context::EventConflict` with their commands; `keep_mine` and `keep_theirs` to `1` and `2` there once `feature/calendar` is on `main`;
-  - the results tabs to `mod+alt+1` to `mod+alt+4` (O1);
+  - the results tabs to `mod+alt+1` to `mod+alt+4` (O1, confirmed);
   - no collision in any context.
 
-  O1 and O2 are recommendations the maintainer confirms on the PR; a default is one registry line to change. Regenerate `docs/keybindings.md` and `crates/postio-core/tests/golden/linux-bindings.txt`.
+  The maintainer confirmed O1 and O2 on 2026-11-29. Regenerate `docs/keybindings.md` and `crates/postio-core/tests/golden/linux-bindings.txt`.
 
   Built for the Mac's grids: the sections, the four views, `h`, `l`, `.` and O1. The views and
   `go_to_mail` are offered on the Mac only until T041; GTK keeps `calendar_agenda` on `1`. Still
@@ -316,7 +316,7 @@ per-field conflict.
 
 - [ ] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
 - [ ] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
-- [ ] T070 [US4] Add account opened from Calendar (screen 08): the `add_account` dialog's calendar rows (Google with Manage, iCloud with the app password and where to make one, Other CalDAV), GTK and Mac, one case each. Whether an account may have its mail off waits on the maintainer (O4)
+- [ ] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
 - [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):
   - failing cases in `crates/postio-calendar/src/edit.rs`, then `merge` reports each field changed on both sides, and `resolve(base, ours, theirs, choices)` writes the mix byte-faithfully;
   - the host keeps the table on the conflicted change, and `keep_mine`, `keep_theirs` and `save_mix` queue the result with `If-Match` on their ETag;
