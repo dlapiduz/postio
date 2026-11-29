@@ -2,6 +2,7 @@ pub mod card;
 pub mod editor;
 pub mod grid;
 pub mod load;
+pub mod month;
 
 use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc, Weekday};
 use postio_model::calendar::{

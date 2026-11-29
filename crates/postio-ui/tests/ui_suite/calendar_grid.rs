@@ -588,3 +588,164 @@ mod load {
         assert_eq!(month_summary(day(30), &loads), "November: 61h meetings");
     }
 }
+
+mod month {
+    use super::*;
+    use chrono::Weekday;
+    use postio_ui::calendar::load::WorkDay;
+    use postio_ui::calendar::month::{MonthCell, MonthGrid, month_grid};
+
+    fn grid(week_start: Weekday, events: &[Occurrence]) -> MonthGrid {
+        month_grid(day(15), week_start, day(24), events, &WorkDay::default())
+    }
+
+    fn cell(grid: &MonthGrid, date: NaiveDate) -> &MonthCell {
+        grid.weeks
+            .iter()
+            .flatten()
+            .find(|c| c.date == date)
+            .unwrap()
+    }
+
+    #[test]
+    fn a_month_starting_on_a_sunday_opens_on_the_first_with_sunday_weeks() {
+        let g = grid(Weekday::Sun, &[]);
+        assert_eq!(g.weeks.len(), 5);
+        assert!(g.weeks.iter().all(|w| w.len() == 7));
+        assert_eq!(g.weeks[0][0].date, day(1));
+        assert_eq!(
+            g.weeks[4][6].date,
+            NaiveDate::from_ymd_opt(2026, 12, 5).unwrap()
+        );
+    }
+
+    #[test]
+    fn the_same_month_with_monday_weeks_opens_in_october_and_needs_a_sixth_row() {
+        let g = grid(Weekday::Mon, &[]);
+        assert_eq!(g.weeks.len(), 6);
+        assert_eq!(
+            g.weeks[0][0].date,
+            NaiveDate::from_ymd_opt(2026, 10, 26).unwrap()
+        );
+        assert!(!g.weeks[0][0].in_month && g.weeks[0][6].in_month);
+    }
+
+    #[test]
+    fn a_month_starting_on_a_monday_opens_on_the_first_with_monday_weeks_and_a_week_early_with_sunday()
+     {
+        let june = NaiveDate::from_ymd_opt(2026, 6, 10).unwrap();
+        let work = WorkDay::default();
+        let mon = month_grid(june, Weekday::Mon, june, &[], &work);
+        assert_eq!(mon.weeks.len(), 5);
+        assert_eq!(
+            mon.weeks[0][0].date,
+            NaiveDate::from_ymd_opt(2026, 6, 1).unwrap()
+        );
+        let sun = month_grid(june, Weekday::Sun, june, &[], &work);
+        assert_eq!(
+            sun.weeks[0][0].date,
+            NaiveDate::from_ymd_opt(2026, 5, 31).unwrap()
+        );
+    }
+
+    #[test]
+    fn weekends_are_saturday_and_sunday_whatever_the_week_start() {
+        for start in [Weekday::Sun, Weekday::Mon] {
+            let g = grid(start, &[]);
+            assert!(cell(&g, day(14)).weekend && !cell(&g, day(13)).weekend);
+            assert!(cell(&g, day(8)).weekend && !cell(&g, day(9)).weekend);
+        }
+    }
+
+    #[test]
+    fn today_is_marked_once() {
+        let g = grid(Weekday::Sun, &[]);
+        let todays: Vec<_> = g.weeks.iter().flatten().filter(|c| c.today).collect();
+        assert_eq!(todays.len(), 1);
+        assert_eq!(todays[0].date, day(24));
+    }
+
+    #[test]
+    fn the_first_of_a_month_carries_its_month_name() {
+        let g = grid(Weekday::Sun, &[]);
+        assert_eq!(cell(&g, day(2)).label, "2");
+        assert_eq!(cell(&g, day(1)).label, "Nov 1");
+        let dec1 = NaiveDate::from_ymd_opt(2026, 12, 1).unwrap();
+        assert_eq!(cell(&g, dec1).label, "Dec 1");
+    }
+
+    #[test]
+    fn a_cell_shows_three_events_and_counts_the_rest() {
+        let events: Vec<Occurrence> = (0..5)
+            .map(|i| Occurrence::timed(&format!("e{i}"), "x", at(18, 9 + i, 0), at(18, 10 + i, 0)))
+            .collect();
+        let g = grid(Weekday::Sun, &events);
+        let c = cell(&g, day(18));
+        assert_eq!(c.items.len(), 3);
+        assert_eq!((c.more, c.more_label.as_deref()), (2, Some("+2 more")));
+        assert_eq!(cell(&g, day(19)).more_label, None);
+    }
+
+    #[test]
+    fn all_day_events_come_first_then_timed_ones_by_start() {
+        let events = [
+            timed_on(18, "late", (15, 0), (16, 0)),
+            timed_on(18, "early", (9, 0), (10, 0)),
+            Occurrence::all_day("trip", "Offsite", day(17), day(19)),
+        ];
+        let g = grid(Weekday::Sun, &events);
+        let ids: Vec<_> = cell(&g, day(18))
+            .items
+            .iter()
+            .map(|i| i.id.as_str())
+            .collect();
+        assert_eq!(ids, ["trip", "early", "late"]);
+        assert_eq!(cell(&g, day(18)).items[0].time, "");
+        assert_eq!(cell(&g, day(18)).items[1].time, "09:00");
+        assert_eq!(cell(&g, day(19)).items[0].id, "trip");
+        assert!(cell(&g, day(20)).items.is_empty());
+    }
+
+    fn timed_on(d: u32, id: &str, start: (u16, u16), end: (u16, u16)) -> Occurrence {
+        Occurrence::timed(id, id, at(d, start.0, start.1), at(d, end.0, end.1))
+    }
+
+    #[test]
+    fn the_load_line_follows_the_days_meetings() {
+        let events = [timed_on(18, "a", (9, 0), (13, 30))];
+        let g = grid(Weekday::Sun, &events);
+        assert_eq!(cell(&g, day(18)).load.meeting_fraction(), 0.5);
+        assert_eq!(cell(&g, day(19)).load.meeting_fraction(), 0.0);
+    }
+
+    #[test]
+    fn the_footer_totals_the_days_of_the_month_only() {
+        let events = [
+            timed_on(18, "a", (9, 0), (11, 0)),
+            Occurrence::timed(
+                "o",
+                "o",
+                Moment::new(NaiveDate::from_ymd_opt(2026, 12, 2).unwrap(), 9, 0),
+                Moment::new(NaiveDate::from_ymd_opt(2026, 12, 2).unwrap(), 12, 0),
+            ),
+        ];
+        assert_eq!(grid(Weekday::Sun, &events).summary, "November: 2h meetings");
+    }
+
+    #[test]
+    fn a_cell_has_a_spoken_form() {
+        let events = [
+            timed_on(18, "a", (9, 0), (10, 0)),
+            timed_on(18, "b", (11, 0), (12, 0)),
+        ];
+        let g = grid(Weekday::Sun, &events);
+        assert_eq!(
+            cell(&g, day(18)).accessible,
+            "Wednesday 18 November, 2 events"
+        );
+        assert_eq!(
+            cell(&g, day(19)).accessible,
+            "Thursday 19 November, no events"
+        );
+    }
+}
