@@ -16,7 +16,10 @@ fn a_block(nth: usize) -> String {
 }
 
 async fn hits(connection: &Connection, account: postio_model::AccountId, query: &str) -> usize {
-    let parsed = postio_search::parse(query, chrono::Utc::now().date_naive());
+    let parsed = postio_search::parse(
+        query,
+        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+    );
     postio_index::search(
         connection,
         &postio_index::SearchRequest {

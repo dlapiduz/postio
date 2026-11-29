@@ -4,7 +4,6 @@
 
 use chrono::{DateTime, Datelike, Days, Duration, Months, NaiveDate, NaiveTime, TimeZone, Weekday};
 use postio_config::Due;
-use postio_search::date::resolve_local;
 
 /// A preset closer than this rolls to tomorrow, so a picker opened a minute before 6pm does not
 /// offer a gone instant.
@@ -162,6 +161,27 @@ fn next_day(due: &Due, day: NaiveDate) -> Option<NaiveDate> {
         Due::Daily { .. } => day.checked_add_days(Days::new(1)),
         Due::Weekly { .. } => day.checked_add_days(Days::new(7)),
         Due::Monthly { .. } => day.checked_add_months(Months::new(1)),
+    }
+}
+
+fn resolve_local<Tz: TimeZone>(
+    zone: &Tz,
+    local: chrono::NaiveDateTime,
+    now: &DateTime<Tz>,
+) -> Option<DateTime<Tz>> {
+    use chrono::{MappedLocalTime, Offset as _};
+    match zone.from_local_datetime(&local) {
+        MappedLocalTime::Single(when) => Some(when),
+        MappedLocalTime::Ambiguous(earliest, latest) => {
+            Some(if earliest > *now { earliest } else { latest })
+        }
+        MappedLocalTime::None => {
+            let before = zone
+                .offset_from_utc_datetime(&(local - chrono::Duration::days(1)))
+                .fix();
+            let utc = local - chrono::Duration::seconds(i64::from(before.local_minus_utc()));
+            Some(zone.from_utc_datetime(&utc))
+        }
     }
 }
 

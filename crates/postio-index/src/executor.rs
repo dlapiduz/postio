@@ -794,7 +794,7 @@ impl Candidate {
             from: self
                 .from_address
                 .map(|address| EmailAddress::new(self.from_name, address)),
-            received_at: self.received_at,
+            received_at: postio_model::chrono_bridge::to_timestamp(self.received_at),
             preview: self.preview,
             snippet: self.snippet,
             score: self.score,
@@ -1631,11 +1631,15 @@ fn filter_condition(filter: &Filter, people: bool) -> (String, Vec<turso::Value>
         }
         Filter::After(date) => (
             "m.received_at >= ?".to_string(),
-            vec![turso::Value::Integer(day_start_millis(*date))],
+            vec![turso::Value::Integer(day_start_millis(
+                postio_model::chrono_bridge::from_date(*date),
+            ))],
         ),
         Filter::Before(date) => (
             "m.received_at < ?".to_string(),
-            vec![turso::Value::Integer(day_start_millis(*date))],
+            vec![turso::Value::Integer(day_start_millis(
+                postio_model::chrono_bridge::from_date(*date),
+            ))],
         ),
         Filter::Larger(bytes) => (
             "m.size >= ?".to_string(),
@@ -2043,7 +2047,10 @@ mod tests {
             .await
             .expect("schema");
 
-        let query = postio_search::parse("invoice", at(0).date_naive());
+        let query = postio_search::parse(
+            "invoice",
+            postio_model::chrono_bridge::to_date(at(0).date_naive()),
+        );
         let request = SearchRequest {
             mailboxes: None,
             account: AccountScope::Account(postio_model::AccountId::new(1)),
@@ -2127,7 +2134,10 @@ mod tests {
             ("nebula after:2026-01-01", ids[0]),
             ("mapped after:2026-01-01", ids[1]),
         ] {
-            let query = postio_search::parse(text, at(0).date_naive());
+            let query = postio_search::parse(
+                text,
+                postio_model::chrono_bridge::to_date(at(0).date_naive()),
+            );
             let request = SearchRequest {
                 mailboxes: None,
                 account: AccountScope::Account(account.id),

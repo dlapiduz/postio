@@ -124,9 +124,14 @@ async fn store() -> (postio_storage::Store, Vec<EventId>) {
 
 async fn found(database: &postio_storage::Store, query: &str) -> (Vec<EventId>, Vec<String>) {
     let connection = database.connect().await.expect("connection");
-    let hits = search_events(&connection, &postio_search::parse(query, day()), &Utc, 50)
-        .await
-        .expect("searched");
+    let hits = search_events(
+        &connection,
+        &postio_search::parse(query, postio_model::chrono_bridge::to_date(day())),
+        &Utc,
+        50,
+    )
+    .await
+    .expect("searched");
     (hits.events, hits.ignored)
 }
 

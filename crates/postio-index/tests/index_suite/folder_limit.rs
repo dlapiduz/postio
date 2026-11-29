@@ -11,7 +11,7 @@ async fn found(
     connection: &postio_storage::Checkout,
     mailboxes: Option<&[MailboxId]>,
 ) -> (Vec<postio_model::MessageId>, u64) {
-    let query = parse("harbour", today());
+    let query = parse("harbour", postio_model::chrono_bridge::to_date(today()));
     let request = SearchRequest {
         account: AccountScope::Unified,
         query: &query,

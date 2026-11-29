@@ -87,7 +87,7 @@ async fn world() -> World {
 }
 
 async fn messages(world: &World, text: &str) -> BTreeSet<MessageId> {
-    let query = parse(text, today());
+    let query = parse(text, postio_model::chrono_bridge::to_date(today()));
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,
@@ -106,7 +106,7 @@ async fn messages(world: &World, text: &str) -> BTreeSet<MessageId> {
 }
 
 async fn conversations(world: &World, text: &str) -> HashSet<ConversationKey> {
-    let query = parse(text, today());
+    let query = parse(text, postio_model::chrono_bridge::to_date(today()));
     let request = ConversationRequest {
         account: AccountScope::Unified,
         query: &query,
@@ -197,7 +197,7 @@ async fn is_replied_costs_the_same_statements_however_many_threads_were_answered
             thread(&connection, &account, &[asked.id, reply.id]).await;
         }
         install(&connection);
-        let query = parse("is:replied", today());
+        let query = parse("is:replied", postio_model::chrono_bridge::to_date(today()));
         let request = ConversationRequest {
             account: AccountScope::Unified,
             query: &query,

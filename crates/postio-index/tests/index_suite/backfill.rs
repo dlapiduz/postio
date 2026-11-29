@@ -29,7 +29,10 @@ async fn existing_message(
 }
 
 async fn find(connection: &Connection, account: postio_model::AccountId, text: &str) -> usize {
-    let query = parse(text, Utc::now().date_naive());
+    let query = parse(
+        text,
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account),

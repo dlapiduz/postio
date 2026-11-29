@@ -126,7 +126,7 @@ pub(crate) async fn conversations(
     offset: u32,
     limit: u32,
 ) -> ConversationResults {
-    let parsed = parse(query, today());
+    let parsed = parse(query, postio_model::chrono_bridge::to_date(today()));
     let request = ConversationRequest {
         account: AccountScope::Unified,
         query: &parsed,
@@ -238,7 +238,9 @@ async fn a_thread_whose_messages_match_is_one_hit() {
     assert_eq!(threaded.mailbox_id, inbox);
     assert_eq!(
         threaded.newest_match,
-        postio_model::chrono_bridge::from_timestamp(later.received_at),
+        postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+            later.received_at
+        )),
         "the newest *matching* message, not the thread's newest"
     );
     assert_eq!(threaded.reasons.last(), Some(&RankReason::Matches(3)));
@@ -377,8 +379,8 @@ async fn the_reasons_say_why_a_conversation_ranks_where_it_does() {
     let found = &hit(&results, ConversationKey::Lone(replied.id)).matches[0];
     assert_eq!(
         found.when,
-        Some(postio_model::chrono_bridge::from_timestamp(
-            replied.received_at
+        Some(postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_timestamp(replied.received_at)
         ))
     );
     assert_eq!(found.passage, None, "passages are a read of their own");
@@ -861,7 +863,7 @@ async fn gtk_search_does_not_reach_attachment_contents() {
     postio_index::index::index_attachment_text(&connection, attachment, &budget_sheet())
         .await
         .expect("index its text");
-    let parsed = parse("kestrel", today());
+    let parsed = parse("kestrel", postio_model::chrono_bridge::to_date(today()));
     let found = postio_index::executor::search(
         &connection,
         &postio_index::SearchRequest {
@@ -880,7 +882,7 @@ async fn gtk_search_does_not_reach_attachment_contents() {
 }
 
 async fn files(connection: &Connection, query: &str) -> Vec<postio_search::results::FileHit> {
-    let parsed = parse(query, today());
+    let parsed = parse(query, postio_model::chrono_bridge::to_date(today()));
     postio_index::executor::files(
         connection,
         &ConversationRequest {
@@ -1056,7 +1058,7 @@ async fn the_files_count_is_the_cards_the_tab_lists() {
 }
 
 async fn people(connection: &Connection, query: &str) -> Vec<postio_search::suggest::Person> {
-    let parsed = parse(query, today());
+    let parsed = parse(query, postio_model::chrono_bridge::to_date(today()));
     postio_index::executor::people(
         connection,
         &ConversationRequest {
@@ -1214,10 +1216,13 @@ async fn the_people_tab_lists_who_the_matched_mail_is_from_and_to_but_you() {
     );
     assert_eq!(
         found[0].last,
-        Some(now() - days(1)),
+        Some(postio_model::chrono_bridge::to_timestamp(now() - days(1))),
         "the newest matched message with her"
     );
-    assert_eq!(found[1].last, Some(now() - days(3)));
+    assert_eq!(
+        found[1].last,
+        Some(postio_model::chrono_bridge::to_timestamp(now() - days(3)))
+    );
 }
 
 #[tokio::test]

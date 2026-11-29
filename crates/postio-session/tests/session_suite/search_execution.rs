@@ -59,7 +59,10 @@ async fn run(
     text: &str,
 ) -> postio_search::SearchResults {
     let connection = database.connect().await.expect("checkout");
-    let query = postio_search::parse(text, chrono::Utc::now().date_naive());
+    let query = postio_search::parse(
+        text,
+        postio_model::chrono_bridge::to_date(chrono::Utc::now().date_naive()),
+    );
     postio_session::search::execute(
         &connection,
         postio_model::AccountScope::Account(account),

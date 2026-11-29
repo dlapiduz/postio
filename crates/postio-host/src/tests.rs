@@ -2242,7 +2242,10 @@ fn the_desktop_search_answers_its_hits_with_an_excerpt_then_its_columns() {
         "Tide gate",
         "The interlock on the tide gate was tested on Thursday.",
     );
-    let query = postio_search::parse("interlock", Utc::now().date_naive());
+    let query = postio_search::parse(
+        "interlock",
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     let scope = postio_model::AccountScope::Account(account);
 
     let results = world
@@ -4812,7 +4815,10 @@ impl SearchSeed {
         self.rt
             .block_on(self.client.conversations(
                 self.scope(),
-                postio_search::parse(text, postio_demo::today().date_naive()),
+                postio_search::parse(
+                    text,
+                    postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+                ),
                 postio_search::results::ConversationOrder::BestMatch,
                 0,
                 20,
@@ -4835,7 +4841,11 @@ fn the_plain_english_example_finds_adas_invoices_of_last_month() {
         .with_timezone(&chrono::Local)
         .date_naive();
     let ada = |name: &str| name.eq_ignore_ascii_case("ada").then(|| "ada".to_owned());
-    let query = postio_search::natural::lower("invoices from ada last month", today, &ada);
+    let query = postio_search::natural::lower(
+        "invoices from ada last month",
+        postio_model::chrono_bridge::to_date(today),
+        &ada,
+    );
     let results = seed
         .rt
         .block_on(seed.client.conversations(
@@ -4920,7 +4930,10 @@ fn focus_asks_the_host_for_conversations_then_their_passages() {
     let answered = seed
         .rt
         .block_on(seed.client.passages(
-            postio_search::parse("atlas budget", postio_demo::today().date_naive()),
+            postio_search::parse(
+                "atlas budget",
+                postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+            ),
             asked.clone(),
             postio_search::passage::FirstLine::Avoided,
         ))
@@ -4965,7 +4978,10 @@ fn focus_asks_the_host_for_a_conversations_matches() {
     let found = seed
         .rt
         .block_on(seed.client.conversation_matches(
-            postio_search::parse("atlas budget", postio_demo::today().date_naive()),
+            postio_search::parse(
+                "atlas budget",
+                postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+            ),
             hit.key,
         ))
         .expect("an answer");
@@ -4998,7 +5014,7 @@ fn focus_asks_the_host_for_the_ways_out_of_no_results() {
     let seed = SearchSeed::new();
     let text = "budget invoice from:priya@example.com label:Atlas";
     let today = postio_demo::today().date_naive();
-    let query = postio_search::parse(text, today);
+    let query = postio_search::parse(text, postio_model::chrono_bridge::to_date(today));
     assert_eq!(seed.conversations(text).total, 0, "nothing says all of it");
 
     let offered = postio_search::relax::relax(&query);
@@ -5094,7 +5110,10 @@ fn focus_asks_the_host_what_a_prefix_could_become() {
 #[test]
 fn focus_asks_the_host_who_the_results_are_from_and_to() {
     let seed = SearchSeed::new();
-    let query = postio_search::parse("atlas", postio_demo::today().date_naive());
+    let query = postio_search::parse(
+        "atlas",
+        postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+    );
     let people = seed
         .rt
         .block_on(seed.client.people(seed.scope(), query.clone(), 0, 50))
@@ -5137,7 +5156,10 @@ fn a_search_whose_caller_has_gone_stops_on_the_host() {
     // its replacement waits (D9).
     let seed = SearchSeed::new();
     let host = seed.host.as_ref().expect("running");
-    let query = postio_search::parse("atlas budget", postio_demo::today().date_naive());
+    let query = postio_search::parse(
+        "atlas budget",
+        postio_model::chrono_bridge::to_date(postio_demo::today().date_naive()),
+    );
     seed.conversations("atlas budget");
     assert_eq!(
         host.inner
@@ -5292,7 +5314,7 @@ fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it
         seed.rt
             .block_on(seed.client.conversations(
                 seed.scope(),
-                postio_search::parse(text, today),
+                postio_search::parse(text, postio_model::chrono_bridge::to_date(today)),
                 postio_search::results::ConversationOrder::Newest,
                 0,
                 500,
@@ -5337,7 +5359,7 @@ fn an_archive_aimed_at_a_query_archives_what_it_matches_and_one_undo_restores_it
                 target: MessageTarget::Selection,
             },
             seed.scope(),
-            postio_search::parse("atlas budget", today),
+            postio_search::parse("atlas budget", postio_model::chrono_bridge::to_date(today)),
             vec![kept],
         ))
         .expect("sent");

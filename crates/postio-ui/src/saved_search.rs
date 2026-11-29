@@ -152,7 +152,7 @@ pub fn edit(text: &str, verb: Verb<'_>) -> postio_config::Result<Edit> {
                     postio_search::edit::Edit::Dates {
                         rolling: matches!(dates, Dates::Rolling { .. }),
                     },
-                    today,
+                    postio_model::chrono_bridge::to_date(today),
                 ),
             };
             let name = name.map(str::trim).filter(|name| !name.is_empty());

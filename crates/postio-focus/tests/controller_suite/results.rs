@@ -2184,7 +2184,10 @@ fn ways_out_counted(
     query: &str,
     counts: &[Counted],
 ) -> Vec<(postio_search::relax::Relaxation, Counted)> {
-    let parsed = postio_search::parse(query, today().date_naive());
+    let parsed = postio_search::parse(
+        query,
+        postio_model::chrono_bridge::to_date(today().date_naive()),
+    );
     let offered = postio_search::relax::relax(&parsed);
     assert_eq!(offered.len(), counts.len(), "{offered:?}");
     offered.into_iter().zip(counts.iter().copied()).collect()

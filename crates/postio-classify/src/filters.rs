@@ -64,7 +64,6 @@ fn source_of(filed: &FiledMessage<'_>) -> Option<SourceName> {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use postio_model::promoted::{PRECEDENCE_BULK, PromotedHeaders};
     use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, Message};
 
@@ -80,11 +79,8 @@ mod tests {
     }
 
     fn statement(automation: u8) -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(
             Some("Bank"),
             "statements@email.bank.example",

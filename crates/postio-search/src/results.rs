@@ -1,12 +1,10 @@
 //! What a search produced. Here rather than beside `postio-index`'s executor because a frontend
 //! consumes these and must never link SQLite (`scripts/checks/check-crate-boundaries.py`).
 
-use std::time::Duration;
-
-use chrono::{DateTime, Utc};
 use postio_model::{
     AddressId, AttachmentId, EmailAddress, LabelId, MailboxId, MessageId, ThreadId,
 };
+use std::time::Duration;
 
 use crate::facets::SearchFacets;
 pub use crate::passage::Passage;
@@ -44,7 +42,7 @@ pub struct SearchHit {
     pub mailbox_id: MailboxId,
     pub subject: Option<String>,
     pub from: Option<EmailAddress>,
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
     pub preview: Option<String>,
     pub snippet: String,
     /// Lower is a better match; meaningful only as an ordering.
@@ -128,7 +126,7 @@ pub struct Match {
     pub source: Source,
     /// `None` until `Req::Passages` fills it, or when there is no local text to cut it from.
     pub passage: Option<Passage>,
-    pub when: Option<DateTime<Utc>>,
+    pub when: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -173,7 +171,7 @@ pub struct ConversationHit {
     pub mailbox_id: MailboxId,
     pub subject: Option<String>,
     pub from: Option<EmailAddress>,
-    pub newest_match: DateTime<Utc>,
+    pub newest_match: jiff::Timestamp,
     pub messages: u32,
     pub unread: bool,
     pub has_attachments: bool,
@@ -246,7 +244,7 @@ pub struct FileHit {
     pub mime_type: String,
     pub size: u64,
     pub from: Option<EmailAddress>,
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
     pub subject: Option<String>,
     pub matched: Option<Match>,
 }
@@ -294,8 +292,8 @@ pub enum GroupBy {
 pub struct StatsGroup {
     pub key: String,
     pub count: u32,
-    pub first: DateTime<Utc>,
-    pub last: DateTime<Utc>,
+    pub first: jiff::Timestamp,
+    pub last: jiff::Timestamp,
     pub unread: u32,
     pub flagged: u32,
     pub automated: u32,

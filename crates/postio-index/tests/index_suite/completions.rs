@@ -317,7 +317,7 @@ async fn from_offers_people_ranked_by_how_often_you_write_to_each_other() {
     assert_eq!(adam.name.as_deref(), Some("Adam Okoro"));
     assert_eq!((adam.received, adam.sent), (1, 6));
     assert_eq!(
-        adam.last.map(|last| last.timestamp_millis()),
+        adam.last.map(|last| last.as_millisecond()),
         Some(at(9)),
         "the later of the two ways"
     );

@@ -145,7 +145,12 @@ mod tests {
         let text = start_text(at, &Utc);
         assert_eq!(text, "24 Nov 15:30");
         let now = Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap();
-        assert_eq!(postio_search::date::parse_when(&text, now), Some(at));
+        let now = postio_model::chrono_bridge::to_timestamp(now)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC);
+        assert_eq!(
+            postio_search::date::parse_when(&text, now).map(|when| when.timestamp()),
+            Some(postio_model::chrono_bridge::to_timestamp(at))
+        );
     }
 
     #[test]

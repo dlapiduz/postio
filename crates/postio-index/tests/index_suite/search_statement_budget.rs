@@ -46,8 +46,14 @@ async fn a_search_costs_the_same_queries_however_much_it_matches() {
             .expect("index headers");
     }
 
-    let broad_query = parse("quarterly", today().await);
-    let narrow_query = parse(&format!("{}", MATCHES - 1), today().await);
+    let broad_query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(today().await),
+    );
+    let narrow_query = parse(
+        &format!("{}", MATCHES - 1),
+        postio_model::chrono_bridge::to_date(today().await),
+    );
     let now = Utc.with_ymd_and_hms(2026, 8, 21, 12, 0, 0).unwrap();
 
     install(&connection);
@@ -117,10 +123,13 @@ async fn a_search_costs_the_same_queries_however_much_it_matches() {
          equalities either side of this are not measuring what they claim"
     );
 
-    let header_broad_query = parse("header:x-mailer=mutt", today().await);
+    let header_broad_query = parse(
+        "header:x-mailer=mutt",
+        postio_model::chrono_bridge::to_date(today().await),
+    );
     let header_narrow_query = parse(
         &format!("header:x-mailer=\"build {}\"", MATCHES - 1),
-        today().await,
+        postio_model::chrono_bridge::to_date(today().await),
     );
     let (header_broad, header_broad_hits) = run(&header_broad_query, 25).await;
     let (header_narrow, header_narrow_hits) = run(&header_narrow_query, 25).await;
@@ -190,7 +199,10 @@ async fn the_facets_walk_the_match_once_per_scope() {
         }
         messages.create(&mut message).await.expect("create message");
     }
-    let query = parse("quarterly", today().await);
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(today().await),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -378,7 +390,7 @@ async fn a_conversation_search_costs_the_same_statements_whatever_the_corpus() {
                 (ConversationOrder::BestMatch, 50),
                 (ConversationOrder::Newest, 50),
             ] {
-                let query = parse(shape, today().await);
+                let query = parse(shape, postio_model::chrono_bridge::to_date(today().await));
                 let request = ConversationRequest {
                     account: AccountScope::Unified,
                     query: &query,

@@ -632,7 +632,10 @@ pub(crate) fn hit_row(
         title: marked(&title, &marks(&title)),
         detail,
         folder: wheres.place(hit.best, hit.mailbox_id),
-        right: Some(words::hit_date(hit.newest_match.with_timezone(&Local), now)),
+        right: Some(words::hit_date(
+            postio_model::chrono_bridge::from_timestamp(hit.newest_match).with_timezone(&Local),
+            now,
+        )),
         key: None,
         selectable: true,
         initials: None,
@@ -815,7 +818,10 @@ impl Offer {
                         words::person_detail(
                             &person.address,
                             person.received + person.sent,
-                            person.last.map(|last| last.with_timezone(&now.timezone())),
+                            person.last.map(|last| {
+                                postio_model::chrono_bridge::from_timestamp(last)
+                                    .with_timezone(&now.timezone())
+                            }),
                             now.clone(),
                         ),
                         RunStyle::Mono,

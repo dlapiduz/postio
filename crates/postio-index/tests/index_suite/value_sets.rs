@@ -75,7 +75,7 @@ async fn world() -> World {
 }
 
 async fn searched(connection: &Connection, query: &str) -> BTreeSet<MessageId> {
-    let parsed = parse(query, today());
+    let parsed = parse(query, postio_model::chrono_bridge::to_date(today()));
     search(
         connection,
         &SearchRequest {

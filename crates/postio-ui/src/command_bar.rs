@@ -302,7 +302,7 @@ mod tests {
             mailbox_id: MailboxId::new(1),
             subject: None,
             from: None,
-            received_at: Utc::now(),
+            received_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
             preview: None,
             snippet: String::new(),
             score: 0.0,
@@ -371,7 +371,9 @@ mod tests {
         let parse = |text: &str| {
             postio_search::natural::lower(
                 text,
-                chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap(),
+                postio_model::chrono_bridge::to_date(
+                    chrono::NaiveDate::from_ymd_opt(2026, 10, 2).unwrap(),
+                ),
                 &|_| None,
             )
         };

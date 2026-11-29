@@ -437,9 +437,11 @@ impl Bar {
     /// Read as plain English, asked forgivingly ("tickt" finds the ticket). A saved search keeps
     /// the words, not this, so its rules stay exact (ADR 0037).
     pub(crate) fn lower(&self, typed: &str) -> postio_search::ParsedQuery {
-        postio_search::natural::lower(typed, self.now().date_naive(), &|name| {
-            self.names.lookup(name)
-        })
+        postio_search::natural::lower(
+            typed,
+            postio_model::chrono_bridge::to_date(self.now().date_naive()),
+            &|name| self.names.lookup(name),
+        )
         .forgiving()
         .contact_aware()
     }
@@ -1165,15 +1167,19 @@ impl Bar {
         if self.literal.is_none() && is_prefix(typed) {
             return self.answer_prefix(typed, offset);
         }
-        let lowered =
-            postio_search::natural::lower_with_origins(typed, self.now().date_naive(), &|name| {
-                self.names.lookup(name)
-            });
+        let lowered = postio_search::natural::lower_with_origins(
+            typed,
+            postio_model::chrono_bridge::to_date(self.now().date_naive()),
+            &|name| self.names.lookup(name),
+        );
         if self.literal.is_none() && understood(&lowered) {
             return self.answer_plain(lowered);
         }
         let parsed = match self.literal {
-            Some(_) => postio_search::parse(typed, self.now().date_naive()),
+            Some(_) => postio_search::parse(
+                typed,
+                postio_model::chrono_bridge::to_date(self.now().date_naive()),
+            ),
             None => self.lower(typed),
         };
         self.answer_words(parsed)
@@ -1215,9 +1221,12 @@ impl Bar {
 
     fn answer_prefix(&mut self, typed: &str, piece: usize) -> Vec<Step> {
         // Half a word, not English: "at" is no stop word here.
-        let parsed = postio_search::parse(typed, self.now().date_naive())
-            .forgiving()
-            .contact_aware();
+        let parsed = postio_search::parse(
+            typed,
+            postio_model::chrono_bridge::to_date(self.now().date_naive()),
+        )
+        .forgiving()
+        .contact_aware();
         self.chips.clear();
         let kept = self.kept(DropdownState::Prefix);
         let (landed, offers, ghost) = match kept {
@@ -1338,7 +1347,10 @@ impl Bar {
             landed,
             tiles,
             lowered: Some(chips_text),
-            note: postio_ui::search_view::plain_results_note(after, before),
+            note: postio_ui::search_view::plain_results_note(
+                after.map(postio_model::chrono_bridge::from_date),
+                before.map(postio_model::chrono_bridge::from_date),
+            ),
             ..Drop::new(DropdownState::PlainEnglish)
         });
         let mut steps = vec![self.draw(None)];
@@ -1451,7 +1463,7 @@ impl Bar {
     fn example(&self) -> String {
         let lowered = postio_search::natural::lower_with_origins(
             postio_ui::search_view::EXAMPLE,
-            self.now().date_naive(),
+            postio_model::chrono_bridge::to_date(self.now().date_naive()),
             &|name| self.names.lookup(name),
         );
         lowered
@@ -1519,7 +1531,7 @@ impl Bar {
         let text = postio_search::edit::apply(
             self.typed.trim(),
             postio_search::edit::Edit::Add(clause),
-            self.now().date_naive(),
+            postio_model::chrono_bridge::to_date(self.now().date_naive()),
         );
         self.retype(mode, text)
     }

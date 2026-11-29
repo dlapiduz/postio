@@ -75,7 +75,10 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> Vec<MessageId> {
-    let parsed = parse(query, at(12).date_naive());
+    let parsed = parse(
+        query,
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,
@@ -165,7 +168,10 @@ async fn a_hit_from_a_named_person_carries_the_users_name() {
         )
         .await
         .expect("the user names ada");
-    let parsed = parse("with:ada@work.example", at(12).date_naive());
+    let parsed = parse(
+        "with:ada@work.example",
+        postio_model::chrono_bridge::to_date(at(12).date_naive()),
+    );
     let hits = search(
         &world.connection,
         &SearchRequest {

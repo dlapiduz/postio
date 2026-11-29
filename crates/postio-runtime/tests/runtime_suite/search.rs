@@ -29,7 +29,10 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
         .await
         .expect("create message");
 
-    let query = parse("quarterly", Utc::now().date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),

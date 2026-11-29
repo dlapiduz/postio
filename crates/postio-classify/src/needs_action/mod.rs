@@ -11,10 +11,8 @@ pub(crate) use notice::notice;
 #[cfg(test)]
 pub(crate) use lexicon::IMPERATIVES;
 
-use std::ops::Range;
-
-use chrono::{DateTime, Local, TimeZone, Utc};
 use postio_model::{EmailAddress, Flag, MailboxRole};
+use std::ops::Range;
 
 use crate::input::{BodyMessage, OwnText};
 use crate::outcome::{MarkedBy, MarkerCandidate, MarkerKind, ReasonKind};
@@ -127,15 +125,17 @@ pub(crate) fn speaks_to_a_machine(text: &OwnText<'_>) -> bool {
 /// A deadline is read from when the message was written, in this machine's zone.
 pub(crate) fn detect(message: &BodyMessage<'_>, text: &OwnText<'_>) -> Option<MarkerCandidate> {
     let mail = message.filed.message;
-    let sent = postio_model::chrono_bridge::from_timestamp(mail.date.unwrap_or(mail.received_at))
-        .with_timezone(&Local);
+    let sent = mail
+        .date
+        .unwrap_or(mail.received_at)
+        .to_zoned_datetime(jiff::tz::TimeZone::system());
     let found = find(text.as_str(), &Reader::of(message), &sent)?;
     Some(MarkerCandidate {
         kind: found.kind,
         span: Some(found.span),
         starts_at: None,
         ends_at: None,
-        due_at: found.due.map(|due| due.with_timezone(&Utc)),
+        due_at: found.due.map(|due| due.timestamp()),
         invite: None,
         by: MarkedBy::Detector,
     })
@@ -185,10 +185,10 @@ impl Reader {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Found<Tz: TimeZone> {
+struct Found {
     kind: MarkerKind,
     span: Range<usize>,
-    due: Option<DateTime<Tz>>,
+    due: Option<jiff::ZonedDateTime>,
 }
 
 /// A longer run is not one sentence the rules can be sure of.
@@ -197,7 +197,7 @@ const LONGEST_CLAUSE: usize = 280;
 const VOCATIVE_WORDS: usize = 5;
 
 /// The first to-do with a deadline, else the first question, else the first to-do.
-fn find<Tz: TimeZone>(own: &str, reader: &Reader, sent: &DateTime<Tz>) -> Option<Found<Tz>> {
+fn find(own: &str, reader: &Reader, sent: &jiff::ZonedDateTime) -> Option<Found> {
     let clauses = sentences::clauses(own);
     let salutation = clauses
         .first()
@@ -322,11 +322,11 @@ fn small_talk(lower: &str, body: &str) -> bool {
         })
 }
 
-fn to_do<Tz: TimeZone>(
+fn to_do(
     lower: &str,
     body: &str,
-    sent: &DateTime<Tz>,
-) -> Option<Option<DateTime<Tz>>> {
+    sent: &jiff::ZonedDateTime,
+) -> Option<Option<jiff::ZonedDateTime>> {
     if ends_in_question_mark(lower) {
         return None;
     }
@@ -508,7 +508,6 @@ fn starts_with_words(text: &str, phrase: &str) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{FixedOffset, NaiveDate};
     use postio_model::promoted::PromotedHeaders;
     use postio_model::{AccountId, EmailAddress, Flag, Identity, MailboxId, MailboxRole, Message};
 
@@ -521,38 +520,41 @@ mod tests {
         }
     }
 
-    fn saturday() -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(2 * 3600)
-            .expect("an offset")
-            .with_ymd_and_hms(2026, 9, 26, 12, 0, 0)
-            .single()
+    fn saturday() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
             .expect("a time")
     }
 
-    fn marked(own: &str) -> Option<(MarkerKind, String, Option<NaiveDate>)> {
+    fn marked(own: &str) -> Option<(MarkerKind, String, Option<jiff::civil::Date>)> {
         marked_by(own, &ada())
     }
 
-    fn marked_by(own: &str, reader: &Reader) -> Option<(MarkerKind, String, Option<NaiveDate>)> {
+    fn marked_by(
+        own: &str,
+        reader: &Reader,
+    ) -> Option<(MarkerKind, String, Option<jiff::civil::Date>)> {
         find(own, reader, &saturday()).map(|found| {
             let quote = own
                 .chars()
                 .skip(found.span.start)
                 .take(found.span.len())
                 .collect();
-            (found.kind, quote, found.due.map(|due| due.date_naive()))
+            (found.kind, quote, found.due.map(|due| due.date()))
         })
     }
 
-    fn question(quote: &str) -> Option<(MarkerKind, String, Option<NaiveDate>)> {
+    fn question(quote: &str) -> Option<(MarkerKind, String, Option<jiff::civil::Date>)> {
         Some((MarkerKind::Question, quote.to_owned(), None))
     }
 
     fn todo(
         quote: &str,
         due: Option<(u32, u32)>,
-    ) -> Option<(MarkerKind, String, Option<NaiveDate>)> {
-        let due = due.map(|(month, day)| NaiveDate::from_ymd_opt(2026, month, day).expect("a day"));
+    ) -> Option<(MarkerKind, String, Option<jiff::civil::Date>)> {
+        let due = due.map(|(month, day)| {
+            jiff::civil::Date::new(2026, month as i8, day as i8).expect("a day")
+        });
         Some((MarkerKind::Todo, quote.to_owned(), due))
     }
 
@@ -891,11 +893,8 @@ mod tests {
     }
 
     fn direct() -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message =
+            Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(Some("Tove"), "tove@example.org")];
         message.to = vec![user()];
         message.promoted = Some(PromotedHeaders::default());

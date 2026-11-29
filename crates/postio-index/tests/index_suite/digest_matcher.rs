@@ -169,7 +169,7 @@ async fn the_matcher_and_the_executor_agree_on_every_digest_query() {
 
     let mut disagreements = Vec::new();
     for text in DIVIDING.iter().chain(NOTHING) {
-        let query = parse(text, today());
+        let query = parse(text, postio_model::chrono_bridge::to_date(today()));
         let executor = by_executor(&connection, &corpus, &query).await;
         let matcher = by_matcher(&corpus, &query, text);
         if executor != matcher {
@@ -208,7 +208,7 @@ async fn a_full_address_finds_the_mail_from_it_and_nothing_sent_to_it() {
     assert!(from_quinn.len() >= 5, "the corpus this test counts on");
 
     let text = "from:quinn.abara@example.net";
-    let query = parse(text, today());
+    let query = parse(text, postio_model::chrono_bridge::to_date(today()));
     let executor = by_executor(&connection, &corpus, &query).await;
     assert_eq!(
         executor,
@@ -227,7 +227,12 @@ async fn every_query_asks_something_the_corpus_answers_both_ways() {
     let everything = corpus.messages.len();
 
     for text in DIVIDING {
-        let selected = by_executor(&connection, &corpus, &parse(text, today())).await;
+        let selected = by_executor(
+            &connection,
+            &corpus,
+            &parse(text, postio_model::chrono_bridge::to_date(today())),
+        )
+        .await;
         assert!(
             !selected.is_empty() && selected.len() < everything,
             "{text:?} selects {} of {everything}, so it cannot tell two evaluators apart",
@@ -235,7 +240,12 @@ async fn every_query_asks_something_the_corpus_answers_both_ways() {
         );
     }
     for text in NOTHING {
-        let selected = by_executor(&connection, &corpus, &parse(text, today())).await;
+        let selected = by_executor(
+            &connection,
+            &corpus,
+            &parse(text, postio_model::chrono_bridge::to_date(today())),
+        )
+        .await;
         assert!(
             selected.is_empty(),
             "{text:?} was expected to select nothing, and selects {:?}",
@@ -287,7 +297,8 @@ fn the_matcher_refuses_label_and_has_action() {
         ("from:ada@example.com has:action", "has:action"),
         ("label:atlas from:ada@example.com", "label:atlas"),
     ] {
-        let refused = Matcher::new(&parse(text, today())).err();
+        let refused =
+            Matcher::new(&parse(text, postio_model::chrono_bridge::to_date(today()))).err();
         assert_eq!(
             refused,
             Some(Unsupported::Token(token.to_owned())),

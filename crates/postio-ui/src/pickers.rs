@@ -22,7 +22,10 @@ pub fn when_label(at: DateTime<Local>, now: DateTime<Local>) -> String {
 
 /// `None` for words that are not a date and for a moment already past.
 pub fn typed(text: &str, now: DateTime<Local>) -> Option<DateTime<Local>> {
-    postio_search::date::parse_when(text, now).filter(|at| *at > now)
+    postio_search::date::parse_when(text, postio_model::chrono_bridge::to_system_zoned(now))
+        .as_ref()
+        .map(postio_model::chrono_bridge::from_zoned)
+        .filter(|at| *at > now)
 }
 
 pub const TYPE_A_DATE: &str = "Tab to type";

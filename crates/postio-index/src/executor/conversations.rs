@@ -739,16 +739,18 @@ fn facets(conversations: &[Conversation], today: NaiveDate, capped: bool) -> Sea
         ..SearchFacets::default()
     };
 
-    let firsts = months_ending(today);
+    let firsts = months_ending(postio_model::chrono_bridge::to_date(today));
     let bounds: Vec<i64> = firsts
         .iter()
         .copied()
-        .chain(firsts[11].checked_add_months(chrono::Months::new(1)))
-        .map(super::day_start_millis)
+        .chain(firsts[11].checked_add(jiff::Span::new().months(1)).ok())
+        .map(|first| super::day_start_millis(postio_model::chrono_bridge::from_date(first)))
         .collect();
-    let presets: Vec<Option<i64>> = preset_starts(today)
+    let presets: Vec<Option<i64>> = preset_starts(postio_model::chrono_bridge::to_date(today))
         .iter()
-        .map(|start| start.map(super::day_start_millis))
+        .map(|start| {
+            start.map(|day| super::day_start_millis(postio_model::chrono_bridge::from_date(day)))
+        })
         .collect();
     let mut months = [0u64; 12];
 
@@ -1106,14 +1108,18 @@ fn hit(
         matches.push(Match {
             source: Source::Subject,
             passage: None,
-            when: when.map(postio_model::chrono_bridge::from_timestamp),
+            when: when
+                .map(postio_model::chrono_bridge::from_timestamp)
+                .map(postio_model::chrono_bridge::to_timestamp),
         });
     }
     if best.in_body {
         matches.push(Match {
             source: Source::Body,
             passage: None,
-            when: when.map(postio_model::chrono_bridge::from_timestamp),
+            when: when
+                .map(postio_model::chrono_bridge::from_timestamp)
+                .map(postio_model::chrono_bridge::to_timestamp),
         });
     }
     let named: Vec<&(AttachmentId, String)> = row
@@ -1128,7 +1134,9 @@ fn hit(
                 name: name.clone(),
             },
             passage: None,
-            when: when.map(postio_model::chrono_bridge::from_timestamp),
+            when: when
+                .map(postio_model::chrono_bridge::from_timestamp)
+                .map(postio_model::chrono_bridge::to_timestamp),
         });
     }
     let read: Vec<&super::FileMatch> = files
@@ -1143,7 +1151,9 @@ fn hit(
                 location: file.location.clone(),
             },
             passage: None,
-            when: when.map(postio_model::chrono_bridge::from_timestamp),
+            when: when
+                .map(postio_model::chrono_bridge::from_timestamp)
+                .map(postio_model::chrono_bridge::to_timestamp),
         });
     }
 
@@ -1195,7 +1205,9 @@ fn hit(
             .from_address
             .clone()
             .map(|address| EmailAddress::new(row.from_name.clone(), address)),
-        newest_match: postio_model::chrono_bridge::from_timestamp(from_millis(conversation.newest)),
+        newest_match: postio_model::chrono_bridge::to_timestamp(
+            postio_model::chrono_bridge::from_timestamp(from_millis(conversation.newest)),
+        ),
         messages,
         unread,
         has_attachments,

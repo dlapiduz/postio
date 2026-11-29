@@ -81,7 +81,7 @@ async fn each_relaxation_counts_what_its_search_would_find() {
 
     let query = parse(
         "atlas budget from:grace to:bob label:harbor has:attachment subject:plan -lunch",
-        today(),
+        postio_model::chrono_bridge::to_date(today()),
     );
     assert_eq!(
         conversations(&connection, query.input(), ConversationOrder::Newest, 0, 1)
@@ -121,7 +121,10 @@ async fn each_relaxation_counts_what_its_search_would_find() {
         assert!(!count.capped, "{:?} is counted to the end", variant.query);
     }
 
-    let broad = parse("atlas from:grace -harbor", today());
+    let broad = parse(
+        "atlas from:grace -harbor",
+        postio_model::chrono_bridge::to_date(today()),
+    );
     let looser = relax(&broad);
     let counts = relaxation_counts(&connection, AccountScope::Unified, &looser, today())
         .await

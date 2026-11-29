@@ -1,4 +1,4 @@
-use chrono::{Duration, NaiveDate};
+use chrono::Duration;
 use postio_model::{Account, LabelId, MessageId};
 use postio_search::facets::{SearchFacets, months_ending, preset_starts};
 use postio_search::results::ConversationOrder;
@@ -264,8 +264,12 @@ async fn a_conversation_is_in_the_month_of_its_newest_match() {
     let (_database, connection) = world().await;
     let (_, facets) = facets(&connection, "atlas").await;
 
-    let months: Vec<NaiveDate> = facets.months.iter().map(|month| month.month).collect();
-    assert_eq!(months, months_ending(today()), "the last twelve months");
+    let months: Vec<jiff::civil::Date> = facets.months.iter().map(|month| month.month).collect();
+    assert_eq!(
+        months,
+        months_ending(postio_model::chrono_bridge::to_date(today())),
+        "the last twelve months"
+    );
     let counts: Vec<u64> = facets
         .months
         .iter()
@@ -281,7 +285,10 @@ async fn the_date_presets_count_what_their_after_would_find() {
 
     assert_eq!(facets.presets, [1, 2, 2, 3, 4]);
     assert_eq!(facets.presets[4], total_hits, "any time is everything");
-    for (start, count) in preset_starts(today()).iter().zip(facets.presets) {
+    for (start, count) in preset_starts(postio_model::chrono_bridge::to_date(today()))
+        .iter()
+        .zip(facets.presets)
+    {
         let query = match start {
             Some(start) => format!("atlas after:{start}"),
             None => "atlas".to_owned(),
@@ -340,7 +347,7 @@ async fn a_match_past_the_cap_makes_every_count_a_floor() {
         walked.rows
     );
 
-    let query = postio_search::parse("is:unread", today());
+    let query = postio_search::parse("is:unread", postio_model::chrono_bridge::to_date(today()));
     let gtk = postio_index::search(
         &connection,
         &postio_index::SearchRequest {

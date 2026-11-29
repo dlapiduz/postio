@@ -104,10 +104,9 @@ fn words_for(value: &str) -> String {
 mod tests {
     use super::*;
     use crate::parse;
-    use chrono::NaiveDate;
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 9, 26).unwrap()
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 9, 26).ok().unwrap()
     }
 
     fn relaxed(query: &str) -> Vec<Relaxation> {

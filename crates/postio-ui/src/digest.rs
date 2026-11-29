@@ -17,7 +17,7 @@ pub fn unreadable_queries(rule: &DigestRule, today: NaiveDate) -> Vec<String> {
             if query.trim().is_empty() {
                 return Some(format!("query {place} of digest rule `{name}` is empty"));
             }
-            let parsed = postio_search::parse(query, today);
+            let parsed = postio_search::parse(query, postio_model::chrono_bridge::to_date(today));
             let unread: Vec<String> = parsed
                 .tokens()
                 .iter()

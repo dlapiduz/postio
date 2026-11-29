@@ -33,7 +33,10 @@ pub(crate) async fn preview(
     let several = queries.len() > 1;
     let mut newest: Vec<(DateTime<Utc>, MessageId)> = Vec::new();
     for query in queries {
-        let parsed = postio_search::parse(&format!("{query} after:{window}"), today);
+        let parsed = postio_search::parse(
+            &format!("{query} after:{window}"),
+            postio_model::chrono_bridge::to_date(today),
+        );
         let found = postio_index::search(
             &reader,
             &postio_index::SearchRequest {
@@ -54,12 +57,12 @@ pub(crate) async fn preview(
         .map_err(|_| StoreError::new("Postio could not run that rule over your mail"))?;
         count = count.saturating_add(found.total_hits);
         distinct.extend(found.hits.iter().map(|hit| hit.message_id));
-        newest.extend(
-            found
-                .hits
-                .iter()
-                .map(|hit| (hit.received_at, hit.message_id)),
-        );
+        newest.extend(found.hits.iter().map(|hit| {
+            (
+                postio_model::chrono_bridge::from_timestamp(hit.received_at),
+                hit.message_id,
+            )
+        }));
     }
     newest.sort_by(|a, b| b.cmp(a));
     let mut ids: Vec<MessageId> = Vec::with_capacity(FIRST);
@@ -103,7 +106,11 @@ pub(crate) async fn save(
     // A rule holds mail as it is filed, before its body is here, so a query beyond what is known
     // then would hold nothing: refuse it.
     if rule.queries.iter().any(|query| {
-        postio_search::matcher::Matcher::new(&postio_search::parse(query, today)).is_err()
+        postio_search::matcher::Matcher::new(&postio_search::parse(
+            query,
+            postio_model::chrono_bridge::to_date(today),
+        ))
+        .is_err()
     }) {
         return Err(StoreError::new(
             "A digest rule holds mail as it arrives, before its text is here, so it can use \
@@ -333,7 +340,7 @@ async fn recent(
     let reader = inner.wiring.database.read().await?;
     let parsed = postio_search::parse(
         &format!("{query} after:{}", since.format("%Y-%m-%d")),
-        Local::now().date_naive(),
+        postio_model::chrono_bridge::to_date(Local::now().date_naive()),
     );
     let found = postio_index::search(
         &reader,
