@@ -16,6 +16,17 @@ pub(super) fn apply(inner: &Inner, patch: &Patch) -> PatchStats {
     let buffer = &inner.buffer;
     let mut stats = PatchStats::default();
     inner.patching.set(true);
+    let mut escapes = inner.escapes.borrow_mut();
+    if !escapes.is_empty() {
+        let from = buffer.iter_at_offset(patch.delete.start as i32);
+        let to = buffer.iter_at_offset(patch.delete.end as i32);
+        escapes.shift(
+            patch.delete.start,
+            &buffer.slice(&from, &to, true),
+            &patch.insert,
+        );
+    }
+    drop(escapes);
     if patch.delete.start < patch.delete.end {
         let mut from = buffer.iter_at_offset(patch.delete.start as i32);
         let mut to = buffer.iter_at_offset(patch.delete.end as i32);

@@ -351,6 +351,7 @@ impl Editor {
                     bullet_list: tokens.contains(&"bullet_list"),
                     numbered_list: tokens.contains(&"numbered_list"),
                     quote_block: tokens.contains(&"quote_block"),
+                    ..FormatState::default()
                 };
                 if state.format.replace(format) == format {
                     return;

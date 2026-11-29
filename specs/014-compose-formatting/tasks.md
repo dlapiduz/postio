@@ -205,8 +205,8 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B2: User Story 1 — type the inline constructs (P1) ⛔
 
-- [ ] T057 ⛔ ADR 0039. Write failing native-composer cases for US1's scenarios 1–7 in `crates/postio-widgets/tests/widgets_suite/composer_formatting.rs`, and `storyboards/compose/formatting-inline.toml` red on `main`
-- [ ] T058 ⛔ ADR 0039. Implement the inline rows of `contracts/sequences.md` on the native surface: wrappings, links, autolinks, escapes and flanking, and "never inside code or a carried quote". Draw strikethrough and inline code. Retire their FR-029 refusals. Make the storyboard green.
+- [x] T057 Write failing native-composer cases for US1's scenarios 1–7 in `crates/postio-widgets/tests/widgets_suite/composer_formatting.rs`, and `storyboards/compose/formatting-inline.toml` red on `main`
+- [x] T058 Implement the inline rows of `contracts/sequences.md` on the native surface: wrappings, links, autolinks, escapes and flanking, and "never inside code or a carried quote". Draw strikethrough and inline code. Retire their FR-029 refusals. Make the storyboard green.
 
 ## Phase B3: User Story 2 — type the block constructs (P1) ⛔
 

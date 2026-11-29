@@ -350,7 +350,7 @@ mod imp {
         pub source_notice_label: gtk::Label,
         pub source_notice_undo: gtk::Button,
         pub source_typed: RefCell<Option<String>>,
-        pub format_toggles: [gtk::ToggleButton; 6],
+        pub format_toggles: [gtk::ToggleButton; 7],
         pub toolbar_caps: Cell<bool>,
         pub link_button: gtk::Button,
         pub image_button: gtk::Button,
@@ -1475,6 +1475,7 @@ impl Composer {
             CommandId::ToggleMarkdownSource if self.is_open() => self.toggle_markdown_source(),
             CommandId::AttachRemoteImage if self.is_open() => self.attach_remote(None),
             id if self.is_open() && self.imp().source.is_shown() && self.edit_source(id) => {}
+            id if self.is_open() && self.imp().body.command(id) => {}
             id if self.is_open() && WAITS_FOR_MARKDOWN.contains(&id) => {
                 let keymap = self.keymap_now();
                 let key = hints::key(&keymap, CommandId::ToggleMarkdownSource).unwrap_or_default();
@@ -2923,6 +2924,7 @@ impl Composer {
             let states = [
                 state.bold,
                 state.italic,
+                state.strikethrough,
                 state.heading_1,
                 state.bullet_list,
                 state.numbered_list,
@@ -3487,7 +3489,7 @@ const WAITS_FOR_MARKDOWN: [CommandId; 16] = [
 
 const NARROW_SOURCE: i32 = 760;
 
-const FORMAT_TOGGLES: [(CommandId, &str, &str); 6] = [
+const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
     (
         CommandId::Bold,
         "format-text-bold-symbolic",
@@ -3497,6 +3499,11 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 6] = [
         CommandId::Italic,
         "format-text-italic-symbolic",
         "postio-toolbar-italic",
+    ),
+    (
+        CommandId::Strikethrough,
+        "format-text-strikethrough-symbolic",
+        "postio-toolbar-strikethrough",
     ),
     (
         CommandId::Heading1,

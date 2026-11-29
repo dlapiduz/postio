@@ -20,6 +20,7 @@ mod composer_autosave;
 mod composer_confirms;
 mod composer_document;
 mod composer_focus;
+mod composer_formatting;
 mod composer_host;
 mod composer_inline_image;
 mod composer_markdown;
@@ -246,8 +247,29 @@ const CASES: &[(&str, fn())] = &[
         composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes as fn(),
     ),
     (
+        "composer_formatting::typed_inline_sequences_become_their_marks",
+        composer_formatting::typed_inline_sequences_become_their_marks as fn(),
+    ),
+    (
+        "composer_formatting::a_typed_address_becomes_a_link_and_one_undo_leaves_the_words",
+        composer_formatting::a_typed_address_becomes_a_link_and_one_undo_leaves_the_words as fn(),
+    ),
+    (
+        "composer_formatting::strikethrough_and_inline_code_mark_the_selection",
+        composer_formatting::strikethrough_and_inline_code_mark_the_selection as fn(),
+    ),
+    (
+        "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",
+        composer_formatting::a_backslash_keeps_the_marker_after_it_literal as fn(),
+    ),
+    (
         "composer_native_render::each_block_and_mark_is_drawn_by_its_tag",
         composer_native_render::each_block_and_mark_is_drawn_by_its_tag as fn(),
+    ),
+    (
+        "composer_native_render::struck_words_are_muted_and_inline_code_sits_on_the_code_ground",
+        composer_native_render::struck_words_are_muted_and_inline_code_sits_on_the_code_ground
+            as fn(),
     ),
     (
         "composer_native_render::the_reply_quote_is_one_unit_no_caret_enters",

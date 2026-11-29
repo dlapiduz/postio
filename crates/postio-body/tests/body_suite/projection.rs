@@ -421,3 +421,22 @@ fn cjk_preedit_into_a_list_item() {
     assert_eq!(current, document, "one undo takes the whole commit");
     assert_eq!(undone.selection.head, caret);
 }
+
+#[test]
+fn a_struck_run_keeps_the_offsets_after_it() {
+    let document = Document {
+        blocks: vec![Block::Paragraph(vec![
+            Inline::Strikethrough(vec![Inline::Text("one".into())]),
+            Inline::Text(" two".into()),
+        ])],
+    };
+    let projection = project(&document, None);
+    assert_eq!(projection.text(), "one two");
+    for offset in 0..=7 {
+        assert_eq!(
+            projection.position_of(offset),
+            DocPosition::new([0], offset),
+            "at {offset}"
+        );
+    }
+}

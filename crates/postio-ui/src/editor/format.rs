@@ -8,6 +8,8 @@ pub struct FormatState {
     pub bullet_list: bool,
     pub numbered_list: bool,
     pub quote_block: bool,
+    pub strikethrough: bool,
+    pub inline_code: bool,
 }
 
 pub fn format_state(document: &Document, selection: &Selection) -> FormatState {
@@ -20,6 +22,8 @@ pub fn format_state(document: &Document, selection: &Selection) -> FormatState {
         bullet_list: matches!(context.list, Some((ListKind::Bullet, false))),
         numbered_list: matches!(context.list, Some((ListKind::Ordered { .. }, _))),
         quote_block: context.quoted,
+        strikethrough: marks.strikethrough,
+        inline_code: marks.code,
     }
 }
 
@@ -65,6 +69,20 @@ mod tests {
                 ..FormatState::default()
             }
         );
+    }
+
+    #[test]
+    fn struck_and_code_text_light_their_own() {
+        let document = Document {
+            blocks: vec![Block::Paragraph(vec![
+                Inline::Strikethrough(vec![Inline::Text("gone".into())]),
+                Inline::Code("f()".into()),
+            ])],
+        };
+        let struck = format_state(&document, &caret(&[0], 2));
+        assert!(struck.strikethrough && !struck.inline_code);
+        let code = format_state(&document, &caret(&[0], 6));
+        assert!(code.inline_code && !code.strikethrough);
     }
 
     #[test]

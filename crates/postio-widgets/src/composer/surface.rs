@@ -65,6 +65,9 @@ pub trait ComposerSurface {
     fn redo(&self);
     fn can_undo(&self) -> bool;
     fn format(&self, format: Format);
+    fn command(&self, _id: postio_core::CommandId) -> bool {
+        false
+    }
     fn create_link(&self, href: &str) -> bool;
     fn insert_image(&self, content_id: &ContentId, alt: &str);
     fn place_caret_start(&self);
