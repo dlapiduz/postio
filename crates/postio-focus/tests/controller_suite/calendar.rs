@@ -433,7 +433,7 @@ fn a_mail_search_counts_its_events_on_a_tab_of_their_own() {
     let tab = events_tab(&view);
     assert!(!tab.selected);
     assert_eq!(tab.count, "1");
-    assert_eq!(tab.key.as_deref(), Some("ctrl+4"));
+    assert_eq!(tab.key.as_deref(), Some("ctrl+alt+4"));
 
     let view = results_view(&run(&mut focus, CommandId::ResultsEvents)).expect("redrawn");
     assert!(events_tab(&view).selected);

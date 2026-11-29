@@ -53,10 +53,10 @@ forget_recent	alt+Delete
 exclude_suggestion	alt+Return
 history_back	ctrl+bracketleft
 history_forward	ctrl+bracketright
-results_threads	ctrl+1
-results_files	ctrl+2
-results_people	ctrl+3
-results_events	ctrl+4
+results_threads	ctrl+alt+1
+results_files	ctrl+alt+2
+results_people	ctrl+alt+3
+results_events	ctrl+alt+4
 filter_from	alt+f
 filter_to	alt+t
 filter_date	alt+d

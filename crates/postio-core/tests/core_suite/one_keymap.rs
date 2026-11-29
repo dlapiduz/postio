@@ -328,21 +328,21 @@ const CONTRACT: &[Row] = &[
     ),
     with(
         "results_threads",
-        "mod+1",
+        "mod+alt+1",
         &[],
         Graphical,
         &[Context::Results],
     ),
     with(
         "results_files",
-        "mod+2",
+        "mod+alt+2",
         &[],
         Graphical,
         &[Context::Results],
     ),
     with(
         "results_people",
-        "mod+3",
+        "mod+alt+3",
         &[],
         Graphical,
         &[Context::Results],
@@ -706,9 +706,9 @@ fn the_results_views_keys_resolve_on_both_platforms() {
     for (id, key) in [
         (CommandId::HistoryBack, "cmd+bracketleft"),
         (CommandId::HistoryForward, "cmd+bracketright"),
-        (CommandId::ResultsConversations, "cmd+1"),
-        (CommandId::ResultsFiles, "cmd+2"),
-        (CommandId::ResultsPeople, "cmd+3"),
+        (CommandId::ResultsConversations, "cmd+alt+1"),
+        (CommandId::ResultsFiles, "cmd+alt+2"),
+        (CommandId::ResultsPeople, "cmd+alt+3"),
     ] {
         assert_eq!(mac.bindings(id), [key], "{id} on the Mac");
         assert_eq!(

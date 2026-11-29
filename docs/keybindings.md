@@ -100,10 +100,10 @@ command from inside a text field.
 | `alt+Return` | Exclude suggestion | Search (not the terminal) |  | `exclude_suggestion` |
 | `ctrl+bracketleft` | Back in history | List, search results (not the terminal) |  | `history_back` |
 | `ctrl+bracketright` | Forward in history | List, search results (not the terminal) |  | `history_forward` |
-| `ctrl+1` | Show threads | Search results (not the terminal) |  | `results_threads` |
-| `ctrl+2` | Show files | Search results (not the terminal) |  | `results_files` |
-| `ctrl+3` | Show people | Search results (not the terminal) |  | `results_people` |
-| `ctrl+4` | Show events | Search results (not the terminal) |  | `results_events` |
+| `ctrl+alt+1` | Show threads | Search results (not the terminal) |  | `results_threads` |
+| `ctrl+alt+2` | Show files | Search results (not the terminal) |  | `results_files` |
+| `ctrl+alt+3` | Show people | Search results (not the terminal) |  | `results_people` |
+| `ctrl+alt+4` | Show events | Search results (not the terminal) |  | `results_events` |
 | `alt+f` | Filter by sender | Search results (not the terminal) |  | `filter_from` |
 | `alt+t` | Filter by recipient | Search results (not the terminal) |  | `filter_to` |
 | `alt+d` | Filter by date | Search results (not the terminal) |  | `filter_date` |

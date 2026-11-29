@@ -811,7 +811,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsConversations,
         title: "Show threads",
-        default_binding: "mod+1",
+        default_binding: "mod+alt+1",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -819,7 +819,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsFiles,
         title: "Show files",
-        default_binding: "mod+2",
+        default_binding: "mod+alt+2",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -827,7 +827,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsPeople,
         title: "Show people",
-        default_binding: "mod+3",
+        default_binding: "mod+alt+3",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -835,7 +835,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsEvents,
         title: "Show events",
-        default_binding: "mod+4",
+        default_binding: "mod+alt+4",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE

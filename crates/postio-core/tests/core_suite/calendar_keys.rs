@@ -219,3 +219,16 @@ fn the_terminal_has_no_second_window() {
         );
     }
 }
+
+#[test]
+fn the_results_tabs_move_off_the_section_keys() {
+    for (id, key) in [
+        ("results_threads", "mod+alt+1"),
+        ("results_files", "mod+alt+2"),
+        ("results_people", "mod+alt+3"),
+        ("results_events", "mod+alt+4"),
+    ] {
+        let id = id.parse::<CommandId>().expect("a results tab");
+        assert_eq!(registry::get(id).default_binding, key, "{id}");
+    }
+}
