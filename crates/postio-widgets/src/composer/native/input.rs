@@ -227,10 +227,7 @@ impl Inner {
     }
 
     fn typing_line(&self, selection: &Selection) -> Option<(String, Vec<usize>)> {
-        if !selection.is_collapsed()
-            || postio_ui::editor::format::format_state(&self.document.borrow(), selection)
-                .inline_code
-        {
+        if !postio_ui::editor::format::typing_converts(&self.document.borrow(), selection) {
             return None;
         }
         let projection = self.projection.borrow();
