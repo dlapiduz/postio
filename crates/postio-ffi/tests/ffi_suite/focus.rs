@@ -15,9 +15,15 @@ async fn asked(question: &str) -> std::sync::Arc<Session> {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(account.id, inbox, Utc::now() - chrono::TimeDelta::hours(1));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
+        );
         message.subject = Some("Atlas Q3 budget".to_owned());
-        message.date = Some(Utc::now() - chrono::TimeDelta::hours(1));
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(
+            Utc::now() - chrono::TimeDelta::hours(1),
+        ));
         message.from = vec![postio_model::EmailAddress::new(
             Some("Ada"),
             "ada@example.com",
@@ -249,9 +255,13 @@ pub(crate) async fn inbox_of(subjects: &[&str]) -> std::sync::Arc<Session> {
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         for (age, subject) in subjects.iter().enumerate() {
             let at = Utc::now() - chrono::TimeDelta::minutes(age as i64 + 1);
-            let mut message = Message::new(account.id, inbox, at);
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
             message.subject = Some((*subject).to_owned());
-            message.date = Some(at);
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ada"),
                 "ada@example.com",
@@ -454,9 +464,13 @@ async fn a_thread_with_a_question() -> (std::sync::Arc<Session>, i64, i64) {
         threads.create(&mut thread).await.expect("a thread");
 
         let at = Utc::now() - chrono::TimeDelta::hours(3);
-        let mut first = Message::new(account.id, inbox, at);
+        let mut first = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         first.subject = Some("Harbor API draft v3".to_owned());
-        first.date = Some(at);
+        first.date = Some(postio_model::chrono_bridge::to_timestamp(at));
         first.flags = [postio_model::Flag::Seen].into_iter().collect();
         first.from = vec![EmailAddress::new(Some("Grace Okafor"), "grace@example.com")];
         first.to = vec![account.address.clone()];
@@ -467,9 +481,13 @@ async fn a_thread_with_a_question() -> (std::sync::Arc<Session>, i64, i64) {
             .expect("threaded");
 
         let at = Utc::now() - chrono::TimeDelta::hours(1);
-        let mut second = Message::new(account.id, inbox, at);
+        let mut second = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         second.subject = Some("Re: Harbor API draft v3".to_owned());
-        second.date = Some(at);
+        second.date = Some(postio_model::chrono_bridge::to_timestamp(at));
         second.from = vec![EmailAddress::new(Some("Ada Moreno"), "ada@example.com")];
         second.to = vec![account.address.clone()];
         second.cc = vec![EmailAddress::new(Some("Grace Okafor"), "grace@example.com")];
@@ -724,9 +742,13 @@ async fn inbox_with_trash(subjects: &[&str]) -> std::sync::Arc<Session> {
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         for (age, subject) in subjects.iter().enumerate() {
             let at = Utc::now() - chrono::TimeDelta::minutes(age as i64 + 1);
-            let mut message = Message::new(account.id, inbox, at);
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
             message.subject = Some((*subject).to_owned());
-            message.date = Some(at);
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ada"),
                 "ada@example.com",

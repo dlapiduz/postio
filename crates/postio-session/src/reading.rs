@@ -564,7 +564,11 @@ mod wait_tests {
         let store = test_support::memory().await;
         let connection = store.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, chrono::Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         let mut report = Attachment::new(MessageId::UNASSIGNED, "application/pdf", 19);
         report.filename = Some("report.pdf".into());
         report.part_id = Some("2".into());

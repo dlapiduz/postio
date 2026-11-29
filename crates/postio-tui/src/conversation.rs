@@ -76,7 +76,8 @@ impl Member {
             self.from = SafeText::new(from.display());
             self.address = Some(from.address.clone());
         }
-        self.when = row.date.unwrap_or(row.received_at);
+        self.when =
+            postio_model::chrono_bridge::from_timestamp(row.date.unwrap_or(row.received_at));
         self.to = safe(&row.to);
         self.cc = safe(&row.cc);
         self.parts = row.attachments.clone();

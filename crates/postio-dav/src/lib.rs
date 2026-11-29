@@ -7,7 +7,6 @@ mod webdav;
 use std::fmt;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 
 pub use fake::{FakeCalendars, Fault};
 pub use webdav::WebdavBackend;
@@ -84,7 +83,7 @@ pub trait CalendarBackend: Send + Sync + fmt::Debug {
     async fn listing(
         &self,
         calendar: &str,
-        window: Option<(DateTime<Utc>, DateTime<Utc>)>,
+        window: Option<(jiff::Timestamp, jiff::Timestamp)>,
     ) -> DavResult<Vec<Listed>>;
 
     /// At most [`FETCH_BATCH`] hrefs; an href the server no longer has is left out.

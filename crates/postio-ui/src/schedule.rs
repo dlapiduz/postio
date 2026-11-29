@@ -124,7 +124,7 @@ pub fn next_due<Tz: TimeZone>(due: &Due, after: &DateTime<Tz>) -> Option<DateTim
     let (Due::Daily { at } | Due::Weekly { at, .. } | Due::Monthly { at, .. }) = *due;
     let mut day = first_day(due, after.date_naive())?;
     loop {
-        let local = day.and_time(at);
+        let local = day.and_time(postio_model::chrono_bridge::from_time(at));
         let come = zone
             .from_local_datetime(&local)
             .earliest()
@@ -141,6 +141,7 @@ fn first_day(due: &Due, today: NaiveDate) -> Option<NaiveDate> {
     match *due {
         Due::Daily { .. } => Some(today),
         Due::Weekly { day, .. } => {
+            let day = postio_model::chrono_bridge::from_weekday(day);
             let ahead =
                 (day.num_days_from_monday() + 7 - today.weekday().num_days_from_monday()) % 7;
             today.checked_add_days(Days::new(u64::from(ahead)))
@@ -369,8 +370,8 @@ mod digest_due_tests {
     #[test]
     fn a_weekly_digest_comes_due_on_its_day_at_its_time() {
         let sunday = Due::Weekly {
-            day: Weekday::Sun,
-            at: time(9, 0),
+            day: postio_model::chrono_bridge::to_weekday(Weekday::Sun),
+            at: postio_model::chrono_bridge::to_time(time(9, 0)),
         };
         let wednesday = at(2026, 9, 23, 12, 0);
         assert_eq!(next_due(&sunday, &wednesday), Some(at(2026, 9, 27, 9, 0)));
@@ -381,8 +382,8 @@ mod digest_due_tests {
     #[test]
     fn a_weekly_digest_keeps_its_time_when_the_clocks_go_forward() {
         let sunday = Due::Weekly {
-            day: Weekday::Sun,
-            at: time(9, 0),
+            day: postio_model::chrono_bridge::to_weekday(Weekday::Sun),
+            at: postio_model::chrono_bridge::to_time(time(9, 0)),
         };
         let delivered = at(2026, 3, 22, 9, 0);
         let next = next_due(&sunday, &delivered).expect("a next time");
@@ -393,8 +394,8 @@ mod digest_due_tests {
     #[test]
     fn a_weekly_digest_keeps_its_time_when_the_clocks_go_back() {
         let sunday = Due::Weekly {
-            day: Weekday::Sun,
-            at: time(9, 0),
+            day: postio_model::chrono_bridge::to_weekday(Weekday::Sun),
+            at: postio_model::chrono_bridge::to_time(time(9, 0)),
         };
         let delivered = at(2026, 10, 18, 9, 0);
         let next = next_due(&sunday, &delivered).expect("a next time");
@@ -404,7 +405,9 @@ mod digest_due_tests {
 
     #[test]
     fn a_time_the_clocks_skip_is_pushed_forward_by_the_gap() {
-        let night = Due::Daily { at: time(2, 30) };
+        let night = Due::Daily {
+            at: postio_model::chrono_bridge::to_time(time(2, 30)),
+        };
         let next = next_due(&night, &at(2026, 3, 28, 12, 0)).expect("a next time");
         assert_eq!(next, Cet2026.from_utc_datetime(&utc(2026, 3, 29, 1, 30)));
         assert_eq!(next.naive_local(), utc(2026, 3, 29, 3, 30));
@@ -412,7 +415,9 @@ mod digest_due_tests {
 
     #[test]
     fn a_time_the_clocks_repeat_comes_due_once_at_its_first_occurrence() {
-        let night = Due::Daily { at: time(2, 30) };
+        let night = Due::Daily {
+            at: postio_model::chrono_bridge::to_time(time(2, 30)),
+        };
         let first = next_due(&night, &at(2026, 10, 24, 12, 0)).expect("a next time");
         assert_eq!(first, Cet2026.from_utc_datetime(&utc(2026, 10, 25, 0, 30)));
         let next = next_due(&night, &first).expect("a next time");
@@ -421,7 +426,9 @@ mod digest_due_tests {
 
     #[test]
     fn a_daily_digest_comes_today_while_its_time_is_ahead() {
-        let four = Due::Daily { at: time(16, 0) };
+        let four = Due::Daily {
+            at: postio_model::chrono_bridge::to_time(time(16, 0)),
+        };
         assert_eq!(
             next_due(&four, &at(2026, 9, 26, 8, 0)),
             Some(at(2026, 9, 26, 16, 0))
@@ -436,7 +443,7 @@ mod digest_due_tests {
     fn a_monthly_digest_comes_on_its_day_of_the_month() {
         let third = Due::Monthly {
             day: 3,
-            at: time(9, 0),
+            at: postio_model::chrono_bridge::to_time(time(9, 0)),
         };
         assert_eq!(
             next_due(&third, &at(2026, 1, 2, 12, 0)),

@@ -182,7 +182,14 @@ impl MessageHeader {
         subject: Option<&str>,
         date: DateTime<Utc>,
     ) {
-        let lines = HeaderLines::of(from, to, cc, subject, date, postio_ui::clock::now());
+        let lines = HeaderLines::of(
+            from,
+            to,
+            cc,
+            subject,
+            date,
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+        );
 
         // The last message's warning was about its sender, not this one's.
         self.set_warning(None);

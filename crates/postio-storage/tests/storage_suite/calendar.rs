@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::calendar::NewCalendar;
 use postio_model::egress::{EgressEvent, EgressOutcome, EgressSubsystem};
 use postio_storage::repository::{AccountRepository, CalendarRepository, EgressLogRepository};
@@ -77,9 +76,10 @@ async fn a_caldav_connection_is_a_row_in_the_egress_log() {
     let log = EgressLogRepository::new(&connection);
 
     log.record(&EgressEvent {
-        at: postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap(),
-        ),
+        at: jiff::civil::datetime(2026, 11, 23, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         subsystem: EgressSubsystem::Caldav,
         account: None,
         host: "caldav.example.com".to_owned(),
@@ -102,7 +102,10 @@ async fn a_change_keeps_what_it_replaced_after_its_event_is_gone() {
     let connection = database.connect().await.expect("checkout");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
-    let at = Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 10, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let event = calendars
         .put_event(&StoredEvent {
             calendar: local,
@@ -156,7 +159,10 @@ async fn an_account_s_remote_calendars_keep_their_token_error_and_changes() {
     let connection = database.connect().await.expect("checkout");
     let account = test_support::account(&connection).await.id;
     let calendars = CalendarRepository::new(&connection);
-    let at = Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 11, 23, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let remote = NewCalendar {
         account: Some(account),
         href: Some("work".to_owned()),
@@ -277,7 +283,10 @@ async fn a_reminder_is_planned_once_fired_once_and_snoozed_forward() {
     let connection = database.connect().await.expect("checkout");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
-    let at = Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 11, 23, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let event = calendars
         .put_event(&StoredEvent {
             calendar: local,
@@ -295,7 +304,7 @@ async fn a_reminder_is_planned_once_fired_once_and_snoozed_forward() {
         })
         .await
         .expect("an event");
-    let due = at - chrono::Duration::minutes(10);
+    let due = at - jiff::SignedDuration::from_mins(10);
     let planned = PlannedReminder {
         event,
         occurrence: at,
@@ -309,7 +318,7 @@ async fn a_reminder_is_planned_once_fired_once_and_snoozed_forward() {
     assert_eq!(calendars.next_reminder().await.expect("read"), Some(due));
     assert!(
         calendars
-            .pending_by(due - chrono::Duration::minutes(1), 10)
+            .pending_by(due - jiff::SignedDuration::from_mins(1), 10)
             .await
             .expect("read")
             .is_empty()
@@ -319,12 +328,12 @@ async fn a_reminder_is_planned_once_fired_once_and_snoozed_forward() {
     assert_eq!(pending[0].title, "Dentist");
 
     calendars
-        .snooze_reminder(&pending[0], due + chrono::Duration::minutes(5))
+        .snooze_reminder(&pending[0], due + jiff::SignedDuration::from_mins(5))
         .await
         .expect("snoozed");
     assert_eq!(
         calendars.next_reminder().await.expect("read"),
-        Some(due + chrono::Duration::minutes(5))
+        Some(due + jiff::SignedDuration::from_mins(5))
     );
     let again = calendars.pending_by(at, 10).await.expect("read");
     calendars

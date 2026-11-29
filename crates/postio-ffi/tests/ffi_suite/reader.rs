@@ -21,7 +21,11 @@ async fn with_body_sent_by(html: &str, sender: Option<&str>) -> (std::sync::Arc<
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = sender
             .map(|sender| postio_model::EmailAddress::new(None::<&str>, sender))
             .into_iter()
@@ -136,7 +140,11 @@ async fn a_message_with_no_body_gets_a_state_plate_not_a_blank_page() {
     let id = {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         MessageRepository::new(&connection)
             .create(&mut message)
             .await
@@ -174,7 +182,11 @@ async fn two_messages_with_inline_parts() -> (std::sync::Arc<Session>, i64, i64)
 
         let make = async |cid: &str, bytes: &[u8]| {
             let blob = blobs.put(bytes).expect("a part blob");
-            let mut message = Message::new(account.id, inbox, Utc::now());
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             let mut part = postio_model::Attachment::new(
                 postio_model::MessageId::UNASSIGNED,
                 "image/png",
@@ -266,7 +278,11 @@ async fn with_recipients(
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.to = addresses(to);
         message.cc = addresses(cc);

@@ -841,7 +841,10 @@ async fn has_queued_work(parts: &EngineParts, store: &Store) -> bool {
         return false;
     };
     OperationQueueRepository::new(&connection)
-        .pending(parts.account, Utc::now())
+        .pending(
+            parts.account,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
         .is_ok_and(|due| !due.is_empty())
 }
@@ -854,7 +857,10 @@ async fn wake_due_snoozes(parts: &EngineParts, store: &Store) {
         return;
     };
     let Ok(woken) = MessageRepository::new(&connection)
-        .wake_due(parts.account, Utc::now())
+        .wake_due(
+            parts.account,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
     else {
         return;
@@ -2851,7 +2857,10 @@ async fn sync_pass(
         // Recorded here, where a pass has completed: a failed pass has not synced the folder
         // (#1281).
         if let Err(error) = MailboxRepository::new(connection)
-            .record_sync(mailbox, chrono::Utc::now())
+            .record_sync(
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
             .await
         {
             tracing::warn!(%error, "the folder synced but the time could not be recorded");
@@ -3755,8 +3764,11 @@ mod tests {
                 .await;
 
         let repository = MessageRepository::new(&connection);
-        let mut message =
-            postio_model::Message::new(account_of(&parts).await.id, inbox.id, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account_of(&parts).await.id,
+            inbox.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.size = 5_000;
         message.server.uid = Some(postio_model::Uid::new(1));
         message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));

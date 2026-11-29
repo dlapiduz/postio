@@ -33,10 +33,14 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         .into_iter()
         .enumerate()
         {
-            let mut message = Message::new(account.id, inbox, at);
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
             message.from = vec![postio_model::EmailAddress::new(Some(name), address)];
             message.subject = Some(subject.to_owned());
-            message.date = Some(at);
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
             let id = messages.create(&mut message).await.expect("a message");
             messages
                 .set_body(
@@ -57,13 +61,21 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         let digests = DigestRepository::new(&connection);
         for id in ids {
             digests
-                .hold(postio_model::MessageId::new(id), "Newsletters", at)
+                .hold(
+                    postio_model::MessageId::new(id),
+                    "Newsletters",
+                    postio_model::chrono_bridge::to_timestamp(at),
+                )
                 .await
                 .expect("held");
         }
         let due = Utc::now() - chrono::TimeDelta::hours(1);
         let delivery = digests
-            .deliver("Newsletters", due, due)
+            .deliver(
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(due),
+                postio_model::chrono_bridge::to_timestamp(due),
+            )
             .await
             .expect("delivered")
             .expect("a delivery");
@@ -75,7 +87,11 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
             ids[0], ids[1]
         );
         digests
-            .set_summary(delivery, &summary, due)
+            .set_summary(
+                delivery,
+                &summary,
+                postio_model::chrono_bridge::to_timestamp(due),
+            )
             .await
             .expect("the summary is written");
         (delivery.get(), ids)

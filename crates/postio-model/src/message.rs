@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
@@ -111,7 +110,7 @@ pub struct LocalSyncState {
     pub flags_dirty: bool,
     pub has_pending_operations: bool,
     pub deleted_locally: bool,
-    pub last_synced_at: Option<DateTime<Utc>>,
+    pub last_synced_at: Option<jiff::Timestamp>,
 }
 
 impl LocalSyncState {
@@ -154,9 +153,9 @@ pub struct Message {
     pub bcc: Vec<EmailAddress>,
 
     pub subject: Option<String>,
-    pub date: Option<DateTime<Utc>>,
+    pub date: Option<jiff::Timestamp>,
     /// When the server received it. Always known; this is the sort key.
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
 
     pub body: MessageBody,
     /// Whether the text part declared `format=flowed` (RFC 3676): `body.text`'s lines are
@@ -182,7 +181,7 @@ pub struct Message {
     pub labels: Vec<LabelId>,
     /// Local only, like `LocalSyncState::deleted_locally`: no sync pass sets it. A user preference
     /// like `flags`, not sync bookkeeping, so it lives here rather than in `LocalSyncState`.
-    pub snoozed_until: Option<DateTime<Utc>>,
+    pub snoozed_until: Option<jiff::Timestamp>,
     pub size: u64,
     pub headers: Headers,
 
@@ -192,7 +191,7 @@ pub struct Message {
 }
 
 impl Message {
-    pub fn new(account_id: AccountId, mailbox_id: MailboxId, received_at: DateTime<Utc>) -> Self {
+    pub fn new(account_id: AccountId, mailbox_id: MailboxId, received_at: jiff::Timestamp) -> Self {
         Self {
             id: MessageId::UNASSIGNED,
             account_id,
@@ -241,7 +240,7 @@ impl Message {
         !self.attachments.is_empty()
     }
 
-    pub fn best_date(&self) -> DateTime<Utc> {
+    pub fn best_date(&self) -> jiff::Timestamp {
         self.date.unwrap_or(self.received_at)
     }
 

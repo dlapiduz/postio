@@ -236,7 +236,8 @@ impl Bar {
     }
 
     pub(crate) fn now(&self) -> chrono::DateTime<chrono::Local> {
-        self.clock.unwrap_or_else(postio_ui::clock::now)
+        self.clock
+            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()))
     }
 
     pub(crate) fn is_open(&self) -> bool {

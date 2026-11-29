@@ -138,7 +138,11 @@ async fn build() -> Corpus {
             } else {
                 sender
             };
-            let mut message = Message::new(account.id, mailbox, received);
+            let mut message = Message::new(
+                account.id,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(received),
+            );
             message.from = vec![EmailAddress::new(
                 Some(format!("Sender {sender}")),
                 format!("sender{sender}@example.com"),
@@ -669,7 +673,7 @@ fn ms(d: Duration) -> f64 {
 }
 
 fn main() {
-    postio_model::clock::freeze(today());
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(today()));
     let _ = corpus();
     let today: NaiveDate = today().date_naive();
 

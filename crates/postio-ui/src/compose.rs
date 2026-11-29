@@ -1212,7 +1212,7 @@ mod frame_tests {
         let mut source = Message::new(
             AccountId::UNASSIGNED,
             postio_model::ids::MailboxId::UNASSIGNED,
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         for state in [BodyState::NotFetched, BodyState::HeadersOnly] {
             source.sync.body_state = state;

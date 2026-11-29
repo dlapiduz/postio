@@ -43,7 +43,10 @@ pub fn chips(
         Chip::Message {
             index: index as u32,
             initials: row::initials(member.from.as_ref()),
-            label: format!("{who} \u{b7} {}", row::timestamp(member.at, now)),
+            label: format!(
+                "{who} \u{b7} {}",
+                row::timestamp(postio_model::chrono_bridge::from_timestamp(member.at), now)
+            ),
             current: index == current,
             unread: !member.seen,
             matched: matches.contains(&member.id),
@@ -269,7 +272,9 @@ pub fn reply_to_row(view: &ThreadView, index: usize) -> Option<String> {
             .as_ref()
             .map_or("Unknown sender", |f| f.display())
     };
-    let day = answered.at.with_timezone(&Local).format("%a %-d %b");
+    let day = postio_model::chrono_bridge::from_timestamp(answered.at)
+        .with_timezone(&Local)
+        .format("%a %-d %b");
     let number = view
         .members
         .iter()
@@ -303,7 +308,7 @@ mod tests {
                 id: MessageId::new(index as i64 + 1),
                 from: Some(EmailAddress::new(Some("Ben Adeyemi"), "ben@example.net")),
                 own: false,
-                at: first + Duration::days(index as i64),
+                at: postio_model::chrono_bridge::to_timestamp(first + Duration::days(index as i64)),
                 seen: !unread.contains(&index),
                 has_attachments: false,
                 line: postio_model::thread_view::Line::Quoted,
@@ -357,10 +362,12 @@ mod tests {
     #[test]
     fn a_chip_says_who_and_when_and_what_marks_it() {
         let mut all = members(6, &[5]);
-        all[5].at = Local
-            .with_ymd_and_hms(2026, 9, 26, 13, 40, 0)
-            .unwrap()
-            .with_timezone(&Utc);
+        all[5].at = postio_model::chrono_bridge::to_timestamp(
+            Local
+                .with_ymd_and_hms(2026, 9, 26, 13, 40, 0)
+                .unwrap()
+                .with_timezone(&Utc),
+        );
         all[2].own = true;
         let bar = chips(&all, 5, &[MessageId::new(2)], 8, now());
         let Chip::Message {

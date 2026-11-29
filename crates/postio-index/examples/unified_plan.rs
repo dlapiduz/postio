@@ -47,7 +47,11 @@ async fn main() {
         for i in 0..PER_ACCOUNT {
             let sender = rng.below(SENDER_COUNT);
             let received_at = base + chrono::Duration::minutes((i * ACCOUNTS + a) as i64);
-            let mut message = Message::new(account.id, mailbox, received_at);
+            let mut message = Message::new(
+                account.id,
+                mailbox,
+                postio_model::chrono_bridge::to_timestamp(received_at),
+            );
             message.from = vec![EmailAddress::new(
                 Some(format!("Sender {sender}")),
                 format!("sender{sender}@example.com"),

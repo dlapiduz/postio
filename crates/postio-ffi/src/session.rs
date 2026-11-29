@@ -1921,7 +1921,10 @@ impl Session {
                     }
                 }),
                 address,
-                when: postio_ui::row::timestamp(stored.received_at, now),
+                when: postio_ui::row::timestamp(
+                    postio_model::chrono_bridge::from_timestamp(stored.received_at),
+                    now,
+                ),
                 recipients: postio_ui::reader::header::recipient_line(&stored.to),
                 cc: postio_ui::reader::header::recipient_line(&stored.cc),
                 preview: stored.preview.clone().unwrap_or_default(),
@@ -2014,7 +2017,7 @@ impl Session {
             &row.to,
             &row.cc,
             row.subject.as_deref(),
-            row.date.unwrap_or(row.received_at),
+            postio_model::chrono_bridge::from_timestamp(row.date.unwrap_or(row.received_at)),
             chrono::Local::now(),
         );
         let recipients = Some(crate::RecipientsFfi {
@@ -2864,7 +2867,10 @@ impl Session {
         // `save_and_sync`, as `write_draft`: a local write without its queue row never reaches the
         // server.
         postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, chrono::Utc::now())
+            .save_and_sync(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
             .await
             .ok()?;
         Some(
@@ -2887,7 +2893,10 @@ impl Session {
             Err(error) => return Some(format!("The store would not take a write: {error}")),
         };
         postio_storage::repository::DraftRepository::new(&connection)
-            .discard(postio_model::ids::DraftId::new(draft), chrono::Utc::now())
+            .discard(
+                postio_model::ids::DraftId::new(draft),
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
             .await
             .err()
             .map(|error| format!("The draft could not be discarded: {error}"))
@@ -3095,7 +3104,10 @@ impl Session {
         // server. An account with no
         // Drafts folder enqueues nothing and is not an error.
         postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, chrono::Utc::now())
+            .save_and_sync(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
             .await
             .map_err(|error| crate::ComposeError::Refused {
                 message: format!("The draft could not be saved: {error}"),
@@ -3136,7 +3148,10 @@ impl Session {
             return Some("The store would not take a write.".to_owned());
         };
         match postio_storage::repository::DraftRepository::new(&connection)
-            .queue_send(&mut draft, chrono::Utc::now())
+            .queue_send(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
             .await
         {
             Ok(_) => {
@@ -3185,7 +3200,11 @@ impl Session {
             return Some("The store would not take a write.".to_owned());
         };
         match postio_storage::repository::DraftRepository::new(&connection)
-            .queue_send_at(&mut draft, now, when)
+            .queue_send_at(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(now),
+                postio_model::chrono_bridge::to_timestamp(when),
+            )
             .await
         {
             Ok(_) => {

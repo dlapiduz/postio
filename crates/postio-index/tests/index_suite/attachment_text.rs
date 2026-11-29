@@ -16,7 +16,11 @@ async fn message_with(
     identity: Option<ContentIdentity>,
     parts: &[(&str, &str, bool)],
 ) -> (MessageId, Vec<AttachmentId>) {
-    let mut message = Message::new(account, mailbox, Utc::now());
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.subject = Some("Atlas budget".into());
     message.server.content_identity = identity;
     for (position, (name, mime, stored)) in parts.iter().enumerate() {

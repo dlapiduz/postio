@@ -43,7 +43,7 @@ async fn a_pending_folder(connection: &Connection, path: &str) -> Local {
             account.id,
             OperationTarget::Mailbox(folder),
             &Operation::CreateMailbox { mailbox: folder },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue the create");
@@ -117,7 +117,11 @@ async fn a_move_into_a_folder_still_being_created_waits_instead_of_failing() {
     let backend = server().await;
     backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
 
-    let mut message = Message::new(local.account, local.inbox, at(8));
+    let mut message = Message::new(
+        local.account,
+        local.inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));
     let message = MessageRepository::new(&connection)
         .create(&mut message)
@@ -131,7 +135,7 @@ async fn a_move_into_a_folder_still_being_created_waits_instead_of_failing() {
                 from: local.inbox,
                 to: local.folder,
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue the move");

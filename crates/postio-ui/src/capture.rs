@@ -45,12 +45,17 @@ pub fn source(
             .map(|from| from.display().to_owned())
             .unwrap_or_default(),
         subject: representative.subject.clone().unwrap_or_default(),
-        when: crate::row::timestamp(summary.last_at, now),
+        when: crate::row::timestamp(
+            postio_model::chrono_bridge::from_timestamp(summary.last_at),
+            now,
+        ),
         sentence: marker.and_then(|marker| marker.excerpt.clone()),
         due: marker.and_then(|marker| match marker.when {
-            Some(MarkerWhen::Due(at)) if marker.kind == MarkerKind::Todo => {
-                Some(at.with_timezone(&chrono::Local).date_naive())
-            }
+            Some(MarkerWhen::Due(at)) if marker.kind == MarkerKind::Todo => Some(
+                postio_model::chrono_bridge::from_timestamp(at)
+                    .with_timezone(&chrono::Local)
+                    .date_naive(),
+            ),
             _ => None,
         }),
     })

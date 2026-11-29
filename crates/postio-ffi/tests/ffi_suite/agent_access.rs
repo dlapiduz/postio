@@ -80,7 +80,11 @@ async fn the_activity_resolves_ids_to_the_rows_they_name() {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Shop"), "shop@example.org")];
         message.subject = Some("Your receipt".to_owned());
         let id = repository.create(&mut message).await.expect("a message");

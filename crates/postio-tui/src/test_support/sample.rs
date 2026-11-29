@@ -129,8 +129,12 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
         let invite = MarkerSummary {
             kind: MarkerKind::Invite,
             when: Some(MarkerWhen::Event {
-                starts_at: crate::test_support::local(29, 10, 0),
-                ends_at: crate::test_support::local(29, 10, 45),
+                starts_at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
+                    29, 10, 0,
+                )),
+                ends_at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
+                    29, 10, 45,
+                )),
             }),
             excerpt: None,
             answer: None,
@@ -208,7 +212,9 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             postio_ui::focus_list::FocusRow::surfaced(&postio_model::listing::Surfaced::Reminder {
                 reminder: postio_model::ids::ReminderId::new(1),
                 thread: postio_model::ids::ThreadId::new(9),
-                since: crate::test_support::local(20, 9, 0),
+                since: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(
+                    20, 9, 0,
+                )),
                 representative: crate::test_support::conversation(
                     9,
                     "Ines Varga",
@@ -217,7 +223,7 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
                     crate::test_support::local(20, 9, 0),
                 )
                 .representative,
-                at: crate::test_support::local(23, 8, 0),
+                at: postio_model::chrono_bridge::to_timestamp(crate::test_support::local(23, 8, 0)),
                 position: 0,
             })
             .expect("a reminder is a row");
@@ -534,7 +540,9 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             use postio_model::listing::{MarkerKind, MarkerSummary, MarkerWhen};
             let todo = MarkerSummary {
                 kind: MarkerKind::Todo,
-                when: Some(MarkerWhen::Due(crate::test_support::local(25, 17, 0))),
+                when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                    crate::test_support::local(25, 17, 0),
+                ))),
                 excerpt: Some("Please send the Atlas figures by Friday".into()),
                 answer: None,
                 cancelled: false,

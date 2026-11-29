@@ -26,7 +26,11 @@ async fn the_boosts_are_weighted_against_the_scale_the_engine_actually_produces(
     let messages = MessageRepository::new(&connection);
 
     for n in 0..MESSAGES {
-        let mut message = Message::new(account.id, inbox, at(-(n as i64)));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(-(n as i64))),
+        );
         message.from = vec![EmailAddress::new(
             Some("Ada Lovelace"),
             format!("sender{}@example.com", n % 50),

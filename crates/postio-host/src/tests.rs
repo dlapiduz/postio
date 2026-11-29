@@ -43,7 +43,11 @@ impl World {
             let (account, inbox) = test_support::account_with_inbox(&connection).await;
             test_support::mailbox(&connection, &account, "Archive").await;
             test_support::mailbox(&connection, &account, "Trash").await;
-            let mut message = Message::new(account.id, inbox, Utc::now());
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             let message = MessageRepository::new(&connection)
                 .create(&mut message)
                 .await
@@ -220,7 +224,11 @@ fn file_threaded(
 ) -> postio_model::ThreadId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
-        let mut message = Message::new(account, inbox, Utc::now());
+        let mut message = Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(rfc));
         message.subject = Some("Launch".to_owned());
         MessageRepository::new(&connection)
@@ -345,7 +353,11 @@ fn file_about(
 ) -> MessageId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
-        let mut message = Message::new(account, inbox, Utc::now());
+        let mut message = Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(rfc));
         message.subject = Some(subject.to_owned());
         let id = MessageRepository::new(&connection)
@@ -407,7 +419,11 @@ fn a_focus_select_all_archives_what_focus_lists_and_never_held_mail() {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(held, "The Ledger", Utc::now())
+            .hold(
+                held,
+                "The Ledger",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held for its digest");
     });
@@ -652,7 +668,7 @@ fn a_frontend_reads_a_conversations_messages_oldest_first() {
         let mut reply = Message::new(
             first.account_id,
             world.inbox,
-            Utc::now() + chrono::Duration::minutes(5),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() + chrono::Duration::minutes(5)),
         );
         let reply = MessageRepository::new(&connection)
             .create(&mut reply)
@@ -695,7 +711,11 @@ fn unsubscribing_records_the_activation_against_the_messages_list() {
             .await
             .expect("read")
             .expect("there");
-        let mut listed = Message::new(first.account_id, world.inbox, Utc::now());
+        let mut listed = Message::new(
+            first.account_id,
+            world.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         listed.list_id = Some("weekly.news.example.org".into());
         let id = MessageRepository::new(&connection)
             .create(&mut listed)
@@ -729,7 +749,11 @@ fn leaving_a_sender_with_no_list_is_said_with_the_exact_address() {
             .await
             .expect("read")
             .expect("there");
-        let mut shop = Message::new(first.account_id, world.inbox, Utc::now());
+        let mut shop = Message::new(
+            first.account_id,
+            world.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         shop.from = vec![postio_model::EmailAddress::new(
             Some("Shop"),
             "Shop@Mail.Example.org",
@@ -771,7 +795,11 @@ fn what_a_list_sent_is_deleted_as_one_undoable_command() {
                 .await
                 .expect("read")
                 .expect("there");
-            let mut message = Message::new(first.account_id, world.inbox, Utc::now());
+            let mut message = Message::new(
+                first.account_id,
+                world.inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.list_id = list.map(str::to_owned);
             if flagged {
                 message.flags.insert(postio_model::Flag::Flagged);
@@ -839,7 +867,11 @@ fn a_frontend_lists_a_messages_parts_and_saves_one() {
             .await
             .expect("read")
             .expect("there");
-        let mut message = Message::new(first.account_id, world.inbox, Utc::now());
+        let mut message = Message::new(
+            first.account_id,
+            world.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let mut report =
             postio_model::Attachment::new(MessageId::UNASSIGNED, "application/pdf", 19);
         report.filename = Some("report.pdf".into());
@@ -1276,7 +1308,7 @@ fn a_queued_send_is_dated_by_the_clock_seam() {
     let (client, _) = world.frontend(ClientKind::Tui);
     let account = world.rt.block_on(client.accounts()).expect("accounts")[0].id;
     let frozen = chrono::Local::now() - chrono::Duration::days(30);
-    postio_model::clock::freeze(frozen);
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(frozen));
     world.rt.block_on(async {
         client
             .queue_send(7, a_draft(account, "Ready."), None)
@@ -1412,7 +1444,11 @@ fn a_frontend_searches_and_hears_which_messages_matched() {
         postio_index::index::ensure_schema(&connection)
             .await
             .expect("the index");
-        let mut message = Message::new(account, world.inbox, Utc::now());
+        let mut message = Message::new(
+            account,
+            world.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Tide gate interlock".into());
         message.sync.body_state = postio_model::BodyState::Full;
         let messages = MessageRepository::new(&connection);
@@ -1821,8 +1857,12 @@ async fn saw(
     address: &str,
     at: chrono::DateTime<Utc>,
 ) {
-    let mut message = postio_model::Message::new(account, postio_model::MailboxId::new(1), at);
-    message.date = Some(at);
+    let mut message = postio_model::Message::new(
+        account,
+        postio_model::MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
     message.from = vec![postio_model::EmailAddress::new(None::<String>, address)];
     postio_storage::repository::ContactRepository::new(connection)
         .record_message(&message, &[])
@@ -1943,7 +1983,11 @@ fn another_message(world: &World, shape: impl FnOnce(&mut Message)) -> MessageId
             .await
             .expect("read")
             .expect("there");
-        let mut message = Message::new(first.account_id, world.inbox, Utc::now());
+        let mut message = Message::new(
+            first.account_id,
+            world.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         shape(&mut message);
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -1992,7 +2036,8 @@ fn the_conversation_after_the_cursor_is_read_ahead_in_one_call() {
     let world = World::new();
     let (client, _) = world.frontend(ClientKind::Focus);
     let later = another_message(&world, |message| {
-        message.received_at = Utc::now() + chrono::Duration::minutes(5);
+        message.received_at =
+            postio_model::chrono_bridge::to_timestamp(Utc::now() + chrono::Duration::minutes(5));
     });
     let thread = world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
@@ -3161,8 +3206,9 @@ fn messages_with_blobs(world: &World, count: u8, size: usize) -> Vec<postio_mode
             let blob = blobs.put(&vec![b'a' + index; size]).expect("a blob");
             let stored = blob.clone();
             another_message(world, move |message| {
-                message.received_at =
-                    chrono::DateTime::from_timestamp(1_000 + i64::from(index), 0).expect("a time");
+                message.received_at = postio_model::chrono_bridge::to_timestamp(
+                    chrono::DateTime::from_timestamp(1_000 + i64::from(index), 0).expect("a time"),
+                );
                 message.server.uid = Some(postio_model::ids::Uid::new(u32::from(index) + 1));
                 message.server.uid_validity = Some(postio_model::ids::UidValidity::new(1));
                 message.raw_blob_id = Some(stored);
@@ -3512,7 +3558,11 @@ pub(crate) fn received(
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);
-        let mut message = Message::new(world.account, mailbox, Utc::now() - ago);
+        let mut message = Message::new(
+            world.account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - ago),
+        );
         message.subject = Some("A note".to_owned());
         let id = messages.create(&mut message).await.expect("a message");
         if let Some(text) = text {
@@ -3634,10 +3684,10 @@ pub(crate) fn letter_from_tove(
         let mut message = Message::new(
             world.account,
             inbox,
-            Utc::now() - chrono::TimeDelta::hours(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
         );
         message.subject = Some("Q3 approvals".to_owned());
-        message.date = Some(date);
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(date));
         message.from = vec![postio_model::EmailAddress::new(
             Some("Tove"),
             "tove@example.org",
@@ -3827,9 +3877,7 @@ fn a_to_do_with_a_deadline_is_marked_due_that_day() {
         marker.excerpt.as_deref(),
         Some("Please leave comments by Wednesday")
     );
-    let due = marker
-        .due_at
-        .expect("a due date")
+    let due = postio_model::chrono_bridge::from_timestamp(marker.due_at.expect("a due date"))
         .with_timezone(&chrono::Local)
         .date_naive();
     assert_eq!(
@@ -3888,7 +3936,11 @@ fn a_question_brings_its_message_out_of_a_digest_hold() {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(question, "Newsletters", Utc::now())
+            .hold(
+                question,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held at filing");
     });
@@ -3963,7 +4015,11 @@ pub(crate) fn invitation_mail(world: &World, ago: chrono::TimeDelta, ics: &str) 
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);
-        let mut message = Message::new(world.account, inbox, Utc::now() - ago);
+        let mut message = Message::new(
+            world.account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - ago),
+        );
         message.subject = Some("Invitation: Roadmap review".to_owned());
         message.from = vec![postio_model::EmailAddress::new(
             Some("Ines"),
@@ -4026,7 +4082,7 @@ fn a_delivery_failure_in_the_inbox_marks_the_address_it_names() {
         let mut sent = Message::new(
             world.account,
             inbox,
-            Utc::now() - chrono::TimeDelta::days(3),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::days(3)),
         );
         sent.from = vec![postio_model::EmailAddress::new(
             None::<String>,
@@ -4041,7 +4097,7 @@ fn a_delivery_failure_in_the_inbox_marks_the_address_it_names() {
         let mut report = Message::new(
             world.account,
             inbox,
-            Utc::now() - chrono::TimeDelta::hours(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
         );
         report.subject = Some("Undelivered Mail Returned to Sender".to_owned());
         report.from = vec![postio_model::EmailAddress::new(
@@ -4119,8 +4175,16 @@ fn an_invitation_is_marked_with_its_event_and_can_be_answered() {
         marker.source,
         postio_storage::repository::MarkerSource::Calendar
     );
-    assert_eq!(marker.starts_at, Some(start));
-    assert_eq!(marker.ends_at, Some(start + chrono::TimeDelta::minutes(45)));
+    assert_eq!(
+        marker.starts_at,
+        Some(postio_model::chrono_bridge::to_timestamp(start))
+    );
+    assert_eq!(
+        marker.ends_at,
+        Some(postio_model::chrono_bridge::to_timestamp(
+            start + chrono::TimeDelta::minutes(45)
+        ))
+    );
     assert_eq!(
         marker.invite_state,
         Some(postio_storage::repository::InviteState::Open)
@@ -4161,7 +4225,7 @@ fn a_floating_time_is_placed_on_the_user_s_clock() {
         .with_timezone(&Utc);
     assert_eq!(
         marker_on(&world, request).and_then(|marker| marker.starts_at),
-        Some(ten)
+        Some(postio_model::chrono_bridge::to_timestamp(ten))
     );
 }
 
@@ -4266,7 +4330,10 @@ fn an_update_moves_the_invitation_to_its_new_time() {
     focus_caught_up(&world);
 
     let marker = marker_on(&world, request).expect("a marker");
-    assert_eq!(marker.starts_at, Some(moved));
+    assert_eq!(
+        marker.starts_at,
+        Some(postio_model::chrono_bridge::to_timestamp(moved))
+    );
     assert_eq!(marker.invite.map(|invite| invite.sequence), Some(1));
 }
 
@@ -4329,14 +4396,18 @@ fn held_at(world: &World, at: chrono::DateTime<Utc>) -> MessageId {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(message, "Newsletters", at)
+            .hold(
+                message,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(at),
+            )
             .await
             .expect("held");
     });
     message
 }
 
-pub(crate) fn deliveries(world: &World) -> Vec<(String, chrono::DateTime<Utc>, Vec<MessageId>)> {
+pub(crate) fn deliveries(world: &World) -> Vec<(String, jiff::Timestamp, Vec<MessageId>)> {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let rows: Vec<(i64, String, i64)> = postio_storage::sql::all(
@@ -4403,7 +4474,7 @@ fn held_mail_is_delivered_as_one_digest_when_its_rule_comes_due() {
         deliveries(&world),
         vec![(
             "Newsletters".to_owned(),
-            on(27, 9).with_timezone(&Utc),
+            postio_model::chrono_bridge::to_timestamp(on(27, 9).with_timezone(&Utc)),
             vec![wednesday]
         )]
     );
@@ -4425,7 +4496,7 @@ fn a_digest_missed_while_focus_was_closed_is_delivered_once() {
         deliveries(&world),
         vec![(
             "Newsletters".to_owned(),
-            on(27, 9).with_timezone(&Utc),
+            postio_model::chrono_bridge::to_timestamp(on(27, 9).with_timezone(&Utc)),
             held
         )],
         "one digest, as of the last due time, nothing lost or doubled"
@@ -4516,7 +4587,7 @@ pub(crate) fn filed_elsewhere(world: &World, from: &str, subject: &str) -> Messa
         let mut message = Message::new(
             world.account,
             inbox,
-            Utc::now() - chrono::TimeDelta::hours(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(1)),
         );
         message.subject = Some(subject.to_owned());
         message.from = vec![postio_model::EmailAddress::new(None::<&str>, from)];
@@ -4806,7 +4877,11 @@ fn a_conversation_search_says_which_of_its_hits_a_digest_holds() {
     seed.rt.block_on(async {
         let connection = seed.database.connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(best, "Newsletters", Utc::now())
+            .hold(
+                best,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held");
     });
@@ -5334,7 +5409,7 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
     };
     // On the clock seam, past everything the seed holds (its newest mail is dated this afternoon).
     let seen = (postio_demo::today() + chrono::TimeDelta::hours(1)).with_timezone(&chrono::Local);
-    postio_model::clock::freeze(seen);
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(seen));
     seed.rt
         .block_on(seed.client.mark_seen("budget".to_owned()))
         .expect("marked");
@@ -5360,7 +5435,9 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
         let mut message = Message::new(
             seed.account,
             inbox,
-            (seen + chrono::TimeDelta::minutes(1)).to_utc(),
+            postio_model::chrono_bridge::to_timestamp(
+                (seen + chrono::TimeDelta::minutes(1)).to_utc(),
+            ),
         );
         message.subject = Some("Atlas budget, one more line".to_owned());
         MessageRepository::new(&connection)
@@ -5387,7 +5464,9 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
         "a search never seen has no badge"
     );
 
-    postio_model::clock::freeze(seen + chrono::TimeDelta::minutes(2));
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
+        seen + chrono::TimeDelta::minutes(2),
+    ));
     seed.rt
         .block_on(seed.client.mark_seen("budget".to_owned()))
         .expect("marked");
@@ -5408,7 +5487,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
     let (client, _events) = world.frontend(ClientKind::Focus);
     let today = postio_demo::today().date_naive();
     let seen = (postio_demo::today() + chrono::TimeDelta::hours(1)).with_timezone(&chrono::Local);
-    postio_model::clock::freeze(seen);
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(seen));
     world
         .rt
         .block_on(client.mark_seen("budget".to_owned()))
@@ -5426,7 +5505,9 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
             let mut message = Message::new(
                 world.account,
                 world.inbox,
-                (seen + chrono::TimeDelta::minutes(minute)).to_utc(),
+                postio_model::chrono_bridge::to_timestamp(
+                    (seen + chrono::TimeDelta::minutes(minute)).to_utc(),
+                ),
             );
             message.subject = Some(format!("Atlas budget, line {minute}"));
             MessageRepository::new(&connection)
@@ -5520,7 +5601,7 @@ fn noted_with_switches_off(off: &[postio_model::Suggestion]) -> Vec<String> {
                 .expect("a switch");
         }
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(world.account, inbox, Utc::now() - chrono::TimeDelta::hours(2));
+        let mut message = Message::new(world.account, inbox, postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::hours(2)));
         message.from = vec![postio_model::EmailAddress::new(None::<String>, "ada@example.org")];
         message.to = vec![postio_model::EmailAddress::new(None::<String>, "test@example.com")];
         let id = repository.create(&mut message).await.expect("a message");
@@ -5598,7 +5679,9 @@ fn a_frontend_mutes_and_splits_a_thread_and_one_undo_takes_each_back() {
             let mut message = Message::new(
                 world.account,
                 world.inbox,
-                Utc::now() + chrono::Duration::minutes(n as i64),
+                postio_model::chrono_bridge::to_timestamp(
+                    Utc::now() + chrono::Duration::minutes(n as i64),
+                ),
             );
             message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
                 "<{rfc}@example.com>"
@@ -5692,7 +5775,9 @@ fn thread_member(
         let mut message = Message::new(
             world.account,
             world.inbox,
-            chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 3, n as u32, 9, 0, 0).unwrap(),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::TimeZone::with_ymd_and_hms(&Utc, 2026, 3, n as u32, 9, 0, 0).unwrap(),
+            ),
         );
         message.from = vec![postio_model::EmailAddress::new(Some(name), address)];
         message.to = vec![postio_model::EmailAddress::new(

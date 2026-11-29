@@ -340,7 +340,7 @@ mod tests {
         assert!(
             commands.iter().any(|command| matches!(
                 command,
-                Command::Snooze { until: Some(at), .. } if *at == until
+                Command::Snooze { until: Some(at), .. } if *at == postio_model::chrono_bridge::to_timestamp(until)
             )),
             "{commands:?}"
         );
@@ -365,7 +365,7 @@ mod tests {
         assert!(
             sent(&effects).iter().any(|command| matches!(
                 command,
-                Command::Snooze { until: Some(at), .. } if *at == wanted
+                Command::Snooze { until: Some(at), .. } if *at == postio_model::chrono_bridge::to_timestamp(wanted)
             )),
             "{effects:?}"
         );

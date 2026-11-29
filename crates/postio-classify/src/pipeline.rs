@@ -378,7 +378,11 @@ mod tests {
     }
 
     fn message() -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Forge"), "notify@forge.example.com")];
         message.to = vec![ada()];
         message.promoted = Some(PromotedHeaders {
@@ -397,7 +401,11 @@ mod tests {
     }
 
     fn letter() -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Tove"), "tove@example.org")];
         message.to = vec![ada()];
         message.promoted = Some(PromotedHeaders::default());
@@ -756,7 +764,11 @@ mod tests {
     }
 
     fn from(from: EmailAddress, said: Option<PromotedHeaders>) -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![from];
         message.to = vec![ada()];
         message.promoted = said;

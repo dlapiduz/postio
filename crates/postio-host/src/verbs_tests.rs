@@ -14,7 +14,7 @@ fn saturday_at_nine_past_four() -> DateTime<Local> {
 }
 
 fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
-    world.rt.block_on(async {
+    (world.rt.block_on(async {
         let reader = world.database().read().await.expect("a reader");
         MessageRepository::new(&reader)
             .get(message)
@@ -22,13 +22,14 @@ fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
             .expect("a read")
             .expect("the message is here")
             .snoozed_until
-    })
+    }))
+    .map(postio_model::chrono_bridge::from_timestamp)
 }
 
 fn snooze(until: DateTime<Utc>, message: MessageId) -> Command {
     Command::Snooze {
         target: MessageTarget::Messages(vec![message]),
-        until: Some(until),
+        until: Some(postio_model::chrono_bridge::to_timestamp(until)),
     }
 }
 
@@ -134,7 +135,11 @@ fn letter(
 ) -> (MessageId, postio_model::ThreadId) {
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(world.account, world.inbox(), at);
+        let mut message = postio_model::Message::new(
+            world.account,
+            world.inbox(),
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         message.subject = Some(subject.to_owned());
         message.from = vec![postio_model::EmailAddress::new(None::<&str>, from)];
         message.to = vec![postio_model::EmailAddress::new(
@@ -199,9 +204,10 @@ fn reminders_on(world: &World, thread: postio_model::ThreadId) -> Vec<Answered> 
             |row| {
                 use postio_storage::sql::RowExt as _;
                 let time = |index: usize| -> postio_storage::Result<Option<DateTime<Utc>>> {
-                    Ok(row
+                    Ok((row
                         .col::<Option<i64>>(index)?
                         .map(postio_storage::repository::from_millis))
+                    .map(postio_model::chrono_bridge::from_timestamp))
                 };
                 Ok((time(0)?, time(1)?))
             },
@@ -220,7 +226,7 @@ fn tuesday_at_nine() -> DateTime<Utc> {
 fn remind(message: MessageId, at: Option<DateTime<Utc>>) -> Command {
     Command::RemindIfNoReply {
         target: MessageTarget::Messages(vec![message]),
-        at,
+        at: at.map(postio_model::chrono_bridge::to_timestamp),
     }
 }
 
@@ -269,7 +275,10 @@ fn a_reminder_is_set_on_the_conversation_and_undo_takes_it_back() {
         }
     );
     let reminder = reminder_on(&world, thread).expect("a reminder on the conversation");
-    assert_eq!(reminder.due_at, tuesday_at_nine());
+    assert_eq!(
+        reminder.due_at,
+        postio_model::chrono_bridge::to_timestamp(tuesday_at_nine())
+    );
     assert_eq!(reminder.anchor, budget);
     assert_eq!(reminder.fired_at, None);
 
@@ -285,7 +294,7 @@ fn a_reminder_is_set_on_the_conversation_and_undo_takes_it_back() {
     });
     assert_eq!(
         reminder_on(&world, thread).map(|reminder| reminder.due_at),
-        Some(tuesday_at_nine()),
+        Some(postio_model::chrono_bridge::to_timestamp(tuesday_at_nine())),
         "undoing the clear puts the reminder back at its time"
     );
 
@@ -327,7 +336,10 @@ fn a_reminder_nobody_answered_fires_when_its_time_passes() {
 
     assert_eq!(fire_at(&world, tuesday_at_nine()), 1);
     let fired = reminder_on(&world, thread).expect("it still stands");
-    assert_eq!(fired.fired_at, Some(tuesday_at_nine()));
+    assert_eq!(
+        fired.fired_at,
+        Some(postio_model::chrono_bridge::to_timestamp(tuesday_at_nine()))
+    );
     assert!(fired.is_surfaced());
     assert_eq!(fire_at(&world, tuesday_at_nine()), 0, "and fires once");
 }
@@ -476,7 +488,7 @@ fn the_person_s_own_reply_settles_a_surfaced_reminder() {
         let mut message = postio_model::Message::new(
             world.account,
             sent,
-            Utc::now() - chrono::TimeDelta::minutes(30),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::minutes(30)),
         );
         message.subject = Some("Re: Atlas Q3 budget".to_owned());
         message.from = vec![postio_model::EmailAddress::new(
@@ -550,8 +562,10 @@ pub(crate) fn invited(world: &World) -> MessageId {
                 source: postio_storage::repository::MarkerSource::Calendar,
                 span: None,
                 excerpt: None,
-                starts_at: Some(start),
-                ends_at: Some(start + chrono::TimeDelta::minutes(45)),
+                starts_at: Some(postio_model::chrono_bridge::to_timestamp(start)),
+                ends_at: Some(postio_model::chrono_bridge::to_timestamp(
+                    start + chrono::TimeDelta::minutes(45),
+                )),
                 due_at: None,
                 invite: Some(postio_storage::repository::InviteIdentity {
                     uid: "review@example.org".to_owned(),
@@ -1222,7 +1236,11 @@ fn newsletter(world: &World, from: &str, subject: &str, ago: chrono::TimeDelta) 
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(id, "Newsletters", Utc::now() - ago)
+            .hold(
+                id,
+                "Newsletters",
+                postio_model::chrono_bridge::to_timestamp(Utc::now() - ago),
+            )
             .await
             .expect("held");
     });
@@ -1288,7 +1306,11 @@ fn a_delivered_digest_is_announced_and_listed_with_its_count_senders_and_place()
         ["news@ledger.example"]
     );
     let (_, due, _) = crate::tests::deliveries(&world).remove(0);
-    assert_eq!(*at, due, "it sits at the time it came due");
+    assert_eq!(
+        *at,
+        postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(due)),
+        "it sits at the time it came due"
+    );
     assert_eq!(
         *position, 1,
         "below the one conversation newer than it: the world's own message"
@@ -1332,7 +1354,13 @@ fn a_fired_reminder_is_announced_and_listed_with_its_conversation() {
         panic!("one reminder row: {rows:?}");
     };
     assert_eq!(*surfaced_thread, thread);
-    assert_eq!(*since, set_at, "No reply since the day it was set");
+    assert_eq!(
+        *since,
+        postio_model::chrono_bridge::to_timestamp(postio_model::chrono_bridge::from_timestamp(
+            set_at
+        )),
+        "No reply since the day it was set"
+    );
     assert_eq!(
         representative.id, budget,
         "the conversation's latest message"
@@ -1823,7 +1851,11 @@ fn a_rule_is_written_to_config_edited_in_its_place_and_removing_it_releases_its_
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(held, "The Ledger", Utc::now())
+            .hold(
+                held,
+                "The Ledger",
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("held");
     });

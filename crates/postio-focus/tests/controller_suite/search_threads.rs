@@ -18,9 +18,11 @@ fn member(thread: i64, number: i64, who: &EmailAddress) -> ThreadMember {
         id: MessageId::new(if thread == SLOS { 300 } else { 100 } + number),
         from: Some(who.clone()),
         own: false,
-        at: chrono::Utc
-            .with_ymd_and_hms(2026, 9, 10 + number as u32, 12, 0, 0)
-            .unwrap(),
+        at: postio_model::chrono_bridge::to_timestamp(
+            chrono::Utc
+                .with_ymd_and_hms(2026, 9, 10 + number as u32, 12, 0, 0)
+                .unwrap(),
+        ),
         seen: true,
         has_attachments: false,
         line: Line::Own(format!("message {number}")),
@@ -252,7 +254,12 @@ fn a_match_child_carries_its_sender_initials_and_time() {
         })
         .collect();
     let said = |number: i64| {
-        postio_ui::row::timestamp(view_of(HARBOR, 6).members[number as usize - 1].at, today())
+        postio_ui::row::timestamp(
+            postio_model::chrono_bridge::from_timestamp(
+                view_of(HARBOR, 6).members[number as usize - 1].at,
+            ),
+            today(),
+        )
     };
     assert_eq!(
         people,

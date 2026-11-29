@@ -105,7 +105,7 @@ async fn record_autocrypt(
             addresses: std::slice::from_ref(&from),
             source: KeySource::Autocrypt,
             message: Some(message),
-            at: row.received_at.timestamp(),
+            at: row.received_at.as_second(),
         })
         .await?;
     Ok(Some(from))

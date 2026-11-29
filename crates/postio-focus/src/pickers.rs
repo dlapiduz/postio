@@ -594,7 +594,10 @@ impl FocusController {
     ) -> Vec<Step> {
         self.pickers.stamp += 1;
         let stamp = self.pickers.stamp;
-        let now = self.pickers.clock.unwrap_or_else(postio_ui::clock::now);
+        let now = self
+            .pickers
+            .clock
+            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()));
         let ask = match kind {
             PickerKind::Label => Some(Request::Labels {
                 message: aimed.message,
@@ -757,7 +760,9 @@ impl FocusController {
                 return Vec::new();
             };
             let mut steps = self.close_picker(true);
-            steps.push(Step::Show(Intent::DraftReminder { at }));
+            steps.push(Step::Show(Intent::DraftReminder {
+                at: postio_model::chrono_bridge::from_timestamp(at),
+            }));
             return steps;
         }
         let Some(aimed) = self.pickers.open.as_ref().map(|open| open.aimed.clone()) else {
@@ -1030,11 +1035,11 @@ fn when(kind: PickerKind, at: DateTime<Local>) -> Command {
     match kind {
         PickerKind::Remind => Command::RemindIfNoReply {
             target: MessageTarget::Selection,
-            at: Some(at.to_utc()),
+            at: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
         },
         _ => Command::Snooze {
             target: MessageTarget::Selection,
-            until: Some(at.to_utc()),
+            until: Some(postio_model::chrono_bridge::to_timestamp(at.to_utc())),
         },
     }
 }

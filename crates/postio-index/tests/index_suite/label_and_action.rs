@@ -55,7 +55,11 @@ async fn message(
         Some(inbox) => inbox.id,
         None => test_support::mailbox(connection, account, "INBOX").await.id,
     };
-    let mut message = Message::new(account.id, inbox, at(hour));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(hour)),
+    );
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.subject = Some(subject.to_owned());
     MessageRepository::new(connection)
@@ -93,7 +97,13 @@ async fn mark(connection: &Connection, message: MessageId, dismissed: Option<Dat
         .await
         .expect("a marker");
     if let Some(when) = dismissed {
-        markers.dismiss(message, Some(when)).await.expect("dismiss");
+        markers
+            .dismiss(
+                message,
+                Some(postio_model::chrono_bridge::to_timestamp(when)),
+            )
+            .await
+            .expect("dismiss");
     }
 }
 

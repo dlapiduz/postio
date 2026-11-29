@@ -825,7 +825,7 @@ async fn a_queued_write_during_the_wave_is_drained_without_restarting_its_lanes(
                 &Operation::SetFlags {
                     flags: postio_model::FlagSet::from_iter([postio_model::Flag::Seen]),
                 },
-                Utc::now(),
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
             )
             .await
             .expect("the write is queued");
@@ -836,7 +836,10 @@ async fn a_queued_write_during_the_wave_is_drained_without_restarting_its_lanes(
             return false;
         };
         OperationQueueRepository::new(&connection)
-            .pending(account, Utc::now())
+            .pending(
+                account,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .is_ok_and(|due| due.is_empty())
     })

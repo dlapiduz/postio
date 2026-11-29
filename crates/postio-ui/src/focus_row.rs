@@ -277,7 +277,10 @@ impl ThreadRowView {
             attachment: thread.has_attachments,
             muted: thread.muted,
             muted_badge: thread.muted.map(crate::thread_outline::muted_badge),
-            time: crate::row::timestamp(latest.received_at, now),
+            time: crate::row::timestamp(
+                postio_model::chrono_bridge::from_timestamp(latest.received_at),
+                now,
+            ),
             chevron: (thread.message_count > 1).then_some(if expanded {
                 Chevron::Expanded
             } else {
@@ -379,14 +382,22 @@ where
     use postio_core::CommandId;
     use postio_model::listing::{InviteAnswer, MarkerKind, MarkerWhen};
 
-    let day =
-        |at: &chrono::DateTime<chrono::Utc>| at.with_timezone(zone).format("%a %-d %b").to_string();
+    let day = |at: &_| {
+        postio_model::chrono_bridge::from_timestamp(*at)
+            .with_timezone(zone)
+            .format("%a %-d %b")
+            .to_string()
+    };
     let date = marker.when.as_ref().map(|when| match when {
         MarkerWhen::Event { starts_at, ends_at } => format!(
             "{} \u{b7} {}\u{2013}{}",
             day(starts_at),
-            starts_at.with_timezone(zone).format("%H:%M"),
-            ends_at.with_timezone(zone).format("%H:%M"),
+            postio_model::chrono_bridge::from_timestamp(*starts_at)
+                .with_timezone(zone)
+                .format("%H:%M"),
+            postio_model::chrono_bridge::from_timestamp(*ends_at)
+                .with_timezone(zone)
+                .format("%H:%M"),
         ),
         MarkerWhen::Due(at) if marker.kind == MarkerKind::NoReply => format!("since {}", day(at)),
         MarkerWhen::Due(at) => day(at),
@@ -399,7 +410,7 @@ where
         MarkerKind::Invite => {
             let over = matches!(
                 marker.when,
-                Some(MarkerWhen::Event { ends_at, .. }) if ends_at <= now
+                Some(MarkerWhen::Event { ends_at, .. }) if ends_at <= postio_model::chrono_bridge::to_timestamp(now)
             );
             let status = match marker.answer {
                 Some(InviteAnswer::Accepting | InviteAnswer::Accepted) => Some("Accepted"),
@@ -428,7 +439,9 @@ where
         _ if !open => None,
         (Some(MarkerWhen::Event { starts_at, .. }), Some(_)) => Some(format!(
             "Moved to {}",
-            starts_at.with_timezone(zone).format("%a %H:%M")
+            postio_model::chrono_bridge::from_timestamp(*starts_at)
+                .with_timezone(zone)
+                .format("%a %H:%M")
         )),
         _ => marker
             .clash
@@ -471,8 +484,8 @@ mod marker_tests {
         MarkerSummary {
             kind: MarkerKind::Invite,
             when: Some(MarkerWhen::Event {
-                starts_at: starts,
-                ends_at: ends,
+                starts_at: postio_model::chrono_bridge::to_timestamp(starts),
+                ends_at: postio_model::chrono_bridge::to_timestamp(ends),
             }),
             excerpt: None,
             answer: None,
@@ -494,7 +507,7 @@ mod marker_tests {
 
         let mut moved = invite(at(30, 10, 0), at(30, 10, 45));
         moved.answer = Some(InviteAnswer::Accepted);
-        moved.moved_from = Some(at(29, 10, 0));
+        moved.moved_from = Some(postio_model::chrono_bridge::to_timestamp(at(29, 10, 0)));
         assert_eq!(
             marker_line(&moved, at(26, 14, 9), &Utc).note.as_deref(),
             Some("Moved to Wed 10:00")
@@ -593,7 +606,9 @@ mod marker_tests {
     fn a_notice_s_to_do_reads_as_a_to_do_and_says_who_asks_it() {
         let person = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(at(30, 12, 0))),
+            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                at(30, 12, 0),
+            ))),
             excerpt: Some("A payment of $142.18 is due by Wednesday.".into()),
             answer: None,
             cancelled: false,
@@ -620,7 +635,9 @@ mod marker_tests {
     fn a_to_do_names_its_day_and_offers_snooze_and_a_reminder_offers_reply() {
         let todo = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(at(30, 12, 0))),
+            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                at(30, 12, 0),
+            ))),
             excerpt: Some("Please leave comments by Wednesday".into()),
             answer: None,
             cancelled: false,
@@ -635,7 +652,9 @@ mod marker_tests {
 
         let reminder = MarkerSummary {
             kind: MarkerKind::NoReply,
-            when: Some(MarkerWhen::Due(at(26, 9, 0))),
+            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                at(26, 9, 0),
+            ))),
             excerpt: None,
             answer: None,
             cancelled: false,
@@ -652,7 +671,9 @@ mod marker_tests {
     fn with_a_vault_a_to_do_offers_task_before_snooze_and_nothing_else_changes() {
         let todo = MarkerSummary {
             kind: MarkerKind::Todo,
-            when: Some(MarkerWhen::Due(at(30, 12, 0))),
+            when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                at(30, 12, 0),
+            ))),
             excerpt: Some("Please leave comments by Wednesday".into()),
             answer: None,
             cancelled: false,
@@ -799,7 +820,7 @@ mod strip_tests {
             from: Some(EmailAddress::new(Some(from), "me@example.com")),
             subject: None,
             preview: None,
-            received_at: chrono::Utc::now(),
+            received_at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
             seen: true,
             flagged: false,
             answered: false,
@@ -971,7 +992,9 @@ mod thread_words_tests {
             id: MessageId::new(id),
             from: Some(who(from)),
             own: false,
-            at: Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap(),
+            at: postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap(),
+            ),
             seen,
             has_attachments: false,
             line: Line::Own("hello".into()),
@@ -1155,7 +1178,7 @@ mod thread_words_tests {
                 from: Some(who("Ben Ortiz")),
                 subject: Some("Q3 plan".into()),
                 preview: Some("Looks good. On Mon, Ana wrote: > the plan".into()),
-                received_at: latest,
+                received_at: postio_model::chrono_bridge::to_timestamp(latest),
                 seen: unread == 0,
                 flagged: false,
                 answered: false,
@@ -1171,7 +1194,7 @@ mod thread_words_tests {
             unread_count: unread,
             flagged: false,
             has_attachments: true,
-            last_at: latest,
+            last_at: postio_model::chrono_bridge::to_timestamp(latest),
             marker: None,
             copies: Vec::new(),
             muted: None,

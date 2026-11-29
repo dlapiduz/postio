@@ -772,7 +772,8 @@ impl Session {
         let task = postio_vault::Task {
             text,
             message: postio_model::MessageId::new(message),
-            due: due.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()),
+            due: (due.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()))
+                .map(postio_model::chrono_bridge::to_date),
         };
         let project = project.map(|project| postio_vault::Project {
             name: project.name,

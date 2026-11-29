@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::sync::Mutex;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 
 use crate::{
     CalendarBackend, Changes, Connection, DavCalendar, DavError, DavObject, DavResult, Listed,
@@ -20,7 +19,7 @@ pub enum Fault {
 struct Held {
     etag: String,
     ics: Vec<u8>,
-    start: Option<DateTime<Utc>>,
+    start: Option<jiff::Timestamp>,
     version: u64,
 }
 
@@ -61,7 +60,7 @@ impl FakeCalendars {
     }
 
     /// As another client would: the next `changes` reports it.
-    pub fn store(&self, calendar: &str, href: &str, ics: &[u8], start: Option<DateTime<Utc>>) {
+    pub fn store(&self, calendar: &str, href: &str, ics: &[u8], start: Option<jiff::Timestamp>) {
         let mut state = self.state.lock().expect("the fake's lock");
         state.version += 1;
         let version = state.version;
@@ -155,7 +154,7 @@ impl CalendarBackend for FakeCalendars {
     async fn listing(
         &self,
         calendar: &str,
-        window: Option<(DateTime<Utc>, DateTime<Utc>)>,
+        window: Option<(jiff::Timestamp, jiff::Timestamp)>,
     ) -> DavResult<Vec<Listed>> {
         let state = self.enter(format!("listing {calendar} windowed={}", window.is_some()))?;
         let objects = state.objects.get(calendar).ok_or(DavError::Forbidden)?;
@@ -289,12 +288,11 @@ impl CalendarBackend for FakeCalendars {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
-    fn at(day: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 12, day, 9, 0, 0).unwrap()
+    fn at(day: u32) -> jiff::Timestamp {
+        format!("2026-12-{day:02}T09:00:00Z").parse().unwrap()
     }
 
     fn block<T>(future: impl std::future::Future<Output = T>) -> T {

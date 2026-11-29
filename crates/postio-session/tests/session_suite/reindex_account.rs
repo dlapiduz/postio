@@ -48,7 +48,11 @@ async fn a_rebuild_makes_mail_findable_again_and_reports_progress_as_it_goes() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     let messages = MessageRepository::new(&connection);
-    let mut message = Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("Quarterly engine notes".to_string());
     messages.create(&mut message).await.expect("create");
     messages
@@ -125,7 +129,11 @@ async fn a_rebuild_touches_only_the_account_it_was_asked_for() {
         (first.id, first_inbox, "alpha"),
         (second.id, second_inbox, "beta"),
     ] {
-        let mut message = Message::new(account, inbox, chrono::Utc::now());
+        let mut message = Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         messages.create(&mut message).await.expect("create");
         messages
             .set_body(

@@ -29,7 +29,10 @@ pub(crate) async fn with_a_draft(
         match state {
             DraftState::Queued => {
                 drafts
-                    .queue_send(&mut draft, chrono::Utc::now())
+                    .queue_send(
+                        &mut draft,
+                        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                    )
                     .await
                     .expect("queue the send");
             }

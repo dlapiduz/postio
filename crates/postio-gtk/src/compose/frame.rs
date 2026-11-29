@@ -292,7 +292,9 @@ impl Frame {
 
     pub fn pop_send_later(&self) {
         let menu = gio::Menu::new();
-        for (label, when) in postio_ui::schedule::schedule_presets(postio_ui::clock::now()) {
+        for (label, when) in postio_ui::schedule::schedule_presets(
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+        ) {
             let item = gio::MenuItem::new(Some(label), None);
             item.set_action_and_target_value(
                 Some("focus-send-later.choose"),

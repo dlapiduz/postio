@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactListRow, ContactSource, ContactView, EmailAddress, MailboxId, Message,
 };
@@ -7,8 +5,12 @@ use postio_storage::Connection;
 use postio_storage::repository::{ContactCursor, ContactRepository, IdentityRepository};
 use postio_storage::test_support;
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 fn address(name: Option<&str>, email: &str) -> EmailAddress {
@@ -309,10 +311,7 @@ async fn the_detail_counts_messages_once_however_many_of_their_addresses_they_ca
         .await
         .expect("store another");
     let group = postio_storage::repository::ContactGroupRepository::new(&connection)
-        .create(&mut postio_model::ContactGroup::new(
-            "Analysts",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut postio_model::ContactGroup::new("Analysts", at(0)))
         .await
         .expect("group");
     postio_storage::repository::ContactGroupRepository::new(&connection)

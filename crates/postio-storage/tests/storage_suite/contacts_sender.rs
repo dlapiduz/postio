@@ -234,7 +234,7 @@ async fn a_bounce_marks_the_address_counts_in_the_review_and_shows_on_the_card()
     let contacts = ContactRepository::new(&connection);
     assert_eq!(contacts.overview(true).await.unwrap().review.bounced, 0);
 
-    let when = chrono::Utc::now() - chrono::Duration::days(2);
+    let when = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 2);
     assert!(
         contacts
             .mark_bounced("A.Moreno@Example.NET", when)
@@ -255,7 +255,10 @@ async fn a_bounce_marks_the_address_counts_in_the_review_and_shows_on_the_card()
     assert!(notes[0].bounced && notes[0].bounced_at.is_some());
 
     contacts
-        .mark_bounced("a.moreno@example.net", when - chrono::Duration::days(9))
+        .mark_bounced(
+            "a.moreno@example.net",
+            when - jiff::SignedDuration::from_hours(24 * 9),
+        )
         .await
         .unwrap();
     let again = contacts.address_notes(ada).await.unwrap();
@@ -264,7 +267,7 @@ async fn a_bounce_marks_the_address_counts_in_the_review_and_shows_on_the_card()
     contacts
         .mark_bounced(
             "a.moreno@example.net",
-            chrono::Utc::now() - chrono::Duration::days(200),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 200),
         )
         .await
         .unwrap();

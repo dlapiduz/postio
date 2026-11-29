@@ -17,7 +17,11 @@ async fn store_with_a_message() -> (test_support::TempStore, BlobStore, postio_m
     let blob = blobs
         .put(b"the raw source of a message somebody will delete")
         .expect("put");
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.server.uid = Some(postio_model::Uid::new(1));
     message.server.uid_validity = Some(postio_model::UidValidity::new(1));
     message.raw_blob_id = Some(blob);
@@ -167,7 +171,11 @@ async fn store_with_messages(
         let received = chrono::TimeZone::timestamp_opt(&chrono::Utc, 1_000 + index as i64, 0)
             .single()
             .expect("a timestamp");
-        let mut message = postio_model::Message::new(account.id, inbox, received);
+        let mut message = postio_model::Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         message.server.uid = Some(postio_model::Uid::new(index as u32 + 1));
         message.server.uid_validity = Some(postio_model::UidValidity::new(1));
         message.raw_blob_id = Some(blob.clone());
@@ -238,7 +246,11 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
         let connection = database.connect().await.expect("checkout");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let archive = test_support::mailbox(&connection, &account, "Archive").await;
-        let mut message = Message::new(account.id, inbox, chrono::Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         let id = MessageRepository::new(&connection)
             .create(&mut message)
             .await
@@ -256,7 +268,7 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
                         from: inbox,
                         to: archive.id,
                     },
-                    at,
+                    postio_model::chrono_bridge::to_timestamp(at),
                 )
                 .await
                 .expect("enqueue");
@@ -265,9 +277,15 @@ async fn settled_operations_past_their_retention_are_pruned_and_the_rest_kept() 
         let (old_done, old_at) = enqueued[0];
         let (recent_done, recent_at) = enqueued[1];
         let (pending, _) = enqueued[2];
-        queue.mark_done(old_done, old_at).await.expect("settle");
         queue
-            .mark_done(recent_done, recent_at)
+            .mark_done(old_done, postio_model::chrono_bridge::to_timestamp(old_at))
+            .await
+            .expect("settle");
+        queue
+            .mark_done(
+                recent_done,
+                postio_model::chrono_bridge::to_timestamp(recent_at),
+            )
             .await
             .expect("settle");
         (old_done, recent_done, pending)

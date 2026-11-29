@@ -63,7 +63,7 @@ async fn summarised() -> (crate::support::Fixture, [postio_model::MessageId; 2])
         .set_summary(
             delivery,
             &serde_json::to_string(&summary).expect("it serialises"),
-            support::now(),
+            postio_model::chrono_bridge::to_timestamp(support::now()),
         )
         .await
         .expect("stored");

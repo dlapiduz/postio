@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_storage::Connection;
 
 use postio_model::{
@@ -9,10 +8,8 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 async fn message(
@@ -1545,7 +1542,7 @@ mod mute_and_split {
             &std::collections::BTreeMap::from([(scene.inbox, vec![reply])]),
             archive,
             postio_storage::actions::Relocation::Move,
-            Utc::now(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("archived");

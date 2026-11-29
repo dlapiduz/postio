@@ -144,7 +144,7 @@ pub fn conversation(
             from: Some(sender.clone()),
             subject: Some(subject.to_owned()),
             preview: Some(preview.to_owned()),
-            received_at: when,
+            received_at: postio_model::chrono_bridge::to_timestamp(when),
             seen: true,
             flagged: false,
             answered: false,
@@ -160,7 +160,7 @@ pub fn conversation(
         unread_count: 0,
         flagged: false,
         has_attachments: false,
-        last_at: when,
+        last_at: postio_model::chrono_bridge::to_timestamp(when),
         marker: None,
         copies: Vec::new(),
         muted: None,
@@ -598,7 +598,11 @@ pub fn open_message(app: &mut App, message: MessageId, to: Vec<EmailAddress>, bo
 pub fn header(app: &App, message: MessageId) -> Box<postio_model::Message> {
     let row = app.row(message);
     let at = row.map_or_else(|| local(23, 9, 0), |row| row.when);
-    let mut header = postio_model::Message::new(AccountId::new(1), MailboxId::new(1), at);
+    let mut header = postio_model::Message::new(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
     header.id = message;
     if let Some(row) = row {
         let address = row.address.clone().unwrap_or_default();
@@ -626,7 +630,7 @@ pub fn enter_thread(app: &mut App, ids: &[i64]) -> Vec<Effect> {
                 id: MessageId::new(*id),
                 from: Some(EmailAddress::new(Some("Lena Park"), "lena@example.com")),
                 own: false,
-                at: local(23, 11, 22),
+                at: postio_model::chrono_bridge::to_timestamp(local(23, 11, 22)),
                 seen: true,
                 has_attachments: false,
                 line: Line::Preview(String::new()),

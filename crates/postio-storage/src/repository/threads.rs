@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
 use postio_model::listing::{MarkerKind, MarkerSummary, MarkerWhen};
 use postio_model::mime::preview;
 use postio_model::thread_view::before_attribution;
@@ -36,7 +35,7 @@ pub enum ThreadOrder {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ThreadCursor {
-    pub last_at: DateTime<Utc>,
+    pub last_at: jiff::Timestamp,
     /// Which id depends on the list: the thread's in an account-scoped list, the representative
     /// message's in a folder-scoped one; only compared against the column it came from.
     pub id: i64,
@@ -87,7 +86,7 @@ fn enabled_account(alias: &str) -> String {
     )
 }
 
-fn sort_key(cursor: ThreadCursor) -> (DateTime<Utc>, i64) {
+fn sort_key(cursor: ThreadCursor) -> (jiff::Timestamp, i64) {
     (cursor.last_at, cursor.id)
 }
 
@@ -159,8 +158,8 @@ pub struct ThreadListRow {
     pub unread_count: u32,
     pub has_attachments: bool,
     pub is_flagged: bool,
-    pub first_at: DateTime<Utc>,
-    pub last_at: DateTime<Utc>,
+    pub first_at: jiff::Timestamp,
+    pub last_at: jiff::Timestamp,
     /// A reply filed in Archive is not what the Inbox row should show. `None` only when every
     /// message is hidden.
     pub latest: Option<MessageListRow>,
@@ -362,8 +361,8 @@ impl<'a> ThreadRepository<'a> {
             thread.unread_count,
             thread.has_attachments,
             thread.is_flagged,
-            to_millis(thread.first_at),
-            to_millis(thread.last_at),
+            thread.first_at.as_millisecond(),
+            thread.last_at.as_millisecond(),
         ])
         .await?;
         thread.id = ThreadId::new(self.connection.last_insert_rowid());
@@ -387,8 +386,8 @@ impl<'a> ThreadRepository<'a> {
                 thread.unread_count,
                 thread.has_attachments,
                 thread.is_flagged,
-                to_millis(thread.first_at),
-                to_millis(thread.last_at),
+                thread.first_at.as_millisecond(),
+                thread.last_at.as_millisecond(),
             ],
         )
         .await?;
@@ -540,7 +539,7 @@ impl<'a> ThreadRepository<'a> {
     pub async fn focus_position(
         &self,
         inboxes: &[(AccountId, MailboxId)],
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<u32> {
         if inboxes.is_empty() {
             return Ok(0);
@@ -1156,7 +1155,8 @@ impl<'a> ThreadRepository<'a> {
                 for thread in page {
                     if thread.subject.as_deref() == candidate.subject.as_deref()
                         && candidate.account_id != thread.account_id
-                        && (to_millis(candidate.last_at) - to_millis(thread.last_at)).abs()
+                        && (candidate.last_at.as_millisecond() - thread.last_at.as_millisecond())
+                            .abs()
                             <= window_millis
                         && seen.entry(thread.id).or_default().insert(candidate.id)
                     {
@@ -1402,8 +1402,8 @@ impl<'a> ThreadRepository<'a> {
             }
             let base = arguments.len();
             arguments.extend([
-                to_millis(*starts_at).bind(),
-                to_millis(*ends_at).bind(),
+                (*starts_at).as_millisecond().bind(),
+                (*ends_at).as_millisecond().bind(),
                 uid.unwrap_or_default().bind(),
             ]);
             arms.push(format!(
@@ -2383,7 +2383,7 @@ impl<'a> ThreadRepository<'a> {
             self.connection,
             "INSERT OR REPLACE INTO thread_mutes (account_id, rfc_message_id, muted_at, replies_since)
              VALUES (?1, ?2, ?3, 0)",
-            bind![account.get(), claim, to_millis(Utc::now())],
+            bind![account.get(), claim, to_millis(jiff::Timestamp::now())],
         )
         .await?;
         Ok(())
@@ -2570,7 +2570,7 @@ impl<'a> ThreadRepository<'a> {
                 bind![
                     account.get(),
                     RfcMessageId::new(&own).folded(),
-                    to_millis(Utc::now())
+                    to_millis(jiff::Timestamp::now())
                 ],
             )
             .await?;
@@ -2821,7 +2821,7 @@ async fn recompute_in(connection: &Connection, id: ThreadId) -> Result<()> {
 }
 
 fn read_marker_summary(row: &Row, first: usize) -> Result<MarkerSummary> {
-    let time = |index: usize| -> Result<Option<DateTime<Utc>>> {
+    let time = |index: usize| -> Result<Option<jiff::Timestamp>> {
         Ok(row.col::<Option<i64>>(first + index)?.map(from_millis))
     };
     let when = match (time(1)?, time(2)?, time(3)?) {
@@ -2845,7 +2845,7 @@ fn read_marker_summary(row: &Row, first: usize) -> Result<MarkerSummary> {
             .transpose()?,
         cancelled: state == Some(super::InviteState::Cancelled),
         clash: None,
-        moved_from: row.col::<Option<i64>>(first + 7)?.map(from_millis),
+        moved_from: (row.col::<Option<i64>>(first + 7)?.map(from_millis)),
         notice: row.col::<String>(first + 9)? == "notice",
     })
 }

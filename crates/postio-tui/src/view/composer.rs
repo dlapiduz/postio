@@ -271,7 +271,8 @@ fn thread_rows(
     // Everything in them came from a sender.
     for newer in &writing.newer {
         let who = newer.from.as_ref().map_or("Someone", |from| from.display());
-        let when = newer.received_at.with_timezone(&chrono::Local);
+        let when = postio_model::chrono_bridge::from_timestamp(newer.received_at)
+            .with_timezone(&chrono::Local);
         let said = format!(
             "{who} \u{b7} {}  {}",
             when.format("%a %-d %b %H:%M"),

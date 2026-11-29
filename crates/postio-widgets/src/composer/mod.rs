@@ -4163,7 +4163,7 @@ mod tests {
         let mut message = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         message.id = postio_model::ids::MessageId::new(42);
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
@@ -4247,7 +4247,7 @@ mod tests {
         let mut message = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         message.from = vec![EmailAddress::new(
             Some("Cooperage Supply"),
@@ -4317,7 +4317,7 @@ mod tests {
         let mut source = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         source.from = vec![EmailAddress::new(
             Some("Quinn Abara"),
@@ -4365,7 +4365,7 @@ mod tests {
         let mut source = Message::new(
             AccountId::new(1),
             postio_model::ids::MailboxId::new(1),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         source.from = vec![EmailAddress::new(
             Some("Ada Norwood"),

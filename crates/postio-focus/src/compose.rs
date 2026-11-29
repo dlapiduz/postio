@@ -297,7 +297,12 @@ impl FocusController {
                 view.members
                     .iter()
                     .find(|member| member.id == message)
-                    .map(|member| (Author::of(member), member.at)),
+                    .map(|member| {
+                        (
+                            Author::of(member),
+                            postio_model::chrono_bridge::from_timestamp(member.at),
+                        )
+                    }),
                 Some(view.thread),
             ),
             None => {
@@ -358,12 +363,12 @@ impl FocusController {
                 number: at + 1,
                 total: view.members.len(),
                 who: Author::of(answered),
-                at: answered.at,
+                at: postio_model::chrono_bridge::from_timestamp(answered.at),
                 newer: newer
                     .iter()
                     .map(|member| words::NewerMessage {
                         who: Author::of(member),
-                        at: member.at,
+                        at: postio_model::chrono_bridge::from_timestamp(member.at),
                     })
                     .collect(),
             },
@@ -584,7 +589,9 @@ impl FocusController {
         };
         match saved {
             Ok(true) if ended => {
-                let now = self.pickers.clock.unwrap_or_else(postio_ui::clock::now);
+                let now = self.pickers.clock.unwrap_or_else(|| {
+                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now())
+                });
                 vec![Step::Show(Intent::Toast {
                     text: postio_ui::compose::saved_at(now.to_utc()),
                     kind: ToastKind::Completed {

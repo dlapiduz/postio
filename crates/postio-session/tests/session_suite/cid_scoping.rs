@@ -13,7 +13,11 @@ async fn message_with_part(
     bytes: &[u8],
 ) -> MessageId {
     let blob = blobs.put(bytes).expect("store the part's bytes");
-    let mut message = Message::new(account, mailbox, chrono::Utc::now());
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some(subject.to_owned());
     message.sync.body_state = BodyState::Full;
 

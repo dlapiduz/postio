@@ -242,8 +242,11 @@ pub fn editing_the_ceiling_live_evicts_a_running_stores_oldest_blobs() {
                     chrono::TimeZone::timestamp_opt(&chrono::Utc, 1_000 + i64::from(index), 0)
                         .single()
                         .expect("a timestamp");
-                let mut message =
-                    postio_model::Message::new(fixture.account.id, fixture.inbox, received);
+                let mut message = postio_model::Message::new(
+                    fixture.account.id,
+                    fixture.inbox,
+                    postio_model::chrono_bridge::to_timestamp(received),
+                );
                 message.server.uid = Some(postio_model::ids::Uid::new(u32::from(index) + 1));
                 message.server.uid_validity = Some(postio_model::ids::UidValidity::new(1));
                 message.raw_blob_id = Some(blob.clone());

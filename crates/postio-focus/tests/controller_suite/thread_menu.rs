@@ -68,7 +68,9 @@ impl Rows for List {
             from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
             subject: Some("Harbor API draft v3".into()),
             preview: None,
-            received_at: Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            received_at: postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            ),
             seen: true,
             flagged: false,
             answered: false,
@@ -102,7 +104,9 @@ fn view(thread: ThreadId) -> ThreadView {
                     EmailAddress::new(Some("Ben Adeyemi"), "ben@example.com")
                 }),
                 own: false,
-                at: at + chrono::Duration::minutes(index as i64),
+                at: postio_model::chrono_bridge::to_timestamp(
+                    at + chrono::Duration::minutes(index as i64),
+                ),
                 seen: index < 4,
                 has_attachments: false,
                 line: Line::Own(format!("Message {index} says its own thing.")),

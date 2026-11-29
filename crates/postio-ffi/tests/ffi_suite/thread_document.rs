@@ -18,7 +18,11 @@ async fn message(
     seconds: i64,
     html: Option<&str>,
 ) -> Message {
-    let mut message = Message::new(account, mailbox, at(seconds));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(seconds)),
+    );
     message.subject = Some("The gate".to_owned());
     message.from = vec![EmailAddress::new(None::<&str>, address)];
     message.to = vec![EmailAddress::new(None::<&str>, "test@example.com")];

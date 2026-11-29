@@ -129,7 +129,10 @@ mod tests {
             .expect("a thread");
         let earlier = member(&connection, account.id, inbox, thread.id, 10).await;
         MessageRepository::new(&connection)
-            .snooze(&[earlier.id], later())
+            .snooze(
+                &[earlier.id],
+                postio_model::chrono_bridge::to_timestamp(later()),
+            )
             .await
             .expect("asleep");
         Scene {
@@ -151,7 +154,11 @@ mod tests {
         seconds: i64,
     ) -> Message {
         let at = DateTime::<Utc>::from_timestamp(1_800_000_000 + seconds, 0).expect("a time");
-        let mut message = Message::new(account, mailbox, at);
+        let mut message = Message::new(
+            account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         message.subject = Some("Tide gate".to_owned());
         message.flags = [Flag::Seen].into_iter().collect();
         MessageRepository::new(connection)
@@ -215,7 +222,13 @@ mod tests {
             20,
         )
         .await;
-        messages.snooze(&[old.id], later()).await.expect("asleep");
+        messages
+            .snooze(
+                &[old.id],
+                postio_model::chrono_bridge::to_timestamp(later()),
+            )
+            .await
+            .expect("asleep");
         let old = messages.get(old.id).await.expect("read").expect("there");
         assert!(old.snoozed_until.is_some());
         let filed = [FiledMessage {
@@ -270,7 +283,11 @@ mod tests {
         let scene = a_snoozed_conversation().await;
         let wakes = ReplyWakes::wrapping(Arc::new(Nothing));
 
-        let unrelated = Message::new(scene.account, scene.inbox, Utc::now());
+        let unrelated = Message::new(
+            scene.account,
+            scene.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let alone = [FiledMessage {
             message: &unrelated,
             thread: None,

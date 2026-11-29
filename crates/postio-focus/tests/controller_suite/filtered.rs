@@ -59,7 +59,7 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
             from: Some(EmailAddress::new(Some("Ledger"), "news@ledger.example")),
             subject: Some(format!("Issue {id}")),
             preview: Some("This week".to_owned()),
-            received_at: at,
+            received_at: postio_model::chrono_bridge::to_timestamp(at),
             seen: true,
             flagged: false,
             answered: false,

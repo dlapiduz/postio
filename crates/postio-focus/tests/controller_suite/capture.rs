@@ -46,7 +46,7 @@ impl Rows for List {
                     from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                     subject: Some("Quarterly review".to_owned()),
                     preview: None,
-                    received_at: at,
+                    received_at: postio_model::chrono_bridge::to_timestamp(at),
                     seen: false,
                     flagged: false,
                     answered: false,
@@ -62,11 +62,13 @@ impl Rows for List {
                 unread_count: 1,
                 flagged: false,
                 has_attachments: false,
-                last_at: at,
+                last_at: postio_model::chrono_bridge::to_timestamp(at),
                 marker: Some(MarkerSummary {
                     kind: MarkerKind::Todo,
                     excerpt: Some(ASK.to_owned()),
-                    when: Some(MarkerWhen::Due(due)),
+                    when: Some(MarkerWhen::Due(postio_model::chrono_bridge::to_timestamp(
+                        due,
+                    ))),
                     answer: None,
                     cancelled: false,
                     clash: None,
@@ -256,7 +258,10 @@ fn the_vault_suggests_a_project_and_mod_return_writes_the_line() {
     assert_eq!(written.as_ref(), Some(&project));
     assert_eq!(task.text, ASK);
     assert_eq!(task.message, MessageId::new(42));
-    assert_eq!(task.due, Some(friday()));
+    assert_eq!(
+        task.due,
+        Some(postio_model::chrono_bridge::to_date(friday()))
+    );
     let effects = focus.handle_on(
         Input::Reply(
             *ticket,

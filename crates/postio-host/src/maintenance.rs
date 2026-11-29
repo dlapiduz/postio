@@ -67,7 +67,11 @@ pub fn remind(wiring: &Wiring) {
                         events.emit(postio_core::Event::ReminderDue {
                             event: notice.reminder.event,
                             title: notice.reminder.title,
-                            starts: notice.reminder.occurrence,
+                            starts: postio_model::chrono_bridge::to_timestamp(
+                                postio_model::chrono_bridge::from_timestamp(
+                                    notice.reminder.occurrence,
+                                ),
+                            ),
                             missed: notice.missed,
                         });
                     }

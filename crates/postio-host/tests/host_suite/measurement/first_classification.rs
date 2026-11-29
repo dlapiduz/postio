@@ -45,8 +45,14 @@ fn focus_s_first_classification_pass_over_a_hundred_thousand_messages() {
     let database = rt.block_on(postio_storage::test_support::memory());
     let inbox_mail = rt.block_on(async {
         let report = postio_storage::seed::seed_large(&database, 11, MESSAGES - RECENT).await;
-        postio_storage::seed::seed_recent_with_bodies(&database, &report, RECENT, Utc::now(), 11)
-            .await;
+        postio_storage::seed::seed_recent_with_bodies(
+            &database,
+            &report,
+            RECENT,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            11,
+        )
+        .await;
         count(
             &database,
             "SELECT count(*) FROM messages m JOIN mailboxes b ON b.id = m.mailbox_id \

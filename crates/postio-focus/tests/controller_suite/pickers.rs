@@ -297,7 +297,9 @@ fn a_number_key_picks_a_numbered_preset() {
         (
             Command::Snooze {
                 target: MessageTarget::Selection,
-                until: Some(presets[1].1.to_utc()),
+                until: Some(postio_model::chrono_bridge::to_timestamp(
+                    presets[1].1.to_utc()
+                )),
             },
             vec![MessageTarget::Threads(vec![ThreadId::new(500)])],
         ),
@@ -351,7 +353,7 @@ fn tab_then_tue_9am_is_the_same_instant_on_both_platforms() {
         vec![
             Command::Snooze {
                 target: MessageTarget::Selection,
-                until: Some(tuesday),
+                until: Some(postio_model::chrono_bridge::to_timestamp(tuesday)),
             };
             2
         ],
@@ -385,7 +387,9 @@ fn remind_offers_its_presets_and_sets_a_reminder() {
         sent(&effects).0,
         Command::RemindIfNoReply {
             target: MessageTarget::Selection,
-            at: Some(local_at(2026, 9, 27, 9, 0).to_utc()),
+            at: Some(postio_model::chrono_bridge::to_timestamp(
+                local_at(2026, 9, 27, 9, 0).to_utc()
+            )),
         },
         "a click chooses a row as its number would"
     );

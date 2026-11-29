@@ -64,7 +64,7 @@ impl FocusRow {
                 count: *count,
                 senders: senders.clone(),
                 summary_line: summary_line.clone(),
-                at: *at,
+                at: postio_model::chrono_bridge::from_timestamp(*at),
             }));
         }
         let Surfaced::Reminder {
@@ -166,7 +166,9 @@ impl FocusRow {
     pub fn at(&self) -> DateTime<Utc> {
         match self {
             FocusRow::Digest(digest) => digest.at,
-            FocusRow::Conversation(row) | FocusRow::Reminder { row, .. } => row.summary.last_at,
+            FocusRow::Conversation(row) | FocusRow::Reminder { row, .. } => {
+                postio_model::chrono_bridge::from_timestamp(row.summary.last_at)
+            }
         }
     }
 }
@@ -255,7 +257,7 @@ mod tests {
                 from: None,
                 subject: None,
                 preview: None,
-                received_at: Utc::now(),
+                received_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
                 seen: false,
                 flagged: false,
                 answered: false,
@@ -271,7 +273,7 @@ mod tests {
             unread_count: 1,
             flagged: false,
             has_attachments: false,
-            last_at: Utc::now(),
+            last_at: postio_model::chrono_bridge::to_timestamp(Utc::now()),
             marker: None,
             copies: Vec::new(),
             muted: None,

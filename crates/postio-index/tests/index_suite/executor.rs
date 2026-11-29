@@ -21,7 +21,11 @@ pub(super) async fn message(
     subject: &str,
     received_at: chrono::DateTime<Utc>,
 ) -> Message {
-    let mut message = Message::new(account.id, mailbox, received_at);
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(received_at),
+    );
     message.from = vec![EmailAddress::new(Some(from), format!("{from}@example.com"))];
     message.subject = Some(subject.to_string());
     MessageRepository::new(connection)
@@ -142,7 +146,11 @@ async fn addressed(
     filename: &str,
     received_at: chrono::DateTime<Utc>,
 ) -> Message {
-    let mut message = Message::new(account.id, mailbox, received_at);
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(received_at),
+    );
     message.from = vec![EmailAddress::new(None::<String>, from)];
     message.to = vec![EmailAddress::new(None::<String>, to)];
     message.subject = Some(subject.to_string());
@@ -323,7 +331,11 @@ async fn a_hit_carries_the_messages_first_line() {
         .expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut with = Message::new(account.id, mailbox, at(8));
+    let mut with = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     with.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
     with.subject = Some("Harbour".to_owned());
     with.preview = Some("Three berths free this weekend.".to_owned());
@@ -463,7 +475,11 @@ async fn filename_and_has_attachment_operators_filter_correctly() {
         .expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut with_attachment = Message::new(account.id, mailbox, at(9));
+    let mut with_attachment = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     with_attachment.subject = Some("Numbers".to_string());
     let mut attachment = Attachment::new(with_attachment.id, "text/plain", 10);
     attachment.filename = Some("timings.txt".to_string());
@@ -473,7 +489,11 @@ async fn filename_and_has_attachment_operators_filter_correctly() {
         .await
         .expect("create");
 
-    let mut without_attachment = Message::new(account.id, mailbox, at(10));
+    let mut without_attachment = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     without_attachment.subject = Some("Numbers".to_string());
     MessageRepository::new(&connection)
         .create(&mut without_attachment)
@@ -600,12 +620,24 @@ async fn refinements_are_measured_against_the_result_set_and_not_the_mailbox() {
         .expect("schema");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut matching_unread = Message::new(account.id, inbox, at(9));
+    let mut matching_unread = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     matching_unread.subject = Some("Quarterly report".to_string());
-    let mut matching_read = Message::new(account.id, inbox, at(10));
+    let mut matching_read = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     matching_read.subject = Some("Quarterly figures".to_string());
     matching_read.flags.insert(postio_model::Flag::Seen);
-    let mut missing = Message::new(account.id, inbox, at(11));
+    let mut missing = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(11)),
+    );
     missing.subject = Some("Lunch plans".to_string());
     for message in [&mut matching_unread, &mut matching_read, &mut missing] {
         MessageRepository::new(&connection)
@@ -697,10 +729,18 @@ async fn the_size_refinement_is_spelled_the_way_the_parser_reads_it() {
         .expect("schema");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut big = Message::new(account.id, inbox, at(9));
+    let mut big = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     big.subject = Some("Quarterly report".to_string());
     big.size = 4 * 1024 * 1024;
-    let mut small = Message::new(account.id, inbox, at(10));
+    let mut small = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(10)),
+    );
     small.subject = Some("Quarterly note".to_string());
     small.size = 900;
     for message in [&mut big, &mut small] {
@@ -1842,13 +1882,17 @@ async fn a_message_moved_today_is_as_old_as_its_own_date() {
         .await;
     }
     let store = |date: chrono::DateTime<Utc>, received: chrono::DateTime<Utc>, subject: &str| {
-        let mut message = Message::new(account.id, mailbox, received);
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         message.from = vec![EmailAddress::new(
             Some("Music Studio"),
             "studio@example.com",
         )];
         message.subject = Some(subject.to_string());
-        message.date = Some(date);
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(date));
         message
     };
     let mut older = store(
@@ -1913,10 +1957,14 @@ async fn a_senders_mail_found_by_its_name_comes_newest_first() {
         (0, "The Pulse: a new trend", "pulse@news.example.com"),
         (2, "The state of the industry", "deep@news.example.com"),
     ] {
-        let mut issue = Message::new(account.id, mailbox, days(age));
+        let mut issue = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(days(age)),
+        );
         issue.from = vec![EmailAddress::new(Some("The Weekly Engineer"), address)];
         issue.subject = Some(subject.to_string());
-        issue.date = Some(days(age));
+        issue.date = Some(postio_model::chrono_bridge::to_timestamp(days(age)));
         repository.create(&mut issue).await.expect("issue");
         issues.push((age, issue.id));
     }
@@ -2566,8 +2614,11 @@ async fn gtk_search_path_is_pinned() {
             "Archive" => archive.id,
             _ => receipts.id,
         };
-        let mut created =
-            Message::new(account.id, mailbox, start + chrono::Duration::days(row.day));
+        let mut created = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(start + chrono::Duration::days(row.day)),
+        );
         created.from = vec![EmailAddress::new(
             Some(row.from),
             format!("{}@example.com", row.from),

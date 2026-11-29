@@ -100,7 +100,7 @@ async fn try_archive<'a>(
             by_source,
             *archive,
             Relocation::Move,
-            now,
+            postio_model::chrono_bridge::to_timestamp(now),
         )
         .await?;
     }
@@ -209,7 +209,11 @@ mod tests {
             cc: &[&str],
             minutes: i64,
         ) -> (Message, ThreadId) {
-            let mut message = Message::new(self.account, self.inbox, at(minutes));
+            let mut message = Message::new(
+                self.account,
+                self.inbox,
+                postio_model::chrono_bridge::to_timestamp(at(minutes)),
+            );
             message.rfc_message_id = Some(RfcMessageId::new(format!("<{rfc}@example.com>")));
             message.references = references
                 .iter()
@@ -301,7 +305,10 @@ mod tests {
         assert_eq!(scene.mailbox_of(&reply).await, archive, "out of the inbox");
         assert_eq!(scene.replies_since().await, Some(1));
         let queued = OperationQueueRepository::new(&scene.connection)
-            .pending(scene.account, Utc::now())
+            .pending(
+                scene.account,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("a read");
         assert!(

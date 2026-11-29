@@ -17,7 +17,10 @@ fn runtime() -> tokio::runtime::Runtime {
 async fn purges(database: &postio_storage::Store, account: postio_model::AccountId) -> usize {
     let connection = database.connect().await.expect("checkout");
     OperationQueueRepository::new(&connection)
-        .pending(account, Utc::now())
+        .pending(
+            account,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
         .expect("queue")
         .iter()
@@ -46,7 +49,11 @@ fn start(
             .await
             .expect("role");
         for (days, flagged) in [(60, false), (60, false), (60, true), (2, false)] {
-            let mut message = Message::new(account.id, trash.id, Utc::now() - Days::days(days));
+            let mut message = Message::new(
+                account.id,
+                trash.id,
+                postio_model::chrono_bridge::to_timestamp(Utc::now() - Days::days(days)),
+            );
             if flagged {
                 message.flags.insert(Flag::Flagged);
             }

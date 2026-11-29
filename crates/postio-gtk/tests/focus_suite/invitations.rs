@@ -48,7 +48,7 @@ impl Fixture {
         let mut message = parsed.into_message(
             self.account.id,
             self.inbox,
-            Utc::now() - Duration::minutes(minutes),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - Duration::minutes(minutes)),
         );
         let connection = self.database.connect().await.expect("a connection");
         let messages = MessageRepository::new(&connection);
@@ -212,7 +212,7 @@ pub fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
                     object: Vec::new(),
                     title: "Standup".to_owned(),
                     location: String::new(),
-                    starts_at: start,
+                    starts_at: postio_model::chrono_bridge::to_timestamp(start),
                     recurs: false,
                     status: postio_model::calendar::EventStatus::Confirmed,
                     my_partstat: None,
@@ -224,8 +224,8 @@ pub fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
                 .set_occurrences(
                     event,
                     &[StoredOccurrence {
-                        start,
-                        end: start + Duration::hours(1),
+                        start: postio_model::chrono_bridge::to_timestamp(start),
+                        end: postio_model::chrono_bridge::to_timestamp(start + Duration::hours(1)),
                         all_day: false,
                         floating: false,
                         recurrence_id: None,

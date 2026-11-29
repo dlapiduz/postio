@@ -1,8 +1,6 @@
 //! How long Junk and Trash keep mail before it is emptied (#1932).
 //!
 //! A Flagged message is never purged, a promise held by `ExpiryRepository::expired_in`.
-
-use chrono::{DateTime, Duration, Utc};
 use postio_model::MailboxRole;
 
 /// Days to keep mail per folder kind, `0` for never. Off by default: deleting mail is not something
@@ -31,19 +29,21 @@ impl AutoEmpty {
         (days > 0).then_some(days)
     }
 
-    pub fn cutoff(self, role: MailboxRole, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    pub fn cutoff(self, role: MailboxRole, now: jiff::Timestamp) -> Option<jiff::Timestamp> {
         let days = self.days_for(role)?;
-        Some(now - Duration::days(i64::from(days)))
+        Some(now - jiff::SignedDuration::from_hours(24 * (i64::from(days))))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    fn day(n: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, n, 12, 0, 0).unwrap()
+    fn day(n: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 10, n as i8, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
     }
 
     #[test]
@@ -79,7 +79,7 @@ mod tests {
         assert_eq!(policy.cutoff(MailboxRole::Junk, now), Some(day(24)));
         assert_eq!(
             policy.cutoff(MailboxRole::Trash, now),
-            Some(now - Duration::days(30))
+            Some(now - jiff::SignedDuration::from_hours(24 * 30))
         );
         assert_eq!(policy.days_for(MailboxRole::Junk), Some(7));
         assert!(policy.is_on());

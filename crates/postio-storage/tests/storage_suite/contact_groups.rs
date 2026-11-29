@@ -1,12 +1,14 @@
-use chrono::{TimeZone, Utc};
-
 use postio_model::{ContactGroup, ContactId, EmailAddress};
 use postio_storage::Connection;
 use postio_storage::repository::{ContactGroupRepository, ContactRepository};
 use postio_storage::test_support;
 
-fn at(days: i64) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 async fn person(connection: &Connection, name: &str, email: &str) -> ContactId {
@@ -22,10 +24,7 @@ async fn a_group_can_be_created_looked_up_and_renamed() {
     let connection = database.connect().await.expect("checkout");
     let groups = ContactGroupRepository::new(&connection);
 
-    let mut group = ContactGroup::new(
-        "Book club",
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-    );
+    let mut group = ContactGroup::new("Book club", at(0));
     let id = groups.create(&mut group).await.expect("create");
     assert_eq!(group.id, id, "the id is written back into the value");
 
@@ -60,10 +59,7 @@ async fn members_can_be_added_and_removed() {
     let ada = person(&connection, "Ada", "ada@example.com").await;
     let grace = person(&connection, "Grace", "grace@example.com").await;
 
-    let mut group = ContactGroup::new(
-        "Book club",
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-    );
+    let mut group = ContactGroup::new("Book club", at(0));
     let group_id = groups.create(&mut group).await.expect("create group");
 
     groups.add_member(group_id, ada).await.expect("add ada");
@@ -92,10 +88,7 @@ async fn adding_the_same_member_twice_is_not_an_error_and_not_a_duplicate() {
     let connection = database.connect().await.expect("checkout");
     let groups = ContactGroupRepository::new(&connection);
     let ada = person(&connection, "Ada", "ada@example.com").await;
-    let mut group = ContactGroup::new(
-        "Book club",
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-    );
+    let mut group = ContactGroup::new("Book club", at(0));
     let group_id = groups.create(&mut group).await.expect("create group");
 
     groups.add_member(group_id, ada).await.expect("add once");
@@ -110,10 +103,7 @@ async fn deleting_a_group_leaves_its_members_intact() {
     let connection = database.connect().await.expect("checkout");
     let groups = ContactGroupRepository::new(&connection);
     let ada = person(&connection, "Ada", "ada@example.com").await;
-    let mut group = ContactGroup::new(
-        "Book club",
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-    );
+    let mut group = ContactGroup::new("Book club", at(0));
     let group_id = groups.create(&mut group).await.expect("create group");
     groups.add_member(group_id, ada).await.expect("add ada");
 
@@ -138,10 +128,7 @@ async fn every_group_is_listed_by_name_whatever_the_account() {
 
     for name in ["zeta", "Alpha", "mid"] {
         groups
-            .create(&mut ContactGroup::new(
-                name,
-                postio_model::chrono_bridge::to_timestamp(at(0)),
-            ))
+            .create(&mut ContactGroup::new(name, at(0)))
             .await
             .expect("create");
     }
@@ -162,10 +149,7 @@ async fn a_deleted_member_is_not_expanded_but_keeps_its_membership() {
     let ada = person(&connection, "Ada", "ada@example.com").await;
     let grace = person(&connection, "Grace", "grace@example.com").await;
     let group_id = groups
-        .create(&mut ContactGroup::new(
-            "Book club",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Book club", at(0)))
         .await
         .expect("create group");
     groups.add_member(group_id, ada).await.expect("add ada");
@@ -200,27 +184,16 @@ async fn a_name_already_taken_in_any_case_is_refused_with_the_reason() {
     let connection = database.connect().await.expect("checkout");
     let groups = ContactGroupRepository::new(&connection);
     groups
-        .create(&mut ContactGroup::new(
-            "Family",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Family", at(0)))
         .await
         .expect("create");
-    let again = groups
-        .create(&mut ContactGroup::new(
-            "family",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
-        .await;
+    let again = groups.create(&mut ContactGroup::new("family", at(0))).await;
     assert!(
         matches!(&again, Err(postio_storage::Error::ForbiddenTransition { reason, .. }) if reason.contains("Family")),
         "refused, naming the group it clashes with: {again:?}"
     );
     let other = groups
-        .create(&mut ContactGroup::new(
-            "Friends",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Friends", at(0)))
         .await
         .expect("create");
     assert!(
@@ -237,10 +210,7 @@ async fn a_deleted_group_comes_back_whole() {
     let ada = person(&connection, "Ada", "ada@example.com").await;
     let grace = person(&connection, "Grace", "grace@example.com").await;
     let id = groups
-        .create(&mut ContactGroup::new(
-            "Family",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Family", at(0)))
         .await
         .expect("create");
     assert_eq!(
@@ -292,10 +262,7 @@ async fn a_groups_live_members_list_as_rows_by_name() {
     let ada = person(&connection, "Ada", "ada@example.com").await;
     let gone = person(&connection, "Gone", "gone@example.com").await;
     let id = groups
-        .create(&mut ContactGroup::new(
-            "Family",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Family", at(0)))
         .await
         .expect("create");
     groups

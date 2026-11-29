@@ -341,7 +341,7 @@ mod tests {
             posted(&effects).iter().any(|command| matches!(
                 command,
                 postio_core::Command::MoveEventTo { start, .. }
-                    if starts.iter().any(|was| *start - *was == Duration::weeks(1))
+                    if starts.iter().any(|was| postio_model::chrono_bridge::from_timestamp(*start) - *was == Duration::weeks(1))
             )),
             "a week on at its own time: {effects:?}"
         );

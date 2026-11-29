@@ -262,8 +262,8 @@ mod tests {
             attempts: 0,
             last_error: None,
             next_attempt_at: None,
-            created_at: at,
-            updated_at: at,
+            created_at: postio_model::chrono_bridge::to_timestamp(at),
+            updated_at: postio_model::chrono_bridge::to_timestamp(at),
             source_remote_id: None,
         }
     }

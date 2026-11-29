@@ -5495,6 +5495,7 @@ dependencies = [
  "io-oauth",
  "io-pim-discovery",
  "io-sasl",
+ "jiff 1.0.2",
  "oo7",
  "pimalaya-stream",
  "postio-account",
@@ -5625,7 +5626,7 @@ dependencies = [
 name = "postio-config"
 version = "0.6.2"
 dependencies = [
- "chrono",
+ "jiff 1.0.2",
  "notify",
  "postio-model",
  "postio-workspace-hack",
@@ -5649,7 +5650,7 @@ name = "postio-core"
 version = "0.6.2"
 dependencies = [
  "async-channel",
- "chrono",
+ "jiff 1.0.2",
  "postio-config",
  "postio-model",
  "postio-test-support",
@@ -5667,9 +5668,9 @@ name = "postio-dav"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "io-http",
  "io-webdav",
+ "jiff 1.0.2",
  "postio-workspace-hack",
  "thiserror",
  "tokio",
@@ -5767,8 +5768,8 @@ name = "postio-gmail"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "io-gmail",
+ "jiff 1.0.2",
  "pimalaya-stream",
  "postio-account",
  "postio-model",
@@ -5831,6 +5832,7 @@ dependencies = [
  "async-trait",
  "base64 0.23.1",
  "chrono",
+ "jiff 1.0.2",
  "postio-account",
  "postio-ai",
  "postio-body",
@@ -5886,8 +5888,8 @@ name = "postio-jmap"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "io-jmap",
+ "jiff 1.0.2",
  "pimalaya-stream",
  "postio-account",
  "postio-model",
@@ -6017,6 +6019,7 @@ version = "0.6.2"
 dependencies = [
  "blake3",
  "chrono",
+ "jiff 1.0.2",
  "mimalloc",
  "postio-account",
  "postio-body",
@@ -6095,7 +6098,6 @@ version = "0.6.2"
 dependencies = [
  "blake3",
  "chacha20poly1305",
- "chrono",
  "getrandom 0.4.3",
  "glib",
  "jiff 1.0.2",
@@ -6167,8 +6169,8 @@ name = "postio-transport"
 version = "0.6.2"
 dependencies = [
  "async-trait",
- "chrono",
  "flate2",
+ "jiff 1.0.2",
  "postio-model",
  "postio-workspace-hack",
  "rustls",
@@ -6239,7 +6241,7 @@ dependencies = [
 name = "postio-vault"
 version = "0.6.2"
 dependencies = [
- "chrono",
+ "jiff 1.0.2",
  "postio-model",
  "postio-workspace-hack",
  "tempfile",

@@ -321,7 +321,7 @@ async fn answer(
             &Operation::SetFlags {
                 flags: FlagSet::from_iter([Flag::Answered]),
             },
-            Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
         )
         .await?;
     Ok(())
@@ -450,7 +450,11 @@ async fn file_sent_locally(
     smtp: &SmtpContext<'_>,
     job: &SendJob,
 ) -> Option<Message> {
-    let mut message = mime::parse(&job.raw).into_message(job.account, job.sent_mailbox, Utc::now());
+    let mut message = mime::parse(&job.raw).into_message(
+        job.account,
+        job.sent_mailbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.flags = job.sent_flags();
     message.labels = job.label_ids();
     message.bcc = job.bcc.clone();
@@ -529,7 +533,12 @@ async fn remind_on_the_conversation(connection: &Connection, job: &SendJob, copy
         return;
     };
     if let Err(error) = postio_storage::repository::ReminderRepository::new(connection)
-        .set(thread, copy.id, due, Utc::now())
+        .set(
+            thread,
+            copy.id,
+            postio_model::chrono_bridge::to_timestamp(due),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
     {
         tracing::warn!(%error, "could not set a sent message's reminder");
@@ -574,7 +583,7 @@ async fn label_members(
                 job.account,
                 OperationTarget::Message(member),
                 &Operation::SetFlags { flags: added },
-                at,
+                postio_model::chrono_bridge::to_timestamp(at),
             )
             .await?;
     }
@@ -687,8 +696,11 @@ async fn confirm_sent_copy(
             }
         }
         None => {
-            let mut message =
-                mime::parse(&job.raw).into_message(job.account, job.sent_mailbox, Utc::now());
+            let mut message = mime::parse(&job.raw).into_message(
+                job.account,
+                job.sent_mailbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.flags = flags;
             message.labels = job.label_ids();
             message.bcc = job.bcc.clone();

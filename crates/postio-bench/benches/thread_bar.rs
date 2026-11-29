@@ -16,8 +16,8 @@ fn thread() -> Thread {
         subject: Some("Harbor API draft v3".to_owned()),
         message_ids: (1..=MEMBERS as i64).map(MessageId::new).collect(),
         message_count: MEMBERS as u32,
-        first_at: first,
-        last_at: first + Span::hours(MEMBERS as i64),
+        first_at: postio_model::chrono_bridge::to_timestamp(first),
+        last_at: postio_model::chrono_bridge::to_timestamp(first + Span::hours(MEMBERS as i64)),
         ..Thread::new(AccountId::new(1))
     }
 }
@@ -35,7 +35,8 @@ fn members(thread: &Thread) -> Vec<ThreadMember> {
                 "someone@example.net",
             )),
             own: index % 7 == 0,
-            at: thread.first_at + Span::hours(index as i64),
+            at: thread.first_at
+                + postio_model::chrono_bridge::to_duration(Span::hours(index as i64)),
             seen: index % 10 != 0,
             has_attachments: false,
             line: Line::Quoted,

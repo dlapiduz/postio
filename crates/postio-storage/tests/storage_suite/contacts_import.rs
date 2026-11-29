@@ -1,5 +1,3 @@
-use chrono::{TimeZone, Utc};
-
 use postio_model::card::{Member, ParsedCard, ParsedGroup, ParsedPerson};
 use postio_model::{Account, ContactSource, EmailAddress, MailboxId, Message};
 use postio_storage::Connection;
@@ -29,7 +27,10 @@ async fn from(
         let mut message = Message::new(
             account.id,
             inbox,
-            Utc.with_ymd_and_hms(2026, 3, 1 + day, 12, 0, 0).unwrap(),
+            jiff::civil::datetime(2026, 3, (1 + day) as i8, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
         );
         message.from = vec![EmailAddress::new(Some("from mail"), email)];
         ContactRepository::new(connection)
@@ -303,19 +304,13 @@ async fn a_group_goes_out_with_the_members_that_do() {
         )
         .await
         .expect("grace");
-    let mut family = postio_model::ContactGroup::new(
-        "Family",
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut family = postio_model::ContactGroup::new("Family", jiff::Timestamp::now());
     let family = groups.create(&mut family).await.expect("family");
     groups
         .add_members(family, &[ada, grace])
         .await
         .expect("members");
-    let mut empty = postio_model::ContactGroup::new(
-        "Nobody here",
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut empty = postio_model::ContactGroup::new("Nobody here", jiff::Timestamp::now());
     groups.create(&mut empty).await.expect("empty");
 
     let rows = contacts.export_people(&[ada]).await.expect("people");

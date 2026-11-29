@@ -315,7 +315,7 @@ async fn filtered_with_harbor() -> (Arc<Session>, u32) {
             reason: postio_storage::repository::FilterReason::Promotion,
             source: None,
             layer: postio_storage::repository::FilterLayer::Header,
-            decided_at: chrono::Utc::now(),
+            decided_at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         })
         .await
         .expect("a decision");

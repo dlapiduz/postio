@@ -60,7 +60,11 @@ async fn local(connection: &Connection) -> Local {
         .id;
     let trash = test_support::mailbox(connection, &account, TRASH).await.id;
 
-    let mut message = Message::new(account.id, inbox, at(8));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     message.size = RAW.len() as u64;
     message.server.uid = Some(Uid::new(1));
     message.server.uid_validity = Some(UidValidity::new(1_707_000_000));
@@ -90,7 +94,7 @@ async fn enqueue(
             local.account,
             OperationTarget::Message(local.message),
             &operation,
-            when,
+            postio_model::chrono_bridge::to_timestamp(when),
         )
         .await
         .expect("enqueue");
@@ -258,7 +262,7 @@ async fn a_flag_set_before_an_archive_reaches_the_server_with_the_message() {
         &[&row],
         &Flag::Seen,
         true,
-        at(9),
+        postio_model::chrono_bridge::to_timestamp(at(9)),
     )
     .await
     .expect("read");
@@ -268,7 +272,7 @@ async fn a_flag_set_before_an_archive_reaches_the_server_with_the_message() {
         &[(local.inbox, vec![local.message])].into_iter().collect(),
         local.archive,
         postio_storage::actions::Relocation::Move,
-        at(9),
+        postio_model::chrono_bridge::to_timestamp(at(9)),
     )
     .await
     .expect("archived");
@@ -527,7 +531,10 @@ async fn a_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() {
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(1_707_000_000))
-                .message(MockMessage::new(raw.clone()).with_internal_date(at(8))),
+                .message(
+                    MockMessage::new(raw.clone())
+                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8))),
+                ),
         )
         .mailbox(MockMailbox::new(ARCHIVE))
         .mailbox(MockMailbox::new(TRASH))
@@ -604,7 +611,10 @@ async fn a_bulk_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() 
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(1_707_000_000))
-                .message(MockMessage::new(raw.clone()).with_internal_date(at(8))),
+                .message(
+                    MockMessage::new(raw.clone())
+                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8))),
+                ),
         )
         .mailbox(MockMailbox::new(ARCHIVE))
         .mailbox(MockMailbox::new(TRASH))
@@ -764,7 +774,11 @@ async fn a_message_that_was_never_uploaded_has_nothing_to_send() {
     let local = local(&connection).await;
     let backend = server().await;
 
-    let mut composed = Message::new(local.account, local.inbox, at(8));
+    let mut composed = Message::new(
+        local.account,
+        local.inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     let composed = MessageRepository::new(&connection)
         .create(&mut composed)
         .await
@@ -777,7 +791,7 @@ async fn a_message_that_was_never_uploaded_has_nothing_to_send() {
             &Operation::SetFlags {
                 flags: flags("\\Seen"),
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue");
@@ -858,7 +872,9 @@ async fn a_transient_failure_comes_back_with_a_backoff() {
     assert_eq!(row.attempts, 1);
     assert_eq!(
         row.next_attempt_at,
-        Some(at(10) + TimeDelta::seconds(2)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            at(10) + TimeDelta::seconds(2)
+        )),
         "the base backoff"
     );
 
@@ -910,7 +926,9 @@ async fn a_server_that_asks_us_to_slow_down_is_obeyed() {
     assert_eq!(report.deferred, 1);
     assert_eq!(
         rows(&connection, local.account).await[0].next_attempt_at,
-        Some(at(10) + TimeDelta::seconds(600)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            at(10) + TimeDelta::seconds(600)
+        )),
         "ten minutes, because that is what the server asked for"
     );
 }
@@ -1067,7 +1085,7 @@ async fn a_queued_send_is_reported_rather_than_left_pending_forever() {
             &Operation::Send {
                 draft: postio_model::DraftId::new(1),
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue");

@@ -60,7 +60,7 @@ fn mailbox_of(path: &str, count: u32) -> MockMailbox {
         mailbox = mailbox.message(
             MockMessage::new(mail(path, n))
                 .with_flags(flags)
-                .with_internal_date(at(n as i64)),
+                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(n as i64))),
         );
     }
     mailbox

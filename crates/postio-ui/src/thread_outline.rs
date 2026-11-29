@@ -232,7 +232,9 @@ mod tests {
                 format!("{}@example.com", name.to_lowercase().replace(' ', ".")),
             )),
             own: false,
-            at: Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            at: postio_model::chrono_bridge::to_timestamp(
+                Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            ),
             seen,
             has_attachments: false,
             line: Line::Own(line.into()),

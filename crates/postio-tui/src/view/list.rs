@@ -396,8 +396,8 @@ mod tests {
         MarkerSummary {
             kind: MarkerKind::Invite,
             when: Some(MarkerWhen::Event {
-                starts_at: local(29, 10, 0),
-                ends_at: local(29, 10, 45),
+                starts_at: postio_model::chrono_bridge::to_timestamp(local(29, 10, 0)),
+                ends_at: postio_model::chrono_bridge::to_timestamp(local(29, 10, 45)),
             }),
             excerpt: None,
             answer: None,
@@ -763,9 +763,9 @@ mod tests {
         let reminder = FocusRow::surfaced(&postio_model::listing::Surfaced::Reminder {
             reminder: postio_model::ids::ReminderId::new(1),
             thread: postio_model::ids::ThreadId::new(9),
-            since: local(20, 9, 0),
+            since: postio_model::chrono_bridge::to_timestamp(local(20, 9, 0)),
             representative: conversation(9, "Ines", "Proposal", "", local(20, 9, 0)).representative,
-            at: local(23, 8, 0),
+            at: postio_model::chrono_bridge::to_timestamp(local(23, 8, 0)),
             position: 0,
         })
         .expect("a reminder is a row");

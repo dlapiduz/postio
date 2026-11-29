@@ -8,7 +8,8 @@ pub async fn with_events(fixture: &Fixture) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
-    let now: DateTime<Utc> = postio_model::clock::now().to_utc();
+    let now: DateTime<Utc> =
+        postio_model::chrono_bridge::from_zoned(&postio_model::clock::now()).to_utc();
     for (n, (title, from_now)) in [
         ("Earlier", -120),
         ("Next up", 60),
@@ -34,7 +35,7 @@ pub async fn with_events(fixture: &Fixture) {
                 .into_bytes(),
                 title: title.to_owned(),
                 location: String::new(),
-                starts_at: start,
+                starts_at: postio_model::chrono_bridge::to_timestamp(start),
                 recurs: false,
                 status: postio_model::calendar::EventStatus::Confirmed,
                 my_partstat: None,
@@ -46,8 +47,8 @@ pub async fn with_events(fixture: &Fixture) {
             .set_occurrences(
                 event,
                 &[StoredOccurrence {
-                    start,
-                    end: start + Duration::minutes(30),
+                    start: postio_model::chrono_bridge::to_timestamp(start),
+                    end: postio_model::chrono_bridge::to_timestamp(start + Duration::minutes(30)),
                     all_day: false,
                     floating: false,
                     recurrence_id: None,
@@ -386,12 +387,13 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             let told = std::rc::Rc::clone(&told);
             move |notice| told.borrow_mut().push(notice.body.clone())
         });
-        let starts = postio_model::clock::now().to_utc() - Duration::hours(2);
+        let starts = postio_model::chrono_bridge::from_zoned(&postio_model::clock::now()).to_utc()
+            - Duration::hours(2);
 
         assert!(sink.emit(postio_core::Event::ReminderDue {
             event: postio_model::ids::EventId::new(7),
             title: "Standup".to_owned(),
-            starts,
+            starts: postio_model::chrono_bridge::to_timestamp(starts),
             missed: true,
         }));
 

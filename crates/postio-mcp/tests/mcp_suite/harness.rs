@@ -183,7 +183,11 @@ impl World {
         mailbox: MailboxId,
         shape: impl FnOnce(&mut Message),
     ) -> MessageId {
-        let mut message = Message::new(account, mailbox, Utc::now());
+        let mut message = Message::new(
+            account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
             "mcp-suite-{}@example.invalid",
             self.next_id.replace(self.next_id.get() + 1)
@@ -257,7 +261,7 @@ impl World {
             for account in [self.ada, self.other] {
                 all.extend(
                     queue
-                        .pending(account, far)
+                        .pending(account, postio_model::chrono_bridge::to_timestamp(far))
                         .await
                         .expect("the queue")
                         .into_iter()

@@ -159,10 +159,18 @@ fn due_of(draft: &DigestRuleDraft) -> Result<Due, StoreError> {
         .and_then(|at| at.with_nanosecond(0))
         .unwrap_or(draft.at);
     Ok(match (draft.cadence, draft.day) {
-        (Cadence::Daily, None) => Due::Daily { at },
-        (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly { day, at },
+        (Cadence::Daily, None) => Due::Daily {
+            at: postio_model::chrono_bridge::to_time(at),
+        },
+        (Cadence::Weekly, Some(RuleDay::Weekday(day))) => Due::Weekly {
+            day: postio_model::chrono_bridge::to_weekday(day),
+            at: postio_model::chrono_bridge::to_time(at),
+        },
         (Cadence::Monthly, Some(RuleDay::OfMonth(day))) if (1..=28).contains(&day) => {
-            Due::Monthly { day, at }
+            Due::Monthly {
+                day,
+                at: postio_model::chrono_bridge::to_time(at),
+            }
         }
         (Cadence::Daily, Some(_)) => {
             return Err(StoreError::new(

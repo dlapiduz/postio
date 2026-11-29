@@ -4,7 +4,7 @@
 use postio_model::{Contact, ContactGroup, ContactGroupId, ContactId};
 
 use super::contacts::{ContactRepository, PERSON_COLUMNS_C, read_person};
-use super::timestamp_from_millis;
+use super::from_millis;
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -278,6 +278,6 @@ fn read_group(row: &Row) -> Result<ContactGroup> {
         id: ContactGroupId::new(row.col(0)?),
         name: row.col(1)?,
         uid: row.col(2)?,
-        created_at: timestamp_from_millis(row.col(3)?),
+        created_at: from_millis(row.col(3)?),
     })
 }

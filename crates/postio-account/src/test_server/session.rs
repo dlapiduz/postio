@@ -1,13 +1,11 @@
 //! Quirks and faults are branches inside the command they distort, because that is where a real
 //! server's misbehaviour lives.
 
+use postio_model::FlagSet;
 use std::collections::BTreeSet;
 use std::io;
 use std::sync::Arc;
 use std::time::Duration;
-
-use chrono::Utc;
-use postio_model::FlagSet;
 
 use super::state::{
     self, Mailbox, Message, flag_list, in_sequence_set, internal_date, sequence_set_of,
@@ -777,7 +775,7 @@ impl Session {
             let mut state = self.shared.lock();
             let uid_plus = state.supports("UIDPLUS");
             state.mailbox_mut(&path).map(|mailbox| {
-                let uid = mailbox.push(raw, flags, Utc::now());
+                let uid = mailbox.push(raw, flags, jiff::Timestamp::now());
                 let uid_validity = mailbox.uid_validity;
                 uid_plus.then(|| format!("[APPENDUID {uid_validity} {uid}] "))
             })

@@ -3,7 +3,6 @@
 //! resolved on the last pass. A path the server no longer lists stays as a dangling entry.
 //! `for_account` returns the pair shape `RoleOverrides::from_pairs` takes.
 
-use chrono::Utc;
 use postio_model::{AccountId, MailboxRole};
 
 use crate::error::Result;
@@ -48,7 +47,7 @@ impl<'a> MailboxRoleRepository<'a> {
                 account.get(),
                 role.as_str(),
                 path,
-                Utc::now().timestamp_millis()
+                jiff::Timestamp::now().as_millisecond()
             ],
         )
         .await?;
@@ -99,7 +98,7 @@ impl<'a> MailboxRoleRepository<'a> {
             bind![
                 account.get(),
                 role.as_str(),
-                Utc::now().timestamp_millis(),
+                jiff::Timestamp::now().as_millisecond(),
                 reason
             ],
         )

@@ -33,13 +33,20 @@ pub fn a_fired_reminder_is_a_no_reply_row_at_its_place_and_listed_once() {
                 .set(
                     thread,
                     budget,
-                    support::now() - Duration::minutes(5),
-                    set_at,
+                    postio_model::chrono_bridge::to_timestamp(
+                        support::now() - Duration::minutes(5),
+                    ),
+                    postio_model::chrono_bridge::to_timestamp(set_at),
                 )
                 .await
                 .expect("set");
             reminders
-                .fire(id, support::now() - Duration::minutes(5))
+                .fire(
+                    id,
+                    postio_model::chrono_bridge::to_timestamp(
+                        support::now() - Duration::minutes(5),
+                    ),
+                )
                 .await
                 .expect("fired");
         }
@@ -113,15 +120,23 @@ pub fn a_delivered_digest_is_one_row_where_it_came_due() {
             let digests = postio_storage::repository::DigestRepository::new(&connection);
             for message in &held {
                 digests
-                    .hold(*message, "Newsletters", support::now())
+                    .hold(
+                        *message,
+                        "Newsletters",
+                        postio_model::chrono_bridge::to_timestamp(support::now()),
+                    )
                     .await
                     .expect("held");
             }
             digests
                 .deliver(
                     "Newsletters",
-                    support::now() - Duration::minutes(15),
-                    support::now() - Duration::minutes(15),
+                    postio_model::chrono_bridge::to_timestamp(
+                        support::now() - Duration::minutes(15),
+                    ),
+                    postio_model::chrono_bridge::to_timestamp(
+                        support::now() - Duration::minutes(15),
+                    ),
                 )
                 .await
                 .expect("delivered")

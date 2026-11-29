@@ -94,9 +94,13 @@ async fn an_inbox_and_receipts() -> std::sync::Arc<Session> {
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         for (age, subject) in ["Invoice", "Lunch"].into_iter().enumerate() {
             let at = Utc::now() - chrono::TimeDelta::minutes(age as i64);
-            let mut message = Message::new(account.id, inbox, at);
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
             message.subject = Some(subject.to_owned());
-            message.date = Some(at);
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ada"),
                 "ada@example.com",

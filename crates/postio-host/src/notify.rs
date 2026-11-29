@@ -119,7 +119,7 @@ pub(crate) mod tests {
             from: Some(EmailAddress::new(Some(from), format!("{from}@example.com"))),
             subject: Some(subject.to_owned()),
             preview: None,
-            received_at: chrono::Utc::now(),
+            received_at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
             seen: false,
             flagged: false,
             answered: false,
@@ -133,7 +133,7 @@ pub(crate) mod tests {
 
     fn at(row: MessageSummary, when: chrono::DateTime<chrono::Utc>) -> MessageSummary {
         MessageSummary {
-            received_at: when,
+            received_at: postio_model::chrono_bridge::to_timestamp(when),
             ..row
         }
     }

@@ -107,7 +107,9 @@ fn envelope(row: &postio_model::Message) -> String {
         ("Subject", row.subject.clone().unwrap_or_default()),
         (
             "Date",
-            row.date.map(|date| date.to_rfc2822()).unwrap_or_default(),
+            row.date
+                .map(|date| postio_model::chrono_bridge::from_timestamp(date).to_rfc2822())
+                .unwrap_or_default(),
         ),
         (
             "Message-ID",

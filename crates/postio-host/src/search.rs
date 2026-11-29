@@ -202,7 +202,7 @@ pub async fn recent(
         .into_iter()
         .map(|search| postio_client::protocol::RecentSearch {
             query: search.query,
-            last_run_at: search.last_run_at,
+            last_run_at: postio_model::chrono_bridge::from_timestamp(search.last_run_at),
             hits: search.hits,
             capped: search.capped,
         })
@@ -218,7 +218,12 @@ pub async fn remember(
     let write = async {
         let (connection, _permit) = database.interactive_write().await?;
         SearchRepository::new(&connection)
-            .remember(query, hits, capped, chrono::Utc::now())
+            .remember(
+                query,
+                hits,
+                capped,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            )
             .await
     };
     write.await.map_err(failed)
@@ -242,7 +247,12 @@ pub async fn mark_seen(
     let write = async {
         let (connection, _permit) = database.interactive_write().await?;
         SearchRepository::new(&connection)
-            .mark_seen(key, postio_ui::clock::now().to_utc())
+            .mark_seen(
+                key,
+                postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
+                ),
+            )
             .await
     };
     write.await.map_err(failed)
@@ -307,7 +317,9 @@ pub async fn saved_counts(
                 let fresh = found
                     .hits
                     .iter()
-                    .take_while(|hit| hit.newest_match > seen)
+                    .take_while(|hit| {
+                        hit.newest_match > postio_model::chrono_bridge::from_timestamp(seen)
+                    })
                     .count() as u64;
                 let stopped = fresh == u64::from(NEW_CAP)
                     && (found.capped || found.total > u64::from(NEW_CAP));

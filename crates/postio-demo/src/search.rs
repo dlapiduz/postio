@@ -740,7 +740,12 @@ pub async fn search_demo() -> (Store, AccountId) {
     for (query, days) in recent_searches(today.date_naive()) {
         let found = found(&connection, &query, today).await;
         searches
-            .remember(&query, found.0, found.1, today - Duration::days(days))
+            .remember(
+                &query,
+                found.0,
+                found.1,
+                postio_model::chrono_bridge::to_timestamp(today - Duration::days(days)),
+            )
             .await
             .expect("a recent search");
     }
@@ -812,8 +817,12 @@ async fn file_thread(
     for (turn, (from, text)) in thread.turns.iter().enumerate() {
         let newest = turn + 1 == count;
         let at = today - thread.newest - thread.step * (count - 1 - turn) as i32;
-        let mut message = Message::new(account, mailbox, at);
-        message.date = Some(at);
+        let mut message = Message::new(
+            account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
         message.from = vec![address(*from)];
         message.to = vec![if from.is_some() {
             address(None)
