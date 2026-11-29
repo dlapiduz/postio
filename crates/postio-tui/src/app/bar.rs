@@ -306,7 +306,7 @@ impl App {
                     .map(|run| run.text.as_str())
                     .collect::<String>(),
             ),
-            when: postio_model::chrono_bridge::from_timestamp(found.at),
+            when: found.at,
             unread: false,
             attachment: found.attachments,
             count: 1,

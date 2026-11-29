@@ -4,7 +4,6 @@
 pub mod sample;
 
 use crate::focus::Held;
-use chrono::{DateTime, Local, TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyEvent, KeyEventKind, KeyEventState, KeyModifiers};
 use postio_model::mailbox::{Mailbox, MailboxRole};
 use postio_model::{
@@ -22,8 +21,10 @@ use crate::row::Row;
 use crate::theme::Theme;
 use crate::view::{draw, hit};
 
-pub fn now() -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 9, 23, 12, 0, 0).unwrap()
+pub fn now() -> jiff::ZonedDateTime {
+    jiff::civil::datetime(2026, 9, 23, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
 }
 
 pub fn app(size: (u16, u16)) -> App {
@@ -85,11 +86,14 @@ pub fn row(position: u32) -> Row {
         "Ada",
         &format!("Message {position}"),
         "",
-        Utc.with_ymd_and_hms(2026, 9, 20, 9, 0, 0).unwrap(),
+        jiff::civil::datetime(2026, 9, 20, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
     )
 }
 
-pub fn row_from(id: i64, from: &str, subject: &str, preview: &str, when: DateTime<Utc>) -> Row {
+pub fn row_from(id: i64, from: &str, subject: &str, preview: &str, when: jiff::Timestamp) -> Row {
     Row {
         id: MessageId::new(id),
         thread: None,
@@ -113,11 +117,11 @@ pub fn row_from(id: i64, from: &str, subject: &str, preview: &str, when: DateTim
 }
 
 /// Local time, so the day a row sits under does not depend on the machine's zone.
-pub fn local(day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
-    Local
-        .with_ymd_and_hms(2026, 9, day, hour, minute, 0)
+pub fn local(day: u32, hour: u32, minute: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, day as i8, hour as i8, minute as i8, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap()
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
 pub fn conversation(
@@ -125,7 +129,7 @@ pub fn conversation(
     from: &str,
     subject: &str,
     preview: &str,
-    when: DateTime<Utc>,
+    when: jiff::Timestamp,
 ) -> postio_model::listing::ThreadSummary {
     use postio_model::ThreadId;
     use postio_model::listing::{MessageSummary, ThreadSummary};
@@ -144,7 +148,7 @@ pub fn conversation(
             from: Some(sender.clone()),
             subject: Some(subject.to_owned()),
             preview: Some(preview.to_owned()),
-            received_at: postio_model::chrono_bridge::to_timestamp(when),
+            received_at: when,
             seen: true,
             flagged: false,
             answered: false,
@@ -160,7 +164,7 @@ pub fn conversation(
         unread_count: 0,
         flagged: false,
         has_attachments: false,
-        last_at: postio_model::chrono_bridge::to_timestamp(when),
+        last_at: when,
         marker: None,
         copies: Vec::new(),
         muted: None,
@@ -364,9 +368,10 @@ pub fn results_arrive(app: &mut App, opened: &[Effect], subjects: &[&str]) {
                 mailbox_id: MailboxId::new(1),
                 subject: Some((*subject).to_owned()),
                 from: Some(EmailAddress::new(Some("Ada Moreno"), "ada@example.com")),
-                newest_match: postio_model::chrono_bridge::to_timestamp(
-                    Utc.with_ymd_and_hms(2026, 9, 20, 9, 0, 0).unwrap(),
-                ),
+                newest_match: jiff::civil::datetime(2026, 9, 20, 9, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp(),
                 messages: 1,
                 unread: false,
                 has_attachments: false,
@@ -467,7 +472,7 @@ pub fn filtered_row(
         message,
         reason: reason.to_owned(),
         source: Some(source.to_owned()),
-        at: postio_model::chrono_bridge::to_timestamp(at),
+        at,
     }
 }
 
@@ -600,11 +605,7 @@ pub fn open_message(app: &mut App, message: MessageId, to: Vec<EmailAddress>, bo
 pub fn header(app: &App, message: MessageId) -> Box<postio_model::Message> {
     let row = app.row(message);
     let at = row.map_or_else(|| local(23, 9, 0), |row| row.when);
-    let mut header = postio_model::Message::new(
-        AccountId::new(1),
-        MailboxId::new(1),
-        postio_model::chrono_bridge::to_timestamp(at),
-    );
+    let mut header = postio_model::Message::new(AccountId::new(1), MailboxId::new(1), at);
     header.id = message;
     if let Some(row) = row {
         let address = row.address.clone().unwrap_or_default();
@@ -632,7 +633,7 @@ pub fn enter_thread(app: &mut App, ids: &[i64]) -> Vec<Effect> {
                 id: MessageId::new(*id),
                 from: Some(EmailAddress::new(Some("Lena Park"), "lena@example.com")),
                 own: false,
-                at: postio_model::chrono_bridge::to_timestamp(local(23, 11, 22)),
+                at: local(23, 11, 22),
                 seen: true,
                 has_attachments: false,
                 line: Line::Preview(String::new()),
@@ -876,7 +877,7 @@ pub fn digest_row(
             })
             .collect(),
         summary_line: None,
-        at: postio_model::chrono_bridge::to_timestamp(local(23, 11, 0)),
+        at: local(23, 11, 0),
     })
 }
 

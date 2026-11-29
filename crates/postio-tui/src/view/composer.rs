@@ -17,7 +17,7 @@ pub fn screen(
     area: Rect,
     app: &crate::app::App,
     theme: &Theme,
-    now: chrono::DateTime<chrono::Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     use crate::view::bottom::cap;
@@ -114,11 +114,7 @@ pub fn screen(
             "attach_file",
         ),
         (
-            postio_ui::compose::remind_words(
-                composer
-                    .remind_at()
-                    .map(postio_model::chrono_bridge::to_timestamp),
-            ),
+            postio_ui::compose::remind_words(composer.remind_at()),
             remind_key,
             "remind_if_no_reply",
         ),
@@ -275,11 +271,12 @@ fn thread_rows(
     // Everything in them came from a sender.
     for newer in &writing.newer {
         let who = newer.from.as_ref().map_or("Someone", |from| from.display());
-        let when = postio_model::chrono_bridge::from_timestamp(newer.received_at)
-            .with_timezone(&chrono::Local);
+        let when = newer
+            .received_at
+            .to_zoned_datetime(jiff::tz::TimeZone::system());
         let said = format!(
             "{who} \u{b7} {}  {}",
-            when.format("%a %-d %b %H:%M"),
+            when.strftime("%a %-d %b %H:%M"),
             newer.preview.as_deref().unwrap_or_default()
         );
         put(
@@ -531,9 +528,9 @@ pub fn draw_schedule(
     frame: &mut Frame,
     area: Rect,
     title: &str,
-    times: &[(&'static str, chrono::DateTime<chrono::Local>)],
+    times: &[(&'static str, jiff::ZonedDateTime)],
     theme: &Theme,
-    now: chrono::DateTime<chrono::Local>,
+    now: jiff::ZonedDateTime,
 ) {
     let area = Rect::new(
         area.x + 2,
@@ -552,10 +549,10 @@ pub fn draw_schedule(
         theme.style(Role::Accent).add_modifier(Modifier::BOLD),
     )];
     for (index, (label, when)) in times.iter().enumerate() {
-        let at = if when.date_naive() == now.date_naive() {
-            when.format("%H:%M").to_string()
+        let at = if when.date() == now.date() {
+            when.strftime("%H:%M").to_string()
         } else {
-            when.format("%a %H:%M").to_string()
+            when.strftime("%a %H:%M").to_string()
         };
         lines.push(Line::from(vec![
             Span::styled(format!("{} ", index + 1), theme.style(Role::Accent)),
@@ -793,30 +790,23 @@ mod tests {
             drawn.contains("Or type a date"),
             "the one remind picker, as the row's `h` opens:\n{drawn}"
         );
-        for (index, (name, _)) in postio_ui::schedule::remind_presets(
-            postio_model::chrono_bridge::to_system_zoned(chrono::Local::now()),
-        )
-        .iter()
-        .enumerate()
+        for (index, (name, _)) in postio_ui::schedule::remind_presets(jiff::ZonedDateTime::now())
+            .iter()
+            .enumerate()
         {
             assert!(drawn.contains(&format!("{} {name}", index + 1)), "{drawn}");
         }
         update(&mut app, press('2'));
         let at = app.composer().unwrap().remind_at().expect("chosen");
         let drawn = screen(120, 36, &app);
-        let said =
-            postio_ui::compose::remind_words(Some(postio_model::chrono_bridge::to_timestamp(at)));
+        let said = postio_ui::compose::remind_words(Some(at));
         assert!(lines_of(&drawn)[4].contains(&said), "{said}:\n{drawn}");
         let effects = update(&mut app, key(KeyCode::Char('s'), KeyModifiers::ALT));
         let sent = effects.iter().find_map(|effect| match effect {
             Effect::QueueSend { draft, .. } => Some(draft.remind_at),
             _ => None,
         });
-        assert_eq!(
-            sent,
-            Some(Some(postio_model::chrono_bridge::to_timestamp(at))),
-            "{effects:?}"
-        );
+        assert_eq!(sent, Some(Some(at)), "{effects:?}");
     }
 
     #[test]

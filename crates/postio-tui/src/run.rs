@@ -381,11 +381,7 @@ async fn write_drafts(
                 at,
             } => {
                 let queued = client
-                    .queue_send(
-                        generation,
-                        *draft,
-                        at.map(postio_model::chrono_bridge::to_timestamp),
-                    )
+                    .queue_send(generation, *draft, at)
                     .await
                     .map(|queued| queued.draft)
                     .map_err(|error| error.message().to_owned());
@@ -1231,7 +1227,8 @@ fn draw<W: io::Write>(
         terminal.backend_mut(),
         crossterm::terminal::BeginSynchronizedUpdate
     )?;
-    terminal.draw(|frame| hits = crate::view::draw(frame, app, theme, chrono::Local::now()))?;
+    terminal
+        .draw(|frame| hits = crate::view::draw(frame, app, theme, jiff::ZonedDateTime::now()))?;
     crossterm::execute!(
         terminal.backend_mut(),
         crossterm::terminal::EndSynchronizedUpdate

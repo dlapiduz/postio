@@ -243,7 +243,6 @@ pub fn draw(
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Local, Utc};
     use crossterm::event::{KeyCode, KeyModifiers};
     use postio_core::Command;
     use postio_model::{AccountId, LabelId, MailboxId};
@@ -276,9 +275,9 @@ mod tests {
         app
     }
 
-    fn snooze_presets() -> [(&'static str, DateTime<Local>); 4] {
+    fn snooze_presets() -> [(&'static str, jiff::ZonedDateTime); 4] {
         postio_ui::schedule::snooze_presets(jiff::ZonedDateTime::now())
-            .map(|(label, at)| (label, postio_model::chrono_bridge::from_zoned(&at)))
+            .map(|(label, at)| (label, at.clone()))
     }
 
     fn labelled(app: &mut App) -> Vec<crate::app::Effect> {
@@ -318,7 +317,7 @@ mod tests {
             "48 wide:\n{drawn}"
         );
         assert!(lines[top].contains("Ada · Message 0"), "{drawn}");
-        let now = Local::now();
+        let now = jiff::ZonedDateTime::now();
         for (index, (name, at)) in snooze_presets().iter().enumerate() {
             let line = lines
                 .iter()
@@ -326,10 +325,7 @@ mod tests {
                 .unwrap_or_else(|| panic!("no {name}:\n{drawn}"));
             assert!(line.contains(&format!("{}", index + 1)), "{line}");
             assert!(
-                line.contains(&when_label(
-                    postio_model::chrono_bridge::to_system_zoned(*at),
-                    postio_model::chrono_bridge::to_system_zoned(now)
-                )),
+                line.contains(&when_label(at.clone(), now.clone())),
                 "{line}"
             );
         }
@@ -342,12 +338,12 @@ mod tests {
         let mut app = opened(36);
         update(&mut app, press('b'));
         let effects = update(&mut app, press('2'));
-        let until = snooze_presets()[1].1.with_timezone(&Utc);
+        let until = snooze_presets()[1].1.timestamp();
         let commands = sent(&effects);
         assert!(
             commands.iter().any(|command| matches!(
                 command,
-                Command::Snooze { until: Some(at), .. } if *at == postio_model::chrono_bridge::to_timestamp(until)
+                Command::Snooze { until: Some(at), .. } if *at == until
             )),
             "{commands:?}"
         );
@@ -366,17 +362,13 @@ mod tests {
         let drawn = screen(120, 36, &app);
         assert!(drawn.contains("tue 9am"), "{drawn}");
         let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
-        let wanted = postio_ui::pickers::typed(
-            "tue 9am",
-            postio_model::chrono_bridge::to_system_zoned(Local::now()),
-        )
-        .unwrap()
-        .timestamp();
-        let wanted = postio_model::chrono_bridge::from_timestamp(wanted);
+        let wanted = postio_ui::pickers::typed("tue 9am", jiff::ZonedDateTime::now())
+            .unwrap()
+            .timestamp();
         assert!(
             sent(&effects).iter().any(|command| matches!(
                 command,
-                Command::Snooze { until: Some(at), .. } if *at == postio_model::chrono_bridge::to_timestamp(wanted)
+                Command::Snooze { until: Some(at), .. } if *at == wanted
             )),
             "{effects:?}"
         );

@@ -227,8 +227,9 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
         pane.push(empty(privacy::NO_LISTS_LEFT));
     }
     for activation in left {
-        let when = postio_model::chrono_bridge::from_timestamp(activation.activated_at)
-            .format(privacy::LEFT_WHEN)
+        let when = activation
+            .activated_at
+            .strftime(privacy::LEFT_WHEN)
             .to_string();
         let list = SafeText::new(&activation.list_identifier);
         pane.push(Line::from(vec![
@@ -271,9 +272,10 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
         pane.push(empty(privacy::NO_CONNECTIONS));
     }
     for connection in connections {
-        let when = postio_model::chrono_bridge::from_timestamp(connection.at)
-            .with_timezone(&chrono::Local)
-            .format(privacy::CONNECTION_WHEN)
+        let when = connection
+            .at
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime(privacy::CONNECTION_WHEN)
             .to_string();
         let outcome = connection.outcome.as_str();
         let what = SafeText::new(&privacy::connection(connection)).to_string();
