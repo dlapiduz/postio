@@ -1493,14 +1493,18 @@ impl OpenMessage {
                     &row.from,
                     &row.to,
                     &row.cc,
-                    row.date.unwrap_or(row.received_at),
+                    postio_model::chrono_bridge::from_timestamp(
+                        row.date.unwrap_or(row.received_at),
+                    ),
                 );
                 reader.set_message_header(
                     &row.from,
                     &row.to,
                     &row.cc,
                     row.subject.as_deref(),
-                    row.date.unwrap_or(row.received_at),
+                    postio_model::chrono_bridge::from_timestamp(
+                        row.date.unwrap_or(row.received_at),
+                    ),
                 );
                 // A message is read once, and its warning rides the same reading as the header it
                 // belongs under (#1928).

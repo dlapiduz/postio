@@ -20,7 +20,11 @@ async fn message(
     state: BodyState,
 ) -> MessageId {
     let messages = MessageRepository::new(connection);
-    let mut message = Message::new(account, mailbox, now() - ago);
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(now() - ago),
+    );
     let id = messages.create(&mut message).await.expect("a message");
     messages
         .set_body_state(id, state)

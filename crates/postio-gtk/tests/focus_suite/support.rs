@@ -97,7 +97,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             self.inbox,
-            now() - Duration::minutes(minutes),
+            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
         );
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some(subject.to_owned());
@@ -419,7 +419,11 @@ impl Fixture {
         .await
         .expect("the archive");
         let at = now() - Duration::minutes(minutes);
-        let mut message = Message::new(self.account.id, MailboxId::new(archive), at);
+        let mut message = Message::new(
+            self.account.id,
+            MailboxId::new(archive),
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some(subject.to_owned());
         message.preview = Some(format!("About {subject}."));
@@ -467,7 +471,11 @@ impl Fixture {
         minutes: i64,
     ) -> MessageId {
         let connection = self.database.connect().await.expect("a connection");
-        let mut message = Message::new(account, mailbox, now() - Duration::minutes(minutes));
+        let mut message = Message::new(
+            account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
+        );
         message.from = vec![EmailAddress::new(Some("Lena Park"), "lena@example.org")];
         message.subject = Some(subject.to_owned());
         message.preview = Some(format!("About {subject}."));
@@ -496,8 +504,11 @@ impl Fixture {
 
     pub async fn file_in(&self, mailbox: MailboxId, subject: &str, minutes: i64) -> MessageId {
         let connection = self.database.connect().await.expect("a connection");
-        let mut message =
-            Message::new(self.account.id, mailbox, now() - Duration::minutes(minutes));
+        let mut message = Message::new(
+            self.account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
+        );
         message.from = vec![EmailAddress::new(Some("Ada Moreno"), "ada@example.com")];
         message.subject = Some(subject.to_owned());
         message.preview = Some(format!("About {subject}."));
@@ -528,7 +539,7 @@ impl Fixture {
         let mut message = Message::new(
             self.account.id,
             self.inbox,
-            now() - Duration::minutes(minutes),
+            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(minutes)),
         );
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some(subject.to_owned());
@@ -569,7 +580,11 @@ impl Fixture {
 
     pub async fn file_with_attachment(&self, subject: &str, name: &str) -> MessageId {
         let connection = self.database.connect().await.expect("a connection");
-        let mut message = Message::new(self.account.id, self.inbox, now() - Duration::minutes(5));
+        let mut message = Message::new(
+            self.account.id,
+            self.inbox,
+            postio_model::chrono_bridge::to_timestamp(now() - Duration::minutes(5)),
+        );
         message.from = vec![EmailAddress::new(Some("Ada Moreno"), "ada@example.com")];
         message.subject = Some(subject.to_owned());
         message.preview = Some("See attached.".to_owned());
@@ -677,7 +692,11 @@ impl Fixture {
         let mut ids = Vec::new();
         for (n, (name, address)) in (1..=count).zip(authors) {
             let at = now() - Duration::minutes(minutes + 60 * (count - n) as i64);
-            let mut message = Message::new(self.account.id, self.inbox, at);
+            let mut message = Message::new(
+                self.account.id,
+                self.inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
             message.from = vec![EmailAddress::new(Some(*name), *address)];
             message.subject = Some(if n == 1 {
                 subject.to_owned()
@@ -953,8 +972,12 @@ impl Fixture {
         date: DateTime<Utc>,
     ) -> MessageId {
         let connection = self.database.connect().await.expect("a connection");
-        let mut message = Message::new(self.account.id, self.inbox, date);
-        message.date = Some(date);
+        let mut message = Message::new(
+            self.account.id,
+            self.inbox,
+            postio_model::chrono_bridge::to_timestamp(date),
+        );
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(date));
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.to = to
             .iter()

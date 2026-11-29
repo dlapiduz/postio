@@ -29,7 +29,11 @@ async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
         let inbox = test_support::mailbox(&connection, &account, "INBOX")
             .await
             .id;
-        let mut message = postio_model::Message::new(account.id, inbox, Utc::now());
+        let mut message = postio_model::Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let message_id = MessageRepository::new(&connection)
             .create(&mut message)
             .await

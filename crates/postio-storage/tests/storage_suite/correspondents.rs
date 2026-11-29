@@ -37,7 +37,11 @@ async fn sent(
     cc: &[&str],
     bcc: &[&str],
 ) -> MessageId {
-    let mut message = Message::new(account.id, mailbox, at(hour));
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(hour)),
+    );
     message.from = vec![account.address.clone()];
     message.to = to.iter().map(|to| address(to)).collect();
     message.cc = cc.iter().map(|cc| address(cc)).collect();

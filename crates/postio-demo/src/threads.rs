@@ -412,8 +412,12 @@ async fn file_thread(
     .expect("a scratch blob store");
     for (index, turn) in thread.turns.iter().enumerate() {
         let parent = turn.answers.or(index.checked_sub(1));
-        let mut message = Message::new(account, mailbox, turn.at);
-        message.date = Some(turn.at);
+        let mut message = Message::new(
+            account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(turn.at),
+        );
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(turn.at));
         message.from = vec![turn.from.address()];
         message.to = vec![if turn.from.is_you() {
             parent
@@ -561,8 +565,12 @@ pub async fn deliver_harbor_reply(store: &Store, account: AccountId) -> Result<A
         sent += 1;
     }
     let at = today() + Duration::minutes(sent as i64);
-    let mut message = Message::new(account, inbox, at);
-    message.date = Some(at);
+    let mut message = Message::new(
+        account,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
     message.from = vec![Who::Person(ANA).address()];
     // Copied to Lena: a reply to you alone would reach the inbox through a mute.
     message.to = vec![Who::Person(YOU).address()];

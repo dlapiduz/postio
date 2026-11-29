@@ -9,7 +9,11 @@ async fn a_headers_only_message() -> (postio_storage::Store, postio_model::Messa
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.sync.body_state = BodyState::HeadersOnly;
     let id = MessageRepository::new(&connection)

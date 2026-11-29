@@ -23,7 +23,11 @@ async fn a_word_with_a_date_filter_seeks_each_hit_by_its_content() {
     let messages = MessageRepository::new(&connection);
     for (nth, month) in [1, 3, 5, 7].into_iter().enumerate() {
         let received = Utc.with_ymd_and_hms(2025, month, 10, 9, 0, 0).unwrap();
-        let mut message = Message::new(account.id, inbox, received);
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly figures {nth}"));
         messages.create(&mut message).await.expect("create message");

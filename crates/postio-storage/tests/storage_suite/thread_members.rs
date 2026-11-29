@@ -29,7 +29,11 @@ impl Seed<'_> {
         sender: &str,
         minutes: i64,
     ) -> MessageId {
-        let mut message = Message::new(self.account, self.inbox, at(minutes));
+        let mut message = Message::new(
+            self.account,
+            self.inbox,
+            postio_model::chrono_bridge::to_timestamp(at(minutes)),
+        );
         message.rfc_message_id = Some(RfcMessageId::new(format!("<{id}@example.com>")));
         message.in_reply_to =
             replying_to.map(|id| RfcMessageId::new(format!("<{id}@example.com>")));
@@ -140,7 +144,11 @@ async fn answers_is_set_only_for_a_parent_that_is_not_the_previous_member() {
     seed.member("a", None, "ana", 10).await;
     seed.member("b", Some("a"), "ben", 20).await;
     seed.member("c", Some("b"), "ada", 30).await;
-    let mut fourth = Message::new(seed.account, seed.inbox, at(40));
+    let mut fourth = Message::new(
+        seed.account,
+        seed.inbox,
+        postio_model::chrono_bridge::to_timestamp(at(40)),
+    );
     fourth.rfc_message_id = Some(RfcMessageId::new("<d@example.com>"));
     fourth.in_reply_to = Some(RfcMessageId::new("<A@Example.com>"));
     let fourth = MessageRepository::new(&connection)

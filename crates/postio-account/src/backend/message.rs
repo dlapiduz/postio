@@ -354,7 +354,11 @@ pub struct FetchedMessage {
 impl FetchedMessage {
     /// `\Recent` is dropped: it is a per-session server signal and must not reach the database.
     pub fn into_message(self, account_id: AccountId, mailbox_id: MailboxId) -> Message {
-        let mut message = Message::new(account_id, mailbox_id, self.internal_date);
+        let mut message = Message::new(
+            account_id,
+            mailbox_id,
+            postio_model::chrono_bridge::to_timestamp(self.internal_date),
+        );
 
         message.flags = self.flags.persistable();
         message.size = self.size;
@@ -366,7 +370,7 @@ impl FetchedMessage {
         message.server.content_identity = self.content_identity;
 
         if let Some(envelope) = self.envelope {
-            message.date = envelope.date;
+            message.date = envelope.date.map(postio_model::chrono_bridge::to_timestamp);
             message.subject = envelope.subject;
             message.from = envelope.from;
             message.sender = envelope.sender;

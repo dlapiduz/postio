@@ -31,7 +31,11 @@ pub(crate) async fn mail(
     to: &str,
     read: bool,
 ) -> MessageId {
-    let mut message = Message::new(account.id, inbox, when);
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(when),
+    );
     message.from = vec![EmailAddress::new(None::<String>, from)];
     message.to = vec![EmailAddress::new(None::<String>, to)];
     if read {
@@ -289,7 +293,11 @@ async fn old_mail_is_folded_into_the_months_the_ring_and_the_opened_count() {
     let (_database, connection, account, inbox) = setup().await;
     let me = account.address.address.clone();
     for (day, read) in [(3u32, true), (9, false), (21, true)] {
-        let mut message = Message::new(account.id, inbox, at(2026, 2, day));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(2026, 2, day)),
+        );
         message.from = vec![EmailAddress::new(None::<String>, "ada@example.org")];
         message.to = vec![EmailAddress::new(None::<String>, me.clone())];
         if read {

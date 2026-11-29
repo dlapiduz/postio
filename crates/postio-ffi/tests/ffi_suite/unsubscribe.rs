@@ -64,7 +64,11 @@ async fn a_store_configured(
         let mut ids = Vec::new();
         for seed in seeds {
             let (account_id, inbox) = homes[seed.account];
-            let mut message = Message::new(account_id, inbox, Utc::now());
+            let mut message = Message::new(
+                account_id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.from = vec![EmailAddress::new(Some("Weekly Digest"), seed.sender)];
             message.list_id = seed.list_id.map(str::to_owned);
             message.promoted = Some(postio_model::promoted::PromotedHeaders {

@@ -14,7 +14,7 @@ fn saturday_at_nine_past_four() -> DateTime<Local> {
 }
 
 fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
-    world.rt.block_on(async {
+    (world.rt.block_on(async {
         let reader = world.database().read().await.expect("a reader");
         MessageRepository::new(&reader)
             .get(message)
@@ -22,7 +22,8 @@ fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
             .expect("a read")
             .expect("the message is here")
             .snoozed_until
-    })
+    }))
+    .map(postio_model::chrono_bridge::from_timestamp)
 }
 
 fn snooze(until: DateTime<Utc>, message: MessageId) -> Command {
@@ -134,7 +135,11 @@ fn letter(
 ) -> (MessageId, postio_model::ThreadId) {
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(world.account, world.inbox(), at);
+        let mut message = postio_model::Message::new(
+            world.account,
+            world.inbox(),
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         message.subject = Some(subject.to_owned());
         message.from = vec![postio_model::EmailAddress::new(None::<&str>, from)];
         message.to = vec![postio_model::EmailAddress::new(
@@ -476,7 +481,7 @@ fn the_person_s_own_reply_settles_a_surfaced_reminder() {
         let mut message = postio_model::Message::new(
             world.account,
             sent,
-            Utc::now() - chrono::TimeDelta::minutes(30),
+            postio_model::chrono_bridge::to_timestamp(Utc::now() - chrono::TimeDelta::minutes(30)),
         );
         message.subject = Some("Re: Atlas Q3 budget".to_owned());
         message.from = vec![postio_model::EmailAddress::new(

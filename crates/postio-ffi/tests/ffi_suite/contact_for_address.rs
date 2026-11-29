@@ -9,7 +9,11 @@ async fn old_mail() -> std::sync::Arc<Session> {
     {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(Some("Old Friend"), "friend@example.org")];
         message.to = vec![account.address.clone()];
         MessageRepository::new(&connection)

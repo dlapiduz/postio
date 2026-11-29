@@ -60,7 +60,11 @@ async fn local(connection: &Connection) -> Local {
         .id;
     let trash = test_support::mailbox(connection, &account, TRASH).await.id;
 
-    let mut message = Message::new(account.id, inbox, at(8));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     message.size = RAW.len() as u64;
     message.server.uid = Some(Uid::new(1));
     message.server.uid_validity = Some(UidValidity::new(1_707_000_000));
@@ -764,7 +768,11 @@ async fn a_message_that_was_never_uploaded_has_nothing_to_send() {
     let local = local(&connection).await;
     let backend = server().await;
 
-    let mut composed = Message::new(local.account, local.inbox, at(8));
+    let mut composed = Message::new(
+        local.account,
+        local.inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     let composed = MessageRepository::new(&connection)
         .create(&mut composed)
         .await

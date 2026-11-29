@@ -14,7 +14,11 @@ async fn existing_message(
     mailbox: postio_model::MailboxId,
     subject: &str,
 ) -> Message {
-    let mut message = Message::new(account, mailbox, Utc::now());
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     message.subject = Some(subject.to_string());
     MessageRepository::new(connection)

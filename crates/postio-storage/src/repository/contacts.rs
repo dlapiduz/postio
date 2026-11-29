@@ -80,7 +80,7 @@ impl<'a> ContactRepository<'a> {
     /// one sighting. Call once per message, on first insert, so re-enumeration does not double
     /// count.
     pub async fn record_message(&self, message: &Message, own: &[EmailAddress]) -> Result<usize> {
-        let at = to_millis(message.best_date());
+        let at = (message.best_date()).as_millisecond();
         let account = message.account_id.get();
         let is_own = |address: &EmailAddress| own.iter().any(|mine| mine.same_address(address));
         let from_user = message.from.iter().any(is_own);

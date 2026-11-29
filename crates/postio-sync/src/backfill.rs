@@ -1896,7 +1896,11 @@ mod tests {
         seconds: i64,
         uid: u32,
     ) -> postio_model::Message {
-        let mut message = postio_model::Message::new(account, mailbox, at(seconds));
+        let mut message = postio_model::Message::new(
+            account,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(at(seconds)),
+        );
         message.server.uid = Some(Uid::new(uid));
         message.server.remote_id = Some(postio_model::RemoteId::new(format!("1:{uid}")));
         message.sync.body_state = BodyState::HeadersOnly;

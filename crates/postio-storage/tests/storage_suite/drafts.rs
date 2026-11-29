@@ -304,7 +304,11 @@ async fn a_reply_draft_remembers_the_message_and_thread_it_belongs_to() {
         )
         .await
         .expect("a thread");
-    let mut parent = Message::new(account.id, inbox, at(0));
+    let mut parent = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     parent.subject = Some("Tide gate interlock".to_owned());
     MessageRepository::new(&connection)
         .create(&mut parent)
@@ -329,7 +333,11 @@ async fn a_draft_survives_the_message_it_replies_to_being_expunged() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let drafts = DraftRepository::new(&connection);
 
-    let mut parent = Message::new(account.id, inbox, at(0));
+    let mut parent = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     MessageRepository::new(&connection)
         .create(&mut parent)
         .await
@@ -361,7 +369,11 @@ async fn a_forward_keeps_the_message_it_was_made_from_until_that_is_expunged() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let drafts = DraftRepository::new(&connection);
 
-    let mut source = Message::new(account.id, inbox, at(0));
+    let mut source = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     MessageRepository::new(&connection)
         .create(&mut source)
         .await
@@ -865,7 +877,11 @@ fn fetched(
     uid: u32,
     validity: u32,
 ) -> Message {
-    let mut message = Message::new(account, mailbox, at(0));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     message.subject = Some("Tide gate interlock".to_owned());
     message.server.uid = Some(postio_model::Uid::new(uid));
     message.server.uid_validity = Some(postio_model::UidValidity::new(validity));
@@ -1689,7 +1705,11 @@ async fn a_failed_send_leaves_the_draft_editable_and_the_reason_where_it_can_be_
     let drafts = DraftRepository::new(&connection);
     let queue = OperationQueueRepository::new(&connection);
 
-    let mut parent = Message::new(account.id, mailbox, at(0));
+    let mut parent = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     parent.subject = Some("Tide gate interlock".to_owned());
     MessageRepository::new(&connection)
         .create(&mut parent)
@@ -1842,7 +1862,11 @@ async fn an_ordinary_message_has_no_send_state_at_all() {
     let account = test_support::account(&connection).await;
     let inbox = test_support::mailbox(&connection, &account, "INBOX").await;
 
-    let mut message = Message::new(account.id, inbox.id, chrono::Utc::now());
+    let mut message = Message::new(
+        account.id,
+        inbox.id,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("Ordinary mail".to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)

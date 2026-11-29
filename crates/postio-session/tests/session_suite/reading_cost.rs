@@ -9,7 +9,11 @@ async fn the_body_and_the_row_cost_what_the_body_alone_did() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.to = vec![EmailAddress::new(None::<String>, "postio@example.net")];
     let id = MessageRepository::new(&connection)

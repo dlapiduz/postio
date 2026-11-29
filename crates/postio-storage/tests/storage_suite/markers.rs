@@ -15,7 +15,11 @@ async fn messages(connection: &Connection, count: i64) -> Vec<MessageId> {
     let (account, inbox) = test_support::account_with_inbox(connection).await;
     let mut ids = Vec::new();
     for hour in 0..count {
-        let mut message = Message::new(account.id, inbox, at(hour));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(hour)),
+        );
         ids.push(
             MessageRepository::new(connection)
                 .create(&mut message)
@@ -396,7 +400,11 @@ async fn dismissals_are_counted_per_sender_and_kind() {
         (1, "ada@example.com"),
         (2, "grace@example.com"),
     ] {
-        let mut message = Message::new(account.id, inbox, at(hour));
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(hour)),
+        );
         message.from = vec![postio_model::EmailAddress::new(None::<String>, sender)];
         ids.push(
             MessageRepository::new(&connection)

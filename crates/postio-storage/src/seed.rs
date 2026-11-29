@@ -141,7 +141,7 @@ async fn seed_corpus(database: &Store, seed: u64, downloaded: bool) -> SeedRepor
         let mut message = parsed.into_message(account.id, mailbox.id, received_at);
         message.account_id = account.id;
         message.mailbox_id = mailbox.id;
-        message.received_at = received_at;
+        message.received_at = postio_model::chrono_bridge::to_timestamp(received_at);
         message.date = Some(message.received_at);
         message.flags = assign_flags(&mut rng, mailbox.role);
         message.sync.body_state = BodyState::NotFetched;
@@ -223,8 +223,8 @@ pub async fn seed_extra_account(
         let mut message = fixture.parse();
         message.account_id = account.id;
         message.mailbox_id = mailbox.id;
-        message.received_at = received_at;
-        message.date = Some(received_at);
+        message.received_at = postio_model::chrono_bridge::to_timestamp(received_at);
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
         message.flags = assign_flags(&mut rng, mailbox.role);
         message.sync.body_state = BodyState::NotFetched;
         file_message(&connection, account.id, &own, message).await;
@@ -263,8 +263,12 @@ pub async fn seed_conversations(database: &Store, seed: u64, lengths: &[usize]) 
         for position in 0..length {
             let received_at =
                 anchor() - offset - Duration::minutes(15 * (length - 1 - position) as i64);
-            let mut message = Message::new(account.id, inbox.id, received_at);
-            message.date = Some(received_at);
+            let mut message = Message::new(
+                account.id,
+                inbox.id,
+                postio_model::chrono_bridge::to_timestamp(received_at),
+            );
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
             let from_correspondent = position % 2 == 0;
             let (from, to) = if from_correspondent {
                 (correspondent.clone(), account.address.clone())
@@ -427,8 +431,12 @@ fn recent_message(
     rng: &mut Rng,
 ) -> (Message, postio_model::MessageBody) {
     let received_at = now - Duration::minutes(i64::from(rng.below(30 * 24 * 60 - 60)));
-    let mut message = Message::new(account.id, inbox.id, received_at);
-    message.date = Some(received_at);
+    let mut message = Message::new(
+        account.id,
+        inbox.id,
+        postio_model::chrono_bridge::to_timestamp(received_at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
     let (name, address) = RECENT_SENDERS[rng.below(RECENT_SENDERS.len() as u32) as usize];
     let topic = TOPICS[rng.below(TOPICS.len() as u32) as usize].to_lowercase();
     message.from = vec![EmailAddress::new(Some(name), address)];
@@ -751,8 +759,12 @@ const SENDERS: &[&str] = &[
 
 fn synthetic_message(n: usize, account: &Account, mailbox: &Mailbox, rng: &mut Rng) -> Message {
     let received_at = recency(rng, LARGE_SPREAD_DAYS);
-    let mut message = Message::new(account.id, mailbox.id, received_at);
-    message.date = Some(received_at);
+    let mut message = Message::new(
+        account.id,
+        mailbox.id,
+        postio_model::chrono_bridge::to_timestamp(received_at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(received_at));
 
     let sender = rng.below(SENDERS.len() as u32) as usize;
     let topic = TOPICS[rng.below(TOPICS.len() as u32) as usize];

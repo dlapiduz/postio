@@ -30,7 +30,11 @@ async fn after_an_archive_ctrl_z_puts_the_message_back() {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         test_support::mailbox(&connection, &account, "Archive").await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let id = MessageRepository::new(&connection)
             .create(&mut message)
             .await

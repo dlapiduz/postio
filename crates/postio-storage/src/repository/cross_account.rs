@@ -266,7 +266,11 @@ mod tests {
             .await
             .expect("second account");
         let target = test_support::mailbox(connection, &second, "INBOX").await;
-        let mut message = postio_model::Message::new(account.id, inbox, Utc::now());
+        let mut message = postio_model::Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let message_id = crate::repository::MessageRepository::new(connection)
             .create(&mut message)
             .await

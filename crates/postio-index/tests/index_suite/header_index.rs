@@ -9,7 +9,11 @@ use postio_storage::test_support;
 
 async fn a_message_with_a_stored_block(connection: &Connection) -> Message {
     let (account, mailbox) = test_support::account_with_inbox(connection).await;
-    let mut message = Message::new(account.id, mailbox, chrono::Utc::now());
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     let messages = MessageRepository::new(connection);
     messages.create(&mut message).await.expect("create");
     messages
@@ -207,7 +211,11 @@ async fn a_message_with_no_stored_block_is_not_a_candidate() {
     let connection = database.connect().await.expect("checkout");
     ensure_schema(&connection).await.expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, mailbox, chrono::Utc::now());
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     MessageRepository::new(&connection)
         .create(&mut message)
         .await

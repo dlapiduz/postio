@@ -48,7 +48,9 @@ async fn mail_that_was_already_here_becomes_findable_by_header_and_stays_swept()
         let mut message = Message::new(
             account.id,
             inbox,
-            chrono::Utc::now() - chrono::Duration::minutes(nth as i64),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now() - chrono::Duration::minutes(nth as i64),
+            ),
         );
         message.subject = Some(format!("Engine notes {nth}"));
         messages.create(&mut message).await.expect("create");
@@ -120,7 +122,9 @@ async fn a_store_whose_blocks_were_never_written_gives_the_pass_nothing_to_do() 
         let mut message = Message::new(
             account.id,
             inbox,
-            chrono::Utc::now() - chrono::Duration::minutes(nth),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now() - chrono::Duration::minutes(nth),
+            ),
         );
         message.sync.body_state = BodyState::Full;
         messages.create(&mut message).await.expect("create");

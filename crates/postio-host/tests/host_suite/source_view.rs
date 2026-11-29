@@ -60,7 +60,11 @@ impl Scene {
     }
 
     pub(crate) async fn file_envelope_only(&self) -> MessageId {
-        let mut message = Message::new(self.account.id, self.inbox, Utc::now());
+        let mut message = Message::new(
+            self.account.id,
+            self.inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.subject = Some("Not downloaded".to_owned());
         let connection = self.database.connect().await.expect("a connection");
         MessageRepository::new(&connection)

@@ -13,8 +13,12 @@ async fn directory() -> (std::sync::Arc<Session>, i64) {
         let at = Utc::now();
         let own = [];
         let mail = |name: Option<&str>, address: &str| {
-            let mut message = Message::new(account.id, inbox, at);
-            message.date = Some(at);
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at),
+            );
+            message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
             message.from = vec![EmailAddress::new(name, address)];
             message
         };

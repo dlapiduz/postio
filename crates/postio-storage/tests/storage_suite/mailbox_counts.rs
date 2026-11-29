@@ -24,7 +24,11 @@ async fn a_message(account: &Account, mailbox: MailboxId, uid: u32, flags: &[Fla
     let at = Utc
         .timestamp_opt(1_770_000_000 + i64::from(uid), 0)
         .unwrap();
-    let mut message = Message::new(account.id, mailbox, at);
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
     message.subject = Some(format!("Message {uid}"));
     message.flags = flags.iter().cloned().collect::<FlagSet>();
     message.server.uid = Some(Uid::new(uid));
@@ -372,7 +376,11 @@ async fn the_draft_counts_cost_the_same_however_much_mail_the_account_has() {
     .await;
 
     for _ in 0..400 {
-        let mut message = postio_model::Message::new(account, inbox.id, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account,
+            inbox.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         MessageRepository::new(&connection)
             .create(&mut message)
             .await

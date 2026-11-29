@@ -35,7 +35,11 @@ async fn from(
     email: &str,
     day: i64,
 ) {
-    let mut message = Message::new(account.id, inbox, at(day));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(day)),
+    );
     message.from = vec![EmailAddress::new(Some(name), email)];
     ContactRepository::new(connection)
         .record_message(&message, std::slice::from_ref(&account.address))

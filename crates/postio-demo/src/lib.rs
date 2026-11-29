@@ -753,7 +753,11 @@ pub async fn empty_demo() -> (Store, AccountId) {
     let morning = today() - chrono::Duration::hours(7);
     for step in 0..186_i64 {
         let at = morning + chrono::Duration::minutes(step * 2);
-        let mut message = Message::new(account.id, filtered.id, at);
+        let mut message = Message::new(
+            account.id,
+            filtered.id,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
         message.flags = [Flag::Seen].into_iter().collect();
         MessageRepository::new(&connection)
             .create(&mut message)
@@ -997,9 +1001,11 @@ pub async fn source_demo(
     let blob = blobs.put(source).expect("the source");
     let parsed = postio_model::mime::parse(source);
     if let Some(mut message) = messages.get(id).await.expect("a read") {
-        let fixture = parsed
-            .clone()
-            .into_message(account, message.mailbox_id, message.received_at);
+        let fixture = parsed.clone().into_message(
+            account,
+            message.mailbox_id,
+            postio_model::chrono_bridge::from_timestamp(message.received_at),
+        );
         message.from = fixture.from;
         message.to = fixture.to;
         message.subject = fixture.subject;
@@ -1283,8 +1289,12 @@ pub async fn demo() -> (Store, AccountId) {
     let mut newsletter_ids = Vec::with_capacity(NEWSLETTERS.len());
     for (index, (from, subject, minutes)) in NEWSLETTERS.iter().enumerate() {
         let at = today - chrono::Duration::minutes(*minutes);
-        let mut message = Message::new(report.account.id, inbox, at);
-        message.date = Some(at);
+        let mut message = Message::new(
+            report.account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some((*subject).to_owned());
         message.preview = Some("This week's issue.".to_owned());
@@ -1400,8 +1410,12 @@ pub async fn demo() -> (Store, AccountId) {
         .expect("a summary");
     for (index, (from, subject, preview, reason, source, minutes)) in FILTERED.iter().enumerate() {
         let at = today - chrono::Duration::minutes(*minutes);
-        let mut message = Message::new(report.account.id, archive, at);
-        message.date = Some(at);
+        let mut message = Message::new(
+            report.account.id,
+            archive,
+            postio_model::chrono_bridge::to_timestamp(at),
+        );
+        message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
         message.subject = Some((*subject).to_owned());
         message.preview = Some((*preview).to_owned());
@@ -1660,7 +1674,9 @@ async fn people(connection: &postio_storage::Connection) {
                 let mut message = Message::new(
                     AccountId::new(account),
                     MailboxId::new(archive),
-                    today() - chrono::Duration::days(days) - chrono::Duration::minutes(n),
+                    postio_model::chrono_bridge::to_timestamp(
+                        today() - chrono::Duration::days(days) - chrono::Duration::minutes(n),
+                    ),
                 );
                 message.from = vec![EmailAddress::new(Some(name), address)];
                 message.to = vec![EmailAddress::new(Some("You"), "you@example.com")];
@@ -1713,8 +1729,12 @@ pub async fn filed(
     preview: &str,
     at: DateTime<Utc>,
 ) {
-    let mut message = Message::new(account, mailbox, at);
-    message.date = Some(at);
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
     message.from = vec![EmailAddress::new(Some(from.0), from.1)];
     message.subject = Some(subject.to_owned());
     message.preview = Some(preview.to_owned());
@@ -1744,8 +1764,12 @@ async fn waiting_on(
     subject: &str,
     at: DateTime<Utc>,
 ) {
-    let mut message = Message::new(account.id, mailbox, at);
-    message.date = Some(at);
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
     message.from = vec![account.address.clone()];
     message.to = vec![EmailAddress::new(Some(to.0), to.1)];
     message.subject = Some(subject.to_owned());
@@ -1787,8 +1811,12 @@ pub fn message(
     at: DateTime<Utc>,
     newest: bool,
 ) -> Message {
-    let mut message = Message::new(account, inbox, at);
-    message.date = Some(at);
+    let mut message = Message::new(
+        account,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at));
     if newest {
         message.from = vec![EmailAddress::new(Some(row.name), row.address)];
         message.preview = Some(row.preview.to_owned());

@@ -33,7 +33,11 @@ async fn file(
     days_old: i64,
     flagged: bool,
 ) -> MessageId {
-    let mut message = Message::new(account.id, mailbox, now() - Duration::days(days_old));
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(now() - Duration::days(days_old)),
+    );
     if flagged {
         message.flags.insert(Flag::Flagged);
     }

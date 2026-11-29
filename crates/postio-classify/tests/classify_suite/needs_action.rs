@@ -220,8 +220,12 @@ fn correspondent() -> EmailAddress {
 }
 
 fn message_for(item: &Item, user: &EmailAddress, sent: DateTime<Utc>) -> Addressed {
-    let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
-    message.date = Some(sent);
+    let mut message = Message::new(
+        AccountId::new(1),
+        MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(sent),
+    );
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(sent));
     message.from = vec![correspondent()];
     let (unsubscribe_offered, automation) = match item.addressing.as_str() {
         "direct" => {

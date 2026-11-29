@@ -1921,7 +1921,10 @@ impl Session {
                     }
                 }),
                 address,
-                when: postio_ui::row::timestamp(stored.received_at, now),
+                when: postio_ui::row::timestamp(
+                    postio_model::chrono_bridge::from_timestamp(stored.received_at),
+                    now,
+                ),
                 recipients: postio_ui::reader::header::recipient_line(&stored.to),
                 cc: postio_ui::reader::header::recipient_line(&stored.cc),
                 preview: stored.preview.clone().unwrap_or_default(),
@@ -2014,7 +2017,7 @@ impl Session {
             &row.to,
             &row.cc,
             row.subject.as_deref(),
-            row.date.unwrap_or(row.received_at),
+            postio_model::chrono_bridge::from_timestamp(row.date.unwrap_or(row.received_at)),
             chrono::Local::now(),
         );
         let recipients = Some(crate::RecipientsFfi {

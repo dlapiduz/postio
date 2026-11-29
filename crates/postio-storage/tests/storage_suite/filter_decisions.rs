@@ -13,7 +13,11 @@ fn at(hour: u32) -> DateTime<Utc> {
 async fn message(connection: &Connection) -> MessageId {
     let (account, inbox) = test_support::account_with_inbox(connection).await;
     MessageRepository::new(connection)
-        .create(&mut Message::new(account.id, inbox, at(8)))
+        .create(&mut Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(at(8)),
+        ))
         .await
         .expect("a message")
 }
@@ -196,7 +200,11 @@ async fn filtered_mail_is_listed_newest_first_by_reason_and_counted_once() {
         (FilterReason::Social, at(13)),
     ] {
         let id = MessageRepository::new(&connection)
-            .create(&mut Message::new(account.id, inbox, decided))
+            .create(&mut Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(decided),
+            ))
             .await
             .expect("a message");
         decisions
@@ -299,7 +307,11 @@ async fn a_filtered_message_deleted_leaves_filtered_and_its_count_until_it_comes
     let mut made = Vec::new();
     for hour in [9, 10] {
         let id = MessageRepository::new(&connection)
-            .create(&mut Message::new(account.id, inbox, at(hour)))
+            .create(&mut Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(at(hour)),
+            ))
             .await
             .expect("a message");
         decisions
@@ -359,7 +371,11 @@ async fn a_filtered_message_deleted_leaves_filtered_and_its_count_until_it_comes
 async fn marked(connection: &Connection, folder: &str, reason: FilterReason) -> MessageId {
     let account = test_support::account(connection).await;
     let mailbox = test_support::mailbox(connection, &account, folder).await;
-    let mut message = Message::new(account.id, mailbox.id, at(8));
+    let mut message = Message::new(
+        account.id,
+        mailbox.id,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     message.flags = [reason.keyword()].into_iter().collect();
     MessageRepository::new(connection)
         .create(&mut message)

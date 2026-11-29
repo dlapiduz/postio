@@ -55,7 +55,11 @@ async fn world() -> World {
     groups.create(&mut family).await.expect("create group");
     groups.add_member(family.id, ada).await.expect("add ada");
 
-    let mut from_member = Message::new(account.id, inbox, at(9));
+    let mut from_member = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     from_member.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     from_member.subject = Some("From Ada".into());
     MessageRepository::new(&connection)
@@ -63,7 +67,11 @@ async fn world() -> World {
         .await
         .expect("create");
 
-    let mut to_member = Message::new(account.id, inbox, at(8));
+    let mut to_member = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     to_member.from = vec![EmailAddress::new(Some("Someone"), "someone@example.org")];
     to_member.to = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     to_member.subject = Some("To Ada".into());
@@ -72,7 +80,11 @@ async fn world() -> World {
         .await
         .expect("create");
 
-    let mut from_second_address = Message::new(account.id, inbox, at(6));
+    let mut from_second_address = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(6)),
+    );
     from_second_address.from = vec![EmailAddress::new(None::<String>, "Ada@Home.example")];
     from_second_address.subject = Some("Evening note".into());
     MessageRepository::new(&connection)
@@ -80,7 +92,11 @@ async fn world() -> World {
         .await
         .expect("create");
 
-    let mut unrelated = Message::new(account.id, inbox, at(7));
+    let mut unrelated = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(7)),
+    );
     unrelated.from = vec![EmailAddress::new(Some("Quinn"), "quinn@example.net")];
     unrelated.subject = Some("From Quinn".into());
     MessageRepository::new(&connection)

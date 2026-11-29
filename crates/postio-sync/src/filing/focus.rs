@@ -487,7 +487,11 @@ mod tests {
         let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
         let decisions = FilterDecisionRepository::new(&connection);
         for kind in ReasonKind::ALL {
-            let mut message = postio_model::Message::new(account.id, inbox, Utc::now());
+            let mut message = postio_model::Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             let id = postio_storage::repository::MessageRepository::new(&connection)
                 .create(&mut message)
                 .await

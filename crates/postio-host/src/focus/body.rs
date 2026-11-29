@@ -280,7 +280,10 @@ async fn classify(
         }
         for (bounce, at) in &bounced {
             postio_storage::repository::ContactRepository::new(&transaction)
-                .mark_bounced(&bounce.address, *at)
+                .mark_bounced(
+                    &bounce.address,
+                    postio_model::chrono_bridge::from_timestamp(*at),
+                )
                 .await?;
         }
         FocusClassifiedRepository::new(&transaction)

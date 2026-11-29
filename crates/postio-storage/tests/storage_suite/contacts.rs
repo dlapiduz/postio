@@ -34,7 +34,11 @@ async fn received(
     from: EmailAddress,
     day: i64,
 ) {
-    let mut message = Message::new(account.id, inbox, at(day));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(day)),
+    );
     message.from = vec![from];
     ContactRepository::new(connection)
         .record_message(&message, std::slice::from_ref(&account.address))
@@ -216,7 +220,11 @@ async fn two_accounts_keep_separate_evidence_about_one_person() {
 #[tokio::test]
 async fn every_address_on_a_message_becomes_a_person_once() {
     let (_db, connection, account, inbox) = setup().await;
-    let mut message = Message::new(account.id, inbox, at(0));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     message.from = vec![address(Some("Ada"), "ada@example.com")];
     message.to = vec![
         address(Some("Quinn"), "quinn@example.net"),
@@ -248,7 +256,11 @@ async fn every_address_on_a_message_becomes_a_person_once() {
 #[tokio::test]
 async fn the_users_own_addresses_are_never_contacts() {
     let (_db, connection, account, inbox) = setup().await;
-    let mut message = Message::new(account.id, inbox, at(0));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     message.from = vec![address(Some("Ada"), "ada@example.com")];
     message.to = vec![address(Some("Me"), "TEST@example.com")];
 
@@ -270,7 +282,11 @@ async fn the_users_own_addresses_are_never_contacts() {
 #[tokio::test]
 async fn mail_the_user_sent_marks_every_recipient_written_to() {
     let (_db, connection, account, inbox) = setup().await;
-    let mut sent = Message::new(account.id, inbox, at(0));
+    let mut sent = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     sent.from = vec![account.address.clone()];
     sent.to = vec![address(Some("Quinn"), "quinn@example.net")];
     sent.cc = vec![address(None, "ada@example.com")];

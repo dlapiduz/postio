@@ -17,7 +17,11 @@ async fn an_ordinary_start_does_not_reindex_the_mailbox() {
     for nth in 0..MESSAGES {
         let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
             + chrono::Duration::seconds(nth as i64);
-        let mut message = Message::new(account.id, mailbox, received);
+        let mut message = Message::new(
+            account.id,
+            mailbox,
+            postio_model::chrono_bridge::to_timestamp(received),
+        );
         message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly report {nth}"));
         messages.create(&mut message).await.expect("create message");

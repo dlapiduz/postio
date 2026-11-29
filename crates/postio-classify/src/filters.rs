@@ -80,7 +80,11 @@ mod tests {
     }
 
     fn statement(automation: u8) -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         message.from = vec![EmailAddress::new(
             Some("Bank"),
             "statements@email.bank.example",

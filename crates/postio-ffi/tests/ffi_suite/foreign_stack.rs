@@ -23,7 +23,11 @@ fn store_with_an_account() -> postio_storage::Store {
             let database = test_support::memory().await;
             let connection = database.connect().await.expect("a connection");
             let (account, inbox) = test_support::account_with_inbox(&connection).await;
-            let mut message = Message::new(account.id, inbox, Utc::now());
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.from = vec![EmailAddress::new(Some("Ada Norwood"), "ada@example.com")];
             MessageRepository::new(&connection)
                 .create(&mut message)

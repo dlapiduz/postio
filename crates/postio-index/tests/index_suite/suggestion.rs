@@ -14,7 +14,11 @@ async fn from(
     mailbox: postio_model::MailboxId,
     name: &str,
 ) {
-    let mut message = Message::new(account.id, mailbox, at(9));
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     message.from = vec![EmailAddress::new(Some(name), format!("{name}@example.com"))];
     message.subject = Some("Voice lessons".to_owned());
     MessageRepository::new(connection)
@@ -163,7 +167,11 @@ async fn a_word_only_a_body_holds_is_offered_too() {
         .await
         .expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, mailbox, at(9));
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
     message.subject = Some("Weekly note".to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)

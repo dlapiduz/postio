@@ -118,7 +118,11 @@ async fn what_indexing_every_body_leaves_resident() {
             .expect("the index schema");
         let repository = MessageRepository::new(&connection);
         for n in 0..bodies() {
-            let mut message = Message::new(account.id, inbox, Utc::now());
+            let mut message = Message::new(
+                account.id,
+                inbox,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            );
             message.subject = Some(format!("Report {n}"));
             let id = repository.create(&mut message).await.expect("a message");
             repository

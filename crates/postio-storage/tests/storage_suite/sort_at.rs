@@ -18,7 +18,11 @@ async fn file(
     hour: i64,
     rfc: &str,
 ) -> (MessageId, ThreadId) {
-    let mut message = Message::new(account, mailbox, at(hour));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(hour)),
+    );
     message.rfc_message_id = Some(RfcMessageId::new(rfc));
     message.subject = Some(format!("About {rfc}"));
     message.from = vec![EmailAddress::new(None::<String>, "quinn@example.com")];

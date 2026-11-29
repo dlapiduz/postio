@@ -727,7 +727,11 @@ mod carrying_ids_back_onto_a_shortened_batch {
     use postio_model::{AccountId, MailboxId, Message, MessageId, RemoteId};
 
     fn message(remote: Option<&str>, id: i64) -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), chrono::Utc::now());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.server.remote_id = remote.map(|remote| RemoteId::new(remote.to_owned()));
         message.id = MessageId::new(id);
         message

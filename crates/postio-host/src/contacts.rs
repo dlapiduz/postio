@@ -1099,8 +1099,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
         let mut message = postio_model::Message::new(
             account.id,
             inbox,
-            chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
-                + chrono::Duration::days(days),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
+                    + chrono::Duration::days(days),
+            ),
         );
         message.from = vec![postio_model::EmailAddress::new(Some("Old Friend"), from)];
         message.to = vec![account.address.clone()];
@@ -1182,7 +1184,9 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
         let mut message = postio_model::Message::new(
             account.id,
             inbox,
-            chrono::Utc.with_ymd_and_hms(2026, 3, 9, 9, 0, 0).unwrap(),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc.with_ymd_and_hms(2026, 3, 9, 9, 0, 0).unwrap(),
+            ),
         );
         message.from = vec![postio_model::EmailAddress::new(Some("Jonas Weber"), from)];
         message.to = vec![account.address.clone()];
@@ -1472,8 +1476,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
                 let mut message = postio_model::Message::new(
                     account.id,
                     inbox,
-                    chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
-                        + chrono::Duration::days(day),
+                    postio_model::chrono_bridge::to_timestamp(
+                        chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
+                            + chrono::Duration::days(day),
+                    ),
                 );
                 message.from = vec![postio_model::EmailAddress::new(
                     Some("Ledger Weekly"),
@@ -1590,8 +1596,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             let mut message = postio_model::Message::new(
                 account.id,
                 inbox,
-                chrono::Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
-                    + chrono::Duration::days(day),
+                postio_model::chrono_bridge::to_timestamp(
+                    chrono::Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
+                        + chrono::Duration::days(day),
+                ),
             );
             message.from = vec![postio_model::EmailAddress::new(None::<String>, from)];
             message.to = vec![account.address.clone()];
@@ -2305,8 +2313,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             let mut message = postio_model::Message::new(
                 account.id,
                 inbox,
-                chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
-                    + chrono::Duration::days(day),
+                postio_model::chrono_bridge::to_timestamp(
+                    chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
+                        + chrono::Duration::days(day),
+                ),
             );
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ledger Weekly"),

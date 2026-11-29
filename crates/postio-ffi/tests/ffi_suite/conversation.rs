@@ -21,7 +21,11 @@ async fn message(
     seconds: i64,
     seen: bool,
 ) -> Message {
-    let mut message = Message::new(account, mailbox, at(seconds));
+    let mut message = Message::new(
+        account,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(at(seconds)),
+    );
     message.subject = Some("Radon reduction".to_owned());
     message.from = vec![EmailAddress::new(
         Some(sender),

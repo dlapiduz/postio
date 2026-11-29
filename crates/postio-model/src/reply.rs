@@ -137,7 +137,7 @@ fn quote_body(source: &Message) -> String {
 pub fn attribution(source: &Message) -> String {
     format!(
         "On {}, {} wrote:",
-        source.best_date().format("%Y-%m-%d"),
+        source.best_date().strftime("%Y-%m-%d"),
         source
             .primary_from()
             .map(EmailAddress::display)
@@ -153,7 +153,7 @@ pub fn forward_header(source: &Message) -> Vec<String> {
     vec![
         "---------- Forwarded message ----------".to_owned(),
         format!("From: {from}"),
-        format!("Date: {}", source.best_date().format("%Y-%m-%d %H:%M")),
+        format!("Date: {}", source.best_date().strftime("%Y-%m-%d %H:%M")),
         format!("Subject: {}", source.subject.as_deref().unwrap_or_default()),
         format!("To: {}", address::format_list(&source.to)),
     ]
@@ -233,7 +233,11 @@ mod tests {
     }
 
     fn a_message() -> Message {
-        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), received_at());
+        let mut message = Message::new(
+            AccountId::new(1),
+            MailboxId::new(1),
+            crate::chrono_bridge::to_timestamp(received_at()),
+        );
         message.id = MessageId::new(42);
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.to = vec![EmailAddress::new(None::<String>, "grace@example.com")];

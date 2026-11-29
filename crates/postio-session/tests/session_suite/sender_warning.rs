@@ -32,7 +32,11 @@ async fn account_at(connection: &postio_storage::Checkout, host: &str) -> Accoun
 }
 
 fn from(name: Option<&str>, address: &str, account: &Account) -> Message {
-    let mut message = Message::new(account.id, postio_model::MailboxId::new(1), Utc::now());
+    let mut message = Message::new(
+        account.id,
+        postio_model::MailboxId::new(1),
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.from = vec![EmailAddress::new(name, address)];
     message
 }
