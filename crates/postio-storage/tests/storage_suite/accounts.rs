@@ -15,7 +15,9 @@ fn an_account() -> Account {
     account.incoming.host = "imap.mail.icloud.example".to_owned();
     account.outgoing.host = "smtp.mail.icloud.example".to_owned();
     account.auth = AuthMethod::AppPassword;
-    account.created_at = Utc.with_ymd_and_hms(2026, 1, 5, 8, 30, 0).unwrap();
+    account.created_at = postio_model::chrono_bridge::to_timestamp(
+        Utc.with_ymd_and_hms(2026, 1, 5, 8, 30, 0).unwrap(),
+    );
     account
 }
 
@@ -66,7 +68,9 @@ async fn an_account_round_trips_through_the_database() {
     assert_eq!(stored.auth, AuthMethod::AppPassword);
     assert_eq!(
         stored.created_at,
-        Utc.with_ymd_and_hms(2026, 1, 5, 8, 30, 0).unwrap(),
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 1, 5, 8, 30, 0).unwrap()
+        ),
         "timestamps survive the round trip through integer milliseconds"
     );
 }

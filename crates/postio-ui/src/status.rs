@@ -277,7 +277,7 @@ impl SyncTracker {
             return false;
         };
         let converted = to_instant(
-            latest,
+            postio_model::chrono_bridge::from_timestamp(latest),
             crate::clock::now().with_timezone(&Utc),
             crate::clock::instant(),
         );
@@ -560,7 +560,7 @@ mod tracker_tests {
             let mut mailbox = Mailbox::new(account(), "INBOX", Some('/'));
             mailbox.id = MailboxId::new(id);
             mailbox.role = MailboxRole::Inbox;
-            mailbox.last_synced_at = at;
+            mailbox.last_synced_at = at.map(postio_model::chrono_bridge::to_timestamp);
             mailbox
         };
         let now = Utc::now();

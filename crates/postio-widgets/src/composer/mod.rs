@@ -2107,11 +2107,15 @@ impl Composer {
     }
 
     pub fn remind_at(&self) -> Option<chrono::DateTime<chrono::Utc>> {
-        self.imp().draft.borrow().remind_at
+        self.imp()
+            .draft
+            .borrow()
+            .remind_at
+            .map(postio_model::chrono_bridge::from_timestamp)
     }
 
     pub fn set_remind_at(&self, at: Option<chrono::DateTime<chrono::Utc>>) {
-        self.imp().draft.borrow_mut().remind_at = at;
+        self.imp().draft.borrow_mut().remind_at = at.map(postio_model::chrono_bridge::to_timestamp);
         self.refresh();
     }
 

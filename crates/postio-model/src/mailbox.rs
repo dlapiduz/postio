@@ -1,6 +1,5 @@
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AccountId, Generation, MailboxId, ModSeq, SignatureId, Uid};
@@ -298,7 +297,7 @@ pub struct Mailbox {
     pub generation: Option<Generation>,
     pub uid_next: Option<Uid>,
     pub highest_mod_seq: Option<ModSeq>,
-    pub last_synced_at: Option<DateTime<Utc>>,
+    pub last_synced_at: Option<jiff::Timestamp>,
 }
 
 impl Mailbox {

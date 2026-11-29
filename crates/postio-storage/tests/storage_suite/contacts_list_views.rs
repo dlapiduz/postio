@@ -309,7 +309,10 @@ async fn the_detail_counts_messages_once_however_many_of_their_addresses_they_ca
         .await
         .expect("store another");
     let group = postio_storage::repository::ContactGroupRepository::new(&connection)
-        .create(&mut postio_model::ContactGroup::new("Analysts", at(0)))
+        .create(&mut postio_model::ContactGroup::new(
+            "Analysts",
+            postio_model::chrono_bridge::to_timestamp(at(0)),
+        ))
         .await
         .expect("group");
     postio_storage::repository::ContactGroupRepository::new(&connection)

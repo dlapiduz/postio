@@ -672,10 +672,11 @@ async fn accounts(client: &Client) -> Result<crate::AccountsRead, String> {
         });
         if let Ok(mailboxes) = client.mailboxes(account.id).await {
             read.last_synced = read.last_synced.max(
-                mailboxes
+                (mailboxes
                     .iter()
                     .filter_map(|mailbox| mailbox.last_synced_at)
-                    .max(),
+                    .max())
+                .map(postio_model::chrono_bridge::from_timestamp),
             );
         }
     }

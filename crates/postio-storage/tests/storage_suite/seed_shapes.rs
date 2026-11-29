@@ -155,7 +155,12 @@ async fn dressing_a_store_for_a_picture_leaves_what_a_picture_shows() {
         .await
         .expect("a read")
     {
-        assert_eq!(mailbox.last_synced_at, Some(at), "{}", mailbox.path);
+        assert_eq!(
+            mailbox.last_synced_at,
+            Some(postio_model::chrono_bridge::to_timestamp(at)),
+            "{}",
+            mailbox.path
+        );
     }
     let drafts = DraftRepository::new(&connection)
         .list_for_account(report.account.id)

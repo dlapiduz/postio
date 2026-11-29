@@ -804,7 +804,11 @@ mod tests {
             Effect::QueueSend { draft, .. } => Some(draft.remind_at),
             _ => None,
         });
-        assert_eq!(sent, Some(Some(at)), "{effects:?}");
+        assert_eq!(
+            sent,
+            Some(Some(postio_model::chrono_bridge::to_timestamp(at))),
+            "{effects:?}"
+        );
     }
 
     #[test]

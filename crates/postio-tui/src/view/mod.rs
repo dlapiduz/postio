@@ -802,7 +802,7 @@ mod tests {
                     read_receipts: 2,
                 },
                 connections: vec![postio_model::egress::EgressEvent {
-                    at: chrono::Utc::now(),
+                    at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
                     subsystem: postio_model::egress::EgressSubsystem::Imap,
                     account: None,
                     host: "imap.example.com".into(),

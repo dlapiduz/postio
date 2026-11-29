@@ -64,7 +64,10 @@ async fn world() -> World {
         .await
         .expect("grace");
     let groups = ContactGroupRepository::new(&connection);
-    let mut group = postio_model::ContactGroup::new("Analysts", at(0));
+    let mut group = postio_model::ContactGroup::new(
+        "Analysts",
+        postio_model::chrono_bridge::to_timestamp(at(0)),
+    );
     let group = groups.create(&mut group).await.expect("a group");
     groups.add_member(group, ada).await.expect("ada joins");
     groups.add_member(group, grace).await.expect("grace joins");

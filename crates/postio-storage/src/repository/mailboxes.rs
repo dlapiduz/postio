@@ -73,7 +73,7 @@ impl<'a> MailboxRepository<'a> {
                     mailbox.counts.total,
                     mailbox.counts.unread,
                     mailbox.counts.flagged,
-                    mailbox.last_synced_at.map(to_millis),
+                    mailbox.last_synced_at.map(|at| at.as_millisecond()),
                     optional_signature_id(mailbox.signature_id),
                     mailbox.backfill_excluded,
                     mailbox.pending_create,
@@ -119,7 +119,7 @@ impl<'a> MailboxRepository<'a> {
                     mailbox.counts.total,
                     mailbox.counts.unread,
                     mailbox.counts.flagged,
-                    mailbox.last_synced_at.map(to_millis),
+                    mailbox.last_synced_at.map(|at| at.as_millisecond()),
                     optional_signature_id(mailbox.signature_id),
                     mailbox.backfill_excluded,
                     mailbox.counts.snoozed,
@@ -485,7 +485,8 @@ fn read_mailbox(row: &Row) -> Result<Mailbox> {
         highest_mod_seq: row
             .col::<Option<i64>>(15)?
             .map(|value| ModSeq::new(value as u64)),
-        last_synced_at: row.col::<Option<i64>>(12)?.map(from_millis),
+        last_synced_at: (row.col::<Option<i64>>(12)?.map(from_millis))
+            .map(postio_model::chrono_bridge::to_timestamp),
         signature_id: row.col::<Option<i64>>(16)?.map(SignatureId::new),
         backfill_excluded: row.col(17)?,
         pending_create: row.col(19)?,
