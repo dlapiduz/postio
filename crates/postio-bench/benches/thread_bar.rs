@@ -1,23 +1,24 @@
-use std::hint::black_box;
-use std::time::{Duration, Instant};
-
-use chrono::{Duration as Span, Local, TimeZone, Utc};
 use postio_model::thread_view::{Line, ThreadMember};
 use postio_model::{AccountId, EmailAddress, MessageId, Thread};
 use postio_ui::thread_bar::chips;
+use std::hint::black_box;
+use std::time::{Duration, Instant};
 
 const MEMBERS: usize = 500;
 
 const SAMPLES: usize = 2_000;
 
 fn thread() -> Thread {
-    let first = Utc.with_ymd_and_hms(2026, 1, 5, 9, 0, 0).unwrap();
+    let first = jiff::civil::datetime(2026, 1, 5, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     Thread {
         subject: Some("Harbor API draft v3".to_owned()),
         message_ids: (1..=MEMBERS as i64).map(MessageId::new).collect(),
         message_count: MEMBERS as u32,
-        first_at: postio_model::chrono_bridge::to_timestamp(first),
-        last_at: postio_model::chrono_bridge::to_timestamp(first + Span::hours(MEMBERS as i64)),
+        first_at: first,
+        last_at: first + jiff::SignedDuration::from_hours(MEMBERS as i64),
         ..Thread::new(AccountId::new(1))
     }
 }
@@ -35,8 +36,7 @@ fn members(thread: &Thread) -> Vec<ThreadMember> {
                 "someone@example.net",
             )),
             own: index % 7 == 0,
-            at: thread.first_at
-                + postio_model::chrono_bridge::to_duration(Span::hours(index as i64)),
+            at: thread.first_at + jiff::SignedDuration::from_hours(index as i64),
             seen: index % 10 != 0,
             has_attachments: false,
             line: Line::Quoted,
@@ -64,7 +64,9 @@ fn percentiles(mut run: impl FnMut()) -> (Duration, Duration) {
 fn main() {
     let thread = thread();
     let members = members(&thread);
-    let now = Local.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap();
+    let now = jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap();
     let matches: Vec<MessageId> = thread.message_ids.iter().step_by(10).copied().collect();
     println!("thread_bar::chips over {MEMBERS} members, {SAMPLES} calls each");
     println!("{:<34} {:>12} {:>12}", "case", "p50", "p95");
@@ -80,7 +82,7 @@ fn main() {
                 black_box(MEMBERS / 2),
                 black_box(found),
                 black_box(room),
-                postio_model::chrono_bridge::to_system_zoned(now),
+                now.clone(),
             ));
         });
         println!("{name:<34} {p50:>12.2?} {p95:>12.2?}");

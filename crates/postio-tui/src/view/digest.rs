@@ -1,7 +1,5 @@
 //! The digest window: the message frame holding one delivery's summary,
 //! plain list or email. What came from mail is made safe here.
-
-use chrono::{DateTime, Local};
 use postio_core::CommandId;
 use postio_ui::digest::Page;
 use postio_ui::terminal::SafeText;
@@ -141,7 +139,7 @@ pub fn email_lines(
     window: &Window,
     theme: &Theme,
     width: u16,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> Vec<Line<'static>> {
     let Some(email) = &window.view().email else {
         return Vec::new();
@@ -200,7 +198,7 @@ pub fn extent(app: &App, width: u16) -> usize {
             .0
             .len(),
         Page::List => window.view().rows.len(),
-        Page::Email => email_lines(app, window, &theme, width, Local::now()).len(),
+        Page::Email => email_lines(app, window, &theme, width, jiff::ZonedDateTime::now()).len(),
     }
 }
 
@@ -306,7 +304,7 @@ pub fn over_list(
     area: Rect,
     app: &App,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     let Some(window) = app.digest() else {

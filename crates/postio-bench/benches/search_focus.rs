@@ -1,7 +1,3 @@
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
-
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use postio_index::executor::{
     ConversationRequest, completions, relaxation_counts, search_conversations,
 };
@@ -13,6 +9,8 @@ use postio_search::{ParsedQuery, parse};
 use postio_storage::repository::{LabelRepository, MessageRepository, ThreadRepository};
 use postio_storage::test_support::{self, counting};
 use postio_storage::{Checkout, Store};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 const BUDGET: Duration = Duration::from_millis(50);
 
@@ -65,8 +63,10 @@ impl Rng {
     }
 }
 
-fn today() -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 9, 30, 12, 0, 0).unwrap()
+fn today() -> jiff::ZonedDateTime {
+    jiff::civil::datetime(2026, 9, 30, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
 }
 
 struct Corpus {
@@ -117,7 +117,10 @@ async fn build() -> Corpus {
 
     let messages = MessageRepository::new(&connection);
     let threads = ThreadRepository::new(&connection);
-    let first = Utc.with_ymd_and_hms(2024, 10, 1, 0, 0, 0).unwrap();
+    let first = jiff::civil::datetime(2024, 10, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let span_minutes = MONTHS * 30 * 24 * 60;
     let fillers = [
         "agenda", "account", "attached", "atlas", "atlantic", "review", "invoice", "notes",
@@ -131,18 +134,14 @@ async fn build() -> Corpus {
         let sender = zipf_sender(&mut rng, &cumulative);
         let mut ids: Vec<MessageId> = Vec::new();
         for _ in 0..size {
-            let received =
-                first + chrono::Duration::minutes(made as i64 * span_minutes / MESSAGES as i64);
+            let received = first
+                + jiff::SignedDuration::from_mins(made as i64 * span_minutes / MESSAGES as i64);
             let sender = if rng.chance(300) {
                 zipf_sender(&mut rng, &cumulative)
             } else {
                 sender
             };
-            let mut message = Message::new(
-                account.id,
-                mailbox,
-                postio_model::chrono_bridge::to_timestamp(received),
-            );
+            let mut message = Message::new(account.id, mailbox, received);
             message.from = vec![EmailAddress::new(
                 Some(format!("Sender {sender}")),
                 format!("sender{sender}@example.com"),
@@ -241,7 +240,8 @@ async fn build() -> Corpus {
         );
         let address = format!("person{n}@example.org");
         let seen = rng.below(60) as i64;
-        let last = (first + chrono::Duration::days(rng.below(700) as i64)).timestamp_millis();
+        let last = (first + jiff::SignedDuration::from_hours(24 * (rng.below(700) as i64)))
+            .as_millisecond();
         connection
             .execute(
                 "INSERT INTO addresses (address, address_normalized) VALUES (?1, ?1)",
@@ -554,9 +554,9 @@ async fn run_once(shape: &Shape, query: &ParsedQuery) -> u64 {
                     order: ConversationOrder::BestMatch,
                     offset: 0,
                     limit: 50,
-                    today: postio_model::chrono_bridge::to_date(now.date_naive()),
+                    today: now.date(),
                 },
-                postio_model::chrono_bridge::to_timestamp(now.with_timezone(&Utc)),
+                now.timestamp(),
             )
             .await
             .expect("search");
@@ -619,7 +619,7 @@ async fn run_once(shape: &Shape, query: &ParsedQuery) -> u64 {
                     order: ConversationOrder::Newest,
                     offset: 0,
                     limit: 1_000,
-                    today: postio_model::chrono_bridge::to_date(now.date_naive()),
+                    today: now.date(),
                 },
             )
             .await
@@ -655,14 +655,9 @@ async fn run_once(shape: &Shape, query: &ParsedQuery) -> u64 {
         }
         Kind::Relaxations => {
             let offered = postio_search::relax::relax(query);
-            let counts = relaxation_counts(
-                &corpus.connection,
-                account,
-                &offered,
-                postio_model::chrono_bridge::to_date(now.date_naive()),
-            )
-            .await
-            .expect("relaxations");
+            let counts = relaxation_counts(&corpus.connection, account, &offered, now.date())
+                .await
+                .expect("relaxations");
             counts.iter().filter(|c| c.conversations > 0).count() as u64
         }
     }
@@ -678,9 +673,9 @@ fn ms(d: Duration) -> f64 {
 }
 
 fn main() {
-    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(today()));
+    postio_model::clock::freeze(today());
     let _ = corpus();
-    let today: NaiveDate = today().date_naive();
+    let today: jiff::civil::Date = today().date();
 
     println!(
         "{:<28} {:>8} {:>8} {:>8} {:>6} {:>7}",
@@ -688,7 +683,7 @@ fn main() {
     );
     let mut over = Vec::new();
     for shape in SHAPES {
-        let query = parse(shape.query, postio_model::chrono_bridge::to_date(today));
+        let query = parse(shape.query, today);
         let mut found = 0;
         for _ in 0..WARMUP {
             found = on_runtime(run_once(shape, &query));

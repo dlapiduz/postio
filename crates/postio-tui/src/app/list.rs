@@ -257,10 +257,8 @@ impl App {
         self.top = 0;
     }
 
-    pub(crate) fn clock_for_tests(&mut self, at: chrono::DateTime<chrono::Local>) {
-        let _ = self.tell(postio_focus::Input::Clock(Some(
-            postio_model::chrono_bridge::to_system_zoned(at),
-        )));
+    pub(crate) fn clock_for_tests(&mut self, at: jiff::ZonedDateTime) {
+        let _ = self.tell(postio_focus::Input::Clock(Some(at)));
     }
 
     pub(crate) fn counts_for_tests(&mut self, counts: postio_client::protocol::FocusCounts) {

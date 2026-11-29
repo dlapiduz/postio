@@ -42,7 +42,7 @@ impl App {
                 let Some(composer) = self.composer.as_mut() else {
                     return Some(vec![Effect::Redraw]);
                 };
-                composer.set_remind_at(Some(postio_model::chrono_bridge::from_timestamp(*at)));
+                composer.set_remind_at(Some(*at));
                 return Some(self.edited());
             }
             _ => return None,

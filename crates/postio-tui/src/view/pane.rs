@@ -1,7 +1,5 @@
 //! Reading beside the list: from 128 columns, `[focus] reading = "pane"` puts the open message
 //! right of the list.
-
-use chrono::{DateTime, Local};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -15,7 +13,7 @@ pub fn draw(
     area: Rect,
     app: &App,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     if area.width < 12 {
