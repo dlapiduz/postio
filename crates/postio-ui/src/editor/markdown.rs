@@ -251,9 +251,6 @@ pub fn conversion_before(
         })
 }
 
-/// Markers a `\\` makes literal: those the table's rows open or close with (rule 5).
-const ESCAPABLE: &str = "\\*_~`[]()<>#-+=|.";
-
 /// Whether the character just typed, before `caret`, follows a `\\` that makes it literal: the
 /// surface then deletes the backslash and marks the character in its [`Escapes`].
 pub fn escape_before(block_text: &str, caret: usize, escaped: &[usize]) -> bool {
@@ -262,7 +259,9 @@ pub fn escape_before(block_text: &str, caret: usize, escaped: &[usize]) -> bool 
     };
     let mut pair = block_text.chars().skip(backslash);
     pair.next() == Some('\\')
-        && pair.next().is_some_and(|marker| ESCAPABLE.contains(marker))
+        && pair
+            .next()
+            .is_some_and(|marker| marker.is_ascii_punctuation())
         && !escaped.contains(&backslash)
 }
 
@@ -864,6 +863,10 @@ mod tests {
             "a backslash escapes a backslash"
         );
         assert!(!escape_before("a*", 2, &[]));
+        assert!(
+            escape_before("\\,", 2, &[]),
+            "any ASCII punctuation (spec 014)"
+        );
         assert!(
             !escape_before("C:\\Users", 4, &[]),
             "a letter is not a marker"
