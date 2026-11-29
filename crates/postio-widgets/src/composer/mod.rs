@@ -3169,7 +3169,7 @@ impl Composer {
             .map(|&(id, icon, _)| (id, icon))
             .chain(TOOLS);
         for (button, (id, icon)) in self.toolbar_buttons().iter().zip(faces) {
-            toolbar_face(button, icon, hints::key(keymap, id).as_deref());
+            toolbar_face(button, id, icon, hints::key(keymap, id).as_deref());
         }
         self.show_toolbar_caps(imp.toolbar_caps.get());
 
@@ -3519,13 +3519,18 @@ const TOOLS: [(CommandId, &str); 4] = [
     (CommandId::ToggleMarkdownSource, "text-x-generic-symbolic"),
 ];
 
-fn toolbar_face(button: &gtk::Button, icon: &str, key: Option<&str>) {
+fn toolbar_face(button: &gtk::Button, id: CommandId, icon: &str, key: Option<&str>) {
     let face = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
     face.append(&gtk::Image::from_icon_name(icon));
-    if let Some(key) = key {
-        face.append(&keyhint::cap(&hints::short(key)));
+    if let Some(cap) = key.and_then(hints::icon_cap) {
+        face.append(&keyhint::cap(&cap));
     }
     button.set_child(Some(&face));
+    let title = postio_core::registry::get(id).title;
+    button.set_tooltip_text(Some(&match key {
+        Some(key) => format!("{title} ({})", pretty_binding(key)),
+        None => title.to_owned(),
+    }));
 }
 
 /// Title and binding both read from the registry, so the toolbar cannot drift from the palette and
