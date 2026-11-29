@@ -221,7 +221,7 @@ pub struct FocusRowFfi {
 impl FocusRowFfi {
     pub(crate) fn of(row: &FocusRow) -> Self {
         let now = postio_ui::clock::now();
-        let today = now.date_naive();
+        let today = postio_model::chrono_bridge::from_zoned(&now).date_naive();
         let day_heading = focus_row::day_heading(postio_ui::focus_list::day_of(row), today);
         match row {
             FocusRow::Conversation(conversation) => {
@@ -249,7 +249,10 @@ impl FocusRowFfi {
                         &senders,
                     ))
                     .filter(|line| !line.is_empty()),
-                    time: postio_ui::row::timestamp(digest.at, now),
+                    time: postio_ui::row::timestamp(
+                        digest.at,
+                        postio_model::chrono_bridge::from_zoned(&now),
+                    ),
                     day_heading,
                     unread: false,
                     count_badge: focus_row::count_badge(digest.count),
@@ -275,7 +278,11 @@ fn conversation_row(
     let now = postio_ui::clock::now();
     let message = &summary.representative;
     let marker = summary.marker.as_ref().map(|marker| {
-        let line = focus_row::marker_line(marker, now.to_utc(), &chrono::Local);
+        let line = focus_row::marker_line(
+            marker,
+            postio_model::chrono_bridge::from_zoned(&now).to_utc(),
+            &chrono::Local,
+        );
         MarkerLineFfi {
             chip: line.chip.to_owned(),
             date: line.date,
@@ -307,7 +314,7 @@ fn conversation_row(
         preview: message.preview.clone(),
         time: postio_ui::row::timestamp(
             postio_model::chrono_bridge::from_timestamp(summary.last_at),
-            now,
+            postio_model::chrono_bridge::from_zoned(&now),
         ),
         day_heading,
         unread: summary.has_unread(),
@@ -515,7 +522,7 @@ impl FocusDriver {
             &conversation.labels,
             &me,
             open,
-            postio_ui::clock::now(),
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
         );
         ffi.thread_row = Some(ThreadRowFfi::from(&view));
         ffi

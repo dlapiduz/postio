@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_parsed_message_says_what_its_promoted_headers_say() {
-        let at = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+        let at = jiff::Timestamp::UNIX_EPOCH;
         let (account, mailbox) = (crate::AccountId::new(1), crate::MailboxId::new(1));
         let newsletter = b"From: Ledger <news@ledger.example>\r\n\
                            List-Unsubscribe: <https://ledger.example/u/9>\r\n\
@@ -203,9 +203,7 @@ mod tests {
             crate::mime::parse_headers(newsletter),
         ] {
             assert_eq!(
-                parsed
-                    .into_message(account, mailbox, crate::chrono_bridge::to_timestamp(at))
-                    .promoted,
+                parsed.into_message(account, mailbox, at).promoted,
                 Some(PromotedHeaders {
                     unsubscribe_offered: true,
                     automation: PRECEDENCE_BULK,
@@ -215,14 +213,14 @@ mod tests {
         let plain = b"From: Ada <ada@example.com>\r\nSubject: Lunch\r\n\r\nNoon?\r\n";
         assert_eq!(
             crate::mime::parse(plain)
-                .into_message(account, mailbox, crate::chrono_bridge::to_timestamp(at))
+                .into_message(account, mailbox, at)
                 .promoted,
             Some(PromotedHeaders::default()),
             "headers that say none of the three are known to say nothing"
         );
         assert_eq!(
             crate::mime::parse(b"")
-                .into_message(account, mailbox, crate::chrono_bridge::to_timestamp(at))
+                .into_message(account, mailbox, at)
                 .promoted,
             None,
             "bytes with no header block say nothing either way"

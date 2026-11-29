@@ -167,7 +167,13 @@ impl HeaderCard {
         cc: &[EmailAddress],
         date: DateTime<Utc>,
     ) {
-        self.set_at(from, to, cc, date, postio_ui::clock::now());
+        self.set_at(
+            from,
+            to,
+            cc,
+            date,
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+        );
     }
 
     fn set_at(

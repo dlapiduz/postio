@@ -1790,7 +1790,7 @@ impl OpenMessage {
     fn marker_card(&self, marker: &postio_model::listing::MarkerSummary) -> gtk::Box {
         let line = postio_ui::focus_row::marker_line(
             marker,
-            postio_ui::clock::now().to_utc(),
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
             &chrono::Local,
         )
         .capturing(self.capture.get());

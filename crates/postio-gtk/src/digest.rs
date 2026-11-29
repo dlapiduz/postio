@@ -550,7 +550,7 @@ impl DigestWindow {
             digest.count,
             digest.senders.len(),
             digest.at.with_timezone(&chrono::Local),
-            now,
+            postio_model::chrono_bridge::from_zoned(&now),
         ));
         while let Some(child) = self.archive_words.first_child() {
             self.archive_words.remove(&child);
@@ -646,7 +646,7 @@ impl DigestWindow {
             line.append(&preview);
             let time = gtk::Label::new(Some(&postio_ui::row::timestamp(
                 postio_model::chrono_bridge::from_timestamp(row.received_at),
-                now,
+                postio_model::chrono_bridge::from_zoned(&now),
             )));
             line.append(&time);
             let item = gtk::ListBoxRow::new();

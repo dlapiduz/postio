@@ -589,7 +589,9 @@ impl FocusController {
         };
         match saved {
             Ok(true) if ended => {
-                let now = self.pickers.clock.unwrap_or_else(postio_ui::clock::now);
+                let now = self.pickers.clock.unwrap_or_else(|| {
+                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now())
+                });
                 vec![Step::Show(Intent::Toast {
                     text: postio_ui::compose::saved_at(now.to_utc()),
                     kind: ToastKind::Completed {

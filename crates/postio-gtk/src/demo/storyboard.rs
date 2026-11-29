@@ -1082,11 +1082,11 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         return finish(played);
     };
 
-    postio_ui::clock::freeze(
+    postio_ui::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
         chrono::DateTime::parse_from_rfc3339(FROZEN_AT)
             .expect("a fixed instant")
             .with_timezone(&chrono::Local),
-    );
+    ));
     hold_still();
     let (size, ignored) = apply_variant(&options.variant);
     played.ignored_axes = ignored;
@@ -1465,11 +1465,11 @@ async fn fresh(setup: &[&str]) -> Option<Started> {
 }
 
 async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
-    postio_ui::clock::freeze(
+    postio_ui::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
         chrono::DateTime::parse_from_rfc3339(FROZEN_AT)
             .expect("a fixed instant")
             .with_timezone(&chrono::Local),
-    );
+    ));
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
     let started = acting(seed, size, "every-command", false, false)

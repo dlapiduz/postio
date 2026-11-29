@@ -3,7 +3,6 @@
 //! `OutgoingAttachment` carries bytes the caller resolved. `build` takes the parent `Message`,
 //! since a `Draft` carries only its local id.
 
-use chrono::Utc;
 use mail_builder::MessageBuilder;
 use mail_builder::headers::address::Address as MbAddress;
 use mail_builder::headers::content_type::ContentType as MbContentType;
@@ -139,7 +138,7 @@ fn assemble(
 
     let mut builder = MessageBuilder::new()
         .message_id(message_id.without_brackets().to_owned())
-        .date(MbDate::new(Utc::now().timestamp()))
+        .date(MbDate::new(jiff::Timestamp::now().as_second()))
         .from(mb_address(&identity.address))
         .reply_to(mb_address(identity.effective_reply_to()));
 

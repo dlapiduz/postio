@@ -723,12 +723,14 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<
 }
 
 pub fn today() -> DateTime<Utc> {
-    postio_model::clock::now()
+    postio_model::chrono_bridge::from_zoned(&postio_model::clock::now())
         .date_naive()
         .and_hms_opt(16, 9, 0)
         .and_then(|at| Local.from_local_datetime(&at).single())
         .map(|at| at.with_timezone(&Utc))
-        .unwrap_or_else(|| postio_model::clock::now().to_utc())
+        .unwrap_or_else(|| {
+            postio_model::chrono_bridge::from_zoned(&postio_model::clock::now()).to_utc()
+        })
 }
 
 pub async fn synced(connection: &postio_storage::Connection, inbox: MailboxId, at: DateTime<Utc>) {

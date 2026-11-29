@@ -475,7 +475,10 @@ impl CaptureSheet {
             self.picks.remove(&child);
         }
         let chosen = self.due.get();
-        let picks = capture::quick_picks(postio_ui::clock::now().date_naive(), chosen);
+        let picks = capture::quick_picks(
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
+            chosen,
+        );
         for capture::Pick { words, day } in picks {
             let pick = gtk::ToggleButton::with_label(&words);
             let kind = if day == chosen {

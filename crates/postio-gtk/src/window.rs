@@ -1119,7 +1119,7 @@ impl FocusWindow {
                             row.from.as_ref().map_or("", |from| from.display()),
                             postio_ui::row::timestamp(
                                 postio_model::chrono_bridge::from_timestamp(row.received_at),
-                                postio_ui::clock::now()
+                                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now())
                             )
                         ),
                         row.preview.clone().unwrap_or_default(),
@@ -1395,7 +1395,7 @@ impl FocusWindow {
             message,
             self.cursor_row().as_ref(),
             &title,
-            postio_ui::clock::now(),
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
         )
     }
 
@@ -3297,7 +3297,7 @@ impl FocusWindow {
                 event.get(),
                 title,
                 *starts,
-                postio_ui::clock::now().to_utc(),
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
                 *missed,
                 &chrono::Local,
             )),
@@ -4403,7 +4403,9 @@ impl FocusWindow {
         if let Event::SyncProgress { done, total, .. } = event
             && done >= total
         {
-            imp.last_synced.set(Some(postio_ui::clock::now().to_utc()));
+            imp.last_synced.set(Some(
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
+            ));
         }
         self.show_state();
     }
@@ -5745,7 +5747,7 @@ impl FocusWindow {
                 &everything,
                 0,
                 &self.keymap(),
-                &postio_ui::clock::now(),
+                &postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
             )
             .shortcuts
             .into_iter()
@@ -6011,7 +6013,7 @@ impl FocusWindow {
             &anchor,
             Some(&rect),
             &self.picker_target(),
-            postio_ui::clock::now(),
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
         );
     }
 
@@ -6881,7 +6883,7 @@ impl FocusWindow {
                     &conversation.labels,
                     &me,
                     false,
-                    postio_ui::clock::now(),
+                    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
                 );
                 app.insert(
                     "focus.row.participants".to_owned(),

@@ -1304,7 +1304,7 @@ fn a_queued_send_is_dated_by_the_clock_seam() {
     let (client, _) = world.frontend(ClientKind::Tui);
     let account = world.rt.block_on(client.accounts()).expect("accounts")[0].id;
     let frozen = chrono::Local::now() - chrono::Duration::days(30);
-    postio_model::clock::freeze(frozen);
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(frozen));
     world.rt.block_on(async {
         client
             .queue_send(7, a_draft(account, "Ready."), None)
@@ -5384,7 +5384,7 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
     };
     // On the clock seam, past everything the seed holds (its newest mail is dated this afternoon).
     let seen = (postio_demo::today() + chrono::TimeDelta::hours(1)).with_timezone(&chrono::Local);
-    postio_model::clock::freeze(seen);
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(seen));
     seed.rt
         .block_on(seed.client.mark_seen("budget".to_owned()))
         .expect("marked");
@@ -5439,7 +5439,9 @@ fn a_saved_search_counts_what_arrived_since_it_was_seen_and_viewing_clears_it() 
         "a search never seen has no badge"
     );
 
-    postio_model::clock::freeze(seen + chrono::TimeDelta::minutes(2));
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
+        seen + chrono::TimeDelta::minutes(2),
+    ));
     seed.rt
         .block_on(seed.client.mark_seen("budget".to_owned()))
         .expect("marked");
@@ -5460,7 +5462,7 @@ fn a_badge_that_stopped_at_its_cap_says_it_is_a_floor() {
     let (client, _events) = world.frontend(ClientKind::Focus);
     let today = postio_demo::today().date_naive();
     let seen = (postio_demo::today() + chrono::TimeDelta::hours(1)).with_timezone(&chrono::Local);
-    postio_model::clock::freeze(seen);
+    postio_model::clock::freeze(postio_model::chrono_bridge::to_system_zoned(seen));
     world
         .rt
         .block_on(client.mark_seen("budget".to_owned()))
