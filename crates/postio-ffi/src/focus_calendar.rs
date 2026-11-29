@@ -1,7 +1,3 @@
-//! Calendar's section on the Mac: `FocusCalendar` carries the whole screen, laid out by
-//! `postio_ui::calendar::screen`. Only strings, ids, day numbers, minutes, lanes, whole points and
-//! enums cross, so no time library type reaches Swift (and the move to jiff never does).
-
 use postio_ui::calendar::card::CardLine;
 use postio_ui::calendar::screen::{self, CalendarScreen, GridView};
 
@@ -44,11 +40,8 @@ impl From<postio_focus::Section> for SectionFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SectionTabFfi {
-    /// "Mail", "Calendar".
     pub label: String,
-    /// The command a click runs through `invoke`.
     pub command: String,
-    /// "cmd+1", as the keymap in force spells it.
     pub key: Option<String>,
     pub selected: bool,
 }
@@ -64,20 +57,10 @@ pub struct CalendarViewTabFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum CalendarCardLineFfi {
-    Title {
-        text: String,
-    },
-    /// "14:00–15:00 · Harbor team".
-    Time {
-        text: String,
-    },
-    /// The location or notes.
-    Detail {
-        text: String,
-    },
-    Avatars {
-        initials: Vec<String>,
-    },
+    Title { text: String },
+    Time { text: String },
+    Detail { text: String },
+    Avatars { initials: Vec<String> },
 }
 
 impl From<CardLine> for CalendarCardLineFfi {
@@ -91,11 +74,8 @@ impl From<CardLine> for CalendarCardLineFfi {
     }
 }
 
-/// `x` and `w` are points inside the column; `y` and `h` points from midnight at
-/// `CalendarScreenFfi::hour_height` an hour.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarCardFfi {
-    /// The occurrence's key, for `focus_calendar_pick`.
     pub id: String,
     pub x: i32,
     pub y: i32,
@@ -106,16 +86,12 @@ pub struct CalendarCardFfi {
     pub lane: u8,
     pub lanes: u8,
     pub lines: Vec<CalendarCardLineFfi>,
-    /// The calendar's colour as stored (`#rrggbb`), or empty for none.
     pub colour: String,
-    /// An unanswered invitation: hatched, with a thin outline.
     pub hatched: bool,
     pub narrow: bool,
-    /// The ring.
     pub cursor: bool,
     pub continues_before: bool,
     pub continues_after: bool,
-    /// "Title, time, calendar, your reply".
     pub accessible: String,
 }
 
@@ -132,26 +108,19 @@ pub struct CalendarChipFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarColumnFfi {
-    /// Days since 1970-01-01.
     pub day: i32,
     pub x: i32,
     pub w: i32,
-    /// "Mon".
     pub weekday: String,
-    /// "28".
     pub date: String,
     pub today: bool,
-    /// Plan's anchor: wider, on a faint background.
     pub wide: bool,
     pub weekend: bool,
-    /// "6 meetings · 1h 30m free", or what fits.
     pub note: String,
-    /// Meeting and focus time over the working day, in thousandths.
     pub meeting_permille: u16,
     pub focus_permille: u16,
     pub load_tooltip: String,
     pub all_day: Vec<CalendarChipFfi>,
-    /// "+2", when the all-day row holds more than fits.
     pub all_day_more: Option<String>,
     pub cards: Vec<CalendarCardFfi>,
     pub accessible: String,
@@ -165,17 +134,14 @@ pub struct CalendarHourFfi {
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarNowFfi {
-    /// Which column is today.
     pub column: u32,
     pub y: i32,
-    /// "11:20".
     pub label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarMonthItemFfi {
     pub id: String,
-    /// "14:00", or empty for an all-day event.
     pub time: String,
     pub title: String,
     pub colour: String,
@@ -184,20 +150,17 @@ pub struct CalendarMonthItemFfi {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarMonthCellFfi {
     pub day: i32,
-    /// "28", or "Oct 1" on a month's first day.
     pub label: String,
     pub in_month: bool,
     pub today: bool,
     pub weekend: bool,
     pub items: Vec<CalendarMonthItemFfi>,
-    /// "+2 more".
     pub more: Option<String>,
     pub load_permille: u16,
     pub cursor: bool,
     pub accessible: String,
 }
 
-/// Seven cells a row, Monday first.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarMonthFfi {
     pub weekdays: Vec<String>,
@@ -216,9 +179,7 @@ pub struct CalendarPopoverLineFfi {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarDayPopoverFfi {
     pub day: i32,
-    /// "Thursday 15 October".
     pub title: String,
-    /// "3 events · 2h free".
     pub summary: String,
     pub lines: Vec<CalendarPopoverLineFfi>,
     pub keys: Vec<FocusHintFfi>,
@@ -227,34 +188,26 @@ pub struct CalendarDayPopoverFfi {
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct CalendarScreenFfi {
     pub view: CalendarViewFfi,
-    /// What is drawn: Week too narrow for seven columns is drawn as Day.
     pub drawn: CalendarViewFfi,
     pub anchor: i32,
-    /// "Monday 28 September", "Week 40", "October 2026".
     pub title: String,
-    /// "Today and the next 6 days".
     pub subtitle: String,
     pub views: Vec<CalendarViewTabFfi>,
     pub today_command: String,
     pub today_key: Option<String>,
-    /// The bar's arrows: a week back and on, or a month in Month.
     pub earlier_command: String,
     pub later_command: String,
     pub columns: Vec<CalendarColumnFfi>,
     pub hours: Vec<CalendarHourFfi>,
     pub hour_height: i32,
     pub day_height: i32,
-    /// Where the timeline opens: 08:00, or the ringed event outside the working hours.
     pub scroll_minute: u16,
     pub now: Option<CalendarNowFfi>,
-    /// Day's detail panel, kept empty for now.
     pub panel_width: i32,
     pub month: Option<CalendarMonthFfi>,
     pub day_popover: Option<CalendarDayPopoverFfi>,
     pub footer: Vec<FocusHintFfi>,
-    /// "This week: 14h meetings".
     pub summary: String,
-    /// "Nothing on week 47.", drawn over the empty grid.
     pub empty: Option<String>,
     pub loaded: bool,
 }
@@ -420,26 +373,21 @@ fn column(column: screen::DayColumn) -> CalendarColumnFfi {
 
 #[uniffi::export]
 impl Session {
-    /// The calendar grid's width in points, the hour gutter included, whenever it changes; the
-    /// screen comes back laid out for it.
     pub fn focus_calendar_width(&self, width: f64) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarWidth(width as f32));
     }
 
-    /// A click on an event card or all-day chip: the ring moves there.
     pub fn focus_calendar_pick(&self, id: String) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarPick(id));
     }
 
-    /// A click on a Month day, by its day number.
     pub fn focus_calendar_pick_day(&self, day: i32) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarPickDay(day));
     }
 
-    /// The toolbar's Mail and Calendar control as it stands; `FocusSection` says when to ask again.
     pub fn focus_sections(&self) -> Vec<SectionTabFfi> {
         let driver = self.focus_driver();
         let calendar = driver.section() == postio_focus::Section::Calendar;

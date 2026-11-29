@@ -1,7 +1,5 @@
 import SwiftUI
 
-/// A calendar's own colour, as its server or the person set it (`#rrggbb`), so it is data and not
-/// a literal; an empty or unreadable one is the secondary label colour.
 public enum CalendarColour {
     public static func of(_ stored: String) -> Color {
         guard let rgb = components(stored) else { return .secondary }
@@ -20,7 +18,6 @@ public enum CalendarColour {
         )
     }
 
-    /// The card's tint over the window: stronger in dark, where 14% disappears.
     public static func tint(_ stored: String, dark: Bool) -> Color {
         of(stored).opacity(dark ? 0.26 : 0.14)
     }

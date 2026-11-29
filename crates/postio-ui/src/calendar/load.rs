@@ -1,6 +1,3 @@
-//! How booked a day is: the header summary, the load bar and their spoken forms.
-//! Focus time comes from tasks, which have no slice yet, so `focus_minutes` stays 0.
-
 use jiff::civil::Date;
 
 use super::grid::{Occurrence, Reply};
@@ -31,8 +28,6 @@ pub struct DayLoad {
     pub work_minutes: u32,
 }
 
-/// Timed, answered-or-pending events with minutes inside the working day count
-/// as meetings; overlaps count once.
 pub fn day_load(date: Date, events: &[Occurrence], work: &WorkDay) -> DayLoad {
     let from = work.start_minute;
     let to = work.start_minute + work.minutes;
@@ -88,7 +83,6 @@ impl DayLoad {
         self.fraction(self.meeting_minutes)
     }
 
-    /// Whatever the meetings leave of the track.
     pub fn focus_fraction(&self) -> f32 {
         let room = self.work_minutes.saturating_sub(self.meeting_minutes);
         self.fraction(self.focus_minutes.min(room))
@@ -134,7 +128,6 @@ impl DayLoad {
     }
 }
 
-/// The full summary over 300 wide, the meeting hours over 150, nothing below.
 pub fn header_note(load: &DayLoad, column_width: f32) -> String {
     if column_width > FULL_SUMMARY_FROM {
         load.summary()

@@ -514,12 +514,9 @@ pub enum UiEvent {
     /// repaint the badge.
     /// Boundary-local.
     NoticesChanged,
-    /// Draw Calendar's section whole in the list's place, laid out for the width last given to
-    /// `focus_calendar_width`. Closes on `FocusCloseSurface { kind: Calendar }`.
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
-    /// The section changed: ask `focus_sections` for the toolbar's control.
     FocusSection {
         section: crate::focus_calendar::SectionFfi,
     },

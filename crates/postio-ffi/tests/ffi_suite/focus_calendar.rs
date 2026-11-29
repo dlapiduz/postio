@@ -8,7 +8,6 @@ use postio_storage::test_support;
 
 use crate::focus::heard;
 
-/// A store with one event tomorrow at 10:00 on this machine's clock, always inside Plan's week.
 async fn with_tomorrow() -> std::sync::Arc<Session> {
     let database = test_support::memory().await;
     let tomorrow = Local::now().date_naive() + Duration::days(1);

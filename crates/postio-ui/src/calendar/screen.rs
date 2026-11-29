@@ -1,6 +1,3 @@
-//! The Calendar section as one value: what Plan, Day, Week and Month draw, in strings, day
-//! numbers, minutes and points, so a frontend positions rectangles and nothing else.
-
 use jiff::civil::{Date, Weekday};
 use jiff::tz::TimeZone;
 use postio_core::{CommandId, Keymap};
@@ -14,7 +11,6 @@ use crate::hints::{self, Hint};
 
 pub const HOUR_HEIGHT: f32 = 62.0;
 pub const DETAIL_PANEL_WIDTH: f32 = 480.0;
-/// Week needs seven readable columns; below this it is drawn as Day.
 pub const NARROW_BELOW: f32 = 1024.0;
 const FIRST_SHOWN_HOUR: u16 = 8;
 const ALL_DAY_CHIPS: usize = 2;
@@ -29,7 +25,6 @@ pub enum GridView {
 }
 
 impl GridView {
-    /// The switcher's order: shortest span first, the default second.
     pub const ALL: [GridView; 4] = [
         GridView::Day,
         GridView::Plan,
@@ -59,7 +54,6 @@ impl GridView {
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct CalendarScreen {
     pub view: GridView,
-    /// What is drawn: Week below `NARROW_BELOW` is drawn as Day.
     pub drawn: GridView,
     pub anchor: i32,
     pub title: String,
@@ -68,12 +62,9 @@ pub struct CalendarScreen {
     pub today_key: Option<String>,
     pub columns: Vec<DayColumn>,
     pub hours: Vec<HourMark>,
-    /// Points from midnight to midnight.
     pub day_height: f32,
-    /// The minute the timeline opens scrolled to.
     pub scroll_minute: u16,
     pub now: Option<NowLine>,
-    /// Day's detail panel, kept empty until it has content.
     pub panel_width: f32,
     pub month: Option<MonthView>,
     pub day_popover: Option<DayPopover>,
@@ -102,7 +93,6 @@ pub struct SectionTab {
 
 #[derive(Debug, Clone, PartialEq, Default)]
 pub struct LoadLine {
-    /// Fractions of the working day, 0 to 1.
     pub meeting: f32,
     pub focus: f32,
     pub tooltip: String,
@@ -116,7 +106,6 @@ pub struct DayColumn {
     pub weekday: String,
     pub date: String,
     pub today: bool,
-    /// Plan's anchor day, drawn wider on a faint background.
     pub wide: bool,
     pub weekend: bool,
     pub note: String,
@@ -138,7 +127,6 @@ pub struct AllDayChip {
     pub accessible: String,
 }
 
-/// `x` and `w` are inside the column; `y` and `h` are points from midnight.
 #[derive(Debug, Clone, PartialEq)]
 pub struct CardView {
     pub id: String,
@@ -152,7 +140,6 @@ pub struct CardView {
     pub lanes: u8,
     pub lines: Vec<CardLine>,
     pub colour: String,
-    /// An unanswered invitation.
     pub hatched: bool,
     pub narrow: bool,
     pub cursor: bool,
@@ -220,16 +207,13 @@ pub struct PopoverLine {
     pub colour: String,
 }
 
-/// What the controller knows; `now` and `anchor` are wall-clock on the reader's zone.
 #[derive(Debug, Clone, Copy)]
 pub struct Frame<'a> {
     pub view: GridView,
     pub anchor: Date,
     pub now: Moment,
-    /// In time order (`in_time_order`).
     pub events: &'a [Occurrence],
     pub cursor: Option<&'a str>,
-    /// The grid's width in points, the hour gutter included.
     pub width: f32,
     pub loaded: bool,
     pub day_popover: bool,
@@ -239,7 +223,6 @@ fn epoch() -> Date {
     jiff::civil::date(1970, 1, 1)
 }
 
-/// Days since 1970-01-01: how a date crosses to a frontend.
 pub fn day_number(date: Date) -> i32 {
     i32::try_from(days_between(epoch(), date)).unwrap_or(i32::MAX)
 }
@@ -252,7 +235,6 @@ fn monday_of(date: Date) -> Date {
     days_after(date, -i64::from(date.weekday().to_monday_zero_offset()))
 }
 
-/// The dates a view reads, end exclusive. Day reads its week, for the footer's week.
 pub fn range(view: GridView, anchor: Date) -> (Date, Date) {
     match view {
         GridView::Plan => (anchor, days_after(anchor, 7)),
@@ -270,7 +252,6 @@ pub fn range(view: GridView, anchor: Date) -> (Date, Date) {
     }
 }
 
-/// The days a view draws as columns or cells, in order.
 pub fn shown_days(view: GridView, anchor: Date) -> Vec<Date> {
     let (from, to) = match view {
         GridView::Day => (anchor, days_after(anchor, 1)),
@@ -285,7 +266,6 @@ fn days_from(from: Date, to: Date) -> Vec<Date> {
         .collect()
 }
 
-/// The wall clock `at` shows on `zone`.
 pub fn moment(at: jiff::Timestamp, zone: &TimeZone) -> Moment {
     let local = at.to_zoned_datetime(zone.clone());
     Moment {
@@ -305,13 +285,10 @@ fn reply_of(partstat: Option<&str>) -> Reply {
     }
 }
 
-/// The occurrence's key on the grid and in the controller's cursor: its event and start, since a
-/// repeating event has one id for many occurrences.
 pub fn occurrence_key(entry: &AgendaEntry) -> String {
     format!("{}@{}", entry.event.get(), entry.start.as_second())
 }
 
-/// Wall-clock occurrences on `zone`, in time order.
 pub fn occurrences(found: &[RangeOccurrence], zone: &TimeZone) -> Vec<Occurrence> {
     let mut events: Vec<Occurrence> = found
         .iter()
@@ -362,7 +339,6 @@ fn span(event: &Occurrence) -> (Moment, Moment) {
     }
 }
 
-/// `j` order: start, then end, then title.
 pub fn in_time_order(events: &mut [Occurrence]) {
     events.sort_by(|a, b| {
         let (a_start, a_end) = span(a);
@@ -375,7 +351,6 @@ pub fn in_time_order(events: &mut [Occurrence]) {
     });
 }
 
-/// Whether the event is drawn on `day`, as a card or an all-day chip.
 pub fn falls_on(event: &Occurrence, day: Date) -> bool {
     let (start, end) = span(event);
     let ends = if end.minute == 0 && end.date > start.date {
@@ -390,7 +365,6 @@ pub fn first_day(event: &Occurrence) -> Date {
     span(event).0.date
 }
 
-/// Over by `now`: its end is at or before it.
 pub fn has_ended(event: &Occurrence, now: Moment) -> bool {
     span(event).1 <= now
 }

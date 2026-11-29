@@ -35,7 +35,6 @@ fn set_clock(focus: &mut FocusController, m: u32, d: u32, h: u32, min: u32, s: u
     let _ = focus.handle(Input::Clock(Some(at)));
 }
 
-/// Monday 28 September 2026, 11:20, on the Mac at 1440 wide.
 fn mac() -> FocusController {
     let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
     let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
@@ -75,8 +74,6 @@ fn event(id: i64, start: Timestamp, minutes: i64, title: &str) -> RangeOccurrenc
     }
 }
 
-/// What the store holds: a busy Monday, a Tuesday call, a quiet rest of the week, and a Monday
-/// the week after.
 fn store() -> Vec<RangeOccurrence> {
     vec![
         event(1, local(9, 28, 9, 0), 15, "Standup"),
@@ -98,7 +95,6 @@ fn range_asked(effects: &[Effect]) -> Option<(Ticket, Timestamp, Timestamp, u64)
         })
 }
 
-/// Answers a range read from `store()` as the host would: what overlaps it.
 fn answer(focus: &mut FocusController, effects: &[Effect]) -> Vec<Effect> {
     let Some((ticket, from, to, stamp)) = range_asked(effects) else {
         return Vec::new();

@@ -1,8 +1,6 @@
 import PostioFFI
 import SwiftUI
 
-/// The toolbar's Mail and Calendar control. Its words, keys and which is selected are the
-/// controller's (`focus_sections`); a click runs the section's command.
 public struct SectionControl: View {
     let tabs: [SectionTabFfi]
     let run: (String) -> Void

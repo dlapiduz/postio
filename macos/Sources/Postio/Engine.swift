@@ -722,7 +722,6 @@ final class Engine {
 
     @ObservationIgnored private(set) var calendar: CalendarModel?
 
-    /// The toolbar's Mail and Calendar control redraws when the section changes.
     @ObservationIgnored var sectionsChanged: (() -> Void)?
 
     @ObservationIgnored private(set) var contactPopover: ContactPopoverModel?

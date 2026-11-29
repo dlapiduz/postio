@@ -8,8 +8,6 @@ use crate::cursor::Rows;
 use crate::feed::Step;
 use crate::{FocusController, Intent, Reply, Request};
 
-/// `Input::Timer` with this token moves the now line; apart from the composer's small counts and
-/// the higher bits the list and reader use.
 pub(crate) const NOW_TIMER: u64 = 1 << 61;
 const DESIGN_WIDTH: f32 = 1440.0;
 
@@ -19,7 +17,6 @@ pub enum Section {
     Calendar,
 }
 
-/// Where the ring goes once the events it is chosen from are known.
 #[derive(Debug, Clone)]
 enum Aim {
     NextNotOver,
@@ -155,9 +152,7 @@ impl Default for Grids {
     }
 }
 
-/// The instant `day` starts on this machine's clock; a day whose midnight a clock change skips
-/// starts at the first instant it has.
-fn day_start(day: Date) -> jiff::Timestamp {
+fn first_instant_of(day: Date) -> jiff::Timestamp {
     day.to_zoned_datetime(TimeZone::system())
         .map_or(jiff::Timestamp::UNIX_EPOCH, |at| at.timestamp())
 }
@@ -175,7 +170,6 @@ fn days_of(view: GridView) -> i64 {
 }
 
 impl FocusController {
-    /// The controller's clock (`Input::Clock`, or the system's) on this machine's zone.
     fn zoned_now(&self) -> jiff::ZonedDateTime {
         postio_model::chrono_bridge::to_system_zoned(self.now())
     }
@@ -196,8 +190,6 @@ impl FocusController {
         self.policy.caps.calendar_grids && self.calendar.is_some() && self.grids.state.is_some()
     }
 
-    /// `at` opens Day on an event found elsewhere; otherwise Calendar comes back as it was left,
-    /// or on Plan and today the first time.
     pub(crate) fn open_grid(&mut self, at: Option<(Date, String)>) -> Vec<Step> {
         let shown = self.calendar.is_some();
         let mut steps = self.calendar_up();
@@ -224,8 +216,6 @@ impl FocusController {
         steps
     }
 
-    /// Reads the view's range when it is not the one held, or always when `again`; otherwise
-    /// aims the ring at what is held.
     fn grid_read(&mut self, again: bool) -> Vec<Step> {
         let now = self.now_moment();
         let Some(grid) = self.grids.state.as_mut() else {
@@ -239,8 +229,8 @@ impl FocusController {
         grid.stamp += 1;
         grid.read = Some(range);
         vec![Step::Ask(Request::CalendarRange {
-            from: day_start(range.0),
-            to: day_start(range.1),
+            from: first_instant_of(range.0),
+            to: first_instant_of(range.1),
             stamp: grid.stamp,
         })]
     }

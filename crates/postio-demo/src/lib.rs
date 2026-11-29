@@ -650,8 +650,6 @@ const EVENTS: [(&str, i64, i64, i64, &str); 6] = [
     ("Quarterly planning", 2, 10 * 60, 120, "Room 4.12"),
 ];
 
-/// The grids' week: four calendars of the demo account, each with its colour. Today's events end
-/// before 16:09 or start after Dentist's 17:00, so the storyboards' frozen clock still rings Dentist.
 const CALENDARS: [(&str, &str); 4] = [
     ("Work", "#2f8a68"),
     ("Team", "#3d6fb0"),

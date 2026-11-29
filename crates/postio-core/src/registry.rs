@@ -250,8 +250,6 @@ const GO_SURFACES: &[Context] = &[
 
 const CALENDAR: &[Context] = &[Context::Calendar, Context::CalendarWindow];
 
-/// Where `mod+1` and `mod+2` switch between Mail and Calendar: wherever the main window's keyboard
-/// is, but not the composer or a dialog, which own their digits.
 const SECTIONED: &[Context] = &[
     Context::List,
     Context::Conversation,
@@ -2439,7 +2437,6 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::CalendarToday,
         title: "Today",
-        // Not `t`, which tasks will take.
         default_binding: ".",
         contexts: ctx(CALENDAR),
         requires: FOCUS_MAIL,

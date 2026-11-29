@@ -97,7 +97,6 @@ pub struct Capabilities {
     pub stacking: bool,
     pub contacts_view: bool,
     pub calendar: bool,
-    /// Calendar is a section with Plan, Day, Week and Month; otherwise it is Agenda.
     pub calendar_grids: bool,
 }
 
@@ -249,9 +248,7 @@ pub enum Input {
     ContactsFilterTyped(String),
     ContactsPoint(u32),
     CalendarPoint(usize),
-    /// The calendar grid's width in points, the hour gutter included.
     CalendarWidth(f32),
-    /// A click on an event in a grid, by its key, or on a Month day by its day number.
     CalendarPick(String),
     CalendarPickDay(i32),
     WindowFocused(Window),

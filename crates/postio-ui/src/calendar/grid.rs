@@ -1,6 +1,3 @@
-//! Pure geometry for the calendar grids: columns, placed events, all-day chips.
-//! Sizes are points; times are wall-clock minutes, so a DST day lays out like any other.
-
 use jiff::civil::Date;
 
 pub const GUTTER: f32 = 44.0;
@@ -12,13 +9,10 @@ const CARD_TOP_GAP: f32 = 1.0;
 const CARD_BOTTOM_GAP: f32 = 3.0;
 const DAY_MINUTES: u16 = 1440;
 
-/// Wall-clock time: a local date and the minute of that day (0..=1440).
-/// Whole days from `from` to `to`; negative when `to` is earlier.
 pub fn days_between(from: Date, to: Date) -> i64 {
     to.since(from).map_or(0, |span| i64::from(span.get_days()))
 }
 
-/// `date` moved by `days`, held at the calendar's ends rather than failing.
 pub fn days_after(date: Date, days: i64) -> Date {
     date.checked_add(jiff::Span::new().days(days))
         .unwrap_or(if days < 0 { Date::MIN } else { Date::MAX })
@@ -85,7 +79,6 @@ impl Occurrence {
         Self::with(id, title, When::Timed { start, end })
     }
 
-    /// `last` is the final day, inclusive.
     pub fn all_day(id: &str, title: &str, first: Date, last: Date) -> Self {
         Self::with(id, title, When::AllDay { first, last })
     }
@@ -94,7 +87,6 @@ impl Occurrence {
         self.reply == Reply::NeedsAction
     }
 
-    /// Dates an all-day event covers; a timed event of 24 hours or more counts as all-day.
     pub(crate) fn banner_span(&self) -> Option<(Date, Date)> {
         match &self.when {
             When::AllDay { first, last } => Some((*first, (*last).max(*first))),
@@ -133,7 +125,6 @@ impl Occurrence {
     }
 }
 
-// An event ending exactly at midnight belongs to the day before.
 fn last_day(start: &Moment, end: &Moment) -> Date {
     if end.date > start.date && end.minute == 0 {
         end.date.yesterday().unwrap_or(end.date)
@@ -163,9 +154,6 @@ pub struct Column {
     pub w: f32,
 }
 
-/// Plan: today 380 wide and six narrower days; once those would drop under
-/// `MIN_PLAN_COLUMN` today shrinks, and below 814 wide all seven are equal.
-/// `width` includes the 44 gutter; Day takes one column, Week seven.
 pub fn columns(view: View, width: f32) -> Vec<Column> {
     let avail = (width - GUTTER).max(0.0);
     let widths: Vec<f32> = match view {
@@ -225,7 +213,6 @@ impl Default for TimeAxis {
 }
 
 impl TimeAxis {
-    /// Points below the top of the first visible hour; negative above it.
     pub fn y_of(&self, minute: i32) -> f32 {
         (minute - i32::from(self.first_hour) * 60) as f32 * self.points_per_hour / 60.0
     }
@@ -237,8 +224,6 @@ pub enum ItemKind {
     Event,
 }
 
-/// `x` and `w` are inside the column; `y` and `h` are points from the top of the
-/// first visible hour, so an early or late event has `y` below 0 or past the window.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Placed {
     pub id: String,
@@ -365,8 +350,6 @@ pub struct AllDayCell {
     pub overflow: usize,
 }
 
-/// One cell per date. Longer events come first so a multi-day chip keeps its row
-/// across columns; `max_chips` is how many fit the cell, the rest become `overflow`.
 pub fn all_day_cells(dates: &[Date], events: &[Occurrence], max_chips: usize) -> Vec<AllDayCell> {
     dates
         .iter()

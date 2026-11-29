@@ -1,5 +1,3 @@
-//! The month grid: dates, up to three events a cell, "+N more" and the load line.
-
 use jiff::civil::{Date, Weekday};
 
 use super::grid::When;
@@ -36,8 +34,6 @@ pub struct MonthGrid {
     pub summary: String,
 }
 
-/// Weeks of `week_start` that cover the month containing `month`: five rows, six
-/// when the month needs them. Loads are summed for the month's own days only.
 pub fn month_grid(
     month: Date,
     week_start: Weekday,

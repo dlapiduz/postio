@@ -59,8 +59,7 @@ impl MenuSection {
     }
 }
 
-/// `None` when the command is deliberately not a menu item. Exhaustive: a new command is a compile
-/// error here until placed.
+/// `None` when the command is deliberately not a menu item.
 pub fn section_for(command: CommandId) -> Option<MenuSection> {
     use CommandId as C;
     use MenuSection as M;

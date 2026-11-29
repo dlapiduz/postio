@@ -1,8 +1,6 @@
 import PostioFFI
 import SwiftUI
 
-/// Calendar's section: draws what `CalendarScreenFfi` positions (points from the controller's
-/// layout, minutes from midnight at its hour height) and reports its width and clicks.
 public struct CalendarScreen: View {
     let model: CalendarModel
 
@@ -116,7 +114,6 @@ struct CalendarBar: View {
     }
 }
 
-/// Plan, Day and Week: day headers and the all-day row fixed, the timeline scrolling under them.
 struct CalendarTimeGrid: View {
     let screen: CalendarScreenFfi
     let model: CalendarModel
@@ -224,7 +221,6 @@ struct CalendarTimeGrid: View {
                     nowLine
                 }
                 .background(alignment: .topLeading) {
-                    // Laid out, not offset: `scrollTo` finds a view by where layout put it.
                     VStack(spacing: 0) {
                         ForEach(0..<24, id: \.self) { hour in
                             Color.clear
@@ -246,7 +242,6 @@ struct CalendarTimeGrid: View {
 
     private func scroll(_ reader: ScrollViewProxy) {
         let hour = "hour-\(Int(screen.scrollMinute) / 60)"
-        // After this pass's layout, or the scroll view has no content height to scroll in yet.
         DispatchQueue.main.async { reader.scrollTo(hour, anchor: .top) }
     }
 
@@ -270,7 +265,6 @@ struct CalendarTimeGrid: View {
         }
     }
 
-    /// The hour label under the now line's time gives way to it.
     private func hidden(_ mark: CalendarHourFfi) -> Bool {
         guard let now = screen.now else { return false }
         return abs(Int(mark.y) - Int(now.y)) < 12
@@ -420,7 +414,6 @@ struct CalendarCard: View {
     }
 }
 
-/// Diagonal stripes for an invitation not yet answered, so colour is not what says it.
 struct CalendarHatch: View {
     let colour: Color
 
@@ -473,8 +466,6 @@ struct CalendarMonthView: View {
                         let column = at % 7
                         let row = at / 7
                         let x = column < 4 ? CGFloat(column + 1) * width + 8 : CGFloat(column) * width - 368
-                        // Beside its day, growing down from its row in the top half and up from
-                        // it in the bottom half, so a full day still fits the window.
                         let lower = row * 2 >= rows
                         let room = lower ? CGFloat(row + 1) * height : proxy.size.height - CGFloat(row) * height
                         CalendarDayPopoverView(popover: popover, tallest: room - 8)

@@ -1,5 +1,3 @@
-//! What an event card, the now line and the hour gutter say, as data for any toolkit.
-
 use jiff::civil::Date;
 
 use super::grid::{Column, Moment, Occurrence, Reply, TimeAxis, When};
@@ -25,8 +23,6 @@ pub struct Card {
     pub lines: Vec<CardLine>,
 }
 
-/// Wide cards: title, time and calendar from 34 tall, location or notes from 56,
-/// attendees from 84. Narrow cards (under 160 wide): title, then the time from 34.
 pub fn card(event: &Occurrence, width: f32, height: f32) -> Card {
     let narrow = width < NARROW_BELOW;
     let hatched = event.unanswered_invitation();
@@ -98,7 +94,6 @@ pub struct NowLine {
     pub label_y: f32,
 }
 
-/// `now` is given by the caller; `None` when its date is not one of the columns.
 pub fn now_line(
     now: Moment,
     dates: &[Date],

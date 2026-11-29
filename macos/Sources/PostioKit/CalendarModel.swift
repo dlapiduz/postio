@@ -11,8 +11,6 @@ public protocol CalendarEngine: AnyObject {
 
 extension PostioSession: CalendarEngine {}
 
-/// The controller chooses the view, the day and the ring, and lays the screen out; this holds the
-/// last screen whole and hands back the width and clicks. No AppKit (#1264).
 @MainActor
 @Observable
 public final class CalendarModel {
@@ -29,7 +27,6 @@ public final class CalendarModel {
 
     public var isOpen: Bool { screen != nil }
 
-    /// Whether the event was Calendar's, so nothing else need look at it.
     @discardableResult
     public func apply(_ event: UiEvent) -> Bool {
         switch event {
@@ -47,7 +44,6 @@ public final class CalendarModel {
         }
     }
 
-    /// Only a change of a whole point is news: a live resize reports fractions many times a frame.
     public func laidOut(width next: Double) {
         let rounded = next.rounded()
         guard rounded > 0, rounded != width else { return }
@@ -60,7 +56,6 @@ public final class CalendarModel {
         engine.focusCalendarPick(id)
     }
 
-    /// A double click is the click's ring and then Return, as the keyboard would do it.
     public func open(_ id: String) {
         guard screen != nil else { return }
         engine.focusCalendarPick(id)

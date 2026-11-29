@@ -14,7 +14,6 @@ fn now() -> DateTime<Utc> {
     Utc.with_ymd_and_hms(2026, 10, 1, 8, 0, 0).unwrap()
 }
 
-/// `at` as the range read and its results carry it.
 fn instant(month: u32, day: u32, hour: u32, minute: u32) -> jiff::Timestamp {
     to_timestamp(at(month, day, hour, minute))
 }
