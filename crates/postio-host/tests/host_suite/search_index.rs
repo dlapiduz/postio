@@ -1,6 +1,3 @@
-use std::time::{Duration, Instant};
-
-use chrono::Utc;
 use postio_account::secret::MemorySecretStore;
 use postio_client::protocol::{ClientKind, Search};
 use postio_host::Host;
@@ -13,6 +10,7 @@ use postio_session::{ensure_search_index, index_local_bodies};
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::seed::seed_small;
 use postio_storage::{Store, test_support};
+use std::time::{Duration, Instant};
 
 fn runtime() -> tokio::runtime::Runtime {
     tokio::runtime::Builder::new_current_thread()
@@ -67,7 +65,9 @@ async fn hits(database: &Store, account: AccountId, query: &str) -> Vec<MessageI
     let connection = database.connect().await.expect("a connection");
     let parsed = parse(
         query,
-        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
     );
     search(
         &connection,
@@ -79,7 +79,7 @@ async fn hits(database: &Store, account: AccountId, query: &str) -> Vec<MessageI
             limit: 50,
             order: postio_search::ResultOrder::Relevance,
         },
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("the search runs")

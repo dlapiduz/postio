@@ -1,8 +1,6 @@
 //! Digest rules as the rule dialog changes them: preview, write to `config.toml`, remove and
 //! release.
 //! Nothing here logs a query or a name: they are the person's words.
-
-use chrono::{DateTime, Local, Utc};
 use postio_client::protocol::{DigestPreview, DigestRuleDraft, RuleDay};
 use postio_config::{DigestRule, Due};
 use postio_core::Event;
@@ -23,20 +21,17 @@ const DISTINCT_BOUND: u32 = 10_000;
 pub(crate) async fn preview(
     inner: &Inner,
     queries: &[String],
-    since: DateTime<Utc>,
+    since: jiff::Timestamp,
 ) -> Result<DigestPreview, StoreError> {
     let reader = inner.wiring.database.read().await?;
-    let today = Local::now().date_naive();
-    let window = since.format("%Y-%m-%d");
+    let today = jiff::ZonedDateTime::now().date();
+    let window = since.strftime("%Y-%m-%d");
     let mut count = 0u64;
     let mut distinct: std::collections::HashSet<MessageId> = std::collections::HashSet::new();
     let several = queries.len() > 1;
-    let mut newest: Vec<(DateTime<Utc>, MessageId)> = Vec::new();
+    let mut newest: Vec<(jiff::Timestamp, MessageId)> = Vec::new();
     for query in queries {
-        let parsed = postio_search::parse(
-            &format!("{query} after:{window}"),
-            postio_model::chrono_bridge::to_date(today),
-        );
+        let parsed = postio_search::parse(&format!("{query} after:{window}"), today);
         let found = postio_index::search(
             &reader,
             &postio_index::SearchRequest {
@@ -51,18 +46,18 @@ pub(crate) async fn preview(
                 },
                 order: ResultOrder::Newest,
             },
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
         )
         .await
         .map_err(|_| StoreError::new("Postio could not run that rule over your mail"))?;
         count = count.saturating_add(found.total_hits);
         distinct.extend(found.hits.iter().map(|hit| hit.message_id));
-        newest.extend(found.hits.iter().map(|hit| {
-            (
-                postio_model::chrono_bridge::from_timestamp(hit.received_at),
-                hit.message_id,
-            )
-        }));
+        newest.extend(
+            found
+                .hits
+                .iter()
+                .map(|hit| (hit.received_at, hit.message_id)),
+        );
     }
     newest.sort_by(|a, b| b.cmp(a));
     let mut ids: Vec<MessageId> = Vec::with_capacity(FIRST);
@@ -97,10 +92,8 @@ pub(crate) async fn save(
             "A digest rule needs a sender or a query to hold",
         ));
     }
-    let today = Local::now().date_naive();
-    if !postio_ui::digest::unreadable_queries(&rule, postio_model::chrono_bridge::to_date(today))
-        .is_empty()
-    {
+    let today = jiff::ZonedDateTime::now().date();
+    if !postio_ui::digest::unreadable_queries(&rule, today).is_empty() {
         return Err(StoreError::new(
             "Postio cannot read one of that rule's queries",
         ));
@@ -108,11 +101,7 @@ pub(crate) async fn save(
     // A rule holds mail as it is filed, before its body is here, so a query beyond what is known
     // then would hold nothing: refuse it.
     if rule.queries.iter().any(|query| {
-        postio_search::matcher::Matcher::new(&postio_search::parse(
-            query,
-            postio_model::chrono_bridge::to_date(today),
-        ))
-        .is_err()
+        postio_search::matcher::Matcher::new(&postio_search::parse(query, today)).is_err()
     }) {
         return Err(StoreError::new(
             "A digest rule holds mail as it arrives, before its text is here, so it can use \
@@ -234,7 +223,7 @@ pub(crate) async fn like_this(
     if queries.is_empty() {
         return Ok(None);
     }
-    let since = Utc::now() - chrono::TimeDelta::days(90);
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 90);
     let mut samples: Vec<Vec<(String, String)>> = Vec::with_capacity(queries.len());
     for query in &queries {
         let (_, ids) = recent(inner, query, since, SAMPLE).await?;
@@ -330,13 +319,13 @@ fn candidates(message: &postio_model::Message) -> Vec<String> {
 async fn recent(
     inner: &Inner,
     query: &str,
-    since: DateTime<Utc>,
+    since: jiff::Timestamp,
     limit: u32,
 ) -> Result<(u64, Vec<MessageId>), StoreError> {
     let reader = inner.wiring.database.read().await?;
     let parsed = postio_search::parse(
-        &format!("{query} after:{}", since.format("%Y-%m-%d")),
-        postio_model::chrono_bridge::to_date(Local::now().date_naive()),
+        &format!("{query} after:{}", since.strftime("%Y-%m-%d")),
+        jiff::ZonedDateTime::now().date(),
     );
     let found = postio_index::search(
         &reader,
@@ -348,7 +337,7 @@ async fn recent(
             limit,
             order: ResultOrder::Newest,
         },
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        jiff::Timestamp::now(),
     )
     .await
     .map_err(|_| StoreError::new("Postio could not run that rule over your mail"))?;

@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use postio_client::protocol::ClientKind;
 use postio_core::{Command, Event};
 use postio_model::MessageId;
@@ -13,24 +12,22 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
     world.rt.block_on(async {
         postio_session::calendar::agenda_page(
             world.database(),
-            AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(
-                Utc::now() - chrono::TimeDelta::days(1),
-            )),
+            AgendaAnchor::From(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24)),
             50,
             &chrono::Local,
-            Utc::now(),
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
         )
         .await
         .expect("a page")
     })
 }
 
-fn local_event(world: &World, title: &str, start: DateTime<Utc>, minutes: i64) {
+fn local_event(world: &World, title: &str, start: jiff::Timestamp, minutes: i64) {
     let ics = calendar(
         "PUBLISH",
         &format!("{title}@example.com"),
         0,
-        Utc::now(),
+        jiff::Timestamp::now(),
         &when(start, minutes),
     )
     .replace("SUMMARY:Roadmap review", &format!("SUMMARY:{title}"));
@@ -52,7 +49,7 @@ fn local_event(world: &World, title: &str, start: DateTime<Utc>, minutes: i64) {
                 source_message: None,
             },
             &chrono::Local,
-            Utc::now(),
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
         )
         .await
         .expect("stored");
@@ -87,7 +84,7 @@ fn marker_note(world: &World, message: MessageId) -> Option<String> {
     let marker = row.marker.expect("its marker");
     postio_ui::focus_row::marker_line(
         &marker,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        jiff::Timestamp::now(),
         &jiff::tz::TimeZone::system(),
     )
     .note
@@ -118,17 +115,17 @@ fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
     local_event(
         &world,
         "Standup",
-        start - chrono::TimeDelta::minutes(15),
+        start - jiff::SignedDuration::from_mins(15),
         30,
     );
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &when(start, 45),
         ),
     );
@@ -148,12 +145,12 @@ fn accepting_puts_the_event_on_this_computer_and_undo_takes_it_off() {
     let start = ahead();
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &when(start, 45),
         ),
     );
@@ -172,10 +169,7 @@ fn accepting_puts_the_event_on_this_computer_and_undo_takes_it_off() {
     let shown = agenda(&world);
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(shown[0].title, "Roadmap review");
-    assert_eq!(
-        shown[0].start,
-        postio_model::chrono_bridge::to_timestamp(start)
-    );
+    assert_eq!(shown[0].start, start);
     assert_eq!(shown[0].calendar_name, "On this computer");
     assert_eq!(shown[0].my_partstat.as_deref(), Some("ACCEPTED"));
     assert_eq!(
@@ -197,8 +191,8 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
     crate::verbs_tests::sending(&world);
     let request = crate::verbs_tests::invited(&world);
     let start = ahead();
-    let moved = start + chrono::TimeDelta::hours(2);
-    let stamp = Utc::now();
+    let moved = start + jiff::SignedDuration::from_hours(2);
+    let stamp = jiff::Timestamp::now();
     let (client, events) = world.frontend(ClientKind::Focus);
     answer(
         &world,
@@ -208,19 +202,16 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
             message: Some(request),
         },
     );
-    assert_eq!(
-        agenda(&world)[0].start,
-        postio_model::chrono_bridge::to_timestamp(start)
-    );
+    assert_eq!(agenda(&world)[0].start, start);
 
     let update = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             1,
-            stamp + chrono::TimeDelta::hours(1),
+            stamp + jiff::SignedDuration::from_hours(1),
             &when(moved, 30),
         ),
     );
@@ -228,11 +219,7 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
 
     let shown = agenda(&world);
     assert_eq!(shown.len(), 1, "{shown:?}");
-    assert_eq!(
-        shown[0].start,
-        postio_model::chrono_bridge::to_timestamp(moved),
-        "the calendar's copy moved"
-    );
+    assert_eq!(shown[0].start, moved, "the calendar's copy moved");
     let note = marker_note(&world, update).expect("a note");
     assert!(note.starts_with("Moved to "), "{note}");
 }
@@ -262,7 +249,7 @@ fn a_tentative_answer_puts_the_event_on_the_calendar_as_tentative() {
     assert_eq!(
         postio_ui::calendar::agenda_rows(
             &shown,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
             &jiff::tz::TimeZone::system()
         )
         .iter()
@@ -295,14 +282,14 @@ fn stored(world: &World, ics: &str) {
                 source_message: None,
             },
             &chrono::Local,
-            Utc::now(),
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
         )
         .await
         .expect("stored");
     });
 }
 
-fn daily_standup(world: &World, first: DateTime<Utc>) {
+fn daily_standup(world: &World, first: jiff::Timestamp) {
     stored(
         world,
         &format!(
@@ -310,16 +297,16 @@ fn daily_standup(world: &World, first: DateTime<Utc>) {
              UID:standup@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDTEND:{}\r\n\
              RRULE:FREQ=DAILY;COUNT=4\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
             crate::tests::ics_utc(first),
-            crate::tests::ics_utc(first + chrono::TimeDelta::minutes(15)),
+            crate::tests::ics_utc(first + jiff::SignedDuration::from_mins(15)),
         ),
     );
 }
 
-fn fields(title: &str, start: DateTime<Utc>, minutes: i64) -> EventFields {
+fn fields(title: &str, start: jiff::Timestamp, minutes: i64) -> EventFields {
     EventFields {
         title: title.to_owned(),
-        start: postio_model::chrono_bridge::to_timestamp(start),
-        end: postio_model::chrono_bridge::to_timestamp(start + chrono::TimeDelta::minutes(minutes)),
+        start,
+        end: start + jiff::SignedDuration::from_mins(minutes),
         all_day: false,
         location: String::new(),
         notes: String::new(),
@@ -399,7 +386,7 @@ fn a_new_event_is_stored_and_logged_with_no_connection_and_undo_removes_it() {
     assert_eq!(shown.len(), 1, "{shown:?}");
     assert_eq!(
         (shown[0].title.as_str(), shown[0].start),
-        ("Dentist", postio_model::chrono_bridge::to_timestamp(start))
+        ("Dentist", start)
     );
     assert!(!shown[0].queued, "On this computer waits on no server");
     assert_eq!(changes(&world), ["create"]);
@@ -418,7 +405,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
     daily_standup(&world, first);
     let days = agenda(&world);
     assert_eq!(days.len(), 4, "{days:?}");
-    let later = chrono::TimeDelta::hours(1);
+    let later = jiff::SignedDuration::from_hours(1);
 
     let reason = refused(
         &world,
@@ -426,9 +413,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         &events,
         Command::MoveEventTo {
             event: target(&days[1]),
-            start: postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
-            ),
+            start: days[1].start + later,
             scope: None,
         },
     );
@@ -443,23 +428,18 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         &events,
         Command::MoveEventTo {
             event: target(&days[1]),
-            start: postio_model::chrono_bridge::to_timestamp(
-                postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
-            ),
+            start: days[1].start + later,
             scope: Some(EditScope::This),
         },
     );
-    let starts: Vec<_> = agenda(&world)
-        .iter()
-        .map(|entry| postio_model::chrono_bridge::from_timestamp(entry.start))
-        .collect();
+    let starts: Vec<_> = agenda(&world).iter().map(|entry| entry.start).collect();
     assert_eq!(
         starts,
         [
-            postio_model::chrono_bridge::from_timestamp(days[0].start),
-            postio_model::chrono_bridge::from_timestamp(days[1].start) + later,
-            postio_model::chrono_bridge::from_timestamp(days[2].start),
-            postio_model::chrono_bridge::from_timestamp(days[3].start)
+            days[0].start,
+            days[1].start + later,
+            days[2].start,
+            days[3].start
         ]
     );
 
@@ -470,11 +450,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         Command::SaveEvent {
             event: Some(target(&days[2])),
             calendar: None,
-            fields: Some(fields(
-                "Standup (new room)",
-                postio_model::chrono_bridge::from_timestamp(days[2].start),
-                15,
-            )),
+            fields: Some(fields("Standup (new room)", days[2].start, 15)),
             scope: Some(EditScope::ThisAndFollowing),
         },
     );

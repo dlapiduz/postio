@@ -80,7 +80,6 @@ fn received(role: MailboxRole) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
     use postio_model::{AccountId, Flag, MailboxId, Message, Thread};
     use postio_storage::repository::ThreadRepository;
     use postio_storage::test_support::{self, counting};
@@ -101,8 +100,8 @@ mod tests {
         }
     }
 
-    fn later() -> DateTime<Utc> {
-        Utc::now() + std::time::Duration::from_secs(86_400)
+    fn later() -> jiff::Timestamp {
+        jiff::Timestamp::now() + std::time::Duration::from_secs(86_400)
     }
 
     struct Scene {
@@ -129,10 +128,7 @@ mod tests {
             .expect("a thread");
         let earlier = member(&connection, account.id, inbox, thread.id, 10).await;
         MessageRepository::new(&connection)
-            .snooze(
-                &[earlier.id],
-                postio_model::chrono_bridge::to_timestamp(later()),
-            )
+            .snooze(&[earlier.id], later())
             .await
             .expect("asleep");
         Scene {
@@ -153,12 +149,8 @@ mod tests {
         thread: ThreadId,
         seconds: i64,
     ) -> Message {
-        let at = DateTime::<Utc>::from_timestamp(1_800_000_000 + seconds, 0).expect("a time");
-        let mut message = Message::new(
-            account,
-            mailbox,
-            postio_model::chrono_bridge::to_timestamp(at),
-        );
+        let at = jiff::Timestamp::from_second(1_800_000_000 + seconds).expect("a time");
+        let mut message = Message::new(account, mailbox, at);
         message.subject = Some("Tide gate".to_owned());
         message.flags = [Flag::Seen].into_iter().collect();
         MessageRepository::new(connection)
@@ -222,13 +214,7 @@ mod tests {
             20,
         )
         .await;
-        messages
-            .snooze(
-                &[old.id],
-                postio_model::chrono_bridge::to_timestamp(later()),
-            )
-            .await
-            .expect("asleep");
+        messages.snooze(&[old.id], later()).await.expect("asleep");
         let old = messages.get(old.id).await.expect("read").expect("there");
         assert!(old.snoozed_until.is_some());
         let filed = [FiledMessage {
@@ -283,11 +269,7 @@ mod tests {
         let scene = a_snoozed_conversation().await;
         let wakes = ReplyWakes::wrapping(Arc::new(Nothing));
 
-        let unrelated = Message::new(
-            scene.account,
-            scene.inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let unrelated = Message::new(scene.account, scene.inbox, jiff::Timestamp::now());
         let alone = [FiledMessage {
             message: &unrelated,
             thread: None,

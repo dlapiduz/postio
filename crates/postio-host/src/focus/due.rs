@@ -1,8 +1,6 @@
 //! Focus's due timer: on the engine's tick, every digest whose time has come is delivered.
 //! A rule delivers as of the latest due time passed, so several missed deliveries arrive once,
 //! never empty; the first tick is at once.
-
-use chrono::{DateTime, Utc};
 use postio_config::FocusConfig;
 use postio_model::EmailAddress;
 use postio_storage::repository::{
@@ -57,12 +55,13 @@ pub(crate) async fn deliver_due(
 /// A reminder due while Focus was closed fires at the first tick, offline too. It is never fired
 /// over a reply: a reply can reach the store by a way the filing pass never sees (another app's
 /// folder, a first sync), so the timer checks who has written since and cancels instead.
-pub(crate) async fn fire_reminders(database: &Store, now: DateTime<Utc>) -> Result<usize, Failure> {
+pub(crate) async fn fire_reminders(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<usize, Failure> {
     let due = {
         let reader = database.read().await?;
-        ReminderRepository::new(&reader)
-            .due(postio_model::chrono_bridge::to_timestamp(now))
-            .await?
+        ReminderRepository::new(&reader).due(now).await?
     };
     if due.is_empty() {
         return Ok(0);
@@ -87,13 +86,8 @@ pub(crate) async fn fire_reminders(database: &Store, now: DateTime<Utc>) -> Resu
             .iter()
             .any(|writer| !own.contains(writer));
         if replied {
-            reminders
-                .cancel(reminder.id, postio_model::chrono_bridge::to_timestamp(now))
-                .await?;
-        } else if reminders
-            .fire(reminder.id, postio_model::chrono_bridge::to_timestamp(now))
-            .await?
-        {
+            reminders.cancel(reminder.id, now).await?;
+        } else if reminders.fire(reminder.id, now).await? {
             fired += 1;
         }
     }
@@ -103,7 +97,10 @@ pub(crate) async fn fire_reminders(database: &Store, now: DateTime<Utc>) -> Resu
 /// The person's own reply is filed in Sent, which the filing pass does not read, and another app's
 /// folder can bring any reply; so each tick checks the surfaced conversations (one seek each, a few
 /// at most).
-pub(crate) async fn settle_replied(database: &Store, now: DateTime<Utc>) -> Result<usize, Failure> {
+pub(crate) async fn settle_replied(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<usize, Failure> {
     let surfaced = {
         let reader = database.read().await?;
         ReminderRepository::new(&reader).surfaced().await?
@@ -136,10 +133,7 @@ pub(crate) async fn settle_replied(database: &Store, now: DateTime<Utc>) -> Resu
     let reminders = ReminderRepository::new(&connection);
     let mut settled = 0;
     for reminder in replied {
-        if reminders
-            .settle(reminder, postio_model::chrono_bridge::to_timestamp(now))
-            .await?
-        {
+        if reminders.settle(reminder, now).await? {
             settled += 1;
         }
     }
@@ -149,13 +143,11 @@ pub(crate) async fn settle_replied(database: &Store, now: DateTime<Utc>) -> Resu
 /// Answers each message it settled, with its account.
 pub(crate) async fn settle_answers(
     database: &Store,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<Vec<(postio_model::AccountId, postio_model::MessageId)>, Failure> {
     let due = {
         let reader = database.read().await?;
-        MarkerRepository::new(&reader)
-            .answers_due(postio_model::chrono_bridge::to_timestamp(now))
-            .await?
+        MarkerRepository::new(&reader).answers_due(now).await?
     };
     if due.is_empty() {
         return Ok(Vec::new());

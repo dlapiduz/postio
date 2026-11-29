@@ -1,6 +1,5 @@
 use std::time::{Duration, Instant};
 
-use chrono::{Duration as Days, Utc};
 use postio_core::retention::AutoEmpty;
 use postio_host::Host;
 use postio_model::{Flag, MailboxRole, Message, Operation};
@@ -17,10 +16,7 @@ fn runtime() -> tokio::runtime::Runtime {
 async fn purges(database: &postio_storage::Store, account: postio_model::AccountId) -> usize {
     let connection = database.connect().await.expect("checkout");
     OperationQueueRepository::new(&connection)
-        .pending(
-            account,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        )
+        .pending(account, jiff::Timestamp::now())
         .await
         .expect("queue")
         .iter()
@@ -52,7 +48,7 @@ fn start(
             let mut message = Message::new(
                 account.id,
                 trash.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now() - Days::days(days)),
+                jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days),
             );
             if flagged {
                 message.flags.insert(Flag::Flagged);

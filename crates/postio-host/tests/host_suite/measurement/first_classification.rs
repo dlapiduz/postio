@@ -1,15 +1,13 @@
 //! POSTIO-MEASUREMENT: a measurement whose output a person reads; it runs on the nightly timer
 //! (`measurement::` in .config/nextest.toml), not the merge path.
 
-use std::time::{Duration, Instant};
-
-use chrono::Utc;
 use postio_client::protocol::ClientKind;
 use postio_host::{FocusSetup, Host};
 use postio_model::listing::{MailStore, PageRequest};
 use postio_model::{FocusScope, ListScope};
 use postio_storage::repository::{MessageRepository, SettingsRepository};
 use postio_storage::sql::{self, RowExt as _};
+use std::time::{Duration, Instant};
 
 const MESSAGES: usize = 100_000;
 
@@ -49,7 +47,7 @@ fn focus_s_first_classification_pass_over_a_hundred_thousand_messages() {
             &database,
             &report,
             RECENT,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            jiff::Timestamp::now(),
             11,
         )
         .await;
