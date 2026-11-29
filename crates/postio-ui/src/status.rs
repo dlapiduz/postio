@@ -278,7 +278,7 @@ impl SyncTracker {
         };
         let converted = to_instant(
             postio_model::chrono_bridge::from_timestamp(latest),
-            crate::clock::now().with_timezone(&Utc),
+            postio_model::chrono_bridge::from_zoned(&crate::clock::now()).with_timezone(&Utc),
             crate::clock::instant(),
         );
         if converted.is_some() && self.status.last_sync.is_none() {

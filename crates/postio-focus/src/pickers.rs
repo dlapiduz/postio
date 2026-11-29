@@ -546,7 +546,10 @@ impl FocusController {
     ) -> Vec<Step> {
         self.pickers.stamp += 1;
         let stamp = self.pickers.stamp;
-        let now = self.pickers.clock.unwrap_or_else(postio_ui::clock::now);
+        let now = self
+            .pickers
+            .clock
+            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()));
         let ask = match kind {
             PickerKind::Label => Some(Request::Labels {
                 message: aimed.message,

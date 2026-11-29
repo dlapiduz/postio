@@ -156,7 +156,9 @@ async fn a_word_that_found_mail_is_shown_as_typed() {
 #[tokio::test]
 async fn a_search_is_timed_on_the_app_clock() {
     let (database, account) = store().await;
-    postio_ui::clock::freeze(chrono::Local::now());
+    postio_ui::clock::freeze(postio_model::chrono_bridge::to_system_zoned(
+        chrono::Local::now(),
+    ));
     let results = run(&database, account, "quarterly").await;
     postio_ui::clock::thaw();
     assert_eq!(results.total_hits, 2);

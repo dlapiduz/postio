@@ -137,8 +137,7 @@ pub struct Draft {
 
 impl Draft {
     pub fn new(account_id: AccountId) -> Self {
-        let now =
-            crate::chrono_bridge::to_timestamp(crate::clock::now().with_timezone(&chrono::Utc));
+        let now = crate::clock::now().timestamp();
         Self {
             id: DraftId::UNASSIGNED,
             account_id,
@@ -301,15 +300,12 @@ mod tests {
     fn a_new_draft_is_dated_by_the_clock_seam() {
         // The queued reply is dated by the frozen clock, not the real day.
         let _turn = crate::clock::TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let frozen = chrono::Local::now();
-        crate::clock::freeze(frozen);
+        let frozen = jiff::ZonedDateTime::now();
+        crate::clock::freeze(frozen.clone());
         std::thread::sleep(std::time::Duration::from_millis(5));
         let draft = Draft::new(AccountId::UNASSIGNED);
         crate::clock::thaw();
-        assert_eq!(
-            draft.created_at,
-            crate::chrono_bridge::to_timestamp(frozen.with_timezone(&chrono::Utc))
-        );
+        assert_eq!(draft.created_at, frozen.timestamp());
         assert_eq!(draft.updated_at, draft.created_at);
     }
 

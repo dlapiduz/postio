@@ -269,7 +269,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                     negated: false,
                     filter: postio_search::query::Filter::From(address.clone()),
                 }),
-                postio_ui::clock::now().date_naive(),
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
             );
             Reply::LatestFrom {
                 stamp,

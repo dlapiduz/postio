@@ -335,11 +335,13 @@ pub fn remind_meaning(at: Option<i64>) -> String {
 
 #[uniffi::export]
 pub fn remind_presets() -> Vec<SchedulePresetFfi> {
-    postio_ui::schedule::remind_presets(postio_ui::clock::now())
-        .into_iter()
-        .map(|(label, when)| SchedulePresetFfi {
-            label: label.to_owned(),
-            when: when.timestamp_millis(),
-        })
-        .collect()
+    postio_ui::schedule::remind_presets(postio_model::chrono_bridge::from_zoned(
+        &postio_ui::clock::now(),
+    ))
+    .into_iter()
+    .map(|(label, when)| SchedulePresetFfi {
+        label: label.to_owned(),
+        when: when.timestamp_millis(),
+    })
+    .collect()
 }

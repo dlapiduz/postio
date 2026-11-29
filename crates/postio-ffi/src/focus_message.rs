@@ -178,7 +178,7 @@ impl Session {
                 postio_model::chrono_bridge::from_timestamp(
                     envelope.date.unwrap_or(envelope.received_at),
                 ),
-                postio_ui::clock::now(),
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
             );
             attachments = chips(
                 envelope.content_type.as_deref(),

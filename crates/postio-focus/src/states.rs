@@ -286,7 +286,9 @@ impl FocusController {
     }
 
     pub(crate) fn now(&self) -> chrono::DateTime<chrono::Local> {
-        self.pickers.clock.unwrap_or_else(postio_ui::clock::now)
+        self.pickers
+            .clock
+            .unwrap_or_else(|| postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()))
     }
 }
 

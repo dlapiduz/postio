@@ -216,7 +216,6 @@ mod tests {
     use crate::account::Identity;
     use crate::ids::{AccountId, IdentityId, MailboxId, MessageId};
     use crate::message::MessageBody;
-    use chrono::{TimeZone, Utc};
 
     fn account(address: &str) -> Account {
         let mut account = Account::new("Test", EmailAddress::new(None::<String>, address));
@@ -228,16 +227,12 @@ mod tests {
         account
     }
 
-    fn received_at() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap()
+    fn received_at() -> jiff::Timestamp {
+        "2026-03-01T09:00:00Z".parse().unwrap()
     }
 
     fn a_message() -> Message {
-        let mut message = Message::new(
-            AccountId::new(1),
-            MailboxId::new(1),
-            crate::chrono_bridge::to_timestamp(received_at()),
-        );
+        let mut message = Message::new(AccountId::new(1), MailboxId::new(1), received_at());
         message.id = MessageId::new(42);
         message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
         message.to = vec![EmailAddress::new(None::<String>, "grace@example.com")];

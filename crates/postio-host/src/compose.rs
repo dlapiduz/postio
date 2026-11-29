@@ -22,7 +22,7 @@ pub const SUGGESTION_LIMIT: u32 = 8;
 
 /// From the clock seam, so a storyboard that stops the clock dates the Outbox by its own day.
 fn now() -> DateTime<Utc> {
-    postio_model::clock::now().with_timezone(&Utc)
+    postio_model::chrono_bridge::from_zoned(&postio_model::clock::now()).with_timezone(&Utc)
 }
 
 /// Autosave: the draft and its Drafts-folder upload are queued in one transaction.

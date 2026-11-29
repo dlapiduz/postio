@@ -171,8 +171,12 @@ impl Compose {
         } else {
             subject
         };
-        self.remind
-            .open(&self.frame.remind, None, &target, postio_ui::clock::now());
+        self.remind.open(
+            &self.frame.remind,
+            None,
+            &target,
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()),
+        );
     }
 
     pub fn sync_forwarded(&self, cap: Option<&str>) {

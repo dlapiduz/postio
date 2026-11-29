@@ -242,7 +242,10 @@ pub async fn mark_seen(
     let write = async {
         let (connection, _permit) = database.interactive_write().await?;
         SearchRepository::new(&connection)
-            .mark_seen(key, postio_ui::clock::now().to_utc())
+            .mark_seen(
+                key,
+                postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).to_utc(),
+            )
             .await
     };
     write.await.map_err(failed)

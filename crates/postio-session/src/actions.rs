@@ -34,7 +34,7 @@ mod keys;
 pub use focus::invitation_of;
 
 fn now() -> chrono::DateTime<Utc> {
-    postio_ui::clock::now().with_timezone(&Utc)
+    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc)
 }
 
 /// Named once so the registration and the match in `Actions::act` cannot drift apart.

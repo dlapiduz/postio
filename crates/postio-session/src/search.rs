@@ -57,7 +57,10 @@ pub async fn execute_with_snippets(
     if results.total_hits == 0
         && let Some(offer) = results.suggestion.clone()
     {
-        let offered = postio_search::parse(&offer.term, postio_ui::clock::now().date_naive());
+        let offered = postio_search::parse(
+            &offer.term,
+            postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).date_naive(),
+        );
         if let Some(mut found) = run(connection, account, &offered, scope, order).await
             && found.total_hits > 0
         {
@@ -99,7 +102,7 @@ async fn run(
             limit: HIT_LIMIT,
             order,
         },
-        postio_ui::clock::now().with_timezone(&Utc),
+        postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))
@@ -178,9 +181,9 @@ pub async fn conversations(
             order,
             offset,
             limit,
-            today: now.date_naive(),
+            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
         },
-        now.with_timezone(&Utc),
+        postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the conversation search did not run"))
@@ -215,7 +218,7 @@ pub async fn files(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: now.date_naive(),
+            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
         },
     )
     .await
@@ -241,7 +244,7 @@ pub async fn people(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: now.date_naive(),
+            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
         },
     )
     .await
@@ -267,9 +270,9 @@ pub async fn matching(
             order: ConversationOrder::Newest,
             offset: 0,
             limit: u32::MAX,
-            today: now.date_naive(),
+            today: postio_model::chrono_bridge::from_zoned(&now).date_naive(),
         },
-        now.with_timezone(&Utc),
+        postio_model::chrono_bridge::from_zoned(&now).with_timezone(&Utc),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the match to act on could not be walked"))
@@ -1070,7 +1073,7 @@ async fn limited(
             limit,
             order,
         },
-        postio_ui::clock::now().with_timezone(&Utc),
+        postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))
