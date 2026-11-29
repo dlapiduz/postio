@@ -21,6 +21,7 @@ use postio_body::markdown::DocPosition as SourcePosition;
 use postio_body::{
     ContentId, Document, EditHistory, EditIntent, EditStep, Projection, Selection, project,
 };
+use postio_ui::editor::markdown::Escapes;
 
 use super::surface::{ComposerSurface, Format, FormatState};
 use crate::reader::BlobSource;
@@ -54,6 +55,7 @@ pub(crate) struct Inner {
     source: Rc<dyn BlobSource>,
     pending: RefCell<Vec<input::Pending>>,
     quote_folded: Cell<bool>,
+    escapes: RefCell<Escapes>,
 }
 
 impl NativeSurface {
@@ -88,6 +90,7 @@ impl NativeSurface {
             format_watchers: RefCell::new(Vec::new()),
             source,
             pending: RefCell::new(Vec::new()),
+            escapes: RefCell::default(),
             quote_folded: Cell::new(true),
         });
         input::wire(&inner);
@@ -199,6 +202,7 @@ impl Inner {
         let old = self.projection.borrow().len();
         *self.document.borrow_mut() = document;
         *self.projection.borrow_mut() = project(&self.document.borrow(), None);
+        *self.escapes.borrow_mut() = Escapes::default();
         let patch = postio_body::Patch {
             delete: 0..old,
             insert: self.projection.borrow().text(),

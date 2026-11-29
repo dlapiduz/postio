@@ -4,7 +4,7 @@ use gtk::glib;
 use gtk::prelude::*;
 use postio_body::{DocPosition, EditIntent, Selection};
 use postio_ui::editor::keys::{KeyEdit, key_edit};
-use postio_ui::editor::markdown::{Typed, autolink_before, conversion_before};
+use postio_ui::editor::markdown::{Typed, autolink_before, conversion_before, escape_before};
 
 use super::Inner;
 
@@ -172,6 +172,9 @@ impl Inner {
                 Some(first) => self.dispatch_at(first, intent),
                 None => self.dispatch(intent),
             };
+            if self.escape() {
+                continue;
+            }
             if let Some(conversion) = self.conversion(Typed::Text) {
                 self.dispatch(EditIntent::Convert(conversion));
             } else if c.is_whitespace() {
@@ -180,9 +183,31 @@ impl Inner {
         }
     }
 
+    fn escape(&self) -> bool {
+        let head = self.selection_now().head;
+        let Some((text, escaped)) = self.typing_line(&Selection::caret(head.clone())) else {
+            return false;
+        };
+        if !escape_before(&text, head.offset as usize, &escaped) {
+            return false;
+        }
+        let at = |offset| DocPosition::new(head.path.clone(), offset);
+        let backslash = Selection::range(at(head.offset - 2), at(head.offset - 1));
+        self.dispatch_at(
+            backslash,
+            EditIntent::DeleteBackward(postio_body::Unit::Char),
+        );
+        let offset = self.projection.borrow().offset_of(&at(head.offset - 2));
+        self.escapes.borrow_mut().mark(offset);
+        let after_the_marker = Selection::caret(at(head.offset - 1));
+        self.place(&after_the_marker);
+        *self.selection.borrow_mut() = after_the_marker;
+        true
+    }
+
     fn autolink(&self) {
         let head = self.selection_now().head;
-        let Some(text) = self.typing_line(&Selection::caret(head.clone())) else {
+        let Some((text, _)) = self.typing_line(&Selection::caret(head.clone())) else {
             return;
         };
         let Some((end, conversion)) = autolink_before(&text, head.offset as usize - 1) else {
@@ -197,11 +222,12 @@ impl Inner {
 
     fn conversion(&self, typed: Typed) -> Option<postio_body::Conversion> {
         let selection = self.selection_now();
-        let text = self.typing_line(&selection)?;
-        conversion_before(&text, selection.head.offset as usize, typed)
+        let (text, escaped) = self.typing_line(&selection)?;
+        conversion_before(&text, selection.head.offset as usize, typed, &escaped)
     }
 
-    fn typing_line(&self, selection: &Selection) -> Option<String> {
+    /// The caret's line, and the offsets in it a `\\` made literal.
+    fn typing_line(&self, selection: &Selection) -> Option<(String, Vec<usize>)> {
         if !selection.is_collapsed()
             || postio_ui::editor::format::format_state(&self.document.borrow(), selection)
                 .inline_code
@@ -216,6 +242,10 @@ impl Inner {
         let to = self
             .buffer
             .iter_at_offset((line.text_start + line.len) as i32);
-        Some(self.buffer.slice(&from, &to, true).to_string())
+        let escaped = self
+            .escapes
+            .borrow()
+            .within(line.text_start..line.text_start + line.len);
+        Some((self.buffer.slice(&from, &to, true).to_string(), escaped))
     }
 }

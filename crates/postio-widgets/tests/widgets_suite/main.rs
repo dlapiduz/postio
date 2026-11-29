@@ -259,6 +259,10 @@ const CASES: &[(&str, fn())] = &[
         composer_formatting::strikethrough_and_inline_code_mark_the_selection as fn(),
     ),
     (
+        "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",
+        composer_formatting::a_backslash_keeps_the_marker_after_it_literal as fn(),
+    ),
+    (
         "composer_native_render::each_block_and_mark_is_drawn_by_its_tag",
         composer_native_render::each_block_and_mark_is_drawn_by_its_tag as fn(),
     ),

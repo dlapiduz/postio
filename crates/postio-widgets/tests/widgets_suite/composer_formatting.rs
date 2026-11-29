@@ -155,3 +155,30 @@ pub fn strikethrough_and_inline_code_mark_the_selection() {
     );
     window.close();
 }
+
+pub fn a_backslash_keeps_the_marker_after_it_literal() {
+    let window = Window::default();
+    let composer = native(&window);
+    assert_eq!(
+        typed(&composer, "\\*not italic\\*"),
+        [t("*not italic*")],
+        "no backslashes and no italics"
+    );
+    let view = composer
+        .test_body_widget()
+        .downcast::<gtk::TextView>()
+        .unwrap();
+    let buffer = view.buffer();
+    buffer.place_cursor(&buffer.start_iter());
+    buffer.insert_interactive_at_cursor("so ", true);
+    drain();
+    buffer.place_cursor(&buffer.end_iter());
+    buffer.insert_interactive_at_cursor("*", true);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![t("so *not italic**")])],
+        "a later `*` pairs with neither escaped one, after an edit before them"
+    );
+    window.close();
+}
