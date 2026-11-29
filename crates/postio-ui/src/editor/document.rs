@@ -70,12 +70,6 @@ pub fn editor_css(presentation: Presentation) -> String {
     css
 }
 
-/// Needed outside the document too: a web view between documents has nothing to paint, which is the
-/// white flash.
-pub fn editor_ground(dark: bool) -> &'static str {
-    crate::reader::document::reader_ground(dark)
-}
-
 fn dark_tokens_restated() -> String {
     use crate::reader::document::{DARK_BLOCK, PALETTE};
 
@@ -145,26 +139,6 @@ mod tests {
     }
 
     #[test]
-    fn the_ground_resolves_in_both_schemes_and_they_differ() {
-        let light = editor_ground(false);
-        let dark = editor_ground(true);
-        assert!(light.starts_with('#'), "not a colour: {light:?}");
-        assert!(dark.starts_with('#'), "not a colour: {dark:?}");
-        assert_ne!(light, dark, "one ground for both schemes is one too few");
-    }
-
-    #[test]
-    fn the_editor_ground_is_the_readers_ground() {
-        for dark in [false, true] {
-            assert_eq!(
-                editor_ground(dark),
-                crate::reader::document::reader_ground(dark),
-                "the composer and the reader disagree about the page colour"
-            );
-        }
-    }
-
-    #[test]
     fn a_scheme_change_produces_a_different_sheet_from_the_same_input() {
         let light = editor_css(Presentation::default());
         let dark = editor_css(Presentation {
@@ -188,7 +162,11 @@ mod tests {
                 dark,
                 ..Presentation::default()
             });
-            assert_eq!(last_ground(&css), editor_ground(dark), "dark = {dark}");
+            assert_eq!(
+                last_ground(&css),
+                crate::reader::document::reader_ground(dark),
+                "dark = {dark}"
+            );
         }
     }
 

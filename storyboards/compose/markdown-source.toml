@@ -53,9 +53,9 @@ check   = { keyboard.field = "body", keyboard.typing = true, app.focus.composer.
 expect  = "The rich view is back: the words, then an open task, \"☐ call the vendor\", drawn as a list item with its box. The caret is at the end of the task's words. The quote below is the same quote, untouched."
 
 [[step]]
-command = "strikethrough"
-check   = { app.focus.composer.view = "rich", app.focus.composer.status = "Strikethrough is in the Markdown view for now · ctrl+alt+s" }
-expect  = "In the rich view, Strikethrough says where it is for now on a line under the editor -- \"Strikethrough is in the Markdown view for now · ctrl+alt+s\" -- and nothing in the message changes."
+command = "code_block"
+check   = { app.focus.composer.view = "rich", app.focus.composer.status = "Code block is in the Markdown view for now · ctrl+alt+s" }
+expect  = "In the rich view, Code block says where it is for now on a line under the editor -- \"Code block is in the Markdown view for now · ctrl+alt+s\" -- and nothing in the message changes."
 
 [[step]]
 key     = "mod+z"

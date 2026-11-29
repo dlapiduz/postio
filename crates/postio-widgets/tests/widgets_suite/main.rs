@@ -49,17 +49,8 @@ mod composer_signature_default;
 mod composer_size;
 mod composer_toolbar;
 mod composer_tracking_notice;
-mod composer_warm;
 mod display_required;
 mod drag_out;
-mod editable_dialect;
-mod editor_appearance;
-mod editor_bridge;
-mod editor_format;
-mod editor_images;
-mod editor_markdown;
-mod editor_profile;
-mod editor_teardown;
 mod first_frame;
 mod harness;
 mod jank;
@@ -211,6 +202,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_caret::a_selection_keeps_its_place_across_a_patch_of_another_block",
         composer_native_caret::a_selection_keeps_its_place_across_a_patch_of_another_block as fn(),
+    ),
+    (
+        "composer_native_caret::the_caret_crosses_the_views_as_a_place_in_the_document",
+        composer_native_caret::the_caret_crosses_the_views_as_a_place_in_the_document as fn(),
+    ),
+    (
+        "composer_native_caret::a_loaded_body_takes_typing_at_its_start",
+        composer_native_caret::a_loaded_body_takes_typing_at_its_start as fn(),
     ),
     (
         "composer_native_ime::a_cjk_composition_in_a_list_item_is_one_commit_and_one_undo",
@@ -588,14 +587,6 @@ const CASES: &[(&str, fn())] = &[
         composer_document::the_body_round_trips_through_the_neutral_document as fn(),
     ),
     (
-        "composer_document::gtk_injects_the_one_bridge_postio_ui_assembles",
-        composer_document::gtk_injects_the_one_bridge_postio_ui_assembles as fn(),
-    ),
-    (
-        "composer_document::the_caret_crosses_the_bridge_as_a_place_in_the_document",
-        composer_document::the_caret_crosses_the_bridge_as_a_place_in_the_document as fn(),
-    ),
-    (
         "composer_focus::focus_lands_when_the_composer_opens_before_the_window_is_ever_mapped",
         composer_focus::focus_lands_when_the_composer_opens_before_the_window_is_ever_mapped as fn(),
     ),
@@ -742,54 +733,6 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_tracking_notice::replying_to_a_tracking_link_shows_the_notice_and_a_same_domain_link_does_not",
         composer_tracking_notice::replying_to_a_tracking_link_shows_the_notice_and_a_same_domain_link_does_not as fn(),
-    ),
-    (
-        "composer_warm::the_editing_surface_can_be_warmed_before_anyone_composes",
-        composer_warm::the_editing_surface_can_be_warmed_before_anyone_composes as fn(),
-    ),
-    (
-        "editor_appearance::the_editing_surface_is_dark_in_dark_mode_and_never_white",
-        editor_appearance::the_editing_surface_is_dark_in_dark_mode_and_never_white as fn(),
-    ),
-    (
-        "editor_bridge::an_edit_becomes_the_document_and_undo_walks_typing_runs",
-        editor_bridge::an_edit_becomes_the_document_and_undo_walks_typing_runs as fn(),
-    ),
-    (
-        "editor_bridge::the_editor_page_says_when_its_script_is_listening",
-        editor_bridge::the_editor_page_says_when_its_script_is_listening as fn(),
-    ),
-    (
-        "editor_bridge::a_loaded_page_takes_typing_at_the_start_of_the_body",
-        editor_bridge::a_loaded_page_takes_typing_at_the_start_of_the_body as fn(),
-    ),
-    (
-        "editor_bridge::the_caret_is_drawn_only_while_the_body_has_the_keyboard",
-        editor_bridge::the_caret_is_drawn_only_while_the_body_has_the_keyboard as fn(),
-    ),
-    (
-        "editor_format::every_formatting_command_lands_as_canonical_structure",
-        editor_format::every_formatting_command_lands_as_canonical_structure as fn(),
-    ),
-    (
-        "editor_images::inline_images_render_from_the_blob_store_and_remote_ones_never_load",
-        editor_images::inline_images_render_from_the_blob_store_and_remote_ones_never_load as fn(),
-    ),
-    (
-        "editor_markdown::typed_markdown_becomes_the_formatting_its_command_produces",
-        editor_markdown::typed_markdown_becomes_the_formatting_its_command_produces as fn(),
-    ),
-    (
-        "editor_profile::the_editing_profile_runs_our_script_and_nothing_else",
-        editor_profile::the_editing_profile_runs_our_script_and_nothing_else as fn(),
-    ),
-    (
-        "editor_teardown::closing_editors_releases_their_webviews",
-        editor_teardown::closing_editors_releases_their_webviews as fn(),
-    ),
-    (
-        "editable_dialect::webkit_editing_gestures_stay_inside_the_canonical_subset",
-        editable_dialect::webkit_editing_gestures_stay_inside_the_canonical_subset as fn(),
     ),
     (
         "onboarding::a_repair_arrives_with_the_address_and_the_servers_already_filled_in",

@@ -145,11 +145,10 @@ pub enum Preset {
     Locked,
     AgentsShared,
     Vault,
-    NativeComposer,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 21] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Filtering),
         Preset::Settings(Section::Filters),
@@ -171,7 +170,6 @@ impl Preset {
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
-        Preset::NativeComposer,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
@@ -198,7 +196,6 @@ impl Preset {
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
-            Preset::NativeComposer => "native-composer",
         }
     }
 
@@ -209,7 +206,7 @@ impl Preset {
     fn apply(self, started: &Started) -> Result<(), String> {
         let window = &started.window;
         match self {
-            Preset::Vault | Preset::NativeComposer => Ok(()),
+            Preset::Vault => Ok(()),
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -784,26 +781,10 @@ fn deliver_input(
             delivered.context = Some(context_name(window));
             press(window, &binding, delivery)
         }
-        Input::Type(text) => {
-            // The composer's body is a web view, not a `GtkText`: it takes text through the editor.
-            let composer_body = |_widget: &gtk::Widget, typed: &str| -> bool {
-                let Some(composer) = window.composer() else {
-                    return false;
-                };
-                if composer.focused_field() != Some(postio_widgets::composer::Field::Body) {
-                    return false;
-                }
-                let escaped = serde_json::to_string(typed).unwrap_or_default();
-                composer.test_body_eval(&format!(
-                    "document.execCommand('insertText', false, {escaped})"
-                ));
-                true
-            };
-            match deliver::type_text(window.upcast_ref(), text, Some(&composer_body)) {
-                deliver::TypeOutcome::Typed => StepOutcome::Delivered,
-                deliver::TypeOutcome::NothingToTypeInto => StepOutcome::NothingToTypeInto,
-            }
-        }
+        Input::Type(text) => match deliver::type_text(window.upcast_ref(), text, None) {
+            deliver::TypeOutcome::Typed => StepOutcome::Delivered,
+            deliver::TypeOutcome::NothingToTypeInto => StepOutcome::NothingToTypeInto,
+        },
         Input::Wait(Wait::Ms(ms)) => {
             pump(Duration::from_millis(*ms));
             StepOutcome::Delivered
@@ -1099,10 +1080,6 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let native = board.preset.as_deref() == Some(Preset::NativeComposer.id());
-    postio_widgets::composer::surface::test_choose(
-        native.then_some(postio_widgets::composer::surface::SurfaceKind::Native),
-    );
     let started = match acting(base, size, &board.name, hold_body, vault).await {
         Ok(started) => started,
         Err(message) => {
@@ -1484,16 +1461,6 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
             Delivery::Chain,
         );
         pump(Duration::from_millis(200));
-    }
-    // The composer's body paints and listens only once its script has loaded (#1716): judged
-    // earlier, any press "changes" the frame as the editor finishes drawing.
-    if started.window.observe().composer.open
-        && let Some(composer) = started.window.composer()
-    {
-        pump_until(Duration::from_secs(5), || {
-            composer.test_body_eval("window.postioEditorReady === true ? 'ready' : ''") == "ready"
-        });
-        pump(Duration::from_millis(300));
     }
     Some(started)
 }

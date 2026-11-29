@@ -5,12 +5,9 @@
 //! Until a handler is connected the composer leaves the draft in place and says so on the status
 //! line, rather than lose the mail into an unconnected seam.
 
-pub mod editor;
 pub mod native;
-pub mod scheme;
 pub mod source_view;
 pub mod surface;
-pub mod web_process;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -290,8 +287,8 @@ enum RemoteState {
 
 type BlobLookup = Rc<RefCell<Option<Box<dyn Fn(&str) -> Option<(Vec<u8>, String)>>>>>;
 
-/// Synchronous and local, like `crate::reader::BlobSource`, because that is what a scheme handler
-/// can await.
+/// Synchronous and local, like `crate::reader::BlobSource`, because the surface draws an inline
+/// image while it lays the body out.
 type AttachmentBytes = Box<dyn Fn(&Attachment) -> Option<Vec<u8>>>;
 
 /// A handler that blocks reading a large file blocks the composer: slow work belongs on a task the
@@ -546,18 +543,6 @@ impl Default for Composer {
 impl Composer {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Safe to call more than once and a no-op once anything has been loaded, so it cannot discard
-    /// a draft.
-    /// The first load starts a WebKit web process, so call it on an idle turn once the window is up
-    /// (#1216).
-    pub fn warm(&self) {
-        self.imp().body.warm();
-    }
-
-    pub fn is_warm(&self) -> bool {
-        self.imp().body.is_warm()
     }
 
     pub fn open(&self, draft: Draft) {
@@ -2074,25 +2059,6 @@ impl Composer {
         imp.attach_hint.set_visible(!framed);
     }
 
-    /// Colours are read from probes wearing the reader's `.postio-flow-*` classes, so none is
-    /// written in Rust and the body follows the host's light and dark.
-    pub fn flow_in_column(&self) {
-        let Some(column) = self.child().and_downcast::<gtk::Box>() else {
-            return;
-        };
-        let mut probes = Vec::new();
-        for (variable, class) in std::iter::once((editor::GROUND, "postio-flow-ground"))
-            .chain(crate::reader::view::FLOW_PALETTE)
-        {
-            let probe = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            probe.add_css_class(class);
-            probe.set_accessible_role(gtk::AccessibleRole::Presentation);
-            column.append(&probe);
-            probes.push((variable, probe.upcast::<gtk::Widget>()));
-        }
-        self.imp().body.flow_in(probes);
-    }
-
     pub fn add_field_row(&self, row: &impl IsA<gtk::Widget>) {
         self.imp().fields.append(row);
     }
@@ -2699,8 +2665,8 @@ impl Composer {
                 move |_| composer.body_edited()
             ));
 
-        // At CAPTURE phase on purpose: WebKit keeps its own undo on a contenteditable surface, and
-        // letting the keystroke through would run two histories against one document.
+        // At CAPTURE phase on purpose: the text view binds these keys too, and letting the
+        // keystroke through would run a second history against one document.
         let editing = gtk::EventControllerKey::new();
         editing.set_propagation_phase(gtk::PropagationPhase::Capture);
         editing.connect_key_pressed(glib::clone!(
@@ -2717,8 +2683,8 @@ impl Composer {
                     gdk::Key::z if !shift => composer.undo_edit(),
                     gdk::Key::z | gdk::Key::Z if shift => composer.redo_edit(),
                     gdk::Key::y => composer.redo_edit(),
-                    // A paste whose clipboard holds pixels is ours: WebKit would write an
-                    // unresolvable fake URL into the DOM (#341).
+                    // A paste whose clipboard holds pixels is ours: the image must become a part
+                    // the body can reference (#341).
                     gdk::Key::v if !shift => {
                         if composer.paste_image() {
                             glib::Propagation::Stop
@@ -3341,11 +3307,6 @@ impl Composer {
     #[doc(hidden)]
     pub fn test_body_widget(&self) -> gtk::Widget {
         self.imp().body.widget()
-    }
-
-    #[doc(hidden)]
-    pub fn test_body_eval(&self, script: &str) -> String {
-        self.imp().body.test_eval(script)
     }
 
     #[doc(hidden)]

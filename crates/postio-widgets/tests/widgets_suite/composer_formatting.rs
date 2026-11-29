@@ -10,7 +10,7 @@ use crate::support_compose::{Window, composer};
 
 fn native(window: &Window) -> Composer {
     window.present();
-    let composer = composer::install_native(window);
+    let composer = composer::install(window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: Some(String::new()),

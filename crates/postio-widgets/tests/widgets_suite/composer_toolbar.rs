@@ -1,5 +1,6 @@
 use crate::support_compose::find;
 use crate::support_compose::settle as pump;
+use crate::support_compose::settle_until as settle;
 use std::time::{Duration, Instant};
 
 use crate::support_compose::Window;
@@ -9,49 +10,8 @@ use gtk::gdk;
 use gtk::prelude::*;
 use postio_body::{Block, Inline};
 
-/// 20 s is still 20x a bridge round trip, so a real stall has room but a gate run cannot lose two
-/// minutes (#741).
+/// A real stall has room, but a gate run cannot lose two minutes (#741).
 const SETTLE_DEADLINE: Duration = Duration::from_secs(20);
-
-/// Turns a timeout into a diagnosis: slow means a contended machine, fast means the awaited report
-/// was never going to arrive.
-fn bridge_latency(composer: &composer::Composer) -> Duration {
-    let start = Instant::now();
-    composer.test_body_eval("'ping'");
-    start.elapsed()
-}
-
-fn settle(composer: &composer::Composer, what: &str, done: impl Fn() -> bool) {
-    let limit = postio_test_support::scaled(SETTLE_DEADLINE);
-    let deadline = Instant::now() + limit;
-    while Instant::now() < deadline {
-        while glib::MainContext::default().iteration(false) {}
-        if done() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    if done() {
-        return;
-    }
-    let bridge = bridge_latency(composer);
-    if bridge > Duration::from_secs(1) {
-        panic!(
-            "timed out waiting for {what} after {limit:?} -- but a trivial \
-             bridge round trip alone just took {bridge:?}, so this machine is \
-             contended and the wait above was racing load, not a real regression; \
-             re-run somewhere quieter"
-        );
-    }
-    panic!(
-        "timed out waiting for {what} after {limit:?} -- the bridge answered a \
-         trivial round trip in {bridge:?} once the wait was over, so it is alive \
-         now. That is one sample taken after the fact and it does not establish \
-         that the report never came: a starved web process can be idle and \
-         responsive the moment it is finally asked. Raise POSTIO_TEST_PATIENCE \
-         and see whether it still fails before concluding anything (#957)"
-    );
-}
 
 fn toggle(composer: &composer::Composer, class: &str) -> gtk::ToggleButton {
     find(composer.upcast_ref::<gtk::Widget>(), class)
@@ -128,13 +88,12 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
         );
     }
 
-    // Focus the body first: WebKit only arms editing commands in a focused frame.
     composer.test_focus_field(composer::Field::Body);
     pump();
     composer.test_set_body("make this strong");
     composer.test_select_body(0, 5, 9);
     bold.emit_clicked();
-    settle(&composer, "bold from the toolbar to land as Strong", || {
+    settle("bold from the toolbar to land as Strong", || {
         matches!(
             composer.document().blocks.first(),
             Some(Block::Paragraph(inlines))
@@ -151,28 +110,27 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     // caret does.
     composer.test_select_body(0, 0, 2);
     settle(
-        &composer,
         "the bold toggle to clear once the caret leaves Strong",
         || !bold.is_active(),
     );
     composer.test_select_body(1, 1, 3);
-    settle(&composer, "the bold toggle to light inside Strong", || {
+    settle("the bold toggle to light inside Strong", || {
         bold.is_active()
     });
 
     composer.test_select_body(1, 0, 4);
     bold.emit_clicked();
-    settle(&composer, "bold to toggle back off", || {
+    settle("bold to toggle back off", || {
         matches!(
             composer.document().blocks.first(),
             Some(Block::Paragraph(inlines))
                 if !inlines.iter().any(|inline| matches!(inline, Inline::Strong(_)))
         )
     });
-    settle(&composer, "the toggle to follow", || !bold.is_active());
+    settle("the toggle to follow", || !bold.is_active());
 
     quote.emit_clicked();
-    settle(&composer, "the quote block to land", || {
+    settle("the quote block to land", || {
         matches!(composer.document().blocks.first(), Some(Block::Quote(_)))
     });
 }

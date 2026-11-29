@@ -4,11 +4,8 @@
 # whose `**` stays literal, `- [ ] ` a task with a box, and Tab nests it.
 #
 # New behaviour, red on `main`: the WebView leaves the sequences as typed.
-# On the native surface by its preset until spec 015's step 4 makes it the
-# only one.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/014-compose-formatting US2" }
-preset = "native-composer"
 proof  = "base"
 
 [[step]]

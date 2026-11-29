@@ -53,7 +53,7 @@ pub fn a_keystroke_in_five_thousand_words_touches_one_block() {
 pub fn a_long_draft_opens_with_no_web_process() {
     let window = Window::default();
     window.present();
-    let composer = composer::install_native(&window);
+    let composer = composer::install(&window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: Some(five_thousand_words()),

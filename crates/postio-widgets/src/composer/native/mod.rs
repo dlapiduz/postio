@@ -357,8 +357,6 @@ impl ComposerSurface for NativeSurface {
         self.inner.buffer.place_cursor(&end);
     }
 
-    fn flow_in(&self, _probes: Vec<(&'static str, gtk::Widget)>) {}
-
     fn caret(&self, done: Box<dyn FnOnce(Option<SourcePosition>)>) {
         done(self.test_caret());
     }
@@ -380,12 +378,6 @@ impl ComposerSurface for NativeSurface {
         );
         self.inner.show(document, at);
         self.inner.notify();
-    }
-
-    fn warm(&self) {}
-
-    fn is_warm(&self) -> bool {
-        true
     }
 
     fn test_type(&self, text: &str) {
@@ -420,9 +412,5 @@ impl ComposerSurface for NativeSurface {
                 &buffer.iter_at_offset((start + from) as i32),
             );
         }
-    }
-
-    fn test_eval(&self, _script: &str) -> String {
-        String::new()
     }
 }

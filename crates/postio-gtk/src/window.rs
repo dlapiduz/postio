@@ -167,7 +167,6 @@ mod imp {
         pub moves: RefCell<Option<Rc<crate::move_picker::MovePicker>>>,
         pub driven_picker: RefCell<Option<Rc<crate::controller_picker::ControllerPicker>>>,
         pub compose: RefCell<Option<Rc<crate::compose::Compose>>>,
-        pub warm: Cell<bool>,
         pub capture: RefCell<Option<Rc<crate::capture::CaptureSheet>>>,
         pub surfaces: RefCell<Vec<postio_focus::SurfaceKind>>,
         pub told_shown: Cell<Option<MessageId>>,
@@ -248,7 +247,6 @@ mod imp {
                 pending_link: RefCell::default(),
                 pending_mailto: RefCell::default(),
                 compose: RefCell::default(),
-                warm: Cell::default(),
                 filtered: RefCell::default(),
                 contacts: RefCell::default(),
                 calendar: RefCell::default(),
@@ -1498,7 +1496,6 @@ impl FocusWindow {
         glib::Propagation::Stop
     }
 
-    /// A `WebView`, which no type test says is being typed in (#602).
     pub(crate) fn composer_body_has_keyboard(&self) -> bool {
         self.compose().is_some_and(|compose| {
             compose.composer().focused_field() == Some(postio_widgets::composer::Field::Body)
@@ -1565,9 +1562,6 @@ impl FocusWindow {
             self,
             move || window.run_in_controller(CommandId::ExpandQuoted)
         ));
-        if self.imp().warm.get() {
-            compose.warm();
-        }
         crate::settings::place_signatures(compose.composer(), &self.imp().compose_config.borrow());
         if let Some(pane) = self.imp().reading_pane.borrow().as_ref()
             && self.imp().placement.get() == postio_ui::focus_dialog::Placement::Pane
@@ -1770,13 +1764,6 @@ impl FocusWindow {
     pub fn open_thread_draft(&self, draft: postio_model::DraftId) {
         if let Some(compose) = self.compose() {
             compose.open_thread_draft(draft);
-        }
-    }
-
-    pub fn warm_composer(&self) {
-        self.imp().warm.set(true);
-        if let Some(compose) = self.compose() {
-            compose.warm();
         }
     }
 
