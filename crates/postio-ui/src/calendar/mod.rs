@@ -1,3 +1,4 @@
+pub mod card;
 pub mod editor;
 pub mod grid;
 
@@ -134,7 +135,7 @@ pub fn agenda_rows<Z: TimeZone>(
     rows
 }
 
-fn calendar_words(name: &str) -> String {
+pub(crate) fn calendar_words(name: &str) -> String {
     if name.to_lowercase().ends_with("calendar") || name == "On this computer" {
         name.to_owned()
     } else {

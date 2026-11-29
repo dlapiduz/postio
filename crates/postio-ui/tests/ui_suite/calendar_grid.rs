@@ -296,3 +296,154 @@ fn a_timed_event_of_a_day_or_more_goes_to_the_all_day_row() {
     assert_eq!(cells[0].chips[0].id, "c");
     assert_eq!(cells[1].chips.len(), 1);
 }
+
+mod card {
+    use super::*;
+    use postio_ui::calendar::card::{CardLine, accessible_label, card, hour_marks, now_line};
+    use postio_ui::calendar::grid::Reply;
+
+    fn rich() -> Occurrence {
+        let mut o = timed("a", (9, 0), (10, 30));
+        o.title = "Atlas standup".to_owned();
+        o.calendar_name = "Work".to_owned();
+        o.detail = "Room 2".to_owned();
+        o.people = vec!["A".to_owned(), "B".to_owned()];
+        o
+    }
+
+    fn kinds(lines: &[CardLine]) -> Vec<&'static str> {
+        lines
+            .iter()
+            .map(|l| match l {
+                CardLine::Title(_) => "title",
+                CardLine::Time(_) => "time",
+                CardLine::Detail(_) => "detail",
+                CardLine::Avatars(_) => "avatars",
+            })
+            .collect()
+    }
+
+    #[test]
+    fn a_wide_card_under_34_tall_shows_only_the_title() {
+        assert_eq!(kinds(&card(&rich(), 300.0, 33.0).lines), ["title"]);
+    }
+
+    #[test]
+    fn a_wide_card_from_34_tall_adds_time_and_calendar() {
+        let lines = card(&rich(), 300.0, 34.0).lines;
+        assert_eq!(kinds(&lines), ["title", "time"]);
+        assert_eq!(
+            lines[1],
+            CardLine::Time("09:00\u{2013}10:30 \u{b7} Work".to_owned())
+        );
+    }
+
+    #[test]
+    fn a_wide_card_from_56_tall_adds_the_location_or_notes() {
+        let lines = card(&rich(), 300.0, 56.0).lines;
+        assert_eq!(kinds(&lines), ["title", "time", "detail"]);
+        assert_eq!(lines[2], CardLine::Detail("Room 2".to_owned()));
+    }
+
+    #[test]
+    fn a_wide_card_from_84_tall_adds_the_attendees() {
+        let lines = card(&rich(), 300.0, 84.0).lines;
+        assert_eq!(kinds(&lines), ["title", "time", "detail", "avatars"]);
+    }
+
+    #[test]
+    fn a_narrow_card_shows_the_time_from_34_without_the_calendar() {
+        let narrow = card(&rich(), 159.0, 200.0);
+        assert!(narrow.narrow);
+        assert_eq!(kinds(&narrow.lines), ["title", "time"]);
+        assert_eq!(
+            narrow.lines[1],
+            CardLine::Time("09:00\u{2013}10:30".to_owned())
+        );
+        assert_eq!(kinds(&card(&rich(), 159.0, 33.0).lines), ["title"]);
+    }
+
+    #[test]
+    fn a_card_exactly_160_wide_is_wide() {
+        assert!(!card(&rich(), 160.0, 100.0).narrow);
+    }
+
+    #[test]
+    fn empty_detail_and_no_attendees_leave_no_empty_lines() {
+        let mut o = rich();
+        o.detail.clear();
+        o.people.clear();
+        assert_eq!(kinds(&card(&o, 300.0, 120.0).lines), ["title", "time"]);
+    }
+
+    #[test]
+    fn an_unanswered_invitation_is_hatched_with_a_question_mark_after_the_title() {
+        let mut o = rich();
+        o.reply = Reply::NeedsAction;
+        let c = card(&o, 300.0, 20.0);
+        assert!(c.hatched);
+        assert_eq!(c.lines[0], CardLine::Title("Atlas standup ?".to_owned()));
+        assert!(!card(&rich(), 300.0, 20.0).hatched);
+    }
+
+    #[test]
+    fn the_accessible_label_is_title_time_calendar_and_your_reply() {
+        let mut o = rich();
+        o.reply = Reply::Accepted;
+        assert_eq!(
+            accessible_label(&o),
+            "Atlas standup, 09:00\u{2013}10:30, Work calendar, you accepted"
+        );
+        o.reply = Reply::NeedsAction;
+        assert!(accessible_label(&o).ends_with("you have not answered"));
+        o.reply = Reply::Tentative;
+        assert!(accessible_label(&o).ends_with("you said maybe"));
+        o.reply = Reply::Declined;
+        assert!(accessible_label(&o).ends_with("you declined"));
+    }
+
+    #[test]
+    fn with_no_reply_to_give_the_label_stops_at_the_calendar() {
+        assert_eq!(
+            accessible_label(&rich()),
+            "Atlas standup, 09:00\u{2013}10:30, Work calendar"
+        );
+    }
+
+    #[test]
+    fn an_all_day_event_is_labelled_all_day() {
+        let mut o = Occurrence::all_day("y", "Offsite", day(23), day(25));
+        o.calendar_name = "Work calendar".to_owned();
+        assert_eq!(accessible_label(&o), "Offsite, all day, Work calendar");
+    }
+
+    #[test]
+    fn the_now_line_sits_in_todays_column_with_the_time_as_its_label() {
+        let cols = columns(View::Plan, 1440.0);
+        let dates: Vec<NaiveDate> = (0..7).map(|i| day(30 - i as u32)).rev().collect();
+        let now = at(30, 11, 20);
+        let line = now_line(now, &dates, &cols, &TimeAxis::default()).unwrap();
+        assert_eq!(line.column, 6);
+        assert_eq!((line.x, line.w), (cols[6].x, cols[6].w));
+        assert_eq!(line.label, "11:20");
+        assert!((line.y - 206.67).abs() < 0.01);
+        assert_eq!(line.label_y, line.y - 7.0);
+    }
+
+    #[test]
+    fn the_now_line_is_absent_when_today_is_not_on_screen() {
+        let cols = columns(View::Day, 660.0);
+        assert!(now_line(at(30, 9, 0), &[day(29)], &cols, &TimeAxis::default()).is_none());
+    }
+
+    #[test]
+    fn hour_marks_run_from_the_first_to_the_last_visible_hour() {
+        let marks = hour_marks(&TimeAxis::default());
+        assert_eq!(marks.len(), 12);
+        assert_eq!((marks[0].y, marks[0].label.as_str()), (0.0, "08:00"));
+        assert_eq!(
+            (marks[11].y, marks[11].label.as_str()),
+            (11.0 * 62.0, "19:00")
+        );
+    }
+}
