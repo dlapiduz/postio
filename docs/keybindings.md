@@ -281,11 +281,11 @@ command from inside a text field.
 | `3` | Forward the attachments | Forward chooser (not the terminal) |  | `forward_what_3` |
 | `ctrl+shift+Down` | Show newer messages | Composer (not the terminal) |  | `show_newer` |
 | `ctrl+shift+q` | Expand quoted text | Composer (not the terminal) |  | `expand_quoted` |
-| `g e` | Calendar | List, thread, reader, search, folder list, calendar, calendar window |  | `go_to_calendar` |
+| `g e` or `ctrl+2` | Calendar | List, thread, reader, search, folder list, search results, calendar, calendar window |  | `go_to_calendar` |
 | `1` | Agenda | Calendar, calendar window |  | `calendar_agenda` |
 | `[` | Earlier | Calendar, calendar window |  | `calendar_previous` |
 | `]` | Later | Calendar, calendar window |  | `calendar_next` |
-| `t` | Today | Calendar, calendar window |  | `calendar_today` |
+| `.` | Today | Calendar, calendar window |  | `calendar_today` |
 | `ctrl+shift+o` | Open in its own window | Calendar (not the terminal) |  | `pop_out` |
 | `ctrl+shift+o` | Back into the main window | Calendar window (not the terminal) |  | `pop_in` |
 | `ctrl+w` | Close window | Everywhere (not the terminal) |  | `close_window` |

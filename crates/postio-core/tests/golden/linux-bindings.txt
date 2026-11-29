@@ -235,11 +235,18 @@ forward_what_2	2
 forward_what_3	3
 show_newer	ctrl+shift+Down
 expand_quoted	ctrl+shift+q
-go_to_calendar	g e
+go_to_calendar	g e | ctrl+2
 calendar_agenda	1
 calendar_previous	[
 calendar_next	]
-calendar_today	t
+calendar_today	.
+go_to_mail	
+calendar_day	
+calendar_plan	
+calendar_week	
+calendar_month	
+calendar_previous_day	
+calendar_next_day	
 pop_out	ctrl+shift+o
 pop_in	ctrl+shift+o
 close_window	ctrl+w

@@ -261,6 +261,11 @@ tasks below. Each line says why.
   - no collision in any context.
 
   O1 and O2 are recommendations the maintainer confirms on the PR; a default is one registry line to change. Regenerate `docs/keybindings.md` and `crates/postio-core/tests/golden/linux-bindings.txt`.
+
+  Built for the Mac's grids: the sections, the four views, `h`, `l`, `.` and O1. The views and
+  `go_to_mail` are offered on the Mac only until T041; GTK keeps `calendar_agenda` on `1`. Still
+  open: `email_attendees` to `E`, `reschedule_event`, `propose_time`, `join_call`,
+  `calendars_popover`, `cheat_sheet` in Calendar, and the two dialog contexts.
 - [ ] T040 [US1] [US6] Write failing cases in `crates/postio-focus/src/calendar.rs` and `surface_host.rs`, then implement them (`contracts/calendar-mode.md`, "Behaviour"):
   - sections: `mod+1` and `mod+2` keep each section's place; `Esc` at Calendar's root shows Mail; with Calendar popped out, `mod+2` raises its window;
   - `CalendarMode` with `View`, the anchor, the cursor and overlays (data-model);
