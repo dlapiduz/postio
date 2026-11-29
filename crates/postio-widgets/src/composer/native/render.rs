@@ -20,13 +20,19 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .name("emphasis")
         .style(gtk::pango::Style::Italic)
         .build());
+    // Tags take no CSS, so a grey that reads on both schemes stands in for the roles (spec 014's
+    // "muted ink" and "code ground").
+    let muted = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
+    let tint = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12);
     add(gtk::TextTag::builder()
         .name("strikethrough")
         .strikethrough(true)
+        .foreground_rgba(&muted)
         .build());
     add(gtk::TextTag::builder()
         .name("code")
         .family("monospace")
+        .background_rgba(&tint)
         .build());
     add(gtk::TextTag::builder()
         .name("link")
@@ -48,7 +54,6 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .name("prefix")
         .editable(false)
         .build());
-    let tint = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12);
     add(gtk::TextTag::builder()
         .name("quoted")
         .editable(false)

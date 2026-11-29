@@ -267,6 +267,11 @@ const CASES: &[(&str, fn())] = &[
         composer_native_render::each_block_and_mark_is_drawn_by_its_tag as fn(),
     ),
     (
+        "composer_native_render::struck_words_are_muted_and_inline_code_sits_on_the_code_ground",
+        composer_native_render::struck_words_are_muted_and_inline_code_sits_on_the_code_ground
+            as fn(),
+    ),
+    (
         "composer_native_render::the_reply_quote_is_one_unit_no_caret_enters",
         composer_native_render::the_reply_quote_is_one_unit_no_caret_enters as fn(),
     ),

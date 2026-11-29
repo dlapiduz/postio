@@ -257,6 +257,7 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
     let buttons = [
         ("postio-toolbar-bold", CommandId::Bold),
         ("postio-toolbar-italic", CommandId::Italic),
+        ("postio-toolbar-strikethrough", CommandId::Strikethrough),
         ("postio-toolbar-heading", CommandId::Heading1),
         ("postio-toolbar-bullet-list", CommandId::BulletList),
         ("postio-toolbar-numbered-list", CommandId::NumberedList),

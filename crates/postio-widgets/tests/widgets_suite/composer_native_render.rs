@@ -137,3 +137,19 @@ pub fn the_persons_words_stand_apart_from_the_reply_as_the_reader_spaces_paragra
     assert_eq!(space_below(&surface, "On 2026"), gap, "the attribution");
     assert_eq!(space_below(&surface, "first"), 0, "inside the quote");
 }
+
+pub fn struck_words_are_muted_and_inline_code_sits_on_the_code_ground() {
+    let surface = surface(Document {
+        blocks: vec![Block::Paragraph(vec![
+            Inline::Strikethrough(vec![t("gone")]),
+            t(" "),
+            Inline::Code("make".into()),
+        ])],
+    });
+    let table = surface.view().buffer().tag_table();
+    let strike = table.lookup("strikethrough").expect("a strikethrough tag");
+    assert!(strike.is_strikethrough_set() && strike.is_foreground_set());
+    let code = table.lookup("code").expect("a code tag");
+    assert!(code.is_background_set(), "inline code has a ground");
+    assert_eq!(code.family().as_deref(), Some("monospace"));
+}

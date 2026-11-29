@@ -141,6 +141,11 @@ pub fn strikethrough_and_inline_code_mark_the_selection() {
         "no refusal: {:?}",
         composer.status()
     );
+    assert!(
+        composer.marks_lit().contains(&"strikethrough"),
+        "the toolbar's Strikethrough button shows it is in force: {:?}",
+        composer.marks_lit()
+    );
 
     composer.test_select_body(1, 1, 4);
     composer.dispatch(CommandId::InlineCode);
