@@ -1573,10 +1573,10 @@ async fn people(connection: &postio_storage::Connection) {
                      SELECT a.id, ?2 - ?3, ?4 FROM addresses a WHERE a.contact_id = ?1",
                     postio_storage::sql::bind![
                         person.get(),
-                        postio_model::month_key(
+                        postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
                             chrono::DateTime::from_timestamp_millis(1_790_000_000_000)
-                                .expect("a date")
-                        ),
+                                .expect("a date"),
+                        )),
                         back,
                         share
                     ],

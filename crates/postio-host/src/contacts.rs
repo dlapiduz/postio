@@ -131,7 +131,10 @@ pub async fn contact_glance(
     let reader = database.read().await.ok()?;
     let contacts = ContactRepository::new(&reader);
     let stats = contacts
-        .stats(person.id, postio_model::month_key(now))
+        .stats(
+            person.id,
+            postio_model::month_key(postio_model::chrono_bridge::to_timestamp(now)),
+        )
         .await
         .ok()?;
     let open = contacts
@@ -851,7 +854,10 @@ pub async fn contact_card(
 ) -> Result<Option<postio_model::ContactCardRead>, postio_model::listing::StoreError> {
     let reader = database.read().await?;
     ContactRepository::new(&reader)
-        .card(person, postio_model::month_key(now) - 11)
+        .card(
+            person,
+            postio_model::month_key(postio_model::chrono_bridge::to_timestamp(now)) - 11,
+        )
         .await
         .map_err(store_error)
 }
@@ -2098,7 +2104,9 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
                 "{}: the card says {} messages and the list {}",
                 row.name, card.stats.messages, row.messages
             );
-            let this_month = postio_model::month_key(chrono::Utc::now());
+            let this_month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now(),
+            ));
             if let Some(last) = card.stats.last
                 && postio_model::month_key(last) > this_month - 12
                 && postio_model::month_key(last) <= this_month
