@@ -111,8 +111,8 @@ impl Grid {
         let pick = match aim {
             Aim::NextNotOver => visible
                 .iter()
-                .find(|event| !screen::is_all_day(event) && !screen::is_over(event, now))
-                .or_else(|| visible.iter().find(|event| !screen::is_over(event, now)))
+                .find(|event| !screen::is_all_day(event) && !screen::has_ended(event, now))
+                .or_else(|| visible.iter().find(|event| !screen::has_ended(event, now)))
                 .or_else(|| visible.last())
                 .map(|event| event.id.clone()),
             Aim::FirstOn(day) => first_on(day).or(kept),
