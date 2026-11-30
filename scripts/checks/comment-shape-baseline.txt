@@ -98,7 +98,7 @@ crates/postio-ffi/src/notify.rs 1
 crates/postio-ffi/src/palette.rs 1
 crates/postio-ffi/src/parts.rs 1
 crates/postio-ffi/src/saved_search.rs 1
-crates/postio-ffi/src/session.rs 35
+crates/postio-ffi/src/session.rs 34
 crates/postio-ffi/src/settings.rs 1
 crates/postio-ffi/src/stack.rs 1
 crates/postio-ffi/src/unsubscribe.rs 1
@@ -428,7 +428,6 @@ crates/postio-tui/tests/tui_suite/main.rs 1
 crates/postio-tui/tests/tui_suite/store_in_use.rs 1
 crates/postio-tui/tests/tui_suite/undo_key.rs 1
 crates/postio-ui/src/agent_access.rs 1
-crates/postio-ui/src/compose.rs 2
 crates/postio-ui/src/editor/markdown.rs 1
 crates/postio-ui/src/editor/markdown_edit.rs 4
 crates/postio-ui/src/editor/source.rs 8
@@ -494,7 +493,6 @@ macos/Sources/Postio/KeyMonitor.swift 2
 macos/Sources/Postio/Notifications.swift 1
 macos/Sources/Postio/PostioApp.swift 1
 macos/Sources/PostioAppKit/AppSurface.swift 1
-macos/Sources/PostioAppKit/ComposeEditor.swift 2
 macos/Sources/PostioAppKit/FocusListTable.swift 1
 macos/Sources/PostioAppKit/KeyEvent.swift 1
 macos/Sources/PostioAppKit/MenuBar.swift 3
@@ -525,7 +523,7 @@ macos/Sources/PostioKit/MenuPlan.swift 2
 macos/Sources/PostioKit/ReaderPaging.swift 2
 macos/Sources/PostioKit/RenderedOnce.swift 1
 macos/Sources/PostioKit/ResultsModel.swift 1
-macos/Sources/PostioKit/Session.swift 2
+macos/Sources/PostioKit/Session.swift 1
 macos/Sources/PostioKit/SessionLifetime.swift 1
 macos/Sources/PostioKit/SettingsAccounts.swift 1
 macos/Sources/PostioKit/StoreRefusal.swift 1
