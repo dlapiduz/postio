@@ -118,7 +118,10 @@ satisfy them rather than argue with them. The crate-level rules are in
   model or inference engine. A model the user runs on this machine and names
   in `config.toml` may be used: optional, off until named, local only, never
   required (a rule-based detector answers without it; spec 007, FR-165 to
-  FR-170). Other AI features are deferred to epic E12.
+  FR-170). Focus may also use that model to summarise a thread, suggest a
+  reply, rank search results by meaning, suggest a query, and answer a
+  question with references to the mail (specs/018-ai-assistance), each with
+  its own switch and a path that works without it.
 - **No backwards compatibility.** There are no installs to protect: no shims
   or deprecation paths. Migrations are still written.
 - **One fact, one home.** Cite a rule recorded elsewhere. Decisions go in
@@ -170,4 +173,4 @@ satisfy them rather than argue with them. The crate-level rules are in
   only the maintainer can make is labelled `needs-maintainer`; one an agent
   can make, `needs-architecture`.
 
-**Version**: 1.4.1 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-11-22
+**Version**: 1.5.0 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-11-30

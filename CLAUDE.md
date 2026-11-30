@@ -123,5 +123,6 @@ Skills: `/issue`, `/steward`, `/lanes`, `/preflight`, `/add-fixture`,
 `docs/PRODUCT.md` (the app says "Flagged", never "Starred"). Keys:
 `docs/keybindings.md` (generated). Decisions: `docs/decisions/`, then
 `specs/`. Visual truth: spec 007's `screens.md`. v1 scope: Linux, IMAP and
-SMTP with OAuth, one preset table, no AI inside Postio. A release is a PR:
+SMTP with OAuth, one preset table, AI only through a model the person
+runs on this machine (constitution, Scope). A release is a PR:
 `scripts/release-prepare.sh X.Y.Z`.
