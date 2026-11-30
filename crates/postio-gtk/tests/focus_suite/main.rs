@@ -483,6 +483,10 @@ const CASES: &[(&str, fn())] = &[
         results::quick_look_stays_put_while_j_walks as fn(),
     ),
     (
+        "results::clicking_a_result_while_another_is_open_opens_the_one_clicked",
+        results::clicking_a_result_while_another_is_open_opens_the_one_clicked as fn(),
+    ),
+    (
         "bar::a_hit_steps_the_results_and_its_own_thread",
         bar::a_hit_steps_the_results_and_its_own_thread as fn(),
     ),

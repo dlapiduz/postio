@@ -2582,6 +2582,11 @@ impl FocusController {
         self.results.as_ref()?.row(position, &words)
     }
 
+    pub fn result_row_of(&self, message: MessageId) -> Option<ResultRow> {
+        let position = self.results.as_ref()?.position_of(message)?;
+        self.result_row(position)
+    }
+
     pub fn result_file(&self, position: u64) -> Option<FileCard> {
         let words = self.results_words();
         self.results.as_ref()?.file_card(position, &words)
@@ -3649,6 +3654,17 @@ impl FocusController {
                 if moved.is_some() && looking {
                     steps.extend(self.look());
                 }
+                steps
+            }
+            Input::ResultsOpen(position) => {
+                let Some(results) = self.results.as_mut() else {
+                    return Vec::new();
+                };
+                let mut steps = cursor_moved(results.point(position));
+                steps.extend(
+                    self.results_command(CommandId::OpenMessage)
+                        .unwrap_or_default(),
+                );
                 steps
             }
             Input::SearchPopover(kind) => self.open_popover(kind),

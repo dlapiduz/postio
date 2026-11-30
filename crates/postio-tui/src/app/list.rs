@@ -121,6 +121,10 @@ impl App {
                 host: postio_focus::Host::Own,
                 ..
             } if self.over_filtered() => self.show_surface_intent(intent).unwrap_or_default(),
+            intent @ Intent::OpenMessage {
+                host: postio_focus::Host::Own,
+                ..
+            } if self.results.is_some() => self.show_bar_intent(&intent).unwrap_or_default(),
             intent @ (Intent::OpenMessage { .. }
             | Intent::CloseSurface(SurfaceKind::Message)
             | Intent::Reader(_)
