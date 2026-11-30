@@ -5714,10 +5714,12 @@ dependencies = [
  "postio-test-support",
  "postio-ui",
  "postio-vault",
+ "serde",
  "stacker",
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
  "tracing",
  "uniffi",
 ]
@@ -6215,6 +6217,7 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "toml",
 ]
 
 [[package]]

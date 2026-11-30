@@ -1,0 +1,79 @@
+# The composer conformance table (spec 015 FR-017): one script of a person's inputs and the
+# draft it must leave, played on each toolkit's surface. Steps are one of:
+#   text = "..."     typed, one character at a time
+#   key = "..."      an editing key, spelled as postio_ui::editor::keys::EDITING_KEYS spells it
+#   command = "..."  a composer registry command id
+#   mark = "..."     an input method's uncommitted text
+#   commit = "..."   the input method's commit of the open composition
+# `start` is the draft's markup (an empty paragraph when absent); the caret starts at its end.
+
+[[case]]
+name = "plain typing"
+steps = [{ text = "Hello" }]
+expect = "<p>Hello</p>"
+
+[[case]]
+name = "Return splits the paragraph"
+steps = [{ text = "one" }, { key = "Return" }, { text = "two" }]
+expect = "<p>one</p><p>two</p>"
+
+[[case]]
+name = "a dash and a space start a bullet list"
+steps = [{ text = "- one" }, { key = "Return" }, { text = "two" }]
+expect = "<ul><li><p>one</p></li><li><p>two</p></li></ul>"
+
+[[case]]
+name = "Return on an empty last item leaves the list"
+steps = [{ text = "- one" }, { key = "Return" }, { key = "Return" }, { text = "after" }]
+expect = "<ul><li><p>one</p></li></ul><p>after</p>"
+
+[[case]]
+name = "Tab nests an item under the one above"
+steps = [{ text = "- one" }, { key = "Return" }, { key = "Tab" }, { text = "two" }]
+expect = "<ul><li><p>one</p><ul><li><p>two</p></li></ul></li></ul>"
+
+[[case]]
+name = "a number and a dot start a numbered list"
+steps = [{ text = "1. first" }]
+expect = "<ol><li><p>first</p></li></ol>"
+
+[[case]]
+name = "a hash and a space make a heading"
+steps = [{ text = "# Plan" }]
+expect = "<h1>Plan</h1>"
+
+[[case]]
+name = "a closing double asterisk makes bold"
+steps = [{ text = "a **b** c" }]
+expect = "<p>a <strong>b</strong> c</p>"
+
+[[case]]
+name = "an escaped asterisk stays a character"
+steps = [{ text = "\\*not*" }]
+expect = "<p>*not*</p>"
+
+[[case]]
+name = "a web address becomes a link at the next space"
+steps = [{ text = "see https://example.com now" }]
+expect = "<p>see <a href=\"https://example.com\">https://example.com</a> now</p>"
+
+[[case]]
+name = "Backspace through a paragraph and its start joins it to the one above"
+steps = [{ text = "one" }, { key = "Return" }, { text = "two" }, { key = "BackSpace" }, { key = "BackSpace" }, { key = "BackSpace" }, { key = "BackSpace" }]
+expect = "<p>one</p>"
+
+[[case]]
+name = "line_break breaks the line inside the paragraph"
+steps = [{ text = "one" }, { command = "line_break" }, { text = "two" }]
+expect = "<p>one<br>two</p>"
+
+[[case]]
+name = "bold at the caret marks what is typed next"
+steps = [{ text = "a " }, { command = "bold" }, { text = "b" }]
+expect = "<p>a <strong>b</strong></p>"
+
+[[case]]
+name = "a composition into a list item commits as typed text"
+start = "<ul><li>a</li></ul>"
+steps = [{ mark = "に" }, { mark = "にほ" }, { mark = "にほん" }, { commit = "日本語" }]
+expect = "<ul><li><p>a日本語</p></li></ul>"

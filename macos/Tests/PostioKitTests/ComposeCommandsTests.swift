@@ -141,10 +141,19 @@ import Testing
 
     @Test func aMarkdownOnlyCommandInTheRichViewSaysWhereItIs() {
         let composer = model()
-        #expect(ComposeCommands.run("heading_3", on: composer, through: nil))
+        #expect(ComposeCommands.run("table", on: composer, through: nil))
         #expect(composer.markRequest == nil)
-        #expect(composer.editorNotice == inMarkdownViewForNow(command: "heading_3", key: ""))
+        #expect(composer.editorNotice == inMarkdownViewForNow(command: "table", key: ""))
         #expect(composer.noticeUndoes == false)
+    }
+
+    @Test func everyBlockCommandIsAnEditTheSurfaceMakes() {
+        for id in ["heading_3", "indent", "toggle_task", "divider", "line_break"] {
+            let composer = model()
+            #expect(ComposeCommands.run(id, on: composer, through: nil))
+            #expect(composer.markRequest?.command == id)
+            #expect(composer.editorNotice == nil)
+        }
     }
 
     @Test func aMarkOnAPlainDraftIsStillClaimedAndDoesNothing() {
@@ -179,11 +188,12 @@ import Testing
         ]
         let before = composer.imageRequest?.serial ?? 0
 
-        composer.took(InlineImageFfi(draft: withPart, script: "insert();"))
+        composer.took(InlineImageFfi(
+            draft: withPart, contentId: "part1@example.com", alt: "inline-image.png"))
 
         #expect(composer.draft.id == 9, "the id the store assigned is kept")
         #expect(composer.attachments.count == 1)
-        #expect(composer.imageRequest?.script == "insert();")
+        #expect(composer.imageRequest?.contentId == "part1@example.com")
         #expect((composer.imageRequest?.serial ?? 0) == before + 1)
     }
 

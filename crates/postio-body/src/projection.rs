@@ -265,6 +265,52 @@ impl Projection {
         units
     }
 
+    pub fn offset_of_utf16(&self, utf16: u32) -> u32 {
+        let mut left = utf16;
+        let mut offset = 0;
+        for (index, unit) in self.units.iter().enumerate() {
+            if index > 0 {
+                if left == 0 {
+                    return offset;
+                }
+                left -= 1;
+                offset += 1;
+            }
+            for c in unit.text.chars() {
+                let width = c.len_utf16() as u32;
+                if left < width {
+                    return offset;
+                }
+                left -= width;
+                offset += 1;
+            }
+        }
+        offset
+    }
+
+    pub fn slice(&self, range: Range<u32>) -> String {
+        let mut out = String::new();
+        for u in self.units_over(range.clone()) {
+            let start = self.starts[u];
+            if u > 0 && range.contains(&(start - 1)) {
+                out.push('\n');
+            }
+            let from = range.start.saturating_sub(start);
+            let to = range
+                .end
+                .min(start + self.units[u].len)
+                .saturating_sub(start);
+            out.extend(
+                self.units[u]
+                    .text
+                    .chars()
+                    .skip(from as usize)
+                    .take(to.saturating_sub(from) as usize),
+            );
+        }
+        out
+    }
+
     pub fn preedit(&self) -> Option<&Preedit> {
         self.preedit.as_ref()
     }

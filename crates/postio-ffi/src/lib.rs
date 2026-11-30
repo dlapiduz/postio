@@ -10,6 +10,9 @@ mod conversation;
 mod cost;
 mod demo;
 mod dwell;
+#[cfg(feature = "testing")]
+mod editor_conformance;
+mod editor_doc;
 mod event;
 mod finder;
 mod focus;
@@ -75,6 +78,15 @@ pub use cost::{
     reader_renders_issued, reader_surfaces_created, reader_surfaces_held,
 };
 pub use dwell::{DwellArmFfi, dwell_on_cursor};
+#[cfg(feature = "testing")]
+pub use editor_conformance::{
+    ConformanceCaseFfi, ConformanceStepFfi, composer_conformance_cases,
+    composer_conformance_written,
+};
+pub use editor_doc::{
+    EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi, EditorPatchFfi, EditorRunFfi,
+    EditorRunKindFfi,
+};
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};
 pub use focus::{FocusCountsFfi, FocusStripFfi, NoticesFfi};

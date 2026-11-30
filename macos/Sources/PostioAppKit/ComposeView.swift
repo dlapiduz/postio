@@ -428,7 +428,7 @@ public struct ComposeView: View {
             .frame(maxWidth: column + 2 * Metrics.inset)
             .frame(maxWidth: .infinity, alignment: .leading)
         } else if model.rich {
-            ComposeEditor(
+            NativeComposeEditor(
                 session: session, model: model, keyboard: richKeyboard,
                 backtab: { _ = stepBack(from: .body) })
                 .disabled(model.isHandedOff)

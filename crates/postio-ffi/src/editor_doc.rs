@@ -1,0 +1,423 @@
+use std::ops::Range;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Instant;
+
+use postio_body::projection::{AtomicKind, LINE_BREAK, PrefixKind};
+use postio_body::{ContentId, LineKind, Run, Task, Unit, parse};
+use postio_ui::editor::keys::KeyEdit;
+use postio_ui::editor::session::{BufferPatch, EditorSession};
+
+const SHOWN_QUOTE_LINES: usize = 3;
+
+const SELECTORS: &[(&str, KeyEdit)] = &[
+    ("insertNewline:", KeyEdit::SplitBlock),
+    ("insertNewlineIgnoringFieldEditor:", KeyEdit::SplitBlock),
+    ("insertParagraphSeparator:", KeyEdit::SplitBlock),
+    ("deleteBackward:", KeyEdit::DeleteBackward(Unit::Char)),
+    (
+        "deleteBackwardByDecomposingPreviousCharacter:",
+        KeyEdit::DeleteBackward(Unit::Char),
+    ),
+    ("deleteWordBackward:", KeyEdit::DeleteBackward(Unit::Word)),
+    (
+        "deleteToBeginningOfLine:",
+        KeyEdit::DeleteBackward(Unit::Line),
+    ),
+    (
+        "deleteToBeginningOfParagraph:",
+        KeyEdit::DeleteBackward(Unit::Line),
+    ),
+    ("deleteForward:", KeyEdit::DeleteForward(Unit::Char)),
+    ("deleteWordForward:", KeyEdit::DeleteForward(Unit::Word)),
+    ("deleteToEndOfLine:", KeyEdit::DeleteForward(Unit::Line)),
+    (
+        "deleteToEndOfParagraph:",
+        KeyEdit::DeleteForward(Unit::Line),
+    ),
+    ("insertTab:", KeyEdit::Indent),
+    ("insertBacktab:", KeyEdit::Outdent),
+];
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditorPatchFfi {
+    pub start_utf16: u32,
+    pub end_utf16: u32,
+    pub insert: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum EditorRunKindFfi {
+    Text {
+        strong: bool,
+        emphasis: bool,
+        strikethrough: bool,
+        code: bool,
+        link: Option<String>,
+    },
+    LineBreak,
+    Image {
+        content_id: String,
+        alt: String,
+    },
+    RemoteImage {
+        href: String,
+        alt: String,
+    },
+    Prefix,
+    TaskBox {
+        done: bool,
+    },
+    Quoted {
+        folded_from_utf16: Option<u32>,
+    },
+    Rule,
+    Table,
+    Separator,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditorRunFfi {
+    pub start_utf16: u32,
+    pub end_utf16: u32,
+    pub kind: EditorRunKindFfi,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditorLineFfi {
+    pub start_utf16: u32,
+    pub end_utf16: u32,
+    pub heading: u8,
+    pub code: bool,
+    pub list_depth: u32,
+    pub quote_depth: u32,
+    pub ends_block: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditorChangeFfi {
+    pub patches: Vec<EditorPatchFfi>,
+    pub restyle_start_utf16: u32,
+    pub restyle_end_utf16: u32,
+    pub runs: Vec<EditorRunFfi>,
+    pub lines: Vec<EditorLineFfi>,
+    pub anchor_utf16: u32,
+    pub head_utf16: u32,
+    pub active: Vec<String>,
+    pub can_undo: bool,
+    pub can_redo: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct EditorCopyFfi {
+    pub html: String,
+    pub text: String,
+}
+
+#[derive(uniffi::Object)]
+pub struct EditorDoc {
+    inner: Mutex<Inner>,
+}
+
+struct Inner {
+    session: EditorSession,
+    started: Instant,
+    quote_folded: bool,
+}
+
+impl Inner {
+    fn now(&self) -> u64 {
+        self.started.elapsed().as_millis() as u64
+    }
+}
+
+#[uniffi::export]
+impl EditorDoc {
+    #[uniffi::constructor]
+    pub fn new() -> Arc<Self> {
+        Arc::new(EditorDoc {
+            inner: Mutex::new(Inner {
+                session: EditorSession::new(),
+                started: Instant::now(),
+                quote_folded: true,
+            }),
+        })
+    }
+
+    pub fn load(&self, html: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        inner.session.load(parse(&html));
+        change(&mut inner)
+    }
+
+    pub fn html(&self) -> String {
+        self.lock().session.document().editor_html()
+    }
+
+    pub fn text(&self) -> String {
+        with_line_separators(&self.lock().session.text())
+    }
+
+    pub fn select(&self, anchor_utf16: u32, head_utf16: u32) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        inner.session.select_utf16(anchor_utf16, head_utf16);
+        change(&mut inner)
+    }
+
+    pub fn typed(&self, text: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.typed(&text, now);
+        change(&mut inner)
+    }
+
+    pub fn replace(&self, start_utf16: u32, end_utf16: u32, text: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        let projection = inner.session.projection();
+        let (from, to) = (
+            projection.offset_of_utf16(start_utf16),
+            projection.offset_of_utf16(end_utf16),
+        );
+        inner.session.replace(from, to, &text, now);
+        change(&mut inner)
+    }
+
+    pub fn perform(&self, selector: String) -> Option<EditorChangeFfi> {
+        let edit = SELECTORS
+            .iter()
+            .find(|(name, _)| *name == selector)
+            .map(|(_, edit)| *edit)?;
+        let mut inner = self.lock();
+        let now = inner.now();
+        let applied = inner.session.key(edit, now);
+        (applied || !edit.falls_through()).then(|| change(&mut inner))
+    }
+
+    pub fn command(&self, id: String) -> Option<EditorChangeFfi> {
+        let id = id.parse::<postio_core::CommandId>().ok()?;
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.command(id, now).then(|| change(&mut inner))
+    }
+
+    pub fn set_link(&self, href: String) -> Option<EditorChangeFfi> {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner
+            .session
+            .set_link(&href, now)
+            .then(|| change(&mut inner))
+    }
+
+    pub fn insert_image(&self, content_id: String, alt: String) -> Option<EditorChangeFfi> {
+        let content_id = ContentId::parse(&content_id)?;
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.insert_image(content_id, &alt, now);
+        Some(change(&mut inner))
+    }
+
+    pub fn paste_html(&self, html: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.paste_html(&html, now);
+        change(&mut inner)
+    }
+
+    pub fn paste_text(&self, text: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.paste_text(&text, now);
+        change(&mut inner)
+    }
+
+    pub fn copy(&self) -> Option<EditorCopyFfi> {
+        let (html, text) = self.lock().session.copy()?;
+        Some(EditorCopyFfi { html, text })
+    }
+
+    pub fn set_marked(&self, text: Option<String>) {
+        self.lock().session.set_preedit(text.as_deref());
+    }
+
+    pub fn commit_marked(&self, text: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.commit_preedit(&text, now);
+        change(&mut inner)
+    }
+
+    pub fn undo(&self) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        inner.session.undo();
+        change(&mut inner)
+    }
+
+    pub fn redo(&self) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        inner.session.redo();
+        change(&mut inner)
+    }
+
+    pub fn set_quote_folded(&self, folded: bool) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        inner.quote_folded = folded;
+        let len = inner.session.projection().len();
+        styled(&inner, Vec::new(), 0..len)
+    }
+}
+
+impl EditorDoc {
+    fn lock(&self) -> MutexGuard<'_, Inner> {
+        self.inner
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+}
+
+fn with_line_separators(text: &str) -> String {
+    text.replace(LINE_BREAK, "\u{2028}")
+}
+
+fn change(inner: &mut Inner) -> EditorChangeFfi {
+    let patches = inner.session.take_patches();
+    let dirty = dirty_range(&patches);
+    styled(inner, patches, dirty)
+}
+
+fn dirty_range(patches: &[BufferPatch]) -> Range<u32> {
+    let mut dirty: Option<Range<u32>> = None;
+    for BufferPatch { patch, .. } in patches {
+        let inserted = patch.insert.chars().count() as u32;
+        let shift = |at: u32| {
+            if at >= patch.delete.end {
+                at + inserted - (patch.delete.end - patch.delete.start)
+            } else if at > patch.delete.start {
+                patch.delete.start + inserted.min(at - patch.delete.start)
+            } else {
+                at
+            }
+        };
+        let carried = dirty.map(|range| shift(range.start)..shift(range.end));
+        dirty = Some(match carried {
+            Some(range) => range.start.min(patch.restyle.start)..range.end.max(patch.restyle.end),
+            None => patch.restyle.clone(),
+        });
+    }
+    dirty.unwrap_or(0..0)
+}
+
+fn styled(inner: &Inner, patches: Vec<BufferPatch>, dirty: Range<u32>) -> EditorChangeFfi {
+    let session = &inner.session;
+    let projection = session.projection();
+    let utf16 = |offset: u32| projection.utf16_of(offset);
+    let mut runs = Vec::new();
+    let mut lines = Vec::new();
+    if dirty.start < dirty.end {
+        for (at, run) in projection.runs_in(dirty.clone()) {
+            let end = at + run.len();
+            let kind = match run {
+                Run::Text { marks, .. } => EditorRunKindFfi::Text {
+                    strong: marks.strong,
+                    emphasis: marks.emphasis,
+                    strikethrough: marks.strikethrough,
+                    code: marks.code,
+                    link: marks.link.as_ref().map(|href| href.as_str().to_owned()),
+                },
+                Run::Break => EditorRunKindFfi::LineBreak,
+                Run::Image { content_id, alt } => EditorRunKindFfi::Image {
+                    content_id: content_id.as_str().to_owned(),
+                    alt: alt.clone(),
+                },
+                Run::RemoteImage { href, alt } => EditorRunKindFfi::RemoteImage {
+                    href: href.as_str().to_owned(),
+                    alt: alt.clone(),
+                },
+                Run::Prefix {
+                    kind: PrefixKind::Task(task),
+                    ..
+                } => EditorRunKindFfi::TaskBox {
+                    done: *task == Task::Done,
+                },
+                Run::Prefix { .. } => EditorRunKindFfi::Prefix,
+                Run::Atomic { kind, .. } => match kind {
+                    AtomicKind::Quoted => EditorRunKindFfi::Quoted {
+                        folded_from_utf16: inner
+                            .quote_folded
+                            .then(|| folded_from(&projection.slice(at..end)))
+                            .flatten()
+                            .map(|from| utf16(at + from)),
+                    },
+                    AtomicKind::Rule => EditorRunKindFfi::Rule,
+                    AtomicKind::Table => EditorRunKindFfi::Table,
+                },
+                Run::Separator => EditorRunKindFfi::Separator,
+                Run::Preedit { .. } => continue,
+            };
+            runs.push(EditorRunFfi {
+                start_utf16: utf16(at),
+                end_utf16: utf16(end),
+                kind,
+            });
+        }
+        let ends: Vec<u32> = projection.block_ends_in(dirty.clone()).collect();
+        for line in projection.lines_in(dirty.clone()) {
+            let end = line.text_start + line.len;
+            lines.push(EditorLineFfi {
+                start_utf16: utf16(line.start),
+                end_utf16: utf16(end),
+                heading: match line.style.kind {
+                    LineKind::Heading(level) => level.digit(),
+                    _ => 0,
+                },
+                code: line.style.kind == LineKind::Code,
+                list_depth: line.style.list_depth,
+                quote_depth: line.style.quote_depth,
+                ends_block: ends.contains(&end),
+            });
+        }
+    }
+    let (anchor_utf16, head_utf16) = session.utf16_selection();
+    let state = session.format_state();
+    let active = [
+        (state.bold, "bold"),
+        (state.italic, "italic"),
+        (state.heading_1, "heading_1"),
+        (state.bullet_list, "bullet_list"),
+        (state.numbered_list, "numbered_list"),
+        (state.quote_block, "quote_block"),
+        (state.strikethrough, "strikethrough"),
+        (state.inline_code, "inline_code"),
+    ]
+    .into_iter()
+    .filter(|(on, _)| *on)
+    .map(|(_, id)| id.to_owned())
+    .collect();
+    EditorChangeFfi {
+        patches: patches
+            .into_iter()
+            .map(|patch| EditorPatchFfi {
+                start_utf16: patch.utf16_delete.start,
+                end_utf16: patch.utf16_delete.end,
+                insert: with_line_separators(&patch.patch.insert),
+            })
+            .collect(),
+        restyle_start_utf16: utf16(dirty.start),
+        restyle_end_utf16: utf16(dirty.end),
+        runs,
+        lines,
+        anchor_utf16,
+        head_utf16,
+        active,
+        can_undo: session.can_undo(),
+        can_redo: session.can_redo(),
+    }
+}
+
+fn folded_from(quote: &str) -> Option<u32> {
+    quote
+        .char_indices()
+        .filter(|(_, c)| *c == '\n')
+        .nth(SHOWN_QUOTE_LINES - 1)
+        .map(|(byte, _)| quote[..byte].chars().count() as u32)
+}
