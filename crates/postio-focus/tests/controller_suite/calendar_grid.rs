@@ -516,20 +516,6 @@ fn hash_on_gtk_s_grid_deletes_the_ringed_event() {
 }
 
 #[test]
-fn c_on_gtk_s_grid_opens_the_editor_over_it_and_escape_closes_it() {
-    let mut focus = gtk();
-    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
-    assert_eq!(editor_shown(&opened), Some(true));
-    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
-    assert_eq!(editor_shown(&closed), Some(false));
-    assert_eq!(
-        focus.section(),
-        Section::Calendar,
-        "Escape closes the editor, not Calendar"
-    );
-}
-
-#[test]
 fn v_on_gtk_s_grid_moves_the_ringed_event() {
     let mut focus = gtk();
     let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
@@ -590,4 +576,126 @@ fn a_week_back_rings_the_week_s_first_event_not_the_first_after_the_weekday() {
         Some("Standup"),
         "the week of 28 September starts with Monday's Standup, before Wednesday"
     );
+}
+
+fn calendars_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::Calendars { stamp } => Some((ticket, stamp)),
+            _ => None,
+        })
+}
+
+fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
+    [(1, "On this computer"), (2, "Work"), (3, "Personal")]
+        .into_iter()
+        .map(|(id, name)| postio_model::calendar::Calendar {
+            id: CalendarId::new(id),
+            account: None,
+            href: None,
+            name: name.to_owned(),
+            colour: None,
+            writable: true,
+            shown: true,
+            schedules: false,
+            default_alarm_minutes: None,
+        })
+        .collect()
+}
+
+fn quick_shown(effects: &[Effect]) -> Option<Option<postio_ui::calendar::quick_add::QuickAddView>> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::Calendar(view) => Some(view.quick.clone()),
+            _ => None,
+        })
+}
+
+fn quick_opened(focus: &mut FocusController) -> Vec<Effect> {
+    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    opened.into_iter().chain(answered).collect()
+}
+
+fn calendar_row(view: &postio_ui::calendar::quick_add::QuickAddView) -> String {
+    view.rows
+        .iter()
+        .find(|row| row.label == "Calendar")
+        .map(|row| row.value.clone())
+        .unwrap_or_default()
+}
+
+#[test]
+fn c_on_gtk_s_grid_opens_quick_add_and_return_saves_what_was_typed_to_its_calendar() {
+    let mut focus = gtk();
+    let opened = quick_opened(&mut focus);
+    assert!(
+        quick_shown(&opened).flatten().is_some(),
+        "c opens quick add, not the editor"
+    );
+    assert_eq!(editor_shown(&opened), Some(false));
+    let typed = focus.handle_on(
+        Input::QuickAddTyped("Dentist tomorrow 3pm".to_owned()),
+        &NoRows,
+    );
+    let view = quick_shown(&typed).flatten().expect("still open");
+    assert_eq!(calendar_row(&view), "On this computer");
+    let tabbed = focus.handle_on(Input::QuickAddNextCalendar, &NoRows);
+    assert_eq!(
+        calendar_row(&quick_shown(&tabbed).flatten().unwrap()),
+        "Work",
+        "Tab moves to the next calendar"
+    );
+    let saved = focus.handle_on(Input::Command(CommandId::SaveEvent), &NoRows);
+    let [
+        postio_core::Command::SaveEvent {
+            event: None,
+            calendar: Some(calendar),
+            fields: Some(fields),
+            scope: None,
+        },
+    ] = &posted(&saved)[..]
+    else {
+        panic!("one new event, got {:?}", posted(&saved));
+    };
+    assert_eq!(*calendar, CalendarId::new(2));
+    assert_eq!(fields.title, "Dentist");
+    assert_eq!(quick_shown(&saved), Some(None), "the card closes");
+}
+
+#[test]
+fn escape_closes_quick_add_and_writes_nothing() {
+    let mut focus = gtk();
+    let _ = quick_opened(&mut focus);
+    let _ = focus.handle_on(Input::QuickAddTyped("Not kept".to_owned()), &NoRows);
+    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert!(posted(&closed).is_empty());
+    assert_eq!(quick_shown(&closed), Some(None));
+    assert_eq!(
+        focus.section(),
+        Section::Calendar,
+        "Escape closes the card, not Calendar"
+    );
+}
+
+#[test]
+fn return_on_an_empty_line_writes_nothing_and_keeps_the_card() {
+    let mut focus = gtk();
+    let _ = quick_opened(&mut focus);
+    let saved = focus.handle_on(Input::Command(CommandId::SaveEvent), &NoRows);
+    assert!(posted(&saved).is_empty());
+    assert!(quick_shown(&saved).flatten().is_some());
 }

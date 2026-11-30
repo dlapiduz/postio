@@ -34,6 +34,7 @@ mod history;
 mod keys;
 mod perform;
 mod pickers;
+mod quick_add;
 mod results;
 mod source;
 mod states;
@@ -254,6 +255,8 @@ pub enum Input {
     CalendarPick(String),
     CalendarPickDay(i32),
     WindowFocused(Window),
+    QuickAddTyped(String),
+    QuickAddNextCalendar,
     EventEditorTyped {
         field: postio_ui::calendar::editor::EditorField,
         text: String,
@@ -731,6 +734,9 @@ pub enum Request {
         to: jiff::Timestamp,
         stamp: u64,
     },
+    Calendars {
+        stamp: u64,
+    },
     EventSearch {
         text: String,
         limit: u32,
@@ -971,6 +977,16 @@ pub enum Reply {
     CalendarRange {
         stamp: u64,
         answer: Result<Vec<postio_model::calendar::RangeOccurrence>, String>,
+    },
+    Calendars {
+        stamp: u64,
+        answer: Result<
+            (
+                Vec<postio_model::calendar::Calendar>,
+                Vec<postio_model::Account>,
+            ),
+            String,
+        >,
     },
     EventSearch {
         stamp: u64,
@@ -1337,6 +1353,7 @@ impl FocusController {
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
+                | Reply::Calendars { .. }
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1594,6 +1611,14 @@ impl FocusController {
             }
             Input::ContactsFilterTyped(text) => {
                 let steps = self.contacts_filter_typed(text);
+                self.effects(steps)
+            }
+            Input::QuickAddTyped(text) => {
+                let steps = self.quick_typed(text);
+                self.effects(steps)
+            }
+            Input::QuickAddNextCalendar => {
+                let steps = self.quick_next_calendar();
                 self.effects(steps)
             }
             Input::EventEditorTyped { field, text } => {
@@ -2497,6 +2522,7 @@ impl FocusController {
             | Reply::ContactMergeOf(_)
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
             reply @ Reply::CalendarRange { .. } => self.grid_reply(reply),
+            reply @ Reply::Calendars { .. } => self.quick_calendars(reply),
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }

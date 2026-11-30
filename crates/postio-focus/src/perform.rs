@@ -530,6 +530,13 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
         },
+        Request::Calendars { stamp } => Reply::Calendars {
+            stamp,
+            answer: match (client.calendars().await, client.accounts().await) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
         Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
             stamp,
             answer: client

@@ -28,6 +28,7 @@ pub struct CalendarView {
     pub popped: bool,
     pub open_keys: Vec<Hint>,
     pub editor: Option<postio_ui::calendar::editor::EditorView>,
+    pub quick: Option<postio_ui::calendar::quick_add::QuickAddView>,
 }
 
 #[derive(Debug)]
@@ -48,6 +49,7 @@ pub(crate) struct Calendar {
     edit_when_open: bool,
     pub(crate) follow: Option<jiff::Timestamp>,
     pub(crate) undo_follows: Option<jiff::Timestamp>,
+    pub(crate) quick: Option<crate::quick_add::Quick>,
 }
 
 impl Calendar {
@@ -69,6 +71,7 @@ impl Calendar {
             edit_when_open: false,
             follow: None,
             undo_follows: None,
+            quick: None,
         }
     }
 
@@ -578,6 +581,7 @@ impl FocusController {
                     calendar.open.as_ref().is_some_and(|detail| detail.writable),
                 ),
                 editor: self.editor_view(),
+                quick: self.quick_view(),
             }))));
             return steps;
         }
@@ -611,6 +615,7 @@ impl FocusController {
                 calendar.open.as_ref().is_some_and(|detail| detail.writable),
             ),
             editor: self.editor_view(),
+            quick: self.quick_view(),
         })))]
     }
 }
