@@ -36,6 +36,7 @@ pub struct Chrome {
     maximize: gtk::Button,
     field_keys: gtk::Box,
     sync: gtk::Label,
+    calendar_trouble: gtk::Button,
     sync_icon: gtk::Image,
     place: gtk::Button,
     place_name: gtk::Label,
@@ -128,7 +129,13 @@ impl Chrome {
         close.add_css_class("circular");
         let maximize = maximize_button();
 
+        let calendar_trouble = gtk::Button::new();
+        calendar_trouble.add_css_class("flat");
+        calendar_trouble.add_css_class("focus-calendar-trouble");
+        calendar_trouble.set_visible(false);
+
         let end = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        end.append(&calendar_trouble);
         end.append(&sync_row);
         end.append(&menu_button);
         end.append(&maximize);
@@ -277,6 +284,7 @@ impl Chrome {
             maximize,
             field_keys,
             sync,
+            calendar_trouble,
             sync_icon,
             place: place.clone(),
             place_name,
@@ -529,6 +537,32 @@ impl Chrome {
             .update_property(&[gtk::accessible::Property::Description(
                 detail.unwrap_or_default(),
             )]);
+    }
+
+    pub fn set_calendar_trouble(&self, line: Option<&str>) {
+        self.calendar_trouble.set_label(
+            &line
+                .map(|line| format!("\u{25cf} {line}"))
+                .unwrap_or_default(),
+        );
+        self.calendar_trouble.set_visible(line.is_some());
+    }
+
+    pub fn calendar_trouble(&self) -> Option<String> {
+        self.calendar_trouble.is_visible().then(|| {
+            self.calendar_trouble
+                .label()
+                .unwrap_or_default()
+                .to_string()
+        })
+    }
+
+    pub fn connect_calendar_trouble(&self, pressed: impl Fn() + 'static) {
+        self.calendar_trouble.connect_clicked(move |_| pressed());
+    }
+
+    pub fn press_calendar_trouble(&self) {
+        self.calendar_trouble.emit_clicked();
     }
 
     pub fn sync_said(&self) -> String {

@@ -32,6 +32,40 @@ pub struct NewCalendar {
     pub schedules: bool,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarSync {
+    pub account: AccountId,
+    pub synced_at: Option<jiff::Timestamp>,
+    pub trouble: Option<SyncTrouble>,
+    pub queued: Vec<QueuedChange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SyncTrouble {
+    pub kind: TroubleKind,
+    pub since: jiff::Timestamp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TroubleKind {
+    Password,
+    Unreachable,
+    Refused,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedChange {
+    pub title: Option<String>,
+    pub kind: QueuedKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedKind {
+    New,
+    Changed,
+    Removed,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub struct AgendaCursor {
     pub start: jiff::Timestamp,

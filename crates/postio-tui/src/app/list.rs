@@ -113,6 +113,10 @@ impl App {
                 self.counts = Some(counts);
                 vec![Effect::Redraw]
             }
+            Intent::CalendarTrouble(line) => {
+                self.calendar_trouble = line;
+                vec![Effect::Redraw]
+            }
             Intent::Toast { text, kind } => self.toast(&text, &kind),
             intent @ Intent::OpenMessage {
                 host: postio_focus::Host::Digest,

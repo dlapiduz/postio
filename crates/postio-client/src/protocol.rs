@@ -177,6 +177,8 @@ pub enum Req {
         calendar: postio_model::ids::CalendarId,
         default_for: Option<postio_model::calendar::CalendarDefault>,
     },
+    CalendarSync,
+    SyncCalendarsNow,
     OccurrencesIn {
         from: jiff::Timestamp,
         to: jiff::Timestamp,
@@ -561,6 +563,7 @@ pub enum Resp {
     ContactsPage(postio_model::ContactsPageRead),
     AgendaPage(Vec<postio_model::calendar::AgendaEntry>),
     Calendars(Vec<postio_model::calendar::Calendar>),
+    CalendarSync(Vec<postio_model::calendar::CalendarSync>),
     OccurrencesIn(Vec<postio_model::calendar::RangeOccurrence>),
     EventConflict(Option<Box<postio_model::calendar::EventConflict>>),
     Clashes(Vec<postio_model::calendar::RangeOccurrence>),

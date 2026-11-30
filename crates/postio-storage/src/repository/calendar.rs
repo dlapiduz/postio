@@ -1,6 +1,6 @@
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarDefault, CalendarMark, EventStatus,
-    NewCalendar, RangeOccurrence,
+    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarDefault, CalendarMark, CalendarSync,
+    EventStatus, NewCalendar, QueuedChange, QueuedKind, RangeOccurrence,
 };
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
@@ -781,6 +781,52 @@ impl CalendarRepository<'_> {
             },
         )
         .await
+    }
+
+    pub async fn sync_overview(&self) -> Result<Vec<CalendarSync>> {
+        let mut accounts: Vec<CalendarSync> = sql::all_unbounded(
+            self.connection,
+            "SELECT account_id, MIN(synced_at) FROM calendars
+              WHERE account_id IS NOT NULL GROUP BY account_id ORDER BY account_id",
+            (),
+            |row| {
+                Ok(CalendarSync {
+                    account: AccountId::new(row.col(0)?),
+                    synced_at: row.col::<Option<i64>>(1)?.map(from_millis),
+                    trouble: None,
+                    queued: Vec::new(),
+                })
+            },
+        )
+        .await?;
+        let queued: Vec<(AccountId, QueuedChange)> = sql::all_unbounded(
+            self.connection,
+            "SELECT c.account_id, e.title, x.kind FROM event_changes x
+               JOIN calendars c ON c.id = x.calendar_id
+               LEFT JOIN events e ON e.id = x.event_id
+              WHERE x.state = 'queued' AND c.account_id IS NOT NULL ORDER BY x.id",
+            (),
+            |row| {
+                Ok((
+                    AccountId::new(row.col(0)?),
+                    QueuedChange {
+                        title: row.col(1)?,
+                        kind: match row.col::<String>(2)?.as_str() {
+                            "create" => QueuedKind::New,
+                            "delete" => QueuedKind::Removed,
+                            _ => QueuedKind::Changed,
+                        },
+                    },
+                ))
+            },
+        )
+        .await?;
+        for (account, change) in queued {
+            if let Some(sync) = accounts.iter_mut().find(|sync| sync.account == account) {
+                sync.queued.push(change);
+            }
+        }
+        Ok(accounts)
     }
 
     pub async fn hold_theirs(

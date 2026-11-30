@@ -19,6 +19,7 @@ postio-config.workspace = true
 # over stored mail, counted. Already in the graph under `postio-sync`.
 postio-classify.workspace = true
 postio-core.workspace = true
+postio-dav.workspace = true
 # `maildir` on: the composition root is where a stored account's backend is
 # chosen, so it has to be able to build every kind an account row can name.
 postio-account = { workspace = true, features = ["maildir"] }

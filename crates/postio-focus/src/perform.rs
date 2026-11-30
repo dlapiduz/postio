@@ -552,6 +552,18 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             },
         },
+        Request::CalendarSync => Reply::CalendarSync(
+            client
+                .calendar_sync()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::SyncCalendarsNow => Reply::CalendarSync(
+            client
+                .sync_calendars_now()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::SetCalendarShown { calendar, shown } => Reply::Calendars {
             stamp: 0,
             answer: match (

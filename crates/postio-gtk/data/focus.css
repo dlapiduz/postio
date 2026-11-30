@@ -95,6 +95,13 @@ window.focus-window {
   font-size: var(--postio-text-ui);
 }
 
+/* A calendar account that stopped syncing, until it is fixed (spec 017
+   D18): the accent's warning, as Settings' account warning. */
+.focus-calendar-trouble {
+  color: var(--postio-accent-text);
+  font-size: var(--postio-text-ui);
+}
+
 /* The header strip (36 px): where the person is, the counts, the
    has-action toggle. */
 .focus-header-strip {

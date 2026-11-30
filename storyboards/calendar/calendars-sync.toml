@@ -1,0 +1,15 @@
+# Settings ▸ Calendars as screen 11 (spec 017 D18): each calendar account
+# says how its sync stands. Healthy says when it last synced and offers Sync
+# now; waiting says how many changes are queued and Show lists them; broken
+# names its reason and its fix (Update password), and the toolbar carries an
+# orange line naming the account until it is fixed. The demo's account has
+# never synced: its calendars are on this computer only.
+source = { kind = "spec", ref = "specs/017-calendar D18" }
+apps   = ["focus"]
+preset = "settings/calendars"
+
+[[step]]
+id     = "sync"
+wait   = { ms = 300 }
+check  = { app.focus.settings.section = "Calendars" }
+expect = "Settings is open on Calendars. Above the calendars, a Sync section has one row for the demo account: its address, \"not synced yet\" at the right and a Sync now button. Under it a dim note says Postio keeps working from what is on this computer, changes wait until an account is reachable, and calendars are checked every minute while Postio is open. The toolbar has no orange line: nothing is broken."
