@@ -280,6 +280,27 @@ pub fn foot_keys(sheet: &gtk::Widget) -> Vec<String> {
     keys
 }
 
+pub fn names(sheet: &gtk::Widget) -> Vec<String> {
+    let mut names = Vec::new();
+    let mut stack = vec![sheet.clone()];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>()
+            && label.has_css_class("focus-contacts-name")
+            && label
+                .ancestor(gtk::Button::static_type())
+                .is_some_and(|card| card.has_css_class("focus-merge-card"))
+        {
+            names.push(label.text().to_string());
+        }
+        let mut child = widget.last_child();
+        while let Some(next) = child {
+            child = next.prev_sibling();
+            stack.push(next);
+        }
+    }
+    names
+}
+
 pub fn position(sheet: &gtk::Widget) -> Option<String> {
     let mut stack = vec![sheet.clone()];
     while let Some(widget) = stack.pop() {

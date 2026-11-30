@@ -6449,6 +6449,10 @@ impl FocusWindow {
                 }),
             );
             app.insert(
+                "focus.contacts.merge_group".to_owned(),
+                serde_json::json!(view.merge_names().join(" | ")),
+            );
+            app.insert(
                 "focus.contacts.merge_keys".to_owned(),
                 serde_json::json!(view.merge_foot_keys().join(" | ")),
             );

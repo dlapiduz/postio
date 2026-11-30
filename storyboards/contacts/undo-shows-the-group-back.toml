@@ -1,0 +1,29 @@
+# z on the merge sheet puts back what it took and shows it (#2289).
+#
+# Undoing a merge brought its group back into the queue, but the sheet kept
+# the group it had moved on to, so z read as doing nothing. The maintainer's
+# ruling: the group the undo restored comes to the front; every other change
+# under the sheet still leaves the group on screen alone.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2289" }
+proof  = "base"
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "taken"
+command = "contacts_suggestions"
+check   = { keyboard.region = "dialog" }
+expect  = "The sheet opens on the strongest group."
+
+[[step]]
+command = "contact_show_mail"
+check   = { notice.undo = true, app.focus.contacts.merge_group = { changed = true } }
+expect  = "Return merges that group and the next one is drawn."
+
+[[step]]
+command = "undo"
+check   = { notice.tone = "success", app.focus.contacts.merge_group = { same_as = "taken" } }
+expect  = "z takes the merge back and the sheet shows the group it brought back, its records apart again, the counter counting it."
