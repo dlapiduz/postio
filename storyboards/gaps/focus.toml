@@ -15,6 +15,10 @@
 
 # -- list: the Inbox, the cursor on its first row (Focus opens there)
 [[gap]]
+command = "go_to_mail"
+context = "list"
+reason  = "Mail is the section already showing"
+[[gap]]
 command = "back"
 context = "list"
 reason  = "nothing to go back from: no selection, no search, no filter"
@@ -101,6 +105,10 @@ reason  = "bound, and act() has no arm for it; Focus has no zoom"
 
 # -- search: `/` pressed: the bar open and empty, the keyboard in its field
 [[gap]]
+command = "go_to_mail"
+context = "search"
+reason  = "Mail is the section already showing, and the bar stays up over it"
+[[gap]]
 command = "show_all_results"
 context = "search"
 reason  = "nothing typed yet: there are no results to show all of"
@@ -167,9 +175,25 @@ command = "inline_code"
 context = "composer"
 reason  = "an empty draft: the code mark waits for what is typed next, and the toolbar has no Code cap to light"
 [[gap]]
+command = "indent"
+context = "composer"
+reason  = "an empty draft's one paragraph is not a list item, so there is nothing to nest (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
+[[gap]]
+command = "normal_text"
+context = "composer"
+reason  = "an empty draft's one paragraph is normal text already (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
+[[gap]]
+command = "toggle_task"
+context = "composer"
+reason  = "an empty draft has no task to tick (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
+[[gap]]
+command = "clear_formatting"
+context = "composer"
+reason  = "an empty draft has no formatting to clear"
+[[gap]]
 command = "outdent"
 context = "composer"
-reason  = "an empty draft's one paragraph has nothing to outdent"
+reason  = "an empty draft's one paragraph has nothing to outdent (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
 [[gap]]
 command = "mark_sent"
 context = "composer"
