@@ -96,9 +96,10 @@ window.focus-window {
 }
 
 /* A calendar account that stopped syncing, until it is fixed (spec 017
-   D18): the accent's warning, as Settings' account warning. */
+   D18): the error colour, as Settings' account warning; the accent is
+   reserved (FR-091). */
 .focus-calendar-trouble {
-  color: var(--postio-accent-text);
+  color: var(--postio-error);
   font-size: var(--postio-text-ui);
 }
 
