@@ -325,3 +325,26 @@ pub async fn set_calendar_window(
         .await
         .map_err(failed)
 }
+
+pub async fn event_conflict(
+    database: &Store,
+    event: postio_model::ids::EventId,
+) -> Result<Option<postio_model::calendar::EventConflict>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    postio_sync::caldav::conflict(&connection, event)
+        .await
+        .map_err(failed)
+}
+
+pub async fn resolve_conflict<Z: TimeZone + Sync>(
+    database: &Store,
+    event: postio_model::ids::EventId,
+    resolution: &postio_model::calendar::ConflictResolution,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    postio_sync::caldav::resolve_conflict(&connection, event, resolution, now, zone)
+        .await
+        .map_err(failed)
+}

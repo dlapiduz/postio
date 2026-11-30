@@ -6613,6 +6613,13 @@ impl FocusWindow {
                 ),
             );
             app.insert(
+                "focus.calendar.conflict".to_owned(),
+                serde_json::json!(
+                    grid.conflict_said()
+                        .and_then(|said| said.into_iter().next())
+                ),
+            );
+            app.insert(
                 "focus.calendar.calendars".to_owned(),
                 serde_json::json!(grid.calendars_said()),
             );

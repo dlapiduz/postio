@@ -121,6 +121,13 @@ pub struct EventChange {
     pub href: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StandingConflict {
+    pub base: Option<Vec<u8>>,
+    pub theirs: Vec<u8>,
+    pub theirs_etag: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlannedReminder {
     pub event: EventId,
@@ -195,7 +202,10 @@ macro_rules! agenda_columns {
         o.start_utc, o.end_utc, o.all_day, o.floating, o.recurrence_id, e.status, e.my_partstat,
         c.account_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM event_changes x
-                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))"
+                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed')),
+        EXISTS (SELECT 1 FROM event_changes x
+                 WHERE x.event_id = o.event_id AND x.state = 'conflict'
+                   AND x.theirs_object IS NOT NULL)"
     };
 }
 
@@ -819,6 +829,62 @@ impl CalendarRepository<'_> {
         Ok(accounts)
     }
 
+    pub async fn hold_theirs(
+        &self,
+        change: EventChangeId,
+        theirs: &[u8],
+        etag: &str,
+    ) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET theirs_object = ?2, theirs_etag = ?3 WHERE id = ?1",
+            bind![change.get(), theirs.to_vec(), etag.to_owned()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn in_conflict(&self, event: EventId) -> Result<bool> {
+        sql::one(
+            self.connection,
+            "SELECT EXISTS (SELECT 1 FROM event_changes WHERE event_id = ?1 AND state = 'conflict')",
+            [event.get()],
+            |row| row.col(0),
+        )
+        .await
+    }
+
+    pub async fn conflict_of(&self, event: EventId) -> Result<Option<StandingConflict>> {
+        sql::first(
+            self.connection,
+            "SELECT (SELECT base_object FROM event_changes
+                      WHERE event_id = ?1 AND state = 'conflict' ORDER BY id LIMIT 1),
+                    theirs_object, theirs_etag
+               FROM event_changes
+              WHERE event_id = ?1 AND state = 'conflict' AND theirs_object IS NOT NULL
+              ORDER BY id DESC LIMIT 1",
+            [event.get()],
+            |row| {
+                Ok(StandingConflict {
+                    base: row.col(0)?,
+                    theirs: row.col(1)?,
+                    theirs_etag: row.col(2)?,
+                })
+            },
+        )
+        .await
+    }
+
+    pub async fn settle_conflicts(&self, event: EventId) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET state = 'sent' WHERE event_id = ?1 AND state = 'conflict'",
+            [event.get()],
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn settle(&self, change: EventChangeId, state: ChangeState) -> Result<()> {
         sql::execute(
             self.connection,
@@ -931,8 +997,8 @@ struct Copy {
 fn read_copy(row: &Row) -> Result<Copy> {
     Ok(Copy {
         entry: read_entry(row)?,
-        uid: row.col(14)?,
-        writable: row.col(15)?,
+        uid: row.col(15)?,
+        writable: row.col(16)?,
     })
 }
 
@@ -1007,6 +1073,7 @@ fn read_entry(row: &Row) -> Result<AgendaEntry> {
         },
         my_partstat: row.col(12)?,
         queued: row.col(13)?,
+        conflict: row.col(14)?,
     })
 }
 

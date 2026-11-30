@@ -1047,6 +1047,24 @@ impl Inner {
                 Ok(found) => Resp::OccurrencesIn(found),
                 Err(error) => Resp::Failed(error),
             },
+            Req::EventConflict(event) => {
+                match calendar::event_conflict(&self.wiring.database, event).await {
+                    Ok(found) => Resp::EventConflict(found.map(Box::new)),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::ResolveConflict { event, resolution } => match calendar::resolve_conflict(
+                &self.wiring.database,
+                event,
+                &resolution,
+                &chrono::Local,
+                chrono::Utc::now(),
+            )
+            .await
+            {
+                Ok(()) => Resp::Done,
+                Err(error) => Resp::Failed(error),
+            },
             Req::Clashes(query) => match calendar::clashes(
                 &self.wiring.database,
                 query,

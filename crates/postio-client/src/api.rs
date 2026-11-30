@@ -118,6 +118,8 @@ impl Req {
             Req::CalendarSync => "CalendarSync",
             Req::SyncCalendarsNow => "SyncCalendarsNow",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
+            Req::EventConflict(_) => "EventConflict",
+            Req::ResolveConflict { .. } => "ResolveConflict",
             Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
@@ -752,6 +754,34 @@ impl Client {
             Req::OccurrencesIn { from, to },
             "what falls in a range",
             only!(Resp::OccurrencesIn),
+        )
+        .await
+    }
+
+    pub async fn event_conflict(
+        &self,
+        event: postio_model::ids::EventId,
+    ) -> Result<Option<Box<postio_model::calendar::EventConflict>>, StoreError> {
+        self.read(
+            Req::EventConflict(event),
+            "an event's conflict",
+            only!(Resp::EventConflict),
+        )
+        .await
+    }
+
+    pub async fn resolve_conflict(
+        &self,
+        event: postio_model::ids::EventId,
+        resolution: postio_model::calendar::ConflictResolution,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::ResolveConflict { event, resolution },
+            "settling an event's conflict",
+            |resp| match resp {
+                Resp::Done => Some(()),
+                _ => None,
+            },
         )
         .await
     }

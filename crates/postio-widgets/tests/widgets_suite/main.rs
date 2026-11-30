@@ -723,6 +723,11 @@ const CASES: &[(&str, fn())] = &[
         composer_resume::a_draft_holding_every_construct_reopens_as_the_same_document as fn(),
     ),
     (
+        "composer_resume::a_resumed_reply_carries_on_after_the_persons_words_not_in_the_attribution",
+        composer_resume::a_resumed_reply_carries_on_after_the_persons_words_not_in_the_attribution
+            as fn(),
+    ),
+    (
         "composer_schedule_send::ctrl_shift_return_opens_the_schedule_send_picker",
         composer_schedule_send::ctrl_shift_return_opens_the_schedule_send_picker as fn(),
     ),

@@ -36,6 +36,7 @@ fn entry(id: i64, start: jiff::Timestamp, minutes: i64, title: &str) -> AgendaEn
         status: EventStatus::Confirmed,
         my_partstat: None,
         queued: false,
+        conflict: false,
     }
 }
 

@@ -102,6 +102,7 @@ pub struct AgendaEntry {
     pub status: EventStatus,
     pub my_partstat: Option<String>,
     pub queued: bool,
+    pub conflict: bool,
 }
 
 impl AgendaEntry {
@@ -249,4 +250,59 @@ mod weekday_names {
             })
             .collect()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConflictField {
+    Title,
+    Time,
+    Repeats,
+    Where,
+    Notes,
+    Reminder,
+    Guests,
+    Other(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConflictSide {
+    Mine,
+    Theirs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FieldValue {
+    Text(String),
+    Time {
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
+        all_day: bool,
+    },
+    MinutesBefore(Vec<i64>),
+    People(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConflictRow {
+    pub field: ConflictField,
+    pub mine: FieldValue,
+    pub theirs: FieldValue,
+    pub both_changed: bool,
+    pub merged: ConflictSide,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventConflict {
+    pub event: EventId,
+    pub title: String,
+    pub server: String,
+    pub changed_at: Option<jiff::Timestamp>,
+    pub rows: Vec<ConflictRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConflictResolution {
+    KeepMine,
+    KeepTheirs,
+    Mix(Vec<(ConflictField, ConflictSide)>),
 }

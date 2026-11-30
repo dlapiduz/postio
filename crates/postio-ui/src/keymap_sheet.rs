@@ -254,7 +254,14 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ToggleCalendar7
         | C::ToggleCalendar8
         | C::ToggleCalendar9
-        | C::ShowAllCalendars => None,
+        | C::ShowAllCalendars
+        | C::ConflictNextField
+        | C::ConflictPreviousField
+        | C::ConflictChooseMine
+        | C::ConflictChooseTheirs
+        | C::KeepMine
+        | C::KeepTheirs
+        | C::SaveMix => None,
 
         // Contacts has a surface of its own still to be drawn; `OpenContacts` is in Go and find
         // above.

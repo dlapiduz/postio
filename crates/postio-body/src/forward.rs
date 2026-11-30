@@ -70,9 +70,8 @@ pub fn with_typed(typed: &MessageBody, content: &MessageBody) -> MessageBody {
     let html = content.html.as_deref().map(|content| {
         let above = typed.html.as_deref().unwrap_or_default();
         if above.trim().is_empty() {
-            // The caret's line: an empty paragraph would be narrowed away.
             let caret = Document {
-                blocks: vec![Block::Paragraph(vec![Inline::Break])],
+                blocks: vec![Block::Paragraph(Vec::new())],
             };
             format!("{}{content}", caret.to_html())
         } else {

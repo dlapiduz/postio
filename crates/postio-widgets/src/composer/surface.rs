@@ -37,7 +37,7 @@ pub trait ComposerSurface {
     fn create_link(&self, href: &str) -> bool;
     fn insert_image(&self, content_id: &ContentId, alt: &str);
     fn place_caret_start(&self);
-    fn place_caret_end(&self);
+    fn place_caret_resumed(&self);
     fn caret(&self, done: Box<dyn FnOnce(Option<DocPosition>)>);
     fn show_at(&self, document: Document, at: Option<&DocPosition>);
     fn test_type(&self, text: &str);

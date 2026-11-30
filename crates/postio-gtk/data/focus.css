@@ -2985,6 +2985,49 @@ button.focus-open-mark {
   color: var(--postio-ink-secondary);
 }
 
+.focus-grid-conflict {
+  min-width: 640px;
+  padding: var(--postio-space-4) var(--postio-space-6);
+  border-radius: var(--postio-radius-lg);
+}
+
+.focus-grid-conflict-title {
+  font-size: var(--postio-text-title);
+  font-weight: bold;
+}
+
+.focus-grid-conflict-table {
+  border: 1px solid var(--postio-hairline);
+  border-radius: var(--postio-radius-md);
+}
+
+.focus-grid-conflict-head,
+.focus-grid-conflict-field {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-conflict-cell {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  border: 2px solid transparent;
+}
+
+.focus-grid-conflict-differs {
+  font-weight: bold;
+}
+
+.focus-grid-conflict-chosen {
+  border-color: var(--postio-accent);
+  background-color: var(--postio-accent-soft);
+}
+
+.focus-grid-conflict-here {
+  background-color: var(--postio-ground);
+  color: var(--postio-ink);
+  font-weight: bold;
+}
+
 .focus-grid-calendars-popover {
   min-width: 300px;
 }
