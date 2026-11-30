@@ -1,0 +1,220 @@
+use postio_body::{Block, Document, Inline, ListKind, parse};
+use postio_core::CommandId;
+use postio_ui::editor::keys::KeyEdit;
+use postio_ui::editor::session::{BufferPatch, EditorSession};
+
+#[derive(Default)]
+struct Buffer {
+    text: Vec<char>,
+    utf16: Vec<u16>,
+}
+
+impl Buffer {
+    fn take(&mut self, session: &mut EditorSession) {
+        for patch in session.take_patches() {
+            self.apply(&patch);
+        }
+    }
+
+    fn apply(&mut self, patch: &BufferPatch) {
+        let delete = patch.patch.delete.start as usize..patch.patch.delete.end as usize;
+        self.text.splice(delete, patch.patch.insert.chars());
+        let delete16 = patch.utf16_delete.start as usize..patch.utf16_delete.end as usize;
+        self.utf16
+            .splice(delete16, patch.patch.insert.encode_utf16());
+    }
+
+    fn string(&self) -> String {
+        self.text.iter().collect()
+    }
+}
+
+fn opened(html: &str) -> (EditorSession, Buffer) {
+    let mut session = EditorSession::new();
+    session.load(parse(html));
+    let mut buffer = Buffer::default();
+    buffer.take(&mut session);
+    (session, buffer)
+}
+
+fn typed(session: &mut EditorSession, buffer: &mut Buffer, text: &str, now: u64) {
+    session.typed(text, now);
+    buffer.take(session);
+}
+
+#[test]
+fn the_buffer_written_by_patches_alone_equals_the_projection() {
+    let (mut session, mut buffer) = opened("<p>Hello</p><ul><li>one</li></ul>");
+    assert_eq!(buffer.string(), session.text());
+    let end = session.text().chars().count() as u32;
+    session.select(end, end);
+    typed(&mut session, &mut buffer, " and two", 0);
+    session.key(KeyEdit::SplitBlock, 10);
+    buffer.take(&mut session);
+    typed(&mut session, &mut buffer, "three", 20);
+    assert_eq!(buffer.string(), session.text());
+    assert_eq!(String::from_utf16(&buffer.utf16).unwrap(), session.text());
+}
+
+#[test]
+fn utf16_offsets_count_a_surrogate_pair_as_two() {
+    let (mut session, mut buffer) = opened("<p>a</p>");
+    session.select(1, 1);
+    typed(&mut session, &mut buffer, "😀b", 0);
+    assert_eq!(session.text(), "a😀b");
+    assert_eq!(String::from_utf16(&buffer.utf16).unwrap(), "a😀b");
+    assert_eq!(session.utf16_selection(), (4, 4));
+    session.select_utf16(3, 3);
+    assert_eq!(session.selection_offsets(), (2, 2));
+    session.key(KeyEdit::DeleteBackward(postio_body::Unit::Char), 0);
+    buffer.take(&mut session);
+    assert_eq!(String::from_utf16(&buffer.utf16).unwrap(), "ab");
+}
+
+#[test]
+fn a_dash_and_space_at_a_line_start_becomes_a_bullet_and_one_undo_restores_the_dash() {
+    let (mut session, mut buffer) = opened("<p></p>");
+    typed(&mut session, &mut buffer, "- ", 0);
+    assert!(matches!(
+        session.document().blocks[0],
+        Block::List {
+            kind: ListKind::Bullet,
+            ..
+        }
+    ));
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.text(), "- ");
+    assert_eq!(buffer.string(), session.text());
+}
+
+#[test]
+fn typing_within_the_pause_is_one_undo_step_and_after_it_a_new_one() {
+    let (mut session, mut buffer) = opened("<p></p>");
+    typed(&mut session, &mut buffer, "ab", 0);
+    typed(&mut session, &mut buffer, "c", 100);
+    typed(&mut session, &mut buffer, "d", 100 + 701 + 100);
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.text(), "abc");
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.text(), "");
+    assert_eq!(buffer.string(), "");
+}
+
+#[test]
+fn a_composition_changes_nothing_until_its_commit_which_is_one_step() {
+    let (mut session, mut buffer) = opened("<ul><li>a</li></ul>");
+    let end = session.text().chars().count() as u32;
+    session.select(end, end);
+    let before = session.document().clone();
+    for preedit in ["に", "にほ", "にほん"] {
+        session.set_preedit(Some(preedit));
+        assert!(session.take_patches().is_empty());
+        session.typed("x", 0);
+        assert_eq!(
+            *session.document(),
+            before,
+            "typing mid-composition is refused"
+        );
+        assert!(
+            !session.key(KeyEdit::SplitBlock, 0),
+            "Return is the input method's"
+        );
+    }
+    session.commit_preedit("日本語", 10);
+    buffer.take(&mut session);
+    assert!(session.text().ends_with("a日本語"));
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(*session.document(), before);
+    assert_eq!(buffer.string(), session.text());
+}
+
+#[test]
+fn a_composer_command_is_the_intent_its_name_says() {
+    let (mut session, mut buffer) = opened("<p>word</p>");
+    session.select(0, 4);
+    assert!(session.command(CommandId::Bold, 0));
+    buffer.take(&mut session);
+    assert_eq!(
+        session.document().blocks[0],
+        Block::Paragraph(vec![Inline::Strong(vec![Inline::Text("word".into())])])
+    );
+    assert!(session.format_state().bold);
+    assert!(!session.command(CommandId::Archive, 0));
+}
+
+#[test]
+fn a_pasted_hostile_fragment_arrives_narrowed() {
+    let (mut session, mut buffer) = opened("<p>a</p>");
+    session.select(1, 1);
+    session.paste_html("<script>x()</script><b onclick=\"y()\">bold</b>", 0);
+    buffer.take(&mut session);
+    let html = session.document().to_html();
+    assert!(
+        !html.contains("script") && !html.contains("onclick"),
+        "{html}"
+    );
+    assert!(session.text().contains("bold"));
+}
+
+#[test]
+fn plain_text_pastes_as_one_paragraph_per_line() {
+    let (mut session, mut buffer) = opened("<p></p>");
+    session.paste_text("one\r\ntwo", 0);
+    buffer.take(&mut session);
+    assert_eq!(session.text(), "one\ntwo");
+}
+
+#[test]
+fn a_replace_over_a_range_is_one_edit_of_the_document() {
+    let (mut session, mut buffer) = opened("<p>teh cat</p>");
+    session.replace(0, 3, "the", 0);
+    buffer.take(&mut session);
+    assert_eq!(session.text(), "the cat");
+    session.replace(3, 7, "", 10);
+    buffer.take(&mut session);
+    assert_eq!(session.text(), "the");
+    assert_eq!(buffer.string(), "the");
+}
+
+#[test]
+fn a_draft_that_opens_on_a_rule_gets_a_line_to_type_into_above_it() {
+    let (session, _) = opened("<hr><p>earlier</p>");
+    assert_eq!(session.document().blocks[0], Block::Paragraph(Vec::new()));
+    assert_eq!(session.selection_offsets(), (0, 0));
+}
+
+#[test]
+fn copy_gives_the_selected_fragment_as_markup_and_text() {
+    let (mut session, _) = opened("<p><b>bold</b> plain</p>");
+    session.select(0, 4);
+    let (html, text) = session.copy().expect("a range copies");
+    assert_eq!(text, "bold");
+    assert!(html.contains("<strong>bold</strong>"), "{html}");
+    session.select(2, 2);
+    assert!(session.copy().is_none());
+}
+
+#[test]
+fn loading_starts_a_fresh_history() {
+    let (mut session, mut buffer) = opened("<p></p>");
+    typed(&mut session, &mut buffer, "draft", 0);
+    session.load(Document::new());
+    buffer.take(&mut session);
+    assert!(!session.can_undo());
+}
+
+#[test]
+fn undo_waits_for_an_open_composition() {
+    let (mut session, mut buffer) = opened("<p></p>");
+    typed(&mut session, &mut buffer, "a", 0);
+    session.set_preedit(Some("に"));
+    session.undo();
+    assert_eq!(session.text(), "a");
+    session.set_preedit(None);
+    session.undo();
+    assert_eq!(session.text(), "");
+}
