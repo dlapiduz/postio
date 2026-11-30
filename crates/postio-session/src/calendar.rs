@@ -178,10 +178,10 @@ pub async fn event_detail(
     let Some(entry) = calendars.occurrence(cursor).await.map_err(failed)? else {
         return Ok(None);
     };
-    let Some((object, writable)) = calendars.object(cursor.event).await.map_err(failed)? else {
+    let Some(held) = calendars.held(cursor.event).await.map_err(failed)? else {
         return Ok(None);
     };
-    let events = postio_calendar::parse_object(&object).map_err(failed)?;
+    let events = postio_calendar::parse_object(&held.object).map_err(failed)?;
     let master = events.iter().find(|event| event.recurrence_id.is_none());
     let event = events
         .iter()
@@ -210,7 +210,8 @@ pub async fn event_detail(
                 _ => None,
             })
             .collect(),
-        writable,
+        writable: held.writable,
+        invitation: held.source_message,
         entry,
     }))
 }
