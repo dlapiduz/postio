@@ -1,13 +1,12 @@
 //! Digest rules read in the one query language: `postio-config` stores queries as text, so
 //! whether each reads in full is checked here.
 
-use chrono::NaiveDate;
 use postio_config::DigestRule;
 use postio_search::query::TokenKind;
 
 /// Each query that does not read in full (blank, or an operator it could not read), as a
 /// sentence naming the rule. A rule with one is not applied: it would hold mail it never meant.
-pub fn unreadable_queries(rule: &DigestRule, today: NaiveDate) -> Vec<String> {
+pub fn unreadable_queries(rule: &DigestRule, today: jiff::civil::Date) -> Vec<String> {
     let name = rule.name.trim();
     rule.queries
         .iter()
@@ -39,27 +38,30 @@ pub fn unreadable_queries(rule: &DigestRule, today: NaiveDate) -> Vec<String> {
 pub fn rule_when(rule: &DigestRule) -> Option<String> {
     use postio_config::Due;
     Some(match rule.due().ok()? {
-        Due::Daily { at } => format!("Daily, {}", at.format("%H:%M")),
+        Due::Daily { at } => format!("Daily, {}", at.strftime("%H:%M")),
         Due::Weekly { day, at } => {
-            let day = chrono::NaiveDate::from_isoywd_opt(2026, 1, day)?.format("%A");
-            format!("Weekly, {day} {}", at.format("%H:%M"))
+            let day = jiff::civil::date(2025, 12, 29)
+                .checked_add(jiff::Span::new().days(i64::from(day.to_monday_zero_offset())))
+                .ok()?
+                .strftime("%A");
+            format!("Weekly, {day} {}", at.strftime("%H:%M"))
         }
-        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.format("%H:%M")),
+        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.strftime("%H:%M")),
     })
 }
 
 pub fn window_subtitle(
     count: u32,
     senders: usize,
-    at: chrono::DateTime<chrono::Local>,
-    now: chrono::DateTime<chrono::Local>,
+    at: jiff::ZonedDateTime,
+    now: jiff::ZonedDateTime,
 ) -> String {
     let messages = if count == 1 { "message" } else { "messages" };
     let people = if senders == 1 { "sender" } else { "senders" };
-    let when = if at.date_naive() == now.date_naive() {
-        format!("today {}", at.format("%H:%M"))
+    let when = if at.date() == now.date() {
+        format!("today {}", at.strftime("%H:%M"))
     } else {
-        at.format("%a %-d %b %H:%M").to_string()
+        at.strftime("%a %-d %b %H:%M").to_string()
     };
     format!("{count} {messages} from {senders} {people} \u{b7} came due {when}")
 }
@@ -94,17 +96,14 @@ pub fn rule_name(names: &[String]) -> String {
     }
 }
 
-pub fn preview_day(
-    at: chrono::DateTime<chrono::Local>,
-    now: chrono::DateTime<chrono::Local>,
-) -> String {
-    let (day, today) = (at.date_naive(), now.date_naive());
+pub fn preview_day(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    let (day, today) = (at.date(), now.date());
     if day == today {
         "Today".to_owned()
-    } else if today - day < chrono::Duration::days(7) && day < today {
-        at.format("%a").to_string()
+    } else if (today - day).get_days() < 7 && day < today {
+        at.strftime("%a").to_string()
     } else {
-        at.format("%-d %b").to_string()
+        at.strftime("%-d %b").to_string()
     }
 }
 
@@ -134,8 +133,8 @@ pub fn holds(count: u32) -> String {
     format!("holds {count}")
 }
 
-pub fn next_delivery(at: chrono::DateTime<chrono::Local>) -> String {
-    format!("next {}", at.format("%a %-d %b %H:%M"))
+pub fn next_delivery(at: jiff::ZonedDateTime) -> String {
+    format!("next {}", at.strftime("%a %-d %b %H:%M"))
 }
 
 pub fn rules_footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
@@ -303,14 +302,14 @@ pub const CADENCES: [(postio_model::listing::Cadence, &str); 3] = [
     (postio_model::listing::Cadence::Monthly, "Monthly"),
 ];
 
-pub const WEEKDAYS: [chrono::Weekday; 7] = [
-    chrono::Weekday::Mon,
-    chrono::Weekday::Tue,
-    chrono::Weekday::Wed,
-    chrono::Weekday::Thu,
-    chrono::Weekday::Fri,
-    chrono::Weekday::Sat,
-    chrono::Weekday::Sun,
+pub const WEEKDAYS: [jiff::civil::Weekday; 7] = [
+    jiff::civil::Weekday::Monday,
+    jiff::civil::Weekday::Tuesday,
+    jiff::civil::Weekday::Wednesday,
+    jiff::civil::Weekday::Thursday,
+    jiff::civil::Weekday::Friday,
+    jiff::civil::Weekday::Saturday,
+    jiff::civil::Weekday::Sunday,
 ];
 
 /// A new rule starts weekly, Sunday, 09:00 (indices into `CADENCES` and `WEEKDAYS`).
@@ -397,17 +396,17 @@ impl Schedule {
         match due {
             Due::Daily { at } => {
                 shown.cadence = 0;
-                shown.at = at.format("%H:%M").to_string();
+                shown.at = at.strftime("%H:%M").to_string();
             }
             Due::Weekly { day, at } => {
                 shown.cadence = 1;
-                shown.weekday = WEEKDAYS.iter().position(|each| each == day).unwrap_or(6);
-                shown.at = at.format("%H:%M").to_string();
+                shown.weekday = WEEKDAYS.iter().position(|each| *each == *day).unwrap_or(6);
+                shown.at = at.strftime("%H:%M").to_string();
             }
             Due::Monthly { day, at } => {
                 shown.cadence = 2;
                 shown.month_day = day.saturating_sub(1) as usize;
-                shown.at = at.format("%H:%M").to_string();
+                shown.at = at.strftime("%H:%M").to_string();
             }
         }
         shown
@@ -424,7 +423,7 @@ impl Schedule {
 
     pub fn due(&self) -> Result<postio_config::Due, String> {
         use postio_config::Due;
-        let at = chrono::NaiveTime::parse_from_str(self.at.trim(), "%H:%M")
+        let at = jiff::civil::Time::strptime("%H:%M", self.at.trim())
             .map_err(|_| TIME_ERROR.to_owned())?;
         Ok(match self.cadence_kind() {
             postio_model::listing::Cadence::Daily => Due::Daily { at },
@@ -512,8 +511,8 @@ mod tests {
         assert_eq!(reference_title(3, None, None), "Reference 3");
     }
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 9, 26).expect("a real date")
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 9, 26).expect("a real date")
     }
 
     fn rule(name: &str, queries: &[&str]) -> DigestRule {
@@ -601,21 +600,23 @@ mod tests {
 
     #[test]
     fn the_window_says_how_much_from_how_many_and_when() {
-        use chrono::TimeZone as _;
-        let now = chrono::Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 9, 0)
-            .single()
-            .expect("a time");
-        let at = chrono::Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 0, 0)
-            .single()
-            .expect("a time");
+        let now = jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
+        let at = jiff::civil::datetime(2026, 9, 26, 16, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         assert_eq!(
-            window_subtitle(14, 6, at, now),
+            window_subtitle(14, 6, at.clone(), now.clone()),
             "14 messages from 6 senders \u{b7} came due today 16:00"
         );
         assert_eq!(
-            window_subtitle(1, 1, at - chrono::Duration::days(1), now),
+            window_subtitle(
+                1,
+                1,
+                at.clone() - jiff::SignedDuration::from_hours(24),
+                now.clone()
+            ),
             "1 message from 1 sender \u{b7} came due Fri 25 Sep 16:00"
         );
     }
@@ -643,14 +644,24 @@ mod tests {
             rule_name(&names(&["Ledger", "Forge", "Rates", "Tides"])),
             "Ledger, Forge and 2 others"
         );
-        use chrono::TimeZone as _;
-        let now = chrono::Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 9, 0)
-            .single()
-            .expect("a time");
-        assert_eq!(preview_day(now, now), "Today");
-        assert_eq!(preview_day(now - chrono::Duration::days(3), now), "Wed");
-        assert_eq!(preview_day(now - chrono::Duration::days(14), now), "12 Sep");
+        let now = jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
+        assert_eq!(preview_day(now.clone(), now.clone()), "Today");
+        assert_eq!(
+            preview_day(
+                now.clone() - jiff::SignedDuration::from_hours(24 * 3),
+                now.clone()
+            ),
+            "Wed"
+        );
+        assert_eq!(
+            preview_day(
+                now.clone() - jiff::SignedDuration::from_hours(24 * 14),
+                now.clone()
+            ),
+            "12 Sep"
+        );
     }
 
     #[test]
@@ -754,8 +765,8 @@ mod tests {
         assert_eq!(
             due,
             postio_config::Due::Weekly {
-                day: chrono::Weekday::Sun,
-                at: chrono::NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+                day: jiff::civil::Weekday::Sunday,
+                at: jiff::civil::Time::new(9, 0, 0, 0).ok().unwrap(),
             }
         );
     }
@@ -764,7 +775,7 @@ mod tests {
     fn a_schedule_round_trips_and_a_bad_time_says_so() {
         let monthly = postio_config::Due::Monthly {
             day: 15,
-            at: chrono::NaiveTime::from_hms_opt(18, 30, 0).unwrap(),
+            at: jiff::civil::Time::new(18, 30, 0, 0).ok().unwrap(),
         };
         let shown = Schedule::of(&monthly);
         assert_eq!(

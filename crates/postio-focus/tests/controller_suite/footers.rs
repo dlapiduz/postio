@@ -1,5 +1,4 @@
 use crate::search_support::footer_of as footer;
-use chrono::{TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::CommandId;
 use postio_focus::{Effect, FocusController, Input, Policy, RowFacts, Rows, SurfaceKind};
@@ -49,7 +48,10 @@ impl Rows for List {
     }
     fn row(&self, position: u32) -> Option<FocusRow> {
         let state = *self.states.get(position as usize)?;
-        let at = Utc.with_ymd_and_hms(2026, 9, 28, 9, 0, 0).unwrap();
+        let at = jiff::civil::datetime(2026, 9, 28, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let n = self.first + i64::from(position);
         let id = MessageId::new(100 + n);
         let thread = ThreadId::new(500 + n);

@@ -2,7 +2,6 @@
 //! same executor (`postio_session::search`, `postio_index::executor::facets`).
 //! Logs carry counts and outcomes only: never the query or what it matched.
 
-use chrono::NaiveDate;
 use postio_client::protocol::SavedCount;
 use postio_model::{AccountScope, MessageId};
 use postio_search::facets::{Facets, Scope};
@@ -152,7 +151,7 @@ pub async fn relaxations(
     database: &Store,
     account: AccountScope,
     query: &ParsedQuery,
-    today: NaiveDate,
+    today: jiff::civil::Date,
 ) -> Vec<(Relaxation, Counted)> {
     let reader = match database.read().await {
         Ok(reader) => reader,
@@ -218,7 +217,7 @@ pub async fn remember(
     let write = async {
         let (connection, _permit) = database.interactive_write().await?;
         SearchRepository::new(&connection)
-            .remember(query, hits, capped, chrono::Utc::now())
+            .remember(query, hits, capped, jiff::Timestamp::now())
             .await
     };
     write.await.map_err(failed)
@@ -242,7 +241,7 @@ pub async fn mark_seen(
     let write = async {
         let (connection, _permit) = database.interactive_write().await?;
         SearchRepository::new(&connection)
-            .mark_seen(key, postio_ui::clock::now().to_utc())
+            .mark_seen(key, (postio_ui::clock::now()).clone().timestamp())
             .await
     };
     write.await.map_err(failed)
@@ -257,7 +256,7 @@ pub const NEW_CAP: u32 = 99;
 pub async fn saved_counts(
     database: &Store,
     account: AccountScope,
-    today: NaiveDate,
+    today: jiff::civil::Date,
     searches: &[(String, String)],
 ) -> Vec<SavedCount> {
     let keys: Vec<&str> = searches.iter().map(|(key, _)| key.as_str()).collect();

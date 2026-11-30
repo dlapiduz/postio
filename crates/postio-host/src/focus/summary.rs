@@ -122,7 +122,7 @@ async fn summarise_open(
             .acquire(WritePriority::Background)
             .await;
         DigestRepository::new(&connection)
-            .set_summary(delivery, &json, chrono::Utc::now())
+            .set_summary(delivery, &json, jiff::Timestamp::now())
             .await?;
         tracing::debug!(
             delivery = delivery.get(),

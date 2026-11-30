@@ -142,7 +142,7 @@ impl RowObject {
         }
     }
 
-    pub fn day(&self) -> Option<chrono::NaiveDate> {
+    pub fn day(&self) -> Option<jiff::civil::Date> {
         self.imp().item.borrow().as_ref().map(day_of)
     }
 

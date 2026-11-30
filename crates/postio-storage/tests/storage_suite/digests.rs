@@ -1,11 +1,13 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_model::{DeliveryId, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{DigestRepository, MessageRepository};
 use postio_storage::test_support;
 
-fn at(day: u32, hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, day, hour, 0, 0).unwrap()
+fn at(day: u32, hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, day as i8, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn messages(connection: &Connection, count: u32) -> Vec<MessageId> {

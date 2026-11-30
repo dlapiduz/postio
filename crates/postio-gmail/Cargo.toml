@@ -13,7 +13,7 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 
 # No TLS features: connections open on the workspace's own cancellable pimalaya-stream, like the
 # JMAP adapter.

@@ -1819,7 +1819,7 @@ impl Session {
                 elapsed_ms = asked.elapsed().as_millis() as u64,
                 "conversation read"
             );
-            let folded = crate::conversation::fold(thread, rows, chrono::Local::now());
+            let folded = crate::conversation::fold(thread, rows, jiff::ZonedDateTime::now());
             *held.lock().expect("conversation lock") = Some(folded);
             let _ = local.try_send(UiEvent::ConversationReady { thread });
             in_flight.fetch_sub(1, ordering);
@@ -1852,8 +1852,9 @@ impl Session {
         let Ok(page) = store.list_page(request).await else {
             return empty;
         };
-        let now = chrono::Local::now();
-        let rows = crate::conversation::fold(thread, crate::list::page_of(page).rows, now).rows;
+        let now = jiff::ZonedDateTime::now();
+        let rows =
+            crate::conversation::fold(thread, crate::list::page_of(page).rows, now.clone()).rows;
         if rows.is_empty() {
             return empty;
         }
@@ -1921,7 +1922,7 @@ impl Session {
                     }
                 }),
                 address,
-                when: postio_ui::row::timestamp(stored.received_at, now),
+                when: postio_ui::row::timestamp(stored.received_at, now.clone()),
                 recipients: postio_ui::reader::header::recipient_line(&stored.to),
                 cc: postio_ui::reader::header::recipient_line(&stored.cc),
                 preview: stored.preview.clone().unwrap_or_default(),
@@ -1974,7 +1975,7 @@ impl Session {
         let log = postio_session::agent_access::log_path(&self.store_at)
             .and_then(|path| std::fs::read_to_string(path).ok())
             .unwrap_or_default();
-        self.agent_activity_from(&log, chrono::Utc::now()).await
+        self.agent_activity_from(&log, jiff::Timestamp::now()).await
     }
 
     /// The activity `log` records as of `now`. A row that has since been
@@ -1982,7 +1983,7 @@ impl Session {
     pub async fn agent_activity_from(
         &self,
         log: &str,
-        now: chrono::DateTime<chrono::Utc>,
+        now: jiff::Timestamp,
     ) -> crate::AgentActivityFfi {
         let database = self.store_and_blobs().map(|(database, _)| database);
         let shown = postio_session::agent_access::activity(database.as_ref(), log, now).await;
@@ -2015,7 +2016,7 @@ impl Session {
             &row.cc,
             row.subject.as_deref(),
             row.date.unwrap_or(row.received_at),
-            chrono::Local::now(),
+            jiff::ZonedDateTime::now(),
         );
         let recipients = Some(crate::RecipientsFfi {
             to: lines.to_line(),
@@ -2180,7 +2181,7 @@ impl Session {
         let mut activation = postio_model::UnsubscribeActivation::new(
             account,
             offer.list_identifier,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         postio_storage::repository::UnsubscribeRepository::new(&connection)
             .record(&mut activation)
@@ -2274,12 +2275,10 @@ impl Session {
         activations
             .into_iter()
             .map(|activation| crate::UnsubscribeActivationFfi {
-                when: postio_ui::unsubscribe::activated_on(
-                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
-                ),
+                when: postio_ui::unsubscribe::activated_on(activation.activated_at),
                 label: postio_ui::unsubscribe::activation_label(
                     &activation.list_identifier,
-                    postio_model::chrono_bridge::from_timestamp(activation.activated_at),
+                    activation.activated_at,
                 ),
                 list_identifier: activation.list_identifier,
             })
@@ -2864,7 +2863,7 @@ impl Session {
         // `save_and_sync`, as `write_draft`: a local write without its queue row never reaches the
         // server.
         postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, chrono::Utc::now())
+            .save_and_sync(&mut draft, jiff::Timestamp::now())
             .await
             .ok()?;
         Some(
@@ -2887,7 +2886,10 @@ impl Session {
             Err(error) => return Some(format!("The store would not take a write: {error}")),
         };
         postio_storage::repository::DraftRepository::new(&connection)
-            .discard(postio_model::ids::DraftId::new(draft), chrono::Utc::now())
+            .discard(
+                postio_model::ids::DraftId::new(draft),
+                jiff::Timestamp::now(),
+            )
             .await
             .err()
             .map(|error| format!("The draft could not be discarded: {error}"))
@@ -3095,7 +3097,7 @@ impl Session {
         // server. An account with no
         // Drafts folder enqueues nothing and is not an error.
         postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, chrono::Utc::now())
+            .save_and_sync(&mut draft, jiff::Timestamp::now())
             .await
             .map_err(|error| crate::ComposeError::Refused {
                 message: format!("The draft could not be saved: {error}"),
@@ -3136,7 +3138,7 @@ impl Session {
             return Some("The store would not take a write.".to_owned());
         };
         match postio_storage::repository::DraftRepository::new(&connection)
-            .queue_send(&mut draft, chrono::Utc::now())
+            .queue_send(&mut draft, jiff::Timestamp::now())
             .await
         {
             Ok(_) => {
@@ -3157,10 +3159,10 @@ impl Session {
     /// with a time on the row.
     /// Every check `send_draft` makes is made here too: refusing at 8am tomorrow is worse than now.
     pub async fn send_draft_later(&self, edited: crate::DraftFfi, when: i64) -> Option<String> {
-        let Some(when) = chrono::DateTime::from_timestamp_millis(when) else {
+        let Some(when) = jiff::Timestamp::from_millisecond(when).ok() else {
             return Some("That is not a time this message could be sent at.".to_owned());
         };
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         // A picker left open overnight, or a clock that moved. Sending it at
         // once would be a different command than the one that was chosen.
         if when <= now {

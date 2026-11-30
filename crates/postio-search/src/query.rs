@@ -1,5 +1,3 @@
-use chrono::NaiveDate;
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Hash)]
 pub struct Span {
     pub start: usize,
@@ -189,8 +187,8 @@ pub enum Filter {
     Label(String),
     HasAction,
     Is(State),
-    After(NaiveDate),
-    Before(NaiveDate),
+    After(jiff::civil::Date),
+    Before(jiff::civil::Date),
     Larger(u64),
     Smaller(u64),
     /// Holds when any member does; negated, when none does.
@@ -494,8 +492,8 @@ fn spell_one(filter: &Filter) -> String {
                 State::Replied => "replied",
             }
         ),
-        Filter::After(date) => format!("after:{}", date.format("%Y-%m-%d")),
-        Filter::Before(date) => format!("before:{}", date.format("%Y-%m-%d")),
+        Filter::After(date) => format!("after:{}", date.strftime("%Y-%m-%d")),
+        Filter::Before(date) => format!("before:{}", date.strftime("%Y-%m-%d")),
         Filter::Larger(bytes) => format!("larger:{}", spell_size(*bytes)),
         Filter::Smaller(bytes) => format!("smaller:{}", spell_size(*bytes)),
         Filter::AnyOf(_) => spell_filter(filter),
@@ -544,7 +542,7 @@ mod tests {
 
     #[test]
     fn a_one_character_word_is_not_searched_for() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
+        let today = jiff::civil::Date::new(2026, 10, 8).ok().unwrap();
         let fts = |text: &str| crate::parse(text, today).fts_match();
         assert_eq!(fts("s"), None, "nothing to match yet");
         assert_eq!(
@@ -565,7 +563,7 @@ mod tests {
 
     #[test]
     fn forgiving_is_how_a_query_is_asked_not_what_it_says() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
+        let today = jiff::civil::Date::new(2026, 10, 8).ok().unwrap();
         let typed = crate::parse("tickt", today);
         assert!(
             !typed.is_forgiving(),
@@ -582,7 +580,7 @@ mod tests {
 
     #[test]
     fn a_letter_alone_is_not_a_search_but_a_filter_is() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
+        let today = jiff::civil::Date::new(2026, 10, 8).ok().unwrap();
         assert!(!crate::parse("s", today).is_searchable());
         assert!(crate::parse("so", today).is_searchable());
         assert!(crate::parse("s is:unread", today).is_searchable());
@@ -636,11 +634,11 @@ mod tests {
             (Filter::HasAction, Field::Has),
             (Filter::Is(State::Unread), Field::Is),
             (
-                Filter::After(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()),
+                Filter::After(jiff::civil::Date::new(2026, 1, 1).ok().unwrap()),
                 Field::After,
             ),
             (
-                Filter::Before(NaiveDate::from_ymd_opt(2026, 1, 1).unwrap()),
+                Filter::Before(jiff::civil::Date::new(2026, 1, 1).ok().unwrap()),
                 Field::Before,
             ),
             (Filter::Larger(1024), Field::Larger),
@@ -682,7 +680,11 @@ mod tests {
     }
 
     fn every_kind_of_filter() -> Vec<Filter> {
-        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let day = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         vec![
             Filter::From("ada".into()),
             Filter::From("Ada Moreno".into()),
@@ -727,7 +729,7 @@ mod tests {
 
     #[test]
     fn every_clause_spells_to_text_that_parses_back_to_it() {
-        let today = NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
+        let today = jiff::civil::Date::new(2026, 10, 8).ok().unwrap();
         for filter in every_kind_of_filter() {
             for negated in [false, true] {
                 let clause = Clause {
@@ -752,7 +754,11 @@ mod tests {
             negated: false,
             filter,
         };
-        let day = |y, m, d| NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let day = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         assert_eq!(spell(&clause(Filter::HasAttachment)), "has:attachment");
         assert_eq!(spell(&clause(Filter::HasAction)), "has:action");
         assert_eq!(spell(&clause(Filter::Is(State::Unread))), "is:unread");
@@ -832,7 +838,7 @@ mod tests {
 
     #[test]
     fn every_set_spells_to_text_that_parses_back_to_it() {
-        let today = NaiveDate::from_ymd_opt(2026, 10, 8).unwrap();
+        let today = jiff::civil::Date::new(2026, 10, 8).ok().unwrap();
         let sets = [
             set(vec![
                 Filter::From("ada".into()),

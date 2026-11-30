@@ -1,4 +1,3 @@
-use chrono::TimeZone;
 use gtk::gdk;
 use postio_storage::repository::{Marker, MarkerRepository, MarkerSource};
 
@@ -54,10 +53,10 @@ pub(crate) async fn harbor_to_do(fixture: &Fixture) -> postio_model::MessageId {
             starts_at: None,
             ends_at: None,
             due_at: Some(
-                chrono::Utc
-                    .with_ymd_and_hms(2026, 9, 30, 12, 0, 0)
-                    .single()
-                    .expect("a time"),
+                jiff::civil::datetime(2026, 9, 30, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp(),
             ),
             invite: None,
             invite_state: None,

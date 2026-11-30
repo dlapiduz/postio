@@ -214,7 +214,7 @@ async fn local_attachment(
     mime: &str,
     bytes: Option<&[u8]>,
 ) -> (MessageId, AttachmentId) {
-    let mut message = Message::new(account, mailbox, chrono::Utc::now());
+    let mut message = Message::new(account, mailbox, jiff::Timestamp::now());
     message.subject = Some(format!("About {name}"));
     let mut attachment = postio_model::Attachment::new(MessageId::UNASSIGNED, mime, 100);
     attachment.filename = Some(name.to_owned());

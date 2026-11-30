@@ -251,7 +251,11 @@ pub fn a_click_inside_the_form_is_the_forms_and_keeps_the_window_open() {
 }
 
 fn arriving(subject: &str, minutes: i64) -> postio_account::backend::MockMessage {
-    let date = (chrono::Utc::now() - chrono::Duration::minutes(minutes)).to_rfc2822();
+    let date = jiff::fmt::rfc2822::to_string(
+        &(jiff::Timestamp::now() - jiff::SignedDuration::from_mins(minutes))
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC),
+    )
+    .expect("a mail date");
     postio_account::backend::MockMessage::new(format!(
         "From: Ada Moreno <ada@example.com>\r\nTo: grace@example.test\r\n\
          Subject: {subject}\r\nDate: {date}\r\nMessage-ID: <{subject}@example.com>\r\n\r\n\

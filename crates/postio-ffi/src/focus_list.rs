@@ -55,6 +55,7 @@ pub enum SurfaceKindFfi {
     ThreadMenu,
     Outline,
     Calendar,
+    Source,
 }
 
 impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
@@ -77,6 +78,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
             SurfaceKindFfi::ThreadMenu => Kind::ThreadMenu,
             SurfaceKindFfi::Outline => Kind::Outline,
             SurfaceKindFfi::Calendar => Kind::Calendar,
+            SurfaceKindFfi::Source => Kind::Source,
         }
     }
 }
@@ -103,6 +105,7 @@ impl SurfaceKindFfi {
             Kind::ThreadMenu => SurfaceKindFfi::ThreadMenu,
             Kind::Outline => SurfaceKindFfi::Outline,
             Kind::Calendar => SurfaceKindFfi::Calendar,
+            Kind::Source => SurfaceKindFfi::Source,
             _ => return None,
         })
     }
@@ -122,7 +125,6 @@ pub enum ReaderVerbFfi {
     /// there is none, `focus_match_edge(false)`.
     PrevMatch,
     SwitchTreatment,
-    ViewSource,
     ShowMore,
 }
 
@@ -224,7 +226,7 @@ pub struct FocusRowFfi {
 impl FocusRowFfi {
     pub(crate) fn of(row: &FocusRow) -> Self {
         let now = postio_ui::clock::now();
-        let today = now.date_naive();
+        let today = now.clone().date();
         let day_heading = focus_row::day_heading(postio_ui::focus_list::day_of(row), today);
         match row {
             FocusRow::Conversation(conversation) => {
@@ -252,7 +254,7 @@ impl FocusRowFfi {
                         &senders,
                     ))
                     .filter(|line| !line.is_empty()),
-                    time: postio_ui::row::timestamp(digest.at, now),
+                    time: postio_ui::row::timestamp(digest.at, now.clone()),
                     day_heading,
                     unread: false,
                     count_badge: focus_row::count_badge(digest.count),
@@ -278,7 +280,11 @@ fn conversation_row(
     let now = postio_ui::clock::now();
     let message = &summary.representative;
     let marker = summary.marker.as_ref().map(|marker| {
-        let line = focus_row::marker_line(marker, now.to_utc(), &chrono::Local);
+        let line = focus_row::marker_line(
+            marker,
+            now.clone().timestamp(),
+            &jiff::tz::TimeZone::system(),
+        );
         MarkerLineFfi {
             chip: line.chip.to_owned(),
             date: line.date,
@@ -308,7 +314,7 @@ fn conversation_row(
         from_address: message.from.as_ref().map(|from| from.address.clone()),
         subject: message.subject.clone().unwrap_or_default(),
         preview: message.preview.clone(),
-        time: postio_ui::row::timestamp(summary.last_at, now),
+        time: postio_ui::row::timestamp(summary.last_at, now.clone()),
         day_heading,
         unread: summary.has_unread(),
         count_badge: focus_row::count_badge(summary.message_count),
@@ -515,7 +521,7 @@ impl FocusDriver {
             &conversation.labels,
             &me,
             open,
-            postio_ui::clock::now(),
+            (postio_ui::clock::now()).clone(),
         );
         ffi.thread_row = Some(ThreadRowFfi::from(&view));
         ffi
@@ -981,12 +987,15 @@ impl FocusDriver {
                     self.say(UiEvent::FocusReader { verb });
                 }
             }
-            Intent::OpenSource {
-                over: postio_focus::Over::Message,
-                ..
-            } => self.say(UiEvent::FocusReader {
-                verb: ReaderVerbFfi::ViewSource,
+            Intent::OpenSource { message, over, .. } => self.say(UiEvent::FocusOpenSource {
+                message: message.get(),
+                over: over.into(),
             }),
+            Intent::Source(verb) => {
+                if let Some(verb) = crate::focus_source::SourceVerbFfi::of(verb) {
+                    self.say(UiEvent::FocusSource { verb });
+                }
+            }
             Intent::ThreadBar(view) => self.say(UiEvent::FocusThreadBar { view: view.into() }),
             Intent::Kicker(text) => self.say(UiEvent::FocusKicker { text }),
             Intent::OlderBanner(banner) => self.say(UiEvent::FocusOlderBanner {

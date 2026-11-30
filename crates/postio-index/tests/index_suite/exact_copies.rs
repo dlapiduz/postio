@@ -1,4 +1,3 @@
-use chrono::{Duration, TimeZone, Utc};
 use postio_index::executor::{facets, relaxation_counts};
 use postio_index::{SearchRequest, search};
 use postio_model::{
@@ -13,9 +12,18 @@ use postio_storage::repository::{MailboxRepository, MessageRepository};
 use crate::conversations::{conversations, now, store, today};
 
 fn sent(account: &postio_model::Account, mailbox: MailboxId) -> Message {
-    let mut message = Message::new(account.id, mailbox, now() - Duration::hours(3));
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        now() - jiff::SignedDuration::from_hours(3),
+    );
     message.rfc_message_id = Some(RfcMessageId::new("<survey-1@example.com>"));
-    message.date = Some(Utc.with_ymd_and_hms(2026, 9, 30, 8, 59, 30).unwrap());
+    message.date = Some(
+        jiff::civil::datetime(2026, 9, 30, 8, 59, 30, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
+    );
     message.size = 4_096;
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.to = vec![EmailAddress::new(Some("Grace"), "grace@example.com")];
@@ -154,7 +162,7 @@ async fn a_message_copied_into_a_second_folder_is_one_hit() {
     )
     .await;
     let mut copy = sent(&account, sent_messages);
-    copy.received_at = first.received_at + Duration::minutes(5);
+    copy.received_at = first.received_at + jiff::SignedDuration::from_mins(5);
     let copy = filed(&connection, copy, Some("the nebula, mapped")).await;
     assert_ne!(first.id, copy.id);
 
@@ -248,7 +256,9 @@ async fn a_shared_message_id_alone_collapses_nothing() {
             (|message: &mut Message| message.size += 1) as fn(&mut Message),
         ),
         ("date", |message: &mut Message| {
-            message.date = message.date.map(|date| date + Duration::seconds(1));
+            message.date = message
+                .date
+                .map(|date| date + jiff::SignedDuration::from_secs(1));
         }),
         ("sender", |message: &mut Message| {
             message.from = vec![EmailAddress::new(Some("Mallory"), "mallory@example.com")];

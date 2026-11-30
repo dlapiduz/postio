@@ -130,7 +130,6 @@ impl App {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Duration;
     use postio_focus::{Reply, Request};
     use postio_model::calendar::{AgendaEntry, EventDetail, EventStatus};
     use postio_model::ids::{CalendarId, EventId};
@@ -148,8 +147,8 @@ mod tests {
             colour: None,
             title: title.to_owned(),
             location: "Room 2".to_owned(),
-            start: postio_model::chrono_bridge::to_timestamp(start),
-            end: postio_model::chrono_bridge::to_timestamp(start + Duration::minutes(30)),
+            start,
+            end: start + jiff::SignedDuration::from_mins(30),
             all_day: false,
             floating: false,
             recurrence_id: None,
@@ -341,7 +340,7 @@ mod tests {
             posted(&effects).iter().any(|command| matches!(
                 command,
                 postio_core::Command::MoveEventTo { start, .. }
-                    if starts.iter().any(|was| *start - *was == Duration::weeks(1))
+                    if starts.iter().any(|was| *start - *was == jiff::SignedDuration::from_hours(24 * 7))
             )),
             "a week on at its own time: {effects:?}"
         );

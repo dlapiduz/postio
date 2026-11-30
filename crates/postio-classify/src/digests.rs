@@ -5,7 +5,6 @@
 
 use std::sync::LazyLock;
 
-use chrono::NaiveDate;
 use postio_model::Message;
 use postio_search::matcher::Matcher;
 
@@ -34,7 +33,7 @@ impl Digests {
     /// apply (ADR 0008 Q6): a rule that holds more than it says is the worst a digest can do.
     pub fn new<'a>(
         rules: impl IntoIterator<Item = (&'a str, &'a [String])>,
-        today: NaiveDate,
+        today: jiff::civil::Date,
     ) -> Self {
         let rules = rules
             .into_iter()

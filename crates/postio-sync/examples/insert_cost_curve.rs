@@ -21,7 +21,7 @@ const REPORT_EVERY: usize = 1_000;
 const REPRODUCED_MS: f64 = 40.0;
 
 fn synthetic(account: &Account, mailbox: &Mailbox, uid: u32) -> Message {
-    let mut message = Message::new(account.id, mailbox.id, chrono::Utc::now());
+    let mut message = Message::new(account.id, mailbox.id, jiff::Timestamp::now());
     // Sized like mail: the fts index eats the subject and sender.
     message.subject = Some(format!(
         "Quarterly figures and the {uid} things still open before the review"

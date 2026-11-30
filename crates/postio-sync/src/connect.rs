@@ -5,10 +5,8 @@
 //! `Supervisor::set_network` link-up collapses the wait but keeps the attempt count: the link says
 //! nothing about the server.
 
-use std::time::Duration;
-
-use chrono::{DateTime, TimeDelta, Utc};
 use postio_account::backend::{BackendError, MailBackend};
+use std::time::Duration;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ReconnectPolicy {
@@ -55,8 +53,8 @@ impl ReconnectPolicy {
         half + (half * share) / JITTER_STEPS as u32
     }
 
-    pub fn has_stabilized(&self, since: DateTime<Utc>, now: DateTime<Utc>) -> bool {
-        TimeDelta::from_std(self.stability)
+    pub fn has_stabilized(&self, since: jiff::Timestamp, now: jiff::Timestamp) -> bool {
+        jiff::SignedDuration::try_from(self.stability)
             .map(|window| now - since >= window)
             .unwrap_or(true)
     }
@@ -99,12 +97,12 @@ impl Blocker {
 pub enum Link {
     Waiting {
         attempts: u32,
-        retry_at: DateTime<Utc>,
+        retry_at: jiff::Timestamp,
     },
     Online {
         /// When it came up. What [`ReconnectPolicy::stability`] is measured
         /// from.
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
     },
     /// No network: attempts are not spent, and the status line can say "offline".
     Offline,
@@ -154,7 +152,7 @@ impl Supervisor {
             policy,
             link: Link::Waiting {
                 attempts: 0,
-                retry_at: DateTime::<Utc>::MIN_UTC,
+                retry_at: jiff::Timestamp::MIN,
             },
             network: NetworkState::Unknown,
             attempts: 0,
@@ -178,7 +176,7 @@ impl Supervisor {
     /// a link that is up is not a server that is reachable, so a flapping interface must not become
     /// a reconnection storm.
     /// `Unknown` only un-parks a link told the network was gone. No effect while `Blocked`.
-    pub fn set_network(&mut self, state: NetworkState, now: DateTime<Utc>) -> Option<Link> {
+    pub fn set_network(&mut self, state: NetworkState, now: jiff::Timestamp) -> Option<Link> {
         if self.network == state {
             return None;
         }
@@ -204,7 +202,7 @@ impl Supervisor {
         }
     }
 
-    fn retry_at(&mut self, now: DateTime<Utc>) -> Option<Link> {
+    fn retry_at(&mut self, now: jiff::Timestamp) -> Option<Link> {
         self.transition(Link::Waiting {
             attempts: self.attempts,
             retry_at: now,
@@ -213,7 +211,7 @@ impl Supervisor {
 
     /// Records a failed command so a drop is noticed between polls. Transient drops into backoff,
     /// authentication blocks, anything else is the operation's problem, not the connection's.
-    pub fn observe(&mut self, error: &BackendError, now: DateTime<Utc>) -> Option<Link> {
+    pub fn observe(&mut self, error: &BackendError, now: jiff::Timestamp) -> Option<Link> {
         if error.needs_a_password() {
             return self.block(blocker_for_password(error));
         }
@@ -224,7 +222,7 @@ impl Supervisor {
     }
 
     /// Clears a `Blocked` link; the attempt count goes too, as this is a fresh start.
-    pub fn retry_now(&mut self, now: DateTime<Utc>) -> Option<Link> {
+    pub fn retry_now(&mut self, now: jiff::Timestamp) -> Option<Link> {
         if !matches!(self.link, Link::Blocked(_)) {
             return None;
         }
@@ -239,7 +237,7 @@ impl Supervisor {
     pub async fn poll(
         &mut self,
         backend: &dyn MailBackend,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
         entropy: u64,
     ) -> Option<Link> {
         match &self.link {
@@ -282,7 +280,9 @@ impl Supervisor {
                 let wait = error.retry_after();
                 let mut link = self.fail(now, entropy);
                 if let (Some(asked), Link::Waiting { retry_at, attempts }) = (wait, &link) {
-                    let floor = now + TimeDelta::from_std(asked).unwrap_or(TimeDelta::MAX);
+                    let floor = now
+                        + jiff::SignedDuration::try_from(asked)
+                            .unwrap_or(jiff::SignedDuration::MAX);
                     if floor > *retry_at {
                         link = Link::Waiting {
                             attempts: *attempts,
@@ -296,12 +296,13 @@ impl Supervisor {
         }
     }
 
-    fn fail(&mut self, now: DateTime<Utc>, entropy: u64) -> Link {
+    fn fail(&mut self, now: jiff::Timestamp, entropy: u64) -> Link {
         self.attempts = self.attempts.saturating_add(1);
         let delay = self.policy.delay(self.attempts, entropy);
         let link = Link::Waiting {
             attempts: self.attempts,
-            retry_at: now + TimeDelta::from_std(delay).unwrap_or(TimeDelta::MAX),
+            retry_at: now
+                + jiff::SignedDuration::try_from(delay).unwrap_or(jiff::SignedDuration::MAX),
         };
         self.link = link.clone();
         link
@@ -322,18 +323,21 @@ impl Supervisor {
 
 /// For `observe`, on an error path where threading a random value is noise; it only has to differ
 /// between two clients.
-fn entropy_from(now: DateTime<Utc>) -> u64 {
-    now.timestamp_subsec_nanos() as u64
+fn entropy_from(now: jiff::Timestamp) -> u64 {
+    postio_model::chrono_bridge::from_timestamp(now).timestamp_subsec_nanos() as u64
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
-    fn at(second: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + TimeDelta::seconds(second as i64)
+    fn at(second: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(second as i64)
     }
 
     #[test]

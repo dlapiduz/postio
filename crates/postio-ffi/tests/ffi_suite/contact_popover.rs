@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{ContactArrivalFfi, Session, SessionOptions, SurfaceKindFfi, UiEvent};
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::MessageRepository;
@@ -11,7 +10,7 @@ async fn old_mail() -> std::sync::Arc<Session> {
     {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(Some("Old Friend"), "friend@example.org")];
         message.to = vec![account.address.clone()];
         MessageRepository::new(&connection)

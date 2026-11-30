@@ -4,7 +4,6 @@
 //! header is not shown in Focus.
 
 use adw::prelude::*;
-use chrono::{DateTime, Local, Utc};
 use postio_model::EmailAddress;
 use postio_ui::focus_dialog;
 use postio_ui::reader::header::RECIPIENTS_SHOWN;
@@ -165,9 +164,9 @@ impl HeaderCard {
         from: &[EmailAddress],
         to: &[EmailAddress],
         cc: &[EmailAddress],
-        date: DateTime<Utc>,
+        date: jiff::Timestamp,
     ) {
-        self.set_at(from, to, cc, date, postio_ui::clock::now());
+        self.set_at(from, to, cc, date, (postio_ui::clock::now()).clone());
     }
 
     fn set_at(
@@ -175,8 +174,8 @@ impl HeaderCard {
         from: &[EmailAddress],
         to: &[EmailAddress],
         cc: &[EmailAddress],
-        date: DateTime<Utc>,
-        now: DateTime<Local>,
+        date: jiff::Timestamp,
+        now: jiff::ZonedDateTime,
     ) {
         clear(&self.from);
         if let Some(sender) = from.first() {

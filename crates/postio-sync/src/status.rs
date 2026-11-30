@@ -5,10 +5,8 @@
 //! Link transitions pass through; progress is throttled on a caller-supplied clock, except the
 //! batch that finishes the pass.
 
-use std::time::Duration;
-
-use chrono::{DateTime, TimeDelta, Utc};
 use postio_model::MailboxId;
+use std::time::Duration;
 
 use crate::connect::{Blocker, Link};
 use crate::initial::Progress;
@@ -45,12 +43,12 @@ pub enum SyncStatus {
     #[default]
     Connecting,
     Idle {
-        last_sync: Option<DateTime<Utc>>,
+        last_sync: Option<jiff::Timestamp>,
     },
     Syncing {
         mailbox: MailboxId,
         progress: Option<SyncProgress>,
-        last_sync: Option<DateTime<Utc>>,
+        last_sync: Option<jiff::Timestamp>,
     },
     Error {
         reason: String,
@@ -62,9 +60,9 @@ pub enum SyncStatus {
 #[derive(Debug)]
 pub struct StatusTracker {
     status: SyncStatus,
-    last_sync: Option<DateTime<Utc>>,
-    last_progress_at: Option<DateTime<Utc>>,
-    min_progress_interval: TimeDelta,
+    last_sync: Option<jiff::Timestamp>,
+    last_progress_at: Option<jiff::Timestamp>,
+    min_progress_interval: jiff::SignedDuration,
     /// Passes started and not finished, in start order: `in_flight[0]` is the foremost. At most one
     /// per sync lane.
     in_flight: Vec<MailboxId>,
@@ -92,7 +90,8 @@ impl StatusTracker {
             status: SyncStatus::default(),
             last_sync: None,
             last_progress_at: None,
-            min_progress_interval: TimeDelta::from_std(interval).unwrap_or(TimeDelta::zero()),
+            min_progress_interval: jiff::SignedDuration::try_from(interval)
+                .unwrap_or(jiff::SignedDuration::ZERO),
             in_flight: Vec::new(),
             link_down: None,
         }
@@ -102,7 +101,7 @@ impl StatusTracker {
         &self.status
     }
 
-    pub fn last_sync(&self) -> Option<DateTime<Utc>> {
+    pub fn last_sync(&self) -> Option<jiff::Timestamp> {
         self.last_sync
     }
 
@@ -150,7 +149,7 @@ impl StatusTracker {
 
     /// Returns `None` when the update is inside the throttle window and the pass is not complete;
     /// the batch that finishes the pass is never dropped.
-    pub fn on_progress(&mut self, progress: Progress, now: DateTime<Utc>) -> Option<SyncStatus> {
+    pub fn on_progress(&mut self, progress: Progress, now: jiff::Timestamp) -> Option<SyncStatus> {
         let progress = SyncProgress::from(progress);
         if self.link_down.is_some() {
             return None;
@@ -181,7 +180,7 @@ impl StatusTracker {
     /// the line goes to the next pass in priority order.
     /// A mailbox never seen starting leaves the set alone, so a requeued or cancelled pass reported
     /// twice cannot empty it.
-    pub fn on_sync_finished(&mut self, mailbox: MailboxId, at: DateTime<Utc>) -> SyncStatus {
+    pub fn on_sync_finished(&mut self, mailbox: MailboxId, at: jiff::Timestamp) -> SyncStatus {
         let was_foremost = self.foremost() == Some(mailbox);
         self.in_flight.retain(|&in_flight| in_flight != mailbox);
 
@@ -247,12 +246,15 @@ impl StatusTracker {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
 
     use super::*;
 
-    fn at(second: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + TimeDelta::seconds(second as i64)
+    fn at(second: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(second as i64)
     }
 
     fn progress(mailbox: MailboxId, fetched: u32, target: u32) -> Progress {

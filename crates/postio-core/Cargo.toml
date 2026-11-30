@@ -10,7 +10,7 @@ repository.workspace = true
 
 [dependencies]
 async-channel = { workspace = true }
-chrono = { workspace = true, features = ["serde"] }
+jiff = { workspace = true, features = ["serde"] }
 postio-config.workspace = true
 postio-model.workspace = true
 serde = { workspace = true }

@@ -713,14 +713,14 @@ pub fn purge_fetch_debris(blobs: &BlobStore) -> Result<usize, Box<dyn std::error
 
 /// How long a settled operation (done, or failed for good) stays in the queue before housekeeping
 /// removes it: long enough for a late undo.
-pub const OPERATION_RETENTION: chrono::Duration = chrono::Duration::days(30);
+pub const OPERATION_RETENTION: jiff::SignedDuration = jiff::SignedDuration::from_hours(24 * 30);
 
 /// Remove every account's settled operations older than `retention`; returns how many.
 /// Housekeeping, off the startup and interaction paths.
 pub async fn prune_settled_operations(
     database: &Store,
-    retention: chrono::Duration,
-    now: chrono::DateTime<chrono::Utc>,
+    retention: jiff::SignedDuration,
+    now: jiff::Timestamp,
 ) -> Result<usize, Box<dyn std::error::Error>> {
     let connection = database.connect_background().await?;
     let before = now - retention;

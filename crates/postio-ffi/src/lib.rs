@@ -28,6 +28,7 @@ mod focus_message;
 mod focus_pickers;
 mod focus_reader;
 mod focus_search;
+mod focus_source;
 mod focus_states;
 mod focus_surfaces;
 mod focus_thread_bar;
@@ -48,6 +49,7 @@ mod search;
 mod session;
 mod settings;
 mod stack;
+mod trust;
 mod unsubscribe;
 
 pub use account::{AccountFfi, ConnectionReportFfi, RepairRouteFfi};
@@ -93,10 +95,11 @@ pub use focus_contact_edit::{
 };
 pub use focus_contact_merge::{MergeCardFfi, MergeResultFfi, MergeSheetViewFfi};
 pub use focus_contacts::{
-    ArrivalOptionFfi, AvatarFfi, CardAddressFfi, CardButtonFfi, CardFileFfi, CardLineFfi,
-    CardMonthsFfi, CardSwitchFfi, ContactArrivalFfi, ContactCardViewFfi, ContactPopoverViewFfi,
-    ContactReviewLineFfi, ContactRowViewFfi, ContactTabFfi, ContactTabViewFfi, ContactsFooterFfi,
-    ContactsStripFfi, ContactsViewFfi, OpenLineFfi, PopoverActionFfi, PopoverTileFfi,
+    ArrivalOptionFfi, AvatarFfi, CardAddressFfi, CardButtonFfi, CardFileFfi, CardKeyFfi,
+    CardLineFfi, CardMonthsFfi, CardSwitchFfi, ContactArrivalFfi, ContactCardViewFfi,
+    ContactPopoverViewFfi, ContactReviewLineFfi, ContactRowViewFfi, ContactTabFfi,
+    ContactTabViewFfi, ContactsFooterFfi, ContactsStripFfi, ContactsViewFfi, OpenLineFfi,
+    PopoverActionFfi, PopoverTileFfi,
 };
 pub use focus_contacts_io::{
     ContactsExportResultFfi, ContactsImportResultFfi, ContactsIoSheetFfi, ContactsPanelWordsFfi,
@@ -116,7 +119,7 @@ pub use focus_list::{
 };
 pub use focus_message::{
     FocusAttachmentFfi, FocusFieldFfi, FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi,
-    OpenChoicesFfi, OpenLinkFfi,
+    OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
 };
 pub use focus_pickers::{
     PickerAnchorFfi, PickerFieldFfi, PickerKindFfi, PickerRowFfi, PickerViewFfi,
@@ -131,6 +134,11 @@ pub use focus_search::{
     FilterKindFfi, MonthBarFfi, PersonRowFfi, PillFfi, QueryChipFfi, QueryViewFfi, ResultGroupFfi,
     ResultRowFfi, ResultsTabFfi, ResultsViewFfi, RunFfi, RunStyleFfi, SearchWordsFfi, TabFfi,
     TermEditFfi, focus_search_checked, focus_search_row_accessible, focus_search_words,
+};
+pub use focus_source::{
+    SourceButtonFfi, SourceFoldFfi, SourceHeaderRowFfi, SourceHeadersFfi, SourceImportedFfi,
+    SourceLineFfi, SourceOverFfi, SourceRawFfi, SourceSectionFfi, SourceSegmentFfi, SourceTabFfi,
+    SourceTabWordsFfi, SourceVerbFfi, SourceViewFfi,
 };
 pub use focus_states::{
     BannerButtonFfi, BannerFfi, BannerProgressFfi, EmptyPageFfi, EmptyShortcutFfi, SyncMarkFfi,
@@ -190,6 +198,7 @@ pub use settings::{
     settings_patch_filtering, settings_patch_syncing, settings_path, settings_remove_filter,
     settings_save, settings_sections, settings_status, settings_syncing, settings_take_back_filter,
 };
+pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};
 
 /// Every command the registry knows, in cheat-sheet order. A free function so the palette and menu

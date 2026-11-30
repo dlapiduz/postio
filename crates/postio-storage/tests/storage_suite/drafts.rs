@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_storage::Connection;
 
 use postio_model::{
@@ -11,8 +10,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + chrono::Duration::minutes(minutes)
+fn at(minutes: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minutes)
 }
 
 fn a_draft(account: postio_model::AccountId) -> Draft {
@@ -24,8 +27,8 @@ fn a_draft(account: postio_model::AccountId) -> Draft {
         text: Some("Half a sentence".to_owned()),
         html: None,
     };
-    draft.created_at = postio_model::chrono_bridge::to_timestamp(at(0));
-    draft.updated_at = postio_model::chrono_bridge::to_timestamp(at(0));
+    draft.created_at = at(0);
+    draft.updated_at = at(0);
     draft
 }
 
@@ -58,14 +61,8 @@ async fn a_draft_round_trips_with_its_recipients_and_attachments() {
     assert_eq!(stored.kind, DraftKind::Reply);
     assert_eq!(stored.state, DraftState::Editing);
     assert_eq!(stored.attachments, draft.attachments);
-    assert_eq!(
-        stored.created_at,
-        postio_model::chrono_bridge::to_timestamp(at(0))
-    );
-    assert_eq!(
-        stored.updated_at,
-        postio_model::chrono_bridge::to_timestamp(at(0))
-    );
+    assert_eq!(stored.created_at, at(0));
+    assert_eq!(stored.updated_at, at(0));
     assert!(stored.has_recipients() && stored.is_sendable());
 }
 
@@ -144,7 +141,7 @@ async fn saving_the_same_draft_repeatedly_writes_one_row() {
 
     for keystroke in 1..=50 {
         draft.subject = format!("Tide gate interlock{}", "!".repeat(keystroke));
-        draft.updated_at = postio_model::chrono_bridge::to_timestamp(at(keystroke as i64));
+        draft.updated_at = at(keystroke as i64);
         let same = drafts.save(&mut draft).await.expect("autosave");
         assert_eq!(same, id, "autosave never starts a second draft");
     }
@@ -163,16 +160,8 @@ async fn saving_the_same_draft_repeatedly_writes_one_row() {
 
     let stored = drafts.get(id).await.expect("get").expect("the draft");
     assert_eq!(stored.subject, draft.subject);
-    assert_eq!(
-        stored.updated_at,
-        postio_model::chrono_bridge::to_timestamp(at(50)),
-        "but the timestamp moves"
-    );
-    assert_eq!(
-        stored.created_at,
-        postio_model::chrono_bridge::to_timestamp(at(0)),
-        "and the start does not"
-    );
+    assert_eq!(stored.updated_at, at(50), "but the timestamp moves");
+    assert_eq!(stored.created_at, at(0), "and the start does not");
 }
 
 #[tokio::test]
@@ -224,10 +213,10 @@ async fn drafts_list_most_recently_edited_first() {
     let drafts = DraftRepository::new(&connection);
 
     let mut older = a_draft(account.id);
-    older.updated_at = postio_model::chrono_bridge::to_timestamp(at(1));
+    older.updated_at = at(1);
     let older_id = drafts.save(&mut older).await.expect("save");
     let mut newer = a_draft(account.id);
-    newer.updated_at = postio_model::chrono_bridge::to_timestamp(at(2));
+    newer.updated_at = at(2);
     let newer_id = drafts.save(&mut newer).await.expect("save");
 
     let listed: Vec<DraftId> = drafts
@@ -249,10 +238,10 @@ async fn the_send_queue_reads_drafts_by_state_in_the_order_they_were_queued() {
     let drafts = DraftRepository::new(&connection);
 
     let mut first = a_draft(account.id);
-    first.updated_at = postio_model::chrono_bridge::to_timestamp(at(1));
+    first.updated_at = at(1);
     let first_id = drafts.save(&mut first).await.expect("save");
     let mut second = a_draft(account.id);
-    second.updated_at = postio_model::chrono_bridge::to_timestamp(at(2));
+    second.updated_at = at(2);
     let second_id = drafts.save(&mut second).await.expect("save");
     let mut editing = a_draft(account.id);
     drafts.save(&mut editing).await.expect("save");
@@ -1178,7 +1167,7 @@ async fn autosave_keeps_one_row_and_keeps_it_current() {
     let mut draft = a_draft(account.id);
     drafts.save(&mut draft).await.expect("save");
     draft.subject = "Tide gate interlock, revised".to_owned();
-    draft.updated_at = postio_model::chrono_bridge::to_timestamp(at(5));
+    draft.updated_at = at(5);
     drafts.save(&mut draft).await.expect("save again");
 
     assert_eq!(
@@ -1430,7 +1419,7 @@ async fn the_reservation_survives_the_saves_that_happen_after_it() {
     let reserved = draft.rfc_message_id.clone().expect("reserved");
 
     let mut reloaded = drafts.get(draft.id).await.expect("get").expect("the draft");
-    reloaded.updated_at = postio_model::chrono_bridge::to_timestamp(at(2));
+    reloaded.updated_at = at(2);
     drafts.save(&mut reloaded).await.expect("save again");
 
     assert_eq!(
@@ -1842,7 +1831,7 @@ async fn an_ordinary_message_has_no_send_state_at_all() {
     let account = test_support::account(&connection).await;
     let inbox = test_support::mailbox(&connection, &account, "INBOX").await;
 
-    let mut message = Message::new(account.id, inbox.id, chrono::Utc::now());
+    let mut message = Message::new(account.id, inbox.id, jiff::Timestamp::now());
     message.subject = Some("Ordinary mail".to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)
@@ -2011,11 +2000,11 @@ async fn a_send_whose_operation_is_gone_stops_claiming_to_be_on_its_way() {
         let mut draft = a_draft(account.id);
         drafts.save(&mut draft).await.expect("save");
         drafts
-            .queue_send(&mut draft, Utc::now())
+            .queue_send(&mut draft, jiff::Timestamp::now())
             .await
             .expect("queue");
         let queued = OperationQueueRepository::new(&connection)
-            .pending(account.id, Utc::now())
+            .pending(account.id, jiff::Timestamp::now())
             .await
             .expect("the queue")
             .into_iter()
@@ -2031,7 +2020,7 @@ async fn a_send_whose_operation_is_gone_stops_claiming_to_be_on_its_way() {
         let mut draft = a_draft(account.id);
         drafts.save(&mut draft).await.expect("save");
         drafts
-            .queue_send(&mut draft, Utc::now())
+            .queue_send(&mut draft, jiff::Timestamp::now())
             .await
             .expect("queue");
         draft.id
@@ -2146,15 +2135,15 @@ async fn a_re_saved_draft_rises_to_the_top_of_drafts_again() {
 
     let mut first = a_draft(account.id);
     first.subject = "First".to_owned();
-    first.updated_at = postio_model::chrono_bridge::to_timestamp(at(1));
+    first.updated_at = at(1);
     drafts.save(&mut first).await.expect("save");
     let mut second = a_draft(account.id);
     second.subject = "Second".to_owned();
-    second.updated_at = postio_model::chrono_bridge::to_timestamp(at(2));
+    second.updated_at = at(2);
     drafts.save(&mut second).await.expect("save");
     assert_eq!(folder(&connection, mailbox).await, ["Second", "First"]);
 
-    first.updated_at = postio_model::chrono_bridge::to_timestamp(at(3));
+    first.updated_at = at(3);
     drafts.save(&mut first).await.expect("save again");
     assert_eq!(
         folder(&connection, mailbox).await,
@@ -2208,18 +2197,13 @@ async fn a_draft_keeps_its_remind_if_no_reply_until_it_is_sent() {
     let connection = database.connect().await.expect("checkout");
     let account = test_support::account(&connection).await;
     let drafts = DraftRepository::new(&connection);
-    let tuesday = chrono::DateTime::parse_from_rfc3339("2026-09-29T07:00:00Z")
-        .expect("a time")
-        .to_utc();
+    let tuesday: jiff::Timestamp = "2026-09-29T07:00:00Z".parse().expect("a time");
 
     let mut draft = a_draft(account.id);
-    draft.remind_at = Some(postio_model::chrono_bridge::to_timestamp(tuesday));
+    draft.remind_at = Some(tuesday);
     let id = drafts.save(&mut draft).await.expect("save");
     let read = drafts.get(id).await.expect("get").expect("the draft");
-    assert_eq!(
-        read.remind_at,
-        Some(postio_model::chrono_bridge::to_timestamp(tuesday))
-    );
+    assert_eq!(read.remind_at, Some(tuesday));
 
     draft.remind_at = None;
     drafts.save(&mut draft).await.expect("save again");

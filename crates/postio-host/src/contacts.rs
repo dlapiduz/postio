@@ -124,17 +124,14 @@ pub async fn contact_for_address(database: &Store, address: &str) -> Option<post
 pub async fn contact_glance(
     database: &Store,
     address: &str,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> Option<postio_model::ContactGlance> {
     use postio_storage::repository::ContactSettingsRepository;
     let person = contact_for_address(database, address).await?;
     let reader = database.read().await.ok()?;
     let contacts = ContactRepository::new(&reader);
     let stats = contacts
-        .stats(
-            person.id,
-            postio_model::month_key(postio_model::chrono_bridge::to_timestamp(now)),
-        )
+        .stats(person.id, postio_model::month_key(now))
         .await
         .ok()?;
     let open = contacts
@@ -767,7 +764,7 @@ async fn introduction(
     };
     Some(postio_model::Introduction {
         details,
-        last_at: Some(postio_model::chrono_bridge::to_timestamp(received)),
+        last_at: Some(received),
         with,
     })
 }
@@ -850,14 +847,11 @@ pub async fn contacts_overview(
 pub async fn contact_card(
     database: &Store,
     person: postio_model::ContactId,
-    now: chrono::DateTime<chrono::Utc>,
+    now: jiff::Timestamp,
 ) -> Result<Option<postio_model::ContactCardRead>, postio_model::listing::StoreError> {
     let reader = database.read().await?;
     ContactRepository::new(&reader)
-        .card(
-            person,
-            postio_model::month_key(postio_model::chrono_bridge::to_timestamp(now)) - 11,
-        )
+        .card(person, postio_model::month_key(now) - 11)
         .await
         .map_err(store_error)
 }
@@ -1093,14 +1087,16 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
     }
 
     async fn old_mail(database: &Store, from: &str, days: i64) {
-        use chrono::TimeZone as _;
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let mut message = postio_model::Message::new(
             account.id,
             inbox,
-            chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
-                + chrono::Duration::days(days),
+            jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp()
+                + jiff::SignedDuration::from_hours(24 * days),
         );
         message.from = vec![postio_model::EmailAddress::new(Some("Old Friend"), from)];
         message.to = vec![account.address.clone()];
@@ -1136,8 +1132,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
     async fn a_glance_at_a_sender_is_the_person_their_counts_and_where_mail_arrives() {
         let database = test_support::memory().await;
         old_mail(&database, "friend@example.org", 1).await;
-        use chrono::TimeZone as _;
-        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 9, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 3, 9, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
 
         assert!(
             contact_glance(&database, "nobody@example.org", now)
@@ -1171,7 +1169,6 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
     }
 
     async fn first_mail(database: &Store, from: &str, body: &str) {
-        use chrono::TimeZone as _;
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let ben = postio_model::EmailAddress::new(Some("Ben Adeyemi"), "ben@example.net");
@@ -1182,7 +1179,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
         let mut message = postio_model::Message::new(
             account.id,
             inbox,
-            chrono::Utc.with_ymd_and_hms(2026, 3, 9, 9, 0, 0).unwrap(),
+            jiff::civil::datetime(2026, 3, 9, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
         );
         message.from = vec![postio_model::EmailAddress::new(Some("Jonas Weber"), from)];
         message.to = vec![account.address.clone()];
@@ -1208,7 +1208,6 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
 
     #[tokio::test]
     async fn a_sender_not_yet_saved_is_introduced_by_their_signature_and_who_was_on_copy() {
-        use chrono::TimeZone as _;
         let database = test_support::memory().await;
         first_mail(
             &database,
@@ -1216,7 +1215,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             "Hi, I help teams move analytics off the warehouse.\n\nBest,\nJonas Weber\nPartnerships \u{b7} Harbor Data Co.\n+1 555 0142\nharbordata.example\n",
         )
         .await;
-        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 9, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 3, 9, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let glance = contact_glance(&database, "jonas@harbordata.example", now)
             .await
             .expect("a glance");
@@ -1254,9 +1256,11 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
 
     #[tokio::test]
     async fn the_demos_new_sender_is_introduced_the_way_screen_05_draws_it() {
-        use chrono::TimeZone as _;
         let (database, _) = postio_demo::demo().await;
-        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 9, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 3, 9, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let glance = contact_glance(&database, postio_demo::NEW_SENDER, now)
             .await
             .expect("the demo's new sender");
@@ -1322,7 +1326,6 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
     #[tokio::test]
     async fn with_read_signatures_off_nothing_reads_a_signature_and_the_rest_of_the_introduction_stays()
      {
-        use chrono::TimeZone as _;
         let database = test_support::memory().await;
         first_mail(
             &database,
@@ -1330,7 +1333,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             "Best,\nJonas Weber\nPartnerships \u{b7} Harbor Data Co.\n+1 555 0142\nharbordata.example\n",
         )
         .await;
-        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 9, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 3, 9, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let on = contact_glance(&database, "jonas@harbordata.example", now)
             .await
             .expect("a glance");
@@ -1463,7 +1469,6 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
     #[tokio::test]
     async fn with_recognise_kinds_off_the_kind_pass_reads_nothing_and_decides_nobody_until_it_is_on()
      {
-        use chrono::TimeZone as _;
         let database = test_support::memory().await;
         {
             let connection = database.connect().await.expect("a connection");
@@ -1472,8 +1477,11 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
                 let mut message = postio_model::Message::new(
                     account.id,
                     inbox,
-                    chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
-                        + chrono::Duration::days(day),
+                    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+                        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                        .unwrap()
+                        .timestamp()
+                        + jiff::SignedDuration::from_hours(24 * day),
                 );
                 message.from = vec![postio_model::EmailAddress::new(
                     Some("Ledger Weekly"),
@@ -1581,7 +1589,6 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
     async fn two_addresses_one_person(
         database: &Store,
     ) -> (postio_model::MessageId, postio_model::MessageId) {
-        use chrono::TimeZone as _;
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = postio_storage::repository::MessageRepository::new(&connection);
@@ -1590,8 +1597,11 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             let mut message = postio_model::Message::new(
                 account.id,
                 inbox,
-                chrono::Utc.with_ymd_and_hms(2026, 1, 1, 12, 0, 0).unwrap()
-                    + chrono::Duration::days(day),
+                jiff::civil::datetime(2026, 1, 1, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp()
+                    + jiff::SignedDuration::from_hours(24 * day),
             );
             message.from = vec![postio_model::EmailAddress::new(None::<String>, from)];
             message.to = vec![account.address.clone()];
@@ -2095,7 +2105,7 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             .expect("a page");
         assert!(!page.rows.is_empty());
         for row in &page.rows {
-            let card = contact_card(database, row.id, chrono::Utc::now())
+            let card = contact_card(database, row.id, jiff::Timestamp::now())
                 .await
                 .expect("a card")
                 .expect("a person");
@@ -2104,9 +2114,7 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
                 "{}: the card says {} messages and the list {}",
                 row.name, card.stats.messages, row.messages
             );
-            let this_month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
-                chrono::Utc::now(),
-            ));
+            let this_month = postio_model::month_key(jiff::Timestamp::now());
             if let Some(last) = card.stats.last
                 && postio_model::month_key(last) > this_month - 12
                 && postio_model::month_key(last) <= this_month
@@ -2234,8 +2242,10 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
         let person = contact_for_address(&database, "friend@example.org")
             .await
             .unwrap();
-        use chrono::TimeZone as _;
-        let now = chrono::Utc.with_ymd_and_hms(2026, 3, 9, 12, 0, 0).unwrap();
+        let now = jiff::civil::datetime(2026, 3, 9, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let card = contact_card(&database, person.id, now)
             .await
             .unwrap()
@@ -2297,7 +2307,6 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
 
     #[tokio::test]
     async fn the_kind_pass_sorts_senders_leaves_a_users_choice_and_runs_once_per_detector() {
-        use chrono::TimeZone as _;
         let database = test_support::memory().await;
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
@@ -2305,8 +2314,11 @@ MEMBER:mailto:yara@work.example\r\nEND:VCARD\r\n";
             let mut message = postio_model::Message::new(
                 account.id,
                 inbox,
-                chrono::Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap()
-                    + chrono::Duration::days(day),
+                jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp()
+                    + jiff::SignedDuration::from_hours(24 * day),
             );
             message.from = vec![postio_model::EmailAddress::new(
                 Some("Ledger Weekly"),

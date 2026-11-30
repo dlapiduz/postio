@@ -373,7 +373,9 @@ async fn a_thread_reads_across_every_folder_it_touches() {
         let mut message = postio_model::Message::new(
             account.id,
             mailbox,
-            chrono::Utc::now() - chrono::Duration::minutes(index as i64),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now() - chrono::Duration::minutes(index as i64),
+            ),
         );
         message.subject = Some("the whole conversation".into());
         let id = messages.create(&mut message).await.expect("create");

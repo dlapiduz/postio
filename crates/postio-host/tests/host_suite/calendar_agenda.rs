@@ -71,7 +71,7 @@ async fn with_occurrences(count: usize) -> Store {
             object: daily("many@example.com"),
             title: "Many".to_owned(),
             location: String::new(),
-            starts_at: now(),
+            starts_at: postio_model::chrono_bridge::to_timestamp(now()),
             recurs: false,
             status: postio_model::calendar::EventStatus::Confirmed,
             my_partstat: None,
@@ -81,8 +81,8 @@ async fn with_occurrences(count: usize) -> Store {
         .expect("event");
     let rows: Vec<StoredOccurrence> = (0..count)
         .map(|n| StoredOccurrence {
-            start: now() + Duration::minutes(n as i64),
-            end: now() + Duration::minutes(n as i64 + 1),
+            start: postio_model::chrono_bridge::to_timestamp(now() + Duration::minutes(n as i64)),
+            end: postio_model::chrono_bridge::to_timestamp(now() + Duration::minutes(n as i64 + 1)),
             all_day: false,
             floating: false,
             recurrence_id: None,
@@ -271,9 +271,15 @@ async fn a_search_finds_events_by_their_words_and_bounds_and_names_what_it_ignor
     store(&database, DST).await;
     store(&database, FLOATING).await;
 
-    let found = postio_host::calendar::search_events(&database, "design", &Utc, now(), 20)
-        .await
-        .expect("searched");
+    let found = postio_host::calendar::search_events(
+        &database,
+        "design",
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+        20,
+    )
+    .await
+    .expect("searched");
     assert_eq!(found.entries.len(), 1);
     assert_eq!(found.entries[0].title, "Design sync");
     assert_eq!(
@@ -286,8 +292,8 @@ async fn a_search_finds_events_by_their_words_and_bounds_and_names_what_it_ignor
     let found = postio_host::calendar::search_events(
         &database,
         "after:2026-11-15 with:ada.norwood@example.com is:unread",
-        &Utc,
-        now(),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
         20,
     )
     .await

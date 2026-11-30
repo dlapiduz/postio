@@ -6,8 +6,6 @@
 //! A popover's check of a second value of a field already held is either, not both (D26):
 //! `from:ada` becomes `from:{ada tomas}`; [`Edit::Add`] still asks for both.
 
-use chrono::NaiveDate;
-
 use crate::parser::parse;
 use crate::query::{Clause, Field, Filter, Token, TokenKind, spell};
 
@@ -26,8 +24,8 @@ pub enum Edit {
     /// turned round rather than contradicted.
     Toggle(Filter),
     SetDates {
-        after: Option<NaiveDate>,
-        before: Option<NaiveDate>,
+        after: Option<jiff::civil::Date>,
+        before: Option<jiff::civil::Date>,
     },
     ClearFilters,
     Exclude(Filter),
@@ -37,7 +35,7 @@ pub enum Edit {
     },
 }
 
-pub fn apply(query: &str, edit: Edit, today: NaiveDate) -> String {
+pub fn apply(query: &str, edit: Edit, today: jiff::civil::Date) -> String {
     let parsed = parse(query, today);
     let tokens = parsed.tokens();
     let mut words: Vec<Option<String>> = tokens.iter().map(|t| Some(t.raw.clone())).collect();
@@ -103,7 +101,7 @@ pub fn apply(query: &str, edit: Edit, today: NaiveDate) -> String {
                 };
                 let sign = if clause.negated { "-" } else { "" };
                 words[i] = Some(if rolling {
-                    let days = (today - date).num_days().max(0);
+                    let days = i64::from((today - date).get_days()).max(0);
                     format!("{sign}{field}:{days}d")
                 } else {
                     spell(clause)
@@ -275,14 +273,15 @@ pub(crate) fn join(words: impl Iterator<Item = String>) -> String {
 mod tests {
     use super::*;
     use crate::query::{Clause, Filter, State, TokenKind};
-    use chrono::NaiveDate;
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 10, 8).unwrap()
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 10, 8).ok().unwrap()
     }
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    fn day(y: i32, m: u32, d: u32) -> jiff::civil::Date {
+        jiff::civil::Date::new(y as i16, m as i8, d as i8)
+            .ok()
+            .unwrap()
     }
 
     fn edit(query: &str, edit: Edit) -> String {
@@ -630,7 +629,7 @@ mod tests {
 
     #[test]
     fn dates_turn_rolling_or_fixed_and_nothing_else_moves() {
-        let today = NaiveDate::from_ymd_opt(2026, 9, 29).unwrap();
+        let today = jiff::civil::Date::new(2026, 9, 29).ok().unwrap();
         let rolling = |query: &str| apply(query, Edit::Dates { rolling: true }, today);
         let fixed = |query: &str| apply(query, Edit::Dates { rolling: false }, today);
         assert_eq!(

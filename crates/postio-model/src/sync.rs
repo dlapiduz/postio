@@ -3,7 +3,6 @@
 //! `SyncState` is written and read as a unit, and `plan` is a pure function of it. "Never synced"
 //! is a state (`never_synced`, `has_synced`), not a missing value.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::{AccountId, Generation, MailboxId, ModSeq, Uid};
@@ -17,8 +16,8 @@ pub struct SyncState {
     pub generation: Option<Generation>,
     pub uid_next: Option<Uid>,
     pub highest_mod_seq: Option<ModSeq>,
-    pub last_full_sync_at: Option<DateTime<Utc>>,
-    pub last_seen_at: Option<DateTime<Utc>>,
+    pub last_full_sync_at: Option<jiff::Timestamp>,
+    pub last_seen_at: Option<jiff::Timestamp>,
     /// The `passes_since_sweep` of `SweepPolicy::decide`: a pass that read every flag, and a full
     /// enumeration, set it to 0; any other pass adds one.
     pub passes_since_flag_sweep: u32,
@@ -82,7 +81,7 @@ impl SyncState {
     /// Advances `last_seen_at` but never `last_full_sync_at`: selecting is not synchronizing. A
     /// `UIDVALIDITY` change drops every cached counter, since a `MODSEQ` from the previous UID
     /// space is the corruption this type prevents.
-    pub fn observe(&mut self, status: &MailboxStatus, at: DateTime<Utc>) {
+    pub fn observe(&mut self, status: &MailboxStatus, at: jiff::Timestamp) {
         if self.generation_changed(status.generation) {
             self.highest_mod_seq = None;
             self.uid_next = None;
@@ -100,7 +99,7 @@ impl SyncState {
     }
 
     /// An enumeration reads every message's flags, so it counts as a sweep.
-    pub fn complete_full_sync(&mut self, at: DateTime<Utc>) {
+    pub fn complete_full_sync(&mut self, at: jiff::Timestamp) {
         self.last_full_sync_at = Some(at);
         self.last_seen_at = Some(at);
         self.passes_since_flag_sweep = 0;
@@ -178,12 +177,11 @@ pub enum FullResyncReason {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
-
     use super::*;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> jiff::Timestamp {
+        "2026-03-01T00:00:00Z".parse::<jiff::Timestamp>().unwrap()
+            + jiff::SignedDuration::from_hours(i64::from(hour))
     }
 
     fn synced() -> SyncState {

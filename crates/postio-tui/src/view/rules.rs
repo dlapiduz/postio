@@ -1,6 +1,4 @@
 //! The digest rules: Filtered's full view with a rule to a row, and the question over removing one.
-
-use chrono::{DateTime, Local};
 use postio_core::CommandId;
 use postio_ui::digest;
 use postio_ui::terminal::SafeText;
@@ -83,7 +81,7 @@ pub fn body(
     area: Rect,
     app: &App,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     let Some(list) = app.rules() else {
@@ -140,7 +138,7 @@ pub fn body(
                 offset == list.cursor(),
                 width,
                 theme,
-                now,
+                now.clone(),
             ),
             line,
         );
@@ -155,7 +153,7 @@ fn row_line(
     cursor: bool,
     width: usize,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> Line<'static> {
     let name = SafeText::new(&rule.name);
     // A person's digest says whose it is, not the address queries it reads as.

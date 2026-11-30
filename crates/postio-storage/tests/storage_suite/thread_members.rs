@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_model::listing::MarkerKind;
 use postio_model::{
     AccountId, Draft, EmailAddress, Line, MailboxId, Message, MessageBody, MessageId, RfcMessageId,
@@ -10,8 +9,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support::{self, counting::counted_async};
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap() + chrono::TimeDelta::minutes(minutes)
+fn at(minutes: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 21, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minutes)
 }
 
 struct Seed<'a> {
@@ -223,10 +226,10 @@ async fn the_unsent_reply_is_found_by_the_thread_it_is_in() {
         text: Some("Thanks Ana,\n\nI will look at it tomorrow.".to_owned()),
         html: None,
     };
-    draft.created_at = postio_model::chrono_bridge::to_timestamp(at(60));
-    draft.updated_at = postio_model::chrono_bridge::to_timestamp(at(61));
+    draft.created_at = at(60);
+    draft.updated_at = at(61);
     let mut elsewhere = Draft::new(seed.account);
-    elsewhere.updated_at = postio_model::chrono_bridge::to_timestamp(at(90));
+    elsewhere.updated_at = at(90);
     let drafts = DraftRepository::new(&connection);
     let id = drafts.save(&mut draft).await.expect("a draft");
     drafts.save(&mut elsewhere).await.expect("a draft");

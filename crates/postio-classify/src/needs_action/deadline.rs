@@ -1,6 +1,4 @@
 //! Read through `parse_when`, the reading the snooze and remind pickers give a typed date.
-
-use chrono::{DateTime, Datelike, NaiveDate, TimeZone};
 use postio_search::date::parse_when;
 
 use super::lexicon::{DEADLINE_KEYWORDS, EVENT_OPENERS, IDIOMS, Idiom};
@@ -13,15 +11,15 @@ const EVENT_WORDS: usize = 5;
 
 /// The first instant the clause's deadline can mean after `sent`; `None` when it names none or one
 /// already past. The first keyword that names a day wins.
-pub(super) fn deadline<Tz: TimeZone>(lower: &str, sent: &DateTime<Tz>) -> Option<DateTime<Tz>> {
+pub(super) fn deadline(lower: &str, sent: &jiff::ZonedDateTime) -> Option<jiff::ZonedDateTime> {
     deadline_after(lower, sent, DEADLINE_KEYWORDS)
 }
 
-pub(super) fn deadline_after<Tz: TimeZone>(
+pub(super) fn deadline_after(
     lower: &str,
-    sent: &DateTime<Tz>,
+    sent: &jiff::ZonedDateTime,
     keywords: &[&str],
-) -> Option<DateTime<Tz>> {
+) -> Option<jiff::ZonedDateTime> {
     let mut keywords: Vec<(usize, &str)> = keywords
         .iter()
         .flat_map(|keyword| lower.match_indices(keyword))
@@ -41,7 +39,7 @@ pub(super) fn deadline_after<Tz: TimeZone>(
     })
 }
 
-fn after_keyword<Tz: TimeZone>(words: &[&str], sent: &DateTime<Tz>) -> Option<DateTime<Tz>> {
+fn after_keyword(words: &[&str], sent: &jiff::ZonedDateTime) -> Option<jiff::ZonedDateTime> {
     let bare: Vec<&str> = words.iter().map(|word| bare(word)).collect();
     if let Some(idiom) = idiom(&bare) {
         return parse_when(&idiom_phrase(idiom, sent), sent.clone());
@@ -61,16 +59,12 @@ fn after_keyword<Tz: TimeZone>(words: &[&str], sent: &DateTime<Tz>) -> Option<Da
 
 /// `Some(None)` when it reads a date but the time has gone by; `None` when no run is a date. A bare
 /// number is not a date: "by 10 percent" is not ten o'clock.
-fn phrase_at<Tz: TimeZone>(
+fn phrase_at(
     words: &[&str],
     start: usize,
-    sent: &DateTime<Tz>,
-) -> Option<Option<DateTime<Tz>>> {
-    let start_of_day = sent
-        .timezone()
-        .from_local_datetime(&sent.date_naive().and_hms_opt(0, 0, 0)?)
-        .earliest()
-        .unwrap_or_else(|| sent.clone());
+    sent: &jiff::ZonedDateTime,
+) -> Option<Option<jiff::ZonedDateTime>> {
+    let start_of_day = sent.start_of_day().unwrap_or_else(|_| sent.clone());
     let last = words.len().min(start + LONGEST);
     (start + 1..=last).rev().find_map(|end| {
         let phrase = words[start..end]
@@ -106,45 +100,34 @@ fn idiom(bare: &[&str]) -> Option<&'static Idiom> {
         .map(|(_, idiom)| idiom)
 }
 
-fn idiom_phrase<Tz: TimeZone>(idiom: &Idiom, sent: &DateTime<Tz>) -> String {
+fn idiom_phrase(idiom: &Idiom, sent: &jiff::ZonedDateTime) -> String {
     match idiom {
         Idiom::Tonight => "tonight".to_owned(),
         Idiom::Friday => "friday 18:00".to_owned(),
         Idiom::MonthEnd => {
-            let today = sent.date_naive();
-            let (year, month) = if today.month() == 12 {
-                (today.year() + 1, 1)
-            } else {
-                (today.year(), today.month() + 1)
-            };
-            let last = NaiveDate::from_ymd_opt(year, month, 1)
-                .and_then(|first| first.pred_opt())
-                .unwrap_or(today);
-            format!("{} 18:00", last.format("%Y-%m-%d"))
+            let last = sent.date().last_of_month();
+            format!("{} 18:00", last.strftime("%Y-%m-%d"))
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::{FixedOffset, NaiveDate};
 
     use super::*;
 
-    fn sent() -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(2 * 3600)
-            .expect("an offset")
-            .with_ymd_and_hms(2026, 9, 26, 12, 0, 0)
-            .single()
+    fn sent() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
             .expect("a time")
     }
 
-    fn due(lower: &str) -> Option<NaiveDate> {
-        deadline(lower, &sent()).map(|when| when.date_naive())
+    fn due(lower: &str) -> Option<jiff::civil::Date> {
+        deadline(lower, &sent()).map(|when| when.date())
     }
 
-    fn day(month: u32, day: u32) -> Option<NaiveDate> {
-        NaiveDate::from_ymd_opt(2026, month, day)
+    fn day(month: u32, day: u32) -> Option<jiff::civil::Date> {
+        jiff::civil::Date::new(2026, month as i8, day as i8).ok()
     }
 
     #[test]

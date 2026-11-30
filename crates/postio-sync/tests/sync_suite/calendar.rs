@@ -44,7 +44,9 @@ async fn world() -> World {
             "Room 2",
             now() + Duration::days(1),
         ),
-        Some(now() + Duration::days(1)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() + Duration::days(1),
+        )),
     );
     fake.store(
         "work",
@@ -55,7 +57,9 @@ async fn world() -> World {
             "",
             now() - Duration::days(900),
         ),
-        Some(now() - Duration::days(900)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() - Duration::days(900),
+        )),
     );
     World {
         database,
@@ -119,7 +123,7 @@ async fn change_here(world: &World, href: &str, edits: postio_calendar::Edits) {
             ChangeKind::Update,
             Some((&before.object, before.etag.as_deref())),
             before.href.as_deref(),
-            now(),
+            postio_model::chrono_bridge::to_timestamp(now()),
         )
         .await
         .expect("recorded");
@@ -162,7 +166,9 @@ async fn the_next_sync_asks_only_for_changes_since_its_token() {
             "Room 3",
             now() + Duration::days(1),
         ),
-        Some(now() + Duration::days(1)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() + Duration::days(1),
+        )),
     );
     world.fake.remove("work", "far.ics");
     let before = world.fake.requests().len();
@@ -188,7 +194,11 @@ async fn an_expired_token_starts_that_calendar_over() {
     {
         let connection = world.database.connect().await.expect("checkout");
         CalendarRepository::new(&connection)
-            .set_synced(work, Some("a-token-the-server-forgot"), now())
+            .set_synced(
+                work,
+                Some("a-token-the-server-forgot"),
+                postio_model::chrono_bridge::to_timestamp(now()),
+            )
             .await
             .expect("set");
     }
@@ -229,7 +239,9 @@ async fn a_change_the_server_also_changed_merges_when_the_fields_differ() {
             "Room 9",
             now() + Duration::days(1),
         ),
-        Some(now() + Duration::days(1)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() + Duration::days(1),
+        )),
     );
 
     let synced = sync(&world).await;
@@ -269,7 +281,9 @@ async fn the_same_field_changed_on_both_sides_is_a_conflict_and_nothing_is_lost(
             "Room 2",
             now() + Duration::days(1),
         ),
-        Some(now() + Duration::days(1)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() + Duration::days(1),
+        )),
     );
 
     let synced = sync(&world).await;
@@ -291,7 +305,9 @@ async fn a_refused_change_fails_and_the_calendar_reads_as_read_only() {
         "holidays",
         "new-year.ics",
         &event("ny@example.com", "New Year", "", now() + Duration::days(40)),
-        Some(now() + Duration::days(40)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() + Duration::days(40),
+        )),
     );
     sync(&world).await;
     let holidays = calendar(&world, "holidays").await;
@@ -312,7 +328,7 @@ async fn a_refused_change_fails_and_the_calendar_reads_as_read_only() {
                 ChangeKind::Update,
                 Some((&before.object, before.etag.as_deref())),
                 before.href.as_deref(),
-                now(),
+                postio_model::chrono_bridge::to_timestamp(now()),
             )
             .await
             .expect("recorded");
@@ -396,7 +412,14 @@ async fn an_event_made_here_is_created_there_and_one_deleted_here_goes_there() {
         .expect("stored");
         let calendars = CalendarRepository::new(&connection);
         calendars
-            .record_change(Some(made), work, ChangeKind::Create, None, None, now())
+            .record_change(
+                Some(made),
+                work,
+                ChangeKind::Create,
+                None,
+                None,
+                postio_model::chrono_bridge::to_timestamp(now()),
+            )
             .await
             .expect("recorded");
         let near = calendars
@@ -411,7 +434,7 @@ async fn an_event_made_here_is_created_there_and_one_deleted_here_goes_there() {
                 ChangeKind::Delete,
                 Some((&near.object, near.etag.as_deref())),
                 near.href.as_deref(),
-                now(),
+                postio_model::chrono_bridge::to_timestamp(now()),
             )
             .await
             .expect("recorded");

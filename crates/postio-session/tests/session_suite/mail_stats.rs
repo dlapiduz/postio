@@ -1,4 +1,3 @@
-use chrono::{Duration, TimeZone, Utc};
 use postio_model::{AccountScope, EmailAddress, Flag, MailboxId, Message, MessageId, Thread};
 use postio_search::ResultOrder;
 use postio_search::results::{GroupBy, StatsGroup};
@@ -13,8 +12,12 @@ struct World {
     newest_first: Vec<MessageId>,
 }
 
-fn day(nth: i64) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap() + Duration::days(nth)
+fn day(nth: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 10, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * nth)
 }
 
 async fn world() -> World {
@@ -74,7 +77,7 @@ async fn world() -> World {
 #[tokio::test]
 async fn pages_walk_the_shared_folders_newest_first_and_stop_at_the_end() {
     let world = world().await;
-    let query = postio_search::parse("harbour", day(50).date_naive());
+    let query = postio_search::parse("harbour", jiff::tz::Offset::UTC.to_datetime(day(50)).date());
     let shared = [world.inbox];
     let first = page(
         &world.connection,
@@ -140,7 +143,7 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
         &shared,
         GroupBy::Sender,
         10,
-        day(50).date_naive(),
+        jiff::tz::Offset::UTC.to_datetime(day(50)).date(),
     )
     .await
     .expect("stats");
@@ -183,7 +186,7 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
         &shared,
         GroupBy::Domain,
         10,
-        day(50).date_naive(),
+        jiff::tz::Offset::UTC.to_datetime(day(50)).date(),
     )
     .await
     .expect("stats");
@@ -201,7 +204,7 @@ async fn stats_group_the_shared_matches_and_leave_the_person_out() {
         &shared,
         GroupBy::Month,
         1,
-        day(50).date_naive(),
+        jiff::tz::Offset::UTC.to_datetime(day(50)).date(),
     )
     .await
     .expect("stats");
@@ -248,7 +251,7 @@ async fn stats_cost_the_same_statements_whatever_the_folder_holds() {
                 &[inbox],
                 GroupBy::Sender,
                 50,
-                day(90).date_naive(),
+                jiff::tz::Offset::UTC.to_datetime(day(90)).date(),
             )
             .await
             .expect("stats")

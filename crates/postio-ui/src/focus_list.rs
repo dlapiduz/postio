@@ -1,6 +1,4 @@
 //! What one position of Focus's list stands for and how store pages become rows, with no toolkit.
-
-use chrono::{DateTime, Utc};
 use postio_model::ids::{DeliveryId, MessageId, ReminderId, ThreadId};
 use postio_model::listing::MessageSummary;
 use postio_model::listing::{
@@ -28,7 +26,7 @@ pub struct Digest {
     pub count: u32,
     pub senders: Vec<EmailAddress>,
     pub summary_line: Option<String>,
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -163,7 +161,7 @@ impl FocusRow {
             .is_some_and(|row| row.summary.marker.is_some())
     }
 
-    pub fn at(&self) -> DateTime<Utc> {
+    pub fn at(&self) -> jiff::Timestamp {
         match self {
             FocusRow::Digest(digest) => digest.at,
             FocusRow::Conversation(row) | FocusRow::Reminder { row, .. } => row.summary.last_at,
@@ -171,8 +169,10 @@ impl FocusRow {
     }
 }
 
-pub fn day_of(row: &FocusRow) -> chrono::NaiveDate {
-    row.at().with_timezone(&chrono::Local).date_naive()
+pub fn day_of(row: &FocusRow) -> jiff::civil::Date {
+    row.at()
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date()
 }
 
 /// `labelled` is every `(thread, label)` pair for the page, copies included; a row holds each label
@@ -241,7 +241,6 @@ pub fn place(slots: &[Slot], surfaced: &[FocusRow], stored: &[FocusRow]) -> Vec<
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use postio_model::listing::MessageSummary;
 
     use super::*;
@@ -255,7 +254,7 @@ mod tests {
                 from: None,
                 subject: None,
                 preview: None,
-                received_at: Utc::now(),
+                received_at: jiff::Timestamp::now(),
                 seen: false,
                 flagged: false,
                 answered: false,
@@ -271,7 +270,7 @@ mod tests {
             unread_count: 1,
             flagged: false,
             has_attachments: false,
-            last_at: Utc::now(),
+            last_at: jiff::Timestamp::now(),
             marker: None,
             copies: Vec::new(),
             muted: None,

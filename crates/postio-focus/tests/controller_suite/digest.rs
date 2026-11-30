@@ -1,5 +1,4 @@
 use crate::search_support::{asks, footer_of, shown};
-use chrono::Utc;
 use postio_config::paths::Platform;
 use postio_config::{Config, FocusConfig};
 use postio_core::{Command, CommandId, MessageTarget};
@@ -22,7 +21,7 @@ fn message(id: i64, name: &str, address: &str, subject: &str) -> MessageSummary 
         from: Some(EmailAddress::new(Some(name), address)),
         subject: Some(subject.to_owned()),
         preview: None,
-        received_at: Utc::now(),
+        received_at: jiff::Timestamp::now(),
         seen: false,
         flagged: false,
         answered: false,
@@ -45,7 +44,7 @@ impl List {
             count: 3,
             senders: vec![EmailAddress::new(Some("Ledger"), "news@ledger.example")],
             summary_line: None,
-            at: Utc::now(),
+            at: jiff::Timestamp::now(),
         }
     }
 }
@@ -75,7 +74,7 @@ impl Rows for List {
                     unread_count: 1,
                     flagged: false,
                     has_attachments: false,
-                    last_at: Utc::now(),
+                    last_at: jiff::Timestamp::now(),
                     marker: None,
                     copies: Vec::new(),
                     muted: None,

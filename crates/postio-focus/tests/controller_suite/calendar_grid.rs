@@ -1,7 +1,6 @@
 use std::time::Duration as Wait;
 
 use crate::search_support::{asks, shown};
-use chrono::{Local, TimeZone};
 use jiff::civil::Date;
 use jiff::{SignedDuration, Timestamp};
 use postio_config::paths::Platform;
@@ -28,10 +27,10 @@ fn local(m: u32, d: u32, h: u32, min: u32) -> Timestamp {
 }
 
 fn set_clock(focus: &mut FocusController, m: u32, d: u32, h: u32, min: u32, s: u32) {
-    let at = Local
-        .with_ymd_and_hms(2026, m, d, h, min, s)
-        .earliest()
-        .unwrap();
+    let at = date(m, d)
+        .at(h as i8, min as i8, s as i8, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .expect("a local time");
     let _ = focus.handle(Input::Clock(Some(at)));
 }
 

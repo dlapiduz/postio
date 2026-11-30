@@ -127,7 +127,7 @@ throwaway code is not merged.
 - [x] T021 [US1] GTK: replace `crates/postio-gtk/src/source.rs` with a `postio-widgets` dialog (a new `crates/postio-widgets/src/source/`) drawing the view model. Use `/gtk-design`, the one close and non-editable text with no link detection. Make `crates/postio-gtk/tests/focus_suite/view_source.rs` assert the tabs, with one case per path. T003 goes green
 - [x] T022 [P] [US2] GTK: `copy_source` and `save_source` (through `postio-host/src/export.rs`), with the case "the saved file equals `Client::raw_source`" in `crates/postio-gtk/tests/focus_suite/view_source.rs`
 - [x] T023 [P] [US1] Terminal: draw the three tabs as frames in `crates/postio-tui/src/view/open.rs`, replacing its single raw frame, with cases in `crates/postio-tui/tests/tui_suite/`
-- [ ] T024 [P] [US1] Mac: expose `SourceView` in `crates/postio-ffi/src/focus_reader.rs`, and draw it in `macos/Sources/PostioKit/MessageWindow.swift`, with `macos/Tests/PostioKitTests/MessageWindowModelTests.swift` cases. The FFI command sweep `crates/postio-ffi/tests/ffi_suite/command_coverage.rs` stays green
+- [x] T024 [P] [US1] Mac: expose `SourceView` in `crates/postio-ffi/src/focus_source.rs`, and draw it in `macos/Sources/PostioKit/SourceModel.swift` and `macos/Sources/PostioAppKit/SourcePanel.swift`, with `macos/Tests/PostioKitTests/SourceModelTests.swift` cases; the message window's inline raw view is gone. The FFI command sweep `crates/postio-ffi/tests/ffi_suite/command_coverage.rs` stays green
 - [x] T025 [US1] Run `/ux-review` on T003's storyboard, and fix or contest its verdicts
 
 ## Phase 5: User Story 3, OpenPGP verification and the mark (P2) ⛔ S1
@@ -157,7 +157,7 @@ throwaway code is not merged.
 
   Implement the verdict job in a new `crates/postio-session/src/signature.rs`, called from the body stage.
 - [x] T037 [US3] Write `contracts/header-mark.md`'s table as failing unit cases in `crates/postio-ui/src/reader/authenticity.rs`, then implement `HeaderAuthenticity` and `Mark`. Replace `Reading.sender_warning` with `Reading.authenticity` in `crates/postio-client/src/protocol.rs` and every reader of it (`grep -rn sender_warning crates/ macos/`)
-- [ ] T038 [US3] Draw the mark:
+- [x] T038 [US3] Draw the mark:
   - GTK: in `crates/postio-widgets/src/reader/message_header.rs` and `crates/postio-gtk/src/open_header.rs`, a neutral chip that runs `view_source`, with no icon and no accent;
   - terminal: in `crates/postio-tui/src/view/open.rs`;
   - Mac: through `crates/postio-ffi/src/focus_reader.rs`.
@@ -173,8 +173,8 @@ throwaway code is not merged.
 **Independent test**: US5 scenarios 1 and 2.
 
 - [x] T042 [US5] Write failing registry and host cases, then add `import_key`, `accept_key` and `forget_key` (with `Recovery::Undo` for accept and forget) to `crates/postio-core/src/registry.rs`, and their verbs to `crates/postio-host/src/` against `contact_accepted_keys` and `public_keys`
-- [x] T043 [P] [US5] Show a contact's keys, with their sources, on the card in `crates/postio-ui/src/` (the contact card view model) and its frontends, with one case per frontend (GTK; the terminal has no contact card, and the Mac half waits for a Mac)
-- [x] T044 [US5] Offer "Import key" for an `application/pgp-keys` part and for a `.asc` file in `crates/postio-gtk/src/` (the file chooser) and the terminal's command bar, with cases (the terminal imports a message's attached keys; it has no path prompt, so a key file is imported in the window)
+- [x] T043 [P] [US5] Show a contact's keys, with their sources, on the card in `crates/postio-ui/src/` (the contact card view model) and its frontends, with one case per frontend (GTK and the Mac's `ContactCardView.swift`; the terminal has no contact card)
+- [x] T044 [US5] Offer "Import key" for an `application/pgp-keys` part and for a `.asc` file in `crates/postio-gtk/src/` (the file chooser) and the terminal's command bar, with cases (the terminal imports a message's attached keys; it has no path prompt, so a key file is imported in the window; the Mac's Source surface imports a message's attached keys, else asks for a file with the open panel)
 
 ## Phase 7: User Story 5, the GnuPG keyring (P3)
 
@@ -208,7 +208,7 @@ S/MIME is filed as its own spec.
 
 - [x] T051 [US4] ⛔ S2 Add the T006-chosen crates to `crates/postio-signature/Cargo.toml`, keeping the boundary check and the no-`-sys` rule green. Add S/MIME fixtures (good, tampered, expired, unknown anchor, address mismatch) through `/add-fixture`
 - [x] T052 [US4] ⛔ S2 Write failing cases, then implement S/MIME `verify` in `crates/postio-signature/src/smime.rs`: chain to anchors handed in, `id-kp-emailProtection`, the From address against the certificate, and no revocation
-- [x] T053 [US4] ⛔ S2 Read the system trust anchors from disk in `crates/postio-host/src/` (`/etc/pki/tls/certs`, `/etc/ssl/certs`; the Mac's keychain through `postio-ffi`), with a case over a temporary anchor directory (Linux; the Mac's keychain half waits for a Mac)
+- [x] T053 [US4] ⛔ S2 Read the system trust anchors from disk in `crates/postio-host/src/` (`/etc/pki/tls/certs`, `/etc/ssl/certs`; the Mac's keychain through `postio-ffi`), with a case over a temporary anchor directory (Linux; the Mac pushes its keychain's roots down with `set_trust_anchors` before the store opens)
 - [x] T054 [US4] ⛔ S2 Add "Revocation not checked", and the mark for S/MIME, to the view model and `contracts/header-mark.md`'s cases
 
 ## Phase 9: Polish and landing

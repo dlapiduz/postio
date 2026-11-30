@@ -26,7 +26,8 @@ async fn file(fixture: &Fixture, raw: &[u8], offered: bool) {
     let parsed = postio_model::mime::parse(raw);
     let body = parsed.body.clone();
     let encoding_problems = parsed.encoding_problems;
-    let mut message = parsed.into_message(fixture.account.id, fixture.inbox, chrono::Utc::now());
+    let mut message =
+        parsed.into_message(fixture.account.id, fixture.inbox, jiff::Timestamp::now());
     message.sync.body_state = BodyState::Full;
     message.promoted = Some(postio_model::promoted::PromotedHeaders {
         unsubscribe_offered: offered,

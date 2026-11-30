@@ -17,7 +17,7 @@ pub fn screen(
     area: Rect,
     app: &crate::app::App,
     theme: &Theme,
-    now: chrono::DateTime<chrono::Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     use crate::view::bottom::cap;
@@ -271,10 +271,12 @@ fn thread_rows(
     // Everything in them came from a sender.
     for newer in &writing.newer {
         let who = newer.from.as_ref().map_or("Someone", |from| from.display());
-        let when = newer.received_at.with_timezone(&chrono::Local);
+        let when = newer
+            .received_at
+            .to_zoned_datetime(jiff::tz::TimeZone::system());
         let said = format!(
             "{who} \u{b7} {}  {}",
-            when.format("%a %-d %b %H:%M"),
+            when.strftime("%a %-d %b %H:%M"),
             newer.preview.as_deref().unwrap_or_default()
         );
         put(
@@ -526,9 +528,9 @@ pub fn draw_schedule(
     frame: &mut Frame,
     area: Rect,
     title: &str,
-    times: &[(&'static str, chrono::DateTime<chrono::Local>)],
+    times: &[(&'static str, jiff::ZonedDateTime)],
     theme: &Theme,
-    now: chrono::DateTime<chrono::Local>,
+    now: jiff::ZonedDateTime,
 ) {
     let area = Rect::new(
         area.x + 2,
@@ -547,10 +549,10 @@ pub fn draw_schedule(
         theme.style(Role::Accent).add_modifier(Modifier::BOLD),
     )];
     for (index, (label, when)) in times.iter().enumerate() {
-        let at = if when.date_naive() == now.date_naive() {
-            when.format("%H:%M").to_string()
+        let at = if when.date() == now.date() {
+            when.strftime("%H:%M").to_string()
         } else {
-            when.format("%a %H:%M").to_string()
+            when.strftime("%a %H:%M").to_string()
         };
         lines.push(Line::from(vec![
             Span::styled(format!("{} ", index + 1), theme.style(Role::Accent)),
@@ -788,7 +790,7 @@ mod tests {
             drawn.contains("Or type a date"),
             "the one remind picker, as the row's `h` opens:\n{drawn}"
         );
-        for (index, (name, _)) in postio_ui::schedule::remind_presets(chrono::Local::now())
+        for (index, (name, _)) in postio_ui::schedule::remind_presets(jiff::ZonedDateTime::now())
             .iter()
             .enumerate()
         {
@@ -804,11 +806,7 @@ mod tests {
             Effect::QueueSend { draft, .. } => Some(draft.remind_at),
             _ => None,
         });
-        assert_eq!(
-            sent,
-            Some(Some(postio_model::chrono_bridge::to_timestamp(at))),
-            "{effects:?}"
-        );
+        assert_eq!(sent, Some(Some(at)), "{effects:?}");
     }
 
     #[test]

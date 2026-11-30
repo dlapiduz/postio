@@ -199,7 +199,7 @@ pub enum Input {
     Keymap(postio_core::Keymap),
     Filtering(bool),
     /// Unset, it is `postio_ui::clock::now()`.
-    Clock(Option<chrono::DateTime<chrono::Local>>),
+    Clock(Option<jiff::ZonedDateTime>),
     PickerTyped {
         text: String,
     },
@@ -207,7 +207,7 @@ pub enum Input {
     PickerToggle(u64),
     SendQueued {
         draft: postio_model::DraftId,
-        at: Option<chrono::DateTime<chrono::Utc>>,
+        at: Option<jiff::Timestamp>,
     },
     Config(postio_config::FocusConfig),
     /// A message opened from a search hit or a digest is on no cursor row, and a verb in it is
@@ -236,7 +236,7 @@ pub enum Input {
     CaptureTyped {
         text: String,
     },
-    CaptureDue(Option<chrono::NaiveDate>),
+    CaptureDue(Option<jiff::civil::Date>),
     CaptureFilter {
         text: String,
     },
@@ -454,7 +454,7 @@ pub enum Intent {
     PickerField,
     /// The remind picker opened for the draft chose this time; nothing was sent.
     DraftReminder {
-        at: chrono::DateTime<chrono::Utc>,
+        at: jiff::Timestamp,
     },
     Banner(Option<BannerView>),
     SyncLabel(postio_ui::focus_state::SyncLabel),
@@ -597,7 +597,7 @@ pub enum Request {
     },
     Relaxations {
         query: postio_search::ParsedQuery,
-        today: chrono::NaiveDate,
+        today: jiff::civil::Date,
         stamp: u64,
     },
     Facets {
@@ -640,7 +640,7 @@ pub enum Request {
     },
     SavedCounts {
         searches: Vec<(String, String)>,
-        today: chrono::NaiveDate,
+        today: jiff::civil::Date,
     },
     RoleFolder(MailboxRole),
     Labels {
@@ -685,7 +685,7 @@ pub enum Request {
     Unsubscribe(MessageId),
     DigestPreview {
         queries: Vec<String>,
-        since: chrono::DateTime<chrono::Utc>,
+        since: jiff::Timestamp,
         stamp: u64,
     },
     DigestLikeThis {
@@ -1449,7 +1449,7 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Clock(clock) => {
-                self.pickers.clock = clock;
+                self.pickers.clock = clock.clone();
                 self.bar.set_clock(clock);
                 Vec::new()
             }
@@ -2208,6 +2208,7 @@ impl FocusController {
                 | CommandId::ExpandThread
                 | CommandId::CollapseThread
                 | CommandId::CheatSheet
+                | CommandId::ViewSource
                 | CommandId::CaptureTask
                 | CommandId::CaptureNote
                 | CommandId::DigestRule

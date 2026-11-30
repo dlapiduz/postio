@@ -5,10 +5,6 @@
 //! A vanished message is detected by a `STORE` that updates nothing. Once SMTP accepts a send it is
 //! never retried or reported failed.
 
-use std::collections::BTreeSet;
-use std::time::Duration;
-
-use chrono::{DateTime, Utc};
 use postio_account::backend::{BackendError, Capabilities, FlagChange, MailBackend, UidMapping};
 use postio_model::{
     AccountId, Flag, FlagSet, MailboxId, MessageId, Operation, OperationId, OperationTarget,
@@ -16,6 +12,8 @@ use postio_model::{
 use postio_storage::BlobStore;
 use postio_storage::Connection;
 use postio_storage::repository::{MailboxRepository, MessageRepository, OperationQueueRepository};
+use std::collections::BTreeSet;
+use std::time::Duration;
 
 use crate::coalesce::{Step, coalesce};
 use crate::retry::RetryPolicy;
@@ -140,7 +138,7 @@ impl<'a> Drainer<'a> {
         &self,
         connection: &Connection,
         account: AccountId,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Result<DrainReport> {
         // Before the early return: an account holding only orphaned sends would otherwise take that
         // return every pass and never heal.
@@ -713,7 +711,7 @@ impl<'a> Drainer<'a> {
         connection: &Connection,
         step: &Step,
         outcome: Outcome,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
         report: &mut DrainReport,
     ) -> Result<()> {
         let queue = OperationQueueRepository::new(connection);
@@ -777,7 +775,7 @@ impl<'a> Drainer<'a> {
         queue: &OperationQueueRepository<'_>,
         step: &Step,
         reason: &str,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
         report: &mut DrainReport,
     ) -> Result<()> {
         for id in &step.rows {

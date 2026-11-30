@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactGroup, ContactId, ContactSource, ContactState, EmailAddress, MailboxId, Message,
 };
@@ -7,8 +5,12 @@ use postio_storage::Connection;
 use postio_storage::repository::{ContactGroupRepository, ContactRepository};
 use postio_storage::test_support;
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 fn address(name: Option<&str>, email: &str) -> EmailAddress {
@@ -93,10 +95,7 @@ async fn a_join_keeps_every_address_sighting_group_and_note() {
     .expect("a note");
     let groups = ContactGroupRepository::new(&connection);
     let family = groups
-        .create(&mut ContactGroup::new(
-            "Family",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Family", at(0)))
         .await
         .expect("group");
     groups.add_member(family, home.id).await.expect("member");
@@ -145,10 +144,7 @@ async fn unjoining_puts_both_people_back_exactly() {
     let home = owner(&connection, "ada@home.example").await;
     let groups = ContactGroupRepository::new(&connection);
     let family = groups
-        .create(&mut ContactGroup::new(
-            "Family",
-            postio_model::chrono_bridge::to_timestamp(at(0)),
-        ))
+        .create(&mut ContactGroup::new("Family", at(0)))
         .await
         .expect("group");
     groups.add_member(family, home.id).await.expect("member");

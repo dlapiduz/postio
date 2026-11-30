@@ -22,8 +22,7 @@ pub const SUGGESTION_LIMIT: usize = 8;
 /// `None` for a window that already hears the host's events (#1608).
 pub type Announce = Rc<dyn Fn(&postio_core::Event)>;
 
-pub type OnQueued =
-    Rc<dyn Fn(postio_client::protocol::Queued, Option<chrono::DateTime<chrono::Utc>>)>;
+pub type OnQueued = Rc<dyn Fn(postio_client::protocol::Queued, Option<jiff::Timestamp>)>;
 
 pub type Current = Rc<dyn Fn() -> Option<MessageId>>;
 

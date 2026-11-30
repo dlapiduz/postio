@@ -436,7 +436,7 @@ impl Bar {
         let attributes = gtk::pango::AttrList::new();
         if self.dropping.get() {
             let text = self.entry.text();
-            let today = postio_ui::clock::now().date_naive();
+            let today = (postio_ui::clock::now()).clone().date();
             for chip in postio_ui::search_view::field_chips(&text, today) {
                 let (start, end, operator_end) =
                     (chip.start as u32, chip.end as u32, chip.operator_end as u32);

@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactId, ContactKind, EmailAddress, MailboxId, Message, MessageId, RECENT, month_key,
 };
@@ -7,12 +5,15 @@ use postio_storage::repository::{ContactRepository, MessageRepository};
 use postio_storage::test_support::counting::{counted_async, unbounded};
 use postio_storage::{Checkout, test_support};
 
-pub(crate) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+pub(crate) fn at(year: i32, month: u32, day: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(year as i16, month as i8, day as i8, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 pub(crate) fn stamp(year: i32, month: u32, day: u32) -> jiff::Timestamp {
-    postio_model::chrono_bridge::to_timestamp(at(year, month, day))
+    at(year, month, day)
 }
 
 pub(crate) async fn setup() -> (postio_storage::Store, Checkout, Account, MailboxId) {
@@ -26,7 +27,7 @@ pub(crate) async fn mail(
     connection: &Checkout,
     account: &Account,
     inbox: MailboxId,
-    when: DateTime<Utc>,
+    when: jiff::Timestamp,
     from: &str,
     to: &str,
     read: bool,
@@ -334,7 +335,7 @@ async fn a_card_costs_the_statements_and_rows_of_the_addresses_not_of_the_mail()
             &connection,
             &account,
             inbox,
-            at(2026, 1, 1) + chrono::Duration::days(i64::from(day)),
+            at(2026, 1, 1) + jiff::SignedDuration::from_hours(24 * (i64::from(day))),
             "busy@example.org",
             &me,
             day % 2 == 0,

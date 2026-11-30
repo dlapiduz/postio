@@ -3,8 +3,6 @@
 //! channel, never encoded.
 //! Nothing here waits on the network: every `Req` is answered from local state; anything remote is
 //! a `Command` whose outcome arrives as events.
-
-use chrono::{DateTime, Utc};
 use postio_core::{Command, InvocationId, StateSnapshot};
 use postio_model::ListScope;
 use postio_model::contact_group::RecipientCandidate;
@@ -37,7 +35,7 @@ pub struct FilteredRow {
     pub message: postio_model::listing::MessageSummary,
     pub reason: String,
     pub source: Option<String>,
-    pub at: chrono::DateTime<chrono::Utc>,
+    pub at: jiff::Timestamp,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -138,7 +136,7 @@ pub enum Req {
     QueueSend {
         generation: u64,
         draft: Box<Draft>,
-        at: Option<DateTime<Utc>>,
+        at: Option<jiff::Timestamp>,
     },
     DiscardDraft {
         generation: u64,
@@ -303,7 +301,7 @@ pub enum Req {
     Relaxations {
         account: postio_model::AccountScope,
         query: postio_search::ParsedQuery,
-        today: chrono::NaiveDate,
+        today: jiff::civil::Date,
     },
     Suggest {
         account: postio_model::AccountScope,
@@ -320,7 +318,7 @@ pub enum Req {
     ForgetSearch(String),
     SavedCounts {
         account: postio_model::AccountScope,
-        today: chrono::NaiveDate,
+        today: jiff::civil::Date,
         /// A search whose key is not listed is no longer saved, and its seen-progress is dropped.
         searches: Vec<(String, String)>,
     },
@@ -432,7 +430,7 @@ pub enum Req {
     DigestLikeThis(MessageId),
     DigestPreview {
         queries: Vec<String>,
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
     },
     SaveDigestRule {
         replacing: Option<String>,
@@ -460,12 +458,12 @@ pub struct DigestRuleDraft {
     /// A weekday for weekly, a day of the month for monthly, none for daily.
     pub day: Option<RuleDay>,
     /// On this machine's clock.
-    pub at: chrono::NaiveTime,
+    pub at: jiff::civil::Time,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RuleDay {
-    Weekday(chrono::Weekday),
+    Weekday(jiff::civil::Weekday),
     /// 1 to 28.
     OfMonth(u32),
 }
@@ -812,7 +810,7 @@ impl Eq for Hits {}
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentSearch {
     pub query: String,
-    pub last_run_at: chrono::DateTime<chrono::Utc>,
+    pub last_run_at: jiff::Timestamp,
     pub hits: u64,
     pub capped: bool,
 }
@@ -879,7 +877,7 @@ mod tests {
         let draft = DigestRuleDraft::from_form(&form(), &schedule).expect("a draft");
         assert_eq!(draft.cadence, postio_model::listing::Cadence::Daily);
         assert_eq!(draft.day, None);
-        assert_eq!(draft.at.format("%H:%M").to_string(), "07:30");
+        assert_eq!(draft.at.strftime("%H:%M").to_string(), "07:30");
         assert_eq!(draft.queries, ["from:news@example.com"]);
     }
 
@@ -889,7 +887,10 @@ mod tests {
         schedule.cadence = 1;
         schedule.weekday = 2;
         let weekly = DigestRuleDraft::from_form(&form(), &schedule).expect("a draft");
-        assert_eq!(weekly.day, Some(RuleDay::Weekday(chrono::Weekday::Wed)));
+        assert_eq!(
+            weekly.day,
+            Some(RuleDay::Weekday(jiff::civil::Weekday::Wednesday))
+        );
         schedule.cadence = 2;
         schedule.month_day = 14;
         let monthly = DigestRuleDraft::from_form(&form(), &schedule).expect("a draft");

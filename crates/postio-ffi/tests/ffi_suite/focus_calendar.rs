@@ -1,8 +1,9 @@
-use chrono::{Duration, Local, TimeZone, Utc};
+use jiff::SignedDuration;
 use postio_ffi::{
     CalendarCardLineFfi, CalendarScreenFfi, CalendarViewFfi, SectionFfi, Session, SessionOptions,
     SurfaceKindFfi, UiEvent,
 };
+use postio_model::chrono_bridge::{from_timestamp, from_zoned};
 use postio_storage::repository::CalendarRepository;
 use postio_storage::test_support;
 
@@ -10,19 +11,19 @@ use crate::focus::heard;
 
 async fn with_tomorrow() -> std::sync::Arc<Session> {
     let database = test_support::memory().await;
-    let tomorrow = Local::now().date_naive() + Duration::days(1);
-    let start = Local
-        .from_local_datetime(&tomorrow.and_hms_opt(10, 0, 0).expect("10:00"))
-        .earliest()
+    let now = jiff::ZonedDateTime::now();
+    let start = (now.date() + SignedDuration::from_hours(24))
+        .at(10, 0, 0, 0)
+        .to_zoned_datetime(now.time_zone().clone())
         .expect("a local time")
-        .to_utc();
-    let stamp = |at: chrono::DateTime<Utc>| at.format("%Y%m%dT%H%M%SZ").to_string();
+        .timestamp();
+    let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
     let ics = format!(
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio tests//EN\r\nBEGIN:VEVENT\r\n\
          UID:review@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDTEND:{}\r\n\
          SUMMARY:Harbor API review\r\nLOCATION:Room 3B\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
         stamp(start),
-        stamp(start + Duration::hours(1)),
+        stamp(start + SignedDuration::from_hours(1)),
     );
     {
         let connection = database.connect().await.expect("a connection");
@@ -41,8 +42,8 @@ async fn with_tomorrow() -> std::sync::Arc<Session> {
                 my_partstat: None,
                 source_message: None,
             },
-            &Local,
-            Utc::now(),
+            &from_zoned(&now).timezone(),
+            from_timestamp(now.timestamp()),
         )
         .await
         .expect("stored");

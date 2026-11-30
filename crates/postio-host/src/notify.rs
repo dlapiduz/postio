@@ -119,7 +119,7 @@ pub(crate) mod tests {
             from: Some(EmailAddress::new(Some(from), format!("{from}@example.com"))),
             subject: Some(subject.to_owned()),
             preview: None,
-            received_at: chrono::Utc::now(),
+            received_at: jiff::Timestamp::now(),
             seen: false,
             flagged: false,
             answered: false,
@@ -131,7 +131,7 @@ pub(crate) mod tests {
         }
     }
 
-    fn at(row: MessageSummary, when: chrono::DateTime<chrono::Utc>) -> MessageSummary {
+    fn at(row: MessageSummary, when: jiff::Timestamp) -> MessageSummary {
         MessageSummary {
             received_at: when,
             ..row
@@ -196,18 +196,18 @@ pub(crate) mod tests {
 
     #[test]
     fn a_burst_is_named_after_its_newest_arrival_by_received_at() {
-        let base = chrono::Utc::now();
+        let base = jiff::Timestamp::now();
         let notification = delivered(decision(
             MailboxId::new(7),
             &[
                 at(summary(1, "Ada Lovelace", "One"), base),
                 at(
                     summary(99, "Carol", "Three"),
-                    base + chrono::Duration::minutes(2),
+                    base + jiff::SignedDuration::from_mins(2),
                 ),
                 at(
                     summary(2, "Bob", "Two"),
-                    base + chrono::Duration::minutes(1),
+                    base + jiff::SignedDuration::from_mins(1),
                 ),
             ],
             Attention::default(),

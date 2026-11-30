@@ -4,7 +4,6 @@
 //! [`DraftRepository::save`] inserts the first time and updates after, so callers need not know
 //! which.
 
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, Attachment, AttachmentId, BlobId, Disposition, Draft, DraftId, DraftKind,
     DraftState, EmailAddress, IdentityId, LabelId, MailboxRole, MessageBody, MessageId, ModSeq,
@@ -20,7 +19,7 @@ pub struct ServerCopyLocation {
     pub uid_validity: UidValidity,
 }
 
-use super::{OperationQueueRepository, QueuedOperation, timestamp_from_millis};
+use super::{OperationQueueRepository, QueuedOperation, from_millis};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CancelSendOutcome {
@@ -28,7 +27,7 @@ pub enum CancelSendOutcome {
     NotQueued,
     AlreadyInFlight,
 }
-use super::{from_millis, require_persisted, to_millis, unknown_enum};
+use super::{require_persisted, to_millis, unknown_enum};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -201,7 +200,7 @@ impl<'a> DraftRepository<'a> {
     pub async fn save_and_sync(
         &self,
         draft: &mut Draft,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<Option<QueuedOperation>> {
         sql::in_scope(self.connection, |scope| async move {
             DraftRepository::new(&scope).save(draft).await?;
@@ -243,12 +242,12 @@ impl<'a> DraftRepository<'a> {
     pub async fn queue_send(
         &self,
         draft: &mut Draft,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<QueuedOperation> {
         sql::in_scope(self.connection, |scope| async move {
             reserve_message_id(&scope, draft).await?;
             draft.state = DraftState::Queued;
-            draft.updated_at = postio_model::chrono_bridge::to_timestamp(at);
+            draft.updated_at = at;
             DraftRepository::new(&scope).save(draft).await?;
             let queued = OperationQueueRepository::new(&scope)
                 .enqueue(
@@ -269,13 +268,13 @@ impl<'a> DraftRepository<'a> {
     pub async fn queue_send_at(
         &self,
         draft: &mut Draft,
-        at: DateTime<Utc>,
-        send_at: DateTime<Utc>,
+        at: jiff::Timestamp,
+        send_at: jiff::Timestamp,
     ) -> Result<QueuedOperation> {
         sql::in_scope(self.connection, |scope| async move {
             reserve_message_id(&scope, draft).await?;
             draft.state = DraftState::Queued;
-            draft.updated_at = postio_model::chrono_bridge::to_timestamp(at);
+            draft.updated_at = at;
             DraftRepository::new(&scope).save(draft).await?;
             let queued = OperationQueueRepository::new(&scope)
                 .enqueue_not_before(
@@ -375,7 +374,7 @@ impl<'a> DraftRepository<'a> {
     /// Returns [`CancelSendOutcome::AlreadyInFlight`] without touching anything once the drainer
     /// has: a submission may be on the wire, and an editable draft would risk a second, different
     /// message.
-    pub async fn cancel_send(&self, id: DraftId, at: DateTime<Utc>) -> Result<CancelSendOutcome> {
+    pub async fn cancel_send(&self, id: DraftId, at: jiff::Timestamp) -> Result<CancelSendOutcome> {
         sql::in_scope(self.connection, |scope| async move {
             let drafts = DraftRepository::new(&scope);
 
@@ -404,7 +403,7 @@ impl<'a> DraftRepository<'a> {
 
             queue.delete(pending.id).await?;
             draft.state = DraftState::Editing;
-            draft.updated_at = postio_model::chrono_bridge::to_timestamp(at);
+            draft.updated_at = at;
             drafts.save(&mut draft).await?;
 
             Ok(CancelSendOutcome::Cancelled)
@@ -417,7 +416,11 @@ impl<'a> DraftRepository<'a> {
     ///
     /// Returns `None` when nothing needed queueing: already gone, never uploaded, or no Drafts
     /// mailbox.
-    pub async fn discard(&self, id: DraftId, at: DateTime<Utc>) -> Result<Option<QueuedOperation>> {
+    pub async fn discard(
+        &self,
+        id: DraftId,
+        at: jiff::Timestamp,
+    ) -> Result<Option<QueuedOperation>> {
         sql::in_scope(self.connection, |scope| async move {
             let drafts = DraftRepository::new(&scope);
 
@@ -782,11 +785,7 @@ async fn list_row(connection: &Connection, draft: &Draft) -> Result<()> {
     .await?
     .flatten();
 
-    let mut message = postio_model::Message::new(
-        draft.account_id,
-        mailbox.id,
-        postio_model::chrono_bridge::from_timestamp(draft.updated_at),
-    );
+    let mut message = postio_model::Message::new(draft.account_id, mailbox.id, draft.updated_at);
     message.subject = (!draft.subject.trim().is_empty()).then(|| draft.subject.clone());
     message.preview = preview(draft.body.text.as_deref());
     message.to = draft.to.clone();
@@ -1048,10 +1047,9 @@ fn read_draft(row: &Row) -> Result<Draft> {
             .map(LabelId::new)
             .collect(),
         calendar_reply: row.col(21)?,
-        remind_at: (row.col::<Option<i64>>(22)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
-        created_at: timestamp_from_millis(row.col(15)?),
-        updated_at: timestamp_from_millis(row.col(16)?),
+        remind_at: (row.col::<Option<i64>>(22)?.map(from_millis)),
+        created_at: from_millis(row.col(15)?),
+        updated_at: from_millis(row.col(16)?),
     })
 }
 

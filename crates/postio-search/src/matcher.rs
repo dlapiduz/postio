@@ -209,8 +209,8 @@ mod tests {
     use super::*;
     use crate::parse;
 
-    fn today() -> chrono::NaiveDate {
-        chrono::NaiveDate::from_ymd_opt(2026, 9, 26).expect("a real date")
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 9, 26).expect("a real date")
     }
 
     fn matcher(query: &str) -> Matcher {

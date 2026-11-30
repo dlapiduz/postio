@@ -171,7 +171,7 @@ fn days_of(view: GridView) -> i64 {
 
 impl FocusController {
     fn zoned_now(&self) -> jiff::ZonedDateTime {
-        postio_model::chrono_bridge::to_system_zoned(self.now())
+        self.now()
     }
 
     fn now_moment(&self) -> Moment {

@@ -549,11 +549,11 @@ fn entry_id(entry: &Entry) -> Option<String> {
 fn delivered_at(
     file: &std::path::Path,
     parsed: &postio_model::mime::ParsedMessage,
-) -> chrono::DateTime<chrono::Utc> {
+) -> jiff::Timestamp {
     std::fs::metadata(file)
         .and_then(|metadata| metadata.modified())
-        .map(chrono::DateTime::<chrono::Utc>::from)
         .ok()
+        .and_then(|modified| jiff::Timestamp::try_from(modified).ok())
         .or(parsed.date)
         .unwrap_or_default()
 }

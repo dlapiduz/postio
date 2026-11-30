@@ -1,8 +1,6 @@
 //! The message list: day headings and Focus's rows. Only the rows in view are drawn, from the
 //! resident pages; a row whose page is on its way is blank, and `App` asks for it (never a whole
 //! mailbox).
-
-use chrono::{DateTime, Local, NaiveDate};
 use postio_core::CommandId;
 use ratatui::Frame;
 use ratatui::layout::Rect;
@@ -18,7 +16,7 @@ use postio_ui::terminal::SafeText;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Heading {
-    Day(NaiveDate),
+    Day(jiff::civil::Date),
     Text(String),
 }
 
@@ -65,7 +63,7 @@ pub fn draw(
     rows: &[Visible],
     first: u32,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hint: &dyn Fn(CommandId) -> Option<String>,
     capture: bool,
     hits: &mut Hits,
@@ -78,7 +76,7 @@ pub fn draw(
                 break;
             }
             let text = match heading {
-                Heading::Day(day) => postio_ui::focus_row::day_heading(*day, now.date_naive()),
+                Heading::Day(day) => postio_ui::focus_row::day_heading(*day, now.date()),
                 Heading::Text(text) => text.clone(),
             };
             frame.render_widget(
@@ -113,7 +111,7 @@ pub fn draw(
                     usize::from(area.width),
                     beside,
                     theme,
-                    now,
+                    now.clone(),
                 ),
                 Rect::new(area.x, y, area.width, 1),
             );
@@ -125,7 +123,7 @@ pub fn draw(
                         usize::from(area.width),
                         beside,
                         theme,
-                        now,
+                        now.clone(),
                         hint,
                         capture,
                     ),
@@ -141,10 +139,10 @@ pub fn draw(
             let mut x = area.x
                 + u16::try_from(
                     usize::from(area.width)
-                        .saturating_sub(MARGIN + answers_width(row, now, hint, capture)),
+                        .saturating_sub(MARGIN + answers_width(row, now.clone(), hint, capture)),
                 )
                 .unwrap_or(0);
-            for (command, text) in answers(row, now, hint, capture) {
+            for (command, text) in answers(row, now.clone(), hint, capture) {
                 let w = u16::try_from(text.width()).unwrap_or(u16::MAX);
                 hits.add(
                     Rect::new(x, y + 1, w, 1),
@@ -176,7 +174,7 @@ fn mark<'a>(row: &Row, visible: &Visible, theme: &Theme) -> Span<'a> {
     }
 }
 
-fn trailing(row: &Row, now: DateTime<Local>) -> String {
+fn trailing(row: &Row, now: jiff::ZonedDateTime) -> String {
     let mut parts: Vec<String> = Vec::new();
     if let Some(state) = row.send_state {
         parts.push(postio_ui::row::send_state_word(state).to_owned());
@@ -202,7 +200,7 @@ fn first_line<'a>(
     width: usize,
     beside: bool,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> Line<'a> {
     let emphasis = if row.unread {
         theme.style(Role::Unread)
@@ -269,15 +267,16 @@ fn first_line<'a>(
 /// Nothing once the marker has a status.
 fn answers(
     row: &Row,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hint: &dyn Fn(CommandId) -> Option<String>,
     capture: bool,
 ) -> Vec<(CommandId, String)> {
     let Some(marker) = &row.marker else {
         return Vec::new();
     };
-    let line = postio_ui::focus_row::marker_line(marker, now.with_timezone(&chrono::Utc), &Local)
-        .capturing(capture);
+    let line =
+        postio_ui::focus_row::marker_line(marker, now.timestamp(), &jiff::tz::TimeZone::system())
+            .capturing(capture);
     if line.status.is_some() {
         return Vec::new();
     }
@@ -289,7 +288,7 @@ fn answers(
 
 fn answers_width(
     row: &Row,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hint: &dyn Fn(CommandId) -> Option<String>,
     capture: bool,
 ) -> usize {
@@ -305,15 +304,16 @@ fn second_line<'a>(
     width: usize,
     beside: bool,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hint: &dyn Fn(CommandId) -> Option<String>,
     capture: bool,
 ) -> Line<'a> {
     let Some(marker) = &row.marker else {
         return Line::from(bar);
     };
-    let line = postio_ui::focus_row::marker_line(marker, now.with_timezone(&chrono::Utc), &Local)
-        .capturing(capture);
+    let line =
+        postio_ui::focus_row::marker_line(marker, now.timestamp(), &jiff::tz::TimeZone::system())
+            .capturing(capture);
     let start = if !beside && u16::try_from(width).unwrap_or(u16::MAX) >= WIDE {
         usize::from(SENDER_X + SENDER_WIDE)
     } else {

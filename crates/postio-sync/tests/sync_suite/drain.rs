@@ -60,7 +60,11 @@ async fn local(connection: &Connection) -> Local {
         .id;
     let trash = test_support::mailbox(connection, &account, TRASH).await.id;
 
-    let mut message = Message::new(account.id, inbox, at(8));
+    let mut message = Message::new(
+        account.id,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     message.size = RAW.len() as u64;
     message.server.uid = Some(Uid::new(1));
     message.server.uid_validity = Some(UidValidity::new(1_707_000_000));
@@ -90,7 +94,7 @@ async fn enqueue(
             local.account,
             OperationTarget::Message(local.message),
             &operation,
-            when,
+            postio_model::chrono_bridge::to_timestamp(when),
         )
         .await
         .expect("enqueue");
@@ -139,7 +143,11 @@ async fn an_empty_queue_is_an_idle_pass() {
     let backend = server().await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(9))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(9)),
+        )
         .await
         .expect("drain");
 
@@ -165,7 +173,11 @@ async fn a_flag_change_queued_offline_reaches_the_server_on_the_next_pass() {
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -220,7 +232,11 @@ async fn a_queue_of_offline_actions_applies_in_order() {
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -258,7 +274,7 @@ async fn a_flag_set_before_an_archive_reaches_the_server_with_the_message() {
         &[&row],
         &Flag::Seen,
         true,
-        at(9),
+        postio_model::chrono_bridge::to_timestamp(at(9)),
     )
     .await
     .expect("read");
@@ -268,13 +284,17 @@ async fn a_flag_set_before_an_archive_reaches_the_server_with_the_message() {
         &[(local.inbox, vec![local.message])].into_iter().collect(),
         local.archive,
         postio_storage::actions::Relocation::Move,
-        at(9),
+        postio_model::chrono_bridge::to_timestamp(at(9)),
     )
     .await
     .expect("archived");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -315,7 +335,11 @@ async fn redundant_work_never_reaches_the_server() {
 
     let before = backend.calls();
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -354,7 +378,11 @@ async fn a_delete_moves_the_message_to_the_trash() {
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -390,7 +418,11 @@ async fn a_message_deleted_remotely_settles_the_operation_and_asks_for_a_resync(
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -437,7 +469,11 @@ async fn a_move_confirmed_without_copyuid_is_applied_and_the_destination_resynce
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -478,7 +514,11 @@ async fn a_moved_message_with_no_message_id_keeps_one_row_with_the_servers_ident
         .expect("the local half of the move");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
     assert_eq!(report.applied, 1, "{report:?}");
@@ -527,7 +567,10 @@ async fn a_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() {
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(1_707_000_000))
-                .message(MockMessage::new(raw.clone()).with_internal_date(at(8))),
+                .message(
+                    MockMessage::new(raw.clone())
+                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8))),
+                ),
         )
         .mailbox(MockMailbox::new(ARCHIVE))
         .mailbox(MockMailbox::new(TRASH))
@@ -555,7 +598,11 @@ async fn a_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() {
         .expect("the local half of the move");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
     assert_eq!(report.applied, 1, "{report:?}");
@@ -604,7 +651,10 @@ async fn a_bulk_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() 
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(1_707_000_000))
-                .message(MockMessage::new(raw.clone()).with_internal_date(at(8))),
+                .message(
+                    MockMessage::new(raw.clone())
+                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8))),
+                ),
         )
         .mailbox(MockMailbox::new(ARCHIVE))
         .mailbox(MockMailbox::new(TRASH))
@@ -635,7 +685,11 @@ async fn a_bulk_moved_message_with_no_message_id_and_no_copyuid_keeps_one_row() 
         .expect("the local half of the move");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
     assert_eq!(report.applied, 1, "{report:?}");
@@ -705,7 +759,11 @@ async fn a_message_moved_on_both_sides_does_not_move_twice() {
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -739,7 +797,11 @@ async fn a_renumbered_mailbox_fails_the_operation_rather_than_acting_on_the_wron
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -764,7 +826,11 @@ async fn a_message_that_was_never_uploaded_has_nothing_to_send() {
     let local = local(&connection).await;
     let backend = server().await;
 
-    let mut composed = Message::new(local.account, local.inbox, at(8));
+    let mut composed = Message::new(
+        local.account,
+        local.inbox,
+        postio_model::chrono_bridge::to_timestamp(at(8)),
+    );
     let composed = MessageRepository::new(&connection)
         .create(&mut composed)
         .await
@@ -777,13 +843,17 @@ async fn a_message_that_was_never_uploaded_has_nothing_to_send() {
             &Operation::SetFlags {
                 flags: flags("\\Seen"),
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -818,7 +888,11 @@ async fn a_missing_destination_mailbox_is_a_permanent_failure() {
         .expect("delete the destination");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -846,7 +920,11 @@ async fn a_transient_failure_comes_back_with_a_backoff() {
     backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -858,18 +936,28 @@ async fn a_transient_failure_comes_back_with_a_backoff() {
     assert_eq!(row.attempts, 1);
     assert_eq!(
         row.next_attempt_at,
-        Some(at(10) + TimeDelta::seconds(2)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            at(10) + TimeDelta::seconds(2)
+        )),
         "the base backoff"
     );
 
     let idle = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10) + TimeDelta::seconds(1))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10) + TimeDelta::seconds(1)),
+        )
         .await
         .expect("drain");
     assert!(idle.is_idle());
 
     let recovered = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10) + TimeDelta::seconds(3))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10) + TimeDelta::seconds(3)),
+        )
         .await
         .expect("drain");
     assert_eq!(recovered.applied, 1);
@@ -903,14 +991,20 @@ async fn a_server_that_asks_us_to_slow_down_is_obeyed() {
     );
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
     assert_eq!(report.deferred, 1);
     assert_eq!(
         rows(&connection, local.account).await[0].next_attempt_at,
-        Some(at(10) + TimeDelta::seconds(600)),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            at(10) + TimeDelta::seconds(600)
+        )),
         "ten minutes, because that is what the server asked for"
     );
 }
@@ -942,7 +1036,11 @@ async fn an_operation_that_keeps_failing_is_reported_rather_than_retried_forever
     for _ in 0..3 {
         backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
         last = Drainer::with_policy(&backend, policy)
-            .drain(&connection, local.account, when)
+            .drain(
+                &connection,
+                local.account,
+                postio_model::chrono_bridge::to_timestamp(when),
+            )
             .await
             .expect("drain");
         when += TimeDelta::hours(1);
@@ -965,7 +1063,11 @@ async fn an_operation_that_keeps_failing_is_reported_rather_than_retried_forever
     assert!(row.last_error.is_some());
 
     let after = Drainer::with_policy(&backend, policy)
-        .drain(&connection, local.account, when)
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(when),
+        )
         .await
         .expect("drain");
     assert!(
@@ -993,7 +1095,11 @@ async fn a_permanent_refusal_is_not_retried() {
     backend.inject_after(1, Fault::Rejected("permission denied".to_owned()));
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -1030,7 +1136,11 @@ async fn a_folded_step_defers_every_row_behind_it_together() {
     backend.inject_after(1, Fault::Io("network is unreachable".to_owned()));
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -1041,7 +1151,11 @@ async fn a_folded_step_defers_every_row_behind_it_together() {
     }
 
     let recovered = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10) + TimeDelta::seconds(3))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10) + TimeDelta::seconds(3)),
+        )
         .await
         .expect("drain");
     assert_eq!(recovered.applied, 2);
@@ -1067,13 +1181,17 @@ async fn a_queued_send_is_reported_rather_than_left_pending_forever() {
             &Operation::Send {
                 draft: postio_model::DraftId::new(1),
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, local.account, at(10))
+        .drain(
+            &connection,
+            local.account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 

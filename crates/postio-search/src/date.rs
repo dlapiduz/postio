@@ -5,9 +5,11 @@
 //! `None`, which the parser turns into a [`crate::query::Partial`] rather than an error.
 //! A date without a year resolves to its most recent occurrence that is not in the future.
 
-use chrono::{DateTime, Datelike, Days, Months, NaiveDate, TimeZone};
+use jiff::civil::{Date, DateTime, Time, Weekday};
+use jiff::tz::{AmbiguousOffset, TimeZone};
+use jiff::{SignedDuration, Span, ZonedDateTime};
 
-pub(crate) fn parse_date(value: &str, today: NaiveDate) -> Option<NaiveDate> {
+pub(crate) fn parse_date(value: &str, today: Date) -> Option<Date> {
     let value = value.trim();
     if value.is_empty() {
         return None;
@@ -22,7 +24,7 @@ pub(crate) fn parse_date(value: &str, today: NaiveDate) -> Option<NaiveDate> {
 /// first. A wall-clock time the clocks skip is pushed forward by the gap and a repeated one is its
 /// first occurrence, never a panic; `now`'s zone is a parameter so tests can use one with
 /// transitions. Pure.
-pub fn parse_when<Tz: TimeZone>(text: &str, now: DateTime<Tz>) -> Option<DateTime<Tz>> {
+pub fn parse_when(text: &str, now: ZonedDateTime) -> Option<ZonedDateTime> {
     let pieces = pieces(text)?;
     let when = When::read(&pieces)?;
     when.resolve(now)
@@ -95,16 +97,15 @@ fn numeric_piece(run: &str) -> Option<Piece> {
     number(run).map(Piece::Number)
 }
 
-pub(crate) fn weekday_from_name(name: &str) -> Option<chrono::Weekday> {
-    use chrono::Weekday;
+pub(crate) fn weekday_from_name(name: &str) -> Option<Weekday> {
     Some(match name {
-        "mon" | "monday" => Weekday::Mon,
-        "tue" | "tues" | "tuesday" => Weekday::Tue,
-        "wed" | "weds" | "wednesday" => Weekday::Wed,
-        "thu" | "thur" | "thurs" | "thursday" => Weekday::Thu,
-        "fri" | "friday" => Weekday::Fri,
-        "sat" | "saturday" => Weekday::Sat,
-        "sun" | "sunday" => Weekday::Sun,
+        "mon" | "monday" => Weekday::Monday,
+        "tue" | "tues" | "tuesday" => Weekday::Tuesday,
+        "wed" | "weds" | "wednesday" => Weekday::Wednesday,
+        "thu" | "thur" | "thurs" | "thursday" => Weekday::Thursday,
+        "fri" | "friday" => Weekday::Friday,
+        "sat" | "saturday" => Weekday::Saturday,
+        "sun" | "sunday" => Weekday::Sunday,
         _ => return None,
     })
 }
@@ -124,18 +125,41 @@ fn meridiem(piece: Option<&Piece>) -> Option<bool> {
     }
 }
 
-fn clock(hour: u32, minute: u32, after_noon: Option<bool>) -> Option<chrono::NaiveTime> {
+fn clock(hour: u32, minute: u32, after_noon: Option<bool>) -> Option<Time> {
     let hour = match after_noon {
         None => hour,
         Some(_) if !(1..=12).contains(&hour) => return None,
         Some(false) => hour % 12,
         Some(true) => hour % 12 + 12,
     };
-    chrono::NaiveTime::from_hms_opt(hour, minute, 0)
+    Time::new(i8::try_from(hour).ok()?, i8::try_from(minute).ok()?, 0, 0).ok()
 }
 
-fn at_clock((hour, minute): (u32, u32)) -> chrono::NaiveTime {
-    chrono::NaiveTime::from_hms_opt(hour, minute, 0).expect("a constant clock time")
+fn at_clock((hour, minute): (u32, u32)) -> Time {
+    clock(hour, minute, None).expect("a constant clock time")
+}
+
+fn ymd(year: i32, month: u32, day: u32) -> Option<Date> {
+    Date::new(
+        i16::try_from(year).ok()?,
+        i8::try_from(month).ok()?,
+        i8::try_from(day).ok()?,
+    )
+    .ok()
+}
+
+fn days_on(date: Date, days: u64) -> Option<Date> {
+    date.checked_add(Span::new().try_days(i64::try_from(days).ok()?).ok()?)
+        .ok()
+}
+
+fn days_back(date: Date, days: u64) -> Option<Date> {
+    date.checked_sub(Span::new().try_days(i64::try_from(days).ok()?).ok()?)
+        .ok()
+}
+
+fn months_back(date: Date, months: i64) -> Option<Date> {
+    date.checked_sub(Span::new().try_months(months).ok()?).ok()
 }
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -157,10 +181,10 @@ enum Day {
 #[derive(Debug, Default)]
 struct When {
     day: Option<Day>,
-    weekday: Option<chrono::Weekday>,
-    time: Option<chrono::NaiveTime>,
-    part: Option<chrono::NaiveTime>,
-    span: Option<chrono::Duration>,
+    weekday: Option<Weekday>,
+    time: Option<Time>,
+    part: Option<Time>,
+    span: Option<SignedDuration>,
 }
 
 fn fill<T>(slot: &mut Option<T>, value: T) -> Option<()> {
@@ -281,10 +305,10 @@ impl When {
         let count64 = u64::from(count);
         match unit.as_str() {
             "min" | "mins" | "minute" | "minutes" => {
-                fill(&mut self.span, chrono::Duration::minutes(i64::from(count)))?
+                fill(&mut self.span, SignedDuration::from_mins(i64::from(count)))?
             }
             "h" | "hr" | "hrs" | "hour" | "hours" => {
-                fill(&mut self.span, chrono::Duration::hours(i64::from(count)))?
+                fill(&mut self.span, SignedDuration::from_hours(i64::from(count)))?
             }
             "d" | "day" | "days" => fill(&mut self.day, Day::DaysOn(count64))?,
             "w" | "wk" | "wks" | "week" | "weeks" => {
@@ -296,61 +320,62 @@ impl When {
         Some(at + 2)
     }
 
-    fn resolve<Tz: TimeZone>(self, now: DateTime<Tz>) -> Option<DateTime<Tz>> {
+    fn resolve(self, now: ZonedDateTime) -> Option<ZonedDateTime> {
         if let Some(span) = self.span {
             let alone = self.day.is_none()
                 && self.weekday.is_none()
                 && self.time.is_none()
                 && self.part.is_none();
-            let when = now.clone().checked_add_signed(span)?;
+            let when = now.checked_add(span).ok()?;
             return (alone && when > now).then_some(when);
         }
 
-        let zone = now.timezone();
-        let wall = now.naive_local();
-        let today = wall.date();
+        let zone = now.time_zone().clone();
+        let today = now.date();
         let named = self.time.or(self.part);
         let time = named.unwrap_or_else(|| at_clock(MORNING));
-        let ahead = |date: NaiveDate, time: chrono::NaiveTime| {
-            resolve_local(&zone, date.and_time(time), &now).filter(|when| *when > now)
+        let ahead = |date: Date, time: Time| {
+            resolve_local(&zone, date.to_datetime(time), &now).filter(|when| *when > now)
         };
 
         match (self.day, self.weekday) {
             (None, None) => {
                 let time = named?;
-                ahead(today, time).or_else(|| ahead(today.succ_opt()?, time))
+                ahead(today, time).or_else(|| ahead(today.tomorrow().ok()?, time))
             }
             (None, Some(weekday)) => (0..=7)
-                .filter_map(|n| today.checked_add_days(Days::new(n)))
+                .filter_map(|n| days_on(today, n))
                 .filter(|date| date.weekday() == weekday)
                 .find_map(|date| ahead(date, time)),
             (Some(day), weekday) => {
                 let date = match day {
                     Day::Today => today,
-                    Day::Tomorrow => today.succ_opt()?,
-                    Day::NextWeek => today.checked_add_days(Days::new(7))?,
-                    Day::DaysOn(days) => today.checked_add_days(Days::new(days))?,
-                    Day::MonthsOn(months) => today.checked_add_months(Months::new(months))?,
+                    Day::Tomorrow => today.tomorrow().ok()?,
+                    Day::NextWeek => days_on(today, 7)?,
+                    Day::DaysOn(days) => days_on(today, days)?,
+                    Day::MonthsOn(months) => today
+                        .checked_add(Span::new().try_months(i64::from(months)).ok()?)
+                        .ok()?,
                     Day::Date {
                         month,
                         day,
                         year: Some(year),
-                    } => NaiveDate::from_ymd_opt(year, month, day)?,
+                    } => ymd(year, month, day)?,
                     // The first year in which it is still ahead. Eight, for
                     // the 29th of February.
                     Day::Date {
                         month,
                         day,
                         year: None,
-                    } => (today.year()..=today.year() + 8)
-                        .filter_map(|year| NaiveDate::from_ymd_opt(year, month, day))
+                    } => (i32::from(today.year())..=i32::from(today.year()) + 8)
+                        .filter_map(|year| ymd(year, month, day))
                         .find(|date| ahead(*date, time).is_some())?,
                 };
                 if weekday.is_some_and(|weekday| weekday != date.weekday()) {
                     return None;
                 }
                 let time = match day {
-                    Day::DaysOn(_) | Day::MonthsOn(_) => named.unwrap_or(wall.time()),
+                    Day::DaysOn(_) | Day::MonthsOn(_) => named.unwrap_or(now.time()),
                     _ => time,
                 };
                 ahead(date, time)
@@ -359,11 +384,7 @@ impl When {
     }
 }
 
-pub fn parse_move<Tz: TimeZone>(
-    text: &str,
-    now: DateTime<Tz>,
-    keep: chrono::NaiveTime,
-) -> Option<DateTime<Tz>> {
+pub fn parse_move(text: &str, now: ZonedDateTime, keep: Time) -> Option<ZonedDateTime> {
     let pieces = pieces(text)?;
     let mut when = When::read(&pieces)?;
     if when.time.is_none() && when.part.is_none() && when.span.is_none() {
@@ -372,46 +393,46 @@ pub fn parse_move<Tz: TimeZone>(
     when.resolve(now)
 }
 
-pub fn parse_end<Tz: TimeZone>(text: &str, start: DateTime<Tz>) -> Option<DateTime<Tz>> {
+pub fn parse_end(text: &str, start: ZonedDateTime) -> Option<ZonedDateTime> {
     let pieces = pieces(text)?;
     let end = match pieces.first() {
         Some(Piece::Word(word)) if matches!(word.as_str(), "until" | "till" | "to") => {
             until(&pieces[1..], &start)?
         }
-        _ => start.clone() + length(&pieces)?,
+        _ => start.checked_add(length(&pieces)?).ok()?,
     };
     (end > start).then_some(end)
 }
 
-fn length(pieces: &[Piece]) -> Option<chrono::Duration> {
-    let mut total = chrono::Duration::zero();
+fn length(pieces: &[Piece]) -> Option<SignedDuration> {
+    let mut total = SignedDuration::ZERO;
     let mut rest = pieces;
     while let Some(Piece::Number(amount)) = rest.first() {
         let unit = match rest.get(1) {
             Some(Piece::Word(unit)) => unit.as_str(),
-            None if total > chrono::Duration::zero() => "m",
+            None if total > SignedDuration::ZERO => "m",
             _ => return None,
         };
         let amount = i64::from(*amount);
-        total += match unit {
-            "h" | "hr" | "hrs" | "hour" | "hours" => chrono::Duration::hours(amount),
-            "m" | "min" | "mins" | "minute" | "minutes" => chrono::Duration::minutes(amount),
-            "d" | "day" | "days" => chrono::Duration::days(amount),
+        total = total.checked_add(match unit {
+            "h" | "hr" | "hrs" | "hour" | "hours" => SignedDuration::from_hours(amount),
+            "m" | "min" | "mins" | "minute" | "minutes" => SignedDuration::from_mins(amount),
+            "d" | "day" | "days" => SignedDuration::from_hours(amount * 24),
             _ => return None,
-        };
+        })?;
         rest = rest.get(2..).unwrap_or_default();
     }
-    (rest.is_empty() && total > chrono::Duration::zero()).then_some(total)
+    (rest.is_empty() && total > SignedDuration::ZERO).then_some(total)
 }
 
-fn until<Tz: TimeZone>(pieces: &[Piece], start: &DateTime<Tz>) -> Option<DateTime<Tz>> {
+fn until(pieces: &[Piece], start: &ZonedDateTime) -> Option<ZonedDateTime> {
     let (hour, minute) = match pieces.first()? {
         Piece::Number(hour) => (*hour, 0),
         Piece::Clock(hour, minute) => (*hour, *minute),
         _ => return parse_when(&words(pieces), start.clone()),
     };
-    let day = start.naive_local().date();
-    let at = |time: chrono::NaiveTime| resolve_local(&start.timezone(), day.and_time(time), start);
+    let day = start.date();
+    let at = |time: Time| resolve_local(start.time_zone(), day.to_datetime(time), start);
     match pieces.get(1) {
         None => [hour, hour + 12]
             .into_iter()
@@ -443,30 +464,28 @@ fn words(pieces: &[Piece]) -> String {
 /// `local` in `zone`, as a real instant even when the clocks skip or repeat it: a skipped time is
 /// pushed forward by the gap, a repeated one is its first occurrence still after `now`. Public so
 /// everything turning a wall-clock time into an instant does it one way. `Some` always.
-pub fn resolve_local<Tz: TimeZone>(
-    zone: &Tz,
-    local: chrono::NaiveDateTime,
-    now: &DateTime<Tz>,
-) -> Option<DateTime<Tz>> {
-    use chrono::{MappedLocalTime, Offset as _};
-    match zone.from_local_datetime(&local) {
-        MappedLocalTime::Single(when) => Some(when),
-        MappedLocalTime::Ambiguous(earliest, latest) => {
-            Some(if earliest > *now { earliest } else { latest })
+pub fn resolve_local(
+    zone: &TimeZone,
+    local: DateTime,
+    now: &ZonedDateTime,
+) -> Option<ZonedDateTime> {
+    let mapped = zone.to_ambiguous_zoned_datetime(local);
+    match mapped.offset() {
+        AmbiguousOffset::Fold { .. } => {
+            let earliest = mapped.clone().earlier().ok()?;
+            if earliest > *now {
+                Some(earliest)
+            } else {
+                mapped.later().ok()
+            }
         }
-        MappedLocalTime::None => {
-            // Read through the offset in force before the gap, which is
-            // where a wall clock that jumped forward would put it.
-            let before = zone
-                .offset_from_utc_datetime(&(local - chrono::Duration::days(1)))
-                .fix();
-            let utc = local - chrono::Duration::seconds(i64::from(before.local_minus_utc()));
-            Some(zone.from_utc_datetime(&utc))
-        }
+        // `compatible` reads a skipped time through the offset in force before the gap, which is
+        // where a wall clock that jumped forward would put it.
+        _ => mapped.compatible().ok(),
     }
 }
 
-fn relative(value: &str, today: NaiveDate) -> Option<NaiveDate> {
+fn relative(value: &str, today: Date) -> Option<Date> {
     let compact: String = value
         .chars()
         .filter(|c| !c.is_whitespace() && *c != '-' && *c != '_')
@@ -475,7 +494,7 @@ fn relative(value: &str, today: NaiveDate) -> Option<NaiveDate> {
 
     match compact.as_str() {
         "today" | "now" => return Some(today),
-        "yesterday" => return today.checked_sub_days(Days::new(1)),
+        "yesterday" => return today.yesterday().ok(),
         _ => {}
     }
 
@@ -497,11 +516,11 @@ fn relative(value: &str, today: NaiveDate) -> Option<NaiveDate> {
     };
 
     match unit {
-        "d" | "day" | "days" => today.checked_sub_days(Days::new(u64::from(count))),
-        "w" | "week" | "weeks" => today.checked_sub_days(Days::new(u64::from(count) * 7)),
-        "m" | "month" | "months" => today.checked_sub_months(Months::new(count)),
-        "q" | "quarter" | "quarters" => today.checked_sub_months(Months::new(count * 3)),
-        "y" | "year" | "years" => today.checked_sub_months(Months::new(count * 12)),
+        "d" | "day" | "days" => days_back(today, u64::from(count)),
+        "w" | "week" | "weeks" => days_back(today, u64::from(count) * 7),
+        "m" | "month" | "months" => months_back(today, i64::from(count)),
+        "q" | "quarter" | "quarters" => months_back(today, i64::from(count) * 3),
+        "y" | "year" | "years" => months_back(today, i64::from(count) * 12),
         _ => None,
     }
 }
@@ -511,7 +530,7 @@ enum Run {
     Number(u32),
 }
 
-fn calendar(value: &str, today: NaiveDate) -> Option<NaiveDate> {
+fn calendar(value: &str, today: Date) -> Option<Date> {
     let runs = split_runs(value)?;
     let mut words = Vec::new();
     let mut numbers = Vec::new();
@@ -528,7 +547,7 @@ fn calendar(value: &str, today: NaiveDate) -> Option<NaiveDate> {
             let month = month_from_name(words[0])?;
             match numbers.len() {
                 0 => infer_year(month, 1, today),
-                1 if numbers[0] >= 1000 => NaiveDate::from_ymd_opt(numbers[0] as i32, month, 1),
+                1 if numbers[0] >= 1000 => ymd(numbers[0] as i32, month, 1),
                 1 => infer_year(month, numbers[0], today),
                 2 => {
                     let (day, year) = if numbers[0] > 31 {
@@ -536,7 +555,7 @@ fn calendar(value: &str, today: NaiveDate) -> Option<NaiveDate> {
                     } else {
                         (numbers[0], numbers[1])
                     };
-                    NaiveDate::from_ymd_opt(full_year(year), month, day)
+                    ymd(full_year(year), month, day)
                 }
                 _ => None,
             }
@@ -545,20 +564,18 @@ fn calendar(value: &str, today: NaiveDate) -> Option<NaiveDate> {
     }
 }
 
-fn numeric_date(numbers: &[u32], today: NaiveDate) -> Option<NaiveDate> {
+fn numeric_date(numbers: &[u32], today: Date) -> Option<Date> {
     match numbers {
         [packed] if (10_000_101..=99_991_231).contains(packed) => {
             let year = packed / 10_000;
             let month = (packed / 100) % 100;
             let day = packed % 100;
-            NaiveDate::from_ymd_opt(year as i32, month, day)
+            ymd(year as i32, month, day)
         }
-        [first, second] if *first >= 1000 => NaiveDate::from_ymd_opt(*first as i32, *second, 1),
+        [first, second] if *first >= 1000 => ymd(*first as i32, *second, 1),
         [month, day] => infer_year(*month, *day, today),
-        [first, second, third] if *first >= 1000 => {
-            NaiveDate::from_ymd_opt(*first as i32, *second, *third)
-        }
-        [month, day, year] => NaiveDate::from_ymd_opt(full_year(*year), *month, *day),
+        [first, second, third] if *first >= 1000 => ymd(*first as i32, *second, *third),
+        [month, day, year] => ymd(full_year(*year), *month, *day),
         _ => None,
     }
 }
@@ -624,12 +641,13 @@ pub(crate) fn month_from_name(name: &str) -> Option<u32> {
     Some(month)
 }
 
-fn infer_year(month: u32, day: u32, today: NaiveDate) -> Option<NaiveDate> {
-    let candidate = NaiveDate::from_ymd_opt(today.year(), month, day)?;
+fn infer_year(month: u32, day: u32, today: Date) -> Option<Date> {
+    let year = i32::from(today.year());
+    let candidate = ymd(year, month, day)?;
     if candidate <= today {
         Some(candidate)
     } else {
-        NaiveDate::from_ymd_opt(today.year() - 1, month, day)
+        ymd(year - 1, month, day)
     }
 }
 
@@ -645,12 +663,12 @@ fn full_year(year: u32) -> i32 {
 mod tests {
     use super::*;
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 8, 22).unwrap()
+    fn today() -> Date {
+        jiff::civil::date(2026, 8, 22)
     }
 
-    fn d(y: i32, m: u32, day: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, day).unwrap()
+    fn d(y: i16, m: i8, day: i8) -> Date {
+        jiff::civil::date(y, m, day)
     }
 
     #[test]
@@ -736,83 +754,43 @@ mod tests {
 
 #[cfg(test)]
 mod when_tests {
-
-    use chrono::{
-        DateTime, Duration, FixedOffset, Local, MappedLocalTime, NaiveDate, NaiveDateTime, TimeZone,
-    };
+    use jiff::civil::DateTime;
+    use jiff::tz::TimeZone;
+    use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 
     use super::parse_when;
 
     /// CET until 29 March 01:00 UTC, CEST until 25 October 01:00 UTC: 02:30 on 29 March never
     /// happens, 02:30 on 25 October happens twice.
-    #[derive(Debug, Clone, Copy)]
-    struct Cet2026;
+    fn cet() -> TimeZone {
+        TimeZone::posix("CET-1CEST,M3.5.0,M10.5.0/3").expect("a POSIX zone")
+    }
 
-    fn utc(y: i32, m: u32, d: u32, h: u32, min: u32) -> NaiveDateTime {
-        NaiveDate::from_ymd_opt(y, m, d)
-            .and_then(|date| date.and_hms_opt(h, min, 0))
+    fn utc(y: i16, m: i8, d: i8, h: i8, min: i8) -> Timestamp {
+        jiff::civil::datetime(y, m, d, h, min, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
             .expect("a real date")
+            .timestamp()
     }
 
-    fn hours(h: i32) -> FixedOffset {
-        FixedOffset::east_opt(h * 3600).expect("a real offset")
+    fn wall(y: i16, m: i8, d: i8, h: i8, min: i8) -> DateTime {
+        jiff::civil::datetime(y, m, d, h, min, 0, 0)
     }
 
-    impl TimeZone for Cet2026 {
-        type Offset = FixedOffset;
-
-        fn from_offset(_: &FixedOffset) -> Self {
-            Cet2026
-        }
-
-        fn offset_from_utc_datetime(&self, at: &NaiveDateTime) -> FixedOffset {
-            if *at >= utc(2026, 3, 29, 1, 0) && *at < utc(2026, 10, 25, 1, 0) {
-                hours(2)
-            } else {
-                hours(1)
-            }
-        }
-
-        fn offset_from_utc_date(&self, at: &NaiveDate) -> FixedOffset {
-            self.offset_from_utc_datetime(&at.and_hms_opt(0, 0, 0).expect("midnight"))
-        }
-
-        fn offset_from_local_datetime(
-            &self,
-            local: &NaiveDateTime,
-        ) -> MappedLocalTime<FixedOffset> {
-            let fits = |offset: FixedOffset| {
-                let at = *local - Duration::seconds(i64::from(offset.local_minus_utc()));
-                self.offset_from_utc_datetime(&at) == offset
-            };
-            match (fits(hours(2)), fits(hours(1))) {
-                (true, true) => MappedLocalTime::Ambiguous(hours(2), hours(1)),
-                (true, false) => MappedLocalTime::Single(hours(2)),
-                (false, true) => MappedLocalTime::Single(hours(1)),
-                (false, false) => MappedLocalTime::None,
-            }
-        }
-
-        fn offset_from_local_date(&self, local: &NaiveDate) -> MappedLocalTime<FixedOffset> {
-            self.offset_from_local_datetime(&local.and_hms_opt(0, 0, 0).expect("midnight"))
-        }
+    fn at(y: i16, m: i8, d: i8, h: i8, min: i8) -> ZonedDateTime {
+        let mapped = cet().to_ambiguous_zoned_datetime(wall(y, m, d, h, min));
+        assert!(!mapped.is_ambiguous(), "an unambiguous wall-clock time");
+        mapped.compatible().expect("a real instant")
     }
 
-    fn at(y: i32, m: u32, d: u32, h: u32, min: u32) -> DateTime<Cet2026> {
-        Cet2026
-            .with_ymd_and_hms(y, m, d, h, min, 0)
-            .single()
-            .expect("an unambiguous wall-clock time")
-    }
-
-    fn saturday() -> DateTime<Cet2026> {
+    fn saturday() -> ZonedDateTime {
         at(2026, 9, 26, 16, 9)
     }
 
     #[test]
     fn a_typed_time_means_the_next_instant_it_names() {
         let now = saturday();
-        let table: &[(&str, DateTime<Cet2026>)] = &[
+        let table: &[(&str, ZonedDateTime)] = &[
             ("tue 9am", at(2026, 9, 29, 9, 0)),
             ("thu 2pm", at(2026, 10, 1, 14, 0)),
             ("tomorrow 8", at(2026, 9, 27, 8, 0)),
@@ -858,8 +836,8 @@ mod when_tests {
         ];
         for (text, expected) in table {
             assert_eq!(
-                parse_when(text, now),
-                Some(*expected),
+                parse_when(text, now.clone()),
+                Some(expected.clone()),
                 "{text:?} at Saturday 16:09"
             );
         }
@@ -890,7 +868,7 @@ mod when_tests {
             "2026-09-01 10:00",
             "2025-01-01",
         ] {
-            assert_eq!(parse_when(text, now), None, "{text:?}");
+            assert_eq!(parse_when(text, now.clone()), None, "{text:?}");
         }
     }
 
@@ -898,57 +876,64 @@ mod when_tests {
     fn a_time_the_clocks_skip_lands_on_the_real_instant_after_the_gap() {
         let now = at(2026, 3, 27, 12, 0);
         let when = parse_when("mar 29 2:30", now).expect("a real instant");
-        assert_eq!(when, Cet2026.from_utc_datetime(&utc(2026, 3, 29, 1, 30)));
-        assert_eq!(when.naive_local(), utc(2026, 3, 29, 3, 30));
+        assert_eq!(when.timestamp(), utc(2026, 3, 29, 1, 30));
+        assert_eq!(when.datetime(), wall(2026, 3, 29, 3, 30));
     }
 
     #[test]
     fn a_time_the_clocks_repeat_is_its_first_occurrence() {
         let now = at(2026, 10, 20, 12, 0);
         let when = parse_when("oct 25 2:30", now).expect("a real instant");
-        assert_eq!(when, Cet2026.from_utc_datetime(&utc(2026, 10, 25, 0, 30)));
-        assert_eq!(when.naive_local(), utc(2026, 10, 25, 2, 30));
+        assert_eq!(when.timestamp(), utc(2026, 10, 25, 0, 30));
+        assert_eq!(when.datetime(), wall(2026, 10, 25, 2, 30));
     }
 
     #[test]
     fn days_across_a_change_keep_the_wall_clock_and_hours_keep_the_duration() {
         let now = at(2026, 10, 23, 16, 9);
-        let days = parse_when("in 2 days", now).expect("a real instant");
-        assert_eq!(days.naive_local(), utc(2026, 10, 25, 16, 9));
-        assert_eq!(days - now, Duration::hours(49));
+        let days = parse_when("in 2 days", now.clone()).expect("a real instant");
+        assert_eq!(days.datetime(), wall(2026, 10, 25, 16, 9));
+        assert_eq!(
+            days.timestamp().duration_since(now.timestamp()),
+            SignedDuration::from_hours(49)
+        );
 
-        let hours = parse_when("in 48 hours", now).expect("a real instant");
-        assert_eq!(hours - now, Duration::hours(48));
-        assert_eq!(hours.naive_local(), utc(2026, 10, 25, 15, 9));
+        let hours = parse_when("in 48 hours", now.clone()).expect("a real instant");
+        assert_eq!(
+            hours.timestamp().duration_since(now.timestamp()),
+            SignedDuration::from_hours(48)
+        );
+        assert_eq!(hours.datetime(), wall(2026, 10, 25, 15, 9));
     }
 
     #[test]
     fn the_local_zone_is_what_callers_pass() {
         // What the picker hands it; every other case pins a zone instead.
-        let now = Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 9, 0)
-            .single()
-            .expect("an unambiguous local time");
-        let expected = Local
-            .with_ymd_and_hms(2026, 9, 27, 8, 0, 0)
-            .single()
-            .expect("an unambiguous local time");
+        let now = wall(2026, 9, 26, 16, 9)
+            .to_zoned_datetime(TimeZone::system())
+            .expect("a local time");
+        let expected = wall(2026, 9, 27, 8, 0)
+            .to_zoned_datetime(TimeZone::system())
+            .expect("a local time");
         assert_eq!(parse_when("tomorrow 8", now), Some(expected));
     }
 }
 
 #[cfg(test)]
 mod end_tests {
-    use chrono::{TimeZone, Utc};
+    use jiff::ZonedDateTime;
+    use jiff::tz::TimeZone;
 
     use super::parse_end;
 
-    fn start() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 11, 24, 15, 0, 0).unwrap()
+    fn start() -> ZonedDateTime {
+        jiff::civil::datetime(2026, 11, 24, 15, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap()
     }
 
     fn end(text: &str) -> Option<String> {
-        parse_end(text, start()).map(|end| end.format("%a %H:%M").to_string())
+        parse_end(text, start()).map(|end| end.strftime("%a %H:%M").to_string())
     }
 
     #[test]
@@ -986,14 +971,16 @@ mod end_tests {
 
 #[cfg(test)]
 mod move_tests {
-    use chrono::{NaiveTime, TimeZone, Utc};
+    use jiff::tz::TimeZone;
 
     use super::parse_move;
 
     fn moved(text: &str) -> Option<String> {
-        let now = Utc.with_ymd_and_hms(2026, 11, 24, 15, 0, 0).unwrap();
-        let keep = NaiveTime::from_hms_opt(9, 30, 0).unwrap();
-        parse_move(text, now, keep).map(|at| at.format("%a %-d %b %H:%M").to_string())
+        let now = jiff::civil::datetime(2026, 11, 24, 15, 0, 0, 0)
+            .to_zoned_datetime(TimeZone::UTC)
+            .unwrap();
+        let keep = jiff::civil::time(9, 30, 0, 0);
+        parse_move(text, now, keep).map(|at| at.strftime("%a %-d %b %H:%M").to_string())
     }
 
     #[test]

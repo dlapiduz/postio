@@ -5,10 +5,6 @@
 //! since `m.id IN (…)` tested per row took 440 ms on 20,000 messages and 6 ms as a set. The order
 //! never depends on the page asked for, so paging cannot reorder what was shown.
 
-use std::collections::HashMap;
-use std::time::Instant;
-
-use chrono::{DateTime, NaiveDate, Utc};
 use postio_model::{
     AccountScope, AddressId, AttachmentId, EmailAddress, LabelId, MailboxId, MessageId,
 };
@@ -22,6 +18,8 @@ use postio_search::results::{
 use postio_storage::Connection;
 use postio_storage::repository::from_millis;
 use postio_storage::sql::{self, RowExt as _};
+use std::collections::HashMap;
+use std::time::Instant;
 
 use super::{
     AGED_FROM, BODY_SCORE_WEIGHT, COPY_KEY, Candidate, Form, HITS_JOIN_WITH_FILES, MILLIS_PER_YEAR,
@@ -41,7 +39,7 @@ pub struct ConversationRequest<'a> {
     pub order: ConversationOrder,
     pub offset: u32,
     pub limit: u32,
-    pub today: NaiveDate,
+    pub today: jiff::civil::Date,
 }
 
 impl ConversationRequest<'_> {
@@ -101,7 +99,7 @@ async fn walk(connection: &Connection, plan: &Plan) -> Result<Fold> {
 pub async fn search_conversations(
     connection: &Connection,
     request: &ConversationRequest<'_>,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<ConversationResults> {
     let start = Instant::now();
     let (fold, exact) = walked(connection, request).await?;
@@ -729,7 +727,7 @@ const FACET_PEOPLE: usize = 50;
 
 /// A conversation counts once for a value when any matched message has it, which is when the query
 /// with that term added would still find it. The months use the newest match.
-fn facets(conversations: &[Conversation], today: NaiveDate, capped: bool) -> SearchFacets {
+fn facets(conversations: &[Conversation], today: jiff::civil::Date, capped: bool) -> SearchFacets {
     let mut senders: HashMap<i64, u64> = HashMap::new();
     let mut recipients: HashMap<i64, u64> = HashMap::new();
     let mut labels: HashMap<i64, u64> = HashMap::new();
@@ -743,7 +741,7 @@ fn facets(conversations: &[Conversation], today: NaiveDate, capped: bool) -> Sea
     let bounds: Vec<i64> = firsts
         .iter()
         .copied()
-        .chain(firsts[11].checked_add_months(chrono::Months::new(1)))
+        .chain(firsts[11].checked_add(jiff::Span::new().months(1)).ok())
         .map(super::day_start_millis)
         .collect();
     let presets: Vec<Option<i64>> = preset_starts(today)
@@ -835,7 +833,7 @@ impl Order {
         exact: &[bool],
         rows: &HashMap<i64, Hydrated>,
         query: &ParsedQuery,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Vec<usize> {
         if self.pool.is_empty() {
             return self.ranked;
@@ -867,7 +865,7 @@ fn order(
     conversations: &[Conversation],
     exact: &[bool],
     order: ConversationOrder,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Order {
     let mut ranked: Vec<usize> = (0..conversations.len()).collect();
     let best = |at: usize| &fold.found[conversations[at].best];
@@ -901,8 +899,8 @@ fn order(
     }
 }
 
-fn pool_key(best: &Found, now: DateTime<Utc>) -> f64 {
-    let age = (now.timestamp_millis() - best.aged_from) as f64;
+fn pool_key(best: &Found, now: jiff::Timestamp) -> f64 {
+    let age = (now.as_millisecond() - best.aged_from) as f64;
     best.text + POOL_AGE_WEIGHT_PER_YEAR * age / MILLIS_PER_YEAR
 }
 
@@ -1089,7 +1087,7 @@ fn hit(
     rows: &HashMap<i64, Hydrated>,
     files: &[super::FileMatch],
     terms: &Terms,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> ConversationHit {
     let best = &fold.found[conversation.best];
     let row = rows.get(&best.id).cloned().unwrap_or_default();

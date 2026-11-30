@@ -123,7 +123,7 @@ async fn record(
             kind,
             base.map(|held| (held.object.as_slice(), held.etag.as_deref())),
             base.and_then(|held| held.href.as_deref()),
-            now,
+            postio_model::chrono_bridge::to_timestamp(now),
         )
         .await
         .map_err(store_failure)
@@ -336,7 +336,11 @@ impl Actions {
                 CommandError::rejected("That window is longer than Postio can hold")
             })?;
         DraftRepository::new(connection)
-            .queue_send_at(&mut draft, now, until)
+            .queue_send_at(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(now),
+                postio_model::chrono_bridge::to_timestamp(until),
+            )
             .await
             .map_err(store_failure)?;
         Ok(draft.id)

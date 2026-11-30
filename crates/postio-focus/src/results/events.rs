@@ -1,4 +1,3 @@
-use chrono::Local;
 use postio_core::CommandId;
 use postio_model::calendar::AgendaEntry;
 use postio_search::results::ResultsTab;
@@ -101,7 +100,8 @@ impl Results {
             .found
             .as_ref()?
             .get(usize::try_from(position).ok()?)?;
-        let found = postio_ui::calendar::found_event(entry, with.now.date_naive(), &Local);
+        let found =
+            postio_ui::calendar::found_event(entry, with.now.date(), &jiff::tz::TimeZone::system());
         Some(EventRow {
             when: found.when,
             title: found.title,

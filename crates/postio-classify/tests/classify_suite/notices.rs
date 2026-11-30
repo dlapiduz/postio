@@ -1,4 +1,3 @@
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use postio_classify::{
     BodyMessage, Facts, FiledMessage, MarkedBy, MarkerKind, OwnText, Rules, Senders, at_body,
     considered, noticed,
@@ -35,8 +34,8 @@ fn dataset() -> Dataset {
     toml::from_str(DATASET).expect("notices.toml parses")
 }
 
-fn date(text: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a YYYY-MM-DD date")
+fn date(text: &str) -> jiff::civil::Date {
+    jiff::civil::Date::strptime("%Y-%m-%d", text).expect("a YYYY-MM-DD date")
 }
 
 struct NoGuards;
@@ -75,7 +74,7 @@ impl Rules for StopsTodos {
     }
 }
 
-fn message_for(addressing: &str, user: &EmailAddress, sent: DateTime<Utc>) -> Message {
+fn message_for(addressing: &str, user: &EmailAddress, sent: jiff::Timestamp) -> Message {
     let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
     message.date = Some(sent);
     message.to = vec![user.clone()];
@@ -113,13 +112,11 @@ fn message_for(addressing: &str, user: &EmailAddress, sent: DateTime<Utc>) -> Me
 }
 
 /// In this machine's zone, which a due day is read in.
-fn sent_at(data: &Dataset) -> DateTime<Utc> {
-    let noon = date(&data.sent).and_hms_opt(12, 0, 0).expect("noon");
-    Local
-        .from_local_datetime(&noon)
-        .single()
+fn sent_at(data: &Dataset) -> jiff::Timestamp {
+    let noon = date(&data.sent).at(12, 0, 0, 0);
+    noon.to_zoned_datetime(jiff::tz::TimeZone::system())
         .expect("noon is a real local time")
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
 fn identities(data: &Dataset) -> [Identity; 1] {
@@ -137,7 +134,11 @@ fn own_text(text: &str) -> String {
 }
 
 /// The quote and due day of the notice marker made, if one was.
-fn notice(item: &Item, data: &Dataset, rules: &dyn Rules) -> Option<(String, Option<NaiveDate>)> {
+fn notice(
+    item: &Item,
+    data: &Dataset,
+    rules: &dyn Rules,
+) -> Option<(String, Option<jiff::civil::Date>)> {
     let identities = identities(data);
     let message = message_for(&item.addressing, &identities[0].address, sent_at(data));
     let body = BodyMessage {
@@ -165,7 +166,7 @@ fn notice(item: &Item, data: &Dataset, rules: &dyn Rules) -> Option<(String, Opt
         own.chars().skip(span.start).take(span.len()).collect(),
         marker
             .due_at
-            .map(|due| due.with_timezone(&Local).date_naive()),
+            .map(|due| due.to_zoned_datetime(jiff::tz::TimeZone::system()).date()),
     ))
 }
 

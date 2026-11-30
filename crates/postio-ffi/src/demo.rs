@@ -168,8 +168,11 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
         Some(socket) => options.answering_agents_at(socket),
         None => options,
     };
-    // The search seed's files have bytes on this machine, so the attachment indexer reads them.
-    let options = if seed == postio_demo::Seed::Search {
+    // These seeds' bytes are on this machine, for the indexer and the Source surface.
+    let options = if matches!(
+        seed,
+        postio_demo::Seed::Search | postio_demo::Seed::Source | postio_demo::Seed::Signed
+    ) {
         let scratch = tempfile::tempdir().map_err(|error| SessionError::StoreUnavailable {
             message: format!("The demo's files could not be stored: {error}"),
         })?;
@@ -177,7 +180,14 @@ fn open(name: &str) -> Result<Arc<Session>, SessionError> {
             scratch.path().to_path_buf(),
             &postio_storage::test_support::blob_keys(),
         )
-        .and_then(|blobs| postio_demo::store_search_blobs(&blobs).map(|_| blobs))
+        .and_then(|blobs| {
+            let stored = if seed == postio_demo::Seed::Search {
+                postio_demo::store_search_blobs(&blobs).map(|_| ())
+            } else {
+                postio_demo::store_source_blobs(&blobs)
+            };
+            stored.map(|()| blobs)
+        })
         .map_err(|error| SessionError::StoreUnavailable {
             message: format!("The demo's files could not be stored: {error}"),
         })?;

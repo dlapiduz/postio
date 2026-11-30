@@ -2,8 +2,6 @@
 //! live result set, and [`Facets::suggested`] drops any that match nothing or everything.
 //! Scope rescopes the query rather than editing it, so switching back to All mail needs no token
 //! deletion; it rides beside the query in `postio_index::executor::SearchRequest`.
-
-use chrono::{Datelike, Months, NaiveDate};
 use postio_model::{AddressId, LabelId, MailboxId};
 
 /// Not a mailbox id: a standing rescope that must mean the same thing before any folder is picked.
@@ -123,29 +121,31 @@ pub struct Count<T> {
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct MonthCount {
-    pub month: NaiveDate,
+    pub month: jiff::civil::Date,
     pub conversations: u64,
 }
 
-pub fn months_ending(today: NaiveDate) -> [NaiveDate; 12] {
-    let this = today.with_day(1).unwrap_or(today);
+pub fn months_ending(today: jiff::civil::Date) -> [jiff::civil::Date; 12] {
+    let this = today.first_of_month();
     std::array::from_fn(|index| {
         let back = u32::try_from(11 - index).unwrap_or(0);
-        this.checked_sub_months(Months::new(back)).unwrap_or(this)
+        this.checked_sub(jiff::Span::new().months(back as i64))
+            .ok()
+            .unwrap_or(this)
     })
 }
 
 /// Each is the `after:` its words lower to, so a preset's count is the count of the
 /// query with that `after:` added: "the last 30 days" is [`crate::natural`]'s rolling
 /// `after:`, and a quarter or a year starts on its first day.
-pub fn preset_starts(today: NaiveDate) -> [Option<NaiveDate>; 5] {
-    let back = |days: u64| today.checked_sub_days(chrono::Days::new(days));
-    let quarter = (today.month0() / 3) * 3 + 1;
+pub fn preset_starts(today: jiff::civil::Date) -> [Option<jiff::civil::Date>; 5] {
+    let back = |days: u64| today.checked_sub(jiff::Span::new().days(days as i64)).ok();
+    let quarter = ((today.month() - 1) / 3) * 3 + 1;
     [
         back(7),
         back(30),
-        NaiveDate::from_ymd_opt(today.year(), quarter, 1),
-        NaiveDate::from_ymd_opt(today.year(), 1, 1),
+        jiff::civil::Date::new(today.year(), quarter, 1).ok(),
+        jiff::civil::Date::new(today.year(), 1, 1).ok(),
         None,
     ]
 }
@@ -156,7 +156,11 @@ mod tests {
 
     #[test]
     fn the_timeline_is_twelve_months_ending_with_this_one() {
-        let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let day = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         let months = months_ending(day(2026, 2, 14));
         assert_eq!(months.len(), 12);
         assert_eq!(months[0], day(2025, 3, 1), "oldest first, across a year");
@@ -173,7 +177,11 @@ mod tests {
 
     #[test]
     fn the_date_presets_start_where_their_words_would() {
-        let day = |y, m, d| chrono::NaiveDate::from_ymd_opt(y, m, d).unwrap();
+        let day = |y, m, d| {
+            jiff::civil::Date::new(y as i16, m as i8, d as i8)
+                .ok()
+                .unwrap()
+        };
         assert_eq!(
             preset_starts(day(2026, 9, 30)),
             [

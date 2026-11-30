@@ -116,8 +116,9 @@ impl RuleDialog {
         let weekday_names: Vec<String> = WEEKDAYS
             .iter()
             .map(|day| {
-                chrono::NaiveDate::from_isoywd_opt(2026, 1, *day)
-                    .map(|date| date.format("%A").to_string())
+                jiff::civil::date(2025, 12, 29)
+                    .checked_add(jiff::Span::new().days(i64::from(day.to_monday_zero_offset())))
+                    .map(|date| date.strftime("%A").to_string())
                     .unwrap_or_default()
             })
             .collect();
@@ -502,7 +503,8 @@ impl RuleDialog {
         let queries = self.form.borrow().queries().to_vec();
         let client = self.client.clone();
         let weak = self.me.borrow().clone();
-        let since = postio_ui::clock::now().to_utc() - chrono::Duration::days(PREVIEW_DAYS);
+        let since = postio_ui::clock::now().timestamp()
+            - jiff::SignedDuration::from_hours(24 * PREVIEW_DAYS);
         glib::spawn_future_local(async move {
             // POSTIO-GLIB-SAFE: as `create`'s.
             let read = client.digest_preview(queries, since).await;
@@ -531,8 +533,9 @@ impl RuleDialog {
                 subject.set_ellipsize(gtk::pango::EllipsizeMode::End);
                 line.append(&subject);
                 let day = gtk::Label::new(Some(&digest::preview_day(
-                    row.received_at.with_timezone(&chrono::Local),
-                    now,
+                    row.received_at
+                        .to_zoned_datetime(jiff::tz::TimeZone::system()),
+                    now.clone(),
                 )));
                 day.add_css_class("dim-label");
                 line.append(&day);

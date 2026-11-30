@@ -119,7 +119,11 @@ fn sample_attachment() -> Attachment {
 }
 
 fn sample_message() -> Message {
-    let mut message = Message::new(AccountId::new(1), MailboxId::new(3), at(3_000));
+    let mut message = Message::new(
+        AccountId::new(1),
+        MailboxId::new(3),
+        postio_model::chrono_bridge::to_timestamp(at(3_000)),
+    );
     message.id = MessageId::new(5);
     message.thread_id = Some(ThreadId::new(9));
     message.rfc_message_id = Some(RfcMessageId::new("<a@example.com>"));
@@ -135,7 +139,7 @@ fn sample_message() -> Message {
     message.cc = vec![EmailAddress::new(None::<String>, "cc@example.com")];
     message.bcc = vec![EmailAddress::new(None::<String>, "bcc@example.com")];
     message.subject = Some("Re: Contract".into());
-    message.date = Some(at(2_900));
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at(2_900)));
     message.body = MessageBody {
         text: Some("hello".into()),
         html: Some("<p>hello</p>".into()),
@@ -158,7 +162,7 @@ fn sample_message() -> Message {
         flags_dirty: true,
         has_pending_operations: true,
         deleted_locally: false,
-        last_synced_at: Some(at(3_100)),
+        last_synced_at: Some(postio_model::chrono_bridge::to_timestamp(at(3_100))),
     };
     message.raw_blob_id = Some(BlobId::new("sha256:cafe"));
     message
@@ -177,8 +181,8 @@ fn sample_thread() -> Thread {
         unread_count: 1,
         has_attachments: true,
         is_flagged: false,
-        first_at: at(2_800),
-        last_at: at(3_000),
+        first_at: postio_model::chrono_bridge::to_timestamp(at(2_800)),
+        last_at: postio_model::chrono_bridge::to_timestamp(at(3_000)),
     }
 }
 

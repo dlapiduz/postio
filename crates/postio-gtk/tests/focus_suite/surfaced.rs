@@ -1,4 +1,3 @@
-use chrono::Duration;
 use postio_storage::repository::ReminderRepository;
 
 use crate::support::{self, Fixture};
@@ -28,18 +27,18 @@ pub fn a_fired_reminder_is_a_no_reply_row_at_its_place_and_listed_once() {
         {
             let connection = fixture.database.connect().await.expect("a connection");
             let reminders = ReminderRepository::new(&connection);
-            let set_at = support::now() - Duration::days(3);
+            let set_at = support::now() - jiff::SignedDuration::from_hours(24 * 3);
             let id = reminders
                 .set(
                     thread,
                     budget,
-                    support::now() - Duration::minutes(5),
+                    support::now() - jiff::SignedDuration::from_mins(5),
                     set_at,
                 )
                 .await
                 .expect("set");
             reminders
-                .fire(id, support::now() - Duration::minutes(5))
+                .fire(id, support::now() - jiff::SignedDuration::from_mins(5))
                 .await
                 .expect("fired");
         }
@@ -120,8 +119,8 @@ pub fn a_delivered_digest_is_one_row_where_it_came_due() {
             digests
                 .deliver(
                     "Newsletters",
-                    support::now() - Duration::minutes(15),
-                    support::now() - Duration::minutes(15),
+                    support::now() - jiff::SignedDuration::from_mins(15),
+                    support::now() - jiff::SignedDuration::from_mins(15),
                 )
                 .await
                 .expect("delivered")

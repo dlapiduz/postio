@@ -1,7 +1,3 @@
-use std::hint::black_box;
-use std::time::Instant;
-
-use chrono::{TimeZone, Utc};
 use criterion::{Criterion, criterion_group, criterion_main};
 use gtk::gdk;
 use gtk::prelude::*;
@@ -11,13 +7,15 @@ use postio_model::address::EmailAddress;
 use postio_model::ids::{MessageId, ThreadId};
 use postio_model::listing::{MessageSummary, ThreadSummary};
 use postio_widgets::list_model::ModelRow;
+use std::hint::black_box;
+use std::time::Instant;
 
 const WIDTH: i32 = 960;
 
 const SCREENFUL: i64 = 18;
 
 fn conversation(id: i64) -> FocusRow {
-    let at = Utc.timestamp_opt(1_700_000_000 - id, 0).unwrap();
+    let at = jiff::Timestamp::new(1_700_000_000 - id, 0).unwrap();
     let from = EmailAddress::new(Some("Ada Lovelace"), "ada@example.com");
     let subject = format!("[PATCH v{id} 2/7] sched: fix EEVDF lag accounting on the idle path");
     FocusRow::conversation(ThreadSummary {

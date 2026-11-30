@@ -118,7 +118,7 @@ mod imp {
         /// as the machine having no network.
         pub tracked: RefCell<Vec<AccountId>>,
         pub facts: RefCell<Vec<postio_ui::focus_state::AccountFacts>>,
-        pub last_synced: Cell<Option<chrono::DateTime<chrono::Utc>>>,
+        pub last_synced: Cell<Option<jiff::Timestamp>>,
         pub state_banner: RefCell<Option<Rc<crate::banner::StateBanner>>>,
         pub focus_config: RefCell<postio_config::FocusConfig>,
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
@@ -1116,7 +1116,10 @@ impl FocusWindow {
                         format!(
                             "{} \u{b7} {}",
                             row.from.as_ref().map_or("", |from| from.display()),
-                            postio_ui::row::timestamp(row.received_at, postio_ui::clock::now())
+                            postio_ui::row::timestamp(
+                                row.received_at,
+                                (postio_ui::clock::now()).clone()
+                            )
                         ),
                         row.preview.clone().unwrap_or_default(),
                     )
@@ -1391,7 +1394,7 @@ impl FocusWindow {
             message,
             self.cursor_row().as_ref(),
             &title,
-            postio_ui::clock::now(),
+            (postio_ui::clock::now()).clone(),
         )
     }
 
@@ -1658,10 +1661,7 @@ impl FocusWindow {
                 }
             }
             if window.imp().last_synced.get().is_none() {
-                window
-                    .imp()
-                    .last_synced
-                    .set(last.map(postio_model::chrono_bridge::from_timestamp));
+                window.imp().last_synced.set(last);
             }
             window.show_state();
         });
@@ -3293,9 +3293,9 @@ impl FocusWindow {
                 event.get(),
                 title,
                 *starts,
-                postio_ui::clock::now().to_utc(),
+                (postio_ui::clock::now()).clone().timestamp(),
                 *missed,
-                &chrono::Local,
+                &jiff::tz::TimeZone::system(),
             )),
             _ => {}
         }
@@ -4399,7 +4399,8 @@ impl FocusWindow {
         if let Event::SyncProgress { done, total, .. } = event
             && done >= total
         {
-            imp.last_synced.set(Some(postio_ui::clock::now().to_utc()));
+            imp.last_synced
+                .set(Some((postio_ui::clock::now()).clone().timestamp()));
         }
         self.show_state();
     }
@@ -5741,7 +5742,7 @@ impl FocusWindow {
                 &everything,
                 0,
                 &self.keymap(),
-                &postio_ui::clock::now(),
+                &(postio_ui::clock::now()).clone(),
             )
             .shortcuts
             .into_iter()
@@ -5961,11 +5962,11 @@ impl FocusWindow {
                 move |at| window.send(match when {
                     When::Snooze => Command::Snooze {
                         target: MessageTarget::Selection,
-                        until: Some(at.to_utc()),
+                        until: Some(at.timestamp()),
                     },
                     When::Remind => Command::RemindIfNoReply {
                         target: MessageTarget::Selection,
-                        at: Some(at.to_utc()),
+                        at: Some(at.timestamp()),
                     },
                 })
             ));
@@ -5979,7 +5980,7 @@ impl FocusWindow {
             &anchor,
             Some(&rect),
             &self.picker_target(),
-            postio_ui::clock::now(),
+            (postio_ui::clock::now()).clone(),
         );
     }
 
@@ -6849,7 +6850,7 @@ impl FocusWindow {
                     &conversation.labels,
                     &me,
                     false,
-                    postio_ui::clock::now(),
+                    (postio_ui::clock::now()).clone(),
                 );
                 app.insert(
                     "focus.row.participants".to_owned(),

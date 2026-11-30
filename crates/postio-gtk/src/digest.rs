@@ -549,8 +549,8 @@ impl DigestWindow {
         self.subtitle.set_text(&postio_ui::digest::window_subtitle(
             digest.count,
             digest.senders.len(),
-            digest.at.with_timezone(&chrono::Local),
-            now,
+            digest.at.to_zoned_datetime(jiff::tz::TimeZone::system()),
+            now.clone(),
         ));
         while let Some(child) = self.archive_words.first_child() {
             self.archive_words.remove(&child);
@@ -644,7 +644,10 @@ impl DigestWindow {
             preview.set_hexpand(true);
             preview.set_ellipsize(gtk::pango::EllipsizeMode::End);
             line.append(&preview);
-            let time = gtk::Label::new(Some(&postio_ui::row::timestamp(row.received_at, now)));
+            let time = gtk::Label::new(Some(&postio_ui::row::timestamp(
+                row.received_at,
+                now.clone(),
+            )));
             line.append(&time);
             let item = gtk::ListBoxRow::new();
             item.set_child(Some(&line));

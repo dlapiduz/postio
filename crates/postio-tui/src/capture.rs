@@ -132,7 +132,7 @@ impl Sheet {
         self.at = self.at.saturating_add_signed(by).min(last);
     }
 
-    pub fn pick_by(&self, by: isize) -> Option<Option<chrono::NaiveDate>> {
+    pub fn pick_by(&self, by: isize) -> Option<Option<jiff::civil::Date>> {
         let picks = &self.view.picks;
         let at = picks
             .iter()

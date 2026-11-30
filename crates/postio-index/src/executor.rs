@@ -3,10 +3,8 @@
 //! [`RANK_BY_RELEVANCE_LIMIT`] matches) and re-ranks it in Rust with the pure [`rank_score`],
 //! keeping scoring out of SQL.
 
-use std::time::Instant;
-
-use chrono::{DateTime, NaiveDate, Utc};
 use postio_model::{AccountScope, EmailAddress, MailboxId, MessageId, ThreadId};
+use std::time::Instant;
 
 use postio_search::facets::{Facets, Refinement, Scope, ScopeCount};
 use postio_search::query::{Filter, ParsedQuery, fts_literal};
@@ -131,7 +129,7 @@ struct RelevanceKey {
     band: f64,
     said: f64,
     known: u8,
-    aged_from: DateTime<Utc>,
+    aged_from: jiff::Timestamp,
     score: f64,
 }
 
@@ -154,7 +152,7 @@ impl RelevanceKey {
 fn relevance_keys(
     candidates: &mut [Candidate],
     query: &ParsedQuery,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Vec<RelevanceKey> {
     let texts = text_bands(
         &candidates
@@ -247,7 +245,7 @@ pub struct SearchRequest<'a> {
 pub async fn search(
     connection: &Connection,
     request: &SearchRequest<'_>,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<SearchResults> {
     let exact = search_as(connection, request, now, &Default::default()).await?;
     // The forgiving search the command bar asks for (ADR 0037): exact matches first, then, only if
@@ -280,7 +278,7 @@ pub async fn search(
 async fn search_as(
     connection: &Connection,
     request: &SearchRequest<'_>,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
     near: &std::collections::HashMap<String, Vec<String>>,
 ) -> Result<SearchResults> {
     let start = Instant::now();
@@ -323,7 +321,7 @@ async fn search_as(
                 tracing::trace!(
                     id = candidate.message_id.get(),
                     text = candidate.bm25,
-                    age_days = (now - candidate.aged_from).num_hours() as f64 / 24.0,
+                    age_days = now.duration_since(candidate.aged_from).as_hours() as f64 / 24.0,
                     sender_seen = candidate.sender_times_seen,
                     score = candidate.score,
                     "ranked"
@@ -636,11 +634,11 @@ struct CurrentScope {
 /// overridden: they break ties and nudge close calls.
 pub fn rank_score(
     bm25: f64,
-    received_at: DateTime<Utc>,
-    now: DateTime<Utc>,
+    received_at: jiff::Timestamp,
+    now: jiff::Timestamp,
     sender_times_seen: i64,
 ) -> f64 {
-    let age_days = (now - received_at).num_milliseconds() as f64 / 86_400_000.0;
+    let age_days = now.duration_since(received_at).as_millis() as f64 / 86_400_000.0;
     let age_days = age_days.max(0.0);
     let recency = (-age_days / RECENCY_HALF_LIFE_DAYS * std::f64::consts::LN_2).exp();
 
@@ -775,8 +773,8 @@ struct Candidate {
     subject: Option<String>,
     from_name: Option<String>,
     from_address: Option<String>,
-    received_at: DateTime<Utc>,
-    aged_from: DateTime<Utc>,
+    received_at: jiff::Timestamp,
+    aged_from: jiff::Timestamp,
     preview: Option<String>,
     snippet: String,
     bm25: f64,
@@ -1252,7 +1250,7 @@ impl Plan {
         pool_size: u32,
         rank_by_relevance: bool,
         total_hits: u64,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Result<Vec<Candidate>> {
         let scored = self
             .fetch_candidates(connection, pool_size, rank_by_relevance, total_hits, now)
@@ -1268,7 +1266,7 @@ impl Plan {
         pool_size: u32,
         rank_by_relevance: bool,
         total_hits: u64,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Result<Vec<(i64, f64)>> {
         let form = self.fetch_form(rank_by_relevance, total_hits);
         // Pool ordering: without a `GROUP BY` a message matched in both arms is ordered by its
@@ -1303,7 +1301,7 @@ impl Plan {
         // Bound here: parameters are positional and the `ORDER BY` sits between the `WHERE`'s and
         // the `LIMIT`'s; only when that ordering carries the term.
         if rank_by_relevance {
-            params.push(turso::Value::Integer(now.timestamp_millis()));
+            params.push(turso::Value::Integer(now.as_millisecond()));
         }
         // Twice the pool: the union can return the same message twice, and a message appears at
         // most once per index.
@@ -1876,20 +1874,23 @@ fn quote_value(value: &str) -> String {
     }
 }
 
-fn day_start_millis(date: NaiveDate) -> i64 {
-    date.and_hms_opt(0, 0, 0)
+fn day_start_millis(date: jiff::civil::Date) -> i64 {
+    jiff::tz::Offset::UTC
+        .to_timestamp(date.to_datetime(jiff::civil::Time::midnight()))
         .expect("midnight always exists")
-        .and_utc()
-        .timestamp_millis()
+        .as_millisecond()
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    fn at(days_ago: i64) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 8, 23, 12, 0, 0).unwrap() - chrono::Duration::days(days_ago)
+    fn at(days_ago: i64) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 8, 23, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            - jiff::SignedDuration::from_hours(24 * days_ago)
     }
 
     fn matching_plan() -> Plan {
@@ -1942,8 +1943,8 @@ mod tests {
 
     #[test]
     fn in_one_band_the_newer_message_ranks_first() {
-        let now = Utc::now();
-        let at = |days: i64| now - chrono::TimeDelta::days(days);
+        let now = jiff::Timestamp::now();
+        let at = |days: i64| now - jiff::SignedDuration::from_hours(24 * days);
         let bands = text_bands(&[-18.19, -17.61, -17.19]);
         let older = rank_score(bands[0], at(21), now, 5);
         let newer = rank_score(bands[1], at(12), now, 5);
@@ -2039,7 +2040,8 @@ mod tests {
             .await
             .expect("schema");
 
-        let query = postio_search::parse("invoice", at(0).date_naive());
+        let query =
+            postio_search::parse("invoice", jiff::tz::Offset::UTC.to_datetime(at(0)).date());
         let request = SearchRequest {
             mailboxes: None,
             account: AccountScope::Account(postio_model::AccountId::new(1)),
@@ -2119,7 +2121,7 @@ mod tests {
             ("nebula after:2026-01-01", ids[0]),
             ("mapped after:2026-01-01", ids[1]),
         ] {
-            let query = postio_search::parse(text, at(0).date_naive());
+            let query = postio_search::parse(text, jiff::tz::Offset::UTC.to_datetime(at(0)).date());
             let request = SearchRequest {
                 mailboxes: None,
                 account: AccountScope::Account(account.id),

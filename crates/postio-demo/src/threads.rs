@@ -1,7 +1,5 @@
 //! The threads seed: conversations filed through the real threading path, so
 //! the grouping is the engine's own. Every address is on a reserved domain.
-
-use chrono::{DateTime, Duration, Utc};
 use postio_model::{
     AccountId, Attachment, Draft, DraftKind, EmailAddress, Flag, FlagSet, MailboxId, Message,
     MessageId, RfcMessageId,
@@ -68,7 +66,7 @@ impl Who {
 
 struct Turn {
     from: Who,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
     text: String,
     unread: bool,
     /// The turn this one answers; the previous one when `None`.
@@ -76,7 +74,7 @@ struct Turn {
     file: Option<(&'static str, u64)>,
 }
 
-fn turn(from: Who, at: DateTime<Utc>, text: &str) -> Turn {
+fn turn(from: Who, at: jiff::Timestamp, text: &str) -> Turn {
     Turn {
         from,
         at,
@@ -97,8 +95,8 @@ struct Thread {
 
 fn run(
     count: usize,
-    last: DateTime<Utc>,
-    gap: Duration,
+    last: jiff::Timestamp,
+    gap: jiff::SignedDuration,
     speakers: &[Who],
     lines: &[&str],
     unread: usize,
@@ -116,10 +114,10 @@ fn run(
         .collect()
 }
 
-fn conversations(today: DateTime<Utc>) -> Vec<Thread> {
+fn conversations(today: jiff::Timestamp) -> Vec<Thread> {
     let p = Who::Person;
-    let day = Duration::days;
-    let hour = Duration::hours;
+    let day = |n: i64| jiff::SignedDuration::from_hours(24 * n);
+    let hour = jiff::SignedDuration::from_hours;
     let mut harbor = vec![
         turn(
             p(ANA),
@@ -147,13 +145,13 @@ fn conversations(today: DateTime<Utc>) -> Vec<Thread> {
         ),
         turn(
             p(LENA),
-            today - Duration::minutes(47),
+            today - jiff::SignedDuration::from_mins(47),
             "Draft v3 attached. I added the retry table and moved the rate limit headers to \
              their own section.",
         ),
         turn(
             p(BEN),
-            today - Duration::minutes(7),
+            today - jiff::SignedDuration::from_mins(7),
             "Looks good. One question on the rate-limit headers: do we send them on 4xx too?",
         ),
     ];
@@ -165,7 +163,7 @@ fn conversations(today: DateTime<Utc>) -> Vec<Thread> {
     let offsite = run(
         23,
         today - hour(2),
-        Duration::minutes(97),
+        jiff::SignedDuration::from_mins(97),
         &[p(TOMAS), p(ANA), p(BEN), p(YOU), p(PRIYA), p(MARCUS)],
         &[
             "Can we settle the dates for the offsite this week?",
@@ -181,7 +179,7 @@ fn conversations(today: DateTime<Utc>) -> Vec<Thread> {
     let cat = run(
         41,
         today - hour(1),
-        Duration::minutes(53),
+        jiff::SignedDuration::from_mins(53),
         &(0..8).map(Who::Neighbour).collect::<Vec<_>>(),
         &[
             "Has anyone seen a grey tabby near the allotments? Answers to Biscuit.",
@@ -486,7 +484,7 @@ async fn file_thread(
                 format!(
                     "{}\n\nOn {}, {} wrote:\n{quote}",
                     turn.text,
-                    thread.turns[parent].at.format("%a %-d %b %Y at %H:%M"),
+                    thread.turns[parent].at.strftime("%a %-d %b %Y at %H:%M"),
                     name_of(thread.turns[parent].from),
                 )
             }
@@ -560,7 +558,7 @@ pub async fn deliver_harbor_reply(store: &Store, account: AccountId) -> Result<A
         )));
         sent += 1;
     }
-    let at = today() + Duration::minutes(sent as i64);
+    let at = today() + jiff::SignedDuration::from_mins(sent as i64);
     let mut message = Message::new(account, inbox, at);
     message.date = Some(at);
     message.from = vec![Who::Person(ANA).address()];
@@ -626,7 +624,8 @@ fn raw_source(thread: &Thread, index: usize) -> Vec<u8> {
         "From: {}\r\nTo: {}\r\nSubject: {subject}\r\nDate: {}\r\nMessage-ID: {}\r\n",
         turn.from.address(),
         to.address(),
-        turn.at.to_rfc2822(),
+        jiff::fmt::rfc2822::to_string(&turn.at.to_zoned_datetime(jiff::tz::TimeZone::UTC))
+            .expect("a mail date"),
         rfc_id(thread.key, index).as_str(),
     );
     if let Some(parent) = parent {

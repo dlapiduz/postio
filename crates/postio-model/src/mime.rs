@@ -6,7 +6,6 @@
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Utc};
 use mail_parser::{
     AddressList, Encoding, HeaderForm, Message as MpMessage, MessageParser, MessagePart, PartFlags,
     PartId, PartKind, PartRole, TextList,
@@ -46,7 +45,7 @@ pub struct ParsedMessage {
     pub cc: Vec<EmailAddress>,
     pub bcc: Vec<EmailAddress>,
     pub subject: Option<String>,
-    pub date: Option<DateTime<Utc>>,
+    pub date: Option<jiff::Timestamp>,
     pub body: MessageBody,
     /// Whether the `text/plain` part declared `format=flowed` (RFC 3676), so a later reply can undo
     /// the wrapping (#456).
@@ -72,7 +71,7 @@ impl ParsedMessage {
         self,
         account_id: AccountId,
         mailbox_id: MailboxId,
-        received_at: DateTime<Utc>,
+        received_at: jiff::Timestamp,
     ) -> Message {
         let mut message = Message::new(account_id, mailbox_id, received_at);
 
@@ -360,7 +359,7 @@ fn parse_inner(raw: &[u8], headers_only: bool) -> ParsedMessage {
     message.date = source
         .date()
         .filter(|date| date.is_valid())
-        .and_then(|date| DateTime::from_timestamp(date.to_timestamp(), 0));
+        .and_then(|date| jiff::Timestamp::from_second(date.to_timestamp()).ok());
 
     if headers_only {
         return message;

@@ -227,7 +227,11 @@ async fn a_folder_the_server_no_longer_lists_keeps_its_mail() {
         .expect("by role")
         .expect("an archive");
 
-    let mut message = Message::new(account.id, archive.id, chrono::Utc::now());
+    let mut message = Message::new(
+        account.id,
+        archive.id,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("Filed away years ago".to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)
@@ -514,7 +518,11 @@ async fn remapping_a_role_moves_the_label_and_never_the_mail() {
         .into_iter()
         .find(|mailbox| mailbox.path == "Archive")
         .expect("an Archive row");
-    let mut message = Message::new(account.id, archive.id, chrono::Utc::now());
+    let mut message = Message::new(
+        account.id,
+        archive.id,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("filed under the old archive".to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)

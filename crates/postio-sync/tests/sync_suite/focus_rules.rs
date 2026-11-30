@@ -179,7 +179,7 @@ async fn the_known_answer_corpus_is_filed_as_written_down_and_no_guarded_mail_is
         let mut copy = postio_model::mime::parse(raw.as_bytes()).into_message(
             account.id,
             sent.id,
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         let id = MessageRepository::new(&connection)
             .create(&mut copy)
