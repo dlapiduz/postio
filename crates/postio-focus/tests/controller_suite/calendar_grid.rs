@@ -577,3 +577,17 @@ fn a_week_on_rings_that_week_s_first_event_even_when_its_first_day_is_empty() {
          first event, Monday's Standup, is rung"
     );
 }
+
+#[test]
+fn a_week_back_rings_the_week_s_first_event_not_the_first_after_the_weekday() {
+    let mut focus = mac();
+    set_clock(&mut focus, 10, 7, 12, 0, 0);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+    let _ = run(&mut focus, CommandId::CalendarWeek);
+    let earlier = run(&mut focus, CommandId::CalendarPrevious);
+    assert_eq!(
+        drawn(&earlier).as_ref().and_then(ringed).as_deref(),
+        Some("Standup"),
+        "the week of 28 September starts with Monday's Standup, before Wednesday"
+    );
+}

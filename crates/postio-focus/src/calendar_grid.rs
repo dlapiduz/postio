@@ -433,7 +433,11 @@ impl FocusController {
                     days_after(grid.anchor, 7 * i64::from(by))
                 };
                 grid.day_popover = false;
-                grid.aim = Some(Aim::FirstOn(grid.anchor));
+                let first_shown = screen::shown_days(grid.view, grid.anchor)
+                    .first()
+                    .copied()
+                    .unwrap_or(grid.anchor);
+                grid.aim = Some(Aim::FirstOn(first_shown));
                 Some(self.grid_moved())
             }
             C::CalendarToday => {
