@@ -559,3 +559,73 @@ pub fn shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar() {
         );
     });
 }
+
+pub fn deleting_one_of_a_series_says_what_each_choice_does() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let calendars = CalendarRepository::new(&connection);
+            let local = calendars.local().await.expect("local").id;
+            let start = (postio_model::clock::now()).clone().timestamp()
+                + jiff::SignedDuration::from_mins(120);
+            let event = calendars
+                .put_event(&StoredEvent {
+                    calendar: local,
+                    uid: "weekly@example.test".to_owned(),
+                    href: None,
+                    etag: None,
+                    object: format!(
+                        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\n\
+                         UID:weekly@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\n\
+                         DURATION:PT30M\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Weekly sync\r\n\
+                         END:VEVENT\r\nEND:VCALENDAR\r\n",
+                        start.strftime("%Y%m%dT%H%M%SZ")
+                    )
+                    .into_bytes(),
+                    title: "Weekly sync".to_owned(),
+                    location: String::new(),
+                    starts_at: start,
+                    recurs: true,
+                    status: postio_model::calendar::EventStatus::Confirmed,
+                    my_partstat: None,
+                    source_message: None,
+                })
+                .await
+                .expect("a series");
+            calendars
+                .set_occurrences(
+                    event,
+                    &[StoredOccurrence {
+                        start,
+                        end: start + jiff::SignedDuration::from_mins(30),
+                        all_day: false,
+                        floating: false,
+                        recurrence_id: Some(start.strftime("%Y%m%dT%H%M%SZ").to_string()),
+                    }],
+                )
+                .await
+                .expect("its occurrence");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Weekly sync")).await);
+
+        support::keys(&window, &["numbersign"]);
+        assert!(
+            crate::settle_until(async || view
+                .editor()
+                .scope_said()
+                .is_some_and(|said| said.starts_with("Only ")
+                    && said.ends_with(" is deleted. The others stay.")))
+            .await,
+            "the picker says what This event does: {:?}",
+            view.editor().scope_said()
+        );
+    });
+}

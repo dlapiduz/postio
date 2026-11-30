@@ -2991,3 +2991,8 @@ button.focus-open-mark {
 .focus-grid-calendars-name {
   font-weight: bold;
 }
+
+.focus-calendar-scope-says {
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}

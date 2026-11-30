@@ -122,6 +122,30 @@ impl Editor {
         Editor::on(entry, Mode::Delete)
     }
 
+    fn scope_sentences(&self, now: jiff::ZonedDateTime) -> Vec<(EditScope, String)> {
+        use postio_ui::calendar::editor::{ScopeChange, scope_sentence};
+        let Some(target) = &self.target else {
+            return Vec::new();
+        };
+        let zone = jiff::tz::TimeZone::system();
+        let was = target.occurrence.start.to_zoned_datetime(zone.clone());
+        let change = match self.mode {
+            Mode::Delete => ScopeChange::Goes { day: was.date() },
+            _ => match self.moved_to(now) {
+                Ok((start, _)) if start != target.occurrence.start => ScopeChange::Moves {
+                    day: was.date(),
+                    from: was.time(),
+                    to: start.to_zoned_datetime(zone).time(),
+                },
+                _ => ScopeChange::Changes { day: was.date() },
+            },
+        };
+        [EditScope::This, EditScope::ThisAndFollowing, EditScope::All]
+            .into_iter()
+            .map(|scope| (scope, scope_sentence(&change, scope)))
+            .collect()
+    }
+
     fn moved_to(
         &self,
         now: jiff::ZonedDateTime,
@@ -216,9 +240,14 @@ impl FocusController {
                 .map(|field| (*field, editor.text(*field).to_owned()))
                 .collect(),
             when: editor
-                .moved_to(now)
+                .moved_to(now.clone())
                 .map(|(start, end)| words::when_line(start, end, &jiff::tz::TimeZone::system())),
             scope: editor.recurs.then_some(editor.scope),
+            scope_sentences: if editor.recurs {
+                editor.scope_sentences(now)
+            } else {
+                Vec::new()
+            },
             error: editor.error.clone(),
             keys,
         })

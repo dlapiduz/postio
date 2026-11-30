@@ -205,6 +205,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar as fn(),
     ),
     (
+        "calendar::deleting_one_of_a_series_says_what_each_choice_does",
+        calendar::deleting_one_of_a_series_says_what_each_choice_does as fn(),
+    ),
+    (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
     ),
