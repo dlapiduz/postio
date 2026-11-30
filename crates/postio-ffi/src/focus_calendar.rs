@@ -400,6 +400,10 @@ fn column(column: screen::DayColumn) -> CalendarColumnFfi {
 
 #[uniffi::export]
 impl Session {
+    pub fn focus_restore_calendar_window(&self) {
+        self.focus_driver().restore_calendar_window();
+    }
+
     pub fn focus_window_focused(&self, window: WindowFfi) {
         self.focus_driver()
             .input(postio_focus::Input::WindowFocused(window.into()));

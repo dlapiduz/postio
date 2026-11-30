@@ -1426,6 +1426,7 @@ final class Engine {
             if !listLanded {
                 listLanded = true
                 for route in waitingLinks.take() { follow(route) }
+                session?.focusRestoreCalendarWindow()
             }
         case .keymapChanged:
             keymapVersion += 1
