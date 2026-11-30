@@ -287,6 +287,7 @@ pub const INTERCEPTED: &[postio_core::CommandId] = {
         // the list and the open message `h` is the controller's picker.
         C::RemindIfNoReply,
         C::ToggleMarkdownSource,
+        C::AttachRemoteImage,
         C::Heading2,
         C::Heading3,
         C::Heading4,

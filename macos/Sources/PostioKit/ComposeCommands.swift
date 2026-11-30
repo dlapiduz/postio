@@ -30,7 +30,7 @@ public enum ComposeCommands {
     /// a menu item that does the wrong thing.
     nonisolated public static var handled: [String] {
         marks + markdownOnly + [
-            "toggle_markdown_source", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
+            "toggle_markdown_source", "attach_remote_image", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
             "attach_file", "schedule_send", "insert_image", "remind_if_no_reply",
         ]
     }
@@ -43,6 +43,11 @@ public enum ComposeCommands {
         on composer: ComposeModel,
         through session: PostioSession?
     ) -> Bool {
+        if id == "attach_remote_image" {
+            let key = KeyCapSpelling.cap(session?.binding(for: id)) ?? ""
+            composer.attachRemote(nil, key: key, through: session)
+            return true
+        }
         if id == "toggle_markdown_source" {
             composer.toggleSource()
             return true

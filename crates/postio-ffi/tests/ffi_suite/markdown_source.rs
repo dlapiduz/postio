@@ -25,3 +25,45 @@ fn the_source_view_edits_in_utf16_and_a_look_changes_nothing() {
     let typed = source.close(edit.text);
     assert!(typed.html.contains("<h2>"), "{}", typed.html);
 }
+
+#[test]
+fn a_remote_image_typed_as_markdown_is_listed_until_made_a_link() {
+    let source = MarkdownSource::new("<p></p>".to_owned());
+    let html = source
+        .close("![Plan](https://example.com/plan.png)".to_owned())
+        .html;
+    let images = postio_ffi::remote_images(html.clone());
+    assert_eq!(
+        images
+            .iter()
+            .map(|image| (image.href.as_str(), image.alt.as_str(), image.host.as_str()))
+            .collect::<Vec<_>>(),
+        [("https://example.com/plan.png", "Plan", "example.com")]
+    );
+    let attached = postio_ffi::attach_remote_image_into(
+        html.clone(),
+        images[0].href.clone(),
+        "plan@postio".to_owned(),
+    );
+    assert!(postio_ffi::remote_images(attached.clone()).is_empty());
+    assert!(attached.contains("postio-cid:plan%40postio"), "{attached}");
+    let linked = postio_ffi::unlink_remote_image(html, images[0].href.clone());
+    assert!(postio_ffi::remote_images(linked.clone()).is_empty());
+    assert!(linked.contains("https://example.com/plan.png"), "{linked}");
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_refused_download_leaves_the_draft_and_says_why() {
+    let session = crate::focus::inbox_of(&["First"]).await;
+    let draft = session.new_draft().await.expect("a draft");
+    let answer = session
+        .attach_remote_image(draft, "not an address".to_owned(), "⌃⌥I".to_owned())
+        .await;
+    match answer {
+        postio_ffi::RemoteAttachFfi::Refused { words } => {
+            assert!(words.contains("isn't a picture"), "{words}")
+        }
+        other => panic!("attached from no address: {other:?}"),
+    }
+    session.shutdown();
+}

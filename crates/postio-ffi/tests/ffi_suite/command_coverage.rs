@@ -19,10 +19,6 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/011-focus-contacts",
     ),
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
-    (
-        CommandId::AttachRemoteImage,
-        "specs/014-compose-formatting T048",
-    ),
 ];
 
 /// Whether Focus's controller answers `id`: on the list, with the command bar up, or over a surface

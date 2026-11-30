@@ -100,6 +100,45 @@ import Testing
         #expect(!composer.sourceShown, "an edit since leaves nothing to undo")
     }
 
+    private func withRemoteImage() -> (ComposeModel, String) {
+        let composer = model()
+        composer.bodyHtml = MarkdownSource(html: "<p></p>")
+            .close(text: "![Plan](https://example.com/plan.png)").html
+        return (composer, "https://example.com/plan.png")
+    }
+
+    @Test func aDraftWithNoRemoteImageSaysSoWhenAskedToDownloadOne() {
+        let composer = model()
+        #expect(ComposeCommands.run("attach_remote_image", on: composer, through: nil))
+        #expect(composer.editorNotice == remoteImageWords().none)
+    }
+
+    @Test func aRefusalIsSaidOnTheRowAndAnAttachedPictureReplacesTheImage() {
+        let (composer, href) = withRemoteImage()
+        #expect(composer.remoteImages.map(\.host) == ["example.com"])
+        #expect(composer.remoteWarning(key: "⌃⌥I") == remoteImagesWarning(count: 1, key: "⌃⌥I"))
+        composer.settleRemote(href, .refused(words: "Couldn't download from example.com"))
+        #expect(composer.remoteStates[href] == .refused("Couldn't download from example.com"))
+
+        let attachments = [AttachmentFfi(id: 3, filename: "plan.png", mimeType: "image/png", size: "40 KB")]
+        composer.bodyHtml? += "<p>typed while it downloaded</p>"
+        composer.settleRemote(href, .attached(draft: 7, attachments: attachments, contentId: "plan@postio"))
+        #expect(composer.remoteImages.isEmpty)
+        #expect(composer.remoteStates.isEmpty)
+        #expect(composer.attachments.map(\.filename) == ["plan.png"])
+        #expect(composer.bodyHtml?.contains("postio-cid:plan%40postio") == true)
+        #expect(composer.bodyHtml?.contains("typed while it downloaded") == true, "the download keeps what was typed")
+        #expect(composer.remoteWarning(key: "⌃⌥I") == nil)
+    }
+
+    @Test func removingTheRowSendsALinkInstead() {
+        let (composer, href) = withRemoteImage()
+        #expect(composer.remoteImages.map(\.href) == [href])
+        composer.unlinkRemote(href)
+        #expect(composer.remoteImages.isEmpty)
+        #expect(composer.bodyHtml?.contains(href) == true)
+    }
+
     @Test func aMarkdownOnlyCommandInTheRichViewSaysWhereItIs() {
         let composer = model()
         #expect(ComposeCommands.run("heading_3", on: composer, through: nil))

@@ -311,6 +311,73 @@ public final class ComposeModel: Identifiable {
         noticeUndoes = false
     }
 
+    public enum RemoteState: Equatable {
+        case downloading
+        case refused(String)
+    }
+
+    public private(set) var remoteStates: [String: RemoteState] = [:]
+    public private(set) var bodyRevision = 0
+
+    public var remoteImages: [RemoteImageFfi] {
+        guard marksApply else { return [] }
+        let html = bodyHtml ?? ""
+        if let remoteRead, remoteRead.html == html { return remoteRead.images }
+        let images = PostioFFI.remoteImages(html: html)
+        remoteRead = (html, images)
+        return images
+    }
+
+    @ObservationIgnored private var remoteRead: (html: String, images: [RemoteImageFfi])?
+
+    public func remoteWarning(key: String) -> String? {
+        remoteImagesWarning(count: UInt32(remoteImages.count), key: key)
+    }
+
+    public func attachRemote(_ href: String?, key: String, through session: PostioSession?) {
+        guard marksApply else { return }
+        let target = href ?? remoteImages.map(\.href).first { remoteStates[$0] != .downloading }
+        guard let target, let session else {
+            editorNotice = remoteImageWords().none
+            noticeUndoes = false
+            return
+        }
+        remoteStates[target] = .downloading
+        let draft = edited
+        Task { @MainActor [weak self] in
+            let answer = await session.attachRemoteImage(draft, href: target, key: key)
+            self?.settleRemote(target, answer)
+        }
+    }
+
+    func settleRemote(_ href: String, _ answer: RemoteAttachFfi) {
+        switch answer {
+        case let .refused(words):
+            remoteStates[href] = .refused(words)
+        case let .attached(id, attachments, contentId):
+            remoteStates[href] = nil
+            draft.id = id
+            draft.attachments = attachments
+            rewriteBody(attachRemoteImageInto(html: bodyHtml ?? "", href: href, contentId: contentId))
+        }
+    }
+
+    public func unlinkRemote(_ href: String) {
+        remoteStates[href] = nil
+        rewriteBody(unlinkRemoteImage(html: bodyHtml ?? "", href: href))
+    }
+
+    private func rewriteBody(_ html: String) {
+        bodyHtml = html
+        bodyRevision += 1
+        guard source != nil else { return }
+        let reopened = makeSource(html)
+        source = reopened
+        sourceText = reopened.text()
+        sourceSelection = NSRange(location: min(sourceSelection.location, (sourceText as NSString).length), length: 0)
+        sourceRevision += 1
+    }
+
     public func richEdited(_ html: String) {
         bodyHtml = html
         editorNotice = nil

@@ -97,3 +97,80 @@ fn byte_at(text: &str, utf16: u32) -> usize {
 fn utf16_at(text: &str, byte: usize) -> u32 {
     text[..byte.min(text.len())].encode_utf16().count() as u32
 }
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RemoteImageFfi {
+    pub href: String,
+    pub alt: String,
+    pub host: String,
+}
+
+#[derive(Debug, Clone, PartialEq, uniffi::Enum)]
+pub enum RemoteAttachFfi {
+    Attached {
+        draft: i64,
+        attachments: Vec<crate::AttachmentFfi>,
+        content_id: String,
+    },
+    Refused {
+        words: String,
+    },
+}
+
+#[uniffi::export]
+pub fn remote_images(html: String) -> Vec<RemoteImageFfi> {
+    postio_body::parse(&html)
+        .remote_images()
+        .into_iter()
+        .map(|(href, alt)| RemoteImageFfi {
+            host: postio_ui::compose::remote_host(href.as_str()),
+            href: href.as_str().to_owned(),
+            alt,
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn unlink_remote_image(html: String, href: String) -> String {
+    let mut document = postio_body::parse(&html);
+    if let Some(href) = postio_body::WebHref::parse(&href) {
+        document.unlink_remote(&href);
+    }
+    document.editor_html()
+}
+
+#[uniffi::export]
+pub fn remote_images_warning(count: u32, key: String) -> Option<String> {
+    postio_ui::compose::remote_images_warning(count as usize, &key)
+}
+
+#[uniffi::export]
+pub fn attach_remote_image_into(html: String, href: String, content_id: String) -> String {
+    let mut document = postio_body::parse(&html);
+    if let (Some(href), Some(content_id)) = (
+        postio_body::WebHref::parse(&href),
+        postio_body::ContentId::parse(&content_id),
+    ) {
+        document.attach_remote(&href, &content_id);
+    }
+    document.editor_html()
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct RemoteImageWordsFfi {
+    pub heading: String,
+    pub download: String,
+    pub downloading: String,
+    pub none: String,
+}
+
+#[uniffi::export]
+pub fn remote_image_words() -> RemoteImageWordsFfi {
+    use postio_ui::compose;
+    RemoteImageWordsFfi {
+        heading: compose::NOT_ATTACHED_YET.to_owned(),
+        download: compose::DOWNLOAD_AND_ATTACH.to_owned(),
+        downloading: compose::DOWNLOADING.to_owned(),
+        none: compose::NO_REMOTE_IMAGE.to_owned(),
+    }
+}

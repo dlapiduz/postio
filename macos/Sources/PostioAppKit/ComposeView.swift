@@ -137,7 +137,10 @@ public struct ComposeView: View {
             if model.rich { formatBar }
             bodyEditor
             if !model.attachments.isEmpty { attachments }
+            let remote = model.remoteImages
+            if !remote.isEmpty { remoteRows(remote) }
             if let status = model.status { statusRow(status) }
+            if let warning = model.remoteWarning(key: remoteKey ?? "") { statusRow(warning) }
             Divider()
             footer
         }
@@ -517,6 +520,65 @@ public struct ComposeView: View {
         }
         .padding(.horizontal, Metrics.inset)
         .padding(.vertical, 10)
+    }
+
+    private var remoteKey: String? {
+        KeyCapSpelling.cap(session.binding(for: "attach_remote_image"))
+    }
+
+    private func remoteRows(_ images: [RemoteImageFfi]) -> some View {
+        let words = remoteImageWords()
+        return VStack(alignment: .leading, spacing: 6) {
+            Text(words.heading)
+                .font(.system(size: 12, weight: .semibold))
+                .foregroundStyle(.secondary)
+                .accessibilityAddTraits(.isHeader)
+            ForEach(images, id: \.href) { image in
+                HStack(spacing: 10) {
+                    Image(systemName: "photo")
+                    Text(image.alt.isEmpty ? image.host : image.alt)
+                        .font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                    Text(remoteLine(image, words: words))
+                        .font(.system(size: 12))
+                        .foregroundStyle(.secondary)
+                        .lineLimit(2)
+                    Spacer(minLength: 8)
+                    if model.remoteStates[image.href] != .downloading {
+                        Button {
+                            model.attachRemote(image.href, key: remoteKey ?? "", through: session)
+                        } label: {
+                            HStack(spacing: 5) {
+                                Text(words.download)
+                                if let remoteKey { KeyCap(remoteKey) }
+                            }
+                        }
+                        .buttonStyle(.plain)
+                    }
+                    Button {
+                        model.unlinkRemote(image.href)
+                    } label: {
+                        Image(systemName: "xmark")
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel("Send \(image.alt.isEmpty ? image.host : image.alt) as a link")
+                }
+                .padding(.horizontal, 10)
+                .padding(.vertical, 6)
+                .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.separator))
+                .accessibilityElement(children: .contain)
+            }
+        }
+        .padding(.horizontal, Metrics.inset)
+        .padding(.vertical, 10)
+    }
+
+    private func remoteLine(_ image: RemoteImageFfi, words: RemoteImageWordsFfi) -> String {
+        switch model.remoteStates[image.href] {
+        case .downloading: return words.downloading
+        case let .refused(said): return said
+        case nil: return image.host
+        }
     }
 
     private func statusRow(_ status: String) -> some View {

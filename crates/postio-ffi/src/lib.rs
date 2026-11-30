@@ -166,8 +166,10 @@ pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi, mailbox_role_name};
 pub use markdown_source::{
-    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, in_markdown_view_for_now,
-    markdown_quote_mark, markdown_source_strip,
+    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteAttachFfi, RemoteImageFfi,
+    RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
+    markdown_source_strip, remote_image_words, remote_images, remote_images_warning,
+    unlink_remote_image,
 };
 pub use notify::{
     MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, SuppressedFfi,

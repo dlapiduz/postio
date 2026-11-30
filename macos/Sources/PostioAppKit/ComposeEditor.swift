@@ -96,6 +96,7 @@ public struct ComposeEditor: NSViewRepresentable {
         private let session: PostioSession
         var model: ComposeModel
         private var seeded: Int64?
+        private var seededRevision = 0
         private var appliedMark = 0
         private var insertedImage = 0
         let cid: CidSchemeHandler
@@ -144,6 +145,7 @@ public struct ComposeEditor: NSViewRepresentable {
 
         func seed(into view: WKWebView) {
             seeded = model.id
+            seededRevision = model.bodyRevision
             cid.message = model.draft.id
             view.loadHTMLString(shell(body: model.bodyHtml ?? ""), baseURL: URL(string: Self.base))
         }
@@ -154,7 +156,7 @@ public struct ComposeEditor: NSViewRepresentable {
             // picture forces -- and the handler has to follow it, or the
             // picture just inserted resolves against a draft of none.
             cid.message = model.draft.id
-            guard seeded != model.id else { return }
+            guard seeded != model.id || seededRevision != model.bodyRevision else { return }
             seed(into: view)
         }
 
