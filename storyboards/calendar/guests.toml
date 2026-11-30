@@ -2,7 +2,7 @@
 # event the person organises asks, with a switch that is on, whether the
 # guests get an update; Escape puts it back and nothing is sent. On an event
 # someone else organises, mod+e says what a guest may change instead of
-# opening the editor.
+# opening the editor, and Day's panel says the same.
 #
 # Keys rather than commands, so it loads, and is red, before the switch exists.
 apps   = ["focus"]
@@ -52,3 +52,14 @@ id      = "banner"
 key     = "ctrl+e"
 check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.open = true }
 expect  = "The event's card opens instead of the editor. Under its title a shaded banner says: You're a guest; Lena Park organises this. Your reply, reminders and private note are yours to change. A new time or new guests go to Lena as a proposal. Its keys offer no edit."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { app.focus.calendar.open = { absent = true }, app.focus.calendar.cursor = "14:00 API review" }
+
+[[step]]
+id      = "day"
+key     = "1"
+check   = { app.focus.calendar.view = "day", app.focus.calendar.panel = "API review" }
+expect  = "Day, with the panel beside the column for API review. Between its buttons and People the same shaded banner says the person is a guest, that Lena Park organises this, what a guest may change, and that a new time or new guests go to Lena as a proposal."
