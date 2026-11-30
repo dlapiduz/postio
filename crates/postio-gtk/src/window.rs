@@ -6600,6 +6600,19 @@ impl FocusWindow {
                 "focus.calendar.open".to_owned(),
                 serde_json::json!(calendar.open_event().is_some()),
             );
+            let quick = calendar.quick();
+            if quick.is_open() {
+                app.insert(
+                    "focus.calendar.quick".to_owned(),
+                    serde_json::json!(quick.entry().text().to_string()),
+                );
+                for (label, value) in quick.rows_said() {
+                    app.insert(
+                        format!("focus.calendar.quick.{}", label.to_lowercase()),
+                        serde_json::json!(value),
+                    );
+                }
+            }
             let editor = calendar.editor().shown();
             app.insert(
                 "focus.calendar.editor".to_owned(),

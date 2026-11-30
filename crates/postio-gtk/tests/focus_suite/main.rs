@@ -172,12 +172,20 @@ const CASES: &[(&str, fn())] = &[
         calendar::slash_in_calendar_finds_an_event_and_return_opens_its_day as fn(),
     ),
     (
-        "calendar::c_types_a_new_event_and_mod_s_puts_it_on_the_grid",
-        calendar::c_types_a_new_event_and_mod_s_puts_it_on_the_grid as fn(),
+        "calendar::c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid",
+        calendar::c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid as fn(),
     ),
     (
-        "calendar::escape_leaves_the_editor_without_saving",
-        calendar::escape_leaves_the_editor_without_saving as fn(),
+        "calendar::tab_in_quick_add_changes_its_calendar",
+        calendar::tab_in_quick_add_changes_its_calendar as fn(),
+    ),
+    (
+        "calendar::escape_leaves_quick_add_without_saving",
+        calendar::escape_leaves_quick_add_without_saving as fn(),
+    ),
+    (
+        "calendar::mod_e_opens_the_editor_on_the_ringed_event",
+        calendar::mod_e_opens_the_editor_on_the_ringed_event as fn(),
     ),
     (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",

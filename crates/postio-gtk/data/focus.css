@@ -2958,3 +2958,22 @@ button.focus-open-mark {
 .focus-grid-load {
   min-height: 3px;
 }
+
+.focus-quick {
+  min-width: 560px;
+}
+
+.focus-quick-heading {
+  font-weight: bold;
+}
+
+.focus-quick-value {
+  font-weight: bold;
+}
+
+.focus-quick-strip {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  border-radius: var(--postio-radius-sm);
+  background-color: var(--postio-hover-bg);
+  color: var(--postio-ink-secondary);
+}
