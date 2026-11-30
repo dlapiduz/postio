@@ -265,6 +265,7 @@ pub struct EventView {
     pub notes: String,
     pub calendar: String,
     pub reminders: Vec<String>,
+    pub banner: Option<String>,
 }
 
 pub fn event_view(
@@ -324,7 +325,20 @@ pub fn event_view(
             .iter()
             .map(|minutes| reminder_words(*minutes))
             .collect(),
+        banner: match &detail.role {
+            postio_model::calendar::EventRole::Guest { organiser } => Some(guest_banner(organiser)),
+            _ => None,
+        },
     }
+}
+
+pub fn guest_banner(organiser: &postio_model::EmailAddress) -> String {
+    let full = person(organiser);
+    let first = full.split_whitespace().next().unwrap_or(&full).to_owned();
+    format!(
+        "You\u{2019}re a guest; {full} organises this. Your reply, reminders and private note \
+         are yours to change. A new time or new guests go to {first} as a proposal."
+    )
 }
 
 fn person(address: &postio_model::EmailAddress) -> String {

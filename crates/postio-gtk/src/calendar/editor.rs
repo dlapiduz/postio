@@ -24,6 +24,9 @@ pub struct EventEditor {
     scope_row: gtk::Box,
     scopes: Vec<gtk::ToggleButton>,
     scope_says: gtk::Label,
+    guests_row: gtk::Box,
+    guests_said: gtk::Label,
+    guests: gtk::Switch,
     keys: gtk::Box,
     echo: Rc<Cell<bool>>,
     shown: RefCell<Option<EditorView>>,
@@ -149,6 +152,30 @@ impl EventEditor {
         scope_says.set_visible(false);
         card.append(&scope_says);
 
+        let guests_row = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        guests_row.add_css_class("focus-calendar-guests");
+        guests_row.set_visible(false);
+        let guests_said = gtk::Label::new(None);
+        guests_said.set_xalign(0.0);
+        guests_said.set_wrap(true);
+        guests_said.set_hexpand(true);
+        let guests = gtk::Switch::new();
+        guests.set_valign(gtk::Align::Center);
+        guests.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
+            guests_said.upcast_ref()
+        ])]);
+        {
+            let (feed, echo) = (feed.clone(), Rc::clone(&echo));
+            guests.connect_active_notify(move |switch| {
+                if !echo.get() {
+                    feed.input(Input::EventEditorTellGuests(switch.is_active()));
+                }
+            });
+        }
+        guests_row.append(&guests_said);
+        guests_row.append(&guests);
+        card.append(&guests_row);
+
         let error = gtk::Label::new(None);
         error.set_xalign(0.0);
         error.set_wrap(true);
@@ -204,6 +231,9 @@ impl EventEditor {
             scope_row,
             scopes,
             scope_says,
+            guests_row,
+            guests_said,
+            guests,
             keys,
             echo,
             shown: RefCell::new(None),
@@ -230,6 +260,10 @@ impl EventEditor {
         self.scope_says
             .is_visible()
             .then(|| self.scope_says.text().to_string())
+    }
+
+    pub fn guests_switch(&self) -> Option<&gtk::Switch> {
+        self.guests_row.is_visible().then_some(&self.guests)
     }
 
     pub fn show(&self, view: Option<&EditorView>) {
@@ -299,6 +333,11 @@ impl EventEditor {
         let said = view.scope.and_then(says);
         self.scope_says.set_visible(said.is_some());
         self.scope_says.set_text(said.unwrap_or_default());
+        self.guests_row.set_visible(view.guests.is_some());
+        if let Some(switch) = &view.guests {
+            self.guests_said.set_text(&switch.said);
+            self.guests.set_active(switch.on);
+        }
         self.error.set_visible(view.error.is_some());
         self.error
             .set_text(view.error.as_deref().unwrap_or_default());

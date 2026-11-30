@@ -10,6 +10,7 @@ postio-ffi Input::Clock
 postio-ffi Input::ClockTick # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-ffi Input::EditRule
 postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
+postio-ffi Input::EventEditorTellGuests # the Mac's move and delete pickers are PostioKit work (specs/017 T072), built on a Mac
 postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
 postio-ffi Input::Post

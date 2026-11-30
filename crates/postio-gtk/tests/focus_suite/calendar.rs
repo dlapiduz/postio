@@ -4,6 +4,10 @@ use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurren
 use crate::support::{self, Fixture};
 
 pub async fn with_events(fixture: &Fixture) {
+    with_events_where(fixture, "").await;
+}
+
+async fn with_events_where(fixture: &Fixture, next_up_people: &str) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
@@ -18,6 +22,7 @@ pub async fn with_events(fixture: &Fixture) {
     .enumerate()
     {
         let start = now + jiff::SignedDuration::from_mins(from_now);
+        let people = if title == "Next up" { next_up_people } else { "" };
         let event = calendars
             .put_event(&StoredEvent {
                 calendar: local,
@@ -27,7 +32,7 @@ pub async fn with_events(fixture: &Fixture) {
                 object: format!(
                     "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:case-{n}@example.test\r\n\
                      DTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDURATION:PT30M\r\nSUMMARY:{title}\r\n\
-                     DESCRIPTION:Notes for {title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+                     DESCRIPTION:Notes for {title}\r\n{people}END:VEVENT\r\nEND:VCALENDAR\r\n",
                     start.strftime("%Y%m%dT%H%M%SZ")
                 )
                 .into_bytes(),
@@ -808,6 +813,81 @@ pub fn return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs() {
             .await,
             "2 keeps their version: {:?}",
             ringed(&window)
+        );
+    });
+}
+
+pub fn v_on_an_event_the_person_organises_asks_whether_to_tell_the_guests() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events_where(
+            &fixture,
+            "ORGANIZER;CN=Test User:mailto:test@example.com\r\n\
+             ATTENDEE;CN=Lena Park:mailto:lena@example.org\r\n\
+             ATTENDEE;CN=Ben:mailto:ben@example.net\r\n",
+        )
+        .await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+
+        support::keys(&window, &["v"]);
+        assert!(
+            crate::settle_until(async || view.editor().guests_switch().is_some()).await,
+            "the move card offers the guests switch once it knows who is on it"
+        );
+        let switch = view.editor().guests_switch().expect("shown").clone();
+        assert!(switch.is_active(), "on unless turned off (screen 09)");
+        assert!(
+            view.editor()
+                .shown()
+                .and_then(|editor| editor.guests)
+                .is_some_and(|guests| guests.said.contains("the 2 guests get an update by email")),
+            "{:?}",
+            view.editor().shown().and_then(|editor| editor.guests)
+        );
+        switch.set_active(false);
+        assert!(
+            crate::settle_until(async || view
+                .editor()
+                .shown()
+                .and_then(|editor| editor.guests)
+                .is_some_and(|guests| !guests.on))
+            .await,
+            "the switch reaches the controller"
+        );
+    });
+}
+
+pub fn mod_e_on_a_guest_s_event_says_what_a_guest_may_change() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events_where(
+            &fixture,
+            "ORGANIZER;CN=Lena Park:mailto:lena@example.org\r\n\
+             ATTENDEE;CN=Test User:mailto:test@example.com\r\n",
+        )
+        .await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+
+        support::deliver_with(&window, "e", gtk::gdk::ModifierType::CONTROL_MASK);
+        assert!(
+            crate::settle_until(async || view.open_event().is_some()).await,
+            "mod+e on a guest's event opens the event, not the editor"
+        );
+        assert!(!view.editor().is_open());
+        let banner = view.open_event().and_then(|open| open.banner);
+        assert!(
+            banner
+                .as_deref()
+                .is_some_and(|said| said.contains("Lena Park organises this")),
+            "{banner:?}"
         );
     });
 }

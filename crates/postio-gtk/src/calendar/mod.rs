@@ -387,6 +387,10 @@ impl AgendaView {
         self.card.append(&header);
         self.card
             .update_property(&[gtk::accessible::Property::Label(&open.title)]);
+        if let Some(banner) = &open.banner {
+            let banner = line_label(banner, "focus-calendar-guest-banner");
+            self.card.append(&banner);
+        }
         let mut lines = vec![open.when.clone()];
         lines.extend(open.zone.clone());
         lines.extend(open.repeat.clone());

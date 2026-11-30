@@ -267,6 +267,7 @@ pub enum Input {
         text: String,
     },
     EventEditorScope(postio_model::calendar::EditScope),
+    EventEditorTellGuests(bool),
     ContactSplit(String),
     ContactMergeKeep(u32),
     ContactEditChange(contact_edit::EditChange),
@@ -1689,6 +1690,10 @@ impl FocusController {
             }
             Input::EventEditorScope(scope) => {
                 let steps = self.editor_scope(scope);
+                self.effects(steps)
+            }
+            Input::EventEditorTellGuests(on) => {
+                let steps = self.editor_tell_guests(on);
                 self.effects(steps)
             }
             Input::WindowFocused(window) => {

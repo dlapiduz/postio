@@ -210,6 +210,7 @@ fn the_open_event_says_when_how_often_who_and_where() {
         }),
         minutes_before: vec![10],
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
     };
 
     let view = event_view(&detail, &jiff::tz::TimeZone::UTC, today());
@@ -228,6 +229,24 @@ fn the_open_event_says_when_how_often_who_and_where() {
         ]
     );
     assert_eq!(view.reminders, ["10 minutes before"]);
+    assert_eq!(view.banner, None, "the person's own event has no banner");
+
+    let guest = EventDetail {
+        role: postio_model::calendar::EventRole::Guest {
+            organiser: EmailAddress::new(Some("Lena Park"), "lena@example.org"),
+        },
+        ..detail
+    };
+    assert_eq!(
+        event_view(&guest, &jiff::tz::TimeZone::UTC, today())
+            .banner
+            .as_deref(),
+        Some(
+            "You\u{2019}re a guest; Lena Park organises this. Your reply, reminders and private \
+             note are yours to change. A new time or new guests go to Lena as a proposal."
+        ),
+        "a guest is told what they may change (screen 10)"
+    );
 }
 
 #[test]

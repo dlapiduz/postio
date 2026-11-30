@@ -629,11 +629,13 @@ commands! {
     DeleteEvent {
         event: EventTarget,
         scope: Option<EditScope>,
+        tell_guests: bool,
     } => Delete,
     MoveEventTo {
         event: EventTarget,
         start: jiff::Timestamp,
         scope: Option<EditScope>,
+        tell_guests: bool,
     } => MoveEvent,
     DuplicateEventOf {
         event: EventId,

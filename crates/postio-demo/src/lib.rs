@@ -890,6 +890,21 @@ async fn calendar_week(
     }
 }
 
+fn invited_people(title: &str) -> &'static str {
+    match title {
+        "Design review" => {
+            "ORGANIZER;CN=Test User:mailto:test@example.com\r\n\
+             ATTENDEE;CN=Ben Adeyemi;PARTSTAT=ACCEPTED:mailto:ben@example.net\r\n\
+             ATTENDEE;CN=Grace Oyelaran;PARTSTAT=NEEDS-ACTION:mailto:grace@example.org\r\n"
+        }
+        "Lunch with Ines" => {
+            "ORGANIZER;CN=Ines Okafor:mailto:ines@example.org\r\n\
+             ATTENDEE;CN=Test User;PARTSTAT=ACCEPTED:mailto:test@example.com\r\n"
+        }
+        _ => "",
+    }
+}
+
 async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Timestamp) {
     use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
     let calendars = CalendarRepository::new(connection);
@@ -912,10 +927,11 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Tim
         let object = format!(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
              UID:{uid}\r\nDTSTAMP:{}\r\nDTSTART:{}\r\nDTEND:{}\r\nSUMMARY:{title}\r\n\
-             LOCATION:{place}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+             LOCATION:{place}\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
             stamp(start),
             stamp(start),
-            stamp(end)
+            stamp(end),
+            invited_people(title)
         );
         let event = calendars
             .put_event(&StoredEvent {
