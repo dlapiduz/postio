@@ -41,7 +41,37 @@ pub(super) fn anchor(inner: &Inner, range: std::ops::Range<u32>) -> u32 {
             .add_child_at_anchor(&widget(inner, at, &run), &anchor);
         made += 1;
     }
+    if made > 0 {
+        fit_rules(inner);
+    }
     made
+}
+
+pub(super) fn fit_rules(inner: &Inner) {
+    let view = &inner.view;
+    let width = view.visible_rect().width() - view.left_margin() - view.right_margin();
+    let projection = inner.projection.borrow();
+    for (at, run) in projection.runs() {
+        if !matches!(
+            run,
+            Run::Atomic {
+                kind: postio_body::projection::AtomicKind::Rule,
+                ..
+            }
+        ) {
+            continue;
+        }
+        let depth = projection
+            .lines()
+            .find(|line| line.start <= at && at <= line.text_start + line.len)
+            .map_or(0, |line| line.style.list_depth.max(line.style.quote_depth));
+        let Some(anchor) = inner.buffer.iter_at_offset(at as i32).child_anchor() else {
+            continue;
+        };
+        for rule in anchor.widgets() {
+            rule.set_size_request((width - super::render::INDENT * depth as i32).max(1), -1);
+        }
+    }
 }
 
 fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
@@ -92,7 +122,6 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
         }
         _ => {
             let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
-            rule.set_size_request(480, -1);
             super::a11y::name_object(&rule, "Divider");
             rule.upcast()
         }

@@ -17,6 +17,7 @@ pub(super) fn wire(inner: &Inner) {
             let me = me.clone();
             across.connect_page_size_notify(move |_| {
                 if let Some(inner) = me.upgrade() {
+                    super::image::fit_rules(&inner);
                     queue(&inner);
                 }
             });
@@ -46,6 +47,7 @@ fn place(inner: &Inner) {
     }
     let mut placed = Vec::new();
     code_labels(inner, &mut placed);
+    empty_code_grounds(inner, &mut placed);
     quote_rules(inner, &mut placed);
     inner.overlays.replace(placed);
 }
@@ -84,6 +86,44 @@ fn code_labels(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
             .view
             .add_overlay(&label, (width - natural - RULE_STEP / 2).max(0), y);
         placed.push(label.upcast());
+    }
+}
+
+// GTK skips drawing a paragraph with no characters, so its paragraph background
+// too: an empty code line gets its ground from here instead.
+fn empty_code_grounds(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
+    let width = inner.view.visible_rect().width();
+    let buffer = &inner.buffer;
+    for line in inner.projection.borrow().lines() {
+        if line.style.kind != LineKind::Code {
+            continue;
+        }
+        let mut row = buffer.iter_at_offset(line.start as i32);
+        let end = (line.text_start + line.len) as i32;
+        loop {
+            if row.ends_line() || row.is_end() {
+                let (y, height) = inner.view.line_yrange(&row);
+                let ground = gtk::DrawingArea::new();
+                ground.set_can_target(false);
+                ground.set_size_request(width, height);
+                ground.set_draw_func(|_, cairo, width, height| {
+                    let ground = super::render::GROUND_ON_EITHER_SCHEME;
+                    cairo.set_source_rgba(
+                        ground.red().into(),
+                        ground.green().into(),
+                        ground.blue().into(),
+                        ground.alpha().into(),
+                    );
+                    cairo.rectangle(0.0, 0.0, width.into(), height.into());
+                    let _ = cairo.fill();
+                });
+                inner.view.add_overlay(&ground, 0, y);
+                placed.push(ground.upcast());
+            }
+            if !row.forward_line() || row.offset() > end {
+                break;
+            }
+        }
     }
 }
 

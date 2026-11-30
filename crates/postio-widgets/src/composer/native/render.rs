@@ -6,9 +6,10 @@ use postio_body::{LineKind, Run};
 
 use super::Inner;
 
-const INDENT: i32 = 24;
+pub(super) const INDENT: i32 = 24;
 const READER_PARAGRAPH_MARGIN: i32 = 12;
 const HEADING_SCALE: [f64; 6] = [1.6, 1.35, 1.2, 1.1, 1.0, 0.9];
+pub(super) const GROUND_ON_EITHER_SCHEME: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12);
 
 pub(super) fn tags() -> gtk::TextTagTable {
     let table = gtk::TextTagTable::new();
@@ -21,7 +22,6 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .style(gtk::pango::Style::Italic)
         .build());
     let muted_ink = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
-    let ground_on_either_scheme = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12);
     add(gtk::TextTag::builder()
         .name("strikethrough")
         .strikethrough(true)
@@ -30,7 +30,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("code")
         .family("monospace")
-        .background_rgba(&ground_on_either_scheme)
+        .background_rgba(&GROUND_ON_EITHER_SCHEME)
         .build());
     add(gtk::TextTag::builder()
         .name("link")
@@ -47,7 +47,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("code-block")
         .family("monospace")
-        .paragraph_background_rgba(&ground_on_either_scheme)
+        .paragraph_background_rgba(&GROUND_ON_EITHER_SCHEME)
         .build());
     add(gtk::TextTag::builder()
         .name("prefix")
@@ -56,7 +56,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("quoted")
         .editable(false)
-        .paragraph_background_rgba(&ground_on_either_scheme)
+        .paragraph_background_rgba(&GROUND_ON_EITHER_SCHEME)
         .left_margin(INDENT / 2)
         .build());
     add(gtk::TextTag::builder()
