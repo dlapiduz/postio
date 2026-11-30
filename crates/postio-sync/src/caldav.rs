@@ -2,9 +2,9 @@ use std::collections::BTreeSet;
 
 use chrono::{DateTime, TimeZone, Utc};
 use postio_dav::{CalendarBackend, DavError, DavObject, FETCH_BATCH, Listed};
-use postio_model::calendar::NewCalendar;
+use postio_model::calendar::{ConflictResolution, EventConflict, NewCalendar};
 use postio_model::egress::{EgressEvent, EgressOutcome, EgressSubsystem};
-use postio_model::ids::AccountId;
+use postio_model::ids::{AccountId, CalendarId, EventId};
 use postio_storage::Store;
 use postio_storage::repository::{
     CalendarRepository, ChangeKind, ChangeState, EgressLogRepository, EventChange, RemoteCalendar,
@@ -337,6 +337,9 @@ async fn send<Z: TimeZone + Sync>(
     let Some(ours) = calendars.held(event).await.map_err(stored)? else {
         return Ok(ChangeState::Sent);
     };
+    if calendars.in_conflict(event).await.map_err(stored)? {
+        return Ok(ChangeState::Conflict);
+    }
     let (href, etag) = match (&ours.href, &ours.etag) {
         (Some(href), etag) => (href.clone(), etag.clone()),
         (None, _) => (href_for(&ours.uid), None),
@@ -362,11 +365,17 @@ async fn send<Z: TimeZone + Sync>(
                 return Ok(ChangeState::Conflict);
             };
             let base = change.base.as_deref().unwrap_or(&theirs.ics);
-            let Some(merged) =
-                postio_calendar::merge(base, &ours.object, &theirs.ics).map_err(stored)?
-            else {
-                return Ok(ChangeState::Conflict);
-            };
+            let merged =
+                match postio_calendar::merge(base, &ours.object, &theirs.ics).map_err(stored)? {
+                    postio_calendar::Merged::Clean(merged) => merged,
+                    postio_calendar::Merged::Collided(_) => {
+                        calendars
+                            .hold_theirs(change.id, &theirs.ics, &theirs.etag)
+                            .await
+                            .map_err(stored)?;
+                        return Ok(ChangeState::Conflict);
+                    }
+                };
             match backend
                 .put(&calendar.href, &href, &merged, Some(&theirs.etag))
                 .await
@@ -392,4 +401,125 @@ async fn send<Z: TimeZone + Sync>(
         }
         Err(error) => Err(error.into()),
     }
+}
+
+pub async fn conflict(
+    connection: &Connection,
+    event: EventId,
+) -> Result<Option<EventConflict>, CalendarSyncError> {
+    let calendars = CalendarRepository::new(connection);
+    let (Some(held), Some(standing)) = (
+        calendars.held(event).await.map_err(stored)?,
+        calendars.conflict_of(event).await.map_err(stored)?,
+    ) else {
+        return Ok(None);
+    };
+    let base = standing.base.as_deref().unwrap_or(&standing.theirs);
+    let rows =
+        postio_calendar::conflict_rows(base, &held.object, &standing.theirs).map_err(stored)?;
+    let title = postio_calendar::parse_object(&held.object)
+        .map_err(stored)?
+        .into_iter()
+        .find(|event| event.recurrence_id.is_none())
+        .map(|event| event.title)
+        .unwrap_or_default();
+    Ok(Some(EventConflict {
+        event,
+        title,
+        server: server_name(connection, held.calendar).await?,
+        changed_at: last_modified(&standing.theirs),
+        rows,
+    }))
+}
+
+async fn server_name(
+    connection: &Connection,
+    calendar: CalendarId,
+) -> Result<String, CalendarSyncError> {
+    let account = CalendarRepository::new(connection)
+        .list()
+        .await
+        .map_err(stored)?
+        .into_iter()
+        .find(|known| known.id == calendar)
+        .and_then(|known| known.account);
+    let Some(account) = account else {
+        return Ok(String::new());
+    };
+    Ok(
+        postio_storage::repository::AccountRepository::new(connection)
+            .get(account)
+            .await
+            .map_err(stored)?
+            .map(|account| account.display_name)
+            .unwrap_or_default(),
+    )
+}
+
+fn last_modified(ics: &[u8]) -> Option<jiff::Timestamp> {
+    let text = String::from_utf8_lossy(ics);
+    let value = text
+        .lines()
+        .find_map(|line| line.strip_prefix("LAST-MODIFIED:"))?
+        .trim();
+    let at = jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", value).ok()?;
+    at.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .ok()
+        .map(|at| at.timestamp())
+}
+
+pub async fn resolve_conflict<Z: TimeZone + Sync>(
+    connection: &Connection,
+    event: EventId,
+    resolution: &ConflictResolution,
+    now: DateTime<Utc>,
+    zone: &Z,
+) -> Result<(), CalendarSyncError> {
+    let calendars = CalendarRepository::new(connection);
+    let (Some(held), Some(standing)) = (
+        calendars.held(event).await.map_err(stored)?,
+        calendars.conflict_of(event).await.map_err(stored)?,
+    ) else {
+        return Ok(());
+    };
+    let base = standing.base.as_deref().unwrap_or(&standing.theirs);
+    let kept = match resolution {
+        ConflictResolution::KeepTheirs => None,
+        ConflictResolution::KeepMine => Some(held.object.clone()),
+        ConflictResolution::Mix(choices) => Some(
+            postio_calendar::resolve(base, &held.object, &standing.theirs, choices)
+                .map_err(stored)?,
+        ),
+    };
+    store_object_on(
+        connection,
+        NewObject {
+            calendar: held.calendar,
+            ics: kept.as_deref().unwrap_or(&standing.theirs),
+            href: held.href.clone(),
+            etag: Some(standing.theirs_etag.clone()),
+            my_partstat: held.my_partstat.clone(),
+            source_message: held.source_message,
+        },
+        zone,
+        now,
+    )
+    .await
+    .map_err(stored)?;
+    calendars.settle_conflicts(event).await.map_err(stored)?;
+    if kept.is_some() {
+        calendars
+            .record_change(
+                Some(event),
+                held.calendar,
+                ChangeKind::Update,
+                Some((&standing.theirs, Some(&standing.theirs_etag))),
+                held.href.as_deref(),
+                postio_model::chrono_bridge::to_timestamp(now),
+            )
+            .await
+            .map_err(stored)?;
+    }
+    tracing::info!(event = event.get(), "settled a calendar conflict");
+    Ok(())
 }
