@@ -10,6 +10,7 @@ mod conversation;
 mod cost;
 mod demo;
 mod dwell;
+mod editor_doc;
 mod event;
 mod finder;
 mod focus;
@@ -75,6 +76,10 @@ pub use cost::{
     reader_renders_issued, reader_surfaces_created, reader_surfaces_held,
 };
 pub use dwell::{DwellArmFfi, dwell_on_cursor};
+pub use editor_doc::{
+    EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi, EditorPatchFfi, EditorRunFfi,
+    EditorRunKindFfi,
+};
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};
 pub use focus::{FocusCountsFfi, FocusStripFfi, NoticesFfi};

@@ -17,6 +17,7 @@ mod contacts_sync;
 mod contacts_view;
 mod conversation;
 mod dwell;
+mod editor_doc;
 mod facts;
 mod finder;
 mod first_run;
