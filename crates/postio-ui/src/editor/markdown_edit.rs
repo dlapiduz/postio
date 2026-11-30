@@ -264,8 +264,6 @@ pub fn outdent(text: &str, selection: Range<usize>) -> Edit {
     })
 }
 
-/// A divider below the caret's line, as its own block, with the caret on
-/// the line after it.
 pub fn line_break(text: &str, selection: Range<usize>) -> Edit {
     let Range { start, end } = clamp(text, selection);
     let head = format!("{}\\\n", &text[..start]);
@@ -273,6 +271,8 @@ pub fn line_break(text: &str, selection: Range<usize>) -> Edit {
     Edit::caret(format!("{head}{}", &text[end..]), caret)
 }
 
+/// A divider below the caret's line, as its own block, with the caret on
+/// the line after it.
 pub fn divider(text: &str, selection: Range<usize>) -> Edit {
     let end = line_end(text, clamp(text, selection).end);
     let rest = &text[end..];
@@ -474,6 +474,7 @@ pub fn for_command(
         CommandId::Divider => divider(text, at),
         CommandId::Table => table(text, at),
         CommandId::ClearFormatting => clear_formatting(text, at),
+        CommandId::LineBreak => line_break(text, at),
         _ => return None,
     })
 }
@@ -671,6 +672,7 @@ mod tests {
         assert_eq!(made(CommandId::Heading6).as_deref(), Some("###### Plan"));
         assert_eq!(made(CommandId::QuoteBlock).as_deref(), Some("> Plan"));
         assert_eq!(made(CommandId::TaskList).as_deref(), Some("- [ ] Plan"));
+        assert_eq!(made(CommandId::LineBreak).as_deref(), Some("Plan\\\n"));
         assert_eq!(made(CommandId::Send), None, "not an edit");
     }
 }
