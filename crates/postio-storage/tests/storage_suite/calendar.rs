@@ -1,4 +1,4 @@
-use postio_model::calendar::NewCalendar;
+use postio_model::calendar::{CalendarDefault, NewCalendar};
 use postio_model::egress::{EgressEvent, EgressOutcome, EgressSubsystem};
 use postio_storage::repository::{AccountRepository, CalendarRepository, EgressLogRepository};
 use postio_storage::test_support;
@@ -67,6 +67,63 @@ async fn an_account_s_calendars_go_with_the_account() {
         .map(|calendar| calendar.name)
         .collect();
     assert_eq!(left, ["On this computer"]);
+}
+
+#[tokio::test]
+async fn each_default_is_on_one_calendar_and_setting_it_moves_it() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await;
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars.local().await.expect("local").id;
+    let work = calendars
+        .create(&NewCalendar {
+            account: Some(account.id),
+            href: Some("/cal/ada/work/".to_owned()),
+            name: "Work".to_owned(),
+            colour: None,
+            writable: true,
+            schedules: false,
+        })
+        .await
+        .expect("create");
+    let defaults = async || {
+        let listed = calendars.list().await.expect("list");
+        listed
+            .iter()
+            .map(|calendar| (calendar.id, calendar.default_for))
+            .collect::<Vec<_>>()
+    };
+
+    calendars
+        .set_default_for(work, Some(CalendarDefault::OutsideWorkHours))
+        .await
+        .expect("mark work");
+    calendars
+        .set_default_for(local, Some(CalendarDefault::OutsideWorkHours))
+        .await
+        .expect("mark local");
+    calendars
+        .set_default_for(work, Some(CalendarDefault::WorkHours))
+        .await
+        .expect("mark work again");
+    assert_eq!(
+        defaults().await,
+        vec![
+            (local, Some(CalendarDefault::OutsideWorkHours)),
+            (work, Some(CalendarDefault::WorkHours)),
+        ],
+        "the second calendar marked takes the default from the first"
+    );
+
+    calendars.set_default_for(work, None).await.expect("unmark");
+    assert_eq!(
+        defaults().await,
+        vec![
+            (local, Some(CalendarDefault::OutsideWorkHours)),
+            (work, None)
+        ]
+    );
 }
 
 #[tokio::test]

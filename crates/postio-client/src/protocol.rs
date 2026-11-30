@@ -173,6 +173,10 @@ pub enum Req {
         calendar: postio_model::ids::CalendarId,
         shown: bool,
     },
+    SetCalendarDefault {
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
+    },
     OccurrencesIn {
         from: jiff::Timestamp,
         to: jiff::Timestamp,

@@ -1002,6 +1002,15 @@ impl Inner {
                     Err(error) => Resp::Failed(error),
                 }
             }
+            Req::SetCalendarDefault {
+                calendar,
+                default_for,
+            } => match calendar::set_calendar_default(&self.wiring.database, calendar, default_for)
+                .await
+            {
+                Ok(list) => Resp::Calendars(list),
+                Err(error) => Resp::Failed(error),
+            },
             Req::OccurrencesIn { from, to } => match calendar::occurrences_in(
                 &self.wiring.database,
                 from,

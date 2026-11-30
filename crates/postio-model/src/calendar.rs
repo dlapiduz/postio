@@ -13,6 +13,14 @@ pub struct Calendar {
     pub shown: bool,
     pub schedules: bool,
     pub default_alarm_minutes: Option<u32>,
+    pub default_for: Option<CalendarDefault>,
+}
+
+/// Where a new event goes when nothing else decides (spec 017 D14); each is on one calendar at most.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarDefault {
+    WorkHours,
+    OutsideWorkHours,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

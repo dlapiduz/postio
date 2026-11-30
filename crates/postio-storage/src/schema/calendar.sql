@@ -19,8 +19,13 @@ CREATE TABLE calendars (
     synced_at             INTEGER,
     -- A fixed vocabulary, never a server's body.
     error                 TEXT,
+    -- Where a new event goes when nothing else decides (spec 017 D14).
+    default_for           TEXT    CHECK (default_for IN ('work', 'outside')),
     UNIQUE (account_id, href)
 );
+
+CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
+    WHERE default_for IS NOT NULL;
 
 CREATE TABLE events (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
