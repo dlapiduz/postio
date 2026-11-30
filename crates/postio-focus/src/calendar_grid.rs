@@ -218,6 +218,20 @@ impl FocusController {
         }
     }
 
+    pub(crate) fn grid_nearby(
+        &self,
+    ) -> (Vec<postio_model::calendar::AgendaEntry>, (Date, Date), Date) {
+        let today = self.zoned_now().date();
+        match self.grids.state.as_ref() {
+            Some(grid) => (
+                grid.found.clone(),
+                grid.read.unwrap_or((today, today)),
+                grid.anchor,
+            ),
+            None => (Vec::new(), (today, today), today),
+        }
+    }
+
     fn grid_shown(&self) -> bool {
         self.policy.caps.calendar_grids && self.calendar.is_some() && self.grids.state.is_some()
     }
@@ -504,8 +518,14 @@ impl FocusController {
     fn grid_verb(&mut self, id: CommandId) -> Option<Vec<Step>> {
         use CommandId as C;
         let calendar = self.calendar.as_mut()?;
+        if calendar.quick.is_some() {
+            return self.quick_command(id);
+        }
         if calendar.editor.is_some() {
             return self.editor_command(id);
+        }
+        if id == C::NewEvent {
+            return Some(self.quick_open());
         }
         if calendar.open.is_some() && matches!(id, C::Back | C::OpenMessage) {
             calendar.open = None;

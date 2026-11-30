@@ -3,6 +3,7 @@
 
 pub mod editor;
 pub mod grid;
+pub mod quick;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -30,6 +31,7 @@ pub struct AgendaView {
     footer: crate::scope_footer::ScopeFooter,
     card: gtk::Box,
     editor: Rc<editor::EventEditor>,
+    quick: Rc<quick::QuickAddCard>,
     rows: RefCell<Vec<AgendaRow>>,
     open: RefCell<Option<EventView>>,
     open_keys: RefCell<Vec<postio_ui::hints::Hint>>,
@@ -125,6 +127,17 @@ impl AgendaView {
             .build();
         shell.add_overlay(&scrim_editor);
         shell.add_overlay(editor.widget());
+        let quick = quick::QuickAddCard::new(&feed, Rc::clone(&act));
+        let scrim_quick = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        scrim_quick.add_css_class("focus-calendar-scrim");
+        scrim_quick.set_can_target(false);
+        quick
+            .widget()
+            .bind_property("visible", &scrim_quick, "visible")
+            .sync_create()
+            .build();
+        shell.add_overlay(&scrim_quick);
+        shell.add_overlay(quick.widget());
         let view = Rc::new(AgendaView {
             root,
             shell,
@@ -137,6 +150,7 @@ impl AgendaView {
             footer,
             card,
             editor,
+            quick,
             rows: RefCell::new(Vec::new()),
             open: RefCell::new(None),
             open_keys: RefCell::new(Vec::new()),
@@ -214,9 +228,13 @@ impl AgendaView {
         let arriving = self.pages.visible_child_name().as_deref() != Some("grid");
         self.pages.set_visible_child_name("grid");
         self.grid.show(screen);
-        if arriving && !self.editor.is_open() {
+        if arriving && !self.editor.is_open() && !self.quick.is_open() {
             self.grid.widget().grab_focus();
         }
+    }
+
+    pub fn quick(&self) -> &quick::QuickAddCard {
+        &self.quick
     }
 
     pub fn grid(&self) -> &grid::GridSurface {
@@ -302,8 +320,10 @@ impl AgendaView {
         }
         self.placing.set(false);
         let editing = view.editor.is_some();
-        let closing = self.editor.is_open() && !editing;
+        let closing =
+            (self.editor.is_open() && !editing) || (self.quick.is_open() && view.quick.is_none());
         self.editor.show(view.editor.as_ref());
+        self.quick.show(view.quick.as_ref());
         self.show_open(view.open.as_ref().filter(|_| !editing));
         if closing && view.open.is_none() {
             self.focus_list();

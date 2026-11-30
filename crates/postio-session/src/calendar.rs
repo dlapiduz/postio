@@ -36,6 +36,16 @@ pub async fn agenda_page<Z: TimeZone>(
 
 pub const LONGEST_RANGE: jiff::SignedDuration = jiff::SignedDuration::from_hours(92 * 24);
 
+pub async fn calendars(
+    database: &Store,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    CalendarRepository::new(&connection)
+        .list()
+        .await
+        .map_err(failed)
+}
+
 pub async fn occurrences_in<Z: TimeZone>(
     database: &Store,
     from: jiff::Timestamp,

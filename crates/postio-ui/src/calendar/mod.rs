@@ -3,6 +3,7 @@ pub mod editor;
 pub mod grid;
 pub mod load;
 pub mod month;
+pub mod quick_add;
 pub mod screen;
 
 use jiff::civil::Weekday;
