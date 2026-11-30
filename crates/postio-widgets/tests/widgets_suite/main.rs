@@ -304,6 +304,10 @@ const CASES: &[(&str, fn())] = &[
         composer_formatting::strikethrough_and_inline_code_mark_the_selection as fn(),
     ),
     (
+        "composer_formatting::shift_return_runs_line_break_in_both_views",
+        composer_formatting::shift_return_runs_line_break_in_both_views as fn(),
+    ),
+    (
         "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",
         composer_formatting::a_backslash_keeps_the_marker_after_it_literal as fn(),
     ),

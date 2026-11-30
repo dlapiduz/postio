@@ -107,6 +107,7 @@ toggle_task	ctrl+alt+x | alt+X
 indent	ctrl+bracketright | alt+greater
 outdent	ctrl+bracketleft | alt+less
 divider	ctrl+alt+minus | alt+minus
+line_break	shift+Return
 table	ctrl+shift+t | alt+bar
 clear_formatting	ctrl+backslash | alt+backslash
 toggle_markdown_source	ctrl+alt+s

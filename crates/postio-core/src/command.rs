@@ -306,6 +306,7 @@ commands! {
     Indent => "indent",
     Outdent => "outdent",
     Divider => "divider",
+    LineBreak => "line_break",
     /// In the Markdown view and the terminal, a two-by-two template to type over.
     Table => "table",
     ClearFormatting => "clear_formatting",

@@ -52,6 +52,7 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
     (CommandId::Indent, "specs/014-compose-formatting T039"),
     (CommandId::Outdent, "specs/014-compose-formatting T039"),
     (CommandId::Divider, "specs/014-compose-formatting T039"),
+    (CommandId::LineBreak, "specs/015-native-composer T058"),
     (CommandId::Table, "specs/014-compose-formatting T039"),
     (
         CommandId::ClearFormatting,

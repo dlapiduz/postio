@@ -266,6 +266,14 @@ pub fn outdent(text: &str, selection: Range<usize>) -> Edit {
 
 /// A divider below the caret's line, as its own block, with the caret on
 /// the line after it.
+pub fn line_break(text: &str, selection: Range<usize>) -> Edit {
+    let Range { start, end } = clamp(text, selection);
+    // CommonMark's other hard break, two trailing spaces, can't be seen in the view.
+    let head = format!("{}\\\n", &text[..start]);
+    let caret = head.len();
+    Edit::caret(format!("{head}{}", &text[end..]), caret)
+}
+
 pub fn divider(text: &str, selection: Range<usize>) -> Edit {
     let end = line_end(text, clamp(text, selection).end);
     let rest = &text[end..];
@@ -572,6 +580,12 @@ mod tests {
         assert_eq!(run(outdent, "- a\n  - b|"), "- a\n- b|");
         assert_eq!(run(outdent, "- a|"), "- a|", "nothing to come out of");
         assert_eq!(run(indent, "not a l|ist"), "not a l|ist");
+    }
+
+    #[test]
+    fn a_line_break_is_a_backslash_and_a_newline_in_place_of_the_selection() {
+        assert_eq!(run(line_break, "one|two"), "one\\\n|two");
+        assert_eq!(run(line_break, "a «b c» d"), "a \\\n| d");
     }
 
     #[test]
