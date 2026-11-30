@@ -108,6 +108,7 @@ impl App {
                 self.selection_words = summary;
                 vec![Effect::Redraw]
             }
+            Intent::TimesChanged => vec![Effect::Redraw],
             Intent::Counts(counts) => {
                 self.counts = Some(counts);
                 vec![Effect::Redraw]
@@ -255,6 +256,10 @@ impl App {
         self.list.reset(total);
         self.cursor = 0;
         self.top = 0;
+    }
+
+    pub(super) fn clock_tick(&mut self) -> Vec<Effect> {
+        self.tell(Told::ClockTick(postio_ui::clock::now()))
     }
 
     pub(crate) fn clock_for_tests(&mut self, at: jiff::ZonedDateTime) {

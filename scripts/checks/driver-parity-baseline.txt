@@ -3,6 +3,7 @@ postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
 postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 017 Q9)
 postio-ffi Input::Clock
+postio-ffi Input::ClockTick # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-ffi Input::EditRule
 postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
@@ -18,6 +19,7 @@ postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::PresentWindow # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
 postio-ffi Intent::Quit
+postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CalendarPick # GTK draws Agenda until it adopts the grids, which needs a Linux machine to build (spec 017 T041)
 postio-gtk Input::CalendarPickDay # GTK draws Agenda until it adopts the grids, which needs a Linux machine to build (spec 017 T041)
 postio-gtk Input::CalendarWidth # GTK draws Agenda until it adopts the grids, which needs a Linux machine to build (spec 017 T041)

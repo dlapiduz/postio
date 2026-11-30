@@ -104,6 +104,7 @@ mod storyboards;
 mod support;
 mod surfaced;
 mod threads;
+mod times;
 mod treatments;
 mod unsubscribe;
 mod view_source;
@@ -1271,6 +1272,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "rows::a_selected_digest_row_is_drawn_selected",
         rows::a_selected_digest_row_is_drawn_selected as fn(),
+    ),
+    (
+        "times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone",
+        times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone as fn(),
     ),
     (
         "threads::right_opens_a_thread_in_place",
