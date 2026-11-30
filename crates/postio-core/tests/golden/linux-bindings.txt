@@ -264,3 +264,14 @@ tentative_invite	alt+y
 save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
 email_attendees	alt+e
+calendars_popover	C
+toggle_calendar_1	1
+toggle_calendar_2	2
+toggle_calendar_3	3
+toggle_calendar_4	4
+toggle_calendar_5	5
+toggle_calendar_6	6
+toggle_calendar_7	7
+toggle_calendar_8	8
+toggle_calendar_9	9
+show_all_calendars	0

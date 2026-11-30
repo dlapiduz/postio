@@ -49,6 +49,7 @@ fn heading(context: Context) -> &'static str {
         Context::Source => "Source",
         Context::Calendar => "Calendar",
         Context::CalendarWindow => "Calendar window",
+        Context::CalendarsPopover => "Calendars",
     }
 }
 

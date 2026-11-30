@@ -113,6 +113,7 @@ impl Req {
             Req::ContactCard(_) => "ContactCard",
             Req::AgendaPage { .. } => "AgendaPage",
             Req::Calendars => "Calendars",
+            Req::SetCalendarShown { .. } => "SetCalendarShown",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
@@ -686,6 +687,19 @@ impl Client {
     pub async fn calendars(&self) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
         self.read(Req::Calendars, "the calendars", only!(Resp::Calendars))
             .await
+    }
+
+    pub async fn set_calendar_shown(
+        &self,
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    ) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(
+            Req::SetCalendarShown { calendar, shown },
+            "showing a calendar",
+            only!(Resp::Calendars),
+        )
+        .await
     }
 
     pub async fn occurrences_in(

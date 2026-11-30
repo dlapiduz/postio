@@ -47,6 +47,7 @@ fn where_available(contexts: ContextSet) -> String {
             Context::Source => "source",
             Context::Calendar => "calendar",
             Context::CalendarWindow => "calendar window",
+            Context::CalendarsPopover => "the Calendars popover",
         })
         .collect();
     let mut sentence = names.join(", ");

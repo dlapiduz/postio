@@ -72,6 +72,8 @@ pub struct CalendarScreen {
     pub summary: String,
     pub empty: Option<String>,
     pub loaded: bool,
+    pub calendars: Option<String>,
+    pub popover: Option<super::popover::CalendarsPopover>,
 }
 
 #[derive(Debug, Clone, PartialEq)]

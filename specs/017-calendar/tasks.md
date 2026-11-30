@@ -327,7 +327,12 @@ tasks below. Each line says why.
 **Goal**: the Calendars popover, the accounts' states, Add account, and the
 per-field conflict.
 
-- [ ] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
+- [x] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
+
+  Built for GTK, drawn as an overlay under the bar's button rather than a `GtkPopover`, so the
+  digits reach the window's keys. Still open: the Mac's `NSPopover`, and marking the work-hours
+  and outside-hours calendars, which D14 reads; quick add falls through to On this computer
+  until a mark exists.
 - [ ] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
 - [ ] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
 - [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):

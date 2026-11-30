@@ -496,3 +496,66 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
         );
     });
 }
+
+pub fn shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .create(&postio_model::calendar::NewCalendar {
+                    account: None,
+                    href: None,
+                    name: "Family".to_owned(),
+                    colour: None,
+                    writable: true,
+                    schedules: false,
+                })
+                .await
+                .expect("a second calendar");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        assert!(
+            crate::settle_until(
+                async || view.grid().calendars_said().as_deref() == Some("Calendars 2 of 2")
+            )
+            .await,
+            "the bar says how many calendars are shown: {:?}",
+            view.grid().calendars_said()
+        );
+
+        support::press(&window, "C", gtk::gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || view.grid().calendars_popover_said().is_some()).await,
+            "C opens the popover"
+        );
+
+        support::keys(&window, &["1"]);
+        assert!(
+            crate::settle_until(async || view.grid().calendars_said().as_deref()
+                == Some("Calendars 1 of 2")
+                && !view.grid().titles_said().contains(&"Next up".to_owned()))
+            .await,
+            "1 hides the first calendar and its events leave the grid: {:?} {:?}",
+            view.grid().calendars_said(),
+            view.grid().titles_said()
+        );
+        assert_eq!(
+            view.grid().view_said(),
+            Some(postio_ui::calendar::screen::GridView::Plan),
+            "the digit went to the popover, not to the view keys"
+        );
+
+        support::keys(&window, &["Escape"]);
+        assert!(crate::settle_until(async || view.grid().calendars_popover_said().is_none()).await);
+        assert!(
+            window.calendar().is_some(),
+            "Escape closes only the popover"
+        );
+    });
+}

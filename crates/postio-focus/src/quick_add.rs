@@ -1,5 +1,6 @@
 use postio_core::CommandId;
-use postio_model::ids::CalendarId;
+use postio_model::calendar::Calendar;
+use postio_model::ids::{AccountId, CalendarId};
 use postio_ui::calendar::quick_add::{self as words, Choice, Marks, Nearby, QuickAddView};
 
 use crate::feed::Step;
@@ -9,57 +10,87 @@ use crate::{FocusController, Reply, Request};
 pub(crate) struct Quick {
     text: String,
     chosen: Option<CalendarId>,
-    choices: Vec<Choice>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Calendars {
+    pub(crate) list: Vec<Calendar>,
+    pub(crate) addresses: Vec<(AccountId, String)>,
+    pub(crate) read: bool,
     stamp: u64,
 }
 
 impl FocusController {
-    pub(crate) fn quick_open(&mut self) -> Vec<Step> {
-        let Some(calendar) = self.calendar.as_mut() else {
+    pub(crate) fn read_calendars(&mut self) -> Vec<Step> {
+        let calendars = &mut self.grids.calendars;
+        calendars.stamp += 1;
+        vec![Step::Ask(Request::Calendars {
+            stamp: calendars.stamp,
+        })]
+    }
+
+    pub(crate) fn calendars_read(&mut self, reply: Reply) -> Vec<Step> {
+        let Reply::Calendars { answer, .. } = reply else {
             return Vec::new();
         };
-        let stamp = calendar.quick.as_ref().map_or(0, |quick| quick.stamp) + 1;
-        calendar.quick = Some(Quick {
-            stamp,
-            ..Quick::default()
-        });
-        let mut steps = vec![Step::Ask(Request::Calendars { stamp })];
+        let (list, accounts) = match answer {
+            Ok(found) => found,
+            Err(error) => {
+                tracing::warn!(%error, "the calendars were not read");
+                return Vec::new();
+            }
+        };
+        let shown = |list: &[Calendar]| -> Vec<CalendarId> {
+            list.iter()
+                .filter(|calendar| calendar.shown)
+                .map(|calendar| calendar.id)
+                .collect()
+        };
+        let calendars = &mut self.grids.calendars;
+        let moved = calendars.read && shown(&calendars.list) != shown(&list);
+        calendars.list = list;
+        calendars.addresses = accounts
+            .into_iter()
+            .map(|account| (account.id, account.address.to_string()))
+            .collect();
+        calendars.read = true;
+        let mut steps = if moved {
+            self.grid_reread()
+        } else {
+            Vec::new()
+        };
         steps.extend(self.draw_calendar());
         steps
     }
 
-    pub(crate) fn quick_calendars(&mut self, reply: Reply) -> Vec<Step> {
-        let Reply::Calendars { stamp, answer } = reply else {
+    fn choices(&self) -> Vec<Choice> {
+        let calendars = &self.grids.calendars;
+        calendars
+            .list
+            .iter()
+            .filter(|calendar| calendar.writable && calendar.shown)
+            .map(|calendar| Choice {
+                id: calendar.id,
+                name: calendar.name.clone(),
+                address: calendar.account.and_then(|id| {
+                    calendars
+                        .addresses
+                        .iter()
+                        .find(|(account, _)| *account == id)
+                        .map(|(_, address)| address.clone())
+                }),
+            })
+            .collect()
+    }
+
+    pub(crate) fn quick_open(&mut self) -> Vec<Step> {
+        let Some(calendar) = self.calendar.as_mut() else {
             return Vec::new();
         };
-        let Some(quick) = self
-            .calendar
-            .as_mut()
-            .and_then(|calendar| calendar.quick.as_mut())
-            .filter(|quick| quick.stamp == stamp)
-        else {
-            return Vec::new();
-        };
-        match answer {
-            Ok((calendars, accounts)) => {
-                quick.choices = calendars
-                    .into_iter()
-                    .filter(|calendar| calendar.writable && calendar.shown)
-                    .map(|calendar| Choice {
-                        id: calendar.id,
-                        address: calendar.account.and_then(|id| {
-                            accounts
-                                .iter()
-                                .find(|account| account.id == id)
-                                .map(|account| account.address.to_string())
-                        }),
-                        name: calendar.name,
-                    })
-                    .collect();
-            }
-            Err(error) => tracing::warn!(%error, "the calendars were not read for quick add"),
-        }
-        self.draw_calendar()
+        calendar.quick = Some(Quick::default());
+        let mut steps = self.read_calendars();
+        steps.extend(self.draw_calendar());
+        steps
     }
 
     pub(crate) fn quick_typed(&mut self, text: String) -> Vec<Step> {
@@ -79,6 +110,7 @@ impl FocusController {
         let Some((_, made)) = self.quick_words(&now) else {
             return Vec::new();
         };
+        let choices = self.choices();
         let Some(quick) = self
             .calendar
             .as_mut()
@@ -88,13 +120,12 @@ impl FocusController {
         };
         let current = made
             .map(|(_, calendar)| calendar)
-            .or_else(|| quick.choices.first().map(|choice| choice.id));
-        let at = quick
-            .choices
+            .or_else(|| choices.first().map(|choice| choice.id));
+        let at = choices
             .iter()
             .position(|choice| Some(choice.id) == current)
-            .map_or(0, |at| (at + 1) % quick.choices.len().max(1));
-        quick.chosen = quick.choices.get(at).map(|choice| choice.id);
+            .map_or(0, |at| (at + 1) % choices.len().max(1));
+        quick.chosen = choices.get(at).map(|choice| choice.id);
         self.draw_calendar()
     }
 
@@ -147,7 +178,7 @@ impl FocusController {
                 loaded,
                 viewing,
             },
-            &quick.choices,
+            &self.choices(),
             &Marks::default(),
             quick.chosen,
             self.bar.keymap(),

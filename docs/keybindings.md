@@ -310,6 +310,17 @@ command from inside a text field.
 | `ctrl+s` | Save | Calendar, calendar window | Undoable | `save_event` |
 | `ctrl+Return` or `alt+Return` | Save and send | Calendar, calendar window | Undo briefly | `save_and_send_event` |
 | `alt+e` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `C` | Calendars… | Calendar, calendar window (not the terminal) |  | `calendars_popover` |
+| `1` | Show or hide calendar 1 | The Calendars popover (not the terminal) |  | `toggle_calendar_1` |
+| `2` | Show or hide calendar 2 | The Calendars popover (not the terminal) |  | `toggle_calendar_2` |
+| `3` | Show or hide calendar 3 | The Calendars popover (not the terminal) |  | `toggle_calendar_3` |
+| `4` | Show or hide calendar 4 | The Calendars popover (not the terminal) |  | `toggle_calendar_4` |
+| `5` | Show or hide calendar 5 | The Calendars popover (not the terminal) |  | `toggle_calendar_5` |
+| `6` | Show or hide calendar 6 | The Calendars popover (not the terminal) |  | `toggle_calendar_6` |
+| `7` | Show or hide calendar 7 | The Calendars popover (not the terminal) |  | `toggle_calendar_7` |
+| `8` | Show or hide calendar 8 | The Calendars popover (not the terminal) |  | `toggle_calendar_8` |
+| `9` | Show or hide calendar 9 | The Calendars popover (not the terminal) |  | `toggle_calendar_9` |
+| `0` | Show all calendars | The Calendars popover (not the terminal) |  | `show_all_calendars` |
 
 ## The one box
 

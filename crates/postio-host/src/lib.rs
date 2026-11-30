@@ -996,6 +996,12 @@ impl Inner {
                 Ok(list) => Resp::Calendars(list),
                 Err(error) => Resp::Failed(error),
             },
+            Req::SetCalendarShown { calendar, shown } => {
+                match calendar::set_calendar_shown(&self.wiring.database, calendar, shown).await {
+                    Ok(list) => Resp::Calendars(list),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::OccurrencesIn { from, to } => match calendar::occurrences_in(
                 &self.wiring.database,
                 from,

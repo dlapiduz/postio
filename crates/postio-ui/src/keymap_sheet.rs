@@ -243,7 +243,18 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::DuplicateEvent
         | C::SaveEvent
         | C::SaveAndSendEvent
-        | C::EmailAttendees => None,
+        | C::EmailAttendees
+        | C::CalendarsPopover
+        | C::ToggleCalendar1
+        | C::ToggleCalendar2
+        | C::ToggleCalendar3
+        | C::ToggleCalendar4
+        | C::ToggleCalendar5
+        | C::ToggleCalendar6
+        | C::ToggleCalendar7
+        | C::ToggleCalendar8
+        | C::ToggleCalendar9
+        | C::ShowAllCalendars => None,
 
         // Contacts has a surface of its own still to be drawn; `OpenContacts` is in Go and find
         // above.
