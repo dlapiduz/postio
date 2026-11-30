@@ -49,8 +49,6 @@ def build_swift_repo(root: Path, source: str, *, at: str) -> None:
     swift = root / "macos" / "Sources" / at
     swift.parent.mkdir(parents=True, exist_ok=True)
     swift.write_text(source, encoding="utf-8")
-    # A crate too, so the repository looks like the real one and the Rust
-    # scan is exercised alongside rather than replaced.
     crate = root / "crates" / "postio-thing" / "src"
     crate.mkdir(parents=True, exist_ok=True)
     (crate / "lib.rs").write_text("pub fn ordinary() {}\n", encoding="utf-8")
@@ -133,6 +131,30 @@ def case(name: str, source: str, *, should_fail: bool, expect_text: str = "", tr
 def main() -> int:
     print("check-no-silent-tracking self-test")
 
+    for name, source, said in [
+        (
+            "a WKD lookup is refused even with a consent line",
+            '// POSTIO-CONSENT: asked\nconst WKD: &str = "/.well-known/openpgpkey/hu/";\n',
+            "looks a key up over WKD",
+        ),
+        (
+            "a keyserver is refused",
+            'const SERVER: &str = "hkps://keys.example.com";\n',
+            "looks a key up on a keyserver",
+        ),
+        (
+            "a DKIM DNS lookup is refused",
+            'fn name(s: &str, d: &str) -> String { format!("{s}._domainkey.{d}") }\n',
+            "looks a DKIM key up in DNS",
+        ),
+        (
+            "running gpg is refused",
+            'fn export() { std::process::Command::new("gpg").arg("--export"); }\n',
+            "runs GnuPG",
+        ),
+    ]:
+        case(name, source, should_fail=True, expect_text=said)
+
     case(
         "an ordinary crate passes",
         "pub fn read_a_message() {}\n",
@@ -197,7 +219,6 @@ def main() -> int:
         should_fail=False,
     )
 
-    # Header names are case-insensitive and so is a patch author.
     case(
         "a lower-case spelling does not slip past",
         'let header = "disposition-notification-to";\n',
@@ -212,8 +233,6 @@ def main() -> int:
         expect_text="src/lib.rs:2",
     )
 
-    # The whole point: the mechanism is allowed once somebody has written down
-    # how the user asks for it.
     case(
         "a recorded consent path passes",
         "// POSTIO-CONSENT: only from the reader's `Send receipt` button,\n"
@@ -221,12 +240,6 @@ def main() -> int:
         'const HEADER: &str = "Disposition-Notification-To";\n',
         should_fail=False,
     )
-
-    # ---------------------------------------------------------------- Swift --
-    #
-    # The macOS frontend is Swift, and a guard that only reads Rust would leave
-    # half the application outside it -- the half whose whole privacy claim is
-    # that its web view has no network. ADR 0019 Q6, #625.
 
     swift_case(
         "an ordinary Swift file passes",
@@ -269,8 +282,6 @@ def main() -> int:
         expect_text="Deep.swift",
     )
 
-    # `git ls-files` is the input, so the check is about the repository rather
-    # than about whatever happens to be in somebody's working tree.
     case(
         "an untracked experiment is not the repository's problem",
         'const HEADER: &str = "Disposition-Notification-To";\n',

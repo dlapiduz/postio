@@ -1,7 +1,3 @@
-//! The Contacts view across the boundary (specs/011-focus-contacts S7):
-//! `g c` draws a frame and the rows the table asks for, the card follows the
-//! cursor, a tab and the filter narrow the list, and Escape unwinds.
-
 use postio_ffi::{ContactTabFfi, Session, SessionOptions, SurfaceKindFfi, UiEvent};
 use postio_model::EmailAddress;
 use postio_storage::repository::ContactRepository;
@@ -160,9 +156,6 @@ async fn g_c_draws_the_frame_rows_in_letters_and_the_card_of_the_cursor() {
     session.shutdown();
 }
 
-/// Specs/011-focus-contacts S8, across the boundary: Cmd-E draws the form on
-/// the person under the cursor, a change is reported, Esc arms, Cmd-S saves
-/// as one command, and the card says what was saved.
 #[tokio::test(flavor = "multi_thread")]
 async fn cmd_e_edits_the_person_and_cmd_s_saves_what_was_typed() {
     use postio_ffi::EditChangeFfi;
@@ -173,7 +166,6 @@ async fn cmd_e_edits_the_person_and_cmd_s_saves_what_was_typed() {
     tokio::task::spawn_blocking(move || s.invoke("open_contacts"))
         .await
         .expect("g c");
-    // The table asks for its rows, which is what reads the first card.
     row_when_ready(&session, 0).await;
     assert!(
         heard(&session, 20, |event| matches!(
@@ -235,7 +227,6 @@ async fn cmd_e_edits_the_person_and_cmd_s_saves_what_was_typed() {
         .await,
         "Save puts the form away"
     );
-    // The save is a command on the engine's own task: it lands shortly.
     let mut title = None;
     for _ in 0..100 {
         let connection = database.connect().await.expect("a connection");
@@ -250,4 +241,70 @@ async fn cmd_e_edits_the_person_and_cmd_s_saves_what_was_typed() {
         tokio::time::sleep(std::time::Duration::from_millis(50)).await;
     }
     assert_eq!(title.as_deref(), Some("Finance lead"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_card_lists_the_keys_known_for_the_person_and_where_each_came_from() {
+    let database = test_support::memory().await;
+    {
+        let connection = database.connect().await.expect("a connection");
+        let keys = postio_storage::repository::KeyRepository::new(&connection);
+        let ada = EmailAddress::new(None::<String>, "ada@example.org");
+        for key in postio_signature::keys_in(include_bytes!(
+            "../../../postio-model/tests/corpus/keys/ada-a.asc"
+        )) {
+            keys.record(&postio_storage::repository::NewKey {
+                fingerprint: &key.fingerprint,
+                kind: postio_storage::repository::KeyKind::OpenPgp,
+                keyblock: &key.keyblock,
+                primary_uid: key.primary_uid.as_deref(),
+                revoked: false,
+                addresses: std::slice::from_ref(&ada),
+                source: postio_storage::repository::KeySource::Autocrypt,
+                message: None,
+                at: 1_772_528_400,
+            })
+            .await
+            .expect("a key");
+        }
+    }
+    let session = with_people_in(database).await;
+    let s = session.clone();
+    tokio::task::spawn_blocking(move || s.invoke("open_contacts"))
+        .await
+        .expect("g c");
+    assert!(
+        heard(&session, 20, |event| matches!(
+            event,
+            UiEvent::FocusContacts { view } if view.loaded
+        ))
+        .await
+    );
+    let _ = row_when_ready(&session, 0).await;
+
+    let mut keyed = None;
+    assert!(
+        heard(&session, 20, |event| match event {
+            UiEvent::FocusContactsCard { card: Some(shown) } if !shown.keys.is_empty() => {
+                keyed = Some(shown.clone());
+                true
+            }
+            _ => false,
+        })
+        .await,
+        "the card of the first row"
+    );
+    let card = keyed.expect("seen");
+    assert_eq!(card.name, "Ada Moreno");
+    assert_eq!(card.keys_title.as_deref(), Some("Keys"));
+    assert_eq!(card.keys[0].text, "From ada@example.org's Autocrypt header");
+    assert!(
+        card.keys[0]
+            .fingerprint
+            .split(' ')
+            .all(|group| group.len() == 4),
+        "grouped in fours: {}",
+        card.keys[0].fingerprint
+    );
+    session.shutdown();
 }

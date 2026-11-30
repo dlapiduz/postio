@@ -1,26 +1,12 @@
-//! Surfaced rows (US5 scenario 4, T095): a reminder that found no reply by
-//! its time comes back to the top of the inbox as a row of its own, marked
-//! "No reply since …", at its place among the conversations -- and the
-//! conversation is not listed a second time.
-
-use chrono::Duration;
 use postio_storage::repository::ReminderRepository;
 
 use crate::support::{self, Fixture};
 
 pub fn a_fired_reminder_is_a_no_reply_row_at_its_place_and_listed_once() {
     crate::gtk_case(async {
-        if !support::display() {
-            return;
-        }
         let fixture = Fixture::empty().await;
         let (budget, thread) = fixture
-            .file(
-                ("Ada Moreno", "ada@example.com"),
-                "Atlas budget",
-                "The numbers are attached.",
-                30,
-            )
+            .file_from_ada("Atlas budget", "The numbers are attached.", 30)
             .await;
         fixture
             .file(
@@ -41,18 +27,18 @@ pub fn a_fired_reminder_is_a_no_reply_row_at_its_place_and_listed_once() {
         {
             let connection = fixture.database.connect().await.expect("a connection");
             let reminders = ReminderRepository::new(&connection);
-            let set_at = support::now() - Duration::days(3);
+            let set_at = support::now() - jiff::SignedDuration::from_hours(24 * 3);
             let id = reminders
                 .set(
                     thread,
                     budget,
-                    support::now() - Duration::minutes(5),
+                    support::now() - jiff::SignedDuration::from_mins(5),
                     set_at,
                 )
                 .await
                 .expect("set");
             reminders
-                .fire(id, support::now() - Duration::minutes(5))
+                .fire(id, support::now() - jiff::SignedDuration::from_mins(5))
                 .await
                 .expect("fired");
         }
@@ -87,7 +73,6 @@ pub fn a_fired_reminder_is_a_no_reply_row_at_its_place_and_listed_once() {
             "and since when: {said:?}"
         );
 
-        // Archived from its row, the reminder goes with its conversation.
         assert_eq!(
             window.cursor_row().map(|row| row.id()),
             Some(budget),
@@ -105,15 +90,8 @@ pub fn a_fired_reminder_is_a_no_reply_row_at_its_place_and_listed_once() {
     });
 }
 
-/// T136, US10 scenario 3: a delivered digest is one row among the
-/// conversations, where it came due -- below the conversations newer than
-/// that -- saying its cadence, its rule, its count and its senders. What
-/// it holds is not listed besides.
 pub fn a_delivered_digest_is_one_row_where_it_came_due() {
     crate::gtk_case(async {
-        if !support::display() {
-            return;
-        }
         let fixture = Fixture::empty().await;
         for (from, subject, minutes) in [
             (("Ada Moreno", "ada@example.com"), "Atlas budget", 30),
@@ -141,8 +119,8 @@ pub fn a_delivered_digest_is_one_row_where_it_came_due() {
             digests
                 .deliver(
                     "Newsletters",
-                    support::now() - Duration::minutes(15),
-                    support::now() - Duration::minutes(15),
+                    support::now() - jiff::SignedDuration::from_mins(15),
+                    support::now() - jiff::SignedDuration::from_mins(15),
                 )
                 .await
                 .expect("delivered")
@@ -182,8 +160,6 @@ pub fn a_delivered_digest_is_one_row_where_it_came_due() {
             );
         }
 
-        // `e` on the digest's row archives the whole delivery, and the row
-        // goes; what it held does not come back to the inbox.
         support::keys(&window, &["j"]);
         support::press(&window, "e", gtk::gdk::ModifierType::empty());
         assert!(

@@ -1,0 +1,65 @@
+# Move a message to a folder that does not exist yet, from the move picker
+# at the row, and take it back (#2272).
+#
+# `v` opens "Move to folder" at the cursor's row with the filter holding the
+# keyboard. A name no folder has offers "Create folder" as the first row;
+# Return makes the folder and moves the message into it, so filing into a
+# new folder is one picker, not a trip to the sidebar. The row leaves the
+# inbox, the toast offers Undo, and Undo puts the message back.
+#
+# F7, the bar's "New folder", asks for a name in the same picker and makes
+# the folder alone: nothing is aimed, so nothing moves.
+apps   = ["focus"]
+# The demo's second row is a digest; use a message.
+proof  = "pinned"
+source = { kind = "issue", ref = "#2272" }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list", overlay.kind = "none" }
+
+[[step]]
+command = "next_message"
+check   = { cursor.index = 1 }
+
+[[step]]
+id      = "row"
+command = "next_message"
+check   = { cursor.index = 2 }
+
+[[step]]
+command = "move"
+check   = { overlay.kind = "picker", keyboard.region = "picker", keyboard.typing = true, cursor.index = 2 }
+expect  = "\"Move to folder\" hangs from the cursor's row, naming its sender and subject. Its filter says \"Filter folders\" and holds the keyboard; the Archive is listed under \"All folders\"."
+
+[[step]]
+type    = "Taxes"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+expect  = "The filter holds \"Taxes\". No folder has that name, so the one row is \"Create folder “Taxes”\", highlighted."
+
+[[step]]
+key     = "Return"
+settle  = { until = { overlay.kind = "none" } }
+check   = { overlay.kind = "none", keyboard.region = "list", notice.undo = true, rows.count = 60, app.focus.keyboard.row = "84" }
+expect  = "The picker closes and the row leaves the inbox; the one below takes its place under the ring, and the keyboard is on it. The toast says the message moved and offers Undo with its key."
+
+[[step]]
+command = "undo"
+check   = { keyboard.region = "list", cursor.id = { same_as = "row" } }
+expect  = "The message is back in its place with the cursor ring on it, and the toast says it was undone."
+
+[[step]]
+command = "create_folder"
+check   = { overlay.kind = "picker", keyboard.region = "picker", keyboard.typing = true }
+expect  = "\"New folder\" hangs from the cursor's row. Its field says \"Name the new folder\" and holds the keyboard; there are no rows yet."
+
+[[step]]
+type    = "Field notes"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+expect  = "The field holds \"Field notes\", and the one row is \"Create folder “Field notes”\", highlighted."
+
+[[step]]
+key     = "Return"
+settle  = { until = { overlay.kind = "none" } }
+check   = { overlay.kind = "none", keyboard.region = "list", notice.undo = true, cursor.id = { same_as = "row" }, app.focus.keyboard.row = "83" }
+expect  = "The picker closes and the cursor stays on the same row: nothing moved. The toast says a folder was created and offers Undo."

@@ -1,15 +1,4 @@
-//! Issue #339: the composer's formatting toolbar, on a real display.
-//!
-//! The toolbar is the visible half of the formatting commands #338 landed:
-//! every button dispatches the same registry command the keyboard reaches,
-//! and the toggles reflect where the caret sits — bold shows active when the
-//! selection is inside `Strong`. That reflection crosses the bridge in the
-//! other direction from an edit, which is why it needs a display: the state
-//! report comes from the editing WebView, not from the document.
-//!
-//! Its own file: GTK is single-threaded and initialised once, so one
-//! `#[test]` per integration binary. See `gtk_composer.rs`.
-
+use crate::support_compose::find;
 use crate::support_compose::settle as pump;
 use std::time::{Duration, Instant};
 
@@ -20,23 +9,12 @@ use gtk::gdk;
 use gtk::prelude::*;
 use postio_body::{Block, Inline};
 
-/// Issue #741: a gate run once burned 120.59s here before failing, on a box
-/// that was building elsewhere at the time; the same test passed in 0.60s
-/// run alone minutes later. 120s was sized to never be reached, which made
-/// it free to spend in full whenever something really was wrong. Twenty
-/// seconds is still 20x what a bridge round trip costs in practice (see
-/// `bridge_latency`), so a genuine stall still has generous room, but a gate
-/// run can no longer lose two minutes finding out.
+/// 20 s is still 20x a bridge round trip, so a real stall has room but a gate run cannot lose two
+/// minutes (#741).
 const SETTLE_DEADLINE: Duration = Duration::from_secs(20);
 
-/// The wall-clock cost, measured now, of a trivial round trip through the
-/// same WebKit bridge every reflection in this test depends on.
-///
-/// This is what turns a timeout into a diagnosis instead of a shrug: slow
-/// here means the machine was contended and the wait above was racing load,
-/// not a real regression; fast here means the report `settle` was waiting on
-/// was never going to arrive at all, which is the failure this test exists
-/// to catch.
+/// Turns a timeout into a diagnosis: slow means a contended machine, fast means the awaited report
+/// was never going to arrive.
 fn bridge_latency(composer: &composer::Composer) -> Duration {
     let start = Instant::now();
     composer.test_body_eval("'ping'");
@@ -75,21 +53,6 @@ fn settle(composer: &composer::Composer, what: &str, done: impl Fn() -> bool) {
     );
 }
 
-/// Depth-first search of a widget tree for the first one carrying `class`.
-fn find(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
-    if widget.has_css_class(class) {
-        return Some(widget.clone());
-    }
-    let mut child = widget.first_child();
-    while let Some(current) = child {
-        if let Some(found) = find(&current, class) {
-            return Some(found);
-        }
-        child = current.next_sibling();
-    }
-    None
-}
-
 fn toggle(composer: &composer::Composer, class: &str) -> gtk::ToggleButton {
     find(composer.upcast_ref::<gtk::Widget>(), class)
         .unwrap_or_else(|| panic!("the toolbar carries a {class} button"))
@@ -98,10 +61,6 @@ fn toggle(composer: &composer::Composer, class: &str) -> gtk::ToggleButton {
 }
 
 pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
-    if adw::init().is_err() || gdk::Display::default().is_none() {
-        eprintln!("skipping: no display (run under the headless runner to exercise this)");
-        return;
-    }
     let display = gdk::Display::default().unwrap();
     fonts::install().expect("the embedded fonts should install");
     style::install(&display);
@@ -119,7 +78,6 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     pump();
     assert!(composer.is_open());
 
-    // ── the toolbar exists, between the fields and the body ───────────────
     let toolbar = find(
         composer.upcast_ref::<gtk::Widget>(),
         "postio-compose-toolbar",
@@ -130,9 +88,14 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     let bold = toggle(&composer, "postio-toolbar-bold");
     let italic = toggle(&composer, "postio-toolbar-italic");
     let heading = toggle(&composer, "postio-toolbar-heading");
-    // Postio's own glyph (#1485): Adwaita draws no heading, and a name the
-    // theme cannot find is drawn as the missing-image icon.
-    let glyph = heading.icon_name().expect("the Heading toggle has an icon");
+    // Postio's own glyph (#1485): Adwaita draws no heading, and a name the theme cannot find shows
+    // the missing-image icon.
+    let glyph = heading
+        .child()
+        .and_then(|face| face.first_child())
+        .and_downcast::<gtk::Image>()
+        .and_then(|image| image.icon_name())
+        .expect("the Heading toggle has an icon");
     assert!(
         gtk::IconTheme::for_display(&display).has_icon(&glyph),
         "the icon theme cannot find {glyph}"
@@ -145,8 +108,6 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
         .downcast()
         .expect("the link button is a plain Button — a dialog, not a state");
 
-    // Every button names itself and its key, from the registry, and none
-    // steals the focus a click needs to keep in the editor.
     for button in [
         bold.clone().upcast::<gtk::Widget>(),
         italic.clone().upcast(),
@@ -167,10 +128,7 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
         );
     }
 
-    // ── a click lands as the registry command does: canonical structure ───
-    // Focus the body first, as a hand would have: the click acts on the
-    // editor's selection, and WebKit only arms editing commands in a
-    // focused frame.
+    // Focus the body first: WebKit only arms editing commands in a focused frame.
     composer.test_focus_field(composer::Field::Body);
     pump();
     composer.test_set_body("make this strong");
@@ -189,24 +147,19 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     assert!(!numbered.is_active());
     assert!(!quote.is_active());
 
-    // ── the toggles reflect the caret, not the last click ─────────────────
-    // A click flips a ToggleButton on its own, so clicking proves nothing
-    // about reflection. Moving the caret does: no click happens here, and
-    // only the editor's format report can change the button.
+    // A click flips a ToggleButton itself, so clicking proves nothing about reflection; moving the
+    // caret does.
     composer.test_select_body(0, 0, 2);
     settle(
         &composer,
         "the bold toggle to clear once the caret leaves Strong",
         || !bold.is_active(),
     );
-    // Bolding split the paragraph's text into three nodes; the Strong run
-    // is the second. Back inside it, the report lights the toggle again.
     composer.test_select_body(1, 1, 3);
     settle(&composer, "the bold toggle to light inside Strong", || {
         bold.is_active()
     });
 
-    // ── clicking again toggles it off, in the document and the button ─────
     composer.test_select_body(1, 0, 4);
     bold.emit_clicked();
     settle(&composer, "bold to toggle back off", || {
@@ -218,26 +171,13 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     });
     settle(&composer, "the toggle to follow", || !bold.is_active());
 
-    // ── the quote button walks the same path as its command ──────────────
     quote.emit_clicked();
     settle(&composer, "the quote block to land", || {
         matches!(composer.document().blocks.first(), Some(Block::Quote(_)))
     });
 }
 
-/// #1197: the toolbar has a control for attaching a file, and it runs the
-/// registry command rather than a path of its own.
-///
-/// Everything behind it already worked — the command, its `mod+shift+a`
-/// binding, the file chooser, the drop target, and the
-/// blob-store write. What was missing was any way to *find* it, which made
-/// the honest answer to "how do I attach a file" a keybinding you had to
-/// already know.
 pub fn the_toolbar_offers_attaching_a_file() {
-    if adw::init().is_err() || gdk::Display::default().is_none() {
-        eprintln!("skipping: no display (run under the headless runner to exercise this)");
-        return;
-    }
     let display = gdk::Display::default().unwrap();
     fonts::install().expect("the embedded fonts should install");
     style::install(&display);
@@ -276,4 +216,226 @@ pub fn the_toolbar_offers_attaching_a_file() {
         "and it says which key, which is the whole point of adding it: \
          {tooltip:?}"
     );
+}
+
+fn caps_in(button: &gtk::Widget) -> Vec<String> {
+    let mut caps = Vec::new();
+    let mut stack = vec![button.clone()];
+    while let Some(widget) = stack.pop() {
+        if widget.has_css_class("postio-keyhint")
+            && widget.is_visible()
+            && let Some(label) = widget.downcast_ref::<gtk::Label>()
+        {
+            caps.push(label.label().to_string());
+        }
+        let mut child = widget.first_child();
+        while let Some(next) = child {
+            child = next.next_sibling();
+            stack.push(next);
+        }
+    }
+    caps
+}
+
+fn opened_wide() -> (Window, postio_widgets::composer::Composer) {
+    let display = gdk::Display::default().unwrap();
+    fonts::install().expect("the embedded fonts should install");
+    style::install(&display);
+    app::install_icons(&display);
+    let window = Window::default();
+    window.present();
+    pump();
+    let composer = composer::install(&window);
+    window.handle_key(
+        gdk::Key::from_name("c").unwrap(),
+        gdk::ModifierType::empty(),
+    );
+    pump();
+    (window, composer)
+}
+
+fn cap_of(button: &gtk::Widget) -> gtk::Label {
+    button
+        .first_child()
+        .and_then(|face| face.last_child())
+        .and_downcast::<gtk::Label>()
+        .filter(|cap| cap.has_css_class("postio-keyhint") && cap.is_visible())
+        .expect("a visible cap")
+}
+
+pub fn a_cap_sits_nearer_its_own_icon_than_the_next_button() {
+    let (window, composer) = opened_wide();
+    let bullet = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-bullet-list",
+    )
+    .unwrap();
+    let toolbar = bullet.parent().expect("the toolbar");
+    let left = |widget: &gtk::Widget| widget.compute_bounds(&toolbar).unwrap().x();
+    let right = |widget: &gtk::Widget| {
+        let bounds = widget.compute_bounds(&toolbar).unwrap();
+        bounds.x() + bounds.width()
+    };
+    let mut button = toolbar.first_child();
+    let mut measured = 0;
+    while let Some(this) = button {
+        let next = this.next_sibling();
+        if let Some(after) = next.as_ref().filter(|next| next.is_visible())
+            && this.is_visible()
+            && caps_in(&this).len() == 1
+        {
+            let cap = cap_of(&this);
+            let icon = this
+                .first_child()
+                .and_then(|face| face.first_child())
+                .unwrap();
+            let to_icon = left(cap.upcast_ref()) - right(&icon);
+            let to_next = left(after) - right(cap.upcast_ref());
+            assert!(
+                to_next > 2.0 * to_icon,
+                "{:?}'s cap is {to_icon}px from its icon and {to_next}px from the next button, \
+                 so it reads as the next button's key",
+                cap.label()
+            );
+            measured += 1;
+        }
+        button = next;
+    }
+    assert!(measured >= 5, "only {measured} caps were measured");
+
+    let ink = |widget: &gtk::Widget| {
+        let face = widget.first_child().expect("a face");
+        let mut drawn = Vec::new();
+        let mut part = face.first_child();
+        while let Some(this) = part {
+            part = this.next_sibling();
+            if this.is_visible() {
+                drawn.push(this);
+            }
+        }
+        let (first, last) = match (drawn.first(), drawn.last()) {
+            (Some(first), Some(last)) => (first.clone(), last.clone()),
+            _ => (face.clone(), face),
+        };
+        (left(&first), right(&last))
+    };
+    let mut gaps = Vec::new();
+    let mut button = toolbar.first_child();
+    while let Some(this) = button {
+        let next = this.next_sibling();
+        if let Some(after) = next
+            .as_ref()
+            .filter(|next| next.is_visible() && next.is::<gtk::Button>())
+            && this.is_visible()
+            && this.is::<gtk::Button>()
+        {
+            gaps.push(ink(after).0 - ink(&this).1);
+        }
+        button = next;
+    }
+    let (narrowest, widest) = gaps.iter().fold((f32::MAX, f32::MIN), |(lo, hi), gap| {
+        (lo.min(*gap), hi.max(*gap))
+    });
+    assert!(
+        widest - narrowest <= 1.0,
+        "the gaps between buttons are uneven, so a capless button reads as a group break: {gaps:?}"
+    );
+    window.close();
+}
+
+pub fn each_formatting_button_shows_its_key_from_the_keymap() {
+    use postio_core::CommandId;
+    let display = gdk::Display::default().unwrap();
+    fonts::install().expect("the embedded fonts should install");
+    style::install(&display);
+    app::install_icons(&display);
+
+    let window = Window::default();
+    window.present();
+    pump();
+    let composer = composer::install(&window);
+    window.handle_key(
+        gdk::Key::from_name("c").unwrap(),
+        gdk::ModifierType::empty(),
+    );
+    pump();
+
+    let buttons = [
+        ("postio-toolbar-bold", CommandId::Bold),
+        ("postio-toolbar-italic", CommandId::Italic),
+        ("postio-toolbar-strikethrough", CommandId::Strikethrough),
+        ("postio-toolbar-bullet-list", CommandId::BulletList),
+        ("postio-toolbar-numbered-list", CommandId::NumberedList),
+        ("postio-toolbar-quote-block", CommandId::QuoteBlock),
+        ("postio-toolbar-link", CommandId::InsertLink),
+        ("postio-toolbar-image", CommandId::InsertImage),
+    ];
+    let keymap = postio_core::Keymap::defaults();
+    for (class, id) in buttons {
+        let button = find(composer.upcast_ref::<gtk::Widget>(), class).unwrap();
+        let key = postio_ui::hints::key(keymap, id).expect("bound by default");
+        assert_eq!(
+            caps_in(&button),
+            [postio_ui::hints::short(&key)],
+            "{class} teaches its key inside it"
+        );
+    }
+    let heading = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-heading",
+    )
+    .unwrap();
+    assert!(
+        caps_in(&heading).is_empty(),
+        "ctrl+alt+1 is too long for a cap"
+    );
+    assert_eq!(
+        heading.tooltip_text().as_deref(),
+        Some("Heading 1 (Ctrl+Alt+1)"),
+        "the tooltip teaches a key the cap cannot"
+    );
+
+    let mut overrides = postio_config::KeyBindings::default();
+    overrides
+        .overrides_mut()
+        .insert("bold".to_owned(), "ctrl+j".to_owned());
+    overrides
+        .overrides_mut()
+        .insert("italic".to_owned(), "ctrl+alt+i".to_owned());
+    composer.set_keymap(&postio_core::Keymap::resolve(&overrides));
+    let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
+    assert_eq!(caps_in(&bold), ["ctrl+j"], "a rebind reaches the cap");
+    let italic = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-italic",
+    )
+    .unwrap();
+    assert_eq!(
+        italic.tooltip_text().as_deref(),
+        Some("Italic (Ctrl+Alt+I)"),
+        "a rebind reaches the tooltip"
+    );
+
+    window.close();
+
+    let narrow = Window::sized(640, 700);
+    narrow.present();
+    pump();
+    let composer = composer::install(&narrow);
+    narrow.handle_key(
+        gdk::Key::from_name("c").unwrap(),
+        gdk::ModifierType::empty(),
+    );
+    pump();
+    let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
+    assert!(bold.is_visible());
+    let allocated = Instant::now() + postio_test_support::scaled(SETTLE_DEADLINE);
+    while !caps_in(&bold).is_empty() && Instant::now() < allocated {
+        glib::MainContext::default().iteration(false);
+    }
+    assert!(
+        caps_in(&bold).is_empty(),
+        "a column too narrow for the caps keeps the icons"
+    );
+    narrow.close();
 }

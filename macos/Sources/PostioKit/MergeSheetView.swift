@@ -1,11 +1,6 @@
 import PostioFFI
 import SwiftUI
 
-/// The merge sheet over the Contacts view (handoff screen 07): 780 wide under
-/// the strip, over a scrim. A card per record with the kept one in the accent
-/// ring, "Why we think so", what the merge would make, and Not the same,
-/// Later and Merge. Every word and every key is the controller's
-/// (`MergeSheetViewFfi`).
 struct MergeSheetView: View {
     let sheet: MergeSheetViewFfi
     let model: ContactsModel
@@ -121,7 +116,7 @@ struct MergeSheetView: View {
             Spacer(minLength: 12)
             button(sheet.notSame, primary: false, command: "suggestion_dismiss")
             button(sheet.later, primary: false, command: "back")
-            button(sheet.merge, primary: true, command: "contact_show_mail")
+            button(sheet.merge, primary: true, command: "contact_join")
         }
         .padding(.init(top: 14, leading: 24, bottom: 18, trailing: 24))
     }

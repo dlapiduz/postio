@@ -1,11 +1,3 @@
-//! A body the parser could not read is not "no body" (#287, #277).
-//!
-//! A message whose MIME structure the parser had to guess at can come back
-//! with no text and no HTML part. Calling that `Absent::Empty` tells the
-//! person "that is the whole message, not a fault", which is the one thing
-//! known to be untrue; the decode caveat is what is true.
-
-use chrono::Utc;
 use postio_model::{BodyState, EmailAddress, Message};
 use postio_session::reading::{Body, load_with_row};
 use postio_storage::repository::{MessageRepository, StoredBody};
@@ -18,7 +10,7 @@ async fn a_message_whose_body_is(
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     let id = MessageRepository::new(&connection)
         .create(&mut message)

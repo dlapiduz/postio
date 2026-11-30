@@ -13,15 +13,13 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 
-# The Gmail REST v1 protocol crate — coroutines plus the std blocking
-# client. No TLS features: connections open on this workspace's own
-# cancellable pimalaya-stream, like the JMAP adapter beside it.
-io-gmail = { version = "0.9", default-features = false, features = ["client"] }
+# No TLS features: connections open on the workspace's own cancellable pimalaya-stream, like the
+# JMAP adapter.
+io-gmail = { version = "0.10", default-features = false, features = ["std"] }
 pimalaya-stream = { workspace = true }
 
-# The MailBackend seam and nothing else.
 postio-account = { version = "0.6.2", path = "../postio-account", default-features = false }
 postio-model = { version = "0.6.2", path = "../postio-model" }
 
@@ -30,4 +28,5 @@ tracing = { workspace = true }
 postio-workspace-hack.workspace = true
 
 [dev-dependencies]
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

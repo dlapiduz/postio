@@ -1,29 +1,19 @@
 //! How long Junk and Trash keep mail before it is emptied (#1932).
 //!
-//! The rule is a function, not a setting read in three places: which folder
-//! kinds are ever emptied, and from when an age counts. The store finds
-//! candidates older than the cutoff this gives it. The one promise that holds
-//! whatever the number is -- a Flagged message is never purged -- is the
-//! query's (`ExpiryRepository::expired_in`), held there by its own test.
-
-use chrono::{DateTime, Duration, Utc};
+//! A Flagged message is never purged, a promise held by `ExpiryRepository::expired_in`.
 use postio_model::MailboxRole;
 
-/// The auto-empty setting: days to keep mail in each folder kind, `0` for
-/// never. Off by default -- deleting mail is not something to do unasked.
+/// Days to keep mail per folder kind, `0` for never. Off by default: deleting mail is not something
+/// to do unasked.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub struct AutoEmpty {
-    /// Keep Junk this many days; `0` leaves it alone.
     pub junk_days: u32,
-    /// Keep Trash this many days; `0` leaves it alone.
     pub trash_days: u32,
 }
 
 impl AutoEmpty {
-    /// The folder kinds that can be emptied, in the order a pass visits them.
     pub const ROLES: [MailboxRole; 2] = [MailboxRole::Junk, MailboxRole::Trash];
 
-    /// Whether any folder is set to be emptied.
     pub fn is_on(self) -> bool {
         self.junk_days > 0 || self.trash_days > 0
     }
@@ -39,20 +29,21 @@ impl AutoEmpty {
         (days > 0).then_some(days)
     }
 
-    /// Mail received before this instant is due, for a folder of `role`.
-    pub fn cutoff(self, role: MailboxRole, now: DateTime<Utc>) -> Option<DateTime<Utc>> {
+    pub fn cutoff(self, role: MailboxRole, now: jiff::Timestamp) -> Option<jiff::Timestamp> {
         let days = self.days_for(role)?;
-        Some(now - Duration::days(i64::from(days)))
+        Some(now - jiff::SignedDuration::from_hours(24 * (i64::from(days))))
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone;
 
-    fn day(n: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 10, n, 12, 0, 0).unwrap()
+    fn day(n: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 10, n as i8, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
     }
 
     #[test]
@@ -88,7 +79,7 @@ mod tests {
         assert_eq!(policy.cutoff(MailboxRole::Junk, now), Some(day(24)));
         assert_eq!(
             policy.cutoff(MailboxRole::Trash, now),
-            Some(now - Duration::days(30))
+            Some(now - jiff::SignedDuration::from_hours(24 * 30))
         );
         assert_eq!(policy.days_for(MailboxRole::Junk), Some(7));
         assert!(policy.is_on());

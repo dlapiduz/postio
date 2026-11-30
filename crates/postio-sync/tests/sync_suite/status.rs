@@ -1,10 +1,3 @@
-//! `StatusTracker` driven by a real sync pass, end to end.
-//!
-//! Unlike the throttling and state-transition tests in `src/status.rs`
-//! (which drive the tracker with hand-built [`Progress`] values on a
-//! deterministic clock), this proves the tracker sees the same events a real
-//! caller wiring it around [`sync_mailbox`] would.
-
 use postio_account::backend::{MailBackend, MockBackend, MockMailbox, MockMessage};
 use postio_account::cancel::CancelToken;
 use postio_storage::test_support;
@@ -40,7 +33,10 @@ async fn a_full_pass_leaves_the_tracker_idle_with_a_last_sync_time() {
         2,
         &CancelToken::new(),
         |progress| {
-            if let Some(status) = tracker.on_progress(progress, chrono::Utc::now()) {
+            if let Some(status) = tracker.on_progress(
+                progress,
+                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            ) {
                 reported.push(status);
             }
         },
@@ -48,7 +44,10 @@ async fn a_full_pass_leaves_the_tracker_idle_with_a_last_sync_time() {
     .await
     .expect("sync");
     let finished_at = chrono::Utc::now();
-    let final_status = tracker.on_sync_finished(inbox.id, finished_at);
+    let final_status = tracker.on_sync_finished(
+        inbox.id,
+        postio_model::chrono_bridge::to_timestamp(finished_at),
+    );
 
     assert!(
         !reported.is_empty(),
@@ -64,8 +63,11 @@ async fn a_full_pass_leaves_the_tracker_idle_with_a_last_sync_time() {
     assert_eq!(
         final_status,
         SyncStatus::Idle {
-            last_sync: Some(finished_at)
+            last_sync: Some(postio_model::chrono_bridge::to_timestamp(finished_at))
         }
     );
-    assert_eq!(tracker.last_sync(), Some(finished_at));
+    assert_eq!(
+        tracker.last_sync(),
+        Some(postio_model::chrono_bridge::to_timestamp(finished_at))
+    );
 }

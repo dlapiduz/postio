@@ -1,12 +1,3 @@
-//! What a card reads about a person: tiles, a twelve-month strip, the newest
-//! messages, and the Contacts tabs' counts (specs/011-focus-contacts S5).
-//!
-//! All of it is kept as mail is recorded and read in a fixed number of
-//! statements over a person's addresses, never over their mail, which the
-//! budgets below hold at two sizes of store.
-
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactId, ContactKind, EmailAddress, MailboxId, Message, MessageId, RECENT, month_key,
 };
@@ -14,8 +5,15 @@ use postio_storage::repository::{ContactRepository, MessageRepository};
 use postio_storage::test_support::counting::{counted_async, unbounded};
 use postio_storage::{Checkout, test_support};
 
-pub(crate) fn at(year: i32, month: u32, day: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(year, month, day, 12, 0, 0).unwrap()
+pub(crate) fn at(year: i32, month: u32, day: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(year as i16, month as i8, day as i8, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+}
+
+pub(crate) fn stamp(year: i32, month: u32, day: u32) -> jiff::Timestamp {
+    at(year, month, day)
 }
 
 pub(crate) async fn setup() -> (postio_storage::Store, Checkout, Account, MailboxId) {
@@ -25,12 +23,11 @@ pub(crate) async fn setup() -> (postio_storage::Store, Checkout, Account, Mailbo
     (database, connection, account, inbox)
 }
 
-/// A message `from` `to` on `when`, stored and recorded as sync does.
 pub(crate) async fn mail(
     connection: &Checkout,
     account: &Account,
     inbox: MailboxId,
-    when: DateTime<Utc>,
+    when: jiff::Timestamp,
     from: &str,
     to: &str,
     read: bool,
@@ -98,19 +95,19 @@ async fn tiles_months_and_the_ring_follow_the_mail_as_it_is_recorded() {
     let ada = person(&connection, "ada@example.org").await;
 
     let stats = ContactRepository::new(&connection)
-        .stats(ada, month_key(at(2026, 1, 1)))
+        .stats(ada, month_key(stamp(2026, 1, 1)))
         .await
         .unwrap();
 
     assert_eq!(stats.messages, 3);
     assert_eq!(stats.from_you, 1, "the one the user sent");
     assert_eq!(stats.opened, 1, "of the two from her, one was read");
-    assert_eq!(stats.last, Some(at(2026, 3, 2)));
+    assert_eq!(stats.last, Some(stamp(2026, 3, 2)));
     assert_eq!(
         stats.months,
         [
-            (month_key(at(2026, 1, 1)), 2),
-            (month_key(at(2026, 3, 1)), 1)
+            (month_key(stamp(2026, 1, 1)), 2),
+            (month_key(stamp(2026, 3, 1)), 1)
         ]
     );
     let ring: Vec<(MessageId, bool)> = stats
@@ -212,7 +209,7 @@ async fn the_ring_keeps_the_newest_fifty_and_a_person_sums_their_addresses() {
     assert_eq!(stats.messages, 84, "every address counts, joined or not");
     assert_eq!(stats.recent.len(), RECENT, "bounded, however much mail");
     assert!(
-        stats.recent.iter().all(|r| r.at >= at(2026, 5, 1)),
+        stats.recent.iter().all(|r| r.at >= stamp(2026, 5, 1)),
         "the newest fifty across both rings are June's 28 and May's newest 22"
     );
     assert_eq!(stats.months.len(), 3);
@@ -292,7 +289,6 @@ async fn the_tabs_counts_are_kept_by_triggers_as_people_come_change_and_go() {
 async fn old_mail_is_folded_into_the_months_the_ring_and_the_opened_count() {
     let (_database, connection, account, inbox) = setup().await;
     let me = account.address.address.clone();
-    // Stored before anything recorded it, as in a migrated store.
     for (day, read) in [(3u32, true), (9, false), (21, true)] {
         let mut message = Message::new(account.id, inbox, at(2026, 2, day));
         message.from = vec![EmailAddress::new(None::<String>, "ada@example.org")];
@@ -316,7 +312,7 @@ async fn old_mail_is_folded_into_the_months_the_ring_and_the_opened_count() {
 
     assert_eq!(stats.messages, 3);
     assert_eq!(stats.opened, 2);
-    assert_eq!(stats.months, [(month_key(at(2026, 2, 1)), 3)]);
+    assert_eq!(stats.months, [(month_key(stamp(2026, 2, 1)), 3)]);
     assert_eq!(stats.recent.len(), 3);
 }
 
@@ -339,7 +335,7 @@ async fn a_card_costs_the_statements_and_rows_of_the_addresses_not_of_the_mail()
             &connection,
             &account,
             inbox,
-            at(2026, 1, 1) + chrono::Duration::days(i64::from(day)),
+            at(2026, 1, 1) + jiff::SignedDuration::from_hours(24 * (i64::from(day))),
             "busy@example.org",
             &me,
             day % 2 == 0,
@@ -355,14 +351,14 @@ async fn a_card_costs_the_statements_and_rows_of_the_addresses_not_of_the_mail()
 
     let few = counted_async(|| async {
         contacts
-            .stats(quiet, month_key(at(2025, 6, 1)))
+            .stats(quiet, month_key(stamp(2025, 6, 1)))
             .await
             .unwrap();
     })
     .await;
     let many = counted_async(|| async {
         contacts
-            .stats(busy, month_key(at(2025, 6, 1)))
+            .stats(busy, month_key(stamp(2025, 6, 1)))
             .await
             .unwrap();
     })

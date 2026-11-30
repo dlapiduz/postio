@@ -1,15 +1,5 @@
-//! The search seed (spec 010 T002): two years of invented mail in the shape
-//! of the search design's screens.
-//!
-//! About five hundred messages in conversations of one to twelve, spread
-//! over twenty-four months and ending at the demo's today. The mail the
-//! screens show is written out by hand (the Atlas threads, with their
-//! senders, labels, files and open asks); the rest is generated from a table
-//! of topics so the store is deep enough to page, to facet by month and to
-//! rank. Every name is invented, every address is on `example.com`, and
-//! the generator is deterministic: the same store every run.
-
-use chrono::{DateTime, Datelike, Duration, Utc};
+//! The search seed: about 500 invented messages over 24 months, generated
+//! deterministically, every address on `example.com`.
 use postio_model::{
     AccountId, Attachment, EmailAddress, Flag, FlagSet, Label, LabelId, MailboxId, Message,
     MessageId, RfcMessageId,
@@ -22,7 +12,6 @@ use postio_storage::{BlobStore, Connection, Store};
 use crate::files::{SearchFile, search_files};
 use crate::{Ask, marker, record_correspondents, synced, today};
 
-/// The people of the seed, by index.
 const PEOPLE: [(&str, &str); 13] = [
     ("Ada Moreno", "ada@example.com"),
     ("Tomás Reyes", "tomas@example.com"),
@@ -49,15 +38,11 @@ const FINANCE: usize = 6;
 const RAVI: usize = 7;
 const SHOP: usize = 12;
 
-/// Who a turn is from: a person of [`PEOPLE`], or the account itself.
 type From = Option<usize>;
 
-/// A file on a message: a stored blob of [`search_files`] by name, or a
-/// part the server has not delivered.
 struct Part {
     name: &'static str,
     mime: &'static str,
-    /// Its size when there is no stored blob to measure.
     size: u64,
     stored: bool,
 }
@@ -80,27 +65,22 @@ const fn remote(name: &'static str, size: u64) -> Part {
     }
 }
 
-/// One conversation to file.
 struct Thread {
     subject: String,
     folder: &'static str,
     label: Option<&'static str>,
-    /// When its newest message came, before today.
-    newest: Duration,
-    /// The gap between its messages.
-    step: Duration,
+    newest: jiff::SignedDuration,
+    step: jiff::SignedDuration,
     turns: Vec<(From, String)>,
-    /// On the newest message.
     parts: Vec<Part>,
     ask: Option<Ask>,
     flagged: bool,
-    /// The first message was replied to.
     answered: bool,
     unread: bool,
 }
 
-fn days(count: i64) -> Duration {
-    Duration::days(count)
+fn days(count: i64) -> jiff::SignedDuration {
+    jiff::SignedDuration::from_hours(24 * count)
 }
 
 fn turns(items: &[(From, &str)]) -> Vec<(From, String)> {
@@ -110,8 +90,6 @@ fn turns(items: &[(From, &str)]) -> Vec<(From, String)> {
         .collect()
 }
 
-/// A label's colour, as the design draws its pill's dot: Atlas is
-/// screen 06's orange; the others are colours of their own.
 fn label_color(name: &str) -> Option<&'static str> {
     match name {
         "Atlas" => Some("#c08a2e"),
@@ -121,9 +99,8 @@ fn label_color(name: &str) -> Option<&'static str> {
     }
 }
 
-/// The conversations the screens show, written out.
 fn curated() -> Vec<Thread> {
-    let quiet = Duration::hours(7);
+    let quiet = jiff::SignedDuration::from_hours(7);
     let thread = |subject: &str, folder, label, newest, turns| Thread {
         subject: subject.to_owned(),
         folder,
@@ -149,7 +126,7 @@ fn curated() -> Vec<Thread> {
                 "Re: Atlas Q3 budget, final numbers",
                 "INBOX",
                 Some("Atlas"),
-                Duration::minutes(130),
+                jiff::SignedDuration::from_mins(130),
                 turns(&[
                     (
                         Some(ADA),
@@ -173,7 +150,7 @@ fn curated() -> Vec<Thread> {
                 "Atlas staffing plan for Q4",
                 "INBOX",
                 Some("Atlas"),
-                days(1) + Duration::minutes(40),
+                days(1) + jiff::SignedDuration::from_mins(40),
                 turns(&[(
                     Some(TOMAS),
                     "Sharing the draft before Monday's sync. Two more platform roles move the Atlas budget up by about 9% next quarter.",
@@ -350,14 +327,12 @@ fn curated() -> Vec<Thread> {
     ]
 }
 
-/// A kind of conversation the generator repeats across the two years.
 struct Topic {
     subject: &'static str,
     label: Option<&'static str>,
     folder: &'static str,
     people: [usize; 2],
     lines: [&'static str; 4],
-    /// Says both words; only the recent year gets these.
     atlas_budget: bool,
 }
 
@@ -559,19 +534,15 @@ const TOPICS: [Topic; 15] = [
     },
 ];
 
-/// Conversation sizes the generator cycles through: ones, twos, a long one.
 const SIZES: [usize; 16] = [1, 2, 1, 3, 1, 4, 2, 1, 5, 1, 2, 3, 12, 1, 2, 6];
 
-/// How many generated conversations there are.
 const GENERATED: usize = 150;
 
 fn generated() -> Vec<Thread> {
     let mut threads = Vec::with_capacity(GENERATED);
     for index in 0..GENERATED {
-        // Two weeks back to about twenty-four months, a conversation every
-        // four and a half days or so, at a different hour each time.
         let age = 14 + (index as i64) * 47 / 10;
-        let newest = days(age) + Duration::minutes(((index as i64) * 397) % 600);
+        let newest = days(age) + jiff::SignedDuration::from_mins(((index as i64) * 397) % 600);
         let mut pick = (index * 7) % TOPICS.len();
         while TOPICS[pick].atlas_budget && age > 365 {
             pick = (pick + 1) % TOPICS.len();
@@ -595,11 +566,11 @@ fn generated() -> Vec<Thread> {
             })
             .collect();
         threads.push(Thread {
-            subject: format!("{}, {}", topic.subject, when.format("%b %Y")),
+            subject: format!("{}, {}", topic.subject, when.strftime("%b %Y")),
             folder,
             label: topic.label,
             newest,
-            step: Duration::hours(18),
+            step: jiff::SignedDuration::from_hours(18),
             turns: items,
             parts: Vec::new(),
             ask: None,
@@ -611,26 +582,20 @@ fn generated() -> Vec<Thread> {
     threads
 }
 
-/// Screen 05's example, "invoices from ada last month": three invoices
-/// from Ada in the calendar month before the demo's today, on days 11, 16
-/// and 27 before its last (the design's 19, 14 and 3 August), so the
-/// example finds them whatever day the demo runs. Each says "invoices",
-/// the word the example keeps; none says Atlas or budget, or carries a
-/// label, so the screens' other searches and counts stay as they were.
+/// Three Ada invoices in the previous calendar month, so "invoices from ada
+/// last month" finds them on any day; none says Atlas or budget or has a label.
 fn invoices() -> Vec<Thread> {
-    use chrono::{Datelike as _, Local};
-    let today = today().with_timezone(&Local);
+    let today = today().to_zoned_datetime(jiff::tz::TimeZone::system());
     let into_month = i64::from(today.day());
-    // The last day of last month, and the month before it.
-    let last = today - days(into_month);
-    let before = last - days(i64::from(last.day()));
-    let month = last.format("%Y-%m");
+    let last = today.clone() - days(into_month);
+    let before = last.clone() - days(i64::from(last.day()));
+    let month = last.strftime("%Y-%m");
     let invoice = |subject: String, folder, back: i64, text: &str| Thread {
         subject,
         folder,
         label: None,
         newest: days(into_month + back),
-        step: Duration::hours(7),
+        step: jiff::SignedDuration::from_hours(7),
         turns: turns(&[(Some(ADA), text)]),
         parts: Vec::new(),
         ask: None,
@@ -652,7 +617,7 @@ fn invoices() -> Vec<Thread> {
             "Two invoices this month: 64 hours at the agreed rate, and the travel.",
         ),
         invoice(
-            format!("Invoice for {} (late)", before.format("%B")),
+            format!("Invoice for {} (late)", before.strftime("%B")),
             "Archive",
             27,
             "Late invoices again, sorry. This one covers three weeks.",
@@ -667,12 +632,8 @@ fn address(from: From) -> EmailAddress {
     }
 }
 
-/// Stores every [`search_files`] blob into `blobs` and names each one.
-///
-/// Blob ids are keyed digests of the bytes, so a store opened under the
-/// test keys (`postio_storage::test_support::blob_keys`) answers with the
-/// ids the seeded attachment rows carry. A host over [`seeded`](crate::seeded)'s
-/// store calls this on the blob store it starts with.
+/// Stores every [`search_files`] blob into `blobs` and names each one. The
+/// store must be opened under `postio_storage::test_support::blob_keys`.
 ///
 /// # Errors
 ///
@@ -686,14 +647,11 @@ pub fn store_search_blobs(
         .collect()
 }
 
-/// The search seed's store and its account.
 pub async fn search_demo() -> (Store, AccountId) {
     let database = postio_storage::test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = postio_storage::test_support::account_with_inbox(&connection).await;
-    // The mail "You" wrote is sent as one of the account's own addresses:
-    // an identity, so search knows it is the person's own (the People tab
-    // leaves it out, and what you sent counts as sent).
+    // An identity, so search treats the mail "You" wrote as the person's own.
     postio_storage::repository::IdentityRepository::new(&connection)
         .create(&mut postio_model::Identity::new(account.id, address(None)))
         .await
@@ -706,7 +664,6 @@ pub async fn search_demo() -> (Store, AccountId) {
     let today = today();
     synced(&connection, inbox, today).await;
 
-    // The bytes' ids, from a scratch blob store opened under the test keys.
     let scratch = tempfile::tempdir().expect("scratch for the blobs");
     let blobs = BlobStore::open(
         scratch.path().to_path_buf(),
@@ -722,8 +679,7 @@ pub async fn search_demo() -> (Store, AccountId) {
     threads.extend(generated());
     // After the rest, so every other thread keeps its place and its ids.
     threads.extend(invoices());
-    // One transaction for the five hundred messages, rather than one per
-    // write: every repository's own scope nests inside it as a savepoint.
+    // One transaction, not one per write; repository scopes nest as savepoints.
     postio_storage::sql::batch(&connection, "BEGIN IMMEDIATE")
         .await
         .expect("begin the mail");
@@ -768,11 +724,8 @@ pub async fn search_demo() -> (Store, AccountId) {
     postio_index::index::ensure_schema(&connection)
         .await
         .expect("the search index");
-    // Indexed as the body indexer would have by now: a seed whose bodies
-    // only the subject search can see shows no body passage and no quoted
-    // text until a background pass runs. After `ensure_schema`, whose first
-    // run empties the body index it creates; all at once, which builds the
-    // index over them once rather than once per body (#2020).
+    // After `ensure_schema`, whose first run empties the body index; all at
+    // once, so the index is built once rather than per body (#2020).
     let bodies: Vec<(i64, &str)> = bodies
         .iter()
         .map(|(message, body)| (message.get(), body.as_str()))
@@ -780,14 +733,16 @@ pub async fn search_demo() -> (Store, AccountId) {
     postio_index::index::index_bodies(&connection, &bodies)
         .await
         .expect("the bodies indexed");
-    // Screen 01's recent searches: run yesterday, on the weekday before,
-    // and the week before that, each with what it finds here -- a recent
-    // search says the count it runs to.
     let searches = postio_storage::searches::SearchRepository::new(&connection);
-    for (query, days) in recent_searches(today.date_naive()) {
+    for (query, days) in recent_searches(jiff::tz::Offset::UTC.to_datetime(today).date()) {
         let found = found(&connection, &query, today).await;
         searches
-            .remember(&query, found.0, found.1, today - Duration::days(days))
+            .remember(
+                &query,
+                found.0,
+                found.1,
+                today - jiff::SignedDuration::from_hours(24 * days),
+            )
             .await
             .expect("a recent search");
     }
@@ -795,18 +750,16 @@ pub async fn search_demo() -> (Store, AccountId) {
     (database, account.id)
 }
 
-/// Screen 01's recent searches and how many days ago each ran: the
-/// Receipts one since the first of the month before last.
-fn recent_searches(today: chrono::NaiveDate) -> [(String, i64); 3] {
+fn recent_searches(today: jiff::civil::Date) -> [(String, i64); 3] {
     let since = today
-        .with_day(1)
-        .and_then(|first| first.checked_sub_months(chrono::Months::new(2)))
+        .first_of_month()
+        .checked_sub(jiff::Span::new().months(2))
         .unwrap_or(today);
     [
         (
             format!(
                 "has:attachment in:Receipts after:{}",
-                since.format("%Y-%m-%d")
+                since.strftime("%Y-%m-%d")
             ),
             9,
         ),
@@ -815,12 +768,14 @@ fn recent_searches(today: chrono::NaiveDate) -> [(String, i64); 3] {
     ]
 }
 
-/// How many conversations `query` finds, and whether that is a floor: as
-/// the results count it, from the words lowered as the bar lowers them.
-async fn found(connection: &Connection, query: &str, now: DateTime<Utc>) -> (u64, bool) {
-    let parsed = postio_search::natural::lower(query, now.date_naive(), &|_| None)
-        .forgiving()
-        .contact_aware();
+async fn found(connection: &Connection, query: &str, now: jiff::Timestamp) -> (u64, bool) {
+    let parsed = postio_search::natural::lower(
+        query,
+        jiff::tz::Offset::UTC.to_datetime(now).date(),
+        &|_| None,
+    )
+    .forgiving()
+    .contact_aware();
     let results = postio_index::executor::search_conversations(
         connection,
         &postio_index::executor::ConversationRequest {
@@ -829,7 +784,7 @@ async fn found(connection: &Connection, query: &str, now: DateTime<Utc>) -> (u64
             order: postio_search::results::ConversationOrder::BestMatch,
             offset: 0,
             limit: 0,
-            today: now.date_naive(),
+            today: jiff::tz::Offset::UTC.to_datetime(now).date(),
         },
         now,
     )
@@ -846,7 +801,7 @@ async fn file_thread(
     label: Option<LabelId>,
     index: usize,
     thread: &Thread,
-    today: DateTime<Utc>,
+    today: jiff::Timestamp,
     files: &[SearchFile],
     stored: &[(&'static str, postio_model::BlobId)],
     bodies: &mut Vec<(MessageId, String)>,
@@ -859,7 +814,7 @@ async fn file_thread(
         .unwrap_or(ADA);
     let mut previous: Option<RfcMessageId> = None;
     let mut last = MessageId::UNASSIGNED;
-    let mut before: Option<(From, String, DateTime<Utc>)> = None;
+    let mut before: Option<(From, String, jiff::Timestamp)> = None;
     for (turn, (from, text)) in thread.turns.iter().enumerate() {
         let newest = turn + 1 == count;
         let at = today - thread.newest - thread.step * (count - 1 - turn) as i32;
@@ -883,7 +838,7 @@ async fn file_thread(
                 let quote: String = quoted.lines().map(|line| format!("> {line}\n")).collect();
                 format!(
                     "{text}\n\nOn {}, {name} wrote:\n{quote}",
-                    when.format("%a %-d %b %Y at %H:%M")
+                    when.strftime("%a %-d %b %Y at %H:%M")
                 )
             }
         };
@@ -973,9 +928,6 @@ async fn file_thread(
 mod tests {
     use super::*;
 
-    /// Every recent search in the seed says the count it runs to, and finds
-    /// something: a recent row promising 48 that opens on 27 is a lie the
-    /// review caught.
     #[tokio::test]
     async fn the_recent_searches_say_what_they_find() {
         let (store, _) = search_demo().await;

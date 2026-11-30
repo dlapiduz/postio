@@ -1,31 +1,26 @@
-//! A to-do's deadline: "by Friday", "before 15 October", "no later than
-//! Thursday", read through `parse_when`, the reading the snooze and remind
-//! pickers give a typed date (research R6, R10).
-
-use chrono::{DateTime, Datelike, NaiveDate, TimeZone};
+//! Read through `parse_when`, the reading the snooze and remind pickers give a typed date.
 use postio_search::date::parse_when;
 
 use super::lexicon::{DEADLINE_KEYWORDS, EVENT_OPENERS, IDIOMS, Idiom};
 
-/// How many words after a keyword can hold its date: "before the release
-/// on Friday", "by Monday, 28 September".
 const WINDOW: usize = 8;
 
-/// The longest date `parse_when` is offered: "Tue 29 Sep 09:00".
 const LONGEST: usize = 4;
 
-/// How far into the window an event's name can reach before its day:
-/// "before our quarterly call on Tuesday".
 const EVENT_WORDS: usize = 5;
 
-/// The deadline a clause names, as the first instant it can mean after
-/// `sent`, the moment the message was written; `None` when it names none,
-/// or one already past.
-///
-/// `lower` is the clause lowercased, with its apostrophes straightened. The
-/// first keyword that names a day wins.
-pub(super) fn deadline<Tz: TimeZone>(lower: &str, sent: &DateTime<Tz>) -> Option<DateTime<Tz>> {
-    let mut keywords: Vec<(usize, &str)> = DEADLINE_KEYWORDS
+/// The first instant the clause's deadline can mean after `sent`; `None` when it names none or one
+/// already past. The first keyword that names a day wins.
+pub(super) fn deadline(lower: &str, sent: &jiff::ZonedDateTime) -> Option<jiff::ZonedDateTime> {
+    deadline_after(lower, sent, DEADLINE_KEYWORDS)
+}
+
+pub(super) fn deadline_after(
+    lower: &str,
+    sent: &jiff::ZonedDateTime,
+    keywords: &[&str],
+) -> Option<jiff::ZonedDateTime> {
+    let mut keywords: Vec<(usize, &str)> = keywords
         .iter()
         .flat_map(|keyword| lower.match_indices(keyword))
         .filter(|(at, keyword)| {
@@ -44,8 +39,7 @@ pub(super) fn deadline<Tz: TimeZone>(lower: &str, sent: &DateTime<Tz>) -> Option
     })
 }
 
-/// The day the words after a keyword name, if they name one.
-fn after_keyword<Tz: TimeZone>(words: &[&str], sent: &DateTime<Tz>) -> Option<DateTime<Tz>> {
+fn after_keyword(words: &[&str], sent: &jiff::ZonedDateTime) -> Option<jiff::ZonedDateTime> {
     let bare: Vec<&str> = words.iter().map(|word| bare(word)).collect();
     if let Some(idiom) = idiom(&bare) {
         return parse_when(&idiom_phrase(idiom, sent), sent.clone());
@@ -53,7 +47,6 @@ fn after_keyword<Tz: TimeZone>(words: &[&str], sent: &DateTime<Tz>) -> Option<Da
     if let Some(found) = phrase_at(words, 0, sent) {
         return found;
     }
-    // "before the release on Friday": an event, named, then the day it is.
     if EVENT_OPENERS.contains(bare.first()?) {
         let on = bare
             .iter()
@@ -64,20 +57,14 @@ fn after_keyword<Tz: TimeZone>(words: &[&str], sent: &DateTime<Tz>) -> Option<Da
     None
 }
 
-/// The longest run of words from `start` that `parse_when` reads, resolved
-/// from `sent`: `Some(None)` when it reads one but the time has gone by,
-/// and `None` when no run from here is a date at all. A bare number is not
-/// a date: "by 10 percent" is not ten o'clock.
-fn phrase_at<Tz: TimeZone>(
+/// `Some(None)` when it reads a date but the time has gone by; `None` when no run is a date. A bare
+/// number is not a date: "by 10 percent" is not ten o'clock.
+fn phrase_at(
     words: &[&str],
     start: usize,
-    sent: &DateTime<Tz>,
-) -> Option<Option<DateTime<Tz>>> {
-    let start_of_day = sent
-        .timezone()
-        .from_local_datetime(&sent.date_naive().and_hms_opt(0, 0, 0)?)
-        .earliest()
-        .unwrap_or_else(|| sent.clone());
+    sent: &jiff::ZonedDateTime,
+) -> Option<Option<jiff::ZonedDateTime>> {
+    let start_of_day = sent.start_of_day().unwrap_or_else(|_| sent.clone());
     let last = words.len().min(start + LONGEST);
     (start + 1..=last).rev().find_map(|end| {
         let phrase = words[start..end]
@@ -91,20 +78,17 @@ fn phrase_at<Tz: TimeZone>(
         {
             return None;
         }
-        // Read from the start of the day, so a phrase whose time has gone
-        // by is still known for a date, and is not cut down to a shorter
-        // one that means something else.
+        // Read from the start of the day, so a phrase whose time has passed is still known for a
+        // date and not cut down to a shorter one that means something else.
         parse_when(&phrase, start_of_day.clone())?;
         Some(parse_when(&phrase, sent.clone()))
     })
 }
 
-/// A word without the punctuation around it.
 fn bare(word: &str) -> &str {
     word.trim_matches(|c: char| !c.is_alphanumeric())
 }
 
-/// The idiom the words open with, after an optional "the".
 fn idiom(bare: &[&str]) -> Option<&'static Idiom> {
     let words = match bare.first() {
         Some(&"the") => &bare[1..],
@@ -116,53 +100,38 @@ fn idiom(bare: &[&str]) -> Option<&'static Idiom> {
         .map(|(_, idiom)| idiom)
 }
 
-/// An idiom as words `parse_when` knows.
-fn idiom_phrase<Tz: TimeZone>(idiom: &Idiom, sent: &DateTime<Tz>) -> String {
+fn idiom_phrase(idiom: &Idiom, sent: &jiff::ZonedDateTime) -> String {
     match idiom {
         Idiom::Tonight => "tonight".to_owned(),
         Idiom::Friday => "friday 18:00".to_owned(),
         Idiom::MonthEnd => {
-            let today = sent.date_naive();
-            let (year, month) = if today.month() == 12 {
-                (today.year() + 1, 1)
-            } else {
-                (today.year(), today.month() + 1)
-            };
-            let last = NaiveDate::from_ymd_opt(year, month, 1)
-                .and_then(|first| first.pred_opt())
-                .unwrap_or(today);
-            format!("{} 18:00", last.format("%Y-%m-%d"))
+            let last = sent.date().last_of_month();
+            format!("{} 18:00", last.strftime("%Y-%m-%d"))
         }
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::{FixedOffset, NaiveDate};
 
     use super::*;
 
-    /// Saturday 26 September 2026 at noon, two hours east of UTC: the day
-    /// US12's scenarios are set on.
-    fn sent() -> DateTime<FixedOffset> {
-        FixedOffset::east_opt(2 * 3600)
-            .expect("an offset")
-            .with_ymd_and_hms(2026, 9, 26, 12, 0, 0)
-            .single()
+    fn sent() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
             .expect("a time")
     }
 
-    fn due(lower: &str) -> Option<NaiveDate> {
-        deadline(lower, &sent()).map(|when| when.date_naive())
+    fn due(lower: &str) -> Option<jiff::civil::Date> {
+        deadline(lower, &sent()).map(|when| when.date())
     }
 
-    fn day(month: u32, day: u32) -> Option<NaiveDate> {
-        NaiveDate::from_ymd_opt(2026, month, day)
+    fn day(month: u32, day: u32) -> Option<jiff::civil::Date> {
+        jiff::civil::Date::new(2026, month as i8, day as i8).ok()
     }
 
     #[test]
     fn a_weekday_is_the_next_one_after_the_message_was_sent() {
-        // US12 scenario 2: sent on Saturday 26 September, due Wed 30 Sep.
         assert_eq!(due("please leave comments by wednesday"), day(9, 30));
         assert_eq!(
             due("please sign the nda and send it back by monday."),
@@ -229,7 +198,6 @@ mod tests {
 
     #[test]
     fn a_when_is_not_a_deadline() {
-        // "On Monday says when, not by when" (the dataset's rule 4).
         assert_eq!(due("don't forget to bring your passport on monday."), None);
         assert_eq!(due("please send it by email on friday."), None);
         assert_eq!(due("please hold it until friday."), None);
@@ -250,7 +218,6 @@ mod tests {
 
     #[test]
     fn a_deadline_already_past_is_none() {
-        // Sent at noon: 9am today has gone by, and nothing can be due then.
         assert_eq!(due("please send it by 9am today"), None);
     }
 }

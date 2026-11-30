@@ -1,15 +1,4 @@
-//! Capture, and `postio://` links, from the controller's side
-//! (specs/009-focus-macos T108; spec 007 US15, screen 25).
-//!
-//! What GTK's `capture.rs` and the window's `open_capture` and `open_link`
-//! did, asserted here so the Mac's capture window behaves the same: `t` and
-//! `n` open it only when a vault is configured, and say how to name one
-//! otherwise (C9); the text is the marker's sentence or the subject, and
-//! `⌥S` swaps the subject in; the preview is the exact line written, with
-//! the message's `postio://` link before the date (C21).
-
 use crate::search_support::{asks, shown};
-use chrono::{NaiveDate, TimeZone, Utc};
 use postio_client::protocol::VaultPicture;
 use postio_config::paths::Platform;
 use postio_config::{Config, FocusConfig};
@@ -23,13 +12,12 @@ use postio_model::{EmailAddress, MessageId, ThreadId};
 use postio_ui::focus_list::FocusRow;
 use postio_ui::keymap::KeyContext;
 
-/// One conversation from Ada, asking for the slides by Friday.
 struct List;
 
 const ASK: &str = "Could you send the slides by Friday?";
 
-fn friday() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 10, 2).expect("a day")
+fn friday() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 10, 2).expect("a day")
 }
 
 impl Rows for List {
@@ -44,11 +32,15 @@ impl Rows for List {
     }
     fn row(&self, position: u32) -> Option<FocusRow> {
         (position == 0).then(|| {
-            let at = Utc.with_ymd_and_hms(2026, 9, 28, 9, 0, 0).unwrap();
-            let due = chrono::Local
-                .from_local_datetime(&friday().and_hms_opt(12, 0, 0).unwrap())
+            let at = jiff::civil::datetime(2026, 9, 28, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .unwrap()
-                .to_utc();
+                .timestamp();
+            let due = friday()
+                .at(12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp();
             FocusRow::conversation(ThreadSummary {
                 id: Some(ThreadId::new(7)),
                 representative: MessageSummary {
@@ -80,6 +72,9 @@ impl Rows for List {
                     when: Some(MarkerWhen::Due(due)),
                     answer: None,
                     cancelled: false,
+                    clash: None,
+                    moved_from: None,
+                    notice: false,
                 }),
                 copies: Vec::new(),
                 muted: None,
@@ -90,19 +85,16 @@ impl Rows for List {
 
 fn mac() -> FocusController {
     let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
-    let today = chrono::Local
-        .from_local_datetime(
-            &NaiveDate::from_ymd_opt(2026, 9, 28)
-                .unwrap()
-                .and_hms_opt(10, 0, 0)
-                .unwrap(),
-        )
+    let today = jiff::civil::Date::new(2026, 9, 28)
+        .ok()
+        .unwrap()
+        .at(10, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap();
     let _ = focus.handle(Input::Clock(Some(today)));
     focus
 }
 
-/// `[focus]` with a vault when `vault`.
 fn config(vault: bool) -> FocusConfig {
     let text = if vault {
         "[focus.vault]\npath = \"/vault.example\"\n"
@@ -126,7 +118,6 @@ fn drawn(effects: &[Effect]) -> Option<CaptureView> {
         })
 }
 
-/// The cursor on the row, `[focus]` as `config`.
 fn ready(config: FocusConfig) -> FocusController {
     let mut focus = mac();
     let _ = focus.handle(Input::Config(config));
@@ -183,7 +174,6 @@ fn with_a_vault_t_opens_capture_on_the_markers_sentence_and_its_day() {
         request,
         Request::Vault { subject, .. } if subject == "Quarterly review"
     )));
-    // `n` from the list opens it as a note.
     let mut focus = ready(config(true));
     let view = drawn(&run(&mut focus, CommandId::CaptureNote)).expect("capture opens");
     assert_eq!(view.mode, CaptureMode::Note);

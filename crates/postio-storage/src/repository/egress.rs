@@ -1,7 +1,5 @@
-//! The egress log (#151): what left this machine, auditable.
-//!
-//! See migration 0018 and `postio_model::egress` for the shape and the
-//! rule — ids, counts and outcomes, never content.
+//! The egress log (#151): what left this machine, auditable; ids, counts and outcomes, never
+//! content (migration 0018).
 
 use postio_model::egress::{EgressEvent, EgressOutcome, EgressSubsystem};
 use postio_model::ids::AccountId;
@@ -10,25 +8,22 @@ use crate::error::Result;
 use crate::sql::{self, RowExt as _, bind};
 use crate::store::Connection;
 
-/// Read and write the egress log on one connection.
 pub struct EgressLogRepository<'a> {
     connection: &'a Connection,
 }
 
 impl<'a> EgressLogRepository<'a> {
-    /// Borrow `connection` for egress reads and writes.
     pub fn new(connection: &'a Connection) -> Self {
         Self { connection }
     }
 
-    /// Append one connection attempt.
     pub async fn record(&self, event: &EgressEvent) -> Result<()> {
         sql::execute(
             self.connection,
             "INSERT INTO egress_log (at, subsystem, account_id, host, port, outcome)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             bind![
-                event.at.timestamp_millis(),
+                event.at.as_millisecond(),
                 event.subsystem.as_str(),
                 event.account.map(AccountId::get),
                 event.host,
@@ -40,8 +35,6 @@ impl<'a> EgressLogRepository<'a> {
         Ok(())
     }
 
-    /// The newest `limit` entries, newest first — what the settings surface
-    /// lists for the user to audit.
     pub async fn recent(&self, limit: u32) -> Result<Vec<EgressEvent>> {
         sql::all(
             self.connection,
@@ -54,7 +47,7 @@ impl<'a> EgressLogRepository<'a> {
                 let account: Option<i64> = row.col(2)?;
                 let outcome: String = row.col(5)?;
                 Ok(EgressEvent {
-                    at: chrono::DateTime::from_timestamp_millis(at).unwrap_or_default(),
+                    at: super::from_millis(at),
                     subsystem: EgressSubsystem::parse(&subsystem)
                         .unwrap_or(EgressSubsystem::Discovery),
                     account: account.map(AccountId::new),
@@ -67,10 +60,8 @@ impl<'a> EgressLogRepository<'a> {
         .await
     }
 
-    /// How many connections the log holds.
-    ///
-    /// The proof the documents promise runs on this: a default test suite
-    /// that touched no network leaves it at zero.
+    /// The proof the documents promise runs on this: a default test suite that touched no network
+    /// leaves it at zero.
     pub async fn count(&self) -> Result<u64> {
         let count: i64 = sql::one(
             self.connection,
@@ -87,7 +78,6 @@ impl<'a> EgressLogRepository<'a> {
 mod tests {
     use super::*;
     use crate::test_support;
-    use chrono::Utc;
 
     #[tokio::test]
     async fn a_connection_round_trips_and_lists_newest_first() {
@@ -97,7 +87,7 @@ mod tests {
         assert_eq!(log.count().await.expect("count"), 0);
 
         let first = EgressEvent {
-            at: Utc::now() - chrono::Duration::minutes(2),
+            at: jiff::Timestamp::now() - jiff::SignedDuration::from_mins(2),
             subsystem: EgressSubsystem::Discovery,
             account: None,
             host: "autoconfig.example.com".to_string(),
@@ -105,7 +95,7 @@ mod tests {
             outcome: EgressOutcome::Failed,
         };
         let second = EgressEvent {
-            at: Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: EgressSubsystem::Imap,
             account: None,
             host: "imap.example.com".to_string(),
@@ -126,13 +116,11 @@ mod tests {
 
     #[tokio::test]
     async fn a_call_to_the_person_s_own_model_is_logged_under_model() {
-        // Spec 007 FR-168: every call to the local model is in the log, in
-        // the same table as the mail protocols' connections (ADR 0009 Q6).
         let database = test_support::memory().await;
         let connection = database.connect().await.expect("checkout");
         let log = EgressLogRepository::new(&connection);
         log.record(&EgressEvent {
-            at: Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: EgressSubsystem::Model,
             account: None,
             host: "127.0.0.1".to_string(),

@@ -1,14 +1,3 @@
-//! `from:` and `to:` that know people, off unless asked
-//! (specs/011-focus-contacts S4, plan 1.3).
-//!
-//! A person writes `from:lovelace` meaning her, not the words that happen to
-//! be in a header. With contact-aware search on, a word that names a contact
-//! finds the mail of every address they own, and `from:@Group` finds the mail
-//! of every member; off, both mean exactly what they always have, so a
-//! frontend that has not adopted people sees the same results as before.
-
-use chrono::{TimeZone, Utc};
-
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, EmailAddress, Message, MessageId};
 use postio_search::facets::Scope;
@@ -17,8 +6,11 @@ use postio_storage::Connection;
 use postio_storage::repository::{ContactGroupRepository, ContactRepository, MessageRepository};
 use postio_storage::test_support;
 
-fn at(hour: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -48,7 +40,6 @@ async fn world() -> World {
             .expect("store");
         message.id
     };
-    // None of the header names say "lovelace": only the contact does.
     let from_work = store(Some("A. L."), "ada@work.example", "me@example.test", 9).await;
     let from_home = store(Some("ada"), "ada@home.example", "me@example.test", 8).await;
     let to_work = store(None, "me@example.test", "ada@work.example", 7).await;
@@ -91,11 +82,12 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str, aware: bool) -> Vec<MessageId> {
-    let mut parsed = parse(query, at(12).date_naive());
+    let mut parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     if aware {
         parsed = parsed.contact_aware();
     }
     let request = SearchRequest {
+        mailboxes: None,
         account: AccountScope::Unified,
         query: &parsed,
         scope: Scope::AllMail,
@@ -128,9 +120,6 @@ async fn off_from_means_the_words_in_the_header_and_nothing_more() {
     );
 }
 
-/// A group named with `@` is explicit syntax, not a word a header might hold,
-/// so it means the group whether or not the frontend has adopted people
-/// (specs/011-focus-contacts S8): Linux has `from:@Group` too.
 #[tokio::test]
 async fn off_from_at_a_group_still_means_the_group() {
     let world = world().await;

@@ -3,11 +3,6 @@ import Testing
 
 @testable import PostioKit
 
-/// The message window's words, as its views draw them (specs/009-focus-macos
-/// T067, T068): every word is the engine's (`focus_message_view`), every
-/// keycap is spelled from the bindings in force, and the one decision the
-/// Mac makes -- which verbs stand in the row and which wait in More -- is
-/// the engine's `foldsIntoMore` applied to the engine's `folds`.
 struct MessageWindowWordsTests {
     static let bindings: [String: String] = [
         "reply": "e", "reply_all": "E", "forward": "f", "archive": "a", "snooze": "s",
@@ -33,7 +28,8 @@ struct MessageWindowWordsTests {
     static func view(
         actions: [FocusVerbFfi] = row,
         more: FocusRowActionFfi? = FocusRowActionFfi(command: "more_actions", label: "More"),
-        marker: MarkerLineFfi? = nil
+        marker: MarkerLineFfi? = nil,
+        signed: SignedMarkFfi? = nil
     ) -> FocusMessageViewFfi {
         FocusMessageViewFfi(
             message: 7, subject: "Harbor API draft v3",
@@ -48,7 +44,8 @@ struct MessageWindowWordsTests {
             date: "Today, 15:22", marker: marker,
             dismiss: FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss"),
             actions: actions, more: more,
-            attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")])
+            attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")],
+            signed: signed)
     }
 
     @Test func theTitleAreaIsTheSubjectThePositionAndOneKJCap() {
@@ -79,7 +76,6 @@ struct MessageWindowWordsTests {
     }
 
     @Test func aDraftOnItsWayDrawsOnlyTheVerbsThatSettleIt() {
-        // `send_verbs`: nothing folds and there is no More.
         let view = Self.view(
             actions: [Self.verb("retry_send", "Retry send"), Self.verb("open_message", "Edit")],
             more: nil)

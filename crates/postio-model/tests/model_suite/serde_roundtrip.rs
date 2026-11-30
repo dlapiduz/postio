@@ -1,5 +1,3 @@
-//! Acceptance: every domain type round-trips through serde.
-
 use chrono::{DateTime, TimeZone, Utc};
 use postio_model::*;
 
@@ -7,6 +5,10 @@ fn at(secs: i64) -> DateTime<Utc> {
     Utc.timestamp_opt(secs, 0)
         .single()
         .expect("valid timestamp")
+}
+
+fn stamp(secs: i64) -> jiff::Timestamp {
+    jiff::Timestamp::from_second(secs).expect("valid timestamp")
 }
 
 fn roundtrip<T>(value: &T) -> T
@@ -47,12 +49,10 @@ fn sample_account() -> Account {
         enabled: true,
         identities: vec![sample_identity()],
         signatures: Vec::new(),
-        // A real number rather than `None`, so the round trip exercises the
-        // field instead of proving `None` survives serialisation.
         max_message_size: Some(25_000_000),
         default_signature_id: Some(SignatureId::new(4)),
         backend: postio_model::account::Backend::Imap,
-        created_at: at(1_000),
+        created_at: stamp(1_000),
         pending_deletion: false,
         is_default: true,
     }
@@ -96,9 +96,10 @@ fn sample_mailbox() -> Mailbox {
         generation: Some(Generation::new(12)),
         uid_next: Some(Uid::new(900)),
         highest_mod_seq: Some(ModSeq::new(4_000)),
-        last_synced_at: Some(at(2_000)),
+        last_synced_at: Some(stamp(2_000)),
         signature_id: Some(SignatureId::new(5)),
         backfill_excluded: false,
+        pending_create: false,
     }
 }
 
@@ -118,7 +119,11 @@ fn sample_attachment() -> Attachment {
 }
 
 fn sample_message() -> Message {
-    let mut message = Message::new(AccountId::new(1), MailboxId::new(3), at(3_000));
+    let mut message = Message::new(
+        AccountId::new(1),
+        MailboxId::new(3),
+        postio_model::chrono_bridge::to_timestamp(at(3_000)),
+    );
     message.id = MessageId::new(5);
     message.thread_id = Some(ThreadId::new(9));
     message.rfc_message_id = Some(RfcMessageId::new("<a@example.com>"));
@@ -134,7 +139,7 @@ fn sample_message() -> Message {
     message.cc = vec![EmailAddress::new(None::<String>, "cc@example.com")];
     message.bcc = vec![EmailAddress::new(None::<String>, "bcc@example.com")];
     message.subject = Some("Re: Contract".into());
-    message.date = Some(at(2_900));
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at(2_900)));
     message.body = MessageBody {
         text: Some("hello".into()),
         html: Some("<p>hello</p>".into()),
@@ -157,7 +162,7 @@ fn sample_message() -> Message {
         flags_dirty: true,
         has_pending_operations: true,
         deleted_locally: false,
-        last_synced_at: Some(at(3_100)),
+        last_synced_at: Some(postio_model::chrono_bridge::to_timestamp(at(3_100))),
     };
     message.raw_blob_id = Some(BlobId::new("sha256:cafe"));
     message
@@ -176,14 +181,12 @@ fn sample_thread() -> Thread {
         unread_count: 1,
         has_attachments: true,
         is_flagged: false,
-        first_at: at(2_800),
-        last_at: at(3_000),
+        first_at: postio_model::chrono_bridge::to_timestamp(at(2_800)),
+        last_at: postio_model::chrono_bridge::to_timestamp(at(3_000)),
     }
 }
 
 fn sample_contact() -> Contact {
-    // Two addresses, a preferred one that is not the first, and every
-    // optional field filled: a `None` proves nothing about the `Some` arm.
     Contact {
         id: ContactId::new(21),
         name: Some("Alice".into()),
@@ -197,24 +200,24 @@ fn sample_contact() -> Contact {
                 id: AddressId::new(7),
                 address: EmailAddress::new(Some("Alice"), "alice@work.example"),
                 times_seen: 10,
-                last_seen_at: Some(at(3_000)),
+                last_seen_at: Some(stamp(3_000)),
                 written: 2,
             },
             ContactAddress {
                 id: AddressId::new(8),
                 address: EmailAddress::new(None::<String>, "alice@home.example"),
                 times_seen: 2,
-                last_seen_at: Some(at(2_000)),
+                last_seen_at: Some(stamp(2_000)),
                 written: 1,
             },
         ],
         seen_name: Some("Alice".into()),
         times_seen: 12,
-        last_seen_at: Some(at(3_000)),
+        last_seen_at: Some(stamp(3_000)),
         written: 3,
         kind: postio_model::ContactKind::Company,
         kind_source: postio_model::KindSource::User,
-        saved_at: Some(at(2_500)),
+        saved_at: Some(stamp(2_500)),
         given_name: Some("Alice".into()),
         family_name: Some("Example".into()),
         show_as: postio_model::ShowAs::LastFirst,
@@ -239,23 +242,17 @@ fn sample_draft() -> Draft {
             text: Some("sure".into()),
             html: Some("<p>sure</p>".into()),
         },
-        // `true` rather than the default, for this file's own reason: a
-        // field set to its default proves nothing about a round trip.
         rich: true,
         body_markdown: Some("sure".into()),
         labels: vec![LabelId::new(2), LabelId::new(4)],
-        // Populated, for the reason `rfc_message_id` is below.
         calendar_reply: Some("BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR\r\n".into()),
-        remind_at: Some(Utc.with_ymd_and_hms(2026, 9, 29, 7, 0, 0).unwrap()),
+        remind_at: Some("2026-09-29T07:00:00Z".parse().unwrap()),
         attachments: vec![],
         state: DraftState::Editing,
-        // Populated rather than `None`: this test exists to prove a field
-        // survives a round trip, and a `None` proves nothing about the
-        // `Some` arm — which is the one carrying ADR 0021's guarantee.
         rfc_message_id: Some(postio_model::RfcMessageId::new("reserved@example.com")),
         server: ServerIdentifiers::default(),
-        created_at: at(3_200),
-        updated_at: at(3_300),
+        created_at: stamp(3_200),
+        updated_at: stamp(3_300),
     }
 }
 
@@ -273,7 +270,7 @@ fn sample_contact_group() -> ContactGroup {
         id: ContactGroupId::new(3),
         name: "Book club".into(),
         uid: Some("group-uid-1".into()),
-        created_at: at(3_400),
+        created_at: stamp(3_400),
     }
 }
 
@@ -313,11 +310,24 @@ fn enums_and_value_objects_round_trip() {
 fn ids_serialize_transparently() {
     assert_eq!(serde_json::to_string(&AccountId::new(4)).unwrap(), "4");
     assert_eq!(serde_json::to_string(&Uid::new(7)).unwrap(), "7");
-    // An address is its own entity now that people own addresses
-    // (specs/005-contacts R1): its id is as opaque as any other.
     assert_eq!(serde_json::to_string(&AddressId::new(9)).unwrap(), "9");
     assert_eq!(
         serde_json::to_string(&RfcMessageId::new("<a@b>")).unwrap(),
         "\"<a@b>\""
     );
+}
+
+#[test]
+fn a_repeat_writes_its_weekdays_by_their_short_names() {
+    let repeat = postio_model::calendar::Repeat {
+        frequency: postio_model::calendar::Frequency::Weekly,
+        interval: 1,
+        weekdays: vec![jiff::civil::Weekday::Monday, jiff::civil::Weekday::Sunday],
+        until: Some(jiff::civil::date(2026, 12, 31)),
+        count: None,
+    };
+    let json = serde_json::to_string(&repeat).expect("serialize");
+    assert!(json.contains(r#""weekdays":["Mon","Sun"]"#), "{json}");
+    assert!(json.contains(r#""until":"2026-12-31""#), "{json}");
+    roundtrip(&repeat);
 }

@@ -13,16 +13,14 @@ workspace = true
 
 [dependencies]
 async-trait = { workspace = true }
-chrono = { workspace = true }
+jiff = { workspace = true }
 
-# The RFC 8620/8621 protocol crate — coroutines plus the std blocking
-# client. No TLS features: connections are opened on this workspace's own
-# cancellable pimalaya-stream, exactly like postio-account's OAuth exchange.
-io-jmap = { version = "0.10.0", default-features = false, features = ["client"] }
+# No TLS features: connections open on the workspace's own cancellable pimalaya-stream.
+io-jmap = { version = "0.11.1", default-features = false, features = ["std"] }
 pimalaya-stream = { workspace = true }
 
-# The MailBackend seam and nothing else: default-features = false leaves
-# io-imap and the IMAP TLS stack out of this crate's tree entirely.
+# The MailBackend seam only: `default-features = false` leaves io-imap and its TLS stack out of the
+# tree.
 postio-account = { version = "0.6.2", path = "../postio-account", default-features = false }
 postio-model = { version = "0.6.2", path = "../postio-model" }
 
@@ -32,4 +30,5 @@ url = { workspace = true }
 postio-workspace-hack.workspace = true
 
 [dev-dependencies]
+serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }

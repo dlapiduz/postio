@@ -1,0 +1,16 @@
+# The formatting toolbar teaches each key beside its icon in a short cap
+# (screens.md), and a key too long for one, `ctrl+alt+1` or `ctrl+alt+s`,
+# is named by the button's tooltip instead. Red on the base, which drew
+# both ten-character caps in the row.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/007-postio-focus screens.md" }
+proof  = "base"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "compose"
+check   = { composer.open = true, keyboard.field = "to", app.focus.composer.toolbar_caps = "ctrl+b ctrl+i ctrl+⇧+s ctrl+⇧+8 ctrl+⇧+7 ctrl+⇧+9 ctrl+⇧+k ctrl+⇧+g" }
+expect  = "A new message opens with the caret in To. The formatting toolbar under the fields shows each icon with a short keycap beside it (`ctrl+b`, Strikethrough's `ctrl+⇧+s` after Italic, `ctrl+⇧+8`, ...) when wide; Heading and Markdown source show their icons alone, with no cap wider than the rest."

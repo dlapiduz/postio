@@ -1,16 +1,15 @@
-//! The evidence a contact's kind is decided from, and the decision stored
-//! (specs/011-focus-contacts S2).
-
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::promoted::{AUTO_GENERATED, PRECEDENCE_BULK, PromotedHeaders};
 use postio_model::{Account, ContactId, ContactKind, EmailAddress, KindSource, MailboxId, Message};
 use postio_storage::repository::{ContactRepository, MessageRepository};
 use postio_storage::test_support::counting::{counted_async, unbounded};
 use postio_storage::{Checkout, test_support};
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 async fn setup() -> (postio_storage::Store, Checkout, Account, MailboxId) {
@@ -20,7 +19,6 @@ async fn setup() -> (postio_storage::Store, Checkout, Account, MailboxId) {
     (database, connection, account, inbox)
 }
 
-/// Stores and records a message from `from`, as sync does.
 async fn received(
     connection: &Checkout,
     account: &Account,

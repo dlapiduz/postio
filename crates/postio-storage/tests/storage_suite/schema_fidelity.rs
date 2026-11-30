@@ -1,17 +1,6 @@
-//! The schema must be able to persist `postio-model` faithfully.
-//!
-//! Repositories are a later bead; this test writes the SQL by hand purely to
-//! prove the *columns exist* and round-trip every field of a fully populated
-//! [`Message`] — the model is the input to the schema, so a missing column is a
-//! schema bug and belongs here rather than three issues later.
-//!
-//! The body columns are deliberately not written here. They are compressed
-//! (ADR 0020), so hand-written SQL cannot produce a value the reader would
-//! accept, and inventing one would prove the opposite of what this file is
-//! for. `tests/body.rs` covers that round trip through the repository, which
-//! is the only thing that may write those columns.
-
-use chrono::{TimeZone, Utc};
+//! Hand-written SQL proving the columns exist and round-trip every field of a populated `Message`.
+//! The body columns are compressed (ADR 0020), so `tests/body.rs` covers them through the
+//! repository.
 use postio_storage::Connection;
 use postio_storage::sql::bind;
 
@@ -26,8 +15,8 @@ async fn migrated() -> (postio_storage::Store, postio_storage::Checkout) {
     (store, connection)
 }
 
-fn millis(datetime: chrono::DateTime<Utc>) -> i64 {
-    datetime.timestamp_millis()
+fn millis(at: jiff::Timestamp) -> i64 {
+    at.as_millisecond()
 }
 
 async fn store_account(connection: &Connection, account: &Account) -> i64 {
@@ -94,7 +83,10 @@ async fn store_mailbox(connection: &Connection, account_id: i64, mailbox: &Mailb
 fn a_full_message(account_id: i64, mailbox_id: i64) -> Message {
     use postio_model::{AccountId, MailboxId};
 
-    let received_at = Utc.with_ymd_and_hms(2026, 2, 3, 4, 5, 6).unwrap();
+    let received_at = jiff::civil::datetime(2026, 2, 3, 4, 5, 6, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut message = Message::new(
         AccountId::new(account_id),
         MailboxId::new(mailbox_id),
@@ -116,7 +108,12 @@ fn a_full_message(account_id: i64, mailbox_id: i64) -> Message {
     message.cc = vec![EmailAddress::new(None::<String>, "dave@example.com")];
     message.bcc = vec![EmailAddress::new(None::<String>, "erin@example.com")];
     message.subject = Some("Re: Invoice 42".to_owned());
-    message.date = Some(Utc.with_ymd_and_hms(2026, 2, 3, 4, 0, 0).unwrap());
+    message.date = Some(
+        jiff::civil::datetime(2026, 2, 3, 4, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
+    );
     message.preview = Some("Here is the invoice you asked for".to_owned());
     message.size = 8_192;
     message.flags = [Flag::Seen, Flag::Flagged, Flag::parse("Work")]
@@ -131,7 +128,12 @@ fn a_full_message(account_id: i64, mailbox_id: i64) -> Message {
     message.sync.body_state = BodyState::Full;
     message.sync.flags_dirty = true;
     message.sync.has_pending_operations = true;
-    message.sync.last_synced_at = Some(Utc.with_ymd_and_hms(2026, 2, 3, 5, 0, 0).unwrap());
+    message.sync.last_synced_at = Some(
+        jiff::civil::datetime(2026, 2, 3, 5, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
+    );
     message.raw_blob_id = Some(postio_model::BlobId::new("blake3:deadbeef"));
     message
 }
@@ -244,10 +246,6 @@ async fn insert_recipients(connection: &Connection, message_id: i64, message: &M
     }
 }
 
-/// The id of `address`, inserting it if it is new.
-///
-/// Migration 0011 shares one row per correspondent, so a hand-written
-/// recipient has to name one rather than carry the string itself.
 async fn address_id(connection: &Connection, address: &EmailAddress) -> i64 {
     connection
         .execute(
@@ -285,8 +283,6 @@ async fn read_addresses(connection: &Connection, message_id: i64, kind: &str) ->
     .expect("query")
 }
 
-/// The columns of a `messages` row this test reads back, so the round trip is
-/// checked field by field rather than through an unreadable tuple.
 struct StoredMessage {
     subject: Option<String>,
     date: Option<i64>,
@@ -346,11 +342,9 @@ async fn a_fully_populated_message_round_trips_through_the_schema() {
     );
     assert_eq!(stored.raw_blob_id.as_deref(), Some("blake3:deadbeef"));
 
-    // Flags survive as a canonical, `\Recent`-free set.
     let restored: FlagSet = stored.flags.split_whitespace().map(Flag::parse).collect();
     assert_eq!(restored, message.flags.persistable());
 
-    // Every address header keeps its order and its display names.
     assert_eq!(
         read_addresses(&connection, message_id, "from").await,
         message.from
@@ -376,7 +370,6 @@ async fn a_fully_populated_message_round_trips_through_the_schema() {
         message.bcc
     );
 
-    // The reference chain that JWZ threading walks survives verbatim, in order.
     let references: String = postio_storage::sql::one(
         &connection,
         "SELECT reference_ids FROM messages WHERE id = ?1",
@@ -561,7 +554,6 @@ async fn a_draft_and_its_recipients_are_storable() {
         .expect("insert draft");
     let draft_id = connection.last_insert_rowid();
 
-    // Draft recipients live in the same table as message recipients.
     for (kind, address) in [("to", &draft.to[0]), ("bcc", &draft.bcc[0])] {
         connection
             .execute(
@@ -625,8 +617,14 @@ async fn a_thread_and_its_membership_are_storable() {
     thread.unread_count = 1;
     thread.has_attachments = true;
     thread.is_flagged = true;
-    thread.first_at = Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap();
-    thread.last_at = Utc.with_ymd_and_hms(2026, 2, 1, 0, 0, 0).unwrap();
+    thread.first_at = jiff::civil::datetime(2026, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
+    thread.last_at = jiff::civil::datetime(2026, 2, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
 
     connection
         .execute(
@@ -649,7 +647,6 @@ async fn a_thread_and_its_membership_are_storable() {
         .expect("insert thread");
     let thread_id = connection.last_insert_rowid();
 
-    // Membership is `messages.thread_id`, not a duplicated id list.
     for _ in 0..2 {
         connection
             .execute(
@@ -729,10 +726,6 @@ async fn labels_apply_to_many_messages_and_cascade() {
 
 #[tokio::test]
 async fn a_person_owns_addresses_and_each_address_keeps_its_own_sightings() {
-    // specs/005-contacts R1/R2: the owner is a column on `addresses`, the
-    // mail's evidence is per (address, account), and the person carries
-    // aggregates. Hand-written SQL proves the columns exist and hold what
-    // they say; the repository is what keeps them in step.
     let (_store, connection) = migrated().await;
     let account = store_account(
         &connection,
@@ -759,7 +752,12 @@ async fn a_person_owns_addresses_and_each_address_keeps_its_own_sightings() {
                      ?1, 'Ada', 'ada lovelace', 'ada lovelace', 5, ?2, 1, 1, 1)",
             bind![
                 home,
-                millis(Utc.with_ymd_and_hms(2026, 2, 3, 0, 0, 0).unwrap())
+                millis(
+                    jiff::civil::datetime(2026, 2, 3, 0, 0, 0, 0)
+                        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                        .unwrap()
+                        .timestamp()
+                )
             ],
         )
         .await
@@ -816,7 +814,6 @@ async fn a_person_owns_addresses_and_each_address_keeps_its_own_sightings() {
     .expect("sum sightings");
     assert_eq!(seen, 5, "each address's sightings stay with the address");
 
-    // A state the schema does not know is refused rather than stored.
     let refused = connection
         .execute(
             "INSERT INTO contacts (source, state, sort_key, name_key, created_at, updated_at)
@@ -826,8 +823,6 @@ async fn a_person_owns_addresses_and_each_address_keeps_its_own_sightings() {
         .await;
     assert!(refused.is_err(), "state is one of live, deleted, merged");
 
-    // A second sighting row for the same address and account is refused:
-    // the evidence has one home per pair.
     let duplicate = connection
         .execute(
             "INSERT INTO contact_sightings (address_id, account_id, times_seen) VALUES (?1, ?2, 1)",

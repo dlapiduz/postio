@@ -1,86 +1,46 @@
-//! Agent access, as Settings shows it (ADR 0010 Q6, #1832).
-//!
-//! `postio-mcp` keeps two things in files: what is shared, as the
-//! `[mcp.accounts."<address>"]` tables of `config.toml`, and an access log,
-//! one JSON line per tool call, beside the store. Q6 says both are readable
-//! and revocable from the settings panel. This is the half of that which is
-//! not a toolkit: what each line says, in the words both frontends use, and
-//! what revoking means.
-//!
-//! **Revoking** takes the account's table out of `[mcp]`
-//! ([`postio_config::revoke_mcp_account`]) and does nothing else. It does not
-//! signal, disconnect or kill an agent that is running: the server reads
-//! `[mcp]` again on every call, so the next call from a running agent finds
-//! the account gone, and the one in flight finishes with what it was already
-//! allowed. [`REVOKE_NOTE`] says so on screen, so nobody reads a revoke as a
-//! promise about a call that has already started.
-//!
-//! **The log holds ids only** (ARCHITECTURE.md §11). [`wanted`] says which
-//! ids a page of calls mentions, the caller resolves them to rows when it
-//! draws, and [`call_line`] writes the sentence over what it found. An id
-//! that no longer resolves (a deleted message) is counted, not named.
-//! The log does not say which agent made a call, because the protocol does
-//! not tell the server that in a form it can trust: the view groups by
-//! account and by tool, which is what the log can vouch for.
+//! Agent access as Settings shows it: shared accounts from `[mcp]` and the access log (ADR 0010
+//! Q6).
+//! Revoking only removes the account's table; a call in flight finishes, the next sees it gone.
+//! The log holds ids only, resolved by the caller (ARCHITECTURE.md §11).
 
-use std::collections::{BTreeSet, HashMap};
-
-use chrono::{DateTime, Utc};
 use postio_config::McpConfig;
 use serde_json::Value;
+use std::collections::{BTreeSet, HashMap};
 
-/// The pane's title.
 pub const TITLE: &str = "Agents";
 
-/// The line under the title.
 pub const DESCRIPTION: &str =
     "Which accounts an AI agent may read through postio-mcp, and what it has done.";
 
-/// What the footer says about where this is kept.
 pub const STORED_IN: &str = "[mcp] in config.toml · read again on every agent call";
 
-/// The heading over the shared accounts.
 pub const SHARED_HEADING: &str = "Shared with agents";
 
-/// The heading over the recent calls.
 pub const ACTIVITY_HEADING: &str = "Recent activity";
 
-/// What the shared list says when it is empty. Off is the default.
 pub const NOTHING_SHARED: &str =
     "No agent can see any account. Sharing is off until you turn it on in config.toml.";
 
-/// What the activity list says when the log has nothing.
 pub const NO_ACTIVITY: &str = "No agent has used Postio yet.";
 
-/// What revoking does and does not do, shown beside the button.
 pub const REVOKE_NOTE: &str =
     "Revoking takes effect on the agent's next call. A call already running finishes.";
 
-/// The heading over the path an agent's client should launch.
 pub const ENTRY_HEADING: &str = "Point your agent at";
 
-/// The button on one shared account.
 pub const REVOKE_ONE: &str = "Revoke";
 
-/// The button that revokes every account.
 pub const REVOKE_ALL: &str = "Revoke all";
 
-/// How many recent calls the view keeps.
 pub const RECENT: usize = 50;
 
-/// One account an agent may read.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SharedAccount {
-    /// The account's address: the key of its table, and what a revoke names.
     pub address: String,
-    /// Which folders: `All folders`, `INBOX, Receipts`, or `No folders`.
     pub folders: String,
-    /// What the agent may do besides read and draft: `Read and draft only`,
-    /// or `Also archive, move and label`.
     pub abilities: String,
 }
 
-/// The accounts `config` shares, by address.
 pub fn shared_accounts(config: &McpConfig) -> Vec<SharedAccount> {
     config
         .accounts
@@ -93,9 +53,16 @@ pub fn shared_accounts(config: &McpConfig) -> Vec<SharedAccount> {
             } else {
                 shared.mailboxes.join(", ")
             };
-            let actions: Vec<&str> = ["archive", "move", "label"]
+            let actions: Vec<&str> = ["archive", "move", "label", "folders"]
                 .into_iter()
                 .filter(|name| shared.actions.iter().any(|action| action == name))
+                .collect();
+            let actions: Vec<&str> = actions
+                .into_iter()
+                .map(|action| match action {
+                    "folders" => "make folders",
+                    other => other,
+                })
                 .collect();
             let abilities = match actions.as_slice() {
                 [] => "Read and draft only".to_owned(),
@@ -111,41 +78,27 @@ pub fn shared_accounts(config: &McpConfig) -> Vec<SharedAccount> {
         .collect()
 }
 
-/// How a call ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CallOutcome {
-    /// It answered.
     Answered,
-    /// It asked for something not shared, or not there.
     Refused,
-    /// The store could not be reached.
     Failed,
 }
 
-/// One line of the access log.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct AgentCall {
-    /// When.
-    pub at: DateTime<Utc>,
-    /// The tool: `search_mail`.
+    pub at: jiff::Timestamp,
     pub tool: String,
-    /// Account ids.
     pub accounts: Vec<i64>,
-    /// Folder ids.
     pub mailboxes: Vec<i64>,
-    /// Message ids returned or acted on.
     pub messages: Vec<i64>,
-    /// Draft ids written.
     pub drafts: Vec<i64>,
-    /// Label ids put on or taken off.
     pub labels: Vec<i64>,
-    /// How it ended.
     pub outcome: CallOutcome,
 }
 
-/// The newest `limit` calls in `log`, newest first. A line that is not a
-/// call (a torn write, a future format) is skipped rather than failing the
-/// page: the log is append-only and read while it is being written.
+/// Skips lines that are not calls (torn write, future format): the log is append-only and
+/// read while it is written.
 pub fn parse_log(log: &str, limit: usize) -> Vec<AgentCall> {
     log.lines()
         .rev()
@@ -164,9 +117,7 @@ fn parse_line(line: &str) -> Option<AgentCall> {
             .unwrap_or_default()
     };
     Some(AgentCall {
-        at: DateTime::parse_from_rfc3339(value.get("at")?.as_str()?)
-            .ok()?
-            .with_timezone(&Utc),
+        at: value.get("at")?.as_str()?.parse::<jiff::Timestamp>().ok()?,
         tool: value.get("tool")?.as_str()?.to_owned(),
         accounts: ids("accounts"),
         mailboxes: ids("mailboxes"),
@@ -181,18 +132,14 @@ fn parse_line(line: &str) -> Option<AgentCall> {
     })
 }
 
-/// The ids a page of calls mentions, so the caller resolves each once.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Wanted {
-    /// Account ids.
     pub accounts: BTreeSet<i64>,
-    /// Folder ids.
     pub mailboxes: BTreeSet<i64>,
     /// Message ids. Only a call that touched one message names it.
     pub messages: BTreeSet<i64>,
 }
 
-/// Which ids `calls` need resolved to be drawn.
 pub fn wanted(calls: &[AgentCall]) -> Wanted {
     let mut wanted = Wanted::default();
     for call in calls {
@@ -208,11 +155,8 @@ pub fn wanted(calls: &[AgentCall]) -> Wanted {
 /// What the ids resolved to. Missing entries are ids that no longer exist.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Names {
-    /// Account id to address.
     pub accounts: HashMap<i64, String>,
-    /// Folder id to path.
     pub mailboxes: HashMap<i64, String>,
-    /// Message id to subject.
     pub messages: HashMap<i64, String>,
 }
 
@@ -232,6 +176,7 @@ fn verb(tool: &str, call: &AgentCall) -> String {
         "list_accounts" => "Listed the shared accounts".to_owned(),
         "list_mailboxes" => "Listed folders".to_owned(),
         "search_mail" => format!("Searched mail, {} found", messages(n)),
+        "mail_stats" => "Counted mail".to_owned(),
         "read_message" => format!("Read {}", messages(n)),
         "read_thread" => format!("Read a thread of {}", messages(n)),
         "create_draft" => "Wrote a draft".to_owned(),
@@ -239,16 +184,17 @@ fn verb(tool: &str, call: &AgentCall) -> String {
         "move_messages" => format!("Moved {}", messages(n)),
         "add_label" => format!("Labelled {}", messages(n)),
         "remove_label" => format!("Unlabelled {}", messages(n)),
+        "create_folder" => "Made the folder".to_owned(),
         other => format!("Called {other}"),
     }
 }
 
-/// What a tool asks to do, after "Tried to".
 fn attempt(tool: &str) -> String {
     match tool {
         "list_accounts" => "list the shared accounts".to_owned(),
         "list_mailboxes" => "list folders".to_owned(),
         "search_mail" => "search mail".to_owned(),
+        "mail_stats" => "count mail".to_owned(),
         "read_message" => "read a message".to_owned(),
         "read_thread" => "read a thread".to_owned(),
         "create_draft" => "write a draft".to_owned(),
@@ -256,6 +202,7 @@ fn attempt(tool: &str) -> String {
         "move_messages" => "move messages".to_owned(),
         "add_label" => "label messages".to_owned(),
         "remove_label" => "unlabel messages".to_owned(),
+        "create_folder" => "make a folder".to_owned(),
         other => format!("call {other}"),
     }
 }
@@ -274,9 +221,14 @@ pub fn call_line(call: &AgentCall, names: &Names) -> String {
         .iter()
         .filter_map(|id| names.mailboxes.get(id).map(String::as_str))
         .collect();
+    let preposition = if call.tool == "create_folder" {
+        ""
+    } else {
+        " in"
+    };
     match folders.as_slice() {
         [] => {}
-        [one] => line.push_str(&format!(" in {one}")),
+        [one] => line.push_str(&format!("{preposition} {one}")),
         [first, rest @ ..] => line.push_str(&format!(" in {first} and {} more", rest.len())),
     }
     let accounts: Vec<&str> = call
@@ -296,8 +248,8 @@ pub fn call_line(call: &AgentCall, names: &Names) -> String {
 }
 
 /// `just now`, `5 min ago`, `3 h ago`, `2 days ago`; a date past a week.
-pub fn when_label(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
-    let seconds = (now - at).num_seconds().max(0);
+pub fn when_label(at: jiff::Timestamp, now: jiff::Timestamp) -> String {
+    let seconds = now.duration_since(at).as_secs().max(0);
     match seconds {
         0..=59 => "just now".to_owned(),
         60..=3599 => format!("{} min ago", seconds / 60),
@@ -306,12 +258,12 @@ pub fn when_label(at: DateTime<Utc>, now: DateTime<Utc>) -> String {
             1 => "1 day ago".to_owned(),
             days => format!("{days} days ago"),
         },
-        _ => at.format("%-d %b %Y").to_string(),
+        _ => at.strftime("%-d %b %Y").to_string(),
     }
 }
 
 /// The line over the activity list: `12 calls · last 5 min ago`.
-pub fn activity_summary(calls: &[AgentCall], now: DateTime<Utc>) -> String {
+pub fn activity_summary(calls: &[AgentCall], now: jiff::Timestamp) -> String {
     match calls.first() {
         None => NO_ACTIVITY.to_owned(),
         Some(latest) => {
@@ -324,28 +276,20 @@ pub fn activity_summary(calls: &[AgentCall], now: DateTime<Utc>) -> String {
     }
 }
 
-/// One recent call, as a row draws it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CallRow {
-    /// `5 min ago`.
     pub when: String,
-    /// [`call_line`]'s sentence.
     pub line: String,
-    /// Whether the call was turned away or failed, for the row's emphasis.
     pub refused: bool,
 }
 
-/// The activity list: [`activity_summary`] over its rows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Activity {
-    /// `12 calls · last 5 min ago`, or [`NO_ACTIVITY`].
     pub summary: String,
-    /// Newest first.
     pub calls: Vec<CallRow>,
 }
 
-/// `calls` as of `now`, over what their ids resolved to.
-pub fn activity(calls: &[AgentCall], names: &Names, now: DateTime<Utc>) -> Activity {
+pub fn activity(calls: &[AgentCall], names: &Names, now: jiff::Timestamp) -> Activity {
     Activity {
         summary: activity_summary(calls, now),
         calls: calls
@@ -365,10 +309,8 @@ mod tests {
 
     use super::*;
 
-    fn at(text: &str) -> DateTime<Utc> {
-        DateTime::parse_from_rfc3339(text)
-            .unwrap()
-            .with_timezone(&Utc)
+    fn at(text: &str) -> jiff::Timestamp {
+        text.parse().unwrap()
     }
 
     #[test]
@@ -383,6 +325,7 @@ mod tests {
         let config = Config::from_toml_str(
             "[mcp.accounts.\"ada@example.com\"]\nmailboxes = [\"INBOX\", \"Receipts\"]\n\
              [mcp.accounts.\"grace@example.com\"]\nmailboxes = [\"*\"]\nactions = [\"label\", \"archive\"]\n\
+             [mcp.accounts.\"lin@example.com\"]\nmailboxes = [\"*\"]\nactions = [\"folders\", \"move\"]\n\
              [mcp.accounts.\"nobody@example.com\"]\n",
         )
         .unwrap();
@@ -392,6 +335,10 @@ mod tests {
         assert_eq!(row("ada@example.com").abilities, "Read and draft only");
         assert_eq!(row("grace@example.com").folders, "All folders");
         assert_eq!(row("grace@example.com").abilities, "Also archive and label");
+        assert_eq!(
+            row("lin@example.com").abilities,
+            "Also move and make folders"
+        );
         assert_eq!(row("nobody@example.com").folders, "No folders");
     }
 
@@ -434,7 +381,6 @@ mod tests {
 
     #[test]
     fn the_activity_is_rows_ready_to_draw_newest_first() {
-        // What both panes draw, so neither maps calls to rows its own way.
         let calls = parse_log(LOG, 10);
         let shown = activity(&calls, &Names::default(), at("2026-10-16T11:35:00+00:00"));
         assert_eq!(shown.summary, "3 calls \u{b7} last 5 min ago");
@@ -480,6 +426,23 @@ mod tests {
     }
 
     #[test]
+    fn a_made_folder_is_named_as_the_folder_made() {
+        let log = concat!(
+            r#"{"at":"2026-10-16T10:00:00+00:00","tool":"create_folder","accounts":[1],"mailboxes":[9],"messages":[],"drafts":[],"labels":[],"outcome":"answered"}"#,
+            "\n",
+        );
+        let names = Names {
+            accounts: HashMap::from([(1, "ada@example.com".to_owned())]),
+            mailboxes: HashMap::from([(9, "Projects/Clients".to_owned())]),
+            messages: HashMap::new(),
+        };
+        assert_eq!(
+            call_line(&parse_log(log, 10)[0], &names),
+            "Made the folder Projects/Clients \u{b7} ada@example.com"
+        );
+    }
+
+    #[test]
     fn a_refused_call_says_so_and_an_id_that_is_gone_is_not_named() {
         let calls = parse_log(LOG, 10);
         let line = call_line(&calls[0], &Names::default());
@@ -491,7 +454,6 @@ mod tests {
         let wanted = wanted(&parse_log(LOG, 10));
         assert_eq!(wanted.accounts, BTreeSet::from([1, 2]));
         assert_eq!(wanted.mailboxes, BTreeSet::from([7]));
-        // The search returned two messages: a count, no subject to look up.
         assert_eq!(wanted.messages, BTreeSet::from([11]));
     }
 

@@ -1,12 +1,3 @@
-//! The account-detail "Rebuild search index" action (#981).
-//!
-//! The maintainer's own decision on #981 names three properties an
-//! implementation has to keep: it is a pure local rebuild, reachable
-//! per-account, and it reports progress as it goes rather than running
-//! silently. These are the pass's own promises; `postio-index`'s tests
-//! already hold the row-level ones (a cleared index is a candidate again,
-//! and only for the account that was cleared).
-
 use postio_model::{BodyState, Message};
 use postio_search::facets::Scope;
 use postio_storage::Connection;
@@ -14,17 +5,23 @@ use postio_storage::repository::{AccountRepository, MessageRepository};
 use postio_storage::test_support;
 
 async fn hits(connection: &Connection, account: postio_model::AccountId, query: &str) -> usize {
-    let parsed = postio_search::parse(query, chrono::Utc::now().date_naive());
+    let parsed = postio_search::parse(
+        query,
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
+    );
     postio_index::search(
         connection,
         &postio_index::SearchRequest {
+            mailboxes: None,
             account: postio_model::AccountScope::Account(account),
             query: &parsed,
             scope: Scope::AllMail,
             limit: 500,
             order: postio_search::ResultOrder::Relevance,
         },
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("search runs")
@@ -56,13 +53,9 @@ async fn a_rebuild_makes_mail_findable_again_and_reports_progress_as_it_goes() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
 
     let messages = MessageRepository::new(&connection);
-    let mut message = Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.subject = Some("Quarterly engine notes".to_string());
     messages.create(&mut message).await.expect("create");
-    // A real stored body -- not just a role played by `index_body_of` --
-    // because `reindex_account`'s own body pass reads it back the ordinary
-    // way (`MessageRepository::body`) to write it again, and a message
-    // with no stored body re-indexes to nothing.
     messages
         .set_body(
             message.id,
@@ -137,7 +130,7 @@ async fn a_rebuild_touches_only_the_account_it_was_asked_for() {
         (first.id, first_inbox, "alpha"),
         (second.id, second_inbox, "beta"),
     ] {
-        let mut message = Message::new(account, inbox, chrono::Utc::now());
+        let mut message = Message::new(account, inbox, jiff::Timestamp::now());
         messages.create(&mut message).await.expect("create");
         messages
             .set_body(

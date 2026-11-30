@@ -10,6 +10,7 @@
 //! it a file of its own in `tests/` and say why at its top.
 
 mod bar;
+mod calendar;
 mod capture;
 mod compose;
 mod contact_edit;
@@ -22,6 +23,7 @@ mod digest;
 mod edge_cases;
 mod feed;
 mod filtered;
+mod footers;
 mod history;
 mod keymap;
 mod keys;
@@ -30,6 +32,7 @@ mod pickers;
 mod results;
 mod search_support;
 mod search_threads;
+mod source;
 mod states;
 mod surfaces;
 mod thread_compose;

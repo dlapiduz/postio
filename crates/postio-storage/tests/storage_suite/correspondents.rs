@@ -1,25 +1,20 @@
-//! Who the person has written to (spec 007, data-model.md
-//! "`correspondents`"): one row per address, counting the messages sent
-//! with it in To, Cc or Bcc. What the filter's "you wrote to them" guard
-//! (FR-111) and completion's "wrote N times" (FR-052) read.
-
-use chrono::{DateTime, TimeZone, Utc};
 use postio_model::{Account, EmailAddress, Identity, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{AccountRepository, CorrespondentRepository, MessageRepository};
 use postio_storage::test_support;
 use postio_storage::test_support::counting::{counted_async, scans};
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 25, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 25, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 fn address(address: &str) -> EmailAddress {
     EmailAddress::new(None::<String>, address)
 }
 
-/// An account that sends as `ada@example.com` and, through a second
-/// identity, as `Ada@Harbour.Example`, with a Sent folder.
 async fn sender(connection: &Connection) -> (Account, postio_model::MailboxId) {
     let mut account = Account::new("Ada", address("ada@example.com"));
     let mut identity = Identity::new(
@@ -36,7 +31,6 @@ async fn sender(connection: &Connection) -> (Account, postio_model::MailboxId) {
     (account, sent)
 }
 
-/// A message sent at `hour` to `to`, copying `cc`, blind-copying `bcc`.
 async fn sent(
     connection: &Connection,
     (account, mailbox): (&Account, postio_model::MailboxId),
@@ -56,7 +50,7 @@ async fn sent(
         .expect("a sent message")
 }
 
-async fn written(connection: &Connection, to: &str) -> Option<(u32, Option<DateTime<Utc>>)> {
+async fn written(connection: &Connection, to: &str) -> Option<(u32, Option<jiff::Timestamp>)> {
     CorrespondentRepository::new(connection)
         .get(&address(to))
         .await
@@ -70,8 +64,6 @@ async fn sending_to_three_addresses_adds_one_to_each() {
     let connection = database.connect().await.expect("checkout");
     let (account, mailbox) = sender(&connection).await;
     let here = (&account, mailbox);
-    // Three people -- one of them twice -- and the sender's own two
-    // addresses, which are nobody the person "wrote to".
     let message = sent(
         &connection,
         here,
@@ -101,8 +93,6 @@ async fn sending_to_three_addresses_adds_one_to_each() {
     for own in ["ada@example.com", "ada@harbour.example"] {
         assert_eq!(written(&connection, own).await, None, "{own} is the sender");
     }
-    // The instrument counts reads: the sender's own addresses, once, and
-    // nothing per recipient -- the counts are one write whatever the send.
     assert_eq!(counts.statements, 1, "{counts:?}");
 }
 
@@ -133,7 +123,6 @@ async fn each_message_counts_once_and_a_send_that_failed_takes_its_one_back() {
         "two messages, the later one last"
     );
 
-    // The later send failed: nothing was delivered, so nothing was written.
     correspondents
         .unrecord_sent(account.id, second)
         .await
@@ -263,7 +252,6 @@ async fn the_people_written_to_are_found_in_one_statement_and_counted() {
     assert_eq!(counts["grace@example.com"], 2);
     assert_eq!(counts["linus@example.org"], 1);
 
-    // A send that failed takes its count back; zero is not "written to".
     correspondents
         .unrecord_sent(account.id, first)
         .await

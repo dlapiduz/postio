@@ -1,10 +1,5 @@
-//! A host that starts its idle passes empties Junk and Trash as configured
-//! (#1932): old mail is purged through the queue, Flagged and young mail is
-//! left, and with the setting off (the default) nothing is.
-
 use std::time::{Duration, Instant};
 
-use chrono::{Duration as Days, Utc};
 use postio_core::retention::AutoEmpty;
 use postio_host::Host;
 use postio_model::{Flag, MailboxRole, Message, Operation};
@@ -21,7 +16,7 @@ fn runtime() -> tokio::runtime::Runtime {
 async fn purges(database: &postio_storage::Store, account: postio_model::AccountId) -> usize {
     let connection = database.connect().await.expect("checkout");
     OperationQueueRepository::new(&connection)
-        .pending(account, Utc::now())
+        .pending(account, jiff::Timestamp::now())
         .await
         .expect("queue")
         .iter()
@@ -50,7 +45,11 @@ fn start(
             .await
             .expect("role");
         for (days, flagged) in [(60, false), (60, false), (60, true), (2, false)] {
-            let mut message = Message::new(account.id, trash.id, Utc::now() - Days::days(days));
+            let mut message = Message::new(
+                account.id,
+                trash.id,
+                jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days),
+            );
             if flagged {
                 message.flags.insert(Flag::Flagged);
             }

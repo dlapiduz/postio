@@ -1,0 +1,45 @@
+# Typing the inline constructs (spec 014 US1, scenarios 1, 2, 6 and 7):
+# `~~` strikes, a backtick run is inline code, a backslash keeps the marker
+# after it literal, and mod+shift+s strikes what is typed next and lights
+# the toolbar's Strikethrough button.
+#
+# New behaviour, red on `main`: the WebView refuses strikethrough and
+# inline code with "in the Markdown view for now". On the native surface
+# by its preset until spec 015's step 4 makes it the only one.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/014-compose-formatting US1" }
+preset = "native-composer"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "A reply opens with the caret in the body, above the quote."
+
+[[step]]
+type    = "~~Tuesday~~ Wednesday"
+check   = { keyboard.field = "body" }
+expect  = "Tuesday is struck through in muted ink and no tilde is left; Wednesday follows in plain text."
+
+[[step]]
+type    = ", run `make check` first"
+check   = { keyboard.field = "body" }
+expect  = "make check is inline code in the monospace face on its code ground, with no backticks left; first follows in plain text."
+
+[[step]]
+type    = ", \\*not italic\\*"
+check   = { keyboard.field = "body" }
+expect  = "The words read *not italic* with both asterisks and no backslash, and nothing is italic."
+
+[[step]]
+key     = "ctrl+shift+s"
+check   = { keyboard.field = "body", app.focus.composer.marks = "strikethrough" }
+expect  = "The toolbar's Strikethrough button lights at the caret, and no notice about the Markdown view appears under the editor."
+
+[[step]]
+type    = " or not"
+check   = { keyboard.field = "body", app.focus.composer.marks = "strikethrough" }
+expect  = "or not is typed struck through, and the Strikethrough button stays lit."

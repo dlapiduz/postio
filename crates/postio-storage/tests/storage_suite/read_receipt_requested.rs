@@ -1,10 +1,3 @@
-//! `read_receipt_requested` round-trips through storage and the pane's count
-//! reflects it (#970).
-//!
-//! Postio never sends a read receipt automatically (CLAUDE.md's privacy
-//! section) — this is only the record of how often one was asked, the same
-//! denormalize-at-ingest shape `messages.list_id` already uses.
-
 #![allow(clippy::disallowed_methods)] // the crate's own code prepares through `sql::statement`; a test may reach the engine directly
 
 use postio_model::AccountId;
@@ -36,7 +29,7 @@ async fn a_requested_receipt_survives_a_round_trip_through_storage() {
     let repository = MessageRepository::new(&connection);
 
     let mut asked =
-        postio_model::mime::parse(ASKED).into_message(account.id, mailbox, chrono::Utc::now());
+        postio_model::mime::parse(ASKED).into_message(account.id, mailbox, jiff::Timestamp::now());
     let id = repository.create(&mut asked).await.expect("create");
 
     let reloaded = repository
@@ -57,8 +50,11 @@ async fn a_message_that_never_asked_stores_false() {
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
     let repository = MessageRepository::new(&connection);
 
-    let mut plain =
-        postio_model::mime::parse(NOT_ASKED).into_message(account.id, mailbox, chrono::Utc::now());
+    let mut plain = postio_model::mime::parse(NOT_ASKED).into_message(
+        account.id,
+        mailbox,
+        jiff::Timestamp::now(),
+    );
     let id = repository.create(&mut plain).await.expect("create");
 
     let reloaded = repository
@@ -89,17 +85,23 @@ async fn the_count_is_scoped_to_its_own_account_and_ignores_ones_that_never_aske
         .id;
 
     for _ in 0..2 {
-        let mut asked =
-            postio_model::mime::parse(ASKED).into_message(mine.id, mine_inbox, chrono::Utc::now());
+        let mut asked = postio_model::mime::parse(ASKED).into_message(
+            mine.id,
+            mine_inbox,
+            jiff::Timestamp::now(),
+        );
         repository.create(&mut asked).await.expect("create");
     }
-    let mut plain =
-        postio_model::mime::parse(NOT_ASKED).into_message(mine.id, mine_inbox, chrono::Utc::now());
+    let mut plain = postio_model::mime::parse(NOT_ASKED).into_message(
+        mine.id,
+        mine_inbox,
+        jiff::Timestamp::now(),
+    );
     repository.create(&mut plain).await.expect("create");
     let mut theirs = postio_model::mime::parse(ASKED).into_message(
         theirs_owner.id,
         theirs_inbox,
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     );
     repository.create(&mut theirs).await.expect("create");
 

@@ -1,29 +1,24 @@
-//! What Focus has classified (spec 007, data-model.md "`focus_classified`"):
-//! a record per message, stage and classifier version, and the catch-up's
-//! read of what has none at the current version -- recent inbox mail whose
-//! body is here, newest first (FR-141).
-
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::{BodyState, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{FocusClassifiedRepository, FocusStage, MessageRepository};
 use postio_storage::test_support::{self, counting::counted_async};
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 30, 12, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 30, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
-fn since() -> DateTime<Utc> {
-    now() - TimeDelta::days(30)
+fn since() -> jiff::Timestamp {
+    now() - jiff::SignedDuration::from_hours(24 * 30)
 }
 
-/// A message in `mailbox`, received `ago` before now, with its body in
-/// `state`.
 async fn message(
     connection: &Connection,
     account: postio_model::AccountId,
     mailbox: postio_model::MailboxId,
-    ago: TimeDelta,
+    ago: jiff::SignedDuration,
     state: BodyState,
 ) -> MessageId {
     let messages = MessageRepository::new(connection);
@@ -36,7 +31,6 @@ async fn message(
     id
 }
 
-/// The version `message` is recorded at for `stage`, if it is.
 async fn recorded(connection: &Connection, message: MessageId, stage: &str) -> Option<i64> {
     postio_storage::sql::first(
         connection,
@@ -54,7 +48,7 @@ async fn the_catch_up_reads_recent_inbox_mail_with_a_body_and_no_record_newest_f
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let archive = test_support::mailbox(&connection, &account, "Archive").await;
-    let hours = TimeDelta::hours;
+    let hours = jiff::SignedDuration::from_hours;
 
     let newest = message(&connection, account.id, inbox, hours(1), BodyState::Full).await;
     let partial = message(&connection, account.id, inbox, hours(2), BodyState::Partial).await;
@@ -70,7 +64,7 @@ async fn the_catch_up_reads_recent_inbox_mail_with_a_body_and_no_record_newest_f
         &connection,
         account.id,
         inbox,
-        TimeDelta::days(40),
+        jiff::SignedDuration::from_hours(24 * 40),
         BodyState::Full,
     )
     .await;
@@ -102,8 +96,6 @@ async fn the_catch_up_reads_recent_inbox_mail_with_a_body_and_no_record_newest_f
         "a batch at a time"
     );
 
-    // Classified at this version: done. At another, or at another stage:
-    // still to do.
     focus
         .record(&[newest], FocusStage::Body, 1)
         .await
@@ -135,7 +127,7 @@ async fn a_record_is_one_per_message_and_stage_at_the_latest_version() {
         &connection,
         account.id,
         inbox,
-        TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         BodyState::Full,
     )
     .await;
@@ -160,9 +152,6 @@ async fn a_record_is_one_per_message_and_stage_at_the_latest_version() {
 
 #[tokio::test]
 async fn the_catch_up_s_read_is_one_statement_that_seeks() {
-    // FR-141: the catch-up runs in the background over the last 30 days of
-    // an inbox, a batch at a time. Each batch is one statement, its rows are
-    // the batch, and it walks the inbox's own index newest first.
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
@@ -171,7 +160,7 @@ async fn the_catch_up_s_read_is_one_statement_that_seeks() {
             &connection,
             account.id,
             inbox,
-            TimeDelta::hours(hour),
+            jiff::SignedDuration::from_hours(hour),
             BodyState::Full,
         )
         .await;
@@ -205,14 +194,11 @@ async fn the_catch_up_s_read_is_one_statement_that_seeks() {
 
 #[tokio::test]
 async fn of_the_bodies_that_landed_the_stage_takes_recent_inbox_mail_it_has_not_classified() {
-    // The body stage hears of bodies as they land, in any folder, and takes
-    // the same mail its catch-up would: in an inbox, recent, body here, and
-    // not yet classified at this version. Newest first, in one statement.
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let archive = test_support::mailbox(&connection, &account, "Archive").await;
-    let hours = TimeDelta::hours;
+    let hours = jiff::SignedDuration::from_hours;
     let older = message(&connection, account.id, inbox, hours(3), BodyState::Full).await;
     let newer = message(&connection, account.id, inbox, hours(1), BodyState::Full).await;
     let done = message(&connection, account.id, inbox, hours(2), BodyState::Full).await;
@@ -228,7 +214,7 @@ async fn of_the_bodies_that_landed_the_stage_takes_recent_inbox_mail_it_has_not_
         &connection,
         account.id,
         inbox,
-        TimeDelta::days(40),
+        jiff::SignedDuration::from_hours(24 * 40),
         BodyState::Full,
     )
     .await;
@@ -253,14 +239,11 @@ async fn of_the_bodies_that_landed_the_stage_takes_recent_inbox_mail_it_has_not_
 
 #[tokio::test]
 async fn the_filing_catch_up_reads_inbox_mail_filed_since_a_mark_newest_first() {
-    // FR-134, US9 scenario 8: mail another app filed while Focus was closed
-    // -- every message after the newest one Focus had accounted for -- and
-    // not yet filed at this classifier's version, newest first.
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let archive = test_support::mailbox(&connection, &account, "Archive").await;
-    let hours = TimeDelta::hours;
+    let hours = jiff::SignedDuration::from_hours;
     let before = message(
         &connection,
         account.id,

@@ -1,9 +1,13 @@
-//! The sender-authenticity line a reading carries (#1928): the account's
-//! provider decides which `Authentication-Results` is believed.
-
-use chrono::Utc;
 use postio_model::{Account, EmailAddress, Message};
-use postio_session::reading::sender_warning;
+use postio_session::reading::authenticity;
+
+async fn sender_warning(
+    connection: &postio_storage::Checkout,
+    row: &postio_model::Message,
+    headers: Option<&str>,
+) -> Option<String> {
+    authenticity(connection, row, headers).await.warning
+}
 use postio_storage::repository::AccountRepository;
 use postio_storage::test_support;
 
@@ -27,7 +31,11 @@ async fn account_at(connection: &postio_storage::Checkout, host: &str) -> Accoun
 }
 
 fn from(name: Option<&str>, address: &str, account: &Account) -> Message {
-    let mut message = Message::new(account.id, postio_model::MailboxId::new(1), Utc::now());
+    let mut message = Message::new(
+        account.id,
+        postio_model::MailboxId::new(1),
+        jiff::Timestamp::now(),
+    );
     message.from = vec![EmailAddress::new(name, address)];
     message
 }

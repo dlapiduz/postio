@@ -1,20 +1,15 @@
-//! Who might be the same person (specs/005-contacts User Story 4, R11).
-//!
-//! Two live people whose names match, or an address that answered mail sent
-//! to another, are offered as a pair with the evidence; a pair the user
-//! dismissed is never offered again, whatever mail or joins come after; and
-//! nothing here ever joins anyone.
-
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{Account, ContactView, EmailAddress, MailboxId, Message, SuggestionReason};
 use postio_storage::Connection;
 use postio_storage::repository::ContactRepository;
 use postio_storage::test_support;
 use postio_storage::test_support::counting::{counted_async, install, scans};
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 async fn setup() -> (
@@ -47,7 +42,6 @@ async fn from(
     }
 }
 
-/// Each suggestion as its two preferred addresses, sorted, and its reason.
 async fn offered(connection: &Connection) -> Vec<(Vec<String>, SuggestionReason)> {
     ContactRepository::new(connection)
         .suggestions(50)
@@ -171,7 +165,7 @@ async fn a_dismissed_pair_stays_dismissed_through_mail_and_joins() {
     let [a, b] = [found[0].people[0].id, found[0].people[1].id];
     let people_before = contacts.count(ContactView::Everyone).await.expect("count");
 
-    contacts.dismiss(a, b).await.expect("dismiss");
+    contacts.dismiss(&[(a, b)]).await.expect("dismiss");
     assert!(offered(&connection).await.is_empty());
     assert_eq!(
         contacts.count(ContactView::Everyone).await.expect("count"),
@@ -193,7 +187,6 @@ async fn a_dismissed_pair_stays_dismissed_through_mail_and_joins() {
         "more mail changes nothing"
     );
 
-    // One side joins a third address; the dismissal still spans them.
     from(
         &connection,
         &account,
@@ -255,8 +248,6 @@ async fn the_suggestions_read_is_bounded_and_scans_nothing_it_does_not_need() {
         counts.statements
     );
     for sql in test_support::contact_suggestion_statements() {
-        // The reply candidates are the evidence and are read whole; every
-        // other step has to seek.
         let scanned: Vec<String> = scans(&connection, &sql)
             .await
             .into_iter()

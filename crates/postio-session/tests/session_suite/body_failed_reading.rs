@@ -1,7 +1,3 @@
-//! A message whose body will not download says so, instead of promising it
-//! for ever (#1918).
-
-use chrono::Utc;
 use postio_model::{BodyState, EmailAddress, Message};
 use postio_session::reading::{Body, load_with_row};
 use postio_storage::repository::MessageRepository;
@@ -12,7 +8,7 @@ async fn a_headers_only_message() -> (postio_storage::Store, postio_model::Messa
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.sync.body_state = BodyState::HeadersOnly;
     let id = MessageRepository::new(&connection)

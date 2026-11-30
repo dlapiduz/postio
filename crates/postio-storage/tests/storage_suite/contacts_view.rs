@@ -1,13 +1,8 @@
-//! What the Contacts view reads (specs/011-focus-contacts S7): the list by
-//! kind tab, the strip's counts and review queue, and a card in one go.
-//! Every read is a seek over the kind index, the counts or the address
-//! rings, which the plans below hold to.
-
 use postio_model::{ContactArrival, ContactKind, ContactTab, ContactView, month_key};
 use postio_storage::repository::{ContactCursor, ContactRepository};
 use postio_storage::test_support::counting::unbounded;
 
-use super::contact_stats::{at, mail, person, setup};
+use super::contact_stats::{at, mail, person, setup, stamp};
 
 async fn kind_of(connection: &postio_storage::Checkout, email: &str, kind: &str) {
     postio_storage::sql::execute(
@@ -232,7 +227,6 @@ async fn the_strip_counts_come_from_the_counts_table_and_the_queue_is_capped() {
     );
     assert_eq!(overview.building, None);
 
-    // Someone written to often and never saved is worth a look.
     for day in 1..=3 {
         mail(
             &connection,
@@ -297,7 +291,7 @@ async fn a_card_is_read_whole_from_the_rings() {
     let contacts = ContactRepository::new(&connection);
 
     let card = contacts
-        .card(sender, month_key(at(2026, 1, 1)))
+        .card(sender, month_key(stamp(2026, 1, 1)))
         .await
         .unwrap()
         .expect("a card");
@@ -339,4 +333,21 @@ async fn a_card_is_read_whole_from_the_rings() {
             "bounded by the ring: {sql}"
         );
     }
+    let keys = ContactRepository::explain_card_keys(1);
+    assert_eq!(
+        unbounded(
+            &connection,
+            &keys,
+            &[
+                "public_key_addresses",
+                "public_keys",
+                "addresses",
+                "public_key_sources",
+                "contact_accepted_keys"
+            ]
+        )
+        .await,
+        Vec::<String>::new(),
+        "every key table is reached by index: {keys}"
+    );
 }

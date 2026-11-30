@@ -250,7 +250,10 @@ Reply in the open message puts Send where Reply was.
   values in ink 12 px after it.
 - **Formatting toolbar.** The composer's icon buttons, the shared 26 px
   ghost, in one row under the fields, its first button at the column's left
-  edge. The paperclip and "Attach another" are hidden: Attach is a verb in
+  edge. Each shows its keycap beside its icon; a column under 720 px (the
+  1024 × 768 dialog) keeps the icons alone and the tooltips name the keys.
+  A key too long for a cap (`ctrl+alt+1`, over eight characters) is named
+  by its tooltip alone at any width. The paperclip and "Attach another" are hidden: Attach is a verb in
   the action row, and one control for one verb is the rule.
 - **Editor.** On the dialog's surface, reading its ground, inks, accent and
   hairlines from probes styled with the dialog's roles, as the open
@@ -263,7 +266,7 @@ Reply in the open message puts Send where Reply was.
 | State | What the composer shows |
 |---|---|
 | Empty (new message) | "New message", "Plain text · 0 words"; the caret in To; an empty editor on the dialog's surface. Send is live: sending with no recipient is refused with its reason |
-| Reply, reply all, forward | The title names it; recipients as chips; "Re:" on the subject; the thread's labels with "from the thread"; the caret above the quote, folded to one "▸ Quoted message" line in muted ink on a hairline rule. The subtitle counts what will be sent, the quote included |
+| Reply, reply all, forward | The title names it; recipients as chips; "Re:" on the subject; the thread's labels with "from the thread"; the caret above the quote, folded to one "▸ Quoted message" line in muted ink on a hairline rule (on the native composer, behind its switch until spec 015's step 4: tinted and folded to its first three lines, Q2 = A). The subtitle counts the words the person wrote: not the quote, the signature or a drawn marker |
 | Attachments | "Attachments" under the editor, in the column, then each file's name, its size and its remove button (shot 32) |
 | Invalid recipient | The warning line under the editor ("Grac in To does not look like an address"); Send stays live and asks before sending |
 | Sending | Not a state of the dialog: Send writes the Outbox and closes it at once (local-first); the list's toast says what happened |
@@ -574,6 +577,45 @@ the Filtering switch writing the file and the inbox's strip following it)
 and `settings_wiring`; filmed by `screens/settings-filtering`,
 `settings-filtering-off`, `settings-filtering-lists` and
 `settings/find-a-setting-finds-filtering`.
+
+## A notice's to-do
+
+T227, decided with `/ux-architect` (2026-11-22). A bill, an overdue
+notice, "complete your forms before your appointment", "your card expires,
+update it": automated mail the needs-action guard never asks (an automated
+sender, a bulk sender's header, a machine entry in the senders table) can
+still hold the one thing in the inbox to act on.
+
+- **What marks one.** A few strong patterns only, in the message's own
+  text: an amount due with a day, or the word overdue with an amount; a
+  "complete your ..." before an appointment's day; a reminder to update or
+  renew something with a day. At most one per message, like a person's.
+  Never in list mail, nor in mail filed as spam, promotion or social; a
+  receipt, notification or unfiled automated message may hold one.
+- **How it reads.** It is a to-do: the same "To-do" chip, the due day, the
+  sentence quoted verbatim (the amount is in it), and the to-do's verbs,
+  Snooze `s` and Task `t` with a vault. One word and one set of verbs for
+  one kind of obligation; the row's sender block already says who asks.
+- **How it differs.** The chip is drawn in the secondary ink, not the
+  accent: the accent says a person is waiting on the reader, and a bill
+  should not compete with a colleague for the same eye. Its accessible name
+  is "To-do from an automated sender". Nothing else in the row changes, so
+  missing the difference loses nothing.
+- **Correcting it.** Dismissing one as wrong counts towards that sender's
+  `stop_markers` for to-dos, as a person's does, and Settings lists it the
+  same way ("To-dos in mail from ...").
+- **States.** Empty: no marker. Partial: mail whose body is not on this
+  machine is not marked, and no body is fetched for it. Nothing loads,
+  goes offline or fails: it is read from the local store. Narrow: as a
+  person's to-do.
+- **Stored as** the `notice` source beside `calendar`, `detector`, `model`
+  and `reminder`.
+
+Rejected: a chip word of its own ("Due", "Action required", "Bill"), a
+fifth marker word for verbs the to-do already has; a separate pile or
+section for notices, a new kind of surface over the one list; drawing it
+in the accent like a person's ask, where a run of bills would drown the
+one colleague waiting.
 
 ## Rendering them
 

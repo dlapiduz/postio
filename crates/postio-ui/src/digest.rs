@@ -1,24 +1,12 @@
-//! Digest rules, read in the one query language (spec 007 T132).
-//!
-//! `postio-config` keeps a rule's queries as text and does not parse them
-//! (`docs/ARCHITECTURE.md`, the one query language), so it validates
-//! everything about a rule but this: whether each query reads in full.
-//! That check is made here, where the parser is. When a digest is due is
-//! [`crate::schedule::next_due`].
+//! Digest rules read in the one query language: `postio-config` stores queries as text, so
+//! whether each reads in full is checked here.
 
-use chrono::NaiveDate;
 use postio_config::DigestRule;
 use postio_search::query::TokenKind;
 
-/// Each of `rule`'s queries that does not read in full, as a sentence
-/// naming the rule and the query's place in it (contracts/config.md).
-///
-/// The language refuses nothing -- half-typed is an ordinary state in the
-/// bar -- so here "does not read" is a blank query, or an operator it could
-/// not read (`from:` with no address, `is:someday`, `after:2026-`). In a
-/// search that constrains nothing; in a rule it would hold mail the rule
-/// never meant, so a rule with one is not applied.
-pub fn unreadable_queries(rule: &DigestRule, today: NaiveDate) -> Vec<String> {
+/// Each query that does not read in full (blank, or an operator it could not read), as a
+/// sentence naming the rule. A rule with one is not applied: it would hold mail it never meant.
+pub fn unreadable_queries(rule: &DigestRule, today: jiff::civil::Date) -> Vec<String> {
     let name = rule.name.trim();
     rule.queries
         .iter()
@@ -46,53 +34,48 @@ pub fn unreadable_queries(rule: &DigestRule, today: NaiveDate) -> Vec<String> {
         .collect()
 }
 
-/// When a rule delivers, as the digest window's sub-row says it:
-/// "Weekly, Sunday 09:00", "Daily, 08:00", "Monthly, day 1 09:00"; `None`
-/// for a rule whose cadence, day or time names no time.
+/// "Weekly, Sunday 09:00"; `None` for a rule whose cadence, day or time names no time.
 pub fn rule_when(rule: &DigestRule) -> Option<String> {
     use postio_config::Due;
     Some(match rule.due().ok()? {
-        Due::Daily { at } => format!("Daily, {}", at.format("%H:%M")),
+        Due::Daily { at } => format!("Daily, {}", at.strftime("%H:%M")),
         Due::Weekly { day, at } => {
-            let day = chrono::NaiveDate::from_isoywd_opt(2026, 1, day)?.format("%A");
-            format!("Weekly, {day} {}", at.format("%H:%M"))
+            let day = jiff::civil::date(2025, 12, 29)
+                .checked_add(jiff::Span::new().days(i64::from(day.to_monday_zero_offset())))
+                .ok()?
+                .strftime("%A");
+            format!("Weekly, {day} {}", at.strftime("%H:%M"))
         }
-        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.format("%H:%M")),
+        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.strftime("%H:%M")),
     })
 }
 
-/// The digest window's line under its title: "14 messages from 6 senders
-/// · came due today 16:00".
 pub fn window_subtitle(
     count: u32,
     senders: usize,
-    at: chrono::DateTime<chrono::Local>,
-    now: chrono::DateTime<chrono::Local>,
+    at: jiff::ZonedDateTime,
+    now: jiff::ZonedDateTime,
 ) -> String {
     let messages = if count == 1 { "message" } else { "messages" };
     let people = if senders == 1 { "sender" } else { "senders" };
-    let when = if at.date_naive() == now.date_naive() {
-        format!("today {}", at.format("%H:%M"))
+    let when = if at.date() == now.date() {
+        format!("today {}", at.strftime("%H:%M"))
     } else {
-        at.format("%a %-d %b %H:%M").to_string()
+        at.strftime("%a %-d %b %H:%M").to_string()
     };
     format!("{count} {messages} from {senders} {people} \u{b7} came due {when}")
 }
 
-/// The rule dialog's preview heading: "Would have caught 9 messages in
-/// the last 90 days" (screen 24).
 pub fn preview_heading(count: u32) -> String {
     let messages = if count == 1 { "message" } else { "messages" };
     format!("Would have caught {count} {messages} in the last 90 days")
 }
 
-/// Under the preview's rows: "and 5 more", or nothing when they are all.
 pub fn preview_more(count: u32, shown: usize) -> Option<String> {
     let rest = (count as usize).saturating_sub(shown);
     (rest > 0).then(|| format!("and {rest} more"))
 }
 
-/// The rule dialog's note: what still comes straight to the inbox.
 pub fn rule_note(senders: usize) -> &'static str {
     if senders > 1 {
         "Mail from these senders with an invite, question or to-do still comes straight to the inbox."
@@ -101,9 +84,6 @@ pub fn rule_note(senders: usize) -> &'static str {
     }
 }
 
-/// A new rule's name, from its senders' names: "Ledger", "Ledger and
-/// Forge", "Ledger, Forge and 2 others" (contracts/config.md: the name
-/// defaults to the sender's).
 pub fn rule_name(names: &[String]) -> String {
     match names {
         [] => "Digest".to_owned(),
@@ -116,25 +96,17 @@ pub fn rule_name(names: &[String]) -> String {
     }
 }
 
-/// When a previewed message came, as the preview's rows say it: "Today",
-/// a weekday within the week, then the date.
-pub fn preview_day(
-    at: chrono::DateTime<chrono::Local>,
-    now: chrono::DateTime<chrono::Local>,
-) -> String {
-    let (day, today) = (at.date_naive(), now.date_naive());
+pub fn preview_day(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    let (day, today) = (at.date(), now.date());
     if day == today {
         "Today".to_owned()
-    } else if today - day < chrono::Duration::days(7) && day < today {
-        at.format("%a").to_string()
+    } else if (today - day).get_days() < 7 && day < today {
+        at.strftime("%a").to_string()
     } else {
-        at.format("%-d %b").to_string()
+        at.strftime("%-d %b").to_string()
     }
 }
 
-/// Where held mail waits, as a search result says it in place of its
-/// folder: "held · Newsletters" until its digest comes, "digest ·
-/// Newsletters" once it has (US10 scenario 7).
 pub fn held_place(rule: &str, delivered: bool) -> String {
     if delivered {
         format!("digest \u{b7} {rule}")
@@ -143,17 +115,13 @@ pub fn held_place(rule: &str, delivered: bool) -> String {
     }
 }
 
-/// The `g d` view's title (spec C15, T139).
 pub const RULES_TITLE: &str = "Digest rules";
 
-/// The line under it: what a rule does, and what it never does.
 pub const RULES_SUBTITLE: &str =
     "Held mail skips the inbox until its digest comes \u{b7} search still finds it";
 
-/// What the view says with no rule yet.
 pub const RULES_EMPTY: &str = "No digest rules yet";
 
-/// How to make one, with the key that does it.
 pub fn rules_empty_hint(keymap: &postio_core::Keymap) -> String {
     match crate::hints::key(keymap, postio_core::CommandId::DigestRule) {
         Some(key) => format!("Press {key} on a message to digest its sender"),
@@ -161,17 +129,14 @@ pub fn rules_empty_hint(keymap: &postio_core::Keymap) -> String {
     }
 }
 
-/// "holds 3": what a rule holds now.
 pub fn holds(count: u32) -> String {
     format!("holds {count}")
 }
 
-/// When a rule next delivers: "next Sun 4 Oct 09:00".
-pub fn next_delivery(at: chrono::DateTime<chrono::Local>) -> String {
-    format!("next {}", at.format("%a %-d %b %H:%M"))
+pub fn next_delivery(at: jiff::ZonedDateTime) -> String {
+    format!("next {}", at.strftime("%a %-d %b %H:%M"))
 }
 
-/// The `g d` view's footer.
 pub fn rules_footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
     use postio_core::CommandId;
     let mut said = Vec::new();
@@ -185,7 +150,6 @@ pub fn rules_footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
     said
 }
 
-/// What removing a rule asks: its name, and what comes back.
 pub fn remove_body(holds: u32) -> String {
     let messages = if holds == 1 { "message" } else { "messages" };
     format!(
@@ -194,20 +158,14 @@ pub fn remove_body(holds: u32) -> String {
     )
 }
 
-/// What the digest window shows.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Page {
-    /// The summary (screen 22).
     Summary,
-    /// The plain list of its messages.
     List,
-    /// The email from a reference (screen 23).
     Email,
 }
 
 impl Page {
-    /// The page a digest opens on: its summary once one is written, the
-    /// plain list until then.
     pub fn opening(has_summary: bool) -> Page {
         if has_summary {
             Page::Summary
@@ -216,8 +174,6 @@ impl Page {
         }
     }
 
-    /// `Tab`: the other of summary and list -- only while there is a
-    /// summary (FR-175), and never over an email.
     pub fn toggled(self, has_summary: bool) -> Option<Page> {
         match (self, has_summary) {
             (_, false) | (Page::Email, _) => None,
@@ -226,20 +182,15 @@ impl Page {
         }
     }
 
-    /// `Esc`: from an email, back to the summary; nowhere from the others,
-    /// so a plain `Esc` closes the window.
     pub fn back(self) -> Option<Page> {
         (self == Page::Email).then_some(Page::Summary)
     }
 
-    /// Whether the header's subtitle line and Archive all show.
     pub fn shows_header(self) -> bool {
         self != Page::Email
     }
 }
 
-/// `]` (`by` 1) and `[` (`by` -1): the focused reference after a step,
-/// clamped to the summary's ends; `None` for a summary of no statements.
 pub fn step_reference(current: Option<usize>, by: i32, len: usize) -> Option<usize> {
     if len == 0 {
         return None;
@@ -248,8 +199,6 @@ pub fn step_reference(current: Option<usize>, by: i32, len: usize) -> Option<usi
     Some(next as usize)
 }
 
-/// The window's title: the cadence and the rule's name -- "Weekly ·
-/// Newsletters" -- or the name alone when the rule's cadence is not known.
 pub fn window_title(cadence: Option<postio_model::listing::Cadence>, rule: &str) -> String {
     match crate::focus_row::digest_title(cadence).split_once(" \u{b7} ") {
         Some((cadence, _)) => format!("{cadence} \u{b7} {rule}"),
@@ -257,13 +206,10 @@ pub fn window_title(cadence: Option<postio_model::listing::Cadence>, rule: &str)
     }
 }
 
-/// The Archive all button's words: "Archive all 14".
 pub fn archive_all(count: u32) -> String {
     format!("Archive all {count}")
 }
 
-/// The line under the title that edits the rule: "Weekly, Sunday 09:00 ·
-/// Edit rule and cadence".
 pub fn rule_line(when: Option<&str>) -> String {
     match when {
         Some(when) => format!("{when} \u{b7} Edit rule and cadence"),
@@ -271,19 +217,13 @@ pub fn rule_line(when: Option<&str>) -> String {
     }
 }
 
-/// A run of a summary's statements under one topic.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Topic<'a> {
-    /// The topic's heading.
     pub name: &'a str,
-    /// Where its first statement is among all of them.
     pub start: usize,
-    /// Its statements, in reading order.
     pub statements: &'a [postio_model::summary::SummaryStatement],
 }
 
-/// The summary's statements grouped by topic: consecutive statements of one
-/// topic share one heading, and a topic that comes back gets a heading again.
 pub fn topics(statements: &[postio_model::summary::SummaryStatement]) -> Vec<Topic<'_>> {
     let mut runs: Vec<Topic<'_>> = Vec::new();
     for (index, statement) in statements.iter().enumerate() {
@@ -301,9 +241,6 @@ pub fn topics(statements: &[postio_model::summary::SummaryStatement]) -> Vec<Top
     runs
 }
 
-/// A topic's heading with its count and its sources: `Rates · 3 statements
-/// from 2 messages`. Counted from the run itself, so the heading says what
-/// the group holds before a statement is read.
 pub fn topic_heading(topic: &Topic<'_>) -> String {
     let statements = topic.statements.len();
     let messages = topic
@@ -324,10 +261,8 @@ pub fn topic_heading(topic: &Topic<'_>) -> String {
     )
 }
 
-/// What the focused reference's card says it is: its number, who wrote the
-/// message and its subject -- `Reference 3 · Ada Moreno · The rate decision`.
-/// A card that only repeated a subject read as a third heading under the
-/// last group.
+/// `Reference 3 · Ada Moreno · The rate decision`; a subject alone read as a third heading under
+/// the last group.
 pub fn reference_title(number: u32, sender: Option<&str>, subject: Option<&str>) -> String {
     let mut said = format!("Reference {number}");
     for part in [sender, subject].into_iter().flatten() {
@@ -339,7 +274,6 @@ pub fn reference_title(number: u32, sender: Option<&str>, subject: Option<&str>)
     said
 }
 
-/// The line under a summary: where it was written and what it cites.
 pub fn summary_footer(messages: u32) -> String {
     format!(
         "Written on this computer by the local model from these {messages} messages only. \
@@ -347,10 +281,8 @@ pub fn summary_footer(messages: u32) -> String {
     )
 }
 
-/// What the focused reference's card offers beside its subject.
 pub const OPEN_FULL_EMAIL: &str = "open the full email";
 
-/// The banner over an email opened from a reference.
 pub fn cited_banner(number: u32) -> String {
     format!(
         "Cited as {number} in the summary; the passage is highlighted. \
@@ -358,58 +290,43 @@ pub fn cited_banner(number: u32) -> String {
     )
 }
 
-/// The email page's subtitle: "Source 2 of 14", `at` being the message's
-/// place among the digest's (`None` when it is not among them).
 pub fn source_line(at: Option<usize>, total: usize) -> String {
     format!("Source {} of {total}", at.map_or(0, |index| index + 1))
 }
 
-/// How far back the rule dialog's preview looks.
 pub const PREVIEW_DAYS: i64 = 90;
 
-/// The cadences, in the rule dialog's menu order.
 pub const CADENCES: [(postio_model::listing::Cadence, &str); 3] = [
     (postio_model::listing::Cadence::Daily, "Daily"),
     (postio_model::listing::Cadence::Weekly, "Weekly"),
     (postio_model::listing::Cadence::Monthly, "Monthly"),
 ];
 
-/// The weekdays, in the rule dialog's menu order.
-pub const WEEKDAYS: [chrono::Weekday; 7] = [
-    chrono::Weekday::Mon,
-    chrono::Weekday::Tue,
-    chrono::Weekday::Wed,
-    chrono::Weekday::Thu,
-    chrono::Weekday::Fri,
-    chrono::Weekday::Sat,
-    chrono::Weekday::Sun,
+pub const WEEKDAYS: [jiff::civil::Weekday; 7] = [
+    jiff::civil::Weekday::Monday,
+    jiff::civil::Weekday::Tuesday,
+    jiff::civil::Weekday::Wednesday,
+    jiff::civil::Weekday::Thursday,
+    jiff::civil::Weekday::Friday,
+    jiff::civil::Weekday::Saturday,
+    jiff::civil::Weekday::Sunday,
 ];
 
-/// What a new rule starts as: weekly, on Sunday, at 09:00 -- as indices into
-/// [`CADENCES`] and [`WEEKDAYS`], and the first day of the month.
+/// A new rule starts weekly, Sunday, 09:00 (indices into `CADENCES` and `WEEKDAYS`).
 pub const DEFAULT_CADENCE: usize = 1;
-/// See [`DEFAULT_CADENCE`].
 pub const DEFAULT_WEEKDAY: usize = 6;
-/// See [`DEFAULT_CADENCE`].
 pub const DEFAULT_MONTH_DAY: usize = 0;
-/// See [`DEFAULT_CADENCE`].
 pub const DEFAULT_TIME: &str = "09:00";
 
-/// Said when the time is not 24-hour HH:MM.
 pub const TIME_ERROR: &str = "Give the time as 24-hour HH:MM, such as 09:00";
 
-/// Said when "Digest mail like this" is asked for and no model is there to
-/// ask.
 pub const LIKE_THIS_NEEDS_A_MODEL: &str =
     "Digest mail like this needs a model: turn like_this on under [focus.model] in config.toml";
 
-/// Said when the model found nothing alike to digest.
 pub const NOTHING_ALIKE: &str = "The model found nothing alike to digest";
 
-/// The placeholder in the query entry.
 pub const QUERY_PLACEHOLDER: &str = "list:weekly.example.org or a search";
 
-/// The rule dialog's heading for a new rule from `senders` senders.
 pub fn new_rule_heading(senders: usize) -> &'static str {
     if senders > 1 {
         "Digest these senders"
@@ -418,12 +335,10 @@ pub fn new_rule_heading(senders: usize) -> &'static str {
     }
 }
 
-/// The rule dialog's heading for editing `name`.
 pub fn edit_rule_heading(name: &str) -> String {
     format!("Digest rule \u{b7} {name}")
 }
 
-/// The queries a new rule from `senders` holds: one `from:` each.
 pub fn sender_queries(senders: &[postio_model::EmailAddress]) -> Vec<String> {
     senders
         .iter()
@@ -431,7 +346,6 @@ pub fn sender_queries(senders: &[postio_model::EmailAddress]) -> Vec<String> {
         .collect()
 }
 
-/// The plain-senders "From" line: their addresses, comma-separated.
 pub fn sender_line(senders: &[postio_model::EmailAddress]) -> String {
     senders
         .iter()
@@ -440,15 +354,12 @@ pub fn sender_line(senders: &[postio_model::EmailAddress]) -> String {
         .join(", ")
 }
 
-/// Whether a rule reads as senders -- every query is a `from:` -- and so is
-/// edited through the plain line; anything else opens in the query entry.
 pub fn is_sender_rule(queries: &[String]) -> bool {
     queries
         .iter()
         .all(|query| query.trim().to_lowercase().starts_with("from:"))
 }
 
-/// The queries typed into the query entry: one per comma-separated piece.
 pub fn split_queries(text: &str) -> Vec<String> {
     text.split(',')
         .map(str::trim)
@@ -457,26 +368,19 @@ pub fn split_queries(text: &str) -> Vec<String> {
         .collect()
 }
 
-/// The create button's words: Save while editing, Create for a new rule.
 pub fn create_words(editing: bool) -> &'static str {
     if editing { "Save" } else { "Create" }
 }
 
-/// The rule dialog's schedule controls, as the menus hold them.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Schedule {
-    /// Index into [`CADENCES`].
     pub cadence: usize,
-    /// Index into [`WEEKDAYS`].
     pub weekday: usize,
-    /// Index of the day of the month, from 0.
     pub month_day: usize,
-    /// The time, "HH:MM".
     pub at: String,
 }
 
 impl Schedule {
-    /// What a new rule starts as.
     pub fn new_rule() -> Self {
         Schedule {
             cadence: DEFAULT_CADENCE,
@@ -486,46 +390,40 @@ impl Schedule {
         }
     }
 
-    /// What editing a rule that is due `due` shows.
     pub fn of(due: &postio_config::Due) -> Self {
         use postio_config::Due;
         let mut shown = Schedule::new_rule();
         match due {
             Due::Daily { at } => {
                 shown.cadence = 0;
-                shown.at = at.format("%H:%M").to_string();
+                shown.at = at.strftime("%H:%M").to_string();
             }
             Due::Weekly { day, at } => {
                 shown.cadence = 1;
-                shown.weekday = WEEKDAYS.iter().position(|each| each == day).unwrap_or(6);
-                shown.at = at.format("%H:%M").to_string();
+                shown.weekday = WEEKDAYS.iter().position(|each| *each == *day).unwrap_or(6);
+                shown.at = at.strftime("%H:%M").to_string();
             }
             Due::Monthly { day, at } => {
                 shown.cadence = 2;
                 shown.month_day = day.saturating_sub(1) as usize;
-                shown.at = at.format("%H:%M").to_string();
+                shown.at = at.strftime("%H:%M").to_string();
             }
         }
         shown
     }
 
-    /// What editing `rule` shows: when it is due, or a new rule's start
-    /// when its schedule does not read.
     pub fn of_rule(rule: &DigestRule) -> Self {
         rule.due()
             .map_or_else(|_| Schedule::new_rule(), |due| Schedule::of(&due))
     }
 
-    /// Which cadence the controls say.
     pub fn cadence_kind(&self) -> postio_model::listing::Cadence {
         CADENCES[self.cadence.min(2)].0
     }
 
-    /// When the controls say the rule is due, or the sentence saying why
-    /// they do not say it.
     pub fn due(&self) -> Result<postio_config::Due, String> {
         use postio_config::Due;
-        let at = chrono::NaiveTime::parse_from_str(self.at.trim(), "%H:%M")
+        let at = jiff::civil::Time::strptime("%H:%M", self.at.trim())
             .map_err(|_| TIME_ERROR.to_owned())?;
         Ok(match self.cadence_kind() {
             postio_model::listing::Cadence::Daily => Due::Daily { at },
@@ -541,7 +439,6 @@ impl Schedule {
     }
 }
 
-/// The rules list's count: "1 rule", "4 rules".
 pub fn rule_count(count: usize) -> String {
     if count == 1 {
         "1 rule".to_owned()
@@ -550,13 +447,11 @@ pub fn rule_count(count: usize) -> String {
     }
 }
 
-/// What a rule row's buttons say, with the command each runs.
 pub const RULE_ROW_BUTTONS: [(postio_core::CommandId, &str); 2] = [
     (postio_core::CommandId::OpenMessage, "Edit"),
     (postio_core::CommandId::Delete, "Remove"),
 ];
 
-/// The plain list's tab: "14 messages".
 pub fn list_tab(count: usize) -> String {
     if count == 1 {
         "1 message".to_owned()
@@ -565,16 +460,12 @@ pub fn list_tab(count: usize) -> String {
     }
 }
 
-/// The rule dialog's first row's label, beside the senders or the query.
 pub const FROM: &str = "From";
 
-/// The rule dialog's schedule row's label.
 pub const DELIVER: &str = "Deliver";
 
-/// The link under the senders that swaps them for a typed query (US14).
 pub const MATCH_INSTEAD: &str = "Match a list or a search instead\u{2026}";
 
-/// The button that asks the person's model for a rule (US14, FR-171).
 pub const LIKE_THIS: &str = "Digest mail like this";
 
 #[cfg(test)]
@@ -595,7 +486,6 @@ mod tests {
             statement("Rates", 3),
             statement("Engineering reading", 4),
         ];
-        // Two of the three cite one message.
         statements[1].reference.message = statements[0].reference.message;
         let runs = topics(&statements);
         assert_eq!(
@@ -621,8 +511,8 @@ mod tests {
         assert_eq!(reference_title(3, None, None), "Reference 3");
     }
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 9, 26).expect("a real date")
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 9, 26).expect("a real date")
     }
 
     fn rule(name: &str, queries: &[&str]) -> DigestRule {
@@ -633,12 +523,6 @@ mod tests {
         }
     }
 
-    /// Contracts/config.md: a query that does not parse is reported by the
-    /// rule's name and the query's place. The language never refuses a
-    /// query -- half-typed is a normal state in the bar -- so here "does
-    /// not parse" is an operator it could not read: in a rule, that
-    /// constrains nothing, and a rule that holds everything is the worst
-    /// thing a digest can do.
     #[test]
     fn an_operator_the_language_cannot_read_is_named_by_rule_and_place() {
         let found = unreadable_queries(
@@ -716,21 +600,23 @@ mod tests {
 
     #[test]
     fn the_window_says_how_much_from_how_many_and_when() {
-        use chrono::TimeZone as _;
-        let now = chrono::Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 9, 0)
-            .single()
-            .expect("a time");
-        let at = chrono::Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 0, 0)
-            .single()
-            .expect("a time");
+        let now = jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
+        let at = jiff::civil::datetime(2026, 9, 26, 16, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
         assert_eq!(
-            window_subtitle(14, 6, at, now),
+            window_subtitle(14, 6, at.clone(), now.clone()),
             "14 messages from 6 senders \u{b7} came due today 16:00"
         );
         assert_eq!(
-            window_subtitle(1, 1, at - chrono::Duration::days(1), now),
+            window_subtitle(
+                1,
+                1,
+                at.clone() - jiff::SignedDuration::from_hours(24),
+                now.clone()
+            ),
             "1 message from 1 sender \u{b7} came due Fri 25 Sep 16:00"
         );
     }
@@ -758,14 +644,24 @@ mod tests {
             rule_name(&names(&["Ledger", "Forge", "Rates", "Tides"])),
             "Ledger, Forge and 2 others"
         );
-        use chrono::TimeZone as _;
-        let now = chrono::Local
-            .with_ymd_and_hms(2026, 9, 26, 16, 9, 0)
-            .single()
-            .expect("a time");
-        assert_eq!(preview_day(now, now), "Today");
-        assert_eq!(preview_day(now - chrono::Duration::days(3), now), "Wed");
-        assert_eq!(preview_day(now - chrono::Duration::days(14), now), "12 Sep");
+        let now = jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap();
+        assert_eq!(preview_day(now.clone(), now.clone()), "Today");
+        assert_eq!(
+            preview_day(
+                now.clone() - jiff::SignedDuration::from_hours(24 * 3),
+                now.clone()
+            ),
+            "Wed"
+        );
+        assert_eq!(
+            preview_day(
+                now.clone() - jiff::SignedDuration::from_hours(24 * 14),
+                now.clone()
+            ),
+            "12 Sep"
+        );
     }
 
     #[test]
@@ -775,8 +671,6 @@ mod tests {
             rules_empty_hint(postio_core::Keymap::defaults()),
             "Press d on a message to digest its sender"
         );
-        // Linux's spelling, though Delete's default, Gmail's `#`, is the
-        // same on a Mac.
         let linux = postio_core::Keymap::resolve_on(
             &Default::default(),
             postio_config::paths::Platform::Freedesktop,
@@ -871,8 +765,8 @@ mod tests {
         assert_eq!(
             due,
             postio_config::Due::Weekly {
-                day: chrono::Weekday::Sun,
-                at: chrono::NaiveTime::from_hms_opt(9, 0, 0).unwrap(),
+                day: jiff::civil::Weekday::Sunday,
+                at: jiff::civil::Time::new(9, 0, 0, 0).ok().unwrap(),
             }
         );
     }
@@ -881,7 +775,7 @@ mod tests {
     fn a_schedule_round_trips_and_a_bad_time_says_so() {
         let monthly = postio_config::Due::Monthly {
             day: 15,
-            at: chrono::NaiveTime::from_hms_opt(18, 30, 0).unwrap(),
+            at: jiff::civil::Time::new(18, 30, 0, 0).ok().unwrap(),
         };
         let shown = Schedule::of(&monthly);
         assert_eq!(

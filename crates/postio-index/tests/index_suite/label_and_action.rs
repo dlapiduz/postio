@@ -1,13 +1,3 @@
-//! `label:` and `has:action` through the executor (spec 010, US3, S2).
-//!
-//! `label:` is resolved against `labels.name`, case-insensitively and in
-//! every account the scope covers, as `account:` and `in:` are; a name no
-//! label carries matches nothing, never everything. `has:action` is an open
-//! marker: a `markers` row that has not been dismissed.
-
-use std::collections::BTreeSet;
-
-use chrono::{DateTime, TimeZone, Utc};
 use postio_index::{SearchRequest, search};
 use postio_model::{Account, AccountScope, EmailAddress, Label, Message, MessageId};
 use postio_search::facets::Scope;
@@ -18,25 +8,23 @@ use postio_storage::repository::{
     MessageRepository,
 };
 use postio_storage::test_support;
+use std::collections::BTreeSet;
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
     _database: postio_storage::Store,
     connection: postio_storage::Checkout,
-    /// Labelled `Atlas` in the first account.
     atlas_home: MessageId,
-    /// Labelled `atlas` (another case) in the second account.
     atlas_work: MessageId,
-    /// Labelled `Q3 close` and `Harbor`.
     q3: MessageId,
-    /// No label; an open question.
     open: MessageId,
-    /// No label; a question the person dismissed.
     dismissed: MessageId,
-    /// Labelled `Atlas`, with an open to-do.
     atlas_open: MessageId,
 }
 
@@ -86,7 +74,7 @@ async fn label(connection: &Connection, account: &Account, name: &str) -> postio
         .expect("create label")
 }
 
-async fn mark(connection: &Connection, message: MessageId, dismissed: Option<DateTime<Utc>>) {
+async fn mark(connection: &Connection, message: MessageId, dismissed: Option<jiff::Timestamp>) {
     let markers = MarkerRepository::new(connection);
     markers
         .insert(&Marker {
@@ -166,8 +154,9 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> BTreeSet<MessageId> {
-    let parsed = parse(query, at(12).date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
+        mailboxes: None,
         account: AccountScope::Unified,
         query: &parsed,
         scope: Scope::AllMail,

@@ -1,24 +1,10 @@
-//! A write the sync path repeats compiles nothing the second time.
-//!
-//! Compiling a statement is most of what a small one costs this engine. A
-//! first sync of three thousand messages, sampled with `eu-stack`, spent
-//! more than half of its busy samples inside `Connection::prepare` -- for
-//! `set_body`, for `update` and the address lookups under it -- compiling
-//! SQL it had compiled for the previous message. The engine keeps a
-//! per-connection cache of compiled programs; this is what holds the storage
-//! layer to using it.
-//!
-//! Counted, not timed, for the reason
-//! [`postio_storage::test_support::counting`] gives.
-
-use chrono::{TimeZone, Utc};
+//! Compiling is most of what a small statement costs this engine; counted, not timed, this holds
+//! the storage layer to the per-connection statement cache.
 use postio_model::{BodyState, EmailAddress, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
 use postio_storage::test_support::counting::counted_async;
 
-/// Files a message with an author and a recipient, updates it, and gives it
-/// a body: the header and body writes a first sync makes for each message.
 async fn write_one(repository: &MessageRepository<'_>, message: &mut Message) {
     repository
         .create(message)
@@ -48,14 +34,13 @@ async fn a_repeated_message_write_compiles_nothing() {
     let repository = MessageRepository::new(&connection);
 
     let message_numbered = |n: i64| {
-        let mut message = Message::new(account.id, mailbox.id, Utc.timestamp_opt(n, 0).unwrap());
+        let mut message = Message::new(account.id, mailbox.id, jiff::Timestamp::new(n, 0).unwrap());
         message.subject = Some(format!("interlock report {n}"));
         message.from = vec![EmailAddress::new(None::<String>, "ada@example.com")];
         message.to = vec![EmailAddress::new(None::<String>, "postio@example.net")];
         message
     };
 
-    // The first message compiles what it needs; that is the cache filling.
     write_one(&repository, &mut message_numbered(1)).await;
 
     let counts = counted_async(|| async {

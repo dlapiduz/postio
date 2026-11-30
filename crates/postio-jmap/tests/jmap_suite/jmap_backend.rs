@@ -1,11 +1,3 @@
-//! The adapter against a scripted JMAP server on loopback (#544).
-//!
-//! The server is a thread answering canned JSON per method name — the
-//! `SmtpScript` shape: each test states exactly what the server will say,
-//! and the assertions read both what came back through the seam and what
-//! the adapter actually sent. Nothing here touches the network beyond
-//! 127.0.0.1.
-
 use std::collections::{HashMap, VecDeque};
 use std::io::{BufRead, BufReader, Read, Write};
 use std::net::TcpListener;
@@ -19,13 +11,9 @@ use postio_account::cancel::CancelToken;
 use postio_jmap::JmapBackend;
 use postio_model::{Flag, FlagSet, MailboxRole, RemoteId, Uid};
 
-// --- the scripted server ------------------------------------------------
-
 #[derive(Default)]
 struct Script {
-    /// Canned `methodResponses` bodies, popped per method name.
     api: HashMap<String, VecDeque<String>>,
-    /// Bytes the download endpoint serves.
     blob: Vec<u8>,
 }
 
@@ -182,7 +170,6 @@ fn session_json(port: u16) -> String {
     )
 }
 
-/// The first method name in a JMAP request body.
 fn method_of(body: &str) -> Option<String> {
     let calls = body.split("\"methodCalls\"").nth(1)?;
     let start = calls.find("[[\"")? + 3;
@@ -200,8 +187,6 @@ const MAILBOXES: &str = r#"["Mailbox/get", {"state": "s1", "list": [
     {"id": "mb-projects", "name": "Projects"},
     {"id": "mb-postio", "name": "Postio", "parentId": "mb-projects"}
   ], "notFound": []}, "c0"]"#;
-
-// --- the tests ----------------------------------------------------------
 
 #[tokio::test]
 async fn the_session_capabilities_reach_the_seam_and_the_bearer_reaches_the_wire() {
@@ -476,4 +461,90 @@ async fn a_whole_body_arrives_from_the_blob_download() {
     assert_eq!(fetched.remote_id, RemoteId::new("em-1"));
     assert!(sink.is_finished());
     assert!(sink.into_inner().starts_with(b"Return-Path:"));
+}
+
+fn set_request(server: &ScriptedServer) -> Option<String> {
+    server
+        .requests()
+        .into_iter()
+        .find(|request| request.contains("Mailbox/set"))
+}
+
+#[tokio::test]
+async fn a_nested_folder_is_created_under_the_parent_it_names() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2",
+            "created": {"c00": {"id": "mb-clients"}, "c01": {"id": "mb-acme"}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .create_mailbox("Projects/Clients/Acme")
+        .await
+        .expect("create");
+
+    let request = set_request(&server).expect("a Mailbox/set request");
+    let body: serde_json::Value =
+        serde_json::from_str(request.split_once('\n').expect("a body").1).expect("json");
+    let create = &body["methodCalls"][0][1]["create"];
+    assert_eq!(
+        create["c00"],
+        serde_json::json!({"name": "Clients", "parentId": "mb-projects"}),
+        "the missing level hangs off the existing parent's id: {create}"
+    );
+    assert_eq!(
+        create["c01"],
+        serde_json::json!({"name": "Acme", "parentId": "#c00"}),
+        "the deepest level refers to the one created beside it: {create}"
+    );
+}
+
+#[tokio::test]
+async fn creating_a_folder_that_exists_succeeds_without_asking_the_server() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .create_mailbox("Projects/Postio")
+        .await
+        .expect("an existing folder is success");
+
+    assert_eq!(set_request(&server), None);
+}
+
+#[tokio::test]
+async fn a_create_the_server_refuses_is_a_rejection() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "created": {},
+            "notCreated": {"c00": {"type": "forbidden"}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    let error = backend
+        .create_mailbox("Receipts")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("forbidden")
+        ),
+        "the server's own reason reaches the person: {error:?}"
+    );
 }

@@ -1,7 +1,3 @@
-//! The binary itself, over a pipe: what Claude Code and Claude Desktop
-//! launch. A demo store stands in for the installation's, so nothing reads
-//! the keyring.
-
 use std::io::{BufRead, BufReader, Write};
 use std::process::{Command, Stdio};
 
@@ -54,7 +50,7 @@ fn the_binary_speaks_mcp_on_stdin_and_stdout() {
     let tools = ask(json!({"jsonrpc": "2.0", "id": 2, "method": "tools/list"})).expect("answered");
     assert_eq!(
         tools["result"]["tools"].as_array().map(Vec::len),
-        Some(10),
+        Some(12),
         "{tools}"
     );
     let accounts = ask(json!({

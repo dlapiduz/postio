@@ -1,10 +1,3 @@
-//! A vCard import applied to the store (specs/005-contacts User Story 6,
-//! FR-053, R9): a card whose address the mail already knows is that person,
-//! a card spanning several people joins them and says so, the user's own
-//! name for someone beats the card's, and the card itself is kept.
-
-use chrono::{TimeZone, Utc};
-
 use postio_model::card::{Member, ParsedCard, ParsedGroup, ParsedPerson};
 use postio_model::{Account, ContactSource, EmailAddress, MailboxId, Message};
 use postio_storage::Connection;
@@ -34,7 +27,10 @@ async fn from(
         let mut message = Message::new(
             account.id,
             inbox,
-            Utc.with_ymd_and_hms(2026, 3, 1 + day, 12, 0, 0).unwrap(),
+            jiff::civil::datetime(2026, 3, (1 + day) as i8, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
         );
         message.from = vec![EmailAddress::new(Some("from mail"), email)];
         ContactRepository::new(connection)
@@ -99,9 +95,6 @@ async fn a_card_for_an_address_the_mail_knows_is_that_person() {
 
 #[tokio::test]
 async fn a_card_spanning_two_people_offers_the_merge_and_changes_nobody() {
-    // Specs/011-focus-contacts S11: an import never merges people behind the
-    // user's back. A card that lists two people's addresses is the evidence
-    // the review shows; the people stay as they are until they say so.
     let (_db, connection, account, inbox) = setup().await;
     from(&connection, &account, inbox, "ada@work.example", 2).await;
     from(&connection, &account, inbox, "ada@home.example", 1).await;
@@ -311,13 +304,13 @@ async fn a_group_goes_out_with_the_members_that_do() {
         )
         .await
         .expect("grace");
-    let mut family = postio_model::ContactGroup::new("Family", Utc::now());
+    let mut family = postio_model::ContactGroup::new("Family", jiff::Timestamp::now());
     let family = groups.create(&mut family).await.expect("family");
     groups
         .add_members(family, &[ada, grace])
         .await
         .expect("members");
-    let mut empty = postio_model::ContactGroup::new("Nobody here", Utc::now());
+    let mut empty = postio_model::ContactGroup::new("Nobody here", jiff::Timestamp::now());
     groups.create(&mut empty).await.expect("empty");
 
     let rows = contacts.export_people(&[ada]).await.expect("people");

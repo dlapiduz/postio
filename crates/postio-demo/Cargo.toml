@@ -9,11 +9,12 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
-chrono = { workspace = true }
+jiff = { workspace = true }
 postio-classify = { workspace = true }
 postio-index = { workspace = true }
 postio-model = { workspace = true }
 postio-search = { workspace = true }
+postio-signature.workspace = true
 postio-storage = { workspace = true, features = ["test-support"] }
 serde_json = { workspace = true }
 tempfile = { workspace = true }

@@ -1,8 +1,4 @@
-//! The digest rules (terminal.md, "Digests"): Filtered's full view with a
-//! rule to a row -- its name, what it matches, when it delivers, when it
-//! next does, and what it holds now -- and the question over removing one.
-
-use chrono::{DateTime, Local};
+//! The digest rules: Filtered's full view with a rule to a row, and the question over removing one.
 use postio_core::CommandId;
 use postio_ui::digest;
 use postio_ui::terminal::SafeText;
@@ -23,7 +19,6 @@ use crate::view::wrap::wrap;
 
 const GAP: usize = 3;
 
-/// The strip: back, the title with its count, and what held mail does.
 pub fn strip(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut Hits) {
     if theme.style(Role::Surface).bg.is_some() {
         frame
@@ -81,13 +76,12 @@ pub fn strip(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut
     }
 }
 
-/// The rows, or what to do with none, and the footer.
 pub fn body(
     frame: &mut Frame,
     area: Rect,
     app: &App,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     let Some(list) = app.rules() else {
@@ -144,7 +138,7 @@ pub fn body(
                 offset == list.cursor(),
                 width,
                 theme,
-                now,
+                now.clone(),
             ),
             line,
         );
@@ -152,7 +146,6 @@ pub fn body(
     }
 }
 
-/// A rule's row.
 fn row_line(
     rule: &postio_config::DigestRule,
     owner: Option<&str>,
@@ -160,7 +153,7 @@ fn row_line(
     cursor: bool,
     width: usize,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> Line<'static> {
     let name = SafeText::new(&rule.name);
     // A person's digest says whose it is, not the address queries it reads as.
@@ -174,7 +167,6 @@ fn row_line(
         .unwrap_or_default();
     let held = digest::holds(holds);
     let name_room = 20;
-    // What gives way as the terminal narrows: the next delivery, then when.
     let mut trail: Vec<String> = vec![when, next, held];
     let used = |trail: &[String]| trail.iter().map(|t| t.width() + 2).sum::<usize>();
     let mut at = 1;
@@ -202,7 +194,6 @@ fn row_line(
     Line::from(spans)
 }
 
-/// The footer's hints, each a click for its command.
 fn footer(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut Hits) {
     let mut x = area.x + 1;
     for hint in digest::rules_footer(app.keymap()) {
@@ -234,7 +225,6 @@ fn footer(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut Hi
     }
 }
 
-/// The question over `Delete`: what comes back to the inbox.
 pub fn remove(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut Hits) {
     let Some(remove) = app.rules().and_then(|rules| rules.removing()) else {
         return;

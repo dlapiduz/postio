@@ -1,8 +1,3 @@
-//! What a list has sent, read for "delete what the list sent" (#1931): one
-//! account's messages from a `List-Id` or a sender, outside the folders that
-//! are already the end of the road, and never a Flagged one.
-
-use chrono::{TimeZone, Utc};
 use postio_model::{EmailAddress, MailboxRole, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{ListMail, MailboxRepository, MessageRepository, SweepRepository};
@@ -20,7 +15,10 @@ async fn file(
     let mut message = Message::new(
         account.id,
         mailbox,
-        Utc.with_ymd_and_hms(2026, 9, 26, 9, 0, 0).unwrap(),
+        jiff::civil::datetime(2026, 9, 26, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
     );
     message.list_id = list.map(str::to_owned);
     message.from = vec![EmailAddress::new(None::<String>, from)];
