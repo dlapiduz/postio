@@ -110,7 +110,7 @@ impl Policy {
                 stacking: linux,
                 contacts_view: true,
                 calendar: linux,
-                calendar_grids: !linux,
+                calendar_grids: true,
             },
         }
     }

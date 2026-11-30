@@ -436,8 +436,10 @@ fn a_click_on_a_card_rings_it() {
 }
 
 #[test]
-fn linux_still_opens_agenda_on_g_e() {
-    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+fn the_terminal_still_opens_agenda_on_g_e() {
+    let mut policy = Policy::for_platform(Platform::Freedesktop);
+    policy.caps.calendar_grids = false;
+    let mut focus = FocusController::new(policy);
     let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
     assert!(range_asked(&asked).is_none());
     assert!(
@@ -457,4 +459,79 @@ fn popped_out_the_main_window_is_on_mail_until_calendar_comes_back() {
     let back = run(&mut focus, CommandId::PopIn);
     assert_eq!(sections(&back), [Section::Calendar]);
     assert_eq!(focus.section(), Section::Calendar);
+}
+
+#[test]
+fn gtk_opens_the_grids_on_g_e() {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    assert!(range_asked(&asked).is_some());
+    assert_eq!(focus.section(), Section::Calendar);
+}
+
+fn gtk() -> FocusController {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        Platform::Freedesktop,
+    )));
+    set_clock(&mut focus, 9, 28, 11, 20, 0);
+    let _ = focus.handle(Input::CalendarWidth(1440.0));
+    let opened = run(&mut focus, CommandId::GoToCalendar);
+    assert_eq!(
+        drawn(&opened).as_ref().and_then(ringed).as_deref(),
+        Some("1:1 Ada Moreno")
+    );
+    focus
+}
+
+fn posted(effects: &[Effect]) -> Vec<postio_core::Command> {
+    asks(effects)
+        .into_iter()
+        .filter_map(|(_, request)| match request {
+            Request::Post(command) => Some(command),
+            _ => None,
+        })
+        .collect()
+}
+
+fn editor_shown(effects: &[Effect]) -> Option<bool> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::Calendar(view) => Some(view.editor.is_some()),
+            _ => None,
+        })
+}
+
+#[test]
+fn hash_on_gtk_s_grid_deletes_the_ringed_event() {
+    let mut focus = gtk();
+    let effects = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let [postio_core::Command::DeleteEvent { event, scope: None }] = &posted(&effects)[..] else {
+        panic!("one delete of the ringed event, got {:?}", posted(&effects));
+    };
+    assert_eq!(event.occurrence.event, EventId::new(2));
+}
+
+#[test]
+fn c_on_gtk_s_grid_opens_the_editor_over_it_and_escape_closes_it() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
+    assert_eq!(editor_shown(&opened), Some(true));
+    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert_eq!(editor_shown(&closed), Some(false));
+    assert_eq!(
+        focus.section(),
+        Section::Calendar,
+        "Escape closes the editor, not Calendar"
+    );
+}
+
+#[test]
+fn v_on_gtk_s_grid_moves_the_ringed_event() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    assert_eq!(editor_shown(&opened), Some(true));
 }

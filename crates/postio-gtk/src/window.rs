@@ -1892,7 +1892,6 @@ impl FocusWindow {
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
             | CommandId::GoToCalendar
-            | CommandId::CalendarAgenda
             | CommandId::CalendarPrevious
             | CommandId::CalendarNext
             | CommandId::CalendarToday => {

@@ -59,7 +59,6 @@ const CONTRACT: &[Row] = &[
         "g e",
         &[Context::List, Context::Reader, Context::Sidebar],
     ),
-    row("calendar_agenda", "1", CALENDAR),
     windowed("calendar_day", "1", CALENDAR),
     windowed("calendar_plan", "2", CALENDAR),
     windowed("calendar_week", "3", CALENDAR),
@@ -274,15 +273,16 @@ fn g_e_stays_calendar_s_key_and_mod_2_joins_it() {
 }
 
 #[test]
-fn the_grid_views_are_the_mac_s_until_gtk_draws_them() {
+fn both_graphical_apps_offer_the_grid_views() {
     for id in GRID_VIEWS {
         let action = id.parse::<CommandId>().expect("a command").into();
         assert!(registry::offered_on(action, Platform::Apple), "{id}");
-        assert!(!registry::offered_on(action, Platform::Freedesktop), "{id}");
+        assert!(registry::offered_on(action, Platform::Freedesktop), "{id}");
     }
-    let agenda = CommandId::CalendarAgenda.into();
-    assert!(registry::offered_on(agenda, Platform::Freedesktop));
-    assert!(!registry::offered_on(agenda, Platform::Apple));
+    assert!(
+        "calendar_agenda".parse::<CommandId>().is_err(),
+        "Agenda is the terminal's only view and needs no command"
+    );
 }
 
 #[test]

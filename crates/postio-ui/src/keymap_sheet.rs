@@ -226,8 +226,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CaptureUseSubject
         | C::CaptureWrite => Some(G::Obsidian),
 
-        C::CalendarAgenda
-        | C::CalendarDay
+        C::CalendarDay
         | C::CalendarPlan
         | C::CalendarWeek
         | C::CalendarMonth
