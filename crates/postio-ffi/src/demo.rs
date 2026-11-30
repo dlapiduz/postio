@@ -286,12 +286,11 @@ fn open(_seed: &str) -> Result<Arc<Session>, SessionError> {
 mod tests {
     use super::*;
 
-    /// Every demo in this process writes the one settings file `settings_path()` names, so a case
-    /// that opens one holds this for its whole run; under `cargo test` they share a process (#2298).
-    static ONE_DEMO_AT_A_TIME: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    static EVERY_DEMO_WRITES_THE_ONE_SETTINGS_FILE: std::sync::Mutex<()> =
+        std::sync::Mutex::new(());
 
     fn demo(seed: &str) -> (std::sync::MutexGuard<'static, ()>, Arc<Session>) {
-        let alone = ONE_DEMO_AT_A_TIME
+        let alone = EVERY_DEMO_WRITES_THE_ONE_SETTINGS_FILE
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         let session = Session::open_demo(seed.to_owned()).expect("the demo opens");
