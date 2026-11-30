@@ -192,6 +192,10 @@ scenario 5.
 - [x] T035 [US4] Add the scheduling path to RSVP and invitations: with `calendars.schedules`, a PUT and no mail. Add the case to `crates/postio-host/tests/host_suite/calendar_invitations.rs`
 - [ ] T036 [US4] Settings: turn on an account's calendars, show or hide each, the default reminder, "Enter a calendar address". Do this in the settings model in `crates/postio-ui/src/` and each frontend, with cases. Show the conflict state with "Keep this one" for each version. The Mac's pane is T050.
 
+  Begun on GTK: Settings ▸ Calendars shows or hides each calendar and marks the defaults (T064).
+  Still open: turning on an account's calendars, the default reminder, a calendar address, the
+  conflict state, and the terminal's pane.
+
 ## Phase 9: User Story 5, reminders (P2)
 
 **Goal**: alarms notify while an app holds the store, and missed ones show
@@ -308,11 +312,11 @@ tasks below. Each line says why.
 **Goal**: `c` makes an event from one line in plain words.
 
 - [x] T063 [P] [US8] Write a failing table of phrases in `crates/postio-search/`, then add the event-line parser beside the date grammar (plan R6): What, When, Where, Reminder and invitee names, each with the span it came from. Contacts matching is the host's
-- [ ] T064 [P] [US8] Write a failing table in `crates/postio-ui/tests/ui_suite/`, then add `default_calendar` in `crates/postio-ui/src/calendar/` (spec D14, data-model), including screen 05's case. Add `calendars.default_for` and the `calendar.work_hours` settings row in `crates/postio-storage/src/schema.rs`
+- [x] T064 [P] [US8] Write a failing table in `crates/postio-ui/tests/ui_suite/`, then add `default_calendar` in `crates/postio-ui/src/calendar/` (spec D14, data-model), including screen 05's case. Add `calendars.default_for` and the `calendar.work_hours` settings row in `crates/postio-storage/src/schema.rs`
 
-  `default_calendar` and its table are built (`crates/postio-ui/src/calendar/quick_add.rs`); the
-  marks and work hours are stored with the Calendars popover (T068), so until then the rules fall
-  through to On this computer.
+  `calendars.default_for` is stored and set in Settings ▸ Calendars (GTK), and the popover names
+  each default. Work hours stay 9:00 to 18:00: nothing offers to change them, so there is no
+  `calendar.work_hours` row yet.
 - [x] T065 [US8] Write failing cases, then add `QuickAdd` in `crates/postio-ui/src/calendar/quick_add.rs` (fields with their sources, the calendar and why, the day's strip with any clash from T051) and its behaviour in `crates/postio-focus/src/` (`c`, `Tab`, `Return` as `save_event`, `mod+Return` as `save_and_send_event`, `Esc` writes nothing)
 - [x] T066 [US8] GTK: quick add as an `AdwDialog` on `c`, with three `focus_suite` cases (type and `Return`; `Tab` to the calendar and change it; `mod+Return`). Move `storyboards/calendar/new-event.toml` to it, red first. The terminal keeps the editor
 

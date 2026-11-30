@@ -1828,21 +1828,7 @@ impl SettingsPanel {
     }
 
     pub fn contacts_texts(&self) -> Vec<String> {
-        let mut said = Vec::new();
-        let mut stack = vec![self.imp().contacts_pane.clone().upcast::<gtk::Widget>()];
-        while let Some(widget) = stack.pop() {
-            if let Some(label) = widget.downcast_ref::<gtk::Label>()
-                && !label.text().is_empty()
-            {
-                said.push(label.text().to_string());
-            }
-            let mut child = widget.last_child();
-            while let Some(previous) = child {
-                child = previous.prev_sibling();
-                stack.push(previous);
-            }
-        }
-        said
+        texts_under(self.imp().contacts_pane.clone().upcast())
     }
 
     pub fn suggestions_shown(&self) -> Option<postio_ui::contacts_settings::SuggestionsView> {
@@ -4648,6 +4634,24 @@ impl SettingsPanel {
     }
 }
 
+fn texts_under(root: gtk::Widget) -> Vec<String> {
+    let mut said = Vec::new();
+    let mut stack = vec![root];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>()
+            && !label.text().is_empty()
+        {
+            said.push(label.text().to_string());
+        }
+        let mut child = widget.last_child();
+        while let Some(previous) = child {
+            child = previous.prev_sibling();
+            stack.push(previous);
+        }
+    }
+    said
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4711,22 +4715,4 @@ pinned = false
             "/etc/postio/config.toml"
         );
     }
-}
-
-fn texts_under(root: gtk::Widget) -> Vec<String> {
-    let mut said = Vec::new();
-    let mut stack = vec![root];
-    while let Some(widget) = stack.pop() {
-        if let Some(label) = widget.downcast_ref::<gtk::Label>()
-            && !label.text().is_empty()
-        {
-            said.push(label.text().to_string());
-        }
-        let mut child = widget.last_child();
-        while let Some(previous) = child {
-            child = previous.prev_sibling();
-            stack.push(previous);
-        }
-    }
-    said
 }
