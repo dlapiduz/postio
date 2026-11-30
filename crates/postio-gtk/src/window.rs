@@ -6609,8 +6609,17 @@ impl FocusWindow {
                 serde_json::json!(
                     grid.popover_said()
                         .map(|_| "day")
+                        .or(grid.invitation_said().map(|_| "invitation"))
                         .or(grid.calendars_popover_said().map(|_| "calendars"))
                 ),
+            );
+            app.insert(
+                "focus.calendar.invitation".to_owned(),
+                serde_json::json!(grid.invitation_said()),
+            );
+            app.insert(
+                "focus.calendar.panel".to_owned(),
+                serde_json::json!(grid.panel_said()),
             );
             app.insert(
                 "focus.calendar.conflict".to_owned(),

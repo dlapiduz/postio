@@ -3,6 +3,7 @@
 
 mod calendar_agenda;
 mod calendar_conflict;
+mod calendar_detail;
 mod calendar_grid;
 mod calendar_popover;
 mod calendar_quick_add;

@@ -665,6 +665,7 @@ struct Planned {
     place: &'static str,
     all_day: i64,
     invited: bool,
+    people: &'static str,
 }
 
 const fn at(title: &'static str, calendar: usize, day: i64, minute: i64, length: i64) -> Planned {
@@ -677,6 +678,7 @@ const fn at(title: &'static str, calendar: usize, day: i64, minute: i64, length:
         place: "",
         all_day: 0,
         invited: false,
+        people: "",
     }
 }
 
@@ -690,6 +692,7 @@ const fn all_day(title: &'static str, calendar: usize, day: i64, days: i64) -> P
         place: "",
         all_day: days,
         invited: false,
+        people: "",
     }
 }
 
@@ -707,6 +710,12 @@ const WEEK: [Planned; 24] = [
     at("School pickup", 3, 0, 17 * 60 + 45, 45),
     Planned {
         invited: true,
+        place: "Room 3B",
+        people: "ORGANIZER;CN=Hollis Varga:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Hollis Varga;PARTSTAT=ACCEPTED:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Marisol Quint;PARTSTAT=ACCEPTED:mailto:marisol@example.com\r\n\
+                 ATTENDEE;CN=Tobias Wren;PARTSTAT=TENTATIVE:mailto:tobias@example.net\r\n\
+                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:you@example.com\r\n",
         ..at("Design sync", 0, 1, 10 * 60, 45)
     },
     at("Platform sync", 0, 1, 10 * 60 + 30, 30),
@@ -844,8 +853,8 @@ async fn calendar_week(
         let object = format!(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
              UID:{uid}\r\nDTSTAMP:20260101T000000Z\r\n{when}\r\nSUMMARY:{}\r\n\
-             LOCATION:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-            planned.title, planned.place
+             LOCATION:{}\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
+            planned.title, planned.place, planned.people
         );
         let event = calendars
             .put_event(&StoredEvent {

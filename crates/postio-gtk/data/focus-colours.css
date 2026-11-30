@@ -64,6 +64,7 @@
   /* Errors: the sign-in banner, at low opacity (screen 19). */
   --postio-error: var(--error-color);
   --postio-error-bg: color-mix(in srgb, var(--error-bg-color) 14%, transparent);
+  --postio-warning: var(--warning-color);
 
   /* Type (FR-093): Adwaita Sans for text, Adwaita Mono for keys, addresses
      and operators. */

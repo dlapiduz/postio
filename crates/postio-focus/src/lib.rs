@@ -2646,6 +2646,11 @@ impl FocusController {
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
             Reply::CalendarSync(answer) => self.calendar_sync_read(answer),
+            reply @ Reply::EventDetail { stamp, .. }
+                if stamp & calendar_grid::DETAIL_STAMP != 0 =>
+            {
+                self.grid_detail_reply(reply)
+            }
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }
