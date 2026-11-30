@@ -244,6 +244,14 @@ public final class PostioSession {
     public func focusRuleCreate() { inner.focusRuleCreate() }
 
     /// `nil` while its page is on its way.
+    public func focusCalendarWidth(_ width: Double) { inner.focusCalendarWidth(width: width) }
+
+    public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
+
+    public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+
+    public func focusSections() -> [SectionTabFfi] { inner.focusSections() }
+
     public func focusContactsRow(_ index: UInt32) -> ContactRowViewFfi? {
         inner.focusContactsRow(index: index)
     }

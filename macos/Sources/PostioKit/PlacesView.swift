@@ -99,6 +99,14 @@ private struct PlaceRow: View {
                 .font(.system(size: 14, weight: current ? .bold : .regular))
                 .foregroundStyle(.primary)
             Spacer(minLength: 8)
+            if let failure = entry.failure {
+                Image(systemName: "exclamationmark.triangle")
+                    .font(.system(size: 12))
+                    .foregroundStyle(.orange)
+                    .help(failure)
+                    .accessibilityLabel(entry.failureLabel ?? failure)
+                    .accessibilityHint(failure)
+            }
             if let count = entry.count {
                 Text(count)
                     .font(.system(size: 12).monospacedDigit())

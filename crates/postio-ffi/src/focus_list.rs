@@ -54,6 +54,7 @@ pub enum SurfaceKindFfi {
     Contacts,
     ThreadMenu,
     Outline,
+    Calendar,
     Source,
 }
 
@@ -76,6 +77,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
             SurfaceKindFfi::Contacts => Kind::Contacts,
             SurfaceKindFfi::ThreadMenu => Kind::ThreadMenu,
             SurfaceKindFfi::Outline => Kind::Outline,
+            SurfaceKindFfi::Calendar => Kind::Calendar,
             SurfaceKindFfi::Source => Kind::Source,
         }
     }
@@ -102,6 +104,7 @@ impl SurfaceKindFfi {
             Kind::Contacts => SurfaceKindFfi::Contacts,
             Kind::ThreadMenu => SurfaceKindFfi::ThreadMenu,
             Kind::Outline => SurfaceKindFfi::Outline,
+            Kind::Calendar => SurfaceKindFfi::Calendar,
             Kind::Source => SurfaceKindFfi::Source,
             _ => return None,
         })
@@ -178,6 +181,8 @@ pub struct FocusRowActionFfi {
 pub struct MarkerLineFfi {
     /// The kind chip: "Invite", "Question", "To-do" or "No reply".
     pub chip: String,
+    pub spoken: String,
+    pub automated: bool,
     /// The date: "Tue 29 Sep · 10:00–10:45".
     pub date: Option<String>,
     /// The sentence the marker is about, verbatim.
@@ -284,6 +289,8 @@ fn conversation_row(
         );
         MarkerLineFfi {
             chip: line.chip.to_owned(),
+            spoken: line.spoken.to_owned(),
+            automated: line.automated,
             date: line.date,
             quote: line.quote,
             status: line.status.map(str::to_owned),
@@ -640,6 +647,10 @@ impl FocusDriver {
             .lock()
             .expect("focus lock")
             .press(chord, context, in_text_entry, now)
+    }
+
+    pub(crate) fn section(&self) -> postio_focus::Section {
+        self.focus.lock().expect("focus lock").section()
     }
 
     pub(crate) fn keymap(&self) -> postio_core::Keymap {
@@ -1160,6 +1171,12 @@ impl FocusDriver {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
+                screen: (*screen).into(),
+            }),
+            Intent::Section(section) => self.say(UiEvent::FocusSection {
+                section: section.into(),
+            }),
             Intent::Composer { kind, message } => {
                 // A thread's unsent reply has no message: its own id rides in `message`.
                 let message = match kind {

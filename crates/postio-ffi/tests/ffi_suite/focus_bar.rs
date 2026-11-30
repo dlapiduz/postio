@@ -128,3 +128,49 @@ async fn the_folders_popover_lists_the_places_and_opens_one() {
     );
     session.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folder_whose_sync_pass_failed_is_listed_with_its_reason() {
+    let database = postio_storage::test_support::memory().await;
+    let (account, inbox) = {
+        let connection = database.connect().await.expect("a connection");
+        postio_storage::test_support::account_with_inbox(&connection).await
+    };
+    let session = postio_ffi::Session::open(postio_ffi::SessionOptions::in_memory_with(database))
+        .expect("a session");
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    session.emit_for_test(postio_core::Event::MailboxSyncChanged {
+        account: account.id,
+        mailbox: inbox,
+        failure: Some("The server refused the folder: quota exceeded".to_owned()),
+    });
+    session.invoke("go_to_folders");
+    let mut places = Vec::new();
+    assert!(
+        heard(&session, 10, |event| {
+            if matches!(event, UiEvent::FocusPlacesChanged) {
+                places = session.focus_places(String::new());
+            }
+            places
+                .iter()
+                .any(|place| place.name == "Inbox" && place.failure.is_some())
+        })
+        .await,
+        "the places are read with the failure: {places:?}"
+    );
+    let inbox = places
+        .iter()
+        .find(|place| place.name == "Inbox")
+        .expect("Inbox");
+    assert_eq!(
+        inbox.failure.as_deref(),
+        Some("The server refused the folder: quota exceeded"),
+        "the reason is the tooltip and the description"
+    );
+    assert_eq!(
+        inbox.failure_label.as_deref(),
+        Some("Inbox can't sync"),
+        "what VoiceOver says"
+    );
+    session.shutdown();
+}

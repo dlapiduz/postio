@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_account::backend::{Fault, MailBackend, MockBackend, MockMailbox, MockMessage};
 use postio_model::ids::{AccountId, MailboxId, MessageId, Uid, UidValidity};
 use postio_model::{Message, Operation, OperationTarget, RfcMessageId};
@@ -16,8 +15,11 @@ const RAW: &[u8] = b"From: Ada Lovelace <ada@example.com>\r\n\
 const RAW_ANONYMOUS: &[u8] =
     b"From: Ada Lovelace <ada@example.com>\r\nSubject: Analytical engine\r\n\r\nNotes.\r\n";
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 2, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 2, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -54,11 +56,7 @@ async fn world(raw: &[u8], with_message_id: bool) -> World {
         .await
         .id;
 
-    let mut message = Message::new(
-        source.id,
-        source_inbox,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut message = Message::new(source.id, source_inbox, at(8));
     message.server.uid = Some(Uid::new(1));
     message.server.uid_validity = Some(UidValidity::new(1));
     message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));
@@ -104,7 +102,7 @@ async fn world(raw: &[u8], with_message_id: bool) -> World {
             target.id,
             OperationTarget::Message(source_message),
             &Operation::CrossAccountCopy { saga },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue copy");
@@ -113,7 +111,7 @@ async fn world(raw: &[u8], with_message_id: bool) -> World {
             source.id,
             OperationTarget::Message(source_message),
             &Operation::CrossAccountRemove { saga },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue remove");
@@ -164,11 +162,7 @@ async fn drain_at(world: &World, backend: &MockBackend, account: AccountId, hour
     let connection = world.database.connect().await.expect("checkout");
     Drainer::new(backend)
         .with_blobs(&world.blobs)
-        .drain(
-            &connection,
-            account,
-            postio_model::chrono_bridge::to_timestamp(at(hour)),
-        )
+        .drain(&connection, account, at(hour))
         .await
         .expect("a drain pass");
 }
@@ -461,7 +455,7 @@ async fn the_inverse_removal_reaches_the_target_server_with_its_own_coordinates(
                 world.source_account,
                 OperationTarget::Message(world.source_message),
                 &Operation::CrossAccountCopy { saga: inverse },
-                postio_model::chrono_bridge::to_timestamp(at(11)),
+                at(11),
             )
             .await
             .expect("enqueue the copy back");
@@ -470,7 +464,7 @@ async fn the_inverse_removal_reaches_the_target_server_with_its_own_coordinates(
                 world.target_account,
                 OperationTarget::Message(world.target_message),
                 &Operation::CrossAccountRemove { saga: inverse },
-                postio_model::chrono_bridge::to_timestamp(at(11)),
+                at(11),
             )
             .await
             .expect("enqueue the removal from B");
@@ -623,11 +617,7 @@ async fn a_removal_with_no_coordinate_anywhere_settles_without_reaching_a_server
         .await
         .id;
 
-    let mut message = Message::new(
-        source.id,
-        source_inbox,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut message = Message::new(source.id, source_inbox, at(8));
     let source_message = MessageRepository::new(&connection)
         .create(&mut message)
         .await
@@ -657,7 +647,7 @@ async fn a_removal_with_no_coordinate_anywhere_settles_without_reaching_a_server
             source.id,
             OperationTarget::Message(source_message),
             &Operation::CrossAccountRemove { saga },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue remove");
@@ -671,11 +661,7 @@ async fn a_removal_with_no_coordinate_anywhere_settles_without_reaching_a_server
     let connection = database.connect().await.expect("checkout");
     Drainer::new(&source_backend)
         .with_blobs(&blobs)
-        .drain(
-            &connection,
-            source.id,
-            postio_model::chrono_bridge::to_timestamp(at(10)),
-        )
+        .drain(&connection, source.id, at(10))
         .await
         .expect("a drain pass");
 
@@ -716,11 +702,7 @@ async fn a_copy_with_no_local_blob_yet_backs_off_rather_than_uploading_nothing()
         .await
         .id;
 
-    let mut message = Message::new(
-        source.id,
-        source_inbox,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut message = Message::new(source.id, source_inbox, at(8));
     message.server.remote_id = Some(postio_model::RemoteId::new("1:1"));
     let source_message = MessageRepository::new(&connection)
         .create(&mut message)
@@ -756,7 +738,7 @@ async fn a_copy_with_no_local_blob_yet_backs_off_rather_than_uploading_nothing()
             target.id,
             OperationTarget::Message(source_message),
             &Operation::CrossAccountCopy { saga },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue copy");
@@ -770,11 +752,7 @@ async fn a_copy_with_no_local_blob_yet_backs_off_rather_than_uploading_nothing()
     let connection = database.connect().await.expect("checkout");
     Drainer::new(&target_backend)
         .with_blobs(&blobs)
-        .drain(
-            &connection,
-            target.id,
-            postio_model::chrono_bridge::to_timestamp(at(10)),
-        )
+        .drain(&connection, target.id, at(10))
         .await
         .expect("a drain pass");
 

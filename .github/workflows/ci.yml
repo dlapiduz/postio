@@ -304,42 +304,25 @@ jobs:
     # `always()`: a skipped required check proves nothing while looking like it did.
     if: always()
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          sparse-checkout: |
+            scripts
+            mise.toml
+            .github/actions/python
+      - uses: ./.github/actions/python
       - name: Decide
         env:
           GREEN: ${{ needs.nightly-status.outputs.green }}
           URL: ${{ needs.nightly-status.outputs.url }}
           EVENT: ${{ github.event_name }}
-          FIXES: ${{ contains(github.event.pull_request.labels.*.name, 'fixes-nightly') }}
-        run: |
-          set -euo pipefail
-          echo "latest full run on main green: ${GREEN}"
-          if [ "${GREEN}" = "true" ]; then
-            echo "main's full suite is green."
-            exit 0
-          fi
-          if [ "${EVENT}" != "pull_request" ]; then
-            echo "main is red, and this is main's own run: the lock is for pull requests."
-            exit 0
-          fi
-          if [ "${FIXES}" = "true" ]; then
-            echo "main is red and this pull request says it fixes it (fixes-nightly)."
-            echo "It may merge; its merge runs the suite on main, and green unlocks the rest."
-            exit 0
-          fi
-          echo "::error::main's full suite is red, so nothing merges until it is fixed."
-          echo
-          echo "The run:"
-          echo "  ${URL}"
-          echo
-          echo "A pull request runs the merge-path tier, budgeted to finish in minutes;"
-          echo "the integration suites, storyboards and coverage floors run on main after"
-          echo "every merge and every night. While that run is red nothing is checking"
-          echo "them, so nothing merges. The way through is the one pull request that"
-          echo "fixes it, labelled fixes-nightly:  gh pr edit <n> --add-label fixes-nightly"
-          echo "If this change is that fix, label it. If not, wait for the one that is,"
-          echo "or be it."
-          exit 1
+          PR: ${{ github.event.pull_request.number }}
+          GH_TOKEN: ${{ github.token }}
+        run: scripts/ci-nightly-gate.sh
 
   docs:
     name: Docs site build

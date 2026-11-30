@@ -9,8 +9,8 @@ crates/postio-ffi/tests/ffi_suite/config.rs 9
 crates/postio-ffi/tests/ffi_suite/contact_popover.rs 1
 crates/postio-ffi/tests/ffi_suite/contacts_settings.rs 3
 crates/postio-ffi/tests/ffi_suite/contacts_view.rs 3
-crates/postio-ffi/tests/ffi_suite/focus.rs 11
-crates/postio-ffi/tests/ffi_suite/focus_bar.rs 2
+crates/postio-ffi/tests/ffi_suite/focus.rs 12
+crates/postio-ffi/tests/ffi_suite/focus_bar.rs 3
 crates/postio-ffi/tests/ffi_suite/focus_compose.rs 2
 crates/postio-ffi/tests/ffi_suite/focus_keymap.rs 3
 crates/postio-ffi/tests/ffi_suite/focus_pickers.rs 2

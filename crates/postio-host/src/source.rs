@@ -108,7 +108,10 @@ fn envelope(row: &postio_model::Message) -> String {
         (
             "Date",
             row.date
-                .map(|date| postio_model::chrono_bridge::from_timestamp(date).to_rfc2822())
+                .and_then(|date| {
+                    jiff::fmt::rfc2822::to_string(&date.to_zoned_datetime(jiff::tz::TimeZone::UTC))
+                        .ok()
+                })
                 .unwrap_or_default(),
         ),
         (
@@ -176,4 +179,25 @@ async fn signature(
         address: from.address.clone(),
         certificate: None,
     }))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::envelope;
+
+    #[test]
+    fn the_envelope_dates_a_message_in_rfc_2822_utc() {
+        let mut row = postio_model::Message::new(
+            postio_model::AccountId::new(1),
+            postio_model::MailboxId::new(1),
+            jiff::Timestamp::UNIX_EPOCH,
+        );
+        row.date = Some(
+            "2003-07-01T10:52:37.5+02:00"
+                .parse()
+                .expect("a valid timestamp"),
+        );
+
+        assert_eq!(envelope(&row), "Date: Tue, 1 Jul 2003 08:52:37 +0000");
+    }
 }

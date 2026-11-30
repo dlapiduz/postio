@@ -649,6 +649,184 @@ const EVENTS: [(&str, i64, i64, i64, &str); 6] = [
     ("Quarterly planning", 2, 10 * 60, 120, "Room 4.12"),
 ];
 
+const CALENDARS: [(&str, &str); 4] = [
+    ("Work", "#2f8a68"),
+    ("Team", "#3d6fb0"),
+    ("Personal", "#c8742c"),
+    ("Family", "#8e5bb0"),
+];
+
+struct Planned {
+    title: &'static str,
+    calendar: usize,
+    day: i64,
+    minute: i64,
+    length: i64,
+    place: &'static str,
+    all_day: i64,
+    invited: bool,
+}
+
+const fn at(title: &'static str, calendar: usize, day: i64, minute: i64, length: i64) -> Planned {
+    Planned {
+        title,
+        calendar,
+        day,
+        minute,
+        length,
+        place: "",
+        all_day: 0,
+        invited: false,
+    }
+}
+
+const fn all_day(title: &'static str, calendar: usize, day: i64, days: i64) -> Planned {
+    Planned {
+        title,
+        calendar,
+        day,
+        minute: 0,
+        length: 0,
+        place: "",
+        all_day: days,
+        invited: false,
+    }
+}
+
+const WEEK: [Planned; 24] = [
+    at("1:1 with Lena", 0, 0, 11 * 60, 45),
+    at("Lunch with Ana", 2, 0, 12 * 60 + 30, 45),
+    Planned {
+        place: "meet.example.com \u{b7} Room 3B",
+        ..at("API review", 1, 0, 14 * 60, 60)
+    },
+    at("Interview debrief", 0, 0, 15 * 60 + 15, 30),
+    at("School pickup", 3, 0, 17 * 60 + 45, 45),
+    Planned {
+        invited: true,
+        ..at("Design sync", 0, 1, 10 * 60, 45)
+    },
+    at("Platform sync", 0, 1, 10 * 60 + 30, 30),
+    at("Vendor call", 1, 1, 15 * 60, 60),
+    at("Spend review", 0, 2, 11 * 60, 60),
+    at("Physio", 2, 2, 14 * 60, 30),
+    all_day("Ben out", 0, 3, 1),
+    at("Offsite prep", 0, 3, 10 * 60, 90),
+    at("Platform review", 0, 3, 15 * 60, 60),
+    all_day("Quarter close", 0, 4, 1),
+    at("Quarter close sync", 0, 4, 13 * 60, 120),
+    at("Team drinks", 0, 4, 17 * 60, 90),
+    at("Soccer practice", 3, 5, 10 * 60, 90),
+    at("Dinner with friends", 2, 5, 18 * 60, 60),
+    at("Long ride", 2, 6, 8 * 60 + 30, 150),
+    at("Board prep", 0, -3, 10 * 60, 60),
+    at("Roadmap review", 0, 10, 9 * 60 + 30, 60),
+    all_day("Offsite", 0, 14, 2),
+    at("Concert", 2, 15, 19 * 60, 150),
+    at("Hiring loop", 1, 20, 14 * 60, 120),
+];
+
+async fn calendar_week(
+    connection: &postio_storage::Connection,
+    today: jiff::Timestamp,
+    account: AccountId,
+) {
+    use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
+    let calendars = CalendarRepository::new(connection);
+    let mut ids = Vec::new();
+    for (name, colour) in CALENDARS {
+        ids.push(
+            calendars
+                .create(&postio_model::calendar::NewCalendar {
+                    account: Some(account),
+                    href: Some(format!("/demo/{}/", name.to_lowercase())),
+                    name: name.to_owned(),
+                    colour: Some(colour.to_owned()),
+                    writable: true,
+                    schedules: false,
+                })
+                .await
+                .expect("a demo calendar"),
+        );
+    }
+    let zone = jiff::tz::TimeZone::system();
+    let midnight = today.to_zoned_datetime(zone.clone()).date();
+    let day_start = |day: i64| {
+        (midnight + jiff::SignedDuration::from_hours(24 * day))
+            .to_datetime(jiff::civil::Time::MIN)
+            .to_zoned_datetime(zone.clone())
+            .ok()
+            .map(|at| at.timestamp())
+            .unwrap_or(today)
+    };
+    for (n, planned) in WEEK.iter().enumerate() {
+        let (start, end) = if planned.all_day > 0 {
+            (
+                day_start(planned.day),
+                day_start(planned.day + planned.all_day),
+            )
+        } else {
+            let start = day_start(planned.day) + jiff::SignedDuration::from_mins(planned.minute);
+            (
+                start,
+                start + jiff::SignedDuration::from_mins(planned.length),
+            )
+        };
+        let uid = format!("demo-week-{n}@example.test");
+        let when = if planned.all_day > 0 {
+            let date = |at: jiff::Timestamp| {
+                at.to_zoned_datetime(zone.clone())
+                    .strftime("%Y%m%d")
+                    .to_string()
+            };
+            format!(
+                "DTSTART;VALUE=DATE:{}\r\nDTEND;VALUE=DATE:{}",
+                date(start),
+                date(end)
+            )
+        } else {
+            let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
+            format!("DTSTART:{}\r\nDTEND:{}", stamp(start), stamp(end))
+        };
+        let object = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
+             UID:{uid}\r\nDTSTAMP:20260101T000000Z\r\n{when}\r\nSUMMARY:{}\r\n\
+             LOCATION:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            planned.title, planned.place
+        );
+        let event = calendars
+            .put_event(&StoredEvent {
+                calendar: ids[planned.calendar],
+                uid,
+                href: None,
+                etag: None,
+                object: object.into_bytes(),
+                title: planned.title.to_owned(),
+                location: planned.place.to_owned(),
+                starts_at: start,
+                recurs: false,
+                status: postio_model::calendar::EventStatus::Confirmed,
+                my_partstat: planned.invited.then(|| "NEEDS-ACTION".to_owned()),
+                source_message: None,
+            })
+            .await
+            .expect("a demo event");
+        calendars
+            .set_occurrences(
+                event,
+                &[StoredOccurrence {
+                    start,
+                    end,
+                    all_day: planned.all_day > 0,
+                    floating: false,
+                    recurrence_id: None,
+                }],
+            )
+            .await
+            .expect("its occurrence");
+    }
+}
+
 async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Timestamp) {
     use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
     let calendars = CalendarRepository::new(connection);
@@ -1122,6 +1300,7 @@ pub async fn demo() -> (Store, AccountId) {
     let connection = database.connect().await.expect("a connection");
     synced(&connection, inbox, today).await;
     calendar_demo(&connection, today).await;
+    calendar_week(&connection, today, report.account.id).await;
     let mut labels: HashMap<&str, postio_model::LabelId> = HashMap::new();
     for (index, row) in TODAY.iter().enumerate() {
         let at = today - jiff::SignedDuration::from_mins(row.minutes);
