@@ -1,6 +1,7 @@
 //! Calendar objects and the invitations mail carries: read, expanded and answered. A pure leaf;
 //! no library type crosses its edge.
 
+mod conflict;
 mod edit;
 mod event;
 mod expand;
@@ -11,8 +12,10 @@ mod reply;
 #[cfg(test)]
 mod test_support;
 
+pub use conflict::conflict_rows;
 pub use edit::{
-    Edited, Edits, NewEvent, Scope, answered, merge, new_object, patch, remove, request, with_uid,
+    Edited, Edits, Merged, NewEvent, Scope, answered, merge, new_object, patch, remove, request,
+    resolve, with_uid,
 };
 pub use event::{Alarm, AlarmAction, Event, Status, Trigger, due_times, parse_object};
 pub use expand::{Occurrence, expand};

@@ -771,6 +771,11 @@ pub enum Request {
         calendar: postio_model::ids::CalendarId,
         default_for: Option<postio_model::calendar::CalendarDefault>,
     },
+    EventConflict(postio_model::ids::EventId),
+    ResolveConflict {
+        event: postio_model::ids::EventId,
+        resolution: postio_model::calendar::ConflictResolution,
+    },
     EventSearch {
         text: String,
         limit: u32,
@@ -1021,6 +1026,8 @@ pub enum Reply {
         stamp: u64,
         answer: Result<Vec<postio_model::calendar::RangeOccurrence>, String>,
     },
+    EventConflict(Result<Option<Box<postio_model::calendar::EventConflict>>, String>),
+    ConflictResolved(Result<(), String>),
     Calendars {
         stamp: u64,
         answer: Result<
@@ -1400,6 +1407,8 @@ impl FocusController {
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
+                | Reply::EventConflict(_)
+                | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
@@ -1906,6 +1915,9 @@ impl FocusController {
     }
 
     pub fn key_context(&self) -> postio_ui::keymap::KeyContext {
+        if self.grid_conflict_open() {
+            return postio_ui::keymap::KeyContext::CalendarConflict;
+        }
         if self.grid_popover_open() {
             return postio_ui::keymap::KeyContext::CalendarsPopover;
         }
@@ -2616,7 +2628,9 @@ impl FocusController {
             | Reply::ContactPosition { .. }
             | Reply::ContactMergeOf(_)
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
-            reply @ Reply::CalendarRange { .. } => self.grid_reply(reply),
+            reply @ (Reply::CalendarRange { .. }
+            | Reply::EventConflict(_)
+            | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)

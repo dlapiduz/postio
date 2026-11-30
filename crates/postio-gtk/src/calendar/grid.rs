@@ -37,6 +37,7 @@ pub struct GridSurface {
     empty: gtk::Label,
     calendars: Rc<KeycapButton>,
     calendars_popover: gtk::Box,
+    conflict: gtk::Box,
     screen: Rc<RefCell<Option<CalendarScreen>>>,
     sent_width: Cell<f32>,
     act: Act,
@@ -208,6 +209,15 @@ impl GridSurface {
         calendars_popover.update_property(&[gtk::accessible::Property::Label("Calendars")]);
         calendars_popover.set_visible(false);
         body_and_empty.add_overlay(&calendars_popover);
+        let conflict = gtk::Box::new(gtk::Orientation::Vertical, S3);
+        conflict.add_css_class("focus-grid-popover");
+        conflict.add_css_class("focus-grid-conflict");
+        conflict.set_halign(gtk::Align::Center);
+        conflict.set_valign(gtk::Align::Start);
+        conflict.set_margin_top(S8 * 4);
+        conflict.set_accessible_role(gtk::AccessibleRole::Dialog);
+        conflict.set_visible(false);
+        body_and_empty.add_overlay(&conflict);
 
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, S3);
         footer.set_hexpand(true);
@@ -245,6 +255,7 @@ impl GridSurface {
             empty,
             calendars,
             calendars_popover,
+            conflict,
             screen: Rc::new(RefCell::new(None)),
             sent_width: Cell::new(0.0),
             act,
@@ -337,6 +348,7 @@ impl GridSurface {
             .set_label(screen.calendars.as_deref().unwrap_or_default());
         self.calendars.set_key(screen.calendars_key.as_deref());
         self.show_calendars(screen.popover.as_ref());
+        self.show_conflict(screen.conflict.as_ref());
         self.empty.set_visible(screen.empty.is_some());
         self.empty
             .set_label(screen.empty.as_deref().unwrap_or_default());
@@ -661,6 +673,105 @@ impl GridSurface {
         }
         self.calendars_popover.append(&keys);
         self.calendars_popover.set_visible(true);
+    }
+
+    fn show_conflict(&self, table: Option<&postio_ui::calendar::conflict::ConflictTable>) {
+        clear(&self.conflict);
+        let Some(table) = table else {
+            self.conflict.set_visible(false);
+            return;
+        };
+        self.conflict
+            .update_property(&[gtk::accessible::Property::Label(&table.title)]);
+        self.conflict
+            .append(&label(&table.title, "focus-grid-conflict-title"));
+        let line = label(&table.line, "dim-label");
+        line.set_wrap(true);
+        line.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        line.set_max_width_chars(70);
+        self.conflict.append(&line);
+        let grid = gtk::Grid::new();
+        grid.add_css_class("focus-grid-conflict-table");
+        grid.set_column_homogeneous(false);
+        for (column, heading) in [
+            (1, table.mine_heading.as_str()),
+            (2, table.theirs_heading.as_str()),
+        ] {
+            grid.attach(&label(heading, "focus-grid-conflict-head"), column, 0, 1, 1);
+        }
+        for (at, row) in table.rows.iter().enumerate() {
+            let line = i32::try_from(at + 1).unwrap_or(i32::MAX);
+            let field = label(&row.label, "focus-grid-conflict-field");
+            if row.here {
+                field.add_css_class("focus-grid-conflict-here");
+            }
+            grid.attach(&field, 0, line, 1, 1);
+            for (column, text, side) in [
+                (1, &row.mine, postio_model::calendar::ConflictSide::Mine),
+                (2, &row.theirs, postio_model::calendar::ConflictSide::Theirs),
+            ] {
+                let cell = label(text, "focus-grid-conflict-cell");
+                cell.set_hexpand(true);
+                if row.differs {
+                    cell.add_css_class("focus-grid-conflict-differs");
+                }
+                if row.chosen == Some(side) {
+                    cell.add_css_class("focus-grid-conflict-chosen");
+                    cell.update_property(&[gtk::accessible::Property::Description("chosen")]);
+                }
+                if row.here {
+                    cell.add_css_class("focus-grid-conflict-here");
+                }
+                grid.attach(&cell, column, line, 1, 1);
+            }
+        }
+        self.conflict.append(&grid);
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        let said = label(&table.foot, "dim-label");
+        said.set_hexpand(true);
+        foot.append(&said);
+        for (command, hint) in &table.buttons {
+            let command = *command;
+            let button = KeycapButton::new(
+                Some(command),
+                &hint.label,
+                "focus-grid-conflict-button",
+                command == CommandId::SaveMix,
+            );
+            button.set_key(Some(&hint.key));
+            let act = Rc::clone(&self.act);
+            button.connect_clicked(move || act(command));
+            foot.append(&button.widget());
+        }
+        self.conflict.append(&foot);
+        self.conflict.set_visible(true);
+    }
+
+    pub fn conflict_said(&self) -> Option<Vec<String>> {
+        if !self.conflict.is_visible() {
+            return None;
+        }
+        let mut said = Vec::new();
+        let mut walk = vec![self.conflict.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = walk.pop() {
+            let mut child = widget.last_child();
+            while let Some(next) = child {
+                walk.push(next.clone());
+                child = next.prev_sibling();
+            }
+            let Ok(text) = widget.downcast::<gtk::Label>() else {
+                continue;
+            };
+            let words = text.label().to_string();
+            said.push(if text.has_css_class("focus-grid-conflict-chosen") {
+                format!("[{words}]")
+            } else if text.has_css_class("focus-grid-conflict-differs") {
+                format!("*{words}*")
+            } else {
+                words
+            });
+        }
+        Some(said)
     }
 
     pub fn calendars_said(&self) -> Option<String> {

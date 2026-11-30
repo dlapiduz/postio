@@ -364,6 +364,7 @@ fn found(id: i64, start: jiff::Timestamp, minutes: i64, partstat: Option<&str>) 
             status: EventStatus::Confirmed,
             my_partstat: partstat.map(str::to_owned),
             queued: false,
+            conflict: false,
         },
         uid: format!("uid-{id}@example.com"),
         calendars: vec![CalendarMark {

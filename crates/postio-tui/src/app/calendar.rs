@@ -155,6 +155,7 @@ mod tests {
             status: EventStatus::Confirmed,
             my_partstat: None,
             queued: false,
+            conflict: false,
         }
     }
 
