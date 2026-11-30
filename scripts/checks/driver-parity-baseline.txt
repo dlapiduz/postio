@@ -7,16 +7,12 @@ postio-ffi Input::EditRule
 postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
-postio-ffi Input::PlacesShown
 postio-ffi Input::Post
 postio-ffi Input::Shown
 postio-ffi Input::Verb
-postio-ffi Input::WindowFocused # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
 postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
-postio-ffi Intent::CalendarWindow # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
-postio-ffi Intent::PresentWindow # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
 postio-ffi Intent::Quit
 postio-gtk Input::CalendarPick # GTK draws Agenda until it adopts the grids, which needs a Linux machine to build (spec 017 T041)
 postio-gtk Input::CalendarPickDay # GTK draws Agenda until it adopts the grids, which needs a Linux machine to build (spec 017 T041)
@@ -40,6 +36,7 @@ postio-gtk Input::RuleLikeThis
 postio-gtk Input::RuleMatchInstead
 postio-gtk Input::RuleQuery
 postio-gtk Input::RuleSchedule
+postio-gtk Input::RulesPoint # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Input::SearchExclude
 postio-gtk Input::SearchForget
 postio-gtk Input::SendQueued
@@ -56,6 +53,7 @@ postio-gtk Intent::OpenRule
 postio-gtk Intent::PickerField
 postio-gtk Intent::Quit
 postio-gtk Intent::Rule
+postio-gtk Intent::RulesList # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Intent::SaveDraft
 postio-gtk Intent::Section # GTK draws Agenda until it adopts the grids, which needs a Linux machine to build (spec 017 T041)
 postio-gtk Intent::SyncLabel
@@ -93,6 +91,7 @@ postio-tui Input::PopoverFilter
 postio-tui Input::PopoverToggle
 postio-tui Input::Post
 postio-tui Input::ResultsOrder
+postio-tui Input::RulesPoint # the terminal has its own rules screen (app/rules.rs)
 postio-tui Input::SavedSearches
 postio-tui Input::SearchExclude
 postio-tui Input::SearchForget
@@ -125,6 +124,7 @@ postio-tui Intent::OutlineFocusFilter
 postio-tui Intent::Place
 postio-tui Intent::PresentWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
 postio-tui Intent::Quit
+postio-tui Intent::RulesList # the terminal has its own rules screen (app/rules.rs)
 postio-tui Intent::Run
 postio-tui Intent::Section # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::SingleHeading
