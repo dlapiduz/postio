@@ -2,6 +2,7 @@
 //! as a card over the dimmed agenda, and the footer of its keys. It draws what the controller says.
 
 pub mod editor;
+pub mod grid;
 
 use std::cell::{Cell, RefCell};
 use std::rc::{Rc, Weak};
@@ -35,6 +36,8 @@ pub struct AgendaView {
     cursor: Cell<Option<usize>>,
     placing: Cell<bool>,
     me: RefCell<Weak<AgendaView>>,
+    pages: gtk::Stack,
+    grid: Rc<grid::GridSurface>,
 }
 
 impl AgendaView {
@@ -93,7 +96,14 @@ impl AgendaView {
         card.bind_property("visible", &scrim, "visible")
             .sync_create()
             .build();
-        shell.set_child(Some(&body));
+        let act: Act = Rc::new(act);
+        let grid = grid::GridSurface::new(feed.clone(), Rc::clone(&act));
+        grid.widget().set_focusable(true);
+        let pages = gtk::Stack::new();
+        pages.set_transition_type(gtk::StackTransitionType::None);
+        pages.add_named(&body, Some("agenda"));
+        pages.add_named(grid.widget(), Some("grid"));
+        shell.set_child(Some(&pages));
         shell.add_overlay(&scrim);
         shell.add_overlay(&card);
         shell.set_vexpand(true);
@@ -104,7 +114,6 @@ impl AgendaView {
         root.set_widget_name("focus-calendar");
         root.append(&shell);
 
-        let act: Act = Rc::new(act);
         let editor = editor::EventEditor::new(&feed, Rc::clone(&act));
         let scrim_editor = gtk::Box::new(gtk::Orientation::Vertical, 0);
         scrim_editor.add_css_class("focus-calendar-scrim");
@@ -134,6 +143,8 @@ impl AgendaView {
             cursor: Cell::new(None),
             placing: Cell::new(false),
             me: RefCell::new(Weak::new()),
+            pages,
+            grid,
         });
         view.me.replace(Rc::downgrade(&view));
         view.connect(&factory);
@@ -199,7 +210,28 @@ impl AgendaView {
         &self.shell
     }
 
+    pub fn show_screen(&self, screen: &postio_ui::calendar::screen::CalendarScreen) {
+        let arriving = self.pages.visible_child_name().as_deref() != Some("grid");
+        self.pages.set_visible_child_name("grid");
+        self.grid.show(screen);
+        if arriving && !self.editor.is_open() {
+            self.grid.widget().grab_focus();
+        }
+    }
+
+    pub fn grid(&self) -> &grid::GridSurface {
+        &self.grid
+    }
+
+    fn drawing_grid(&self) -> bool {
+        self.pages.visible_child_name().as_deref() == Some("grid")
+    }
+
     pub fn focus_list(&self) {
+        if self.drawing_grid() {
+            self.grid.widget().grab_focus();
+            return;
+        }
         self.list.grab_focus();
         if let Some(at) = self.cursor.get() {
             self.list

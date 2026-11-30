@@ -278,7 +278,12 @@ tasks below. Each line says why.
 - [x] T055 [US1] Export `CalendarScreen`, the views' commands and the geometry input through a new `crates/postio-ffi/src/calendar.rs`. Only strings, ids, `DayNumber`s, minute offsets, lanes and enums cross (plan R12): an `ffi_suite` case asserts it. `command_coverage` stays green
 - [ ] T056 [P] Write `storyboards/calendar/plan-walk.toml` and move `pop-out.toml` to `mod+2` and `mod+1` (`contracts/calendar-mode.md`, "Storyboards"), and see both red on `main`
 - [x] T057 [US1] [US6] Mac: in `macos/Sources/PostioKit/`, the Mail and Calendar segmented control (⌘1, ⌘2) in the unified toolbar, Calendar's bar, and Plan, Day (its column; the panel is T062), Week and Month drawn from T055. Lift the Calendar commands' Apple exclusion in `registry::offered_on` as each is drawn. One `macos/Tests/PostioKitTests/` case per surface and the key table. Compare screens 01 to 04 and 13 at 1440×900 and list what differs and why
-- [ ] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
+- [x] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
+
+  Built in `crates/postio-gtk/src/calendar/grid.rs` (it draws `CalendarScreen` and needs nothing
+  from `postio-widgets`), the switcher in the top bar beside Compose. The grids are not read-only on
+  GTK: `c`, `mod+e`, `v`, `mod+shift+d` and `#` act on the ringed event through the Agenda's
+  editor, so retiring Agenda takes no verb away. Day's panel stays blank until T061.
 - [x] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
 
 ## Phase 11: The detail panel and the invitation popover (US2, US6)

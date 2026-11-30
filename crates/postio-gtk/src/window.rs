@@ -2315,6 +2315,12 @@ impl FocusWindow {
                 }
             }
             Intent::Calendar(view) => self.show_calendar(view),
+            Intent::CalendarScreen(screen) => self.show_calendar_screen(screen),
+            Intent::Section(section) => {
+                if let Some(chrome) = self.imp().chrome.borrow().as_ref() {
+                    chrome.show_section(*section == postio_focus::Section::Calendar);
+                }
+            }
             Intent::CalendarWindow(open) => self.calendar_window(*open),
             Intent::PresentWindow(postio_focus::Window::Calendar) => {
                 if let Some((host, _)) = self.imp().calendar_window.borrow().as_ref() {
@@ -4013,6 +4019,15 @@ impl FocusWindow {
         view.focus_list();
     }
 
+    pub fn chrome_section(&self) -> String {
+        self.imp()
+            .chrome
+            .borrow()
+            .as_ref()
+            .map(|chrome| chrome.section_said())
+            .unwrap_or_default()
+    }
+
     pub fn calendar(&self) -> Option<Rc<crate::calendar::AgendaView>> {
         let imp = self.imp();
         if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
@@ -4021,11 +4036,37 @@ impl FocusWindow {
         imp.calendar.borrow().clone()
     }
 
-    fn show_calendar(&self, frame: &postio_focus::CalendarView) {
-        let imp = self.imp();
-        let Some(pane) = self.pane() else {
+    fn show_calendar_screen(&self, screen: &postio_ui::calendar::screen::CalendarScreen) {
+        if let Some((_, popped)) = self.imp().calendar_window.borrow().as_ref() {
+            popped.show_screen(screen);
+            return;
+        }
+        let Some(view) = self.calendar_host() else {
             return;
         };
+        let imp = self.imp();
+        view.show_screen(screen);
+        if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
+            imp.body.set_visible_child_name(CALENDAR);
+            view.focus_list();
+        }
+    }
+
+    fn show_calendar(&self, frame: &postio_focus::CalendarView) {
+        let Some(view) = self.calendar_host() else {
+            return;
+        };
+        let imp = self.imp();
+        view.show_frame(frame);
+        if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
+            imp.body.set_visible_child_name(CALENDAR);
+            view.focus_list();
+        }
+    }
+
+    fn calendar_host(&self) -> Option<Rc<crate::calendar::AgendaView>> {
+        let imp = self.imp();
+        let pane = self.pane()?;
         let view = imp.calendar.borrow().clone();
         let view = view.unwrap_or_else(|| {
             let view = crate::calendar::AgendaView::new(
@@ -4040,11 +4081,7 @@ impl FocusWindow {
             imp.calendar.replace(Some(Rc::clone(&view)));
             view
         });
-        view.show_frame(frame);
-        if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
-            imp.body.set_visible_child_name(CALENDAR);
-            view.focus_list();
-        }
+        Some(view)
     }
 
     pub fn contacts(&self) -> Option<Rc<crate::contacts::ContactsView>> {
@@ -6538,9 +6575,22 @@ impl FocusWindow {
             serde_json::json!(focused),
         );
         if let Some(calendar) = self.calendar().or_else(|| popped.clone()) {
+            let grid = calendar.grid();
             app.insert(
                 "focus.calendar.view".to_owned(),
-                serde_json::json!("agenda"),
+                serde_json::json!(
+                    grid.view_said()
+                        .map_or("agenda", |view| view.label())
+                        .to_lowercase()
+                ),
+            );
+            app.insert(
+                "focus.calendar.anchor".to_owned(),
+                serde_json::json!(grid.anchor_said()),
+            );
+            app.insert(
+                "focus.calendar.popover".to_owned(),
+                serde_json::json!(grid.popover_said().map(|_| "day")),
             );
             app.insert(
                 "focus.calendar.window".to_owned(),
@@ -6561,12 +6611,18 @@ impl FocusWindow {
                     serde_json::json!(editor.when.unwrap_or_else(|why| why)),
                 );
             }
-            if let Some(row) = calendar.ringed() {
+            if let Some(ringed) = grid.ringed_said() {
                 app.insert(
                     "focus.calendar.cursor".to_owned(),
-                    serde_json::json!(format!("{} {}", row.time, row.title)),
+                    serde_json::json!(ringed),
                 );
             }
+        }
+        if let Some(chrome) = self.chrome() {
+            app.insert(
+                "focus.section".to_owned(),
+                serde_json::json!(chrome.section_said().to_lowercase()),
+            );
         }
         if let Some(chrome) = self.chrome() {
             app.insert(

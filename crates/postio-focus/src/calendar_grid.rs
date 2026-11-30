@@ -341,6 +341,12 @@ impl FocusController {
             .calendar
             .as_mut()
             .and_then(|calendar| calendar.follow.take());
+        if let Some(at) = follow {
+            let day = screen::moment(at, &TimeZone::system()).date;
+            if !screen::shown_days(grid.view, grid.anchor).contains(&day) {
+                grid.anchor = day;
+            }
+        }
         grid.aim = follow
             .map(Aim::StartsAt)
             .or_else(|| grid.cursor.clone().map(Aim::Keep));
@@ -363,6 +369,12 @@ impl FocusController {
         use CommandId as C;
         if matches!(id, C::Search | C::CommandPalette) {
             return self.going(id, rows);
+        }
+        if id == C::Undo {
+            if let Some(calendar) = self.calendar.as_mut() {
+                calendar.follow = calendar.undo_follows.take();
+            }
+            return None;
         }
         if let Some(steps) = self.grid_verb(id) {
             return Some(steps);
@@ -474,10 +486,6 @@ impl FocusController {
         if calendar.open.is_some() && matches!(id, C::Back | C::OpenMessage) {
             calendar.open = None;
             return Some(self.draw_calendar());
-        }
-        if id == C::Undo {
-            calendar.follow = calendar.undo_follows.take();
-            return None;
         }
         if !matches!(
             id,
