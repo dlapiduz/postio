@@ -526,3 +526,29 @@ pub fn ctrl_s_opens_the_save_popover_and_return_saves() {
         );
     });
 }
+
+pub fn clicking_a_result_while_another_is_open_opens_the_one_clicked() {
+    crate::gtk_case(async {
+        let (window, _fixture) = budgets().await;
+        let results = show_all(&window).await;
+        assert!(
+            crate::settle_until(async || results.subjects().len() >= 3).await,
+            "the results never drew"
+        );
+        let list = results.list();
+        let items = gtk::prelude::ListModelExt::n_items(&list.model().expect("a model"));
+        let mut opened = std::collections::BTreeSet::new();
+        for at in 0..items {
+            gtk::prelude::ObjectExt::emit_by_name::<()>(list, "activate", &[&at]);
+            crate::settle_for(std::time::Duration::from_millis(50)).await;
+            if let Some(reading) = window.reading() {
+                opened.insert(reading.title());
+            }
+        }
+        assert_eq!(
+            opened.into_iter().collect::<Vec<_>>(),
+            ["Budget review", "Q3 budget", "Travel budget"],
+            "each row clicked, with the last one still open, opens its own message"
+        );
+    });
+}

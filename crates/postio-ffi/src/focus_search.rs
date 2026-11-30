@@ -1196,6 +1196,11 @@ impl Session {
             .input(postio_focus::Input::ResultsPoint(position));
     }
 
+    pub fn focus_search_open(&self, position: u64) {
+        self.focus_driver()
+            .input(postio_focus::Input::ResultsOpen(position));
+    }
+
     /// Save ↩ in the Save popover: the results' query is kept in
     /// `config.toml` under `name`, pinned, notifying and with its dates
     /// rolling as the switches say; the popover goes.

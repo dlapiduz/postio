@@ -184,6 +184,7 @@ pub enum Input {
     ResultsTab(postio_search::results::ResultsTab),
     ResultsOrder(postio_search::results::ConversationOrder),
     ResultsPoint(u64),
+    ResultsOpen(u64),
     FileCopyDone,
     OpenPlace(u64),
     /// While it is up, changing mail has its places read again so the counts follow (#2153).
@@ -1694,6 +1695,7 @@ impl FocusController {
             | Input::ResultsTab(_)
             | Input::ResultsOrder(_)
             | Input::ResultsPoint(_)
+            | Input::ResultsOpen(_)
             | Input::FileCopyDone
             | Input::SaveSearchAs { .. }) => {
                 let steps = self.results_input(input);

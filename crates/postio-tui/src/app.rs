@@ -1945,6 +1945,9 @@ impl App {
                 ));
             }
             "open_message" if self.focus == Focus::List => {
+                if let Some(effects) = self.result_open() {
+                    return effects;
+                }
                 return self.tell(postio_focus::Input::Command(
                     postio_core::CommandId::OpenMessage,
                 ));
