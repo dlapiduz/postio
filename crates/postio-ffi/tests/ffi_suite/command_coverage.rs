@@ -79,7 +79,14 @@ fn the_controller_answers(id: CommandId) -> bool {
         let _ = focus.handle(Input::Command(CommandId::GoToCalendar));
         focus.answers(id)
     };
+    let pop_in_from_its_window = || {
+        let mut focus = fresh();
+        let _ = focus.handle(Input::Command(CommandId::GoToCalendar));
+        let _ = focus.handle(Input::Command(CommandId::PopOut));
+        id == CommandId::PopIn && focus.answers(id)
+    };
     fresh().answers(id)
+        || pop_in_from_its_window()
         || with_bar()
         || with_results()
         || in_calendar()

@@ -26,6 +26,8 @@ public final class CalendarModel {
     }
 
     public var isOpen: Bool { screen != nil }
+    public private(set) var popped = false
+    public var shownInMain: Bool { isOpen && !popped }
 
     @discardableResult
     public func apply(_ event: UiEvent) -> Bool {
@@ -35,6 +37,9 @@ public final class CalendarModel {
             return true
         case .focusSection:
             sections = engine.focusSections()
+            return true
+        case let .focusCalendarWindow(open):
+            popped = open
             return true
         case .focusCloseSurface(.calendar):
             screen = nil

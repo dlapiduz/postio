@@ -1176,6 +1176,10 @@ impl FocusDriver {
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
             }),
+            Intent::CalendarWindow(open) => self.say(UiEvent::FocusCalendarWindow { open }),
+            Intent::PresentWindow(window) => self.say(UiEvent::FocusPresentWindow {
+                window: window.into(),
+            }),
             Intent::Section(section) => self.say(UiEvent::FocusSection {
                 section: section.into(),
             }),

@@ -517,6 +517,12 @@ pub enum UiEvent {
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
+    FocusCalendarWindow {
+        open: bool,
+    },
+    FocusPresentWindow {
+        window: crate::focus_calendar::WindowFfi,
+    },
     FocusSection {
         section: crate::focus_calendar::SectionFfi,
     },

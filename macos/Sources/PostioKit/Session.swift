@@ -246,6 +246,7 @@ public final class PostioSession {
 
     /// `nil` while its page is on its way.
     public func focusCalendarWidth(_ width: Double) { inner.focusCalendarWidth(width: width) }
+    public func focusWindowFocused(_ window: WindowFfi) { inner.focusWindowFocused(window: window) }
 
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
