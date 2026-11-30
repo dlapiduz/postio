@@ -108,6 +108,15 @@ fn calendar_line(colour: &str, text: &str) -> gtk::Box {
     line
 }
 
+pub fn fill_banner(slot: &gtk::Box, panel: Option<&DetailPanel>) {
+    clear(slot);
+    let banner = panel.and_then(|panel| panel.banner.as_deref());
+    slot.set_visible(banner.is_some());
+    if let Some(banner) = banner {
+        slot.append(&wrapped(banner, "focus-calendar-guest-banner"));
+    }
+}
+
 pub fn fill_panel(head: &gtk::Box, body: &gtk::Box, panel: Option<&DetailPanel>, act: &Act) {
     clear(head);
     clear(body);

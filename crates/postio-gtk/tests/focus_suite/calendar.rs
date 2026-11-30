@@ -905,6 +905,33 @@ pub fn mod_e_on_a_guest_s_event_says_what_a_guest_may_change() {
     });
 }
 
+pub fn day_s_panel_on_a_guest_s_event_carries_the_guest_banner() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events_where(
+            &fixture,
+            "ORGANIZER;CN=Lena Park:mailto:lena@example.org\r\n\
+             ATTENDEE;CN=Test User:mailto:test@example.com\r\n",
+        )
+        .await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["1"]);
+        assert!(
+            crate::settle_until(async || view
+                .grid()
+                .panel_banner_said()
+                .is_some_and(|said| said.contains("Lena Park organises this")))
+            .await,
+            "Day's panel says what a guest may change: {:?}",
+            view.grid().panel_banner_said()
+        );
+    });
+}
+
 async fn with_invitation(fixture: &Fixture) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
