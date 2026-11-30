@@ -242,3 +242,23 @@ pub(super) fn insert_rule(blocks: &mut Vec<Block>, selection: &Selection) -> Opt
         Join::New,
     )
 }
+
+pub(super) fn normal_text(blocks: &mut Vec<Block>, selection: &Selection) -> Option<Outcome> {
+    let (start, end) = (selection.start(), selection.end());
+    let headings: Vec<Vec<u32>> = tree::leaves(blocks, start.top()..end.top() + 1)
+        .into_iter()
+        .filter(|path| *path >= start.path && *path <= end.path)
+        .filter(|path| matches!(block_at(blocks, path), Some(Block::Heading { .. })))
+        .collect();
+    for path in &headings {
+        let (parent, index) = tree::split(path)?;
+        let siblings = tree::container_mut(blocks, parent)?;
+        if let Block::Heading { inlines, .. } = &mut siblings[index] {
+            siblings[index] = Block::Paragraph(std::mem::take(inlines));
+        }
+    }
+    (!headings.is_empty()).then(|| Outcome {
+        selection: selection.clone(),
+        join: Join::New,
+    })
+}

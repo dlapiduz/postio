@@ -852,6 +852,56 @@ fn a_rule_in_code_goes_after_the_block_and_leaves_the_code_whole() {
 }
 
 #[test]
+fn normal_text_takes_the_heading_off_every_selected_block() {
+    let headed = doc(vec![
+        h(HeadingLevel::Two, "one"),
+        p("two"),
+        h(HeadingLevel::Four, "three"),
+    ]);
+    let plain = apply(&headed, &span((&[0], 1), (&[2], 2)), EditIntent::NormalText);
+    assert_eq!(plain.document, doc(vec![p("one"), p("two"), p("three")]));
+    let one = apply(&headed, &caret(&[2], 0), EditIntent::NormalText);
+    assert_eq!(
+        one.document.blocks[2],
+        p("three"),
+        "a caret's block, and no other"
+    );
+    assert_eq!(one.document.blocks[0], headed.blocks[0]);
+}
+
+#[test]
+fn clear_formatting_drops_marks_and_links_from_the_selection_or_the_caret_line() {
+    let href = Href::parse("https://example.com/").unwrap();
+    let marked = doc(vec![Block::Paragraph(vec![
+        strong("big"),
+        t(" "),
+        Inline::Link {
+            href,
+            inlines: vec![t("site")],
+        },
+    ])]);
+    let whole_line = apply(&marked, &caret(&[0], 1), EditIntent::ClearFormatting);
+    assert_eq!(whole_line.document, doc(vec![p("big site")]));
+    let part = apply(
+        &marked,
+        &span((&[0], 0), (&[0], 2)),
+        EditIntent::ClearFormatting,
+    );
+    assert_eq!(
+        part.document.blocks[0],
+        Block::Paragraph(vec![
+            t("bi"),
+            strong("g"),
+            t(" "),
+            Inline::Link {
+                href: Href::parse("https://example.com/").unwrap(),
+                inlines: vec![t("site")],
+            },
+        ])
+    );
+}
+
+#[test]
 fn pasted_inline_content_joins_the_caret_block() {
     let pasted = doc(vec![Block::Paragraph(vec![strong("big")])]);
     let edited = apply(
