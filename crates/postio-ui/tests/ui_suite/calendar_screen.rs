@@ -300,7 +300,21 @@ fn month_s_day_popover_lists_that_day() {
             ("12:30\u{2013}13:15", "Lunch with Ana"),
         ]
     );
-    assert_eq!(popover.keys[0].label, "open day");
+    let linux = Keymap::resolve_on(&KeyBindings::default(), Platform::Freedesktop);
+    let keys: Vec<(String, String)> = screen(&open, &linux)
+        .day_popover
+        .expect("open")
+        .keys
+        .into_iter()
+        .map(|hint| (hint.key, hint.label))
+        .collect();
+    assert_eq!(
+        keys,
+        [
+            ("Return".to_owned(), "open day".to_owned()),
+            ("c".to_owned(), "new event".to_owned())
+        ]
+    );
 }
 
 #[test]

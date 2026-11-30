@@ -210,6 +210,9 @@ impl FocusController {
                 | CommandId::SaveEvent
                 | CommandId::SaveAndSendEvent
                 | CommandId::EmailAttendees
+                | CommandId::AcceptInvite
+                | CommandId::TentativeInvite
+                | CommandId::DeclineInvite
         )
     }
 

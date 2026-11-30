@@ -143,6 +143,7 @@ pub struct EventDetail {
     pub minutes_before: Vec<i64>,
     pub writable: bool,
     pub role: EventRole,
+    pub invitation: Option<crate::ids::MessageId>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

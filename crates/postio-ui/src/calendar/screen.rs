@@ -68,6 +68,8 @@ pub struct CalendarScreen {
     pub panel_width: f32,
     pub month: Option<MonthView>,
     pub day_popover: Option<DayPopover>,
+    pub detail: Option<super::detail::DetailPanel>,
+    pub invitation: Option<super::detail::InvitationPopover>,
     pub footer: Vec<Hint>,
     pub summary: String,
     pub empty: Option<String>,
@@ -752,8 +754,12 @@ fn day_popover(
         title: long_date(day, today),
         summary: format!("{count} \u{b7} {free}"),
         lines,
-        keys: hints::hint(keymap, CommandId::OpenMessage, "open day")
-            .into_iter()
-            .collect(),
+        keys: [
+            hints::hint(keymap, CommandId::OpenMessage, "open day"),
+            hints::hint(keymap, CommandId::NewEvent, "new event"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
     }
 }

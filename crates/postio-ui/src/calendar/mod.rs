@@ -1,5 +1,6 @@
 pub mod card;
 pub mod conflict;
+pub mod detail;
 pub mod editor;
 pub mod grid;
 pub mod load;

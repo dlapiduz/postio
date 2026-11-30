@@ -895,3 +895,113 @@ pub fn mod_e_on_a_guest_s_event_says_what_a_guest_may_change() {
         );
     });
 }
+
+async fn with_invitation(fixture: &Fixture) {
+    let connection = fixture.database.connect().await.expect("a connection");
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars.local().await.expect("local").id;
+    let now: jiff::Timestamp = (postio_model::clock::now()).clone().timestamp();
+    let start = now + jiff::SignedDuration::from_mins(70);
+    let event = calendars
+        .put_event(&StoredEvent {
+            calendar: local,
+            uid: "invited@example.test".to_owned(),
+            href: None,
+            etag: None,
+            object: format!(
+                "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:invited@example.test\r\n\
+                 DTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDURATION:PT30M\r\nSUMMARY:Design sync\r\n\
+                 ORGANIZER;CN=Hollis Varga:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Ben Adeyemi;PARTSTAT=ACCEPTED:mailto:ben@example.com\r\n\
+                 END:VEVENT\r\nEND:VCALENDAR\r\n",
+                start.strftime("%Y%m%dT%H%M%SZ")
+            )
+            .into_bytes(),
+            title: "Design sync".to_owned(),
+            location: String::new(),
+            starts_at: start,
+            recurs: false,
+            status: postio_model::calendar::EventStatus::Confirmed,
+            my_partstat: Some("NEEDS-ACTION".to_owned()),
+            source_message: None,
+        })
+        .await
+        .expect("an invitation");
+    calendars
+        .set_occurrences(
+            event,
+            &[StoredOccurrence {
+                start,
+                end: start + jiff::SignedDuration::from_mins(30),
+                all_day: false,
+                floating: false,
+                recurrence_id: None,
+            }],
+        )
+        .await
+        .expect("its occurrence");
+}
+
+pub fn day_s_panel_describes_the_ringed_event_and_follows_j() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["1"]);
+        assert!(
+            crate::settle_until(async || view.grid().panel_said().as_deref() == Some("Next up"))
+                .await,
+            "Day's panel describes the ringed event: {:?}",
+            view.grid().panel_said()
+        );
+        support::keys(&window, &["j"]);
+        assert!(
+            crate::settle_until(async || view.grid().panel_said().as_deref() == Some("After that"))
+                .await,
+            "the panel follows the ring: {:?}",
+            view.grid().panel_said()
+        );
+    });
+}
+
+pub fn return_on_an_invitation_opens_its_popover_and_escape_closes_it() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        with_invitation(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(
+            crate::settle_until(async || rings(&window, "Design sync ?")).await,
+            "{:?}",
+            ringed(&window)
+        );
+        support::keys(&window, &["Return"]);
+        assert!(
+            crate::settle_until(
+                async || view.grid().invitation_said().as_deref() == Some("Design sync")
+            )
+            .await,
+            "Return on an invitation opens its popover"
+        );
+        assert_eq!(
+            view.grid().view_said(),
+            Some(postio_ui::calendar::screen::GridView::Plan),
+            "not Day"
+        );
+        support::keys(&window, &["Escape"]);
+        assert!(crate::settle_until(async || view.grid().invitation_said().is_none()).await);
+        assert!(
+            window.calendar().is_some(),
+            "Escape closes only the popover"
+        );
+    });
+}

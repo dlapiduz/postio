@@ -225,6 +225,14 @@ const CASES: &[(&str, fn())] = &[
         calendar::capital_e_writes_to_the_ringed_event_s_people as fn(),
     ),
     (
+        "calendar::day_s_panel_describes_the_ringed_event_and_follows_j",
+        calendar::day_s_panel_describes_the_ringed_event_and_follows_j as fn(),
+    ),
+    (
+        "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
+        calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
+    ),
+    (
         "calendar::settings_calendars_marks_the_calendar_new_events_go_to",
         calendar::settings_calendars_marks_the_calendar_new_events_go_to as fn(),
     ),

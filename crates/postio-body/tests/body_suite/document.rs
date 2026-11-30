@@ -750,7 +750,7 @@ fn a_plain_reply_turned_rich_quotes_what_it_quoted() {
         html,
         "<p>Yes, six.</p><p>On Monday, Bo wrote:</p>\
          <blockquote><p>Six?</p><blockquote><blockquote><p>Or seven?</p>\
-         </blockquote></blockquote></blockquote><p></p>"
+         </blockquote></blockquote></blockquote><p><br></p>"
     );
 }
 
@@ -1017,5 +1017,112 @@ fn the_composer_dialect_is_what_to_html_writes() {
         parse(&parse(webkit).to_html()),
         parse(webkit),
         "WebKit's own markup narrows once and stays narrowed"
+    );
+}
+
+fn reopened(document: &Document) -> Document {
+    let html = postio_body::message_body(document)
+        .html
+        .expect("a document with a rule is sent as HTML");
+    parse(&html)
+}
+
+#[test]
+fn blank_lines_and_breaks_at_a_lines_end_survive_a_saved_draft() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let document = Document {
+        blocks: vec![
+            Block::Rule,
+            Block::Paragraph(vec![text("a")]),
+            Block::Paragraph(Vec::new()),
+            Block::Paragraph(vec![text("b"), Inline::Break]),
+            Block::Paragraph(vec![Inline::Break]),
+            Block::Paragraph(vec![text("c")]),
+        ],
+    };
+    assert_eq!(reopened(&document), document);
+}
+
+#[test]
+fn a_code_block_opening_on_a_blank_line_keeps_it() {
+    let document = Document {
+        blocks: vec![Block::Code {
+            language: None,
+            text: "\nlet x = 1;".to_owned(),
+        }],
+    };
+    assert_eq!(reopened(&document), document);
+}
+
+#[test]
+fn a_task_opening_on_a_quote_keeps_its_box_and_gains_no_line() {
+    let document = Document {
+        blocks: vec![Block::List {
+            kind: ListKind::Bullet,
+            items: vec![ListItem {
+                task: Some(postio_body::Task::Open),
+                blocks: vec![Block::Quote(vec![Block::Paragraph(vec![Inline::Text(
+                    "check the lamp".to_owned(),
+                )])])],
+            }],
+        }],
+    };
+    assert_eq!(reopened(&document), document);
+    let text = postio_body::message_body(&document)
+        .text
+        .unwrap_or_default();
+    assert!(
+        text.starts_with("- [ ]"),
+        "the plain half lost the box: {text:?}"
+    );
+}
+
+#[test]
+fn spaces_a_browser_would_collapse_are_sent_and_reopened_as_typed() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let document = Document {
+        blocks: vec![
+            Block::Rule,
+            Block::Paragraph(vec![
+                text(" indented,  two spaces, "),
+                Inline::Break,
+                text(" b"),
+            ]),
+            Block::Paragraph(vec![text(" ")]),
+            Block::Heading {
+                level: HeadingLevel::Two,
+                inlines: vec![text(" a "), Inline::Strong(vec![text(" bold ")])],
+            },
+        ],
+    };
+    assert_eq!(reopened(&document), document);
+}
+
+#[test]
+fn a_mark_or_link_starting_on_a_space_does_not_weld_two_words() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let href = Href::parse("https://example.com/x").expect("a valid href");
+    let document = Document {
+        blocks: vec![
+            Block::Rule,
+            Block::Paragraph(vec![
+                text("a"),
+                Inline::Link {
+                    href,
+                    inlines: vec![text(" quote")],
+                },
+                Inline::Emphasis(vec![text(" it ends ")]),
+                text("here"),
+            ]),
+        ],
+    };
+    assert_eq!(reopened(&document), document);
+    assert_eq!(
+        parse("<p>a <em> b</em></p>").blocks,
+        vec![Block::Paragraph(vec![
+            text("a "),
+            Inline::Emphasis(vec![text("b")])
+        ])],
+        "HTML draws one space where two meet across an element's edge"
     );
 }

@@ -1,6 +1,7 @@
 //! Calendar's Agenda in the list's language: day headings, one row per occurrence, the open event
 //! as a card over the dimmed agenda, and the footer of its keys. It draws what the controller says.
 
+mod detail;
 pub mod editor;
 pub mod grid;
 pub mod quick;
