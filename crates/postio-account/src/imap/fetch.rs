@@ -29,6 +29,7 @@ use crate::backend::{
 };
 use crate::cancel::CancelToken;
 
+use super::wire_date::from_wire;
 use super::{ConnectionPool, ImapSession, Priority, undecoded, whole_messages};
 
 /// `changed_since` requires CONDSTORE (`Unsupported` otherwise) and selects with `(CONDSTORE)` so
@@ -368,7 +369,7 @@ fn build_fetched_message(
                 flags = list.into_iter().map(flag_from_wire).collect();
             }
             MessageDataItem::InternalDate(date) => {
-                internal_date = Some(crate::chrono_edge::from_chrono(date.as_ref()));
+                internal_date = Some(from_wire(&date));
             }
             MessageDataItem::Rfc822Size(value) => size = u64::from(value),
             MessageDataItem::ModSeq(value) => mod_seq = Some(ModSeq::new(value.get())),
@@ -466,17 +467,13 @@ fn list_id_from_header(raw: Option<&str>) -> Option<String> {
     postio_model::mime::list_id_from_text(value)
 }
 
-fn parse_rfc2822(text: &str) -> Option<jiff::Timestamp> {
-    crate::chrono_edge::parse_rfc2822(text)
-}
-
 fn envelope_from_wire(
     wire: WireEnvelope<'static>,
     references: Vec<RfcMessageId>,
     list_id: Option<String>,
 ) -> Envelope {
     Envelope {
-        date: nstring_to_string(wire.date).and_then(|text| parse_rfc2822(&text)),
+        date: nstring_to_string(wire.date).and_then(|text| crate::date_header::parse(&text)),
         subject: nstring_to_header_text(wire.subject),
         from: wire
             .from
@@ -1076,17 +1073,6 @@ mod tests {
             Some("harbour-dev.lists.example.org".to_string())
         );
         assert_eq!(list_id_from_header(None), None);
-    }
-
-    #[test]
-    fn a_date_header_the_sender_claimed_parses_as_rfc_2822() {
-        let parsed = parse_rfc2822("Mon, 7 Feb 1994 21:52:25 -0800").expect("a valid date");
-        assert_eq!(parsed.to_string(), "1994-02-08T05:52:25Z");
-    }
-
-    #[test]
-    fn an_unparseable_date_is_none_not_an_error() {
-        assert_eq!(parse_rfc2822("not a date"), None);
     }
 }
 
