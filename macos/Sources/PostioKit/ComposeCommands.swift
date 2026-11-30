@@ -14,17 +14,15 @@ public enum WritingCommand {
 
 @MainActor
 public enum ComposeCommands {
-    /// The document lives in a `WKWebView` and the mark is script the surface runs, so the model
-    /// records the request and the view performs it (`postio_ui::compose::mark_script`).
+    /// Edits of the document, which the native surface asks `EditorDoc` for.
     nonisolated private static let marks = [
-        "bold", "italic", "heading_1", "bullet_list", "numbered_list", "quote_block",
+        "bold", "italic", "heading_1", "heading_2", "heading_3", "heading_4", "heading_5",
+        "heading_6", "normal_text", "bullet_list", "numbered_list", "quote_block", "strikethrough",
+        "inline_code", "code_block", "task_list", "toggle_task", "indent", "outdent", "divider",
+        "clear_formatting", "line_break",
     ]
 
-    nonisolated static let markdownOnly = [
-        "heading_2", "heading_3", "heading_4", "heading_5", "heading_6", "normal_text",
-        "strikethrough", "inline_code", "code_block", "task_list", "toggle_task", "indent",
-        "outdent", "divider", "table", "clear_formatting",
-    ]
+    nonisolated static let markdownOnly = ["table"]
 
     /// Held against the registry by `ComposeCommandsTests`: an id that is not a Composer command is
     /// a menu item that does the wrong thing.

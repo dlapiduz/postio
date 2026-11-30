@@ -18,7 +18,7 @@ path = "src/bin/uniffi-bindgen.rs"
 
 [features]
 # A feature, not always-on: an in-RAM store is not a mode to reach by accident.
-testing = ["dep:tempfile", "postio-storage/test-support"]
+testing = ["dep:tempfile", "dep:serde", "dep:toml", "postio-storage/test-support"]
 # Demo stores for screenshots and the design comparison; never in a shipped build, since it brings
 # the in-memory store.
 demo = ["testing", "dep:postio-demo"]
@@ -50,8 +50,10 @@ postio-storage.workspace = true
 # Every blocking call runs the engine on a stack this crate owns: Swift's cooperative-pool threads
 # give 512 KiB (`src/stack.rs`).
 stacker = "0.1.25"
+serde = { workspace = true, optional = true }
 tempfile = { workspace = true, optional = true }
 thiserror = { workspace = true }
+toml = { workspace = true, optional = true }
 tokio = { workspace = true, features = ["macros", "rt", "rt-multi-thread", "time"] }
 tracing = { workspace = true }
 uniffi = { version = "0.32", features = ["cli"] }
@@ -68,8 +70,6 @@ postio-signature.workspace = true
 postio-storage = { workspace = true, features = ["test-support"] }
 postio-test-support.workspace = true
 tempfile = { workspace = true }
-serde = { workspace = true }
-toml = { workspace = true }
 
 [lints]
 workspace = true

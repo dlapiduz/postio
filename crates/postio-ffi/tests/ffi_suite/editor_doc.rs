@@ -1,7 +1,7 @@
-use postio_ffi::{EditorChangeFfi, EditorDoc, EditorRunKindFfi};
-use serde::Deserialize;
-
-const TABLE: &str = include_str!("../../../postio-ui/tests/data/composer-conformance.toml");
+use postio_ffi::{
+    ConformanceStepFfi as Step, EditorChangeFfi, EditorDoc, EditorRunKindFfi,
+    composer_conformance_cases, composer_conformance_written,
+};
 
 #[derive(Default)]
 struct Storage(Vec<u16>);
@@ -19,29 +19,6 @@ impl Storage {
     }
 }
 
-#[derive(Deserialize)]
-struct Table {
-    case: Vec<Case>,
-}
-
-#[derive(Deserialize)]
-struct Case {
-    name: String,
-    start: Option<String>,
-    steps: Vec<Step>,
-    expect: String,
-}
-
-#[derive(Deserialize)]
-#[serde(rename_all = "lowercase")]
-enum Step {
-    Text(String),
-    Key(String),
-    Command(String),
-    Mark(String),
-    Commit(String),
-}
-
 fn selector(key: &str) -> &'static str {
     match key {
         "Return" => "insertNewline:",
@@ -55,12 +32,13 @@ fn selector(key: &str) -> &'static str {
 
 #[test]
 fn every_script_in_the_conformance_table_leaves_its_draft_across_the_boundary() {
-    let table: Table = toml::from_str(TABLE).expect("the table parses");
+    let cases = composer_conformance_cases();
+    assert!(!cases.is_empty());
     let mut failures = Vec::new();
-    for case in &table.case {
+    for case in &cases {
         let doc = EditorDoc::new();
         let mut storage = Storage::default();
-        storage.take(&doc.load(case.start.clone().unwrap_or_else(|| "<p></p>".into())));
+        storage.take(&doc.load(case.start.clone()));
         let end = storage.0.len() as u32;
         storage.take(&doc.select(end, end));
         for step in &case.steps {
@@ -78,7 +56,7 @@ fn every_script_in_the_conformance_table_leaves_its_draft_across_the_boundary() 
                 storage.take(&change);
             }
         }
-        let made = postio_body::parse(&doc.html()).to_html();
+        let made = composer_conformance_written(doc.html());
         if made != case.expect {
             failures.push(format!(
                 "{}: made {made}, wanted {}",

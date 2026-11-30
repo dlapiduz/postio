@@ -211,8 +211,7 @@ public final class ComposeModel: Identifiable {
         labels = draft.labels
         labelsFromThread =
             draft.id == 0 && !draft.labels.isEmpty && (draft.kind == .reply || draft.kind == .replyAll)
-        // A rich draft keeps its document whole: the editing surface is the one `editor.js` shared
-        // with GTK.
+        // A rich draft keeps its document whole: the quote is a block of it, not a fold.
         if !draft.rich, let fold = Self.fold(draft.body) {
             body = fold.written
             quoteFold = fold
@@ -415,10 +414,11 @@ public final class ComposeModel: Identifiable {
 
     public var wantsImage = false
 
-    /// The part is already in the store and on the draft; what is left is running `script` in the
+    /// The part is already in the store and on the draft; what is left is placing it in the
     /// document, once.
     public struct ImageRequest: Equatable, Sendable {
-        public let script: String
+        public let contentId: String
+        public let alt: String
         public let serial: Int
     }
 
@@ -505,7 +505,9 @@ public final class ComposeModel: Identifiable {
         draft = inserted.draft
         syncFromDraft()
         imagesAsked += 1
-        imageRequest = ImageRequest(script: inserted.script, serial: imagesAsked)
+        imageRequest = ImageRequest(
+            contentId: inserted.contentId, alt: inserted.alt,
+            serial: imagesAsked)
         status = nil
     }
 

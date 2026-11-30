@@ -1,0 +1,532 @@
+import AppKit
+import PostioFFI
+import PostioKit
+import SwiftUI
+
+/// The composer's editing surface: an `NSTextView` over the engine's document (spec 015). Every
+/// input goes to `ComposeSurfaceModel`; the text changes only by the patches it writes back.
+public struct NativeComposeEditor: NSViewRepresentable {
+    private let session: PostioSession
+    private let model: ComposeModel
+    private let keyboard: Int
+    private let backtab: () -> Void
+
+    public init(
+        session: PostioSession, model: ComposeModel, keyboard: Int = 0,
+        backtab: @escaping () -> Void = {}
+    ) {
+        self.session = session
+        self.model = model
+        self.keyboard = keyboard
+        self.backtab = backtab
+    }
+
+    public func makeCoordinator() -> Coordinator {
+        Coordinator(session: session, model: model)
+    }
+
+    public func makeNSView(context: Context) -> NSScrollView {
+        let coordinator = context.coordinator
+        let text = NativeComposeTextView(frame: .zero)
+        text.surface = coordinator.surface
+        text.onBacktab = backtab
+        text.onPasteHTML = { [weak coordinator] html in coordinator?.paste(html) }
+        text.onPasteImage = { [weak coordinator] png in coordinator?.pasteImage(png) }
+        text.image = { [weak coordinator] contentId in coordinator?.image(contentId) }
+        coordinator.surface.storage = text
+
+        let scroll = NSScrollView()
+        scroll.drawsBackground = false
+        scroll.hasVerticalScroller = true
+        scroll.autohidesScrollers = true
+        scroll.borderType = .noBorder
+        scroll.documentView = text
+        text.minSize = .zero
+        text.maxSize = NSSize(width: CGFloat.greatestFiniteMagnitude, height: .greatestFiniteMagnitude)
+        text.isVerticallyResizable = true
+        text.isHorizontallyResizable = false
+        text.autoresizingMask = [.width]
+        text.textContainer?.widthTracksTextView = true
+        coordinator.seed(into: text)
+        return scroll
+    }
+
+    public func updateNSView(_ scroll: NSScrollView, context: Context) {
+        guard let text = scroll.documentView as? NativeComposeTextView else { return }
+        let coordinator = context.coordinator
+        coordinator.model = model
+        coordinator.surface.model = model
+        text.onBacktab = backtab
+        text.isEditable = !model.isHandedOff
+        coordinator.reseedIfNeeded(text)
+        coordinator.applyPendingMark()
+        coordinator.insertPendingImage()
+        coordinator.takeKeyboard(keyboard, in: text)
+    }
+
+    @MainActor
+    public final class Coordinator {
+        private let session: PostioSession
+        var model: ComposeModel
+        let surface: ComposeSurfaceModel
+        private var seeded: Int64?
+        private var seededRevision = 0
+        private var appliedMark = 0
+        private var insertedImage = 0
+        private var keyboardGranted = 0
+        private var images: [String: NSImage] = [:]
+
+        init(session: PostioSession, model: ComposeModel) {
+            self.session = session
+            self.model = model
+            surface = ComposeSurfaceModel(model: model)
+        }
+
+        func seed(into text: NativeComposeTextView) {
+            seeded = model.id
+            seededRevision = model.bodyRevision
+            surface.load(model.bodyHtml ?? "")
+            text.scrollRangeToVisible(text.selectedRange())
+        }
+
+        func reseedIfNeeded(_ text: NativeComposeTextView) {
+            guard seeded != model.id || seededRevision != model.bodyRevision else { return }
+            seed(into: text)
+        }
+
+        /// On the next turn of the run loop: a view made in this update has no window yet.
+        func takeKeyboard(_ request: Int, in text: NSTextView) {
+            guard request != keyboardGranted else { return }
+            keyboardGranted = request
+            DispatchQueue.main.async { [weak text] in
+                guard let text, let window = text.window else { return }
+                window.makeFirstResponder(text)
+            }
+        }
+
+        /// A command with no edit is not an error: `insert_link` takes the sheet's path.
+        func applyPendingMark() {
+            guard let request = model.markRequest, request.serial != appliedMark else { return }
+            appliedMark = request.serial
+            if let href = request.href {
+                if !surface.link(href) { model.refuseLink(href) }
+            } else {
+                _ = surface.command(request.command)
+            }
+        }
+
+        func insertPendingImage() {
+            guard let request = model.imageRequest, request.serial != insertedImage else { return }
+            insertedImage = request.serial
+            surface.insertImage(contentId: request.contentId, alt: request.alt)
+        }
+
+        /// Narrowed once, in front of the person, with the sentence `postio_body` writes.
+        func paste(_ html: String) {
+            let pasted = session.narrowPaste(html)
+            model.tookPaste(pasted)
+            surface.paste(html: pasted.html)
+        }
+
+        func pasteImage(_ png: Data) {
+            model.insertImage(png, mimeType: "image/png", through: session)
+        }
+
+        /// From the draft's own parts only (#1571).
+        func image(_ contentId: String) -> NSImage? {
+            if let cached = images[contentId] { return cached }
+            guard let part = session.resolveDraftCid(draft: model.draft.id, contentId: contentId),
+                  let image = NSImage(data: part.bytes)
+            else { return nil }
+            images[contentId] = image
+            return image
+        }
+    }
+}
+
+/// AppKit's text input, answered by the document. Marked text is AppKit's to draw: it sits in the
+/// storage while the composition is open, and comes out before its commit is applied.
+public final class NativeComposeTextView: NSTextView, ComposeStorage {
+    var surface: ComposeSurfaceModel?
+    var onBacktab: (() -> Void)?
+    var onPasteHTML: ((String) -> Void)?
+    var onPasteImage: ((Data) -> Void)?
+    var image: ((String) -> NSImage?)?
+    var pasteboard = NSPasteboard.general
+    private var quoteFolded = true
+
+    override init(frame: NSRect, textContainer: NSTextContainer?) {
+        super.init(frame: frame, textContainer: textContainer)
+        configure()
+    }
+
+    override init(frame: NSRect) {
+        super.init(frame: frame)
+        configure()
+    }
+
+    @available(*, unavailable)
+    required init?(coder: NSCoder) { fatalError("not from a nib") }
+
+    private func configure() {
+        isRichText = true
+        importsGraphics = false
+        allowsImageEditing = false
+        allowsUndo = false
+        usesFontPanel = false
+        usesFindBar = true
+        smartInsertDeleteEnabled = false
+        isAutomaticLinkDetectionEnabled = false
+        isAutomaticDataDetectionEnabled = false
+        isContinuousSpellCheckingEnabled = true
+        drawsBackground = false
+        textContainerInset = NSSize(width: ComposeTextStyle.inset.width, height: ComposeTextStyle.inset.height)
+        typingAttributes = ComposeTextStyle.base
+        setAccessibilityLabel("Message body")
+    }
+
+    // MARK: ComposeStorage
+
+    public func write(_ text: String, over range: NSRange) {
+        textStorage?.replaceCharacters(
+            in: range, with: NSAttributedString(string: text, attributes: ComposeTextStyle.base))
+    }
+
+    public func place(_ range: NSRange) {
+        setSelectedRange(range)
+        scrollRangeToVisible(range)
+    }
+
+    public func restyle(_ range: NSRange, runs: [EditorRunFfi], lines: [EditorLineFfi]) {
+        guard let storage = textStorage else { return }
+        let whole = NSRange(location: 0, length: storage.length)
+        storage.beginEditing()
+        storage.setAttributes(ComposeTextStyle.base, range: NSIntersectionRange(range, whole))
+        for line in lines {
+            ComposeTextStyle.draw(line, in: storage)
+        }
+        for run in runs {
+            ComposeTextStyle.draw(run, in: storage, image: image)
+        }
+        storage.endEditing()
+        typingAttributes = ComposeTextStyle.base
+    }
+
+    // MARK: Input
+
+    public override func insertText(_ string: Any, replacementRange: NSRange) {
+        guard let surface, !surface.writing else {
+            return super.insertText(string, replacementRange: replacementRange)
+        }
+        let text = Self.plain(string)
+        if hasMarkedText() {
+            takeMarkedTextOut()
+            surface.commitMarked(text)
+            return
+        }
+        if replacementRange.location != NSNotFound, replacementRange != selectedRange() {
+            surface.replace(replacementRange, with: text)
+        } else {
+            surface.typed(text)
+        }
+    }
+
+    public override func setMarkedText(
+        _ string: Any, selectedRange: NSRange, replacementRange: NSRange
+    ) {
+        guard let surface else {
+            return super.setMarkedText(
+                string, selectedRange: selectedRange, replacementRange: replacementRange)
+        }
+        if !surface.composing, self.selectedRange().length > 0 {
+            surface.replace(self.selectedRange(), with: "")
+        }
+        surface.writingNatively {
+            super.setMarkedText(string, selectedRange: selectedRange, replacementRange: replacementRange)
+        }
+        let text = Self.plain(string)
+        if text.isEmpty {
+            surface.unmarked()
+        } else {
+            surface.marked(text)
+        }
+    }
+
+    /// AppKit keeps the marked text as typed when focus leaves mid-composition: that is a commit.
+    public override func unmarkText() {
+        guard let surface, hasMarkedText() else { return super.unmarkText() }
+        let text = (string as NSString).substring(with: markedRange())
+        takeMarkedTextOut()
+        surface.commitMarked(text)
+    }
+
+    /// Emptied rather than unmarked: `unmarkText` keeps the text and inserts it through
+    /// `insertText`, which would type it into the document a second time.
+    private func takeMarkedTextOut() {
+        surface?.writingNatively {
+            super.setMarkedText(
+                "", selectedRange: NSRange(location: 0, length: 0),
+                replacementRange: NSRange(location: NSNotFound, length: 0))
+        }
+    }
+
+    public override func doCommand(by selector: Selector) {
+        guard let surface else { return super.doCommand(by: selector) }
+        let name = NSStringFromSelector(selector)
+        if surface.perform(name) { return }
+        switch name {
+        case "insertTab:":
+            window?.selectNextKeyView(self)
+        case "insertBacktab:":
+            if let onBacktab { onBacktab() } else { window?.selectPreviousKeyView(self) }
+        default:
+            super.doCommand(by: selector)
+        }
+    }
+
+    /// Whatever else would write the text -- a spelling correction, a drop, dictation, Writing
+    /// Tools -- is asked of the document instead. A change of attributes alone is refused.
+    public override func shouldChangeText(in range: NSRange, replacementString: String?) -> Bool {
+        guard let surface, !surface.writing else {
+            return super.shouldChangeText(in: range, replacementString: replacementString)
+        }
+        if let replacementString {
+            surface.replace(range, with: replacementString)
+        }
+        return false
+    }
+
+    public override func setSelectedRanges(
+        _ ranges: [NSValue], affinity: NSSelectionAffinity, stillSelecting: Bool
+    ) {
+        super.setSelectedRanges(ranges, affinity: affinity, stillSelecting: stillSelecting)
+        guard !stillSelecting, let surface, !surface.writing else { return }
+        surface.selectionChanged(selectedRange())
+    }
+
+    public override func mouseDown(with event: NSEvent) {
+        let point = convert(event.locationInWindow, from: nil)
+        let at = characterIndexForInsertion(at: point)
+        if at < (textStorage?.length ?? 0),
+           textStorage?.attribute(ComposeTextStyle.quote, at: at, effectiveRange: nil) != nil
+        {
+            quoteFolded.toggle()
+            surface?.setQuoteFolded(quoteFolded)
+            return
+        }
+        super.mouseDown(with: event)
+    }
+
+    // MARK: Undo and the pasteboard
+
+    @objc func undo(_ sender: Any?) { surface?.undo() }
+
+    @objc func redo(_ sender: Any?) { surface?.redo() }
+
+    public override func validateUserInterfaceItem(_ item: any NSValidatedUserInterfaceItem) -> Bool {
+        switch item.action {
+        case #selector(undo(_:)): return surface?.canUndo ?? false
+        case #selector(redo(_:)): return surface?.canRedo ?? false
+        default: return super.validateUserInterfaceItem(item)
+        }
+    }
+
+    public override func copy(_ sender: Any?) {
+        guard let copied = surface?.copy() else { return }
+        put(copied)
+    }
+
+    public override func cut(_ sender: Any?) {
+        guard let copied = surface?.cut() else { return }
+        put(copied)
+    }
+
+    private func put(_ copied: EditorCopyFfi) {
+        let board = pasteboard
+        board.clearContents()
+        board.setString(copied.html, forType: .html)
+        board.setString(copied.text, forType: .string)
+    }
+
+    /// A picture is checked last: a word processor's copy carries a rendered image of the
+    /// selection beside its text.
+    public override func paste(_ sender: Any?) {
+        let board = pasteboard
+        if let html = board.string(forType: .html) {
+            onPasteHTML?(html)
+        } else if let text = board.string(forType: .string) {
+            surface?.paste(text: text)
+        } else if let png = Self.png(on: board) {
+            onPasteImage?(png)
+        }
+    }
+
+    public override func pasteAsPlainText(_ sender: Any?) {
+        guard let text = pasteboard.string(forType: .string) else { return }
+        surface?.paste(text: text)
+    }
+
+    public override func pasteAsRichText(_ sender: Any?) { paste(sender) }
+
+    /// Whatever form it was put there in: screenshots and Preview put TIFF, browsers put PNG.
+    static func png(on board: NSPasteboard) -> Data? {
+        if let png = board.data(forType: .png) { return png }
+        guard let tiff = board.data(forType: .tiff), let bitmap = NSBitmapImageRep(data: tiff)
+        else { return nil }
+        return bitmap.representation(using: .png, properties: [:])
+    }
+
+    private static func plain(_ string: Any) -> String {
+        (string as? NSAttributedString)?.string ?? (string as? String) ?? ""
+    }
+}
+
+/// The composer's measures: 15 pt on a 21 pt line, as the plain body draws (`ComposeView.Metrics`),
+/// and the reader's heading scale.
+@MainActor
+enum ComposeTextStyle {
+    static let inset = (width: 20.0, height: 14.0)
+    static let size: CGFloat = 15
+    static let leading: CGFloat = 21
+    static let indent: CGFloat = 24
+    static let blockGap: CGFloat = 12
+    static let headingScale: [CGFloat] = [1.6, 1.35, 1.2, 1.1, 1.0, 0.9]
+    static let quote = NSAttributedString.Key("PostioReplyQuote")
+    static let ground = NSColor.secondaryLabelColor.withAlphaComponent(0.12)
+
+    static var base: [NSAttributedString.Key: Any] {
+        [.font: NSFont.systemFont(ofSize: size), .foregroundColor: NSColor.labelColor,
+         .paragraphStyle: paragraph(nil)]
+    }
+
+    static func paragraph(_ line: EditorLineFfi?) -> NSParagraphStyle {
+        let style = NSMutableParagraphStyle()
+        let scale = line.map { $0.heading > 0 ? headingScale[Int($0.heading) - 1] : 1 } ?? 1
+        style.minimumLineHeight = leading * scale
+        style.maximumLineHeight = leading * scale
+        guard let line else { return style }
+        if line.listDepth > 0 {
+            style.firstLineHeadIndent = indent * CGFloat(line.listDepth - 1)
+            style.headIndent = indent * CGFloat(line.listDepth)
+        } else if line.quoteDepth > 0 {
+            style.firstLineHeadIndent = indent * CGFloat(line.quoteDepth)
+            style.headIndent = indent * CGFloat(line.quoteDepth)
+        }
+        if line.heading > 0 { style.paragraphSpacingBefore = 8 }
+        if line.endsBlock { style.paragraphSpacing = blockGap }
+        return style
+    }
+
+    static func draw(_ line: EditorLineFfi, in storage: NSTextStorage) {
+        let start = Int(line.startUtf16)
+        let end = min(Int(line.endUtf16) + 1, storage.length)
+        guard start < end else { return }
+        let paragraph = NSRange(location: start, length: end - start)
+        storage.addAttribute(.paragraphStyle, value: Self.paragraph(line), range: paragraph)
+        let words = NSRange(location: start, length: min(Int(line.endUtf16), storage.length) - start)
+        if line.heading > 0 {
+            let font = NSFont.systemFont(
+                ofSize: size * headingScale[Int(line.heading) - 1], weight: .semibold)
+            storage.addAttribute(.font, value: font, range: words)
+        }
+        if line.code {
+            storage.addAttributes(
+                [.font: NSFont.monospacedSystemFont(ofSize: size - 1, weight: .regular),
+                 .backgroundColor: ground],
+                range: words)
+        }
+    }
+
+    static func draw(
+        _ run: EditorRunFfi, in storage: NSTextStorage, image: ((String) -> NSImage?)?
+    ) {
+        let start = Int(run.startUtf16)
+        let end = min(Int(run.endUtf16), storage.length)
+        guard start < end else { return }
+        let range = NSRange(location: start, length: end - start)
+        switch run.kind {
+        case .text(let strong, let emphasis, let strikethrough, let code, let link):
+            var traits: NSFontTraitMask = []
+            if strong { traits.insert(.boldFontMask) }
+            if emphasis { traits.insert(.italicFontMask) }
+            if code {
+                storage.addAttributes(
+                    [.font: NSFont.monospacedSystemFont(ofSize: size - 1, weight: .regular),
+                     .backgroundColor: ground],
+                    range: range)
+            }
+            if !traits.isEmpty {
+                storage.enumerateAttribute(.font, in: range) { value, part, _ in
+                    guard let font = value as? NSFont else { return }
+                    storage.addAttribute(
+                        .font, value: NSFontManager.shared.convert(font, toHaveTrait: traits),
+                        range: part)
+                }
+            }
+            if strikethrough {
+                storage.addAttributes(
+                    [.strikethroughStyle: NSUnderlineStyle.single.rawValue,
+                     .foregroundColor: NSColor.secondaryLabelColor],
+                    range: range)
+            }
+            if let link {
+                storage.addAttributes(
+                    [.underlineStyle: NSUnderlineStyle.single.rawValue,
+                     .foregroundColor: NSColor.linkColor, .toolTip: link],
+                    range: range)
+            }
+        case .prefix:
+            storage.addAttribute(.foregroundColor, value: NSColor.secondaryLabelColor, range: range)
+        case .taskBox(let done):
+            let box = NSRange(location: start, length: 1)
+            storage.addAttributes(
+                attachment(NSImage(
+                    systemSymbolName: done ? "checkmark.square" : "square",
+                    accessibilityDescription: done ? "Done" : "To do"), alt: ""),
+                range: box)
+        case .image(let contentId, let alt):
+            storage.addAttributes(attachment(image?(contentId), alt: alt), range: range)
+        case .remoteImage(let href, let alt):
+            var attributes = attachment(
+                NSImage(systemSymbolName: "photo", accessibilityDescription: alt), alt: alt)
+            attributes[.toolTip] = href
+            storage.addAttributes(attributes, range: range)
+        case .quoted(let foldedFrom):
+            storage.addAttributes(
+                [.foregroundColor: NSColor.secondaryLabelColor, .backgroundColor: ground,
+                 quote: true],
+                range: range)
+            if let foldedFrom, Int(foldedFrom) < end {
+                storage.addAttributes(
+                    [.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear],
+                    range: NSRange(location: Int(foldedFrom), length: end - Int(foldedFrom)))
+            }
+        case .table:
+            storage.addAttributes(
+                [.foregroundColor: NSColor.secondaryLabelColor, .backgroundColor: ground],
+                range: range)
+        case .rule:
+            storage.addAttributes(attachment(rule, alt: ""), range: range)
+        case .lineBreak, .separator:
+            break
+        }
+    }
+
+    private static func attachment(_ image: NSImage?, alt: String) -> [NSAttributedString.Key: Any] {
+        let attachment = NSTextAttachment()
+        attachment.image = image
+        if let image {
+            let width = min(image.size.width, 480)
+            let height = image.size.width > 0 ? image.size.height * width / image.size.width : 0
+            attachment.bounds = CGRect(x: 0, y: 0, width: width, height: height)
+        }
+        return [.attachment: attachment, .toolTip: alt]
+    }
+
+    private static let rule: NSImage = NSImage(size: NSSize(width: 480, height: 13), flipped: false) {
+        rect in
+        NSColor.separatorColor.setFill()
+        NSRect(x: 0, y: rect.midY, width: rect.width, height: 1).fill()
+        return true
+    }
+}

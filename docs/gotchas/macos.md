@@ -14,3 +14,5 @@ Read before touching `crates/postio-ffi/src/`, `macos/` or anything platform-con
 - **A macOS test reaching the platform keyring prompts and hangs.** Give it a `MemorySecretStore`. If every test says `ok` but no summary prints, run `sample <pid>`.
 - **`ReaderEgressTests.swift` opens a loopback listener on purpose.** It alone fails if the reader starts fetching. Keep it; create no `NSWindow` in a test.
 - **Moving code out of a crate this host cannot compile leaves stale imports.** Split each moved symbol's remaining uses at the last `mod tests`. Rustdoc cannot link up from a dependency to its dependent; name it in prose.
+- **`NSTextView.unmarkText` commits marked text by calling `insertText` on the view.** An override of `insertText` sees the composition a second time. To drop marked text you have already taken, set it to `""` with `setMarkedText`.
+- **`NSText` already has `replaceCharacters(in:with:)` and `select(_:)`.** A protocol a text view conforms to must not use those names, or the conformance becomes an unmarked override.
