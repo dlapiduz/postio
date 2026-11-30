@@ -7,7 +7,6 @@ pub enum Section {
     Accounts,
     /// Kept in the store, not `config.toml`; the terminal has no pane.
     Contacts,
-    /// Kept in the store, not `config.toml`.
     Calendars,
     Filtering,
     Filters,
@@ -424,8 +423,7 @@ idle = true
     fn every_section_that_owns_a_table_names_one_and_the_five_that_do_not_say_so() {
         for section in Section::ALL {
             match section {
-                // Accounts, Contacts and Calendars keep their state in the store, not in
-                // `config.toml` (#470).
+                // Kept in the store, not in `config.toml` (#470).
                 Section::Accounts
                 | Section::Contacts
                 | Section::Calendars

@@ -1760,7 +1760,6 @@ impl SettingsPanel {
                         .map(|(default_for, _)| *default_for)
                         .collect();
                     let id = row.id;
-                    // Connected after the selection is set, so drawing the row writes nothing.
                     choice.connect_selected_notify(move |choice| {
                         if let (Some(picked), Some(default_for)) =
                             (&picked, choices.get(choice.selected() as usize))

@@ -1,6 +1,3 @@
-//! Settings > Calendars: each calendar shown or hidden, and the two it puts new events on (spec 017
-//! D14).
-
 use postio_model::calendar::{Calendar, CalendarDefault};
 use postio_model::ids::{AccountId, CalendarId};
 
@@ -31,7 +28,6 @@ pub struct SettingsRow {
     pub shown: bool,
     pub note: String,
     pub default_for: Option<CalendarDefault>,
-    /// Empty for a calendar Postio cannot write to.
     pub choices: Vec<(Option<CalendarDefault>, String)>,
 }
 

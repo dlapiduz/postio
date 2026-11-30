@@ -477,7 +477,6 @@ impl CalendarRepository<'_> {
         .await
     }
 
-    /// Takes the default from whichever calendar held it.
     pub async fn set_default_for(
         &self,
         calendar: CalendarId,
