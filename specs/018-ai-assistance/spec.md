@@ -4,9 +4,9 @@
 
 **Created**: 2026-11-22
 
-**Status**: Roadmap draft. Not scheduled. Building it needs the constitution
-amendment in Q1. No `tasks.md` until the maintainer schedules it and answers
-the questions under "Clarifications"
+**Status**: Roadmap. Not scheduled. The maintainer answered the questions
+under "Clarifications" on 2026-11-29, and Q1's amendment is constitution
+1.5.0. No `tasks.md` until the maintainer schedules it.
 
 **Input**: The maintainer, 2026-11-22: "I want to create roadmap specs/docs
 for: … Continue the AI integration". This spec also takes in issue #7, "AI
@@ -169,7 +169,19 @@ command's title and its footer line "Written by <model> on this computer").
 
 ## Clarifications
 
-### Open questions for the maintainer (constitution amendments)
+### Session 2026-11-29 (the maintainer's answers)
+
+- Q1: **A.** A MINOR amendment names the five features under the existing
+  conditions, in plan R8's text (constitution 1.5.0). CLAUDE.md's scope line
+  changes with it.
+- Q2: **A, never.** A model runs only on this machine. ADR 0009's remote
+  provider is rewritten out.
+- Q3: **open.** The person's own runtime serving embeddings comes first. An
+  embedded model, or Postio starting the installed runtime, stay possible;
+  the choice is made when semantic search is scheduled, so the embeddings
+  seam takes any of the three. Slice A does not depend on it.
+
+### The questions as asked (constitution amendments)
 
 - **Q1. Lift E12's deferral for these features?** The constitution says
   "Other AI features stay deferred to epic E12." Nothing here can be built
@@ -401,8 +413,7 @@ search results, and that the injection fixture changes nothing.
 **Configuration and consent**
 
 - **FR-001**: Every feature MUST use only a model the person runs on this
-  machine, named in `[focus.model]` (constitution Scope), unless Q2 is
-  answered otherwise.
+  machine, named in `[focus.model]` (constitution Scope; Q2 A).
 - **FR-002**: Each feature MUST have its own switch in `[focus.model]`.
   On-demand features MUST default on when the section exists. Background
   features MUST default off (D1).

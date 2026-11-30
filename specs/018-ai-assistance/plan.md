@@ -7,8 +7,8 @@ FR-165 to FR-175 and R16; `origin/main` at `17fff8da`.
 
 This is a **roadmap plan**. It records the research, the slices and the crate
 placement. The Phase 1 artifacts and `tasks.md` are written when the
-maintainer schedules it. **It cannot be scheduled until Q1's constitution
-amendment lands.**
+maintainer schedules it. Q1's amendment is constitution 1.5.0 and ADR 0009
+is rewritten for Q2 (the maintainer's answers, 2026-11-29).
 
 ## Summary
 
@@ -83,8 +83,8 @@ content.
 
 | Principle | Status |
 |---|---|
-| **Scope: "Other AI features stay deferred to epic E12"** | **Blocked.** Q1 must amend this line (A or B) before any slice is scheduled. This plan is written so the amendment can cite it |
-| Scope: no embedded engine, local only, optional | Met as designed. Q2 and Q3 ask about going further, and the plan assumes their A answers |
+| Scope: the five features (1.5.0, Q1 A) | Met: the amendment names them, each with its switch and its path without the model |
+| Scope: no embedded engine, local only, optional | Met as designed. Q2 is A (this machine only). Q3 is open: slice D starts on the person's runtime, and an embedded model or a started runtime would need their own amendment |
 | I. Local-first | No mutation comes from the model. Accepting a suggestion is a composer edit, which is local. Embedding work is background and throttled |
 | II. Keyboard is a system | `summarise_thread`, `suggest_reply`, `use_suggestion`, `dismiss_suggestion`, `show_model_input` and `ask_mail` are registry commands, each `requires` its switch, so each is absent when it cannot run |
 | III. One query language | Semantic search is a retrieval strategy, not an operator. A query suggestion is parsed by the one parser and shown as chips |
@@ -93,8 +93,7 @@ content.
 | VI. Privacy | D6's input table, D7's logging, "Show what was sent", per-account switches, and deletion with the switch |
 | VII. Boundaries | `postio-ai`'s boundary entry is unchanged: no send path, store, toolkit or engine, and no HTTP client but `io-http` |
 
-**Gate result**: passes on every principle, and **blocked on the Scope line**
-until Q1 is answered.
+**Gate result**: passes on every principle.
 
 ## Phase 0: Research
 
@@ -135,6 +134,11 @@ until Q1 is answered.
   dimension is whatever the model returns. It is stored as Turso's `vector8`
   (an int8 vector type, present in the engine's `core/vector`), with the
   model id.
+- **The `Embedder` seam** (Q3, open) takes text and returns a vector and a
+  model id, and says nothing of where the vector came from. The person's
+  runtime is its first implementation; an embedded model or a runtime
+  Postio starts would be others behind the same seam, so choosing one
+  changes neither the store, the merge nor backfill.
 - **The scan** is brute force first (ADR 0009 Q3). `ORDER BY
   vector_distance_cos(embedding, ?) LIMIT k` runs inside the engine, which
   streams pages, so Postio never holds a mailbox's vectors (constitution V).
@@ -211,14 +215,14 @@ about mail it cannot point to in the mail."
 
 | Slice | What | Stories, FRs | Depends on |
 |---|---|---|---|
-| **0. Amendment** | The constitution PR for Q1's answer, with its Sync Impact Report; ADR 0009 rewritten for Q2's answer | — | the maintainer |
+| **0. Amendment** (done) | Constitution 1.5.0 for Q1; ADR 0009 rewritten for Q2 and Q3 | — | — |
 | **A. Thread summary** (first slice) | `summarise_thread`; the R2 schema; the cache; the surface on GTK, terminal and Mac; "Show what was sent"; the per-account switch (FR-005); egress rows naming the feature | US1; FR-001 to FR-010, FR-020, FR-030, FR-040 to FR-043 | 0 |
 | **B. Reply suggestion** | `suggest_reply`, `use_suggestion`, `dismiss_suggestion`; the block | US2; FR-021 | A, the composer surface (spec 015) |
 | **C. Query suggestion** | R5 in the command bar | US4; FR-024 | A |
 | **S1 (spike)** | Embedding scan budget (R3) | — | — |
 | **D. Semantic search** | `message_embeddings`; backfill job; hybrid merge; Settings progress; deletion with the switch | US3; FR-022, FR-023 | A, S1 |
 | **E. Ask your mail** | `ask_mail`, retrieval plus referenced answer | US5; FR-025 | A, D |
-| *If Q2 or Q3 is not A* | A remote or LAN provider behind `Locality`, or an embedded embedder | — | the amendment it needs |
+| *If Q3 picks B or C* | An embedded embedder, or Postio starting the runtime, behind the `Embedder` seam | — | the amendment it needs |
 
 ## Crate placement
 
@@ -298,5 +302,4 @@ storyboards/ai/
 ## Complexity Tracking
 
 No new crate, no new boundary and no new network path, so there is nothing
-to justify. The one addition that needs justifying is the constitution
-amendment, and Q1 states it.
+to justify. The constitution amendment it needed is 1.5.0 (Q1).
