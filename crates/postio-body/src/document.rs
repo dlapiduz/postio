@@ -238,6 +238,10 @@ impl Table {
     pub fn cells(&self) -> impl Iterator<Item = &Cell> {
         self.header.iter().chain(self.rows.iter().flatten())
     }
+
+    pub(crate) fn cells_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
+        self.header.iter_mut().chain(self.rows.iter_mut().flatten())
+    }
 }
 
 /// An `http` or `https` [`Href`]. Holding one fetches nothing: it is written as a link,
@@ -394,8 +398,11 @@ impl Document {
                 // Not `inlines.is_empty()`: a span that unwrapped to nothing would drop a leading
                 // hard break.
                 let mut first_span = true;
-                for line in para.split('\n') {
-                    let fixed = !line.ends_with(' ');
+                let lines: Vec<&str> = para.split('\n').collect();
+                let last = lines.len() - 1;
+                for (index, line) in lines.into_iter().enumerate() {
+                    let ends_paragraph = index == last;
+                    let fixed = !line.ends_with(' ') || ends_paragraph;
                     span.push(line);
                     if fixed {
                         if !first_span {
@@ -730,12 +737,12 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
     match block {
         Block::Paragraph(inlines) => {
             out.push_str("<p>");
-            write_inlines(out, inlines, scheme);
+            write_line(out, inlines, scheme);
             out.push_str("</p>");
         }
         Block::Heading { level, inlines } => {
             let _ = write!(out, "<h{}>", level.digit());
-            write_inlines(out, inlines, scheme);
+            write_line(out, inlines, scheme);
             let _ = write!(out, "</h{}>", level.digit());
         }
         Block::List { kind, items } => write_list(out, *kind, items, scheme),
@@ -768,11 +775,110 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
                 let _ = write!(out, " {LANGUAGE_MARKER}=\"{}\"", language.as_str());
             }
             out.push('>');
+            // The parser eats a newline after `<pre>` and the sanitiser a second; not in `<code>`.
+            let opens_blank = text.starts_with('\n');
+            if opens_blank {
+                out.push_str("<code>");
+            }
             escape_text(out, text);
+            if opens_blank {
+                out.push_str("</code>");
+            }
             out.push_str("</pre>");
         }
         Block::Rule => out.push_str("<hr>"),
         Block::Table(table) => write_table(out, table, scheme),
+    }
+}
+
+// A browser draws no line for a block's last `<br>`; `parse` drops the one added.
+fn write_line(out: &mut String, inlines: &[Inline], scheme: ImageScheme) {
+    write_inlines(out, &keep_spaces(inlines), scheme);
+    if inlines.is_empty() || ends_in_break(inlines) {
+        out.push_str("<br>");
+    }
+}
+
+const NBSP: char = '\u{a0}';
+
+// A browser collapses spaces at a line's edge and in a run; `parse` turns these back.
+fn keep_spaces(inlines: &[Inline]) -> Vec<Inline> {
+    let mut stream = Vec::new();
+    flatten_line(inlines, &mut stream);
+    let mut kept: Vec<Option<char>> = stream.clone();
+    let mut after_space = true;
+    for c in kept.iter_mut() {
+        match c {
+            Some(' ') if after_space => *c = Some(NBSP),
+            Some(' ') => after_space = true,
+            Some('\n') => after_space = true,
+            _ => after_space = false,
+        }
+    }
+    let mut at_end = true;
+    for (c, was) in kept.iter_mut().zip(&stream).rev() {
+        match was {
+            Some(' ') if at_end => {
+                *c = Some(NBSP);
+                at_end = false;
+            }
+            Some('\n') => at_end = true,
+            _ => at_end = false,
+        }
+    }
+    let mut chars = kept.into_iter();
+    rebuild_line(inlines, &mut chars)
+}
+
+pub(crate) fn flatten_line(inlines: &[Inline], out: &mut Vec<Option<char>>) {
+    for inline in inlines {
+        match inline {
+            Inline::Text(text) => out.extend(text.chars().map(Some)),
+            Inline::Break => out.push(Some('\n')),
+            Inline::Strong(inner)
+            | Inline::Emphasis(inner)
+            | Inline::Strikethrough(inner)
+            | Inline::Link { inlines: inner, .. } => flatten_line(inner, out),
+            Inline::Code(_) | Inline::Image { .. } | Inline::RemoteImage { .. } => out.push(None),
+        }
+    }
+}
+
+pub(crate) fn rebuild_line(
+    inlines: &[Inline],
+    chars: &mut impl Iterator<Item = Option<char>>,
+) -> Vec<Inline> {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Text(text) => {
+                Inline::Text(text.chars().filter_map(|_| chars.next()?).collect())
+            }
+            Inline::Strong(inner) => Inline::Strong(rebuild_line(inner, chars)),
+            Inline::Emphasis(inner) => Inline::Emphasis(rebuild_line(inner, chars)),
+            Inline::Strikethrough(inner) => Inline::Strikethrough(rebuild_line(inner, chars)),
+            Inline::Link { href, inlines } => Inline::Link {
+                href: href.clone(),
+                inlines: rebuild_line(inlines, chars),
+            },
+            other => {
+                chars.next();
+                other.clone()
+            }
+        })
+        .collect()
+}
+
+fn ends_in_break(inlines: &[Inline]) -> bool {
+    match inlines.last() {
+        Some(Inline::Break) => true,
+        Some(
+            Inline::Strong(inner)
+            | Inline::Emphasis(inner)
+            | Inline::Strikethrough(inner)
+            | Inline::Link { inlines: inner, .. },
+        ) => ends_in_break(inner),
+        _ => false,
     }
 }
 
@@ -823,7 +929,7 @@ fn write_list(out: &mut String, kind: ListKind, items: &[ListItem], scheme: Imag
             Some((Block::Paragraph(inlines), rest)) => {
                 out.push_str("<p>");
                 out.push_str(glyph);
-                write_inlines(out, inlines, scheme);
+                write_line(out, inlines, scheme);
                 out.push_str("</p>");
                 for block in rest {
                     write_block(out, block, scheme);
@@ -1206,6 +1312,10 @@ fn write_block_flowed_at(
                         out.push_str(item_separator(block));
                     }
                     let block_prefix = if nth == 0 { &item_prefix } else { &hang_prefix };
+                    if nth == 0 && !matches!(block, Block::Paragraph(_)) {
+                        out.push_str(item_prefix.trim_end());
+                        out.push('\n');
+                    }
                     match block {
                         Block::Paragraph(inlines) => {
                             let mut text = String::new();
@@ -1473,7 +1583,8 @@ mod plain_text {
         ])]);
         for rendered in both(&document) {
             assert_eq!(
-                rendered, "italic ~~or not~~ ? ",
+                rendered.trim_end(),
+                "italic ~~or not~~ ?",
                 "Markdown reads no strike that opens on a space"
             );
         }

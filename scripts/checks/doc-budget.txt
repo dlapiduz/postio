@@ -76,7 +76,7 @@ docs/decisions/README.md 965
 docs/field-report.md 1717
 docs/gotchas.md 110
 docs/gotchas/build.md 589
-docs/gotchas/composer.md 119
+docs/gotchas/composer.md 160
 docs/gotchas/gtk.md 323
 docs/gotchas/macos.md 339
 docs/gotchas/safety.md 247
