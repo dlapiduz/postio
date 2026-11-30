@@ -307,10 +307,18 @@ tasks below. Each line says why.
 
 **Goal**: `c` makes an event from one line in plain words.
 
-- [ ] T063 [P] [US8] Write a failing table of phrases in `crates/postio-search/`, then add the event-line parser beside the date grammar (plan R6): What, When, Where, Reminder and invitee names, each with the span it came from. Contacts matching is the host's
+- [x] T063 [P] [US8] Write a failing table of phrases in `crates/postio-search/`, then add the event-line parser beside the date grammar (plan R6): What, When, Where, Reminder and invitee names, each with the span it came from. Contacts matching is the host's
 - [ ] T064 [P] [US8] Write a failing table in `crates/postio-ui/tests/ui_suite/`, then add `default_calendar` in `crates/postio-ui/src/calendar/` (spec D14, data-model), including screen 05's case. Add `calendars.default_for` and the `calendar.work_hours` settings row in `crates/postio-storage/src/schema.rs`
-- [ ] T065 [US8] Write failing cases, then add `QuickAdd` in `crates/postio-ui/src/calendar/quick_add.rs` (fields with their sources, the calendar and why, the day's strip with any clash from T051) and its behaviour in `crates/postio-focus/src/` (`c`, `Tab`, `Return` as `save_event`, `mod+Return` as `save_and_send_event`, `Esc` writes nothing)
-- [ ] T066 [US8] GTK: quick add as an `AdwDialog` on `c`, with three `focus_suite` cases (type and `Return`; `Tab` to the calendar and change it; `mod+Return`). Move `storyboards/calendar/new-event.toml` to it, red first. The terminal keeps the editor
+
+  `default_calendar` and its table are built (`crates/postio-ui/src/calendar/quick_add.rs`); the
+  marks and work hours are stored with the Calendars popover (T068), so until then the rules fall
+  through to On this computer.
+- [x] T065 [US8] Write failing cases, then add `QuickAdd` in `crates/postio-ui/src/calendar/quick_add.rs` (fields with their sources, the calendar and why, the day's strip with any clash from T051) and its behaviour in `crates/postio-focus/src/` (`c`, `Tab`, `Return` as `save_event`, `mod+Return` as `save_and_send_event`, `Esc` writes nothing)
+- [x] T066 [US8] GTK: quick add as an `AdwDialog` on `c`, with three `focus_suite` cases (type and `Return`; `Tab` to the calendar and change it; `mod+Return`). Move `storyboards/calendar/new-event.toml` to it, red first. The terminal keeps the editor
+
+  Built as a card over the dimmed grid, beside the editor's, not an `AdwDialog`: the window's keys
+  and the storyboard harness reach it as they reach the editor. No `mod+Return` case yet: a name
+  typed after "with" has no address until Contacts matching lands, so there is no one to send to.
 - [ ] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
 - [ ] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
 
