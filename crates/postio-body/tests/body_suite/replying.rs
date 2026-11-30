@@ -903,3 +903,21 @@ fn a_resumed_draft_carries_on_after_the_persons_own_words() {
         "no quote: the end"
     );
 }
+
+#[test]
+fn a_signed_plain_draft_reopens_with_its_separator_on_a_line_of_its_own() {
+    let signed = apply_signature(
+        &Document::from_text("Thanks."),
+        Some(&signature("Lena", None)),
+        Placement::BelowQuote,
+    );
+    let body = postio_body::message_body(&signed);
+    assert!(
+        body.text
+            .as_deref()
+            .unwrap_or_default()
+            .contains("-- \nLena"),
+        "{body:?}"
+    );
+    assert_eq!(postio_body::draft_document(&body), signed);
+}

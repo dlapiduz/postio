@@ -402,7 +402,9 @@ impl Document {
                 let last = lines.len() - 1;
                 for (index, line) in lines.into_iter().enumerate() {
                     let ends_paragraph = index == last;
-                    let fixed = !line.ends_with(' ') || ends_paragraph;
+                    let fixed = !line.ends_with(' ')
+                        || ends_paragraph
+                        || line == flowed::SIGNATURE_SEPARATOR;
                     span.push(line);
                     if fixed {
                         if !first_span {
