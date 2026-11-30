@@ -446,3 +446,15 @@ fn linux_still_opens_agenda_on_g_e() {
             .any(|(_, request)| matches!(request, Request::AgendaPage { .. }))
     );
 }
+
+#[test]
+fn popped_out_the_main_window_is_on_mail_until_calendar_comes_back() {
+    let (mut focus, _) = opened();
+    let out = run(&mut focus, CommandId::PopOut);
+    assert_eq!(sections(&out), [Section::Mail]);
+    assert_eq!(focus.section(), Section::Mail);
+    assert_eq!(focus.key_context(), KeyContext::CalendarWindow);
+    let back = run(&mut focus, CommandId::PopIn);
+    assert_eq!(sections(&back), [Section::Calendar]);
+    assert_eq!(focus.section(), Section::Calendar);
+}

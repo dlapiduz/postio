@@ -127,4 +127,18 @@ struct CalendarModelTests {
         #expect(CalendarColour.components("") == nil)
         #expect(CalendarColour.components("teal") == nil)
     }
+
+    @Test func poppedOutTheCalendarLeavesTheMainWindowUntilItIsTakenBack() {
+        let model = CalendarModel(engine: Engine())
+        model.apply(.focusCalendar(screen: Self.screen()))
+        #expect(model.shownInMain)
+        #expect(model.apply(.focusCalendarWindow(open: true)))
+        model.apply(.focusCloseSurface(kind: .calendar))
+        model.apply(.focusCalendar(screen: Self.screen()))
+        #expect(model.popped)
+        #expect(!model.shownInMain, "drawn in its own window, not twice")
+        #expect(model.isOpen)
+        model.apply(.focusCalendarWindow(open: false))
+        #expect(model.shownInMain)
+    }
 }

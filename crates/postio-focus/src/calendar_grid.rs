@@ -179,7 +179,7 @@ impl FocusController {
     }
 
     pub fn section(&self) -> Section {
-        if self.grid_shown() {
+        if self.grid_shown() && !self.calendar_popped() {
             Section::Calendar
         } else {
             Section::Mail
