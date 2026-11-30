@@ -712,3 +712,102 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
         );
     });
 }
+
+async fn conflicted(fixture: &Fixture) {
+    let connection = fixture.database.connect().await.expect("a connection");
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars.local().await.expect("local").id;
+    let held = calendars
+        .held_uid(local, "case-1@example.test")
+        .await
+        .expect("a read")
+        .expect("Next up");
+    let ours = String::from_utf8(held.object.clone()).expect("utf-8");
+    let base = ours.replace("SUMMARY:Next up", "SUMMARY:Next");
+    let theirs = base.replace("SUMMARY:Next", "SUMMARY:Next one").replace(
+        "DESCRIPTION:Notes for Next up",
+        "DESCRIPTION:Bring the slides",
+    );
+    let change = calendars
+        .record_change(
+            Some(held.id),
+            local,
+            postio_storage::repository::ChangeKind::Update,
+            Some((base.as_bytes(), Some("\"1\""))),
+            None,
+            postio_model::clock::now().clone().timestamp(),
+        )
+        .await
+        .expect("a change");
+    calendars
+        .settle(change, postio_storage::repository::ChangeState::Conflict)
+        .await
+        .expect("a conflict");
+    calendars
+        .hold_theirs(change, theirs.as_bytes(), "\"2\"")
+        .await
+        .expect("their version");
+}
+
+fn conflict_said(window: &postio_gtk::window::FocusWindow) -> Option<Vec<String>> {
+    window.calendar()?.grid().conflict_said()
+}
+
+fn says(window: &postio_gtk::window::FocusWindow, words: &str) -> bool {
+    conflict_said(window).is_some_and(|said| said.iter().any(|line| line == words))
+}
+
+pub fn return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        conflicted(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let _ = plan_on(&window).await;
+
+        support::keys(&window, &["Return"]);
+        assert!(
+            crate::settle_until(async || says(&window, "Next up changed in two places")).await,
+            "Return on an event changed on both sides opens the table: {:?}",
+            conflict_said(&window)
+        );
+        assert!(
+            says(&window, "[Next up]") && says(&window, "*Next one*"),
+            "the title differs and mine is chosen: {:?}",
+            conflict_said(&window)
+        );
+        assert!(
+            says(&window, "[Bring the slides]"),
+            "the notes only they changed are theirs: {:?}",
+            conflict_said(&window)
+        );
+
+        support::keys(&window, &["l"]);
+        assert!(
+            crate::settle_until(async || says(&window, "[Next one]")).await,
+            "l chooses their title: {:?}",
+            conflict_said(&window)
+        );
+
+        support::keys(&window, &["Escape"]);
+        assert!(
+            crate::settle_until(async || conflict_said(&window).is_none()).await,
+            "Escape closes the table"
+        );
+        assert!(rings(&window, "Next up"), "the conflict still stands");
+
+        support::keys(&window, &["Return"]);
+        assert!(crate::settle_until(async || conflict_said(&window).is_some()).await);
+        support::keys(&window, &["2"]);
+        assert!(
+            crate::settle_until(async || conflict_said(&window).is_none()
+                && ringed(&window).is_some_and(|said| said.contains("Next one")))
+            .await,
+            "2 keeps their version: {:?}",
+            ringed(&window)
+        );
+    });
+}

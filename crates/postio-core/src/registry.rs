@@ -2734,6 +2734,66 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::ConflictNextField,
+        title: "Next field that differs",
+        default_binding: "j",
+        alternate_bindings: &["Down"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictPreviousField,
+        title: "Previous field that differs",
+        default_binding: "k",
+        alternate_bindings: &["Up"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictChooseMine,
+        title: "Choose this computer's",
+        default_binding: "h",
+        alternate_bindings: &["Left"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictChooseTheirs,
+        title: "Choose the other side's",
+        default_binding: "l",
+        alternate_bindings: &["Right"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::KeepMine,
+        title: "Keep mine",
+        default_binding: "1",
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::KeepTheirs,
+        title: "Keep theirs",
+        default_binding: "2",
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::SaveMix,
+        title: "Save the mix",
+        default_binding: "Return",
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
 ];
 
 pub fn all() -> impl Iterator<Item = &'static CommandSpec> {
@@ -2905,6 +2965,13 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::ToggleCalendar8
                         | C::ToggleCalendar9
                         | C::ShowAllCalendars
+                        | C::ConflictNextField
+                        | C::ConflictPreviousField
+                        | C::ConflictChooseMine
+                        | C::ConflictChooseTheirs
+                        | C::KeepMine
+                        | C::KeepTheirs
+                        | C::SaveMix
                         | C::ResultsEvents
                 ),
                 Platform::Apple
@@ -2961,7 +3028,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 24] = [
+    const NOT_ON_THE_MAC: [CommandId; 31] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
@@ -2986,6 +3053,13 @@ mod tests {
         CommandId::ToggleCalendar8,
         CommandId::ToggleCalendar9,
         CommandId::ShowAllCalendars,
+        CommandId::ConflictNextField,
+        CommandId::ConflictPreviousField,
+        CommandId::ConflictChooseMine,
+        CommandId::ConflictChooseTheirs,
+        CommandId::KeepMine,
+        CommandId::KeepTheirs,
+        CommandId::SaveMix,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];

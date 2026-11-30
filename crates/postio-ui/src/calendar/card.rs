@@ -7,6 +7,7 @@ const TIME_FROM: f32 = 34.0;
 const DETAIL_FROM: f32 = 56.0;
 const PEOPLE_FROM: f32 = 84.0;
 const NOW_LABEL_RISE: f32 = 7.0;
+pub const CHANGED_TOO: &str = "Changed elsewhere too";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CardLine {
@@ -34,7 +35,9 @@ pub fn card(event: &Occurrence, width: f32, height: f32) -> Card {
     let mut lines = vec![CardLine::Title(title)];
     if height >= TIME_FROM {
         let mut time = time_range(event);
-        if !narrow && !event.calendar_name.is_empty() {
+        if event.conflict {
+            time = format!("{time} \u{b7} {CHANGED_TOO}");
+        } else if !narrow && !event.calendar_name.is_empty() {
             time = format!("{time} \u{b7} {}", event.calendar_name);
         }
         lines.push(CardLine::Time(time));
@@ -73,6 +76,9 @@ pub fn accessible_label(event: &Occurrence) -> String {
     let mut parts = vec![event.title.clone(), when];
     if !event.calendar_name.is_empty() {
         parts.push(super::calendar_words(&event.calendar_name));
+    }
+    if event.conflict {
+        parts.push("changed elsewhere too, open it to choose".to_owned());
     }
     match event.reply {
         Reply::None => {}

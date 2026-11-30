@@ -1,6 +1,7 @@
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use postio_core::CommandId;
+use postio_ui::calendar::conflict::Choosing;
 use postio_ui::calendar::grid::{Moment, Occurrence, When, days_after};
 use postio_ui::calendar::screen::{self, Frame, GridView};
 
@@ -174,6 +175,7 @@ pub(crate) struct Grids {
     ticking: bool,
     pub(crate) calendars: crate::quick_add::Calendars,
     popover: bool,
+    conflict: Option<(postio_model::calendar::EventConflict, Choosing)>,
 }
 
 impl Default for Grids {
@@ -184,6 +186,7 @@ impl Default for Grids {
             ticking: false,
             calendars: crate::quick_add::Calendars::default(),
             popover: false,
+            conflict: None,
         }
     }
 }
@@ -234,6 +237,55 @@ impl FocusController {
             ),
             None => (Vec::new(), (today, today), today),
         }
+    }
+
+    pub(crate) fn grid_conflict_open(&self) -> bool {
+        self.grids.conflict.is_some() && self.grid_shown()
+    }
+
+    fn conflict_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
+        use CommandId as C;
+        use postio_model::calendar::{ConflictResolution, ConflictSide};
+        let (conflict, choosing) = self.grids.conflict.as_mut()?;
+        let resolution = match id {
+            C::ConflictNextField | C::ConflictPreviousField => {
+                choosing.step(conflict, id == C::ConflictNextField);
+                return Some(self.draw_grid());
+            }
+            C::ConflictChooseMine | C::ConflictChooseTheirs => {
+                let side = if id == C::ConflictChooseMine {
+                    ConflictSide::Mine
+                } else {
+                    ConflictSide::Theirs
+                };
+                choosing.choose(conflict, side);
+                return Some(self.draw_grid());
+            }
+            C::KeepMine => ConflictResolution::KeepMine,
+            C::KeepTheirs => ConflictResolution::KeepTheirs,
+            C::SaveMix => ConflictResolution::Mix(choosing.mix(conflict)),
+            C::Back => {
+                self.grids.conflict = None;
+                return Some(self.draw_grid());
+            }
+            C::CheatSheet => return None,
+            _ => return Some(Vec::new()),
+        };
+        let event = conflict.event;
+        self.grids.conflict = None;
+        let mut steps = vec![Step::Ask(Request::ResolveConflict { event, resolution })];
+        steps.extend(self.draw_grid());
+        Some(steps)
+    }
+
+    fn open_conflict(&mut self) -> Option<Vec<Step>> {
+        let grid = self.grids.state.as_ref()?;
+        let key = grid.cursor.as_deref()?;
+        let entry = grid
+            .found
+            .iter()
+            .find(|entry| entry.conflict && screen::occurrence_key(entry) == key)?;
+        Some(vec![Step::Ask(Request::EventConflict(entry.event))])
     }
 
     pub(crate) fn grid_popover_open(&self) -> bool {
@@ -405,8 +457,25 @@ impl FocusController {
     }
 
     pub(crate) fn grid_reply(&mut self, reply: Reply) -> Vec<Step> {
-        let Reply::CalendarRange { stamp, answer } = reply else {
-            return Vec::new();
+        let (stamp, answer) = match reply {
+            Reply::CalendarRange { stamp, answer } => (stamp, answer),
+            Reply::EventConflict(Ok(Some(conflict))) if self.grid_shown() => {
+                let choosing = Choosing::new(&conflict);
+                self.grids.conflict = Some((*conflict, choosing));
+                return self.draw_grid();
+            }
+            Reply::EventConflict(Ok(_)) => return Vec::new(),
+            Reply::EventConflict(Err(error)) => {
+                tracing::warn!(%error, "an event's conflict was not read");
+                return Vec::new();
+            }
+            Reply::ConflictResolved(answer) => {
+                if let Err(error) = answer {
+                    tracing::warn!(%error, "an event's conflict was not settled");
+                }
+                return self.grid_reread();
+            }
+            _ => return Vec::new(),
         };
         let now = self.now_moment();
         let Some(grid) = self.grids.state.as_mut() else {
@@ -471,6 +540,9 @@ impl FocusController {
                 calendar.follow = calendar.undo_follows.take();
             }
             return None;
+        }
+        if let Some(steps) = self.conflict_command(id) {
+            return Some(steps);
         }
         if let Some(steps) = self.popover_command(id) {
             return Some(steps);
@@ -554,7 +626,7 @@ impl FocusController {
                 }
                 Some(self.draw_grid())
             }
-            C::OpenMessage => Some(self.grid_open()),
+            C::OpenMessage => Some(self.open_conflict().unwrap_or_else(|| self.grid_open())),
             C::Back => {
                 if grid.day_popover {
                     grid.day_popover = false;
@@ -718,6 +790,14 @@ impl FocusController {
         if calendars.read {
             drawn.calendars = Some(postio_ui::calendar::popover::label(&calendars.list));
         }
+        drawn.conflict = self.grids.conflict.as_ref().map(|(conflict, choosing)| {
+            postio_ui::calendar::conflict::table(
+                conflict,
+                choosing,
+                self.bar.keymap(),
+                &TimeZone::system(),
+            )
+        });
         drawn.popover = self.grids.popover.then(|| {
             postio_ui::calendar::popover::popover(
                 &calendars.list,

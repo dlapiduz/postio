@@ -59,6 +59,7 @@ pub struct Occurrence {
     pub reply: Reply,
     pub detail: String,
     pub people: Vec<String>,
+    pub conflict: bool,
 }
 
 impl Occurrence {
@@ -72,6 +73,7 @@ impl Occurrence {
             reply: Reply::None,
             detail: String::new(),
             people: Vec::new(),
+            conflict: false,
         }
     }
 

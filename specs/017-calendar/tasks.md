@@ -344,6 +344,12 @@ per-field conflict.
   - the host keeps the table on the conflicted change, and `keep_mine`, `keep_theirs` and `save_mix` queue the result with `If-Match` on their ETag;
   - `ConflictTable` in `crates/postio-ui/src/calendar/`;
   - the dialog in GTK and on the Mac, replacing "Keep this one"; `storyboards/calendar/keep-this-one.toml` becomes the table's, red first.
+
+  Built on GTK: the merge names each field both sides changed, `resolve` writes the mix line for
+  line, the store keeps the server's version on the conflicted change, the three answers queue the
+  result with `If-Match` on its ETag, and `Return` on a card that says "Changed elsewhere too" opens
+  the table (`storyboards/calendar/keep-this-one.toml`). Still open: the Mac's dialog, and choosing
+  a cell with the pointer.
 - [ ] T072 [US3] The repeating-event picker (screen 09): each option's sentence ("Tuesday 29 September moves to 09:30. The others stay at 09:00.") in `crates/postio-ui/src/calendar/`, and the organiser's "email the guests" switch in the host (`sendUpdates`, or an iTIP REQUEST, or nothing). The guest's banner (screen 10). GTK and Mac, one case each
 
   The sentences are built (`scope_sentence` in `crates/postio-ui/src/calendar/editor.rs`, drawn
