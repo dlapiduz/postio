@@ -279,7 +279,7 @@ tasks below. Each line says why.
 - [ ] T056 [P] Write `storyboards/calendar/plan-walk.toml` and move `pop-out.toml` to `mod+2` and `mod+1` (`contracts/calendar-mode.md`, "Storyboards"), and see both red on `main`
 - [x] T057 [US1] [US6] Mac: in `macos/Sources/PostioKit/`, the Mail and Calendar segmented control (⌘1, ⌘2) in the unified toolbar, Calendar's bar, and Plan, Day (its column; the panel is T062), Week and Month drawn from T055. Lift the Calendar commands' Apple exclusion in `registry::offered_on` as each is drawn. One `macos/Tests/PostioKitTests/` case per surface and the key table. Compare screens 01 to 04 and 13 at 1440×900 and list what differs and why
 - [ ] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
-- [ ] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
+- [x] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
 
 ## Phase 11: The detail panel and the invitation popover (US2, US6)
 

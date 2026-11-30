@@ -34,6 +34,9 @@ impl FocusController {
             Step::Show(Intent::CalendarWindow(true)),
         ];
         steps.extend(self.draw_calendar());
+        if self.policy.caps.calendar_grids {
+            steps.push(Step::Show(Intent::Section(self.section())));
+        }
         steps.push(Step::Show(Intent::PresentWindow(Window::Calendar)));
         steps
     }
@@ -53,6 +56,9 @@ impl FocusController {
                 .opened(SurfaceKind::Calendar, self.policy.caps.stacking),
         );
         steps.extend(self.draw_calendar());
+        if self.policy.caps.calendar_grids {
+            steps.push(Step::Show(Intent::Section(self.section())));
+        }
         steps.push(Step::Show(Intent::PresentWindow(Window::Main)));
         steps
     }

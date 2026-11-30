@@ -24,6 +24,33 @@ impl From<GridView> for CalendarViewFfi {
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum WindowFfi {
+    Main,
+    Calendar,
+    Composer,
+}
+
+impl From<postio_focus::Window> for WindowFfi {
+    fn from(window: postio_focus::Window) -> Self {
+        match window {
+            postio_focus::Window::Main => WindowFfi::Main,
+            postio_focus::Window::Calendar => WindowFfi::Calendar,
+            postio_focus::Window::Composer => WindowFfi::Composer,
+        }
+    }
+}
+
+impl From<WindowFfi> for postio_focus::Window {
+    fn from(window: WindowFfi) -> Self {
+        match window {
+            WindowFfi::Main => postio_focus::Window::Main,
+            WindowFfi::Calendar => postio_focus::Window::Calendar,
+            WindowFfi::Composer => postio_focus::Window::Composer,
+        }
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum SectionFfi {
     Mail,
     Calendar,
@@ -373,6 +400,11 @@ fn column(column: screen::DayColumn) -> CalendarColumnFfi {
 
 #[uniffi::export]
 impl Session {
+    pub fn focus_window_focused(&self, window: WindowFfi) {
+        self.focus_driver()
+            .input(postio_focus::Input::WindowFocused(window.into()));
+    }
+
     pub fn focus_calendar_width(&self, width: f64) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarWidth(width as f32));

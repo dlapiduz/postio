@@ -83,6 +83,7 @@ public final class KeyWindowTracker {
         case .compose: return "postio.window.compose"
         case .settings: return "postio.window.settings"
         case .message: return "postio.window.message"
+        case .calendar: return "postio.window.calendar"
         }
     }
 }
