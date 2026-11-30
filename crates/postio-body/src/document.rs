@@ -238,6 +238,10 @@ impl Table {
     pub fn cells(&self) -> impl Iterator<Item = &Cell> {
         self.header.iter().chain(self.rows.iter().flatten())
     }
+
+    pub(crate) fn cells_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
+        self.header.iter_mut().chain(self.rows.iter_mut().flatten())
+    }
 }
 
 /// An `http` or `https` [`Href`]. Holding one fetches nothing: it is written as a link,
@@ -791,10 +795,81 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
 /// A browser draws no line for a block's last `<br>`, so an empty line or one ending in a break
 /// gets one more; `parse` drops it again.
 fn write_line(out: &mut String, inlines: &[Inline], scheme: ImageScheme) {
-    write_inlines(out, inlines, scheme);
+    write_inlines(out, &keep_spaces(inlines), scheme);
     if inlines.is_empty() || ends_in_break(inlines) {
         out.push_str("<br>");
     }
+}
+
+const NBSP: char = '\u{a0}';
+
+/// A browser collapses a space at a line's edge or after another space, so those go out
+/// non-breaking, as the composer showed them; `parse` turns them back.
+fn keep_spaces(inlines: &[Inline]) -> Vec<Inline> {
+    let mut stream = Vec::new();
+    flatten_line(inlines, &mut stream);
+    let mut kept: Vec<Option<char>> = stream.clone();
+    let mut after_space = true;
+    for c in kept.iter_mut() {
+        match c {
+            Some(' ') if after_space => *c = Some(NBSP),
+            Some(' ') => after_space = true,
+            Some('\n') => after_space = true,
+            _ => after_space = false,
+        }
+    }
+    let mut at_end = true;
+    for (c, was) in kept.iter_mut().zip(&stream).rev() {
+        match was {
+            Some(' ') if at_end => {
+                *c = Some(NBSP);
+                at_end = false;
+            }
+            Some('\n') => at_end = true,
+            _ => at_end = false,
+        }
+    }
+    let mut chars = kept.into_iter();
+    rebuild_line(inlines, &mut chars)
+}
+
+/// `Some` for a text character, `Some('\n')` for a break, `None` for anything else drawn.
+fn flatten_line(inlines: &[Inline], out: &mut Vec<Option<char>>) {
+    for inline in inlines {
+        match inline {
+            Inline::Text(text) => out.extend(text.chars().map(Some)),
+            Inline::Break => out.push(Some('\n')),
+            Inline::Strong(inner)
+            | Inline::Emphasis(inner)
+            | Inline::Strikethrough(inner)
+            | Inline::Link { inlines: inner, .. } => flatten_line(inner, out),
+            Inline::Code(_) | Inline::Image { .. } | Inline::RemoteImage { .. } => out.push(None),
+        }
+    }
+}
+
+fn rebuild_line(inlines: &[Inline], chars: &mut impl Iterator<Item = Option<char>>) -> Vec<Inline> {
+    inlines
+        .iter()
+        .map(|inline| match inline {
+            Inline::Text(text) => Inline::Text(
+                text.chars()
+                    .map(|own| chars.next().flatten().unwrap_or(own))
+                    .collect(),
+            ),
+            Inline::Strong(inner) => Inline::Strong(rebuild_line(inner, chars)),
+            Inline::Emphasis(inner) => Inline::Emphasis(rebuild_line(inner, chars)),
+            Inline::Strikethrough(inner) => Inline::Strikethrough(rebuild_line(inner, chars)),
+            Inline::Link { href, inlines } => Inline::Link {
+                href: href.clone(),
+                inlines: rebuild_line(inlines, chars),
+            },
+            other => {
+                chars.next();
+                other.clone()
+            }
+        })
+        .collect()
 }
 
 fn ends_in_break(inlines: &[Inline]) -> bool {

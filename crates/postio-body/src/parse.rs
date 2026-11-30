@@ -43,7 +43,37 @@ pub(crate) fn narrow(dom: &RcDom) -> Document {
     let mut loose: Vec<Inline> = Vec::new();
     walk_blocks(&dom.document, &mut blocks, &mut loose);
     flush(&mut blocks, &mut loose);
-    Document { blocks }
+    let mut document = Document { blocks };
+    unbreak(&mut document.blocks);
+    document
+}
+
+fn unbreak(blocks: &mut [Block]) {
+    fn line(inlines: &mut [Inline]) {
+        for inline in inlines {
+            match inline {
+                Inline::Text(text) if text.contains('\u{a0}') => {
+                    *text = text.replace('\u{a0}', " ");
+                }
+                Inline::Strong(inner)
+                | Inline::Emphasis(inner)
+                | Inline::Strikethrough(inner)
+                | Inline::Link { inlines: inner, .. } => line(inner),
+                _ => {}
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            Block::Paragraph(held) | Block::Heading { inlines: held, .. } => line(held),
+            Block::List { items, .. } => {
+                items.iter_mut().for_each(|item| unbreak(&mut item.blocks))
+            }
+            Block::Quote(inner) => unbreak(inner),
+            Block::Table(table) => table.cells_mut().for_each(|cell| line(cell)),
+            Block::Quoted(_) | Block::Code { .. } | Block::Rule => {}
+        }
+    }
 }
 
 /// Bare text between blocks is content: `hello<p>world</p>` is two paragraphs.
@@ -551,11 +581,16 @@ fn raw_text(handle: &Handle) -> String {
 /// Edge whitespace is content: eating the space in `<strong>bold</strong> and <em>italic</em>`
 /// welds two words.
 /// Paragraph edges are trimmed later by `trim_inlines`.
+/// Only HTML's whitespace collapses: a non-breaking space is content (`unbreak` turns it into a
+/// space once the document is built).
 fn collapse(text: &str) -> String {
-    let leading = text.starts_with(char::is_whitespace);
-    let trailing = text.ends_with(char::is_whitespace);
+    let leading = text.starts_with(|c: char| c.is_ascii_whitespace());
+    let trailing = text.ends_with(|c: char| c.is_ascii_whitespace());
     let mut words = String::with_capacity(text.len());
-    for (index, word) in text.split_whitespace().enumerate() {
+    let split = text
+        .split(|c: char| c.is_ascii_whitespace())
+        .filter(|word| !word.is_empty());
+    for (index, word) in split.enumerate() {
         if index > 0 {
             words.push(' ');
         }
@@ -581,17 +616,18 @@ fn collapse(text: &str) -> String {
 
 /// So `<p> hi </p>` and `<p>hi</p>` parse the same; the round trip needs it.
 fn trim_inlines(mut inlines: Vec<Inline>) -> Vec<Inline> {
-    while matches!(inlines.first(), Some(Inline::Text(t)) if t.trim().is_empty()) {
+    let blank = |t: &str| t.trim_ascii().is_empty();
+    while matches!(inlines.first(), Some(Inline::Text(t)) if blank(t)) {
         inlines.remove(0);
     }
-    while matches!(inlines.last(), Some(Inline::Text(t)) if t.trim().is_empty()) {
+    while matches!(inlines.last(), Some(Inline::Text(t)) if blank(t)) {
         inlines.pop();
     }
     if let Some(Inline::Text(first)) = inlines.first_mut() {
-        *first = first.trim_start().to_owned();
+        *first = first.trim_ascii_start().to_owned();
     }
     if let Some(Inline::Text(last)) = inlines.last_mut() {
-        *last = last.trim_end().to_owned();
+        *last = last.trim_ascii_end().to_owned();
     }
     inlines.retain(|inline| !matches!(inline, Inline::Text(t) if t.is_empty()));
     inlines

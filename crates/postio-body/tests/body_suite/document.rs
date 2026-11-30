@@ -1076,3 +1076,24 @@ fn a_task_opening_on_a_quote_keeps_its_box_and_gains_no_line() {
         "the plain half lost the box: {text:?}"
     );
 }
+
+#[test]
+fn spaces_a_browser_would_collapse_are_sent_and_reopened_as_typed() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let document = Document {
+        blocks: vec![
+            Block::Rule,
+            Block::Paragraph(vec![
+                text(" indented,  two spaces, "),
+                Inline::Break,
+                text(" b"),
+            ]),
+            Block::Paragraph(vec![text(" ")]),
+            Block::Heading {
+                level: HeadingLevel::Two,
+                inlines: vec![text(" a "), Inline::Strong(vec![text(" bold ")])],
+            },
+        ],
+    };
+    assert_eq!(reopened(&document), document);
+}

@@ -398,7 +398,7 @@ fn the_separator_sits_on_the_line_directly_above_the_signature() {
         "the separator must be adjacent to the signature:\n{rendered:?}"
     );
     let html = signed.to_html();
-    assert!(html.contains("-- <br>Lena"), "{html}");
+    assert!(html.contains("--\u{a0}<br>Lena"), "{html}");
 }
 
 #[test]
