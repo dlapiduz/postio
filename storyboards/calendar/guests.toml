@@ -23,8 +23,8 @@ check   = { app.focus.calendar.view = "plan", app.focus.calendar.cursor = "17:00
 [[step]]
 id      = "organised"
 key     = "k"
-check   = { app.focus.calendar.cursor = "14:00 Design review" }
-expect  = "The ring is on Design review, which the person organises for Ben and Grace."
+check   = { app.focus.calendar.cursor = "15:15 Interview debrief" }
+expect  = "The ring is on Interview debrief, which the person organises for Ben and Grace."
 
 [[step]]
 id      = "ask"
@@ -35,23 +35,17 @@ expect  = "The Move to… card opens with the keyboard in its field, and under i
 [[step]]
 id      = "back"
 key     = "Escape"
-check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cursor = "14:00 Design review" }
-expect  = "The card closes, Design review stays where it was, and nothing is sent."
-
-[[step]]
-key     = "j"
-
-[[step]]
-key     = "j"
+check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cursor = "15:15 Interview debrief" }
+expect  = "The card closes, Interview debrief stays where it was, and nothing is sent."
 
 [[step]]
 id      = "guest"
-key     = "j"
-check   = { app.focus.calendar.cursor = "12:30 Lunch with Ines" }
-expect  = "The ring is on Lunch with Ines tomorrow, which Ines organises."
+key     = "k"
+check   = { app.focus.calendar.cursor = "14:00 API review" }
+expect  = "The ring is on API review, which Lena Park organises."
 
 [[step]]
 id      = "banner"
 key     = "ctrl+e"
 check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.open = true }
-expect  = "The event's card opens instead of the editor. Under its title a shaded banner says: You're a guest; Ines Okafor organises this. Your reply, reminders and private note are yours to change. A new time or new guests go to Ines as a proposal. Its keys offer no edit."
+expect  = "The event's card opens instead of the editor. Under its title a shaded banner says: You're a guest; Lena Park organises this. Your reply, reminders and private note are yours to change. A new time or new guests go to Lena as a proposal. Its keys offer no edit."
