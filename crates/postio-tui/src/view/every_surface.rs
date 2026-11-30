@@ -844,8 +844,18 @@ fn the_wheel_scrolls_what_scrolls() {
 }
 
 #[test]
-fn with_the_mouse_off_no_pointer_input_does_anything_and_every_key_still_does() {
-    for case in cases() {
+fn with_the_mouse_off_no_pointer_input_does_anything_and_every_key_still_does_first_half() {
+    mouse_off_keys_still_work(0);
+}
+
+#[test]
+fn with_the_mouse_off_no_pointer_input_does_anything_and_every_key_still_does_second_half() {
+    mouse_off_keys_still_work(1);
+}
+
+fn mouse_off_keys_still_work(half: usize) {
+    let cases = cases().into_iter().enumerate();
+    for (_, case) in cases.filter(|(index, _)| index % 2 == half) {
         let (width, height) = case.size;
         let mut app = app_of(&case).with_mouse(false);
         let before = screen(width, height, &app);
