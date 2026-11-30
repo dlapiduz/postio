@@ -1,5 +1,5 @@
 use postio_config::paths::Platform;
-use postio_model::calendar::Calendar;
+use postio_model::calendar::{Calendar, CalendarDefault};
 use postio_model::ids::{AccountId, CalendarId};
 use postio_ui::calendar::popover::{label, order, popover};
 
@@ -14,6 +14,7 @@ fn calendar(id: i64, account: Option<i64>, name: &str, shown: bool) -> Calendar 
         shown,
         schedules: false,
         default_alarm_minutes: None,
+        default_for: None,
     }
 }
 
@@ -92,4 +93,79 @@ fn calendars_are_grouped_by_account_and_numbered_in_the_order_shown() {
         .map(|hint| format!("{} {}", hint.key, hint.label))
         .collect();
     assert_eq!(keys, ["1-9 show or hide", "0 show all", "Escape close"]);
+}
+
+fn with_defaults() -> Vec<Calendar> {
+    let mut list = calendars();
+    list[0].default_for = Some(CalendarDefault::WorkHours);
+    list[1].default_for = Some(CalendarDefault::OutsideWorkHours);
+    list
+}
+
+#[test]
+fn each_row_says_which_default_it_is_or_that_it_is_read_only() {
+    let keymap = postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        Platform::Freedesktop,
+    );
+    let drawn = popover(&with_defaults(), &addresses(), &keymap);
+    let notes: Vec<(String, String)> = drawn
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .map(|row| (row.name.clone(), row.note.clone()))
+        .collect();
+    assert_eq!(
+        notes,
+        [
+            ("On this computer", "default outside work hours"),
+            ("Work", "default 9:00\u{2013}18:00 on weekdays"),
+            ("Team", ""),
+            ("Holidays", "read-only"),
+        ]
+        .map(|(name, note)| (name.to_owned(), note.to_owned()))
+    );
+}
+
+#[test]
+fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
+    let drawn = postio_ui::calendar::settings::settings(&with_defaults(), &addresses());
+    let rows: Vec<_> = drawn.groups.iter().flat_map(|group| &group.rows).collect();
+    let work = rows.iter().find(|row| row.name == "Work").expect("Work");
+    assert_eq!(work.default_for, Some(CalendarDefault::WorkHours));
+    assert_eq!(
+        work.choices
+            .iter()
+            .map(|(_, label)| label.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Not a default",
+            "Default 9:00\u{2013}18:00 on weekdays",
+            "Default outside work hours"
+        ]
+    );
+    let holidays = rows
+        .iter()
+        .find(|row| row.name == "Holidays")
+        .expect("Holidays");
+    assert!(
+        holidays.choices.is_empty(),
+        "a read-only calendar takes no new events"
+    );
+    assert_eq!(holidays.note, "read-only");
+    assert_eq!(
+        drawn
+            .groups
+            .iter()
+            .map(|group| group.heading.as_str())
+            .collect::<Vec<_>>(),
+        ["On this computer", "ada@example.com", "ada@example.net"]
+    );
+}
+
+#[test]
+fn quick_add_reads_its_marks_from_the_calendars() {
+    let marks = postio_ui::calendar::quick_add::Marks::of(&with_defaults());
+    assert_eq!(marks.work, Some(CalendarId::new(2)));
+    assert_eq!(marks.outside, Some(CalendarId::new(1)));
 }

@@ -2,6 +2,7 @@ use postio_core::{CommandId, Keymap};
 use postio_model::calendar::Calendar;
 use postio_model::ids::{AccountId, CalendarId};
 
+use crate::calendar::quick_add::Marks;
 use crate::hints::Hint;
 
 pub const TOGGLES: [CommandId; 9] = [
@@ -44,7 +45,7 @@ pub fn label(calendars: &[Calendar]) -> String {
     format!("Calendars {shown} of {}", calendars.len())
 }
 
-fn grouped<'a>(
+pub(crate) fn grouped<'a>(
     calendars: &'a [Calendar],
     addresses: &[(AccountId, String)],
 ) -> Vec<(String, Vec<&'a Calendar>)> {
@@ -72,6 +73,14 @@ fn grouped<'a>(
         .collect()
 }
 
+pub(crate) fn note(calendar: &Calendar, marks: &Marks) -> String {
+    match (calendar.writable, calendar.default_for) {
+        (false, _) => "read-only".to_owned(),
+        (true, Some(default_for)) => format!("default {}", marks.said(default_for)),
+        (true, None) => String::new(),
+    }
+}
+
 pub fn order(calendars: &[Calendar], addresses: &[(AccountId, String)]) -> Vec<CalendarId> {
     grouped(calendars, addresses)
         .into_iter()
@@ -84,6 +93,7 @@ pub fn popover(
     addresses: &[(AccountId, String)],
     keymap: &Keymap,
 ) -> CalendarsPopover {
+    let marks = Marks::of(calendars);
     let mut at = 0;
     let groups = grouped(calendars, addresses)
         .into_iter()
@@ -102,11 +112,7 @@ pub fn popover(
                         name: calendar.name.clone(),
                         colour: calendar.colour.clone().unwrap_or_default(),
                         shown: calendar.shown,
-                        note: if calendar.writable {
-                            String::new()
-                        } else {
-                            "read-only".to_owned()
-                        },
+                        note: note(calendar, &marks),
                     }
                 })
                 .collect(),

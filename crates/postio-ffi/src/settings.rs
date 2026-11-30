@@ -184,6 +184,8 @@ pub fn settings_sections() -> Vec<SettingsSectionFfi> {
     Section::ALL
         .into_iter()
         .filter(|section| section.shown_in(crate::FRONTEND))
+        // PostioKit draws no Calendars pane yet (specs/017 T050).
+        .filter(|section| *section != Section::Calendars)
         .map(|section| SettingsSectionFfi {
             key: section.key().to_string(),
             label: section.label().to_string(),

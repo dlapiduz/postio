@@ -1,7 +1,11 @@
 # A gap without a why predates this check; a new one needs `# why`.
 postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
+postio-ffi Input::CalendarDefaultSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 017 Q9)
+postio-ffi Input::CalendarShownSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
 postio-ffi Input::ClockTick # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-ffi Input::EditRule
@@ -14,6 +18,7 @@ postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/0
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
+postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
@@ -61,9 +66,13 @@ postio-tui Input::Accounts
 postio-tui Input::ArchiveDigest
 postio-tui Input::AtTop
 postio-tui Input::BarRoom
+postio-tui Input::CalendarDefaultSet # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Input::CalendarPick # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarPickDay # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
+postio-tui Input::CalendarShownSet # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
+postio-tui Input::CalendarsSettingsClosed # the terminal has no Calendars pane yet (specs/017 T036)
+postio-tui Input::CalendarsSettingsOpened # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Input::Config
 postio-tui Input::ContactArrival
 postio-tui Input::ContactCardSwitch
@@ -108,6 +117,7 @@ postio-tui Input::WindowFocused # the terminal has one screen, so Calendar never
 postio-tui Intent::Banner
 postio-tui Intent::CalendarScreen # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::CalendarWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::CalendarsSettings # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Intent::ContactEdit
 postio-tui Intent::ContactMerge
 postio-tui Intent::ContactPopover

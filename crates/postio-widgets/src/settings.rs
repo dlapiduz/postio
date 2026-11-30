@@ -19,7 +19,8 @@ use postio_config::filters::{FilterConfig, Reorder};
 use postio_config::sync::{AttachmentFetch, CheckForMail};
 use postio_config::{Config, SyncConfig, patch_compose, patch_filters, patch_keys, patch_sync};
 use postio_core::CommandId;
-use postio_model::ids::SignatureId;
+use postio_model::calendar::CalendarDefault;
+use postio_model::ids::{CalendarId, SignatureId};
 use postio_model::{Account, AccountId, MailboxRole, UnsubscribeActivation};
 
 use crate::widgets::{
@@ -156,12 +157,20 @@ pub struct ContactsHooks {
     pub toggle: Rc<dyn Fn(u32)>,
 }
 
+#[derive(Clone)]
+pub struct CalendarsHooks {
+    pub opened: Rc<dyn Fn()>,
+    pub shown: Rc<dyn Fn(CalendarId, bool)>,
+    pub default_for: Rc<dyn Fn(CalendarId, Option<CalendarDefault>)>,
+}
+
 /// A free function: `Section` is `postio_ui`'s, and a GTK icon name is not for the shared crate
 /// (macOS draws SF Symbols from the same enum).
 pub fn icon(section: Section) -> &'static str {
     match section {
         Section::Accounts => "avatar-default-symbolic",
         Section::Contacts => "system-users-symbolic",
+        Section::Calendars => "x-office-calendar-symbolic",
         Section::Filtering => "mail-mark-junk-symbolic",
         Section::Filters => "view-list-symbolic",
         Section::Composing => "document-edit-symbolic",
@@ -427,6 +436,9 @@ mod imp {
         pub privacy_pane: gtk::Box,
         pub contacts_pane: gtk::Box,
         pub contacts_hooks: RefCell<Option<ContactsHooks>>,
+        pub calendars_pane: gtk::Box,
+        pub calendars_hooks: RefCell<Option<CalendarsHooks>>,
+        pub calendars_view: RefCell<Option<postio_ui::calendar::settings::CalendarsSettings>>,
         pub agents_pane: gtk::Box,
         pub agents_list: gtk::ListBox,
         pub agents_scroller: gtk::ScrolledWindow,
@@ -581,6 +593,9 @@ mod imp {
                 privacy_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 contacts_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 contacts_hooks: RefCell::default(),
+                calendars_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
+                calendars_hooks: RefCell::default(),
+                calendars_view: RefCell::default(),
                 contacts_view: RefCell::default(),
                 config_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 sync_controls: OnceCell::new(),
@@ -1685,6 +1700,131 @@ impl SettingsPanel {
         foot.set_xalign(0.0);
         foot.set_wrap(true);
         group.note(&foot);
+    }
+
+    pub fn connect_calendars(&self, hooks: CalendarsHooks) {
+        self.imp().calendars_hooks.replace(Some(hooks));
+    }
+
+    pub fn show_calendars(&self, view: &postio_ui::calendar::settings::CalendarsSettings) {
+        let imp = self.imp();
+        imp.calendars_view.replace(Some(view.clone()));
+        let pane = &imp.calendars_pane;
+        while let Some(child) = pane.first_child() {
+            pane.remove(&child);
+        }
+        let hooks = imp.calendars_hooks.borrow().clone();
+        let group = SettingsGroup::on(pane);
+        for heading in &view.groups {
+            group.section(&heading.heading);
+            for row in &heading.rows {
+                let line = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+                line.add_css_class("postio-settings-switch-row");
+                let words = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+                words.set_hexpand(true);
+                let title = gtk::Label::new(Some(&row.name));
+                title.add_css_class("postio-settings-switch-title");
+                title.set_xalign(0.0);
+                words.append(&title);
+                if !row.note.is_empty() {
+                    let note = gtk::Label::new(Some(&row.note));
+                    note.add_css_class("dim-label");
+                    note.set_xalign(0.0);
+                    words.append(&note);
+                }
+                line.append(&words);
+                if !row.choices.is_empty() {
+                    let labels: Vec<&str> = row
+                        .choices
+                        .iter()
+                        .map(|(_, label)| label.as_str())
+                        .collect();
+                    let choice = gtk::DropDown::from_strings(&labels);
+                    choice.set_valign(gtk::Align::Center);
+                    choice.set_widget_name(&format!("calendar-default:{}", row.name));
+                    let at = row
+                        .choices
+                        .iter()
+                        .position(|(default_for, _)| *default_for == row.default_for)
+                        .unwrap_or(0);
+                    choice.set_selected(at as u32);
+                    choice.update_property(&[gtk::accessible::Property::Label(&format!(
+                        "New events on {}",
+                        row.name
+                    ))]);
+                    let picked = hooks.as_ref().map(|hooks| Rc::clone(&hooks.default_for));
+                    let choices: Vec<Option<CalendarDefault>> = row
+                        .choices
+                        .iter()
+                        .map(|(default_for, _)| *default_for)
+                        .collect();
+                    let id = row.id;
+                    // Connected after the selection is set, so drawing the row writes nothing.
+                    choice.connect_selected_notify(move |choice| {
+                        if let (Some(picked), Some(default_for)) =
+                            (&picked, choices.get(choice.selected() as usize))
+                        {
+                            picked(id, *default_for);
+                        }
+                    });
+                    line.append(&choice);
+                }
+                let switch = gtk::Switch::new();
+                switch.set_active(row.shown);
+                switch.set_valign(gtk::Align::Center);
+                switch.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Show {}",
+                    row.name
+                ))]);
+                let shown = hooks.as_ref().map(|hooks| Rc::clone(&hooks.shown));
+                let (id, on) = (row.id, row.shown);
+                switch.connect_state_set(move |switch, wanted| {
+                    if wanted != on
+                        && let Some(shown) = &shown
+                    {
+                        shown(id, wanted);
+                    }
+                    switch.set_state(on);
+                    glib::Propagation::Stop
+                });
+                line.append(&switch);
+                group.control(&line);
+            }
+        }
+        let foot = gtk::Label::new(Some(&view.footer));
+        foot.add_css_class("dim-label");
+        foot.set_xalign(0.0);
+        foot.set_wrap(true);
+        group.note(&foot);
+    }
+
+    pub fn calendars_texts(&self) -> Vec<String> {
+        texts_under(self.imp().calendars_pane.clone().upcast())
+    }
+
+    pub fn calendars_shown(&self) -> Option<postio_ui::calendar::settings::CalendarsSettings> {
+        self.imp().calendars_view.borrow().clone()
+    }
+
+    pub fn test_choose_calendar_default(&self, name: &str, label: &str) {
+        let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if let Some(choice) = widget.downcast_ref::<gtk::DropDown>()
+                && choice.widget_name() == format!("calendar-default:{name}")
+                && let Some(strings) = choice.model().and_downcast::<gtk::StringList>()
+                && let Some(at) = (0..strings.n_items())
+                    .find(|at| strings.string(*at).is_some_and(|text| text == label))
+            {
+                choice.set_selected(at);
+                return;
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        panic!("no choice {label:?} for {name}");
     }
 
     pub fn contacts_texts(&self) -> Vec<String> {
@@ -3659,6 +3799,16 @@ impl SettingsPanel {
                     opened();
                 }
             }
+            Section::Calendars => {
+                let opened = imp
+                    .calendars_hooks
+                    .borrow()
+                    .as_ref()
+                    .map(|hooks| Rc::clone(&hooks.opened));
+                if let Some(opened) = opened {
+                    opened();
+                }
+            }
             Section::Filtering => self.redraw_filtering(),
             Section::Sync => self.redraw_sync(),
             Section::Composing => self.redraw_compose(),
@@ -4390,6 +4540,7 @@ impl SettingsPanel {
         for (section, pane) in [
             (Section::Accounts, &imp.accounts_pane),
             (Section::Contacts, &imp.contacts_pane),
+            (Section::Calendars, &imp.calendars_pane),
             (Section::Filtering, &imp.filtering_pane),
             (Section::Filters, &imp.filters_pane),
             (Section::Composing, &imp.composing_pane),
@@ -4410,6 +4561,7 @@ impl SettingsPanel {
                     | Section::Sync
                     | Section::Privacy
                     | Section::Agents
+                    | Section::Calendars
             ) {
                 let scroller = gtk::ScrolledWindow::builder()
                     .hscrollbar_policy(gtk::PolicyType::Never)
@@ -4559,4 +4711,22 @@ pinned = false
             "/etc/postio/config.toml"
         );
     }
+}
+
+fn texts_under(root: gtk::Widget) -> Vec<String> {
+    let mut said = Vec::new();
+    let mut stack = vec![root];
+    while let Some(widget) = stack.pop() {
+        if let Some(label) = widget.downcast_ref::<gtk::Label>()
+            && !label.text().is_empty()
+        {
+            said.push(label.text().to_string());
+        }
+        let mut child = widget.last_child();
+        while let Some(previous) = child {
+            child = previous.prev_sibling();
+            stack.push(previous);
+        }
+    }
+    said
 }

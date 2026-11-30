@@ -2471,6 +2471,11 @@ impl FocusWindow {
                     settings.panel().show_suggestions(view);
                 }
             }
+            Intent::CalendarsSettings(view) => {
+                if let Some(settings) = self.settings() {
+                    settings.panel().show_calendars(view);
+                }
+            }
             Intent::ContactEdit(edit) => {
                 if let Some(view) = self.contacts() {
                     view.show_edit(edit.as_deref().cloned());

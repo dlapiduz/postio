@@ -490,6 +490,39 @@ impl crate::window::FocusWindow {
                     }
                 },
             );
+            let feed = {
+                let window = self.downgrade();
+                move |input: postio_focus::Input| {
+                    if let Some(window) = window.upgrade()
+                        && let Some(pane) = window.pane()
+                    {
+                        pane.feed().input(input);
+                    }
+                }
+            };
+            settings
+                .panel()
+                .connect_calendars(postio_widgets::settings::CalendarsHooks {
+                    opened: Rc::new({
+                        let feed = feed.clone();
+                        move || feed(postio_focus::Input::CalendarsSettingsOpened)
+                    }),
+                    shown: Rc::new({
+                        let feed = feed.clone();
+                        move |calendar, shown| {
+                            feed(postio_focus::Input::CalendarShownSet { calendar, shown })
+                        }
+                    }),
+                    default_for: Rc::new({
+                        let feed = feed.clone();
+                        move |calendar, default_for| {
+                            feed(postio_focus::Input::CalendarDefaultSet {
+                                calendar,
+                                default_for,
+                            })
+                        }
+                    }),
+                });
             if let Some(path) = self.config_path() {
                 settings.panel().load(&path);
             }
@@ -500,6 +533,10 @@ impl crate::window::FocusWindow {
                 let window = self.downgrade();
                 move |_| {
                     if let Some(window) = window.upgrade() {
+                        if let Some(pane) = window.pane() {
+                            pane.feed()
+                                .input(postio_focus::Input::CalendarsSettingsClosed);
+                        }
                         window.sync_surfaces();
                     }
                 }
