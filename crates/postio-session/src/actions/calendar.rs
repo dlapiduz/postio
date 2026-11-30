@@ -324,39 +324,95 @@ impl Actions {
             .ok_or_else(|| CommandError::rejected("That event is no longer here"))?
             .object;
         let ics = postio_calendar::request(&object, Method::Request).map_err(refused)?;
-        let mut draft = Draft::new(account.id);
-        draft.use_identity(&identity);
-        draft.kind = DraftKind::New;
-        draft.to = fields.attendees.clone();
-        draft.subject = format!("Invitation: {}", fields.title);
-        draft.body.text = Some(invitation_text(fields, &identity));
-        draft.calendar_reply = Some(String::from_utf8_lossy(&ics).into_owned());
-        let until = now
-            + Duration::from_std(RSVP_WINDOW).map_err(|_| {
-                CommandError::rejected("That window is longer than Postio can hold")
-            })?;
-        DraftRepository::new(connection)
-            .queue_send_at(
-                &mut draft,
-                postio_model::chrono_bridge::to_timestamp(now),
-                postio_model::chrono_bridge::to_timestamp(until),
-            )
+        let text = invitation_text(fields, &identity);
+        let notice = Notice {
+            to: fields.attendees.clone(),
+            subject: format!("Invitation: {}", fields.title),
+            text,
+            ics,
+        };
+        queue_notice(connection, &account, &identity, notice, now).await
+    }
+
+    async fn tell_guests(
+        &self,
+        connection: &Connection,
+        before: &HeldEvent,
+        announce: (&[u8], Method),
+        did: &str,
+        now: DateTime<Utc>,
+    ) -> Result<Option<postio_model::DraftId>, CommandError> {
+        let schedules = CalendarRepository::new(connection)
+            .list()
+            .await
+            .map_err(store_failure)?
+            .into_iter()
+            .any(|known| known.id == before.calendar && known.schedules);
+        if schedules {
+            return Ok(None);
+        }
+        let accounts = AccountRepository::new(connection)
+            .list_enabled()
             .await
             .map_err(store_failure)?;
-        Ok(draft.id)
+        let events = postio_calendar::parse_object(&before.object).map_err(refused)?;
+        let Some(event) = events
+            .iter()
+            .find(|event| event.recurrence_id.is_none())
+            .or(events.first())
+        else {
+            return Ok(None);
+        };
+        let postio_model::calendar::EventRole::Organiser { .. } =
+            crate::calendar::role_of(event, &accounts)
+        else {
+            return Ok(None);
+        };
+        let Some((account, identity)) = organiser(connection, before.calendar).await? else {
+            return Ok(None);
+        };
+        let mut to: Vec<postio_model::EmailAddress> = Vec::new();
+        for attendee in events.iter().flat_map(|event| &event.attendees) {
+            let theirs = !accounts
+                .iter()
+                .any(|account| account.owns_address(&attendee.address));
+            if theirs && !to.iter().any(|kept| kept.same_address(&attendee.address)) {
+                to.push(attendee.address.clone());
+            }
+        }
+        if to.is_empty() {
+            return Ok(None);
+        }
+        let (object, method) = announce;
+        let ics = postio_calendar::request(object, method).map_err(refused)?;
+        let subject = match method {
+            Method::Cancel => format!("Cancelled: {}", event.title),
+            Method::Request | Method::Other => format!("Updated: {}", event.title),
+        };
+        let notice = Notice {
+            to,
+            subject,
+            text: format!("{} {did} {}.", sender_name(&identity), event.title),
+            ics,
+        };
+        let draft = queue_notice(connection, &account, &identity, notice, now).await?;
+        tracing::info!(event = before.id.get(), "told an event's guests");
+        Ok(Some(draft))
     }
 
     pub(super) async fn delete_event(
         &self,
         target: &EventTarget,
         scope: Option<EditScope>,
+        tell_guests: bool,
     ) -> Result<Changed, CommandError> {
         let now = super::now();
         let (connection, _permit) = self.connect().await?;
         let before = held(&connection, target.occurrence.event).await?;
         let scope = scope_of(target, scope, before.recurs)?;
-        let inverse = match postio_calendar::remove(&before.object, &scope).map_err(refused)? {
-            Some(rest) => self.replace(&connection, &before, &rest, None, now).await?,
+        let rest = postio_calendar::remove(&before.object, &scope).map_err(refused)?;
+        let mut inverse = match &rest {
+            Some(rest) => self.replace(&connection, &before, rest, None, now).await?,
             None => {
                 let change = record(
                     &connection,
@@ -371,12 +427,31 @@ impl Actions {
                 vec![revert(change)]
             }
         };
+        let told = match (tell_guests, &rest) {
+            (false, _) => None,
+            (true, Some(rest)) => {
+                self.tell_guests(
+                    &connection,
+                    &before,
+                    (rest, Method::Request),
+                    "cancelled some of",
+                    now,
+                )
+                .await?
+            }
+            (true, None) => {
+                self.tell_guests(
+                    &connection,
+                    &before,
+                    (&before.object, Method::Cancel),
+                    "cancelled",
+                    now,
+                )
+                .await?
+            }
+        };
         tracing::info!(event = before.id.get(), "deleted an event");
-        Ok(Changed {
-            kind: UndoKind::DeleteEvent,
-            inverse,
-            lasts: None,
-        })
+        Ok(told_too(UndoKind::DeleteEvent, &mut inverse, told))
     }
 
     pub(super) async fn move_event(
@@ -384,6 +459,7 @@ impl Actions {
         target: &EventTarget,
         start: DateTime<Utc>,
         scope: Option<EditScope>,
+        tell_guests: bool,
     ) -> Result<Changed, CommandError> {
         let now = super::now();
         let (connection, _permit) = self.connect().await?;
@@ -397,7 +473,7 @@ impl Actions {
         };
         let edited = postio_calendar::patch(&before.object, &edits, &scope, &chrono::Local)
             .map_err(refused)?;
-        let inverse = self
+        let mut inverse = self
             .replace(
                 &connection,
                 &before,
@@ -406,11 +482,19 @@ impl Actions {
                 now,
             )
             .await?;
-        Ok(Changed {
-            kind: UndoKind::MoveEvent,
-            inverse,
-            lasts: None,
-        })
+        let told = if tell_guests {
+            self.tell_guests(
+                &connection,
+                &before,
+                (&edited.object, Method::Request),
+                "moved",
+                now,
+            )
+            .await?
+        } else {
+            None
+        };
+        Ok(told_too(UndoKind::MoveEvent, &mut inverse, told))
     }
 
     pub(super) async fn duplicate_event(&self, event: EventId) -> Result<Changed, CommandError> {
@@ -514,12 +598,67 @@ impl Actions {
     }
 }
 
-fn invitation_text(fields: &EventFields, from: &Identity) -> String {
-    let who = if from.display_name.trim().is_empty() {
+struct Notice {
+    to: Vec<postio_model::EmailAddress>,
+    subject: String,
+    text: String,
+    ics: Vec<u8>,
+}
+
+async fn queue_notice(
+    connection: &Connection,
+    account: &Account,
+    identity: &Identity,
+    notice: Notice,
+    now: DateTime<Utc>,
+) -> Result<postio_model::DraftId, CommandError> {
+    let mut draft = Draft::new(account.id);
+    draft.use_identity(identity);
+    draft.kind = DraftKind::New;
+    draft.to = notice.to;
+    draft.subject = notice.subject;
+    draft.body.text = Some(notice.text);
+    draft.calendar_reply = Some(String::from_utf8_lossy(&notice.ics).into_owned());
+    let until = now
+        + Duration::from_std(RSVP_WINDOW)
+            .map_err(|_| CommandError::rejected("That window is longer than Postio can hold"))?;
+    DraftRepository::new(connection)
+        .queue_send_at(
+            &mut draft,
+            postio_model::chrono_bridge::to_timestamp(now),
+            postio_model::chrono_bridge::to_timestamp(until),
+        )
+        .await
+        .map_err(store_failure)?;
+    Ok(draft.id)
+}
+
+fn told_too(
+    kind: UndoKind,
+    inverse: &mut Vec<Command>,
+    told: Option<postio_model::DraftId>,
+) -> Changed {
+    let lasts = told.map(|draft| {
+        inverse.push(Command::CancelSend { draft: Some(draft) });
+        RSVP_WINDOW
+    });
+    Changed {
+        kind,
+        inverse: std::mem::take(inverse),
+        lasts,
+    }
+}
+
+fn sender_name(from: &Identity) -> String {
+    if from.display_name.trim().is_empty() {
         from.address.address.clone()
     } else {
         from.display_name.clone()
-    };
+    }
+}
+
+fn invitation_text(fields: &EventFields, from: &Identity) -> String {
+    let who = sender_name(from);
     let at = postio_model::chrono_bridge::from_timestamp(fields.start)
         .with_timezone(&chrono::Local)
         .format("%a %-d %b %Y, %H:%M");

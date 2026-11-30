@@ -1,5 +1,7 @@
 use postio_core::{Command, CommandId};
-use postio_model::calendar::{AgendaEntry, EditScope, EventDetail, EventFields, EventTarget};
+use postio_model::calendar::{
+    AgendaEntry, EditScope, EventDetail, EventFields, EventRole, EventTarget,
+};
 use postio_ui::calendar::editor::{self as words, EditorField, EditorView};
 use std::collections::HashMap;
 
@@ -24,7 +26,14 @@ pub(crate) struct Editor {
     texts: HashMap<EditorField, String>,
     opened: Option<(String, jiff::Timestamp, String, jiff::Timestamp)>,
     scope: EditScope,
+    guests: Option<Guests>,
     error: Option<String>,
+}
+
+#[derive(Debug, Clone, Copy)]
+struct Guests {
+    count: usize,
+    tell: bool,
 }
 
 impl Editor {
@@ -53,6 +62,7 @@ impl Editor {
             texts,
             opened: None,
             scope: EditScope::This,
+            guests: None,
             error: None,
         }
     }
@@ -85,6 +95,7 @@ impl Editor {
             texts,
             opened: Some((starts, entry.start, ends, entry.end)),
             scope: EditScope::This,
+            guests: None,
             error: None,
         }
     }
@@ -100,6 +111,7 @@ impl Editor {
             texts: HashMap::new(),
             opened: None,
             scope: EditScope::This,
+            guests: None,
             error: None,
         }
     }
@@ -120,6 +132,20 @@ impl Editor {
 
     pub(crate) fn deleting(entry: &AgendaEntry) -> Self {
         Editor::on(entry, Mode::Delete)
+    }
+
+    pub(crate) fn knowing(&mut self, role: &EventRole) {
+        self.guests = match role {
+            EventRole::Organiser { guests } => Some(Guests {
+                count: *guests,
+                tell: true,
+            }),
+            EventRole::Alone | EventRole::Guest { .. } => None,
+        };
+    }
+
+    fn tell_guests(&self) -> bool {
+        self.guests.is_some_and(|guests| guests.tell)
     }
 
     fn scope_sentences(&self, now: jiff::ZonedDateTime) -> Vec<(EditScope, String)> {
@@ -248,6 +274,13 @@ impl FocusController {
             } else {
                 Vec::new()
             },
+            guests: editor
+                .guests
+                .filter(|_| editor.mode != Mode::Edit)
+                .map(|guests| words::GuestSwitch {
+                    said: words::guests_sentence(guests.count, editor.mode == Mode::Delete),
+                    on: guests.tell,
+                }),
             error: editor.error.clone(),
             keys,
         })
@@ -278,6 +311,19 @@ impl FocusController {
         self.draw_calendar()
     }
 
+    pub(crate) fn editor_tell_guests(&mut self, on: bool) -> Vec<Step> {
+        let Some(guests) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.editor.as_mut())
+            .and_then(|editor| editor.guests.as_mut())
+        else {
+            return Vec::new();
+        };
+        guests.tell = on;
+        self.draw_calendar()
+    }
+
     pub(crate) fn editor_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
         let now = self.now();
         let calendar = self.calendar.as_mut()?;
@@ -296,6 +342,7 @@ impl FocusController {
             }
             let event = editor.target.clone()?;
             let scope = editor.recurs.then_some(editor.scope);
+            let tell_guests = editor.tell_guests();
             let command = match editor.mode {
                 Mode::Move { .. } => match editor.moved_to(now) {
                     Ok((start, _)) => {
@@ -304,6 +351,7 @@ impl FocusController {
                             event,
                             start,
                             scope,
+                            tell_guests,
                         }
                     }
                     Err(error) => {
@@ -313,7 +361,11 @@ impl FocusController {
                 },
                 _ => {
                     calendar.undo_follows = Some(event.occurrence.start);
-                    Command::DeleteEvent { event, scope }
+                    Command::DeleteEvent {
+                        event,
+                        scope,
+                        tell_guests,
+                    }
                 }
             };
             calendar.editor = None;

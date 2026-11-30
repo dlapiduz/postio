@@ -1707,16 +1707,22 @@ impl Actions {
                 ))
                 .await?
             }
-            Command::DeleteEvent { event, scope } => self.delete_event(event, *scope).await?,
+            Command::DeleteEvent {
+                event,
+                scope,
+                tell_guests,
+            } => self.delete_event(event, *scope, *tell_guests).await?,
             Command::MoveEventTo {
                 event,
                 start,
                 scope,
+                tell_guests,
             } => {
                 self.move_event(
                     event,
                     postio_model::chrono_bridge::from_timestamp(*start),
                     *scope,
+                    *tell_guests,
                 )
                 .await?
             }

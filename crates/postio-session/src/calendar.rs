@@ -1,11 +1,11 @@
 use chrono::{DateTime, TimeZone, Utc};
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, ClashQuery, EventDetail, Participation,
+    AgendaAnchor, AgendaCursor, AgendaEntry, ClashQuery, EventDetail, EventRole, Participation,
     RangeOccurrence,
 };
 use postio_model::listing::StoreError;
 use postio_storage::Store;
-use postio_storage::repository::{CalendarRepository, SettingsRepository};
+use postio_storage::repository::{AccountRepository, CalendarRepository, SettingsRepository};
 use postio_storage::store::Connection;
 use postio_sync::calendar::{AHEAD, BEHIND, MARGIN, expanded, failed, occurrences, set_expanded};
 pub use postio_sync::calendar::{Expanded, NewObject, store_object, store_object_on};
@@ -228,7 +228,12 @@ pub async fn event_detail(
     let Some(event) = event else {
         return Ok(None);
     };
+    let accounts = AccountRepository::new(&connection)
+        .list_enabled()
+        .await
+        .map_err(failed)?;
     Ok(Some(EventDetail {
+        role: role_of(event, &accounts),
         notes: event.notes.clone(),
         organiser: event.organiser.clone(),
         attendees: event
@@ -251,6 +256,32 @@ pub async fn event_detail(
         invitation: held.source_message,
         entry,
     }))
+}
+
+pub(crate) fn role_of(
+    event: &postio_calendar::Event,
+    accounts: &[postio_model::Account],
+) -> EventRole {
+    let mine = |address: &postio_model::EmailAddress| {
+        accounts.iter().any(|account| account.owns_address(address))
+    };
+    match &event.organiser {
+        Some(organiser) if !mine(organiser) => EventRole::Guest {
+            organiser: organiser.clone(),
+        },
+        Some(organiser) => match event
+            .attendees
+            .iter()
+            .filter(|attendee| {
+                !mine(&attendee.address) && !attendee.address.same_address(organiser)
+            })
+            .count()
+        {
+            0 => EventRole::Alone,
+            guests => EventRole::Organiser { guests },
+        },
+        None => EventRole::Alone,
+    }
 }
 
 fn participation(partstat: postio_calendar::PartStat) -> Participation {

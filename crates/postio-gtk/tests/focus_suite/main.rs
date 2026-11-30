@@ -188,6 +188,14 @@ const CASES: &[(&str, fn())] = &[
         calendar::mod_e_opens_the_editor_on_the_ringed_event as fn(),
     ),
     (
+        "calendar::v_on_an_event_the_person_organises_asks_whether_to_tell_the_guests",
+        calendar::v_on_an_event_the_person_organises_asks_whether_to_tell_the_guests as fn(),
+    ),
+    (
+        "calendar::mod_e_on_a_guest_s_event_says_what_a_guest_may_change",
+        calendar::mod_e_on_a_guest_s_event_says_what_a_guest_may_change as fn(),
+    ),
+    (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),

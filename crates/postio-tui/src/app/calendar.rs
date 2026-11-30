@@ -41,12 +41,19 @@ impl App {
         use crossterm::event::{KeyCode, KeyModifiers};
         use postio_ui::calendar::editor::EditorField;
         let editor = self.calendar()?.editor.as_ref()?;
-        let stops = editor.fields.len() + usize::from(editor.scope.is_some());
+        let stops = editor.fields.len()
+            + usize::from(editor.scope.is_some())
+            + usize::from(editor.guests.is_some());
         if stops == 0 {
             return None;
         }
         let at = self.surfaces.editor_field.min(stops - 1);
         let field = editor.fields.get(at).map(|(field, _)| *field);
+        let turned = editor
+            .guests
+            .as_ref()
+            .filter(|_| at == stops - 1)
+            .map(|guests| !guests.on);
         let plain = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
         let typed = |field: EditorField| {
             editor
@@ -64,6 +71,9 @@ impl App {
             (KeyCode::BackTab, _) => {
                 self.surfaces.editor_field = (at + stops - 1) % stops;
                 return Some(vec![Effect::Redraw]);
+            }
+            (KeyCode::Left | KeyCode::Right | KeyCode::Char(' '), None) if turned.is_some() => {
+                return Some(self.tell(Told::EventEditorTellGuests(turned.unwrap_or(true))));
             }
             (KeyCode::Left | KeyCode::Right, None) => {
                 let scopes = [EditScope::This, EditScope::ThisAndFollowing, EditScope::All];
@@ -248,6 +258,7 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    role: postio_model::calendar::EventRole::Alone,
                     invitation: None,
                 }))),
             }),
@@ -301,6 +312,7 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    role: postio_model::calendar::EventRole::Alone,
                     invitation: None,
                 }))),
             }),
@@ -392,13 +404,38 @@ mod tests {
         assert!(!screen(100, 24, &app).contains("\u{25b8} Starts"));
     }
 
+    fn deleting_as(
+        app: &mut App,
+        role: postio_model::calendar::EventRole,
+    ) -> Vec<crate::app::Effect> {
+        let effects = update(app, press('#'));
+        serve_focus(app, effects, |request| match request {
+            Request::EventDetail { stamp, .. } => Some(Reply::EventDetail {
+                stamp: *stamp,
+                answer: Ok(Some(Box::new(EventDetail {
+                    entry: entry(2, 23, 15, "Review"),
+                    notes: String::new(),
+                    organiser: None,
+                    attendees: Vec::new(),
+                    zone: None,
+                    repeat: None,
+                    minutes_before: Vec::new(),
+                    writable: true,
+                    role: role.clone(),
+                    invitation: None,
+                }))),
+            }),
+            _ => None,
+        })
+    }
+
     #[test]
     fn hash_deletes_the_ringed_event_and_z_asks_for_it_back() {
         let mut app = app((100, 24));
         app.clock_for_tests(now());
         agenda(&mut app);
 
-        let effects = update(&mut app, press('#'));
+        let effects = deleting_as(&mut app, postio_model::calendar::EventRole::Alone);
         assert!(
             matches!(
                 posted(&effects)[..],
@@ -409,6 +446,35 @@ mod tests {
         let effects = update(&mut app, press('z'));
         assert!(
             matches!(posted(&effects)[..], [postio_core::Command::Undo]),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn deleting_an_event_with_guests_asks_and_space_turns_telling_them_off() {
+        let mut app = app((100, 24));
+        app.clock_for_tests(now());
+        agenda(&mut app);
+
+        let effects = deleting_as(
+            &mut app,
+            postio_model::calendar::EventRole::Organiser { guests: 2 },
+        );
+        assert!(posted(&effects).is_empty(), "it asks first: {effects:?}");
+        let drawn = screen(100, 24, &app);
+        assert!(drawn.contains("Guests  [tell]"), "{drawn}");
+
+        update(&mut app, press(' '));
+        assert!(screen(100, 24, &app).contains("[don't tell]"));
+        let effects = update(&mut app, press('#'));
+        assert!(
+            matches!(
+                posted(&effects)[..],
+                [postio_core::Command::DeleteEvent {
+                    tell_guests: false,
+                    ..
+                }]
+            ),
             "{effects:?}"
         );
     }

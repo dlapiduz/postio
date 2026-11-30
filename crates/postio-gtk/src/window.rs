@@ -6658,7 +6658,15 @@ impl FocusWindow {
                 "focus.calendar.editor".to_owned(),
                 serde_json::json!(editor.as_ref().map(|editor| editor.heading.clone())),
             );
+            app.insert(
+                "focus.calendar.banner".to_owned(),
+                serde_json::json!(calendar.open_event().and_then(|open| open.banner)),
+            );
             if let Some(editor) = editor {
+                app.insert(
+                    "focus.calendar.editor.guests".to_owned(),
+                    serde_json::json!(editor.guests.as_ref().map(|guests| guests.on)),
+                );
                 app.insert(
                     "focus.calendar.editor.when".to_owned(),
                     serde_json::json!(editor.when.unwrap_or_else(|why| why)),

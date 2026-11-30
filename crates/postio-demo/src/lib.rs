@@ -854,7 +854,9 @@ async fn calendar_week(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
              UID:{uid}\r\nDTSTAMP:20260101T000000Z\r\n{when}\r\nSUMMARY:{}\r\n\
              LOCATION:{}\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
-            planned.title, planned.place, planned.people
+            planned.title,
+            planned.place,
+            [planned.people, invited_people(planned.title)].concat()
         );
         let event = calendars
             .put_event(&StoredEvent {
@@ -896,6 +898,21 @@ async fn calendar_week(
             )
             .await
             .expect("its occurrence");
+    }
+}
+
+fn invited_people(title: &str) -> &'static str {
+    match title {
+        "Interview debrief" => {
+            "ORGANIZER;CN=Test User:mailto:test@example.com\r\n\
+             ATTENDEE;CN=Ben Adeyemi;PARTSTAT=ACCEPTED:mailto:ben@example.net\r\n\
+             ATTENDEE;CN=Grace Oyelaran;PARTSTAT=NEEDS-ACTION:mailto:grace@example.org\r\n"
+        }
+        "API review" => {
+            "ORGANIZER;CN=Lena Park:mailto:lena@example.org\r\n\
+             ATTENDEE;CN=Test User;PARTSTAT=ACCEPTED:mailto:test@example.com\r\n"
+        }
+        _ => "",
     }
 }
 

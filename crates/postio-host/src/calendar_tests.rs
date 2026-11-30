@@ -415,6 +415,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
             event: target(&days[1]),
             start: days[1].start + later,
             scope: None,
+            tell_guests: false,
         },
     );
     assert_eq!(
@@ -430,6 +431,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
             event: target(&days[1]),
             start: days[1].start + later,
             scope: Some(EditScope::This),
+            tell_guests: false,
         },
     );
     let starts: Vec<_> = agenda(&world).iter().map(|entry| entry.start).collect();
@@ -475,6 +477,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         Command::DeleteEvent {
             event: target(&agenda(&world)[0]),
             scope: Some(EditScope::All),
+            tell_guests: false,
         },
     );
     let left: Vec<_> = agenda(&world)
@@ -617,6 +620,7 @@ fn a_deleted_event_comes_back_on_undo_and_a_duplicate_is_its_own() {
         Command::DeleteEvent {
             event: target(&shown[0]),
             scope: None,
+            tell_guests: false,
         },
     );
     assert_eq!(agenda(&world).len(), 1);
@@ -684,4 +688,212 @@ fn a_scheduling_server_gets_the_answer_as_its_event_and_no_mail_goes() {
         agenda(&world).is_empty(),
         "undo takes it back before sync sends it"
     );
+}
+
+const ORGANISED: &str = "ORGANIZER;CN=Test User:mailto:test@example.com\r\n\
+     ATTENDEE;CN=Test User;PARTSTAT=ACCEPTED:mailto:test@example.com\r\n\
+     ATTENDEE;CN=Lena Park;PARTSTAT=ACCEPTED:mailto:lena@example.org\r\n\
+     ATTENDEE;CN=Ben;PARTSTAT=NEEDS-ACTION:mailto:ben@example.net";
+
+fn organised_event(world: &World, title: &str, start: jiff::Timestamp) {
+    let ics = calendar(
+        "PUBLISH",
+        &format!("{title}@example.com"),
+        0,
+        jiff::Timestamp::now(),
+        &when(start, 60),
+    )
+    .replace("SUMMARY:Roadmap review", &format!("SUMMARY:{title}"))
+    .replace(
+        "ORGANIZER;CN=Ines:mailto:ines@example.org\r\n\
+         ATTENDEE;CN=Test User;PARTSTAT=NEEDS-ACTION:mailto:test@example.com",
+        ORGANISED,
+    );
+    store_local(world, &ics);
+}
+
+fn store_local(world: &World, ics: &str) {
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let local = CalendarRepository::new(&connection)
+            .local()
+            .await
+            .expect("local")
+            .id;
+        postio_session::calendar::store_object_on(
+            &connection,
+            postio_session::calendar::NewObject {
+                calendar: local,
+                ics: ics.as_bytes(),
+                href: None,
+                etag: None,
+                my_partstat: None,
+                source_message: None,
+            },
+            &chrono::Local,
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+        )
+        .await
+        .expect("stored");
+    });
+}
+
+fn role_of(world: &World, entry: &AgendaEntry) -> postio_model::calendar::EventRole {
+    world.rt.block_on(async {
+        postio_session::calendar::event_detail(world.database(), entry.cursor())
+            .await
+            .expect("a read")
+            .expect("the event")
+            .role
+    })
+}
+
+fn told(world: &World) -> Vec<postio_model::Draft> {
+    queued_drafts(world)
+        .into_iter()
+        .filter(|draft| draft.state == postio_model::DraftState::Queued)
+        .collect()
+}
+
+#[test]
+fn an_organised_event_counts_its_guests_and_a_guest_s_names_its_organiser() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    organised_event(&world, "Harbor review", ahead());
+    local_event(
+        &world,
+        "Roadmap",
+        ahead() + jiff::SignedDuration::from_hours(3),
+        30,
+    );
+    let shown = agenda(&world);
+    let [organised, guest] = &shown[..] else {
+        panic!("two events: {shown:?}");
+    };
+    assert_eq!(
+        role_of(&world, organised),
+        postio_model::calendar::EventRole::Organiser { guests: 2 },
+        "everyone on it but the person"
+    );
+    let postio_model::calendar::EventRole::Guest { organiser } = role_of(&world, guest) else {
+        panic!("Ines organises Roadmap");
+    };
+    assert_eq!(organiser.address, "ines@example.org");
+}
+
+#[test]
+fn moving_an_organised_event_and_telling_the_guests_queues_one_update_behind_the_window() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    organised_event(&world, "Harbor review", ahead());
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&shown[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+
+    let drafts = told(&world);
+    let [update] = &drafts[..] else {
+        panic!("one update: {drafts:?}");
+    };
+    let to: Vec<_> = update.to.iter().map(|to| to.address.as_str()).collect();
+    assert_eq!(
+        to,
+        ["lena@example.org", "ben@example.net"],
+        "never the person"
+    );
+    let ics = update.calendar_reply.as_deref().expect("its calendar part");
+    assert_eq!(
+        postio_model::outgoing::CalendarMethod::of(ics.as_bytes()),
+        postio_model::outgoing::CalendarMethod::Request
+    );
+    assert!(ics.contains("SEQUENCE:1"), "the guests' copies move: {ics}");
+    assert!(
+        egress(&world).is_empty(),
+        "nothing leaves inside the window"
+    );
+
+    answer(&world, &client, &events, Command::Undo);
+    assert!(told(&world).is_empty(), "undo takes the update back too");
+    assert_eq!(agenda(&world)[0].start, shown[0].start);
+}
+
+#[test]
+fn deleting_an_organised_event_cancels_it_for_the_guests_only_when_told_to() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    organised_event(&world, "Harbor review", ahead());
+    organised_event(
+        &world,
+        "Quiet review",
+        ahead() + jiff::SignedDuration::from_hours(3),
+    );
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::DeleteEvent {
+            event: target(&shown[1]),
+            scope: None,
+            tell_guests: false,
+        },
+    );
+    assert!(told(&world).is_empty(), "the switch was off");
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::DeleteEvent {
+            event: target(&shown[0]),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+    let drafts = told(&world);
+    let [cancel] = &drafts[..] else {
+        panic!("one cancel: {drafts:?}");
+    };
+    let ics = cancel.calendar_reply.as_deref().expect("its calendar part");
+    assert_eq!(
+        postio_model::outgoing::CalendarMethod::of(ics.as_bytes()),
+        postio_model::outgoing::CalendarMethod::Cancel
+    );
+    assert!(ics.contains("SUMMARY:Harbor review"), "{ics}");
+    assert!(egress(&world).is_empty());
+    assert!(agenda(&world).is_empty());
+}
+
+#[test]
+fn a_guest_s_event_tells_nobody_even_when_asked_to() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    local_event(&world, "Roadmap", ahead(), 30);
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&shown[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+    assert!(told(&world).is_empty(), "only the organiser sends updates");
 }

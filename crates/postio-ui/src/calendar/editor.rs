@@ -53,8 +53,29 @@ pub struct EditorView {
     pub when: Result<String, String>,
     pub scope: Option<EditScope>,
     pub scope_sentences: Vec<(EditScope, String)>,
+    pub guests: Option<GuestSwitch>,
     pub error: Option<String>,
     pub keys: Vec<Hint>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestSwitch {
+    pub said: String,
+    pub on: bool,
+}
+
+pub fn guests_sentence(guests: usize, deleting: bool) -> String {
+    let (who, told, verb) = match (guests, deleting) {
+        (1, false) => ("the guest".to_owned(), "gets an update by email", "move"),
+        (1, true) => ("the guest".to_owned(), "is told it is cancelled", "delete"),
+        (n, false) => (format!("the {n} guests"), "get an update by email", "move"),
+        (n, true) => (
+            format!("the {n} guests"),
+            "are told it is cancelled",
+            "delete",
+        ),
+    };
+    format!("You organise this event, so {who} {told}. Turn off to {verb} it without telling them.")
 }
 
 pub fn scope_label(scope: EditScope) -> &'static str {
@@ -210,6 +231,20 @@ mod tests {
         assert_eq!(
             postio_search::date::parse_when(&text, now).map(|when| when.timestamp()),
             Some(at)
+        );
+    }
+
+    #[test]
+    fn the_guests_switch_says_who_is_told_and_how() {
+        assert_eq!(
+            guests_sentence(6, false),
+            "You organise this event, so the 6 guests get an update by email. \
+             Turn off to move it without telling them."
+        );
+        assert_eq!(
+            guests_sentence(1, true),
+            "You organise this event, so the guest is told it is cancelled. \
+             Turn off to delete it without telling them."
         );
     }
 

@@ -176,7 +176,20 @@ pub struct EventDetail {
     pub repeat: Option<Repeat>,
     pub minutes_before: Vec<i64>,
     pub writable: bool,
+    pub role: EventRole,
     pub invitation: Option<crate::ids::MessageId>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EventRole {
+    #[default]
+    Alone,
+    Organiser {
+        guests: usize,
+    },
+    Guest {
+        organiser: crate::EmailAddress,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]

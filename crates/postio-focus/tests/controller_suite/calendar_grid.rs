@@ -508,27 +508,181 @@ fn editor_shown(effects: &[Effect]) -> Option<bool> {
         })
 }
 
+fn detail_as(role: postio_model::calendar::EventRole) -> postio_model::calendar::EventDetail {
+    postio_model::calendar::EventDetail {
+        entry: event(2, local(9, 28, 11, 0), 45, "1:1 Ada Moreno").entry,
+        notes: String::new(),
+        organiser: None,
+        attendees: Vec::new(),
+        zone: None,
+        repeat: None,
+        minutes_before: Vec::new(),
+        writable: true,
+        role,
+        invitation: None,
+    }
+}
+
+fn read_as(
+    focus: &mut FocusController,
+    asked: &[Effect],
+    role: postio_model::calendar::EventRole,
+) -> Vec<Effect> {
+    let [(ticket, Request::EventDetail { cursor, stamp }), ..] = asks(asked)[..] else {
+        panic!("the event is read first: {asked:?}");
+    };
+    assert_eq!(cursor.event, EventId::new(2));
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail_as(role)))),
+            },
+        ),
+        &NoRows,
+    )
+}
+
+fn editor_of(effects: &[Effect]) -> Option<postio_ui::calendar::editor::EditorView> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::Calendar(view) => Some(view.editor.clone()),
+            _ => None,
+        })
+        .flatten()
+}
+
+fn organises() -> postio_model::calendar::EventRole {
+    postio_model::calendar::EventRole::Organiser { guests: 6 }
+}
+
 #[test]
-fn hash_on_gtk_s_grid_deletes_the_ringed_event() {
+fn hash_on_gtk_s_grid_deletes_the_ringed_event_the_person_keeps_alone() {
     let mut focus = gtk();
-    let effects = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
-    let [postio_core::Command::DeleteEvent { event, scope: None }] = &posted(&effects)[..] else {
+    let asked = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    assert!(posted(&asked).is_empty(), "who is on it is read first");
+    let effects = read_as(&mut focus, &asked, postio_model::calendar::EventRole::Alone);
+    let [
+        postio_core::Command::DeleteEvent {
+            event,
+            scope: None,
+            tell_guests: false,
+        },
+    ] = &posted(&effects)[..]
+    else {
         panic!("one delete of the ringed event, got {:?}", posted(&effects));
     };
     assert_eq!(event.occurrence.event, EventId::new(2));
 }
 
 #[test]
-fn v_on_gtk_s_grid_moves_the_ringed_event() {
+fn deleting_an_event_the_person_organises_asks_whether_to_tell_the_guests() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let effects = read_as(&mut focus, &asked, organises());
+    assert!(posted(&effects).is_empty(), "the picker asks first");
+    let picker = editor_of(&effects).expect("the picker");
+    assert_eq!(
+        picker.guests,
+        Some(postio_ui::calendar::editor::GuestSwitch {
+            said: "You organise this event, so the 6 guests are told it is cancelled. \
+                   Turn off to delete it without telling them."
+                .to_owned(),
+            on: true,
+        }),
+        "on unless turned off (screen 09)"
+    );
+
+    let off = focus.handle_on(Input::EventEditorTellGuests(false), &NoRows);
+    assert_eq!(
+        editor_of(&off)
+            .and_then(|picker| picker.guests)
+            .map(|g| g.on),
+        Some(false)
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let [postio_core::Command::DeleteEvent { tell_guests, .. }] = &posted(&effects)[..] else {
+        panic!("one delete: {:?}", posted(&effects));
+    };
+    assert!(!tell_guests, "the switch was turned off");
+}
+
+#[test]
+fn v_on_gtk_s_grid_moves_the_ringed_event_and_tells_the_guests_unless_turned_off() {
     let mut focus = gtk();
     let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
-    assert_eq!(editor_shown(&opened), Some(true));
+    assert_eq!(
+        editor_shown(&opened),
+        Some(true),
+        "the prompt opens at once"
+    );
+    assert_eq!(editor_of(&opened).and_then(|mover| mover.guests), None);
+    let known = read_as(&mut focus, &opened, organises());
+    let switch = editor_of(&known)
+        .and_then(|mover| mover.guests)
+        .expect("the switch once the guests are known");
+    assert!(switch.on);
+    assert!(
+        switch.said.contains("the 6 guests get an update by email"),
+        "{}",
+        switch.said
+    );
+
+    let _ = focus.handle_on(
+        Input::EventEditorTyped {
+            field: postio_ui::calendar::editor::EditorField::Starts,
+            text: "next week".to_owned(),
+        },
+        &NoRows,
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { tell_guests, .. }] = &posted(&effects)[..] else {
+        panic!("one move: {:?}", posted(&effects));
+    };
+    assert!(tell_guests);
+}
+
+#[test]
+fn a_guest_s_mod_e_shows_the_banner_not_the_editor() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::EditEvent), &NoRows);
+    let effects = read_as(
+        &mut focus,
+        &asked,
+        postio_model::calendar::EventRole::Guest {
+            organiser: postio_model::EmailAddress::new(Some("Lena Park"), "lena@example.org"),
+        },
+    );
+    assert_eq!(
+        editor_shown(&effects),
+        Some(false),
+        "a guest cannot change the time"
+    );
+    let open = shown(&effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::Calendar(view) => view.open.clone(),
+            _ => None,
+        })
+        .expect("the event");
+    assert!(
+        open.banner.as_deref().is_some_and(
+            |said| said.starts_with("You\u{2019}re a guest; Lena Park organises this.")
+        ),
+        "{:?}",
+        open.banner
+    );
 }
 
 #[test]
 fn a_deleted_ring_moves_to_the_next_event_when_the_range_is_read_again() {
     let mut focus = gtk();
-    let _ = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let asked = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let _ = read_as(&mut focus, &asked, postio_model::calendar::EventRole::Alone);
     let asked = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
     let (ticket, _, _, stamp) = range_asked(&asked).expect("the range is read again");
     let found = store()
@@ -826,6 +980,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
         invitation: None,
     };
     let written = focus.handle_on(
@@ -1219,6 +1374,7 @@ fn detail_of(
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
         invitation: invitation.map(postio_model::ids::MessageId::new),
     }
 }

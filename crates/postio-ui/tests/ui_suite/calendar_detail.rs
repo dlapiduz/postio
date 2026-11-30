@@ -71,6 +71,9 @@ fn detail(partstat: Option<&str>, location: &str) -> EventDetail {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Guest {
+            organiser: person("Lena Park", "lena@example.com"),
+        },
         invitation: None,
     }
 }

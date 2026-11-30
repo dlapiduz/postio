@@ -1,5 +1,5 @@
 use postio_core::CommandId;
-use postio_model::calendar::{AgendaAnchor, AgendaCursor, AgendaEntry, EventDetail};
+use postio_model::calendar::{AgendaAnchor, AgendaCursor, AgendaEntry, EventDetail, EventRole};
 use postio_ui::calendar::{self as words, AgendaRow, EventView};
 use postio_ui::hints::Hint;
 
@@ -31,6 +31,14 @@ pub struct CalendarView {
     pub quick: Option<postio_ui::calendar::quick_add::QuickAddView>,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum WhenOpen {
+    Edit,
+    Mail,
+    Delete,
+    KnowGuests,
+}
+
 #[derive(Debug)]
 pub(crate) struct Calendar {
     entries: Vec<AgendaEntry>,
@@ -46,8 +54,7 @@ pub(crate) struct Calendar {
     detail_stamp: u64,
     pub(crate) popped: bool,
     pub(crate) editor: Option<crate::event_editor::Editor>,
-    edit_when_open: bool,
-    mail_when_open: bool,
+    when_open: Option<WhenOpen>,
     pub(crate) follow: Option<jiff::Timestamp>,
     pub(crate) undo_follows: Option<jiff::Timestamp>,
     pub(crate) quick: Option<crate::quick_add::Quick>,
@@ -69,8 +76,7 @@ impl Calendar {
             detail_stamp: 0,
             popped: false,
             editor: None,
-            edit_when_open: false,
-            mail_when_open: false,
+            when_open: None,
             follow: None,
             undo_follows: None,
             quick: None,
@@ -292,27 +298,37 @@ impl FocusController {
             calendar.editor = Some(crate::event_editor::Editor::new(now));
             return Some(self.draw_calendar());
         }
+        let known = calendar.open.as_ref().map(|detail| detail.role.clone());
         match (id, acted_on) {
-            (CommandId::Delete, Some(entry)) if entry.recurrence_id.is_some() => {
-                calendar.editor = Some(crate::event_editor::Editor::deleting(&entry));
-                Some(self.draw_calendar())
-            }
-            (CommandId::Delete, Some(entry)) => {
-                calendar.open = None;
-                calendar.undo_follows = Some(entry.start);
-                let mut steps = self.verbs.post(postio_core::Command::DeleteEvent {
-                    event: postio_model::calendar::EventTarget {
-                        occurrence: entry.cursor(),
-                        recurrence_id: None,
-                    },
-                    scope: None,
-                });
+            (CommandId::Delete, Some(entry)) => match known {
+                Some(role) => Some(self.delete_knowing(&entry, role)),
+                None if entry.recurrence_id.is_some() => {
+                    calendar.editor = Some(crate::event_editor::Editor::deleting(&entry));
+                    calendar.when_open = Some(WhenOpen::KnowGuests);
+                    let mut steps = self.calendar_open_at(entry.cursor());
+                    steps.extend(self.draw_calendar());
+                    Some(steps)
+                }
+                None => {
+                    calendar.when_open = Some(WhenOpen::Delete);
+                    Some(self.calendar_open_at(entry.cursor()))
+                }
+            },
+            (CommandId::MoveEvent, Some(entry)) => {
+                let mut mover = crate::event_editor::Editor::moving(&entry);
+                let mut steps = Vec::new();
+                match known {
+                    Some(role) => mover.knowing(&role),
+                    None => {
+                        calendar.when_open = Some(WhenOpen::KnowGuests);
+                        steps = self.calendar_open_at(entry.cursor());
+                    }
+                }
+                if let Some(calendar) = self.calendar.as_mut() {
+                    calendar.editor = Some(mover);
+                }
                 steps.extend(self.draw_calendar());
                 Some(steps)
-            }
-            (CommandId::MoveEvent, Some(entry)) => {
-                calendar.editor = Some(crate::event_editor::Editor::moving(&entry));
-                Some(self.draw_calendar())
             }
             (CommandId::DuplicateEvent, Some(entry)) => {
                 calendar.follow = Some(entry.start);
@@ -322,18 +338,18 @@ impl FocusController {
                 )
             }
             (CommandId::EditEvent, acted_on) => Some(match (&calendar.open, acted_on) {
-                (Some(detail), _) if detail.writable => {
+                (Some(detail), _) if editable(detail) => {
                     calendar.editor = Some(crate::event_editor::Editor::of(detail));
                     self.draw_calendar()
                 }
                 (Some(_), _) | (None, None) => Vec::new(),
                 (None, Some(entry)) => {
-                    calendar.edit_when_open = true;
+                    calendar.when_open = Some(WhenOpen::Edit);
                     self.calendar_open_at(entry.cursor())
                 }
             }),
             (CommandId::EmailAttendees, Some(entry)) => {
-                calendar.mail_when_open = true;
+                calendar.when_open = Some(WhenOpen::Mail);
                 Some(self.calendar_open_at(entry.cursor()))
             }
             (
@@ -526,7 +542,20 @@ impl FocusController {
                 steps
             }
             Reply::EventDetail { stamp, answer } if stamp == calendar.detail_stamp => {
-                if std::mem::take(&mut calendar.mail_when_open) {
+                let when_open = calendar.when_open.take();
+                if when_open == Some(WhenOpen::KnowGuests) {
+                    if let (Ok(Some(detail)), Some(editor)) = (answer, calendar.editor.as_mut()) {
+                        editor.knowing(&detail.role);
+                    }
+                    return self.draw_calendar();
+                }
+                if when_open == Some(WhenOpen::Delete) {
+                    let Ok(Some(detail)) = answer else {
+                        return Vec::new();
+                    };
+                    return self.delete_knowing(&detail.entry, detail.role);
+                }
+                if when_open == Some(WhenOpen::Mail) {
                     let Ok(Some(detail)) = answer else {
                         return Vec::new();
                     };
@@ -551,7 +580,7 @@ impl FocusController {
                     )))];
                 }
                 if let Ok(Some(detail)) = answer {
-                    if std::mem::take(&mut calendar.edit_when_open) && detail.writable {
+                    if when_open == Some(WhenOpen::Edit) && editable(&detail) {
                         calendar.editor = Some(crate::event_editor::Editor::of(&detail));
                     }
                     calendar.open = Some(*detail);
@@ -616,7 +645,7 @@ impl FocusController {
                 popped: calendar.popped,
                 open_keys: words::open_keys(
                     self.bar.keymap(),
-                    calendar.open.as_ref().is_some_and(|detail| detail.writable),
+                    calendar.open.as_ref().is_some_and(editable),
                 ),
                 editor: self.editor_view(),
                 quick: self.quick_view(),
@@ -650,11 +679,42 @@ impl FocusController {
             popped: calendar.popped,
             open_keys: words::open_keys(
                 self.bar.keymap(),
-                calendar.open.as_ref().is_some_and(|detail| detail.writable),
+                calendar.open.as_ref().is_some_and(editable),
             ),
             editor: self.editor_view(),
             quick: self.quick_view(),
         })))]
+    }
+}
+
+fn editable(detail: &EventDetail) -> bool {
+    detail.writable && !matches!(detail.role, EventRole::Guest { .. })
+}
+
+impl FocusController {
+    fn delete_knowing(&mut self, entry: &AgendaEntry, role: EventRole) -> Vec<Step> {
+        let Some(calendar) = self.calendar.as_mut() else {
+            return Vec::new();
+        };
+        let guests = matches!(role, EventRole::Organiser { .. });
+        if entry.recurrence_id.is_some() || guests {
+            let mut picker = crate::event_editor::Editor::deleting(entry);
+            picker.knowing(&role);
+            calendar.editor = Some(picker);
+            return self.draw_calendar();
+        }
+        calendar.open = None;
+        calendar.undo_follows = Some(entry.start);
+        let mut steps = self.verbs.post(postio_core::Command::DeleteEvent {
+            event: postio_model::calendar::EventTarget {
+                occurrence: entry.cursor(),
+                recurrence_id: None,
+            },
+            scope: None,
+            tell_guests: false,
+        });
+        steps.extend(self.draw_calendar());
+        steps
     }
 }
 

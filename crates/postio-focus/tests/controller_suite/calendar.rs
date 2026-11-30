@@ -231,6 +231,7 @@ fn return_opens_the_event_and_escape_climbs_back_to_the_inbox() {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
         invitation: None,
     };
     let effects = focus.handle_on(
@@ -594,6 +595,7 @@ fn detail_of(item: AgendaEntry, repeat: bool) -> EventDetail {
         }),
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
         invitation: None,
     }
 }
@@ -787,6 +789,7 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
             event,
             start,
             scope: None,
+            ..
         },
     ] = &posted(&effects)[..]
     else {
@@ -799,11 +802,36 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
     );
 }
 
+fn deleted_alone(focus: &mut FocusController) -> Vec<Effect> {
+    let asked = run(focus, CommandId::Delete);
+    let [(ticket, Request::EventDetail { stamp, .. })] = asks(&asked)[..] else {
+        panic!("who is on it is read first: {asked:?}");
+    };
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail_of(
+                    entry(2, local(24, 14), "Review"),
+                    false,
+                )))),
+            },
+        ),
+        &NoRows,
+    )
+}
+
 #[test]
 fn hash_deletes_a_single_event_at_once_and_asks_which_for_a_series() {
     let (mut focus, _) = opened();
-    let effects = run(&mut focus, CommandId::Delete);
-    let [postio_core::Command::DeleteEvent { event, scope: None }] = &posted(&effects)[..] else {
+    let effects = deleted_alone(&mut focus);
+    let [
+        postio_core::Command::DeleteEvent {
+            event, scope: None, ..
+        },
+    ] = &posted(&effects)[..]
+    else {
         panic!("one delete: {effects:?}");
     };
     assert_eq!(event.occurrence.event, EventId::new(2));
@@ -839,7 +867,7 @@ fn hash_deletes_a_single_event_at_once_and_asks_which_for_a_series() {
         &NoRows,
     );
     let effects = run(&mut focus, CommandId::Delete);
-    let [postio_core::Command::DeleteEvent { event, scope }] = &posted(&effects)[..] else {
+    let [postio_core::Command::DeleteEvent { event, scope, .. }] = &posted(&effects)[..] else {
         panic!("one delete: {effects:?}");
     };
     assert_eq!(event.recurrence_id.as_deref(), Some("20261124T140000"));
@@ -868,7 +896,7 @@ fn undo_in_calendar_reaches_the_undo_stack() {
 #[test]
 fn undoing_a_delete_rings_the_event_it_brings_back() {
     let (mut focus, _) = opened();
-    run(&mut focus, CommandId::Delete);
+    deleted_alone(&mut focus);
     let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
     let mut without = today();
     without.remove(1);

@@ -3101,3 +3101,11 @@ button.focus-open-mark {
   font-size: var(--postio-text-label);
   color: var(--postio-ink-secondary);
 }
+
+.focus-calendar-guests,
+.focus-calendar-guest-banner {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  border-radius: var(--postio-radius-sm);
+  background-color: var(--postio-hover-bg);
+  color: var(--postio-ink-secondary);
+}

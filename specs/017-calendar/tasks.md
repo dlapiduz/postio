@@ -362,8 +362,12 @@ per-field conflict.
 - [ ] T072 [US3] The repeating-event picker (screen 09): each option's sentence ("Tuesday 29 September moves to 09:30. The others stay at 09:00.") in `crates/postio-ui/src/calendar/`, and the organiser's "email the guests" switch in the host (`sendUpdates`, or an iTIP REQUEST, or nothing). The guest's banner (screen 10). GTK and Mac, one case each
 
   The sentences are built (`scope_sentence` in `crates/postio-ui/src/calendar/editor.rs`, drawn
-  under GTK's three choices and as each one's tooltip). Still open: the organiser's "email the
-  guests" switch, the guest's banner, and the Mac.
+  under GTK's three choices and as each one's tooltip). The organiser's switch is built on GTK and
+  the terminal: `EventDetail.role` says who organises, Move and Delete ask with the switch on, and
+  the host queues an iTIP `REQUEST` or `CANCEL` to the guests behind the undo window (nothing
+  when the calendar's server schedules). A guest's `mod+e` shows the banner instead of the
+  editor. Still open: the Mac; Google's `sendUpdates` (with T075); a scheduling server told not
+  to notify when the switch is off; `v` and `#` on a guest's event (Propose, T060).
 - [x] T073 [US4] Write failing fake-clock cases, then poll each calendar account every 60 seconds while a window is shown and every 15 minutes while the store is held with none shown (assumption A3), in `crates/postio-session/src/calendar_sync.rs`
   - Done against `postio_sync::caldav::sync_account` through `Wiring::calendars`, a backend per account. No account stores a calendar server's address until T036 turns calendars on, so the host polls none yet. A connected window counts as shown; a hidden one is not yet told apart.
 
