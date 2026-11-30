@@ -254,25 +254,30 @@ tasks below. Each line says why.
   - `go_to_mail` (`mod+1`) and `go_to_calendar`'s `mod+2`, graphical;
   - `calendar_day`, `calendar_plan`, `calendar_week`, `calendar_month` (`1` to `4`), graphical; retire `calendar_agenda`;
   - `calendar_previous_day`, `calendar_next_day` (`h`, `l`); `calendar_today` to `.`;
-  - `email_attendees` to `E`; `reschedule_event` (`r`), `propose_time` (`p`), `join_call` (`mod+j`), `calendars_popover` (`C`, O2);
+  - `email_attendees` to `E`; `reschedule_event` (`r`), `propose_time` (`p`), `join_call` (`mod+j`), `calendars_popover` (`C`, O2, confirmed);
   - `cheat_sheet` in the Calendar contexts;
   - `Context::CalendarsPopover` and `Context::EventConflict` with their commands; `keep_mine` and `keep_theirs` to `1` and `2` there once `feature/calendar` is on `main`;
-  - the results tabs to `mod+alt+1` to `mod+alt+4` (O1);
+  - the results tabs to `mod+alt+1` to `mod+alt+4` (O1, confirmed);
   - no collision in any context.
 
-  O1 and O2 are recommendations the maintainer confirms on the PR; a default is one registry line to change. Regenerate `docs/keybindings.md` and `crates/postio-core/tests/golden/linux-bindings.txt`.
-- [ ] T040 [US1] [US6] Write failing cases in `crates/postio-focus/src/calendar.rs` and `surface_host.rs`, then implement them (`contracts/calendar-mode.md`, "Behaviour"):
+  The maintainer confirmed O1 and O2 on 2026-11-29. Regenerate `docs/keybindings.md` and `crates/postio-core/tests/golden/linux-bindings.txt`.
+
+  Built for the Mac's grids: the sections, the four views, `h`, `l`, `.` and O1. The views and
+  `go_to_mail` are offered on the Mac only until T041; GTK keeps `calendar_agenda` on `1`. Still
+  open: `email_attendees` to `E`, `reschedule_event`, `propose_time`, `join_call`,
+  `calendars_popover`, `cheat_sheet` in Calendar, and the two dialog contexts.
+- [x] T040 [US1] [US6] Write failing cases in `crates/postio-focus/src/calendar.rs` and `surface_host.rs`, then implement them (`contracts/calendar-mode.md`, "Behaviour"):
   - sections: `mod+1` and `mod+2` keep each section's place; `Esc` at Calendar's root shows Mail; with Calendar popped out, `mod+2` raises its window;
   - `CalendarMode` with `View`, the anchor, the cursor and overlays (data-model);
   - Plan by default on today, the cursor on the next event that has not ended;
   - `1` to `4`, `h`, `l`, `[`, `]`, `.`, `j`, `k` across days, `Return` per view;
   - the terminal's Agenda unchanged.
-- [ ] T042 [US6] Month: its layout in `crates/postio-ui/src/calendar/grid.rs` (35 or 42 cells, weekends, three events and "+N more", the load line, the day's popover) and its behaviour in `crates/postio-focus/src/calendar.rs` (a day cursor, `j` and `k` a week, `Return` the popover, then Day), with cases. T057 and T041 draw it.
-- [ ] T053 [US1] `Req::CalendarRange` and `Resp::CalendarRange` over T051 in `crates/postio-client/src/protocol.rs` and `api.rs`, and the host's minute tick for the now line, with a fake-clock case in `crates/postio-host/tests/host_suite/`
-- [ ] T054 [US1] Write failing cases in `crates/postio-ui/tests/ui_suite/calendar_screen.rs`, then add `CalendarScreen` in `crates/postio-ui/src/calendar/screen.rs`: the bar's title and subtitle ("Today and the next 6 days", "Week 40", "October 2026"), the view switcher's state, the columns from T039 and T042, the footer's keys and the period's load, and every state of the spec's table for the grids
-- [ ] T055 [US1] Export `CalendarScreen`, the views' commands and the geometry input through a new `crates/postio-ffi/src/calendar.rs`. Only strings, ids, `DayNumber`s, minute offsets, lanes and enums cross (plan R12): an `ffi_suite` case asserts it. `command_coverage` stays green
+- [x] T042 [US6] Month: its layout in `crates/postio-ui/src/calendar/grid.rs` (35 or 42 cells, weekends, three events and "+N more", the load line, the day's popover) and its behaviour in `crates/postio-focus/src/calendar.rs` (a day cursor, `j` and `k` a week, `Return` the popover, then Day), with cases. T057 and T041 draw it.
+- [x] T053 [US1] `Req::CalendarRange` and `Resp::CalendarRange` over T051 in `crates/postio-client/src/protocol.rs` and `api.rs`, and the host's minute tick for the now line, with a fake-clock case in `crates/postio-host/tests/host_suite/`. Built as `Request::CalendarRange` over T051's `Req::OccurrencesIn`, and the tick as the controller's own timer on its clock, with the fake-clock case in `crates/postio-focus/tests/controller_suite/calendar_grid.rs`
+- [x] T054 [US1] Write failing cases in `crates/postio-ui/tests/ui_suite/calendar_screen.rs`, then add `CalendarScreen` in `crates/postio-ui/src/calendar/screen.rs`: the bar's title and subtitle ("Today and the next 6 days", "Week 40", "October 2026"), the view switcher's state, the columns from T039 and T042, the footer's keys and the period's load, and every state of the spec's table for the grids
+- [x] T055 [US1] Export `CalendarScreen`, the views' commands and the geometry input through a new `crates/postio-ffi/src/calendar.rs`. Only strings, ids, `DayNumber`s, minute offsets, lanes and enums cross (plan R12): an `ffi_suite` case asserts it. `command_coverage` stays green
 - [ ] T056 [P] Write `storyboards/calendar/plan-walk.toml` and move `pop-out.toml` to `mod+2` and `mod+1` (`contracts/calendar-mode.md`, "Storyboards"), and see both red on `main`
-- [ ] T057 [US1] [US6] Mac: in `macos/Sources/PostioKit/`, the Mail and Calendar segmented control (⌘1, ⌘2) in the unified toolbar, Calendar's bar, and Plan, Day (its column; the panel is T062), Week and Month drawn from T055. Lift the Calendar commands' Apple exclusion in `registry::offered_on` as each is drawn. One `macos/Tests/PostioKitTests/` case per surface and the key table. Compare screens 01 to 04 and 13 at 1440×900 and list what differs and why
+- [x] T057 [US1] [US6] Mac: in `macos/Sources/PostioKit/`, the Mail and Calendar segmented control (⌘1, ⌘2) in the unified toolbar, Calendar's bar, and Plan, Day (its column; the panel is T062), Week and Month drawn from T055. Lift the Calendar commands' Apple exclusion in `registry::offered_on` as each is drawn. One `macos/Tests/PostioKitTests/` case per surface and the key table. Compare screens 01 to 04 and 13 at 1440×900 and list what differs and why
 - [ ] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
 - [ ] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
 
@@ -311,7 +316,7 @@ per-field conflict.
 
 - [ ] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
 - [ ] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
-- [ ] T070 [US4] Add account opened from Calendar (screen 08): the `add_account` dialog's calendar rows (Google with Manage, iCloud with the app password and where to make one, Other CalDAV), GTK and Mac, one case each. Whether an account may have its mail off waits on the maintainer (O4)
+- [ ] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
 - [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):
   - failing cases in `crates/postio-calendar/src/edit.rs`, then `merge` reports each field changed on both sides, and `resolve(base, ours, theirs, choices)` writes the mix byte-faithfully;
   - the host keeps the table on the conflicted change, and `keep_mine`, `keep_theirs` and `save_mix` queue the result with `If-Match` on their ETag;

@@ -11,6 +11,7 @@
 
 mod bar;
 mod calendar;
+mod calendar_grid;
 mod capture;
 mod compose;
 mod contact_edit;

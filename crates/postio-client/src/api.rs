@@ -112,6 +112,8 @@ impl Req {
             Req::ContactsOverview => "ContactsOverview",
             Req::ContactCard(_) => "ContactCard",
             Req::AgendaPage { .. } => "AgendaPage",
+            Req::OccurrencesIn { .. } => "OccurrencesIn",
+            Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
             Req::SetCalendarWindow(_) => "SetCalendarWindow",
@@ -676,6 +678,31 @@ impl Client {
             Req::AgendaPage { anchor, limit },
             "a page of the agenda",
             only!(Resp::AgendaPage),
+        )
+        .await
+    }
+
+    pub async fn occurrences_in(
+        &self,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
+        self.read(
+            Req::OccurrencesIn { from, to },
+            "what falls in a range",
+            only!(Resp::OccurrencesIn),
+        )
+        .await
+    }
+
+    pub async fn clashes(
+        &self,
+        query: postio_model::calendar::ClashQuery,
+    ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
+        self.read(
+            Req::Clashes(query),
+            "what a time clashes with",
+            only!(Resp::Clashes),
         )
         .await
     }
