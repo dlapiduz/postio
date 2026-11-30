@@ -866,3 +866,40 @@ fn a_reply_left_as_it_opened_sends_one_blank_line_above_the_attribution() {
         "{html}"
     );
 }
+
+#[test]
+fn a_resumed_draft_carries_on_after_the_persons_own_words() {
+    use postio_body::{DocPosition, resume_at};
+    let source = postio_body::quote_of(Some("<p>Six?</p>"), "Six?", "q1");
+    let mut reply = quoted_reply(&source, "On Monday, Bo wrote:");
+    assert_eq!(
+        resume_at(&reply),
+        DocPosition::new([0], 0),
+        "nothing typed yet"
+    );
+
+    reply.blocks[0] = Block::Paragraph(vec![text("Thanks, Monday.")]);
+    assert_eq!(
+        resume_at(&reply),
+        DocPosition::new([0], 15),
+        "not inside the attribution"
+    );
+
+    let signed = apply_signature(
+        &reply,
+        Some(&signature("Lena", None)),
+        Placement::AboveQuote,
+    );
+    assert_eq!(
+        resume_at(&signed),
+        DocPosition::new([0], 15),
+        "not inside the signature"
+    );
+
+    let plain = Document::from_text("one\n\ntwo");
+    assert_eq!(
+        resume_at(&plain),
+        DocPosition::new([1], 3),
+        "no quote: the end"
+    );
+}

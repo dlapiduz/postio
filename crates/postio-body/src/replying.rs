@@ -471,3 +471,25 @@ pub fn source_document(source: &postio_model::Message) -> Document {
         (None, None) => Document::new(),
     }
 }
+
+/// Where a resumed draft's caret goes: the end of the person's own text, above a reply's
+/// attribution (or a forward's header), any signature placed above the quote, and the quote.
+pub fn resume_at(document: &Document) -> crate::DocPosition {
+    let projection = crate::project(document, None);
+    let blocks = &document.blocks;
+    let Some(quote) = blocks
+        .iter()
+        .position(|block| matches!(block, Block::Quoted(_)))
+    else {
+        return projection.position_of(projection.len());
+    };
+    let above = match existing_signature(&blocks[..quote]) {
+        Some(signature) if signature.end == quote => signature.start,
+        _ => quote,
+    };
+    let Some(heading) = above.checked_sub(1).filter(|&at| at > 0) else {
+        return crate::DocPosition::new([0], 0);
+    };
+    let at = projection.offset_of(&crate::DocPosition::new([heading as u32], 0));
+    projection.position_of(at.saturating_sub(1))
+}

@@ -46,5 +46,6 @@ pub use projection::{Line, LineKind, LineStyle, Patch, Preedit, Projection, Run,
 pub use quote::{fold_html_quotes, text_to_html};
 pub use replying::{
     Placement, Presentation, Quoted, apply_signature, forwarded, quote_of, quoted_reply, requote,
+    resume_at,
 };
 pub use sanitize::{CID_SCHEME, Cap, RemoteImages, Sanitized, sanitize_body};

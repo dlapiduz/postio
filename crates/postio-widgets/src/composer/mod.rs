@@ -598,7 +598,7 @@ impl Composer {
         self.set_visible(true);
         let continuing = starting_field(&self.imp().draft.borrow()) == Field::Body;
         if continuing {
-            self.imp().body.place_caret_end();
+            self.imp().body.place_caret_resumed();
         }
         self.focus_first();
 

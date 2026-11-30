@@ -366,9 +366,9 @@ impl ComposerSurface for NativeSurface {
         self.inner.place(&at);
     }
 
-    fn place_caret_end(&self) {
-        let end = self.inner.buffer.end_iter();
-        self.inner.buffer.place_cursor(&end);
+    fn place_caret_resumed(&self) {
+        let at = Selection::caret(postio_body::resume_at(&self.inner.document.borrow()));
+        self.inner.place(&at);
     }
 
     fn caret(&self, done: Box<dyn FnOnce(Option<SourcePosition>)>) {
