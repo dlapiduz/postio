@@ -56,7 +56,7 @@ expect  = "The event's card opens instead of the editor. Under its title a shade
 [[step]]
 id      = "closed"
 key     = "Escape"
-check   = { app.focus.calendar.open = { absent = true }, app.focus.calendar.cursor = "14:00 API review" }
+check   = { app.focus.calendar.open = false, app.focus.calendar.cursor = "14:00 API review" }
 
 [[step]]
 id      = "day"
