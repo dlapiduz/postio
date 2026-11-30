@@ -231,6 +231,7 @@ fn return_opens_the_event_and_escape_climbs_back_to_the_inbox() {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        invitation: None,
     };
     let effects = focus.handle_on(
         Input::Reply(
@@ -593,6 +594,7 @@ fn detail_of(item: AgendaEntry, repeat: bool) -> EventDetail {
         }),
         minutes_before: Vec::new(),
         writable: true,
+        invitation: None,
     }
 }
 

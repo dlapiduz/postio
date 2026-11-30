@@ -1,8 +1,9 @@
 use jiff::civil::Date;
 use jiff::tz::TimeZone;
 use postio_core::CommandId;
+use postio_model::calendar::EventDetail;
 use postio_ui::calendar::conflict::Choosing;
-use postio_ui::calendar::grid::{Moment, Occurrence, When, days_after};
+use postio_ui::calendar::grid::{Moment, Occurrence, Reply as Answered, When, days_after};
 use postio_ui::calendar::screen::{self, Frame, GridView};
 
 use crate::cursor::Rows;
@@ -10,6 +11,7 @@ use crate::feed::Step;
 use crate::{FocusController, Intent, Reply, Request};
 
 pub(crate) const NOW_TIMER: u64 = 1 << 61;
+pub(crate) const DETAIL_STAMP: u64 = 1 << 60;
 const DESIGN_WIDTH: f32 = 1440.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -55,6 +57,11 @@ pub(crate) struct Grid {
     aim: Option<Aim>,
     came_from: Option<(GridView, Date)>,
     day_popover: bool,
+    invitation: bool,
+    detail: Option<(String, EventDetail)>,
+    asked_detail: Option<String>,
+    detail_stamp: u64,
+    answer_when_read: Option<CommandId>,
 }
 
 impl Grid {
@@ -71,7 +78,36 @@ impl Grid {
             aim: Some(Aim::NextNotOver),
             came_from: None,
             day_popover: false,
+            invitation: false,
+            detail: None,
+            asked_detail: None,
+            detail_stamp: 0,
+            answer_when_read: None,
         }
+    }
+
+    fn detail_of_ring(&self) -> Option<&EventDetail> {
+        let key = self.cursor.as_deref()?;
+        self.detail
+            .as_ref()
+            .filter(|(shown, _)| shown == key)
+            .map(|(_, detail)| detail)
+    }
+
+    fn overlap_of_mine(&self) -> Option<postio_model::calendar::AgendaEntry> {
+        let ringed = self.ringed()?;
+        let When::Timed { start, end } = &ringed.when else {
+            return None;
+        };
+        let mine = self.events.iter().find(|other| {
+            other.id != ringed.id
+                && other.reply == Answered::None
+                && matches!(&other.when, When::Timed { start: from, end: to } if from < end && start < to)
+        })?;
+        self.found
+            .iter()
+            .find(|entry| screen::occurrence_key(entry) == mine.id)
+            .cloned()
     }
 
     fn visible(&self) -> Vec<&Occurrence> {
@@ -380,6 +416,7 @@ impl FocusController {
         }
         steps.extend(self.grid_read(true));
         steps.extend(self.draw_grid());
+        steps.extend(self.want_detail());
         steps.extend(self.arm_tick());
         steps
     }
@@ -429,7 +466,9 @@ impl FocusController {
 
     pub(crate) fn grid_width(&mut self, width: f32) -> Vec<Step> {
         self.grids.width = width;
-        self.draw_grid()
+        let mut steps = self.draw_grid();
+        steps.extend(self.want_detail());
+        steps
     }
 
     pub(crate) fn grid_pick(&mut self, key: String) -> Vec<Step> {
@@ -443,7 +482,10 @@ impl FocusController {
             return Vec::new();
         }
         grid.cursor = Some(key);
-        self.draw_grid()
+        grid.invitation = false;
+        let mut steps = self.draw_grid();
+        steps.extend(self.want_detail());
+        steps
     }
 
     pub(crate) fn grid_pick_day(&mut self, day: i32) -> Vec<Step> {
@@ -504,7 +546,9 @@ impl FocusController {
         }
         grid.loaded = true;
         grid.aim_at(now);
-        self.draw_grid()
+        let mut steps = self.draw_grid();
+        steps.extend(self.want_detail());
+        steps
     }
 
     pub(crate) fn grid_heard(&mut self) -> Vec<Step> {
@@ -522,6 +566,9 @@ impl FocusController {
                 grid.anchor = day;
             }
         }
+        grid.detail = None;
+        grid.asked_detail = None;
+        grid.detail_stamp += 1;
         let near = grid
             .ringed()
             .map(|event| Aim::Near(event.id.clone(), order(event)));
@@ -538,10 +585,16 @@ impl FocusController {
         self.grids
             .state
             .as_ref()
-            .is_none_or(|grid| grid.came_from.is_none() && !grid.day_popover)
+            .is_none_or(|grid| grid.came_from.is_none() && !grid.day_popover && !grid.invitation)
     }
 
     pub(crate) fn grid_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
+        let mut steps = self.grid_command_on(id, rows)?;
+        steps.extend(self.want_detail());
+        Some(steps)
+    }
+
+    fn grid_command_on(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
         use CommandId as C;
         if matches!(id, C::Search | C::CommandPalette) {
             return self.going(id, rows);
@@ -556,6 +609,9 @@ impl FocusController {
             return Some(steps);
         }
         if let Some(steps) = self.popover_command(id) {
+            return Some(steps);
+        }
+        if let Some(steps) = self.invitation_command(id) {
             return Some(steps);
         }
         if let Some(steps) = self.grid_verb(id) {
@@ -760,6 +816,14 @@ impl FocusController {
                 grid.day_popover = true;
                 self.draw_grid()
             }
+            _ if grid.invitation => Vec::new(),
+            _ if grid
+                .ringed()
+                .is_some_and(|event| event.reply == Answered::NeedsAction) =>
+            {
+                grid.invitation = true;
+                self.draw_grid()
+            }
             GridView::Plan | GridView::Week => {
                 let Some(event) = grid.ringed() else {
                     return Vec::new();
@@ -776,6 +840,166 @@ impl FocusController {
                 self.grid_moved()
             }
             GridView::Day => Vec::new(),
+        }
+    }
+
+    fn invitation_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
+        use CommandId as C;
+        let calendar = self.calendar.as_ref()?;
+        if calendar.quick.is_some() || calendar.editor.is_some() {
+            return None;
+        }
+        if matches!(id, C::AcceptInvite | C::TentativeInvite | C::DeclineInvite) {
+            return Some(self.grid_answer(id));
+        }
+        let grid = self.grids.state.as_mut()?;
+        if !grid.invitation {
+            return None;
+        }
+        match id {
+            C::Back => {
+                grid.invitation = false;
+                Some(self.draw_grid())
+            }
+            C::MoveEvent => {
+                grid.invitation = false;
+                let Some(mine) = grid.overlap_of_mine() else {
+                    return Some(self.draw_grid());
+                };
+                self.calendar_verb(id, Some(mine))
+            }
+            C::CheatSheet | C::OpenMessage => None,
+            _ => {
+                grid.invitation = false;
+                None
+            }
+        }
+    }
+
+    fn grid_answer(&mut self, id: CommandId) -> Vec<Step> {
+        let Some(grid) = self.grids.state.as_mut() else {
+            return Vec::new();
+        };
+        let Some(event) = grid.ringed() else {
+            return Vec::new();
+        };
+        if event.reply == Answered::None {
+            let text = format!(
+                "{} is not an invitation, so there is nothing to answer",
+                event.title
+            );
+            return vec![notice(text)];
+        }
+        let Some(detail) = grid.detail_of_ring() else {
+            grid.answer_when_read = Some(id);
+            return self.want_detail();
+        };
+        let Some(answer) = postio_core::command::answer_invite(id, detail.invitation) else {
+            return Vec::new();
+        };
+        if detail.invitation.is_none() {
+            return vec![notice(
+                "That invitation came without its email, so Postio cannot answer it yet".to_owned(),
+            )];
+        }
+        grid.invitation = false;
+        let mut steps = self.verbs.post(answer);
+        steps.extend(self.draw_grid());
+        steps
+    }
+
+    fn want_detail(&mut self) -> Vec<Step> {
+        if !self.grid_shown() {
+            return Vec::new();
+        }
+        let narrow = self.grids.width < screen::NARROW_BELOW;
+        let Some(grid) = self.grids.state.as_mut() else {
+            return Vec::new();
+        };
+        let day = grid.view == GridView::Day || (grid.view == GridView::Week && narrow);
+        if !(day || grid.invitation || grid.answer_when_read.is_some()) {
+            return Vec::new();
+        }
+        let Some(key) = grid.cursor.clone() else {
+            return Vec::new();
+        };
+        if grid.detail_of_ring().is_some() || grid.asked_detail.as_ref() == Some(&key) {
+            return Vec::new();
+        }
+        let Some(cursor) = grid
+            .found
+            .iter()
+            .find(|entry| screen::occurrence_key(entry) == key)
+            .map(postio_model::calendar::AgendaEntry::cursor)
+        else {
+            return Vec::new();
+        };
+        grid.detail_stamp += 1;
+        grid.asked_detail = Some(key);
+        vec![Step::Ask(Request::EventDetail {
+            cursor,
+            stamp: DETAIL_STAMP | grid.detail_stamp,
+        })]
+    }
+
+    pub(crate) fn grid_detail_reply(&mut self, reply: Reply) -> Vec<Step> {
+        let Reply::EventDetail { stamp, answer } = reply else {
+            return Vec::new();
+        };
+        let Some(grid) = self.grids.state.as_mut() else {
+            return Vec::new();
+        };
+        if stamp != DETAIL_STAMP | grid.detail_stamp {
+            return Vec::new();
+        }
+        let key = grid.asked_detail.take();
+        match answer {
+            Ok(detail) => grid.detail = key.zip(detail.map(|detail| *detail)),
+            Err(error) => tracing::warn!(%error, "the ringed event's detail was not read"),
+        }
+        let mut steps = Vec::new();
+        if let Some(id) = grid.answer_when_read.take() {
+            steps.extend(self.grid_answer(id));
+        }
+        steps.extend(self.draw_grid());
+        steps
+    }
+
+    fn describe_ring(&self, grid: &Grid, drawn: &mut screen::CalendarScreen) {
+        use postio_ui::calendar::detail;
+        let (Some(event), Some(about)) = (grid.ringed(), grid.detail_of_ring()) else {
+            return;
+        };
+        let calendars = &self.grids.calendars;
+        let me: Vec<String> = calendars
+            .addresses
+            .iter()
+            .map(|(_, address)| address.clone())
+            .collect();
+        let account = calendars
+            .list
+            .iter()
+            .find(|calendar| calendar.id == about.entry.calendar)
+            .and_then(|calendar| calendar.account)
+            .and_then(|account| calendars.addresses.iter().find(|(id, _)| *id == account))
+            .map(|(_, address)| address.as_str());
+        let now = self.zoned_now();
+        let about = detail::About {
+            event,
+            detail: about,
+            account,
+            me: &me,
+            now: now.timestamp(),
+            today: now.date(),
+        };
+        let keymap = self.bar.keymap();
+        if drawn.drawn == GridView::Day {
+            drawn.detail = Some(detail::panel(&about, keymap));
+        }
+        if grid.invitation {
+            let popover = detail::invitation(&about, &grid.events, keymap);
+            drawn.footer = popover.keys.clone();
+            drawn.invitation = Some(popover);
         }
     }
 
@@ -801,6 +1025,7 @@ impl FocusController {
         if calendars.read {
             drawn.calendars = Some(postio_ui::calendar::popover::label(&calendars.list));
         }
+        self.describe_ring(grid, &mut drawn);
         drawn.conflict = self.grids.conflict.as_ref().map(|(conflict, choosing)| {
             postio_ui::calendar::conflict::table(
                 conflict,
@@ -821,4 +1046,11 @@ impl FocusController {
         });
         vec![Step::Show(Intent::CalendarScreen(Box::new(drawn)))]
     }
+}
+
+fn notice(text: String) -> Step {
+    Step::Show(Intent::Toast {
+        text,
+        kind: crate::ToastKind::Notice,
+    })
 }
