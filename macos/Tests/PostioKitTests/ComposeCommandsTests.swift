@@ -1,3 +1,4 @@
+import Foundation
 import PostioFFI
 import Testing
 
@@ -29,6 +30,121 @@ import Testing
                 "\(mark) did not ask again"
             )
         }
+    }
+
+    final class Source: MarkdownSourceProtocol, @unchecked Sendable {
+        var opened: String
+        var closes: MarkdownClosedFfi
+        var edits: [String] = []
+        init(_ text: String, closes: MarkdownClosedFfi) { opened = text; self.closes = closes }
+        func text() -> String { opened }
+        func edit(command: String, text: String, startUtf16: UInt32, endUtf16: UInt32) -> MarkdownEditFfi? {
+            guard command != "send" else { return nil }
+            edits.append(command)
+            return MarkdownEditFfi(text: "## " + text, startUtf16: startUtf16 + 3, endUtf16: endUtf16 + 3)
+        }
+        func close(text: String) -> MarkdownClosedFfi { closes }
+    }
+
+    private func withSource(closes: MarkdownClosedFfi) -> (ComposeModel, Source) {
+        let composer = model()
+        composer.bodyHtml = "<p>Plan</p>"
+        let source = Source("Plan", closes: closes)
+        composer.makeSource = { html in
+            #expect(html == "<p>Plan</p>")
+            return source
+        }
+        return (composer, source)
+    }
+
+    @Test func theMarkdownViewOpensOnTheDocumentAndFormatsAsMarkdown() {
+        let (composer, source) = withSource(closes: MarkdownClosedFfi(html: "<h2>Plan</h2>", notice: nil))
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        #expect(composer.sourceShown)
+        #expect(composer.sourceText == "Plan")
+        composer.sourceSelection = NSRange(location: 4, length: 0)
+        #expect(ComposeCommands.run("heading_2", on: composer, through: nil))
+        #expect(ComposeCommands.run("bold", on: composer, through: nil))
+        #expect(source.edits == ["heading_2", "bold"], "a mark in the Markdown view is Markdown")
+        #expect(composer.markRequest == nil)
+        #expect(composer.sourceText == "## ## Plan")
+        #expect(composer.sourceSelection == NSRange(location: 10, length: 0))
+        #expect(composer.bodyHtml == "<h2>Plan</h2>", "a save while it is up keeps what it says")
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        #expect(!composer.sourceShown)
+        #expect(composer.editorNotice == nil)
+    }
+
+    @Test func whatTheDocumentCouldNotKeepIsSaidAndUndone() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>a</p>", notice: "1 table became text"))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        composer.sourceChanged("| a |")
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        #expect(composer.editorNotice == "1 table became text")
+        #expect(composer.noticeUndoes)
+        composer.undoNarrowing()
+        #expect(composer.sourceShown)
+        #expect(composer.sourceText == "| a |", "back to what was typed")
+        #expect(composer.bodyHtml == "<p>Plan</p>")
+        #expect(composer.editorNotice == nil)
+    }
+
+    @Test func theNextEditInTheRichViewEndsTheNotice() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>a</p>", notice: "1 table became text"))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        composer.richEdited("<p>ab</p>")
+        #expect(composer.bodyHtml == "<p>ab</p>")
+        #expect(composer.editorNotice == nil)
+        composer.undoNarrowing()
+        #expect(!composer.sourceShown, "an edit since leaves nothing to undo")
+    }
+
+    private func withRemoteImage() -> (ComposeModel, String) {
+        let composer = model()
+        composer.bodyHtml = MarkdownSource(html: "<p></p>")
+            .close(text: "![Plan](https://example.com/plan.png)").html
+        return (composer, "https://example.com/plan.png")
+    }
+
+    @Test func aDraftWithNoRemoteImageSaysSoWhenAskedToDownloadOne() {
+        let composer = model()
+        #expect(ComposeCommands.run("attach_remote_image", on: composer, through: nil))
+        #expect(composer.editorNotice == remoteImageWords().none)
+    }
+
+    @Test func aRefusalIsSaidOnTheRowAndAnAttachedPictureReplacesTheImage() {
+        let (composer, href) = withRemoteImage()
+        #expect(composer.remoteImages.map(\.host) == ["example.com"])
+        #expect(composer.remoteWarning(key: "⌃⌥I") == remoteImagesWarning(count: 1, key: "⌃⌥I"))
+        composer.settleRemote(href, .refused(words: "Couldn't download from example.com"))
+        #expect(composer.remoteStates[href] == .refused("Couldn't download from example.com"))
+
+        let attachments = [AttachmentFfi(id: 3, filename: "plan.png", mimeType: "image/png", size: "40 KB")]
+        composer.bodyHtml? += "<p>typed while it downloaded</p>"
+        composer.settleRemote(href, .attached(draft: 7, attachments: attachments, contentId: "plan@postio"))
+        #expect(composer.remoteImages.isEmpty)
+        #expect(composer.remoteStates.isEmpty)
+        #expect(composer.attachments.map(\.filename) == ["plan.png"])
+        #expect(composer.bodyHtml?.contains("postio-cid:plan%40postio") == true)
+        #expect(composer.bodyHtml?.contains("typed while it downloaded") == true, "the download keeps what was typed")
+        #expect(composer.remoteWarning(key: "⌃⌥I") == nil)
+    }
+
+    @Test func removingTheRowSendsALinkInstead() {
+        let (composer, href) = withRemoteImage()
+        #expect(composer.remoteImages.map(\.href) == [href])
+        composer.unlinkRemote(href)
+        #expect(composer.remoteImages.isEmpty)
+        #expect(composer.bodyHtml?.contains(href) == true)
+    }
+
+    @Test func aMarkdownOnlyCommandInTheRichViewSaysWhereItIs() {
+        let composer = model()
+        #expect(ComposeCommands.run("heading_3", on: composer, through: nil))
+        #expect(composer.markRequest == nil)
+        #expect(composer.editorNotice == inMarkdownViewForNow(command: "heading_3", key: ""))
+        #expect(composer.noticeUndoes == false)
     }
 
     @Test func aMarkOnAPlainDraftIsStillClaimedAndDoesNothing() {

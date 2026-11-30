@@ -1543,6 +1543,10 @@ final class Engine {
         let kinds: [String: FilterKindFfi] = [
             "@from": .from, "@to": .to, "@date": .date, "@anywhere": .anywhere, "@label": .label,
         ]
+        if word.lowercased() == "@rich", let model = composer?.model, let session {
+            model.switchedToRich(html: session.richHtmlOf(model.plainText))
+            return true
+        }
         if word.lowercased() == "@reply" {
             _ = session?.demoArrive(what: "reply")
             return true

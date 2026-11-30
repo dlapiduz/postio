@@ -443,6 +443,41 @@ fn clamp(text: &str, selection: Range<usize>) -> Range<usize> {
     start.min(end)..start.max(end)
 }
 
+pub fn for_command(
+    id: postio_core::CommandId,
+    text: &str,
+    selection: Range<usize>,
+) -> Option<Edit> {
+    use postio_core::CommandId;
+    let at = selection;
+    Some(match id {
+        CommandId::Bold => wrap(text, at, "**", "**"),
+        CommandId::Italic => wrap(text, at, "*", "*"),
+        CommandId::Strikethrough => strikethrough(text, at),
+        CommandId::InlineCode => inline_code(text, at),
+        CommandId::InsertLink => link(text, at),
+        CommandId::Heading1 => heading(text, at, 1),
+        CommandId::Heading2 => heading(text, at, 2),
+        CommandId::Heading3 => heading(text, at, 3),
+        CommandId::Heading4 => heading(text, at, 4),
+        CommandId::Heading5 => heading(text, at, 5),
+        CommandId::Heading6 => heading(text, at, 6),
+        CommandId::NormalText => normal_text(text, at),
+        CommandId::BulletList => toggle_prefix(text, at, "- "),
+        CommandId::NumberedList => toggle_prefix(text, at, "1. "),
+        CommandId::QuoteBlock => toggle_prefix(text, at, "> "),
+        CommandId::CodeBlock => code_block(text, at),
+        CommandId::TaskList => task_list(text, at),
+        CommandId::ToggleTask => toggle_task(text, at),
+        CommandId::Indent => indent(text, at),
+        CommandId::Outdent => outdent(text, at),
+        CommandId::Divider => divider(text, at),
+        CommandId::Table => table(text, at),
+        CommandId::ClearFormatting => clear_formatting(text, at),
+        _ => return None,
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -625,5 +660,17 @@ mod tests {
     fn a_box_on_an_empty_line_is_typed_after() {
         assert_eq!(run(task_list, "a\n\n|"), "a\n\n- [ ] |");
         assert_eq!(run(|t, s| heading(t, s, 2), "|"), "## |");
+    }
+
+    #[test]
+    fn a_command_makes_the_edit_its_markdown_names() {
+        use postio_core::CommandId;
+        let (text, caret) = at("Plan|");
+        let made = |id| for_command(id, &text, caret.clone()).map(|edit| edit.text);
+        assert_eq!(made(CommandId::Heading2).as_deref(), Some("## Plan"));
+        assert_eq!(made(CommandId::Heading6).as_deref(), Some("###### Plan"));
+        assert_eq!(made(CommandId::QuoteBlock).as_deref(), Some("> Plan"));
+        assert_eq!(made(CommandId::TaskList).as_deref(), Some("- [ ] Plan"));
+        assert_eq!(made(CommandId::Send), None, "not an edit");
     }
 }

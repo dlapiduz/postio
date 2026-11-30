@@ -242,6 +242,18 @@ pub fn typing_room(document: &Document) -> usize {
         .count()
 }
 
+pub fn kept(before: Document, returned: Document) -> Document {
+    let room = typing_room(&before);
+    let unroomed = Document {
+        blocks: before.blocks[room..].to_vec(),
+    };
+    if markdown::normalize(unroomed) == returned {
+        before
+    } else {
+        returned
+    }
+}
+
 /// `text` without the quote line's private character: what typing and
 /// pasting into the view may insert.
 pub fn strip_quote_marks(text: &str) -> String {
@@ -317,6 +329,23 @@ mod tests {
                 path: vec![2],
                 offset: 0
             })
+        );
+    }
+
+    #[test]
+    fn a_look_at_the_source_keeps_the_room_above_a_quote() {
+        let mut before = reply();
+        before
+            .blocks
+            .insert(0, Block::Paragraph(vec![postio_body::Inline::Break]));
+        let opened = open(&before, None);
+        let returned = close(&opened.text, &opened.quotes, None);
+        assert_eq!(kept(before.clone(), returned.document), before);
+        let typed = close("Changed.", &opened.quotes, None);
+        assert_eq!(
+            kept(before, typed.document.clone()),
+            typed.document,
+            "a change is the view's"
         );
     }
 
