@@ -5957,7 +5957,6 @@ version = "0.6.2"
 dependencies = [
  "async-channel",
  "async-trait",
- "chrono",
  "futures-util",
  "io-http",
  "jiff 1.0.2",

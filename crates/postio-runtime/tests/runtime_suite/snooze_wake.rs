@@ -4,7 +4,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::Utc;
 use postio_account::backend::{MockBackend, MockMailbox};
 use postio_core::Event;
 use postio_core::bridge::{EventStream, event_channel};
@@ -29,11 +28,7 @@ async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
         let inbox = test_support::mailbox(&connection, &account, "INBOX")
             .await
             .id;
-        let mut message = postio_model::Message::new(
-            account.id,
-            inbox,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        );
+        let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
         let message_id = MessageRepository::new(&connection)
             .create(&mut message)
             .await
@@ -41,7 +36,7 @@ async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
         MessageRepository::new(&connection)
             .snooze(
                 &[message_id],
-                postio_model::chrono_bridge::to_timestamp(Utc::now() - Duration::from_secs(1)),
+                jiff::Timestamp::now() - Duration::from_secs(1),
             )
             .await
             .expect("snooze it into the past, so it is already due");
