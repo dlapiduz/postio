@@ -250,6 +250,16 @@ async fn main_loop(
     let (inputs, arriving) = async_channel::unbounded::<Input>();
     let (drafts, draft_jobs) = async_channel::unbounded::<Effect>();
     let writer = tokio::spawn(write_drafts(client.clone(), draft_jobs, inputs.clone()));
+    let ticks = inputs.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            every.tick().await;
+            if ticks.send(Input::ClockTick).await.is_err() {
+                break;
+            }
+        }
+    });
     let senders = Senders {
         inputs,
         drafts,
@@ -1227,8 +1237,7 @@ fn draw<W: io::Write>(
         terminal.backend_mut(),
         crossterm::terminal::BeginSynchronizedUpdate
     )?;
-    terminal
-        .draw(|frame| hits = crate::view::draw(frame, app, theme, jiff::ZonedDateTime::now()))?;
+    terminal.draw(|frame| hits = crate::view::draw(frame, app, theme, postio_ui::clock::now()))?;
     crossterm::execute!(
         terminal.backend_mut(),
         crossterm::terminal::EndSynchronizedUpdate

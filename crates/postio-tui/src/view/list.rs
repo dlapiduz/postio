@@ -799,4 +799,23 @@ mod tests {
             "{text:#?}"
         );
     }
+
+    #[test]
+    fn the_minute_tick_redraws_the_rows_only_when_the_zone_moved() {
+        let at = |hours: i8| {
+            jiff::civil::datetime(2026, 9, 26, 21, 50, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(hours)))
+                .unwrap()
+        };
+        let mut app = app((120, 36));
+        let tick = |app: &mut App| crate::app::update(app, crate::app::Input::ClockTick);
+        postio_ui::clock::freeze(at(2));
+        let _ = tick(&mut app);
+        assert!(tick(&mut app).is_empty(), "nothing moved, nothing drawn");
+        postio_ui::clock::freeze(
+            at(2).with_time_zone(jiff::tz::TimeZone::fixed(jiff::tz::offset(-5))),
+        );
+        assert!(tick(&mut app).contains(&crate::app::Effect::Redraw));
+        postio_ui::clock::thaw();
+    }
 }

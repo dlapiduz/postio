@@ -2224,6 +2224,14 @@ impl FocusWindow {
                     outline.focus_filter();
                 }
             }
+            Intent::TimesChanged => {
+                if let Some(pane) = self.pane() {
+                    pane.redraw_rows();
+                }
+                if let Some(reading) = self.reading() {
+                    reading.redraw_times();
+                }
+            }
             Intent::Counts(_) => self.show_counts(),
             Intent::Empty(page) => self.show_empty(page.as_ref()),
             Intent::Toast { text, kind } => self.show_toast(text, kind),
@@ -2934,6 +2942,19 @@ impl FocusWindow {
         let scope_footer = Rc::new(crate::scope_footer::ScopeFooter::new());
         imp.mail.append(scope_footer.widget());
         imp.scope_footer.replace(Some(scope_footer));
+        glib::timeout_add_seconds_local(
+            60,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    window.tick_clock();
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
         self.refresh_accounts(client.clone());
         pane.set_capture(imp.focus_config.borrow().vault.is_some());
         imp.pane.replace(Some(pane));
@@ -6024,6 +6045,13 @@ impl FocusWindow {
 
     pub fn composer(&self) -> Option<postio_widgets::composer::Composer> {
         self.compose().map(|compose| compose.composer().clone())
+    }
+
+    pub fn tick_clock(&self) {
+        if let Some(pane) = self.pane() {
+            pane.feed()
+                .input(postio_focus::Input::ClockTick(postio_ui::clock::now()));
+        }
     }
 
     pub fn pane(&self) -> Option<ListPane> {
