@@ -22,7 +22,11 @@ async fn with_events_where(fixture: &Fixture, next_up_people: &str) {
     .enumerate()
     {
         let start = now + jiff::SignedDuration::from_mins(from_now);
-        let people = if title == "Next up" { next_up_people } else { "" };
+        let people = if title == "Next up" {
+            next_up_people
+        } else {
+            ""
+        };
         let event = calendars
             .put_event(&StoredEvent {
                 calendar: local,
