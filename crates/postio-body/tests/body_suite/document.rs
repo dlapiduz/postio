@@ -1053,3 +1053,26 @@ fn a_code_block_opening_on_a_blank_line_keeps_it() {
     };
     assert_eq!(reopened(&document), document);
 }
+
+#[test]
+fn a_task_opening_on_a_quote_keeps_its_box_and_gains_no_line() {
+    let document = Document {
+        blocks: vec![Block::List {
+            kind: ListKind::Bullet,
+            items: vec![ListItem {
+                task: Some(postio_body::Task::Open),
+                blocks: vec![Block::Quote(vec![Block::Paragraph(vec![Inline::Text(
+                    "check the lamp".to_owned(),
+                )])])],
+            }],
+        }],
+    };
+    assert_eq!(reopened(&document), document);
+    let text = postio_body::message_body(&document)
+        .text
+        .unwrap_or_default();
+    assert!(
+        text.starts_with("- [ ]"),
+        "the plain half lost the box: {text:?}"
+    );
+}

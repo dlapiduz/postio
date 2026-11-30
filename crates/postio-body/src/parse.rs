@@ -303,6 +303,14 @@ fn items_of(handle: &Handle) -> Vec<ListItem> {
             let mut blocks = blocks_of(item);
             if task.is_some() && attribute(item, TASK_MARKER).is_some() {
                 strip_box(&mut blocks);
+                // A box written loose, before an item's first block that is not a paragraph,
+                // is not a line of its own.
+                if box_is_loose(item)
+                    && blocks.len() > 1
+                    && blocks[0] == Block::Paragraph(Vec::new())
+                {
+                    blocks.remove(0);
+                }
             }
             if blocks.is_empty() {
                 blocks = vec![Block::Paragraph(Vec::new())];
@@ -310,6 +318,18 @@ fn items_of(handle: &Handle) -> Vec<ListItem> {
             ListItem { task, blocks }
         })
         .collect()
+}
+
+fn box_is_loose(item: &Handle) -> bool {
+    item.children
+        .borrow()
+        .iter()
+        .find_map(|child| match &child.data {
+            NodeData::Text { contents } if !contents.borrow().trim().is_empty() => Some(true),
+            NodeData::Element { .. } => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false)
 }
 
 /// The marker this crate writes, or a pasted GitHub `<input type="checkbox">` as the first element.

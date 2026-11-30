@@ -1240,6 +1240,10 @@ fn write_block_flowed_at(
                         out.push_str(item_separator(block));
                     }
                     let block_prefix = if nth == 0 { &item_prefix } else { &hang_prefix };
+                    if nth == 0 && !matches!(block, Block::Paragraph(_)) {
+                        out.push_str(item_prefix.trim_end());
+                        out.push('\n');
+                    }
                     match block {
                         Block::Paragraph(inlines) => {
                             let mut text = String::new();
