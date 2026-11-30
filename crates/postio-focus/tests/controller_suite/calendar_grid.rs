@@ -947,3 +947,36 @@ fn settings_draws_the_calendars_and_a_chosen_default_is_what_quick_add_proposes(
         "outside work hours goes to the calendar marked for them"
     );
 }
+
+#[test]
+fn an_invitee_on_an_account_s_domain_puts_the_event_on_that_account_s_calendar() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let mut account = postio_model::Account::new(
+        "Ada",
+        postio_model::EmailAddress::new(Some("Ada Moreno"), "ada@example.com"),
+    );
+    account.id = postio_model::AccountId::new(7);
+    let mut list = calendar_list();
+    list[1].account = Some(account.id);
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((list, vec![account])),
+            },
+        ),
+        &NoRows,
+    );
+    let typed = focus.handle_on(
+        Input::QuickAddTyped("Review tomorrow 3pm with lena@example.com".to_owned()),
+        &NoRows,
+    );
+    assert_eq!(
+        calendar_row(&quick_shown(&typed).flatten().expect("open")),
+        "Work",
+        "the account is matched by its address, not by how its name is written"
+    );
+}

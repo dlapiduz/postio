@@ -1722,6 +1722,7 @@ impl SettingsPanel {
                 line.add_css_class("postio-settings-switch-row");
                 let words = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
                 words.set_hexpand(true);
+                words.set_valign(gtk::Align::Center);
                 let title = gtk::Label::new(Some(&row.name));
                 title.add_css_class("postio-settings-switch-title");
                 title.set_xalign(0.0);

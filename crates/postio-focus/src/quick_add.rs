@@ -53,7 +53,7 @@ impl FocusController {
         calendars.list = list;
         calendars.addresses = accounts
             .into_iter()
-            .map(|account| (account.id, account.address.to_string()))
+            .map(|account| (account.id, account.address.address.clone()))
             .collect();
         calendars.read = true;
         let mut steps = if moved {
