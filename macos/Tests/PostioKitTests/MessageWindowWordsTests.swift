@@ -87,7 +87,7 @@ struct MessageWindowWordsTests {
     @Test func theHeaderBlockCarriesTheEnginesWordsAndTheKeys() {
         let marker = MarkerLineFfi(
             chip: "To-do", spoken: "To-do", automated: false, date: "Wed 30 Sep", quote: "Please leave comments by Wednesday",
-            status: nil, actions: [FocusRowActionFfi(command: "snooze", label: "Snooze")])
+            status: nil, note: nil, actions: [FocusRowActionFfi(command: "snooze", label: "Snooze")])
         let words = MessageHeaderWords(view: Self.view(marker: marker), binding: Self.binding)
         #expect(words.thread == .none, "the walk's words arrive from the controller")
         #expect(words.subject == "Harbor API draft v3")

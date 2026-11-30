@@ -28,7 +28,7 @@ struct FocusListTableTests {
             marker: marked
                 ? MarkerLineFfi(
             chip: "Question", spoken: "Question", automated: false, date: nil, quote: "Do you have the numbers?", status: nil,
-                    actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
+                    note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
                 : nil,
             writes: false, threadRow: nil, child: nil)
     }
