@@ -276,6 +276,14 @@ const CASES: &[(&str, fn())] = &[
         composer_native_blocks::a_rust_fence_opens_a_labelled_code_block_that_keeps_markers_literal as fn(),
     ),
     (
+        "composer_native_blocks::every_line_of_a_code_block_sits_on_its_ground_while_typed",
+        composer_native_blocks::every_line_of_a_code_block_sits_on_its_ground_while_typed as fn(),
+    ),
+    (
+        "composer_native_blocks::a_divider_spans_the_body",
+        composer_native_blocks::a_divider_spans_the_body as fn(),
+    ),
+    (
         "composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper",
         composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper as fn(),
     ),
@@ -294,6 +302,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_formatting::strikethrough_and_inline_code_mark_the_selection",
         composer_formatting::strikethrough_and_inline_code_mark_the_selection as fn(),
+    ),
+    (
+        "composer_formatting::shift_return_runs_line_break_in_both_views",
+        composer_formatting::shift_return_runs_line_break_in_both_views as fn(),
     ),
     (
         "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",

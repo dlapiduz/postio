@@ -186,3 +186,41 @@ pub fn a_backslash_keeps_the_marker_after_it_literal() {
     );
     window.close();
 }
+
+pub fn shift_return_runs_line_break_in_both_views() {
+    let window = Window::default();
+    let composer = native(&window);
+    typed(&composer, "one two");
+    let view = composer
+        .test_body_widget()
+        .downcast::<gtk::TextView>()
+        .unwrap();
+    let buffer = view.buffer();
+    buffer.place_cursor(&buffer.iter_at_offset(3));
+    postio_widgets::storyboard::deliver::deliver(
+        window.gtk(),
+        gtk::gdk::Key::Return,
+        gtk::gdk::ModifierType::SHIFT_MASK,
+    );
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![t("one"), Inline::Break, t(" two")])],
+        "one paragraph, broken where the caret was"
+    );
+
+    composer.dispatch(CommandId::ToggleMarkdownSource);
+    crate::support_compose::settle_until("the Markdown view", || {
+        composer.test_source_text().is_some()
+    });
+    let source = composer.test_source_text().expect("the Markdown view");
+    let end = source.len();
+    composer.test_source_select(end, end);
+    composer.dispatch(CommandId::LineBreak);
+    drain();
+    assert_eq!(
+        composer.test_source_text().as_deref(),
+        Some(format!("{source}\\\n").as_str()),
+        "the Markdown view writes the break it reads"
+    );
+}

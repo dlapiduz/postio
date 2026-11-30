@@ -1892,6 +1892,19 @@ impl Composer {
         imp.source_notice.clone()
     }
 
+    fn body_key_command(&self, key: gdk::Key, state: gdk::ModifierType) -> Option<CommandId> {
+        let chord = crate::keys::chord(key, state)?;
+        if chord.survives_text_entry() || matches!(chord.key, postio_ui::keymap::Key::Char(_)) {
+            return None;
+        }
+        let action = self
+            .keymap_now()
+            .command_for(postio_core::Context::Composer, &chord.to_string())?;
+        BODY_KEY_COMMANDS
+            .into_iter()
+            .find(|id| postio_core::ActionId::from(*id) == action)
+    }
+
     fn edit_source(&self, id: CommandId) -> bool {
         use postio_ui::editor::markdown_edit as edit;
         let imp = self.imp();
@@ -1922,6 +1935,7 @@ impl Composer {
             CommandId::Divider => edit::divider(&text, at),
             CommandId::Table => edit::table(&text, at),
             CommandId::ClearFormatting => edit::clear_formatting(&text, at),
+            CommandId::LineBreak => edit::line_break(&text, at),
             _ => return false,
         };
         imp.source.apply(result);
@@ -2674,6 +2688,10 @@ impl Composer {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, state| {
+                if let Some(id) = composer.body_key_command(key, state) {
+                    composer.dispatch(id);
+                    return glib::Propagation::Stop;
+                }
                 if !state.contains(gdk::ModifierType::CONTROL_MASK) {
                     return glib::Propagation::Proceed;
                 }
@@ -3459,6 +3477,8 @@ const WAITS_FOR_MARKDOWN: [CommandId; 16] = [
     CommandId::Table,
     CommandId::ClearFormatting,
 ];
+
+const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];
 
 const NARROW_SOURCE: i32 = 760;
 

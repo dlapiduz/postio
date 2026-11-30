@@ -323,6 +323,7 @@ impl ComposerSurface for NativeSurface {
         let intent = match id {
             CommandId::Strikethrough => EditIntent::ToggleMark(Mark::Strikethrough),
             CommandId::InlineCode => EditIntent::ToggleMark(Mark::Code),
+            CommandId::LineBreak => EditIntent::InsertBreak,
             _ => return false,
         };
         self.inner.dispatch(intent);

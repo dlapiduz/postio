@@ -4,7 +4,6 @@ use crate::keymap::Chord;
 
 pub const EDITING_KEYS: &[(&str, KeyEdit)] = &[
     ("Return", KeyEdit::SplitBlock),
-    ("shift+Return", KeyEdit::InsertBreak),
     ("BackSpace", KeyEdit::DeleteBackward(Unit::Char)),
     ("shift+BackSpace", KeyEdit::DeleteBackward(Unit::Char)),
     ("ctrl+BackSpace", KeyEdit::DeleteBackward(Unit::Word)),
@@ -17,7 +16,6 @@ pub const EDITING_KEYS: &[(&str, KeyEdit)] = &[
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum KeyEdit {
     SplitBlock,
-    InsertBreak,
     DeleteBackward(Unit),
     DeleteForward(Unit),
     Indent,
@@ -28,7 +26,6 @@ impl KeyEdit {
     pub fn intent(self) -> EditIntent {
         match self {
             KeyEdit::SplitBlock => EditIntent::SplitBlock,
-            KeyEdit::InsertBreak => EditIntent::InsertBreak,
             KeyEdit::DeleteBackward(unit) => EditIntent::DeleteBackward(unit),
             KeyEdit::DeleteForward(unit) => EditIntent::DeleteForward(unit),
             KeyEdit::Indent => EditIntent::Indent,
@@ -70,7 +67,7 @@ mod tests {
     fn a_key_finds_its_edit_and_a_command_key_finds_none() {
         let edit = |written: &str| key_edit(&written.parse().unwrap());
         assert_eq!(edit("Return"), Some(KeyEdit::SplitBlock));
-        assert_eq!(edit("shift+Return"), Some(KeyEdit::InsertBreak));
+        assert_eq!(edit("shift+Return"), None, "a line break is the registry's");
         assert_eq!(
             edit("ctrl+BackSpace"),
             Some(KeyEdit::DeleteBackward(Unit::Word))

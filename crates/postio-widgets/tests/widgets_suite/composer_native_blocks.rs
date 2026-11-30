@@ -234,3 +234,103 @@ pub fn enter_at_the_end_of_code_draws_the_new_line_at_once() {
     );
     shown.assert_in_step();
 }
+
+pub fn every_line_of_a_code_block_sits_on_its_ground_while_typed() {
+    let shown = shown(Document {
+        blocks: vec![p(""), p("after")],
+    });
+    shown.at(&[0], 0);
+    shown.type_text("```rust");
+    shown.press(gdk::Key::Return, NONE);
+    shown.caret_line_is_painted_like_code("an empty block");
+    shown.type_text("**x**");
+    shown.caret_line_is_painted_like_code("a line with text");
+    shown.press(gdk::Key::Return, NONE);
+    shown.caret_line_is_painted_like_code("a new line under **x**");
+    shown.press(gdk::Key::Return, NONE);
+    shown.caret_line_is_painted_like_code("a second empty line");
+    let view = shown.surface.view();
+    let pixels = painted(view);
+    let buffer = view.buffer();
+    let middle = |line: i32| {
+        let (y, height) = view.line_yrange(&buffer.iter_at_line(line).expect("a line"));
+        view.buffer_to_window_coords(gtk::TextWindowType::Widget, 0, y + height / 2)
+            .1
+    };
+    let x = view.width() / 2;
+    let first = pixels(x, middle(0));
+    for line in 1..=2 {
+        let here = pixels(x, middle(line));
+        assert!(
+            here.iter().zip(first).all(|(a, b)| a.abs_diff(b) <= 2),
+            "line {line} is {here:?} and the first {first:?}: one ground, not layers (Cairo and GSK round a level apart)"
+        );
+    }
+    shown.assert_in_step();
+}
+
+impl super::composer_native_input::Shown {
+    fn caret_line_is_painted_like_code(&self, when: &str) {
+        let view = self.surface.view();
+        let buffer = view.buffer();
+        let middle_of = |iter: &gtk::TextIter| {
+            let (y, height) = view.line_yrange(iter);
+            view.buffer_to_window_coords(gtk::TextWindowType::Widget, 0, y + height / 2)
+                .1
+        };
+        let caret = buffer.iter_at_mark(&buffer.get_insert());
+        let mut plain = buffer.end_iter();
+        plain.set_line_offset(0);
+        let x = view.width() / 2;
+        let pixels = painted(view);
+        assert_ne!(
+            pixels(x, middle_of(&caret)),
+            pixels(x, middle_of(&plain)),
+            "{when}: the caret's line is painted like the plain line under it"
+        );
+    }
+}
+
+fn painted(view: &gtk::TextView) -> impl Fn(i32, i32) -> [u8; 4] {
+    let paintable = gtk::WidgetPaintable::new(Some(view));
+    let node = std::cell::RefCell::new(None);
+    let drawn = super::storyboard_support::until(|| {
+        let snapshot = gtk::Snapshot::new();
+        paintable.snapshot(&snapshot, view.width() as f64, view.height() as f64);
+        node.replace(snapshot.to_node());
+        node.borrow().is_some()
+    });
+    assert!(drawn, "the view draws nothing");
+    let node = node.take().expect("drawn");
+    let renderer = view
+        .native()
+        .expect("shown")
+        .renderer()
+        .expect("a renderer");
+    let texture = renderer.render_texture(&node, None);
+    let stride = texture.width() as usize * 4;
+    let mut bytes = vec![0; stride * texture.height() as usize];
+    texture.download(&mut bytes, stride);
+    move |x, y| {
+        let at = y as usize * stride + x as usize * 4;
+        bytes[at..at + 4].try_into().expect("four channels")
+    }
+}
+
+pub fn a_divider_spans_the_body() {
+    let shown = shown(empty());
+    shown.window.set_default_size(900, 300);
+    shown.at(&[0], 0);
+    shown.type_text("---");
+    shown.press(gdk::Key::Return, NONE);
+    let view = shown.surface.view();
+    let rule = std::iter::successors(view.first_child(), |w| w.next_sibling())
+        .find(|w| w.is::<gtk::Separator>())
+        .expect("a divider");
+    let body = view.width() - view.left_margin() - view.right_margin();
+    assert!(
+        super::storyboard_support::until(|| rule.width() >= body * 9 / 10),
+        "the divider is {} px of a {body} px body",
+        rule.width()
+    );
+}
