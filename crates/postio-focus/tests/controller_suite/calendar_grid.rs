@@ -562,3 +562,18 @@ fn a_deleted_ring_moves_to_the_next_event_when_the_range_is_read_again() {
         "the ring goes to the event after the deleted one"
     );
 }
+
+#[test]
+fn a_week_on_rings_that_week_s_first_event_even_when_its_first_day_is_empty() {
+    let mut focus = mac();
+    set_clock(&mut focus, 9, 29, 16, 30, 0);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+    let _ = run(&mut focus, CommandId::CalendarWeek);
+    let later = run(&mut focus, CommandId::CalendarNext);
+    assert_eq!(
+        drawn(&later).as_ref().and_then(ringed).as_deref(),
+        Some("Standup"),
+        "a week on from Tuesday is Tuesday 6 October, which is empty; the week's \
+         first event, Monday's Standup, is rung"
+    );
+}

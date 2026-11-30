@@ -251,6 +251,13 @@ impl GridSurface {
             }
         });
         let weak = Rc::downgrade(&surface);
+        surface.canvas.connect_map(move |canvas| {
+            if let Some(surface) = weak.upgrade() {
+                surface.sent_width.set(0.0);
+                surface.report_width(canvas.width() as f32);
+            }
+        });
+        let weak = Rc::downgrade(&surface);
         surface.canvas.connect_resize(move |_, width, _| {
             if let Some(surface) = weak.upgrade() {
                 surface.report_width(width as f32);
@@ -270,7 +277,7 @@ impl GridSurface {
             .as_ref()
             .map_or(0.0, |screen| screen.panel_width);
         let width = canvas + panel;
-        if (width - self.sent_width.get()).abs() > 0.5 {
+        if canvas >= 1.0 && (width - self.sent_width.get()).abs() > 0.5 {
             self.sent_width.set(width);
             self.feed.input(Input::CalendarWidth(width));
         }
@@ -649,21 +656,6 @@ fn paint(cairo: &gtk::cairo::Context, screen: &CalendarScreen, width: f64) {
         .map_or(44.0, |column| f64::from(column.x));
     let height = f64::from(screen.day_height);
     cairo.set_line_width(1.0);
-    for column in &screen.columns {
-        let (x, w) = (f64::from(column.x), f64::from(column.w));
-        if column.today || column.weekend {
-            cairo.set_source_rgba(0.5, 0.5, 0.5, if column.today { 0.05 } else { 0.03 });
-            cairo.rectangle(x, 0.0, w, height);
-            let _ = cairo.fill();
-        }
-        cairo.set_source_rgba(0.5, 0.5, 0.5, 0.18);
-        cairo.move_to(x + 0.5, 0.0);
-        cairo.line_to(x + 0.5, height);
-        let _ = cairo.stroke();
-        for card in &column.cards {
-            paint_card(cairo, x, card);
-        }
-    }
     let near_now = |y: f64| {
         screen
             .now
@@ -680,6 +672,21 @@ fn paint(cairo: &gtk::cairo::Context, screen: &CalendarScreen, width: f64) {
             cairo.set_source_rgba(0.45, 0.45, 0.45, 1.0);
             cairo.move_to(4.0, y + 12.0);
             let _ = cairo.show_text(&hour.label);
+        }
+    }
+    for column in &screen.columns {
+        let (x, w) = (f64::from(column.x), f64::from(column.w));
+        if column.today || column.weekend {
+            cairo.set_source_rgba(0.5, 0.5, 0.5, if column.today { 0.05 } else { 0.03 });
+            cairo.rectangle(x, 0.0, w, height);
+            let _ = cairo.fill();
+        }
+        cairo.set_source_rgba(0.5, 0.5, 0.5, 0.18);
+        cairo.move_to(x + 0.5, 0.0);
+        cairo.line_to(x + 0.5, height);
+        let _ = cairo.stroke();
+        for card in &column.cards {
+            paint_card(cairo, x, card);
         }
     }
     if let Some(now) = &screen.now

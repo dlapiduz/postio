@@ -126,7 +126,13 @@ impl Grid {
                 .or_else(|| visible.iter().find(|event| !screen::has_ended(event, now)))
                 .or_else(|| visible.last())
                 .map(|event| event.id.clone()),
-            Aim::FirstOn(day) => first_on(day).or(kept),
+            Aim::FirstOn(day) => first_on(day).or(kept).or_else(|| {
+                visible
+                    .iter()
+                    .find(|event| screen::first_day(event) >= day)
+                    .or(visible.first())
+                    .map(|event| event.id.clone())
+            }),
             Aim::After(from) => visible
                 .iter()
                 .find(|event| order(event) > from)

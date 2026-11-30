@@ -2928,7 +2928,8 @@ button.focus-open-mark {
   padding: var(--postio-space-3) var(--postio-space-4);
   min-width: 320px;
   border-radius: var(--postio-radius-md);
-  background-color: var(--postio-raised-bg);
+  border: 1px solid var(--postio-hairline-strong);
+  background-color: var(--postio-surface);
   box-shadow: var(--postio-shadow-md);
 }
 
