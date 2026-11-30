@@ -154,6 +154,7 @@ command from inside a text field.
 | `ctrl+bracketright` or `alt+greater` | Indent | Composer |  | `indent` |
 | `ctrl+bracketleft` or `alt+less` | Outdent | Composer |  | `outdent` |
 | `ctrl+alt+minus` or `alt+minus` | Divider | Composer |  | `divider` |
+| `shift+Return` | Line break | Composer (not the terminal) |  | `line_break` |
 | `ctrl+shift+t` or `alt+bar` | Table | Composer |  | `table` |
 | `ctrl+backslash` or `alt+backslash` | Clear formatting | Composer |  | `clear_formatting` |
 | `ctrl+alt+s` | Edit as Markdown or rich text | Composer (not the terminal) |  | `toggle_markdown_source` |

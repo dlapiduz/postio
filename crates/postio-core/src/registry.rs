@@ -1298,6 +1298,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::LineBreak,
+        title: "Line break",
+        default_binding: "shift+Return",
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::Table,
         title: "Table",
         // Not mod+alt+t, which is GNOME's terminal.
@@ -3455,6 +3463,19 @@ mod tests {
     }
 
     #[test]
+    fn line_break_is_shift_return_in_the_graphical_composer_only() {
+        let spec = get(CommandId::LineBreak);
+        assert_eq!(spec.title, "Line break");
+        assert_eq!(spec.default_binding, "shift+Return");
+        assert!(spec.alternate_bindings.is_empty());
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "the terminal cannot offer it"
+        );
+    }
+
+    #[test]
     fn the_picker_frame_answers_every_digit() {
         for (id, digit) in [
             (CommandId::PickerChoose0, "0"),
@@ -3477,7 +3498,6 @@ mod tests {
         // runs is a key that does nothing.
         for held in [
             "code_language",
-            "line_break",
             "formatting",
             "paste_markdown",
             "table_row_below",

@@ -170,6 +170,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::Indent
         | C::Outdent
         | C::Divider
+        | C::LineBreak
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource

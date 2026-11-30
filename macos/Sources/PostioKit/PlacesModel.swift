@@ -6,6 +6,7 @@ import PostioFFI
 public protocol PlacesEngine: AnyObject {
     func focusPlaces(_ filter: String) -> [PlaceEntryFfi]
     func focusOpenPlace(_ token: UInt64)
+    func focusPlacesShown(_ shown: Bool)
     func focusPlacesPlaceholder() -> String
     func binding(for command: String) -> String?
 }
@@ -68,6 +69,7 @@ public final class PlacesModel {
             moved = false
             placeholder = engine.focusPlacesPlaceholder()
             read(keeping: nil)
+            engine.focusPlacesShown(true)
             return .open
         case .focusPlacesChanged:
             guard isOpen else { return nil }
@@ -112,6 +114,7 @@ public final class PlacesModel {
     public func close() -> Bool {
         guard isOpen else { return false }
         isOpen = false
+        engine.focusPlacesShown(false)
         filter = ""
         entries = []
         highlighted = nil

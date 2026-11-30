@@ -210,6 +210,7 @@ public final class PostioSession {
     public func focusPlaces(_ filter: String) -> [PlaceEntryFfi] { inner.focusPlaces(filter: filter) }
 
     public func focusOpenPlace(_ token: UInt64) { inner.focusOpenPlace(token: token) }
+    public func focusPlacesShown(_ shown: Bool) { inner.focusPlacesShown(shown: shown) }
 
     public func focusPlacesPlaceholder() -> String { inner.focusPlacesPlaceholder() }
 

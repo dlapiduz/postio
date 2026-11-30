@@ -77,6 +77,7 @@ const GROUPS: [(&str, &[CommandId]); 4] = [
             CommandId::Table,
             CommandId::Divider,
             CommandId::InsertImage,
+            CommandId::LineBreak,
         ],
     ),
 ];
@@ -223,6 +224,11 @@ mod tests {
                 assert_eq!(row.title, registry::get(row.command).title);
             }
         }
+        assert_eq!(
+            groups[3].rows.last().map(|row| row.command),
+            Some(CommandId::LineBreak),
+            "the spec's Blocks group ends with Line break"
+        );
         assert_eq!(
             groups[1]
                 .rows

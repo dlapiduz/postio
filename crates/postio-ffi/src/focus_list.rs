@@ -189,6 +189,7 @@ pub struct MarkerLineFfi {
     pub quote: Option<String>,
     /// What stands where the actions would: "Accepted", "Past".
     pub status: Option<String>,
+    pub note: Option<String>,
     pub actions: Vec<FocusRowActionFfi>,
 }
 
@@ -294,6 +295,7 @@ fn conversation_row(
             date: line.date,
             quote: line.quote,
             status: line.status.map(str::to_owned),
+            note: line.note,
             actions: line
                 .actions
                 .iter()
