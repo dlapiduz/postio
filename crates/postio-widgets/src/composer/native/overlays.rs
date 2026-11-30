@@ -41,18 +41,54 @@ pub(super) fn queue(inner: &Inner) {
     });
 }
 
+// GTK can't remove an overlay (gtk_text_view_remove knows only anchored children), so
+// overlays are kept, moved and hidden; a removed one stayed drawn under the new one.
 fn place(inner: &Inner) {
-    for old in inner.overlays.take() {
-        inner.view.remove(&old);
+    let mut overlays = Overlays {
+        inner,
+        spare: inner.overlays.take(),
+        shown: Vec::new(),
+    };
+    code_labels(&mut overlays);
+    empty_code_grounds(&mut overlays);
+    quote_rules(&mut overlays);
+    for spare in &overlays.spare {
+        spare.set_visible(false);
     }
-    let mut placed = Vec::new();
-    code_labels(inner, &mut placed);
-    empty_code_grounds(inner, &mut placed);
-    quote_rules(inner, &mut placed);
-    inner.overlays.replace(placed);
+    let Overlays {
+        mut shown, spare, ..
+    } = overlays;
+    shown.extend(spare);
+    inner.overlays.replace(shown);
 }
 
-fn code_labels(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
+struct Overlays<'a> {
+    inner: &'a Inner,
+    spare: Vec<gtk::Widget>,
+    shown: Vec<gtk::Widget>,
+}
+
+impl Overlays<'_> {
+    fn reuse<W: IsA<gtk::Widget>>(&mut self, make: impl FnOnce() -> W) -> W {
+        match self.spare.iter().position(|spare| spare.is::<W>()) {
+            Some(at) => self.spare.remove(at).downcast().expect("checked its type"),
+            None => make(),
+        }
+    }
+
+    fn show(&mut self, widget: &impl IsA<gtk::Widget>, x: i32, y: i32) {
+        if widget.parent().is_some() {
+            self.inner.view.move_overlay(widget, x, y);
+        } else {
+            self.inner.view.add_overlay(widget, x, y);
+        }
+        widget.set_visible(true);
+        self.shown.push(widget.clone().upcast());
+    }
+}
+
+fn code_labels(overlays: &mut Overlays) {
+    let inner = overlays.inner;
     let document = inner.document.borrow();
     let mut last = None;
     let firsts: Vec<(u32, String)> = inner
@@ -75,23 +111,25 @@ fn code_labels(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
         .collect();
     let width = inner.view.visible_rect().width();
     for (start, language) in firsts {
-        let label = gtk::Label::new(Some(&language));
-        label.add_css_class("dim-label");
-        label.add_css_class("postio-code-language");
+        let label = overlays.reuse(|| {
+            let label = gtk::Label::new(None);
+            label.add_css_class("dim-label");
+            label.add_css_class("postio-code-language");
+            label
+        });
+        label.set_label(&language);
         let (y, _) = inner
             .view
             .line_yrange(&inner.buffer.iter_at_offset(start as i32));
         let (_, natural, _, _) = label.measure(gtk::Orientation::Horizontal, -1);
-        inner
-            .view
-            .add_overlay(&label, (width - natural - RULE_STEP / 2).max(0), y);
-        placed.push(label.upcast());
+        overlays.show(&label, (width - natural - RULE_STEP / 2).max(0), y);
     }
 }
 
 // GTK skips drawing a paragraph with no characters, so its paragraph background
 // too: an empty code line gets its ground from here instead.
-fn empty_code_grounds(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
+fn empty_code_grounds(overlays: &mut Overlays) {
+    let inner = overlays.inner;
     let width = inner.view.visible_rect().width();
     let buffer = &inner.buffer;
     for line in inner.projection.borrow().lines() {
@@ -103,22 +141,24 @@ fn empty_code_grounds(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
         loop {
             if row.ends_line() || row.is_end() {
                 let (y, height) = inner.view.line_yrange(&row);
-                let ground = gtk::DrawingArea::new();
-                ground.set_can_target(false);
-                ground.set_size_request(width, height);
-                ground.set_draw_func(|_, cairo, width, height| {
-                    let ground = super::render::GROUND_ON_EITHER_SCHEME;
-                    cairo.set_source_rgba(
-                        ground.red().into(),
-                        ground.green().into(),
-                        ground.blue().into(),
-                        ground.alpha().into(),
-                    );
-                    cairo.rectangle(0.0, 0.0, width.into(), height.into());
-                    let _ = cairo.fill();
+                let ground = overlays.reuse(|| {
+                    let ground = gtk::DrawingArea::new();
+                    ground.set_can_target(false);
+                    ground.set_draw_func(|_, cairo, width, height| {
+                        let ground = super::render::GROUND_ON_EITHER_SCHEME;
+                        cairo.set_source_rgba(
+                            ground.red().into(),
+                            ground.green().into(),
+                            ground.blue().into(),
+                            ground.alpha().into(),
+                        );
+                        cairo.rectangle(0.0, 0.0, width.into(), height.into());
+                        let _ = cairo.fill();
+                    });
+                    ground
                 });
-                inner.view.add_overlay(&ground, 0, y);
-                placed.push(ground.upcast());
+                ground.set_size_request(width, height);
+                overlays.show(&ground, 0, y);
             }
             if !row.forward_line() || row.offset() > end {
                 break;
@@ -127,7 +167,8 @@ fn empty_code_grounds(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
     }
 }
 
-fn quote_rules(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
+fn quote_rules(overlays: &mut Overlays) {
+    let inner = overlays.inner;
     let mut spans: Vec<(u32, i32, i32)> = Vec::new();
     for line in inner.projection.borrow().lines() {
         if line.style.list_depth > 0 {
@@ -148,12 +189,12 @@ fn quote_rules(inner: &Inner, placed: &mut Vec<gtk::Widget>) {
         }
     }
     for (depth, top, bottom) in spans {
-        let rule = gtk::Separator::new(gtk::Orientation::Vertical);
-        rule.add_css_class("postio-quote-rule");
+        let rule = overlays.reuse(|| {
+            let rule = gtk::Separator::new(gtk::Orientation::Vertical);
+            rule.add_css_class("postio-quote-rule");
+            rule
+        });
         rule.set_size_request(-1, bottom - top);
-        inner
-            .view
-            .add_overlay(&rule, RULE_STEP * (depth as i32 - 1) + RULE_STEP / 2, top);
-        placed.push(rule.upcast());
+        overlays.show(&rule, RULE_STEP * (depth as i32 - 1) + RULE_STEP / 2, top);
     }
 }

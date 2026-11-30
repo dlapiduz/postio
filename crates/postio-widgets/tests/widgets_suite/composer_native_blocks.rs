@@ -247,6 +247,26 @@ pub fn every_line_of_a_code_block_sits_on_its_ground_while_typed() {
     shown.caret_line_is_painted_like_code("a line with text");
     shown.press(gdk::Key::Return, NONE);
     shown.caret_line_is_painted_like_code("a new line under **x**");
+    shown.press(gdk::Key::Return, NONE);
+    shown.caret_line_is_painted_like_code("a second empty line");
+    let view = shown.surface.view();
+    let pixels = painted(view);
+    let buffer = view.buffer();
+    let middle = |line: i32| {
+        let (y, height) = view.line_yrange(&buffer.iter_at_line(line).expect("a line"));
+        view.buffer_to_window_coords(gtk::TextWindowType::Widget, 0, y + height / 2)
+            .1
+    };
+    let x = view.width() / 2;
+    let first = pixels(x, middle(0));
+    for line in 1..=2 {
+        let here = pixels(x, middle(line));
+        // Cairo and GSK round the one colour a level apart.
+        assert!(
+            here.iter().zip(first).all(|(a, b)| a.abs_diff(b) <= 2),
+            "line {line} is {here:?} and the first {first:?}: one ground, not layers"
+        );
+    }
     shown.assert_in_step();
 }
 
