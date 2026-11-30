@@ -1,7 +1,6 @@
 use postio_storage::sql::bind;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_account::backend::{Fault, MailBackend, MockBackend, MockMailbox, MockMessage};
 use postio_account::cancel::CancelToken;
 use postio_model::fetch::PayloadAsk;
@@ -19,8 +18,12 @@ use postio_sync::sync_mailbox;
 const INBOX: &str = "INBOX";
 const VALIDITY: u32 = 1_707_000_000;
 
-fn at(second: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + TimeDelta::seconds(second)
+fn at(second: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_secs(second)
 }
 
 fn note(n: u32) -> Vec<u8> {
@@ -38,10 +41,7 @@ fn note(n: u32) -> Vec<u8> {
 async fn server(count: u32) -> MockBackend {
     let mut inbox = MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY));
     for n in 1..=count {
-        inbox = inbox.message(
-            MockMessage::new(note(n))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(n as i64))),
-        );
+        inbox = inbox.message(MockMessage::new(note(n)).with_internal_date(at(n as i64)));
     }
     let backend = MockBackend::builder().mailbox(inbox).build();
     backend.connect().await.expect("connect");
@@ -142,7 +142,7 @@ fn request(mailbox: &Mailbox, id: MessageId, uid: u32, size: u64) -> BodyRequest
         size,
         text_size: size,
         rank: postio_sync::order::sync_priority(mailbox.role),
-        received_at: postio_model::chrono_bridge::to_timestamp(at(uid as i64)),
+        received_at: at(uid as i64),
         want: Want::Text,
     }
 }
@@ -827,10 +827,7 @@ async fn a_body_that_cannot_be_parsed_is_settled_not_wedged() {
     let junk = vec![0xff, 0xfe, 0x00, b'\r', b'\n', 0x80, 0x81, 0x00, 0x00];
     let inbox = MockMailbox::new(INBOX)
         .uid_validity(UidValidity::new(VALIDITY))
-        .message(
-            MockMessage::new(junk)
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1))),
-        );
+        .message(MockMessage::new(junk).with_internal_date(at(1)));
     let backend = MockBackend::builder().mailbox(inbox).build();
     backend.connect().await.expect("connect");
     let local = local().await;
@@ -949,10 +946,7 @@ async fn an_html_only_body_is_indexed_as_text_and_not_as_markup() {
         .to_vec();
     let inbox = MockMailbox::new(INBOX)
         .uid_validity(UidValidity::new(VALIDITY))
-        .message(
-            MockMessage::new(raw)
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1))),
-        );
+        .message(MockMessage::new(raw).with_internal_date(at(1)));
     let backend = MockBackend::builder().mailbox(inbox).build();
     backend.connect().await.expect("connect");
 
@@ -1021,7 +1015,7 @@ fn with_a_big_attachment(uid: u32) -> MockMessage {
         )
         .into_bytes(),
     )
-    .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+    .with_internal_date(at(uid as i64))
     .with_structure(structure)
     .with_part("1", &b"Your statement is attached."[..])
 }
@@ -1082,7 +1076,7 @@ async fn a_message_with_no_attachments_is_full_once_its_text_is_local() {
         .uid_validity(UidValidity::new(VALIDITY))
         .message(
             MockMessage::new(note(1))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1)))
+                .with_internal_date(at(1))
                 .with_structure(postio_account::backend::BodyStructure::from_parts(
                     "text/plain",
                     [
@@ -1127,7 +1121,7 @@ async fn the_whole_message_is_wanted_when_a_full_row_has_no_raw_source() {
         .uid_validity(UidValidity::new(VALIDITY))
         .message(
             MockMessage::new(note(1))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1)))
+                .with_internal_date(at(1))
                 .with_structure(postio_account::backend::BodyStructure::from_parts(
                     "text/plain",
                     [
@@ -1418,7 +1412,7 @@ async fn text_that_is_not_part_one_is_still_found() {
                    \r\n\
                    body sketched for the envelope only\r\n"[..],
             )
-            .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1)))
+            .with_internal_date(at(1))
             .with_structure(structure)
             .with_part("2.1", &b"Scan attached."[..])
             .with_part("2.2", &b"<p>Scan attached.</p>"[..]),
@@ -1533,7 +1527,7 @@ fn with_a_payload(uid: u32, filename: &str) -> MockMessage {
         )
         .into_bytes(),
     )
-    .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+    .with_internal_date(at(uid as i64))
     .with_structure(structure)
     .with_part("1", &b"Your statement is attached."[..])
     .with_part("2", PDF_BASE64.as_bytes())
@@ -2132,7 +2126,7 @@ fn with_inline_images(uid: u32) -> MockMessage {
         )
         .into_bytes(),
     )
-    .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+    .with_internal_date(at(uid as i64))
     .with_structure(structure)
     .with_part("1", &b"<p><img src=\"cid:logo@example.com\"></p>"[..])
     .with_part("2", SMALL_INLINE.as_bytes())
@@ -2247,7 +2241,7 @@ fn an_invitation(uid: u32) -> MockMessage {
         )
         .into_bytes(),
     )
-    .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+    .with_internal_date(at(uid as i64))
     .with_structure(structure)
     .with_part("1", &b"You are invited."[..])
     .with_part("2", INVITE.as_bytes())
@@ -2335,7 +2329,7 @@ async fn a_message_whose_inline_parts_all_fit_is_full_once_its_text_lands() {
         .uid_validity(UidValidity::new(VALIDITY))
         .message(
             MockMessage::new(note(1))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1)))
+                .with_internal_date(at(1))
                 .with_structure(structure)
                 .with_part("1", &b"<p>Hello.</p>"[..])
                 .with_part("2", SMALL_INLINE.as_bytes()),
@@ -2384,7 +2378,7 @@ async fn a_named_attachment_is_never_dragged_down_the_text_axis() {
         .uid_validity(UidValidity::new(VALIDITY))
         .message(
             MockMessage::new(note(1))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1)))
+                .with_internal_date(at(1))
                 .with_structure(structure)
                 .with_part("1", &b"Your receipt is attached."[..]),
         );
@@ -2711,7 +2705,7 @@ async fn the_text_axis_asks_for_a_set_of_messages_in_one_command() {
     for uid in 1..=5u32 {
         inbox = inbox.message(
             MockMessage::new(note(uid))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+                .with_internal_date(at(uid as i64))
                 .with_structure(postio_account::backend::BodyStructure::from_parts(
                     "text/plain",
                     [
@@ -2769,7 +2763,7 @@ async fn a_batch_of_bodies_is_two_commands_not_one_per_message() {
     for uid in 1..=5u32 {
         inbox = inbox.message(
             MockMessage::new(note(uid))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+                .with_internal_date(at(uid as i64))
                 .with_structure(postio_account::backend::BodyStructure::from_parts(
                     "text/plain",
                     [
@@ -2941,7 +2935,7 @@ async fn a_split_takes_one_messages_sections_and_leaves_the_rest() {
     for uid in 1..=3u32 {
         inbox = inbox.message(
             MockMessage::new(note(uid))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(uid as i64)))
+                .with_internal_date(at(uid as i64))
                 .with_structure(postio_account::backend::BodyStructure::from_parts(
                     "text/plain",
                     [
@@ -3056,14 +3050,8 @@ fn addressed(n: u32, recipients: usize) -> Vec<u8> {
 async fn storing_a_body_costs_the_same_however_many_recipients() {
     let inbox = MockMailbox::new(INBOX)
         .uid_validity(UidValidity::new(VALIDITY))
-        .message(
-            MockMessage::new(addressed(1, 1))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1))),
-        )
-        .message(
-            MockMessage::new(addressed(2, 40))
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(2))),
-        );
+        .message(MockMessage::new(addressed(1, 1)).with_internal_date(at(1)))
+        .message(MockMessage::new(addressed(2, 40)).with_internal_date(at(2)));
     let backend = MockBackend::builder().mailbox(inbox).build();
     backend.connect().await.expect("connect");
     let local = local().await;
@@ -3106,10 +3094,7 @@ async fn native_whole_fetch_preserves_parts_for_late_memberships() {
         .mailbox(
             MockMailbox::new(INBOX)
                 .uid_validity(UidValidity::new(VALIDITY))
-                .message(
-                    MockMessage::new(&raw[..])
-                        .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(1))),
-                ),
+                .message(MockMessage::new(&raw[..]).with_internal_date(at(1))),
         )
         .build();
     backend.connect().await.unwrap();
@@ -3334,7 +3319,7 @@ async fn a_signed_or_encrypted_message_is_fetched_whole_and_keeps_its_bytes() {
     for (n, (fixture, structure)) in structures.into_iter().enumerate() {
         inbox = inbox.message(
             MockMessage::new(postio_model::test_corpus::load(fixture).bytes().to_vec())
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(n as i64 + 1)))
+                .with_internal_date(at(n as i64 + 1))
                 .with_structure(structure)
                 .with_part("1", b"The words.\r\n".to_vec()),
         );

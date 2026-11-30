@@ -565,7 +565,7 @@ async fn read_locally_and_enqueue(
             account,
             postio_model::OperationTarget::Message(message),
             &postio_model::Operation::SetFlags { flags },
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("enqueue");
@@ -818,7 +818,7 @@ async fn a_gap_the_queue_explains_is_left_alone() {
                 from: inbox.id,
                 to: postio_model::MailboxId::new(inbox.id.get() + 1),
             },
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("enqueue the archive");
