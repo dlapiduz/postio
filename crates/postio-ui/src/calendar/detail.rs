@@ -1,7 +1,7 @@
 use jiff::civil::Date;
 use postio_core::{CommandId, Keymap};
 use postio_model::EmailAddress;
-use postio_model::calendar::{EventDetail, Participation};
+use postio_model::calendar::{EventDetail, EventRole, Participation};
 
 use super::card;
 use super::grid::{Occurrence, Reply, When};
@@ -54,6 +54,7 @@ pub struct DetailPanel {
     pub where_rows: Vec<WhereRow>,
     pub notes: String,
     pub empty: Option<String>,
+    pub banner: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -92,15 +93,16 @@ pub struct About<'a> {
 }
 
 pub fn role(detail: &EventDetail) -> Role {
-    let organiser = detail.organiser.as_ref().map(name_of);
-    match (detail.entry.my_partstat.as_deref(), organiser) {
-        (Some("NEEDS-ACTION"), _) => Role::Invited,
-        (Some(_), Some(organiser)) => Role::Guest { organiser },
-        (Some(_), None) => Role::Guest {
-            organiser: "the organiser".to_owned(),
+    if detail.entry.my_partstat.as_deref() == Some("NEEDS-ACTION") {
+        return Role::Invited;
+    }
+    match &detail.role {
+        EventRole::Guest { organiser } => Role::Guest {
+            organiser: name_of(organiser),
         },
-        (None, _) if !detail.writable => Role::ReadOnly,
-        (None, _) => Role::Organiser,
+        EventRole::Organiser { .. } => Role::Organiser,
+        EventRole::Alone if !detail.writable => Role::ReadOnly,
+        EventRole::Alone => Role::Organiser,
     }
 }
 
@@ -123,6 +125,12 @@ pub fn panel(about: &About<'_>, keymap: &Keymap) -> DetailPanel {
         where_rows: where_rows(detail),
         notes: detail.notes.trim().to_owned(),
         empty,
+        banner: match &detail.role {
+            EventRole::Guest { organiser } if role != Role::Invited => {
+                Some(super::guest_banner(organiser))
+            }
+            _ => None,
+        },
         role,
     }
 }

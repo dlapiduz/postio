@@ -314,7 +314,7 @@ tasks below. Each line says why.
   where, Overlaps read from the loaded range), and `EventDetail.invitation` so `y`, `alt+y` and
   `Y` answer through the mail reply path. The popovers are overlaid boxes like the Calendars
   popover, so keys stay with the window. Still open: Related mail and the popover's In your mail
-  (T059's read), Join, Reschedule and Propose (T060), the guest's banner in its slot (T072), and
+  (T059's read), Join, Reschedule and Propose (T060), and
   answering an invitation that came only by sync, which says so for now.
 - [ ] T062 [US2] [US6] Mac: the same in `macos/Sources/PostioKit/` (`NSPopover`), with `macos/Tests/PostioKitTests/` cases. Compare screens 02, 06 and 10
 - [ ] T047 [P] [US2] Mac: the clash chips in `macos/Sources/PostioKit/`'s marker, from T051's clash read, with a `macos/Tests/PostioKitTests/` case
@@ -371,7 +371,7 @@ per-field conflict.
   the terminal: `EventDetail.role` says who organises, Move and Delete ask with the switch on, and
   the host queues an iTIP `REQUEST` or `CANCEL` to the guests behind the undo window (nothing
   when the calendar's server schedules). A guest's `mod+e` shows the banner instead of the
-  editor. Still open: the Mac; Google's `sendUpdates` (with T075); a scheduling server told not
+  editor, and Day's panel carries it too, its role read from `EventDetail.role`. Still open: the Mac; Google's `sendUpdates` (with T075); a scheduling server told not
   to notify when the switch is off; `v` and `#` on a guest's event (Propose, T060).
 - [x] T073 [US4] Write failing fake-clock cases, then poll each calendar account every 60 seconds while a window is shown and every 15 minutes while the store is held with none shown (assumption A3), in `crates/postio-session/src/calendar_sync.rs`
   - Done against `postio_sync::caldav::sync_account` through `Wiring::calendars`, a backend per account. No account stores a calendar server's address until T036 turns calendars on, so the host polls none yet. A connected window counts as shown; a hidden one is not yet told apart.

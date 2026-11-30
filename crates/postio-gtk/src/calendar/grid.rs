@@ -422,6 +422,7 @@ impl GridSurface {
             screen.detail.as_ref(),
             &self.act,
         );
+        super::detail::fill_banner(&self.panel_banner, screen.detail.as_ref());
         self.screen.replace(Some(screen.clone()));
         if screen.drawn == GridView::Month {
             self.pages.set_visible_child_name("month");
@@ -712,8 +713,16 @@ impl GridSurface {
         });
     }
 
-    pub fn guest_banner_slot(&self) -> &gtk::Box {
-        &self.panel_banner
+    pub fn panel_banner_said(&self) -> Option<String> {
+        if !self.panel_banner.is_visible() {
+            return None;
+        }
+        let shown = self
+            .panel_banner
+            .first_child()?
+            .downcast::<gtk::Label>()
+            .ok()?;
+        Some(shown.label().to_string())
     }
 
     pub fn panel_said(&self) -> Option<String> {

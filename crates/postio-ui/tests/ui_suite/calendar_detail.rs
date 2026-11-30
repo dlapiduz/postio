@@ -71,8 +71,11 @@ fn detail(partstat: Option<&str>, location: &str) -> EventDetail {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
-        role: postio_model::calendar::EventRole::Guest {
-            organiser: person("Lena Park", "lena@example.com"),
+        role: match partstat {
+            Some(_) => postio_model::calendar::EventRole::Guest {
+                organiser: person("Lena Park", "lena@example.com"),
+            },
+            None => postio_model::calendar::EventRole::Alone,
         },
         invitation: None,
     }
@@ -102,18 +105,56 @@ fn about<'a>(event: &'a Occurrence, detail: &'a EventDetail, me: &'a [String]) -
 }
 
 #[test]
-fn the_role_follows_the_person_s_own_answer() {
-    assert_eq!(role(&detail(Some("NEEDS-ACTION"), "")), Role::Invited);
+fn the_role_is_the_host_s_and_an_unanswered_invitation_asks_first() {
+    use postio_model::calendar::EventRole;
+    let lena = || EventRole::Guest {
+        organiser: person("Lena Park", "lena@example.com"),
+    };
+    let as_ = |host: EventRole, partstat: Option<&str>, writable: bool| {
+        let mut shown = detail(partstat, "");
+        shown.role = host;
+        shown.writable = writable;
+        role(&shown)
+    };
+    let guest = Role::Guest {
+        organiser: "Lena Park".to_owned(),
+    };
+    assert_eq!(as_(lena(), Some("NEEDS-ACTION"), true), Role::Invited);
+    assert_eq!(as_(lena(), Some("ACCEPTED"), true), guest);
     assert_eq!(
-        role(&detail(Some("ACCEPTED"), "")),
-        Role::Guest {
-            organiser: "Lena Park".to_owned()
-        }
+        as_(lena(), None, true),
+        guest,
+        "a guest whose answer the server dropped is still a guest"
     );
-    assert_eq!(role(&detail(None, "")), Role::Organiser);
-    let mut theirs = detail(None, "");
-    theirs.writable = false;
-    assert_eq!(role(&theirs), Role::ReadOnly);
+    assert_eq!(
+        as_(EventRole::Organiser { guests: 2 }, Some("ACCEPTED"), true),
+        Role::Organiser,
+        "the organiser is often on the attendee list too"
+    );
+    assert_eq!(as_(EventRole::Alone, None, true), Role::Organiser);
+    assert_eq!(as_(EventRole::Alone, None, false), Role::ReadOnly);
+}
+
+#[test]
+fn a_guest_s_panel_carries_the_banner_and_the_organiser_s_does_not() {
+    let event = occurrence(
+        "api",
+        "Harbor API review",
+        (14, 0),
+        (15, 0),
+        Reply::Accepted,
+    );
+    let me = ["ada@example.com".to_owned()];
+    let guest = panel(&about(&event, &detail(Some("ACCEPTED"), ""), &me), &linux());
+    assert_eq!(
+        guest.banner.as_deref(),
+        Some(
+            "You\u{2019}re a guest; Lena Park organises this. Your reply, reminders and private \
+             note are yours to change. A new time or new guests go to Lena as a proposal."
+        )
+    );
+    let own = panel(&about(&event, &detail(None, ""), &me), &linux());
+    assert_eq!(own.banner, None);
 }
 
 #[test]

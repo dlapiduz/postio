@@ -229,6 +229,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::day_s_panel_describes_the_ringed_event_and_follows_j as fn(),
     ),
     (
+        "calendar::day_s_panel_on_a_guest_s_event_carries_the_guest_banner",
+        calendar::day_s_panel_on_a_guest_s_event_carries_the_guest_banner as fn(),
+    ),
+    (
         "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
         calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
     ),
