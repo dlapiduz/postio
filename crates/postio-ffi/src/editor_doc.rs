@@ -2,8 +2,8 @@ use std::ops::Range;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
-use postio_body::projection::{AtomicKind, LINE_BREAK};
-use postio_body::{ContentId, LineKind, Run, Unit, parse};
+use postio_body::projection::{AtomicKind, LINE_BREAK, PrefixKind};
+use postio_body::{ContentId, LineKind, Run, Task, Unit, parse};
 use postio_ui::editor::keys::KeyEdit;
 use postio_ui::editor::session::{BufferPatch, EditorSession};
 
@@ -54,7 +54,7 @@ pub enum EditorRunKindFfi {
         code: bool,
         link: Option<String>,
     },
-    Break,
+    LineBreak,
     Image {
         content_id: String,
         alt: String,
@@ -64,6 +64,9 @@ pub enum EditorRunKindFfi {
         alt: String,
     },
     Prefix,
+    TaskBox {
+        done: bool,
+    },
     Quoted {
         folded_from_utf16: Option<u32>,
     },
@@ -321,7 +324,7 @@ fn styled(inner: &Inner, patches: Vec<BufferPatch>, dirty: Range<u32>) -> Editor
                     code: marks.code,
                     link: marks.link.as_ref().map(|href| href.as_str().to_owned()),
                 },
-                Run::Break => EditorRunKindFfi::Break,
+                Run::Break => EditorRunKindFfi::LineBreak,
                 Run::Image { content_id, alt } => EditorRunKindFfi::Image {
                     content_id: content_id.as_str().to_owned(),
                     alt: alt.clone(),
@@ -329,6 +332,12 @@ fn styled(inner: &Inner, patches: Vec<BufferPatch>, dirty: Range<u32>) -> Editor
                 Run::RemoteImage { href, alt } => EditorRunKindFfi::RemoteImage {
                     href: href.as_str().to_owned(),
                     alt: alt.clone(),
+                },
+                Run::Prefix {
+                    kind: PrefixKind::Task(task),
+                    ..
+                } => EditorRunKindFfi::TaskBox {
+                    done: *task == Task::Done,
                 },
                 Run::Prefix { .. } => EditorRunKindFfi::Prefix,
                 Run::Atomic { kind, .. } => match kind {

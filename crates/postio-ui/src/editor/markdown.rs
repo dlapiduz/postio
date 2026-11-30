@@ -2,7 +2,6 @@
 //! format (ADR 0003).
 //! The table lives here so every frontend recognises the same set; each sequence maps to an
 //! existing command, which keeps this from growing a dialect.
-//! The bridge implements only the rows marked `bridged`.
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Trigger {
@@ -81,20 +80,13 @@ pub struct Sequence {
     /// In the order they apply (`***` is bold, then italic).
     pub commands: &'static [&'static str],
     pub trigger: Trigger,
-    pub bridged: bool,
 }
 
-const fn row(
-    marker: Marker,
-    commands: &'static [&'static str],
-    trigger: Trigger,
-    bridged: bool,
-) -> Sequence {
+const fn row(marker: Marker, commands: &'static [&'static str], trigger: Trigger) -> Sequence {
     Sequence {
         marker,
         commands,
         trigger,
-        bridged,
     }
 }
 
@@ -104,111 +96,48 @@ use postio_body::{Conversion, ConversionKind, HeadingLevel, Href, ListKind, Mark
 
 /// Longest marker first within each trigger: a recogniser checking `*` before `**` never sees `**`.
 pub const SEQUENCES: &[Sequence] = &[
-    row(Literal("***"), &["bold", "italic"], Wrapping, false),
-    row(Literal("___"), &["bold", "italic"], Wrapping, false),
-    row(Literal("**"), &["bold"], Wrapping, true),
-    row(Literal("__"), &["bold"], Wrapping, false),
-    row(Literal("~~"), &["strikethrough"], Wrapping, false),
-    row(Literal("*"), &["italic"], Wrapping, true),
-    row(Literal("_"), &["italic"], Wrapping, true),
-    row(Marker::BacktickRun, &["inline_code"], Wrapping, false),
-    row(Marker::Link, &["insert_link"], Wrapping, false),
-    row(Marker::AngleLink, &["insert_link"], Wrapping, false),
-    row(Marker::Autolink, &["insert_link"], WordComplete, false),
-    row(Literal("######"), &["heading_6"], LinePrefix, false),
-    row(Literal("#####"), &["heading_5"], LinePrefix, false),
-    row(Literal("####"), &["heading_4"], LinePrefix, false),
-    row(Literal("###"), &["heading_3"], LinePrefix, false),
-    row(Literal("##"), &["heading_2"], LinePrefix, false),
-    row(Literal("#"), &["heading_1"], LinePrefix, true),
-    row(Literal("- [ ]"), &["task_list"], LinePrefix, false),
-    row(Literal("* [ ]"), &["task_list"], LinePrefix, false),
-    row(Literal("+ [ ]"), &["task_list"], LinePrefix, false),
-    row(
-        Literal("- [x]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(
-        Literal("* [x]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(
-        Literal("+ [x]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(
-        Literal("- [X]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(
-        Literal("* [X]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(
-        Literal("+ [X]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(Literal("[ ]"), &["task_list"], LinePrefix, false),
-    row(
-        Literal("[x]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(
-        Literal("[X]"),
-        &["task_list", "toggle_task"],
-        LinePrefix,
-        false,
-    ),
-    row(Literal("-"), &["bullet_list"], LinePrefix, true),
-    row(Literal("*"), &["bullet_list"], LinePrefix, true),
-    row(Literal("+"), &["bullet_list"], LinePrefix, false),
-    row(Ordered, &["numbered_list"], LinePrefix, true),
-    row(Literal(">"), &["quote_block"], LinePrefix, true),
-    row(Literal("==="), &["heading_1"], LineComplete, false),
+    row(Literal("***"), &["bold", "italic"], Wrapping),
+    row(Literal("___"), &["bold", "italic"], Wrapping),
+    row(Literal("**"), &["bold"], Wrapping),
+    row(Literal("__"), &["bold"], Wrapping),
+    row(Literal("~~"), &["strikethrough"], Wrapping),
+    row(Literal("*"), &["italic"], Wrapping),
+    row(Literal("_"), &["italic"], Wrapping),
+    row(Marker::BacktickRun, &["inline_code"], Wrapping),
+    row(Marker::Link, &["insert_link"], Wrapping),
+    row(Marker::AngleLink, &["insert_link"], Wrapping),
+    row(Marker::Autolink, &["insert_link"], WordComplete),
+    row(Literal("######"), &["heading_6"], LinePrefix),
+    row(Literal("#####"), &["heading_5"], LinePrefix),
+    row(Literal("####"), &["heading_4"], LinePrefix),
+    row(Literal("###"), &["heading_3"], LinePrefix),
+    row(Literal("##"), &["heading_2"], LinePrefix),
+    row(Literal("#"), &["heading_1"], LinePrefix),
+    row(Literal("- [ ]"), &["task_list"], LinePrefix),
+    row(Literal("* [ ]"), &["task_list"], LinePrefix),
+    row(Literal("+ [ ]"), &["task_list"], LinePrefix),
+    row(Literal("- [x]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("* [x]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("+ [x]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("- [X]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("* [X]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("+ [X]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("[ ]"), &["task_list"], LinePrefix),
+    row(Literal("[x]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("[X]"), &["task_list", "toggle_task"], LinePrefix),
+    row(Literal("-"), &["bullet_list"], LinePrefix),
+    row(Literal("*"), &["bullet_list"], LinePrefix),
+    row(Literal("+"), &["bullet_list"], LinePrefix),
+    row(Ordered, &["numbered_list"], LinePrefix),
+    row(Literal(">"), &["quote_block"], LinePrefix),
+    row(Literal("==="), &["heading_1"], LineComplete),
     // `---` under one paragraph line is a setext heading, alone in a block a divider.
-    row(
-        Literal("---"),
-        &["heading_2", "divider"],
-        LineComplete,
-        false,
-    ),
-    row(Literal("***"), &["divider"], LineComplete, false),
-    row(Literal("___"), &["divider"], LineComplete, false),
-    row(Marker::Fence, &["code_block"], LineComplete, false),
-    row(Marker::DelimiterRow, &["table"], LineComplete, false),
+    row(Literal("---"), &["heading_2", "divider"], LineComplete),
+    row(Literal("***"), &["divider"], LineComplete),
+    row(Literal("___"), &["divider"], LineComplete),
+    row(Marker::Fence, &["code_block"], LineComplete),
+    row(Marker::DelimiterRow, &["table"], LineComplete),
 ];
-
-/// The bridge recognises `1.` for the ordered row.
-pub fn bridged() -> impl Iterator<Item = (&'static str, &'static str, Trigger)> {
-    SEQUENCES
-        .iter()
-        .filter(|sequence| sequence.bridged)
-        .map(|sequence| {
-            let marker = match sequence.marker {
-                Literal(literal) => literal,
-                Ordered => "1.",
-                other => unreachable!("the bridge has no pattern {other:?}"),
-            };
-            let [command] = sequence.commands else {
-                unreachable!("the bridge runs one command per row")
-            };
-            (marker, *command, sequence.trigger)
-        })
-}
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Typed {
@@ -829,26 +758,6 @@ mod tests {
         for no in ["| a | b |", "|", "---", "| -x- |", "| : |"] {
             assert!(!Marker::DelimiterRow.matches(no), "{no}");
         }
-    }
-
-    #[test]
-    fn the_bridge_is_handed_the_rows_it_implements_and_no_more() {
-        // The table grew ahead of the rich surface; a row the bridge has no recogniser for would
-        // consume a marker and format nothing.
-        let rows: Vec<_> = bridged().collect();
-        assert_eq!(
-            rows,
-            [
-                ("**", "bold", Wrapping),
-                ("*", "italic", Wrapping),
-                ("_", "italic", Wrapping),
-                ("#", "heading_1", LinePrefix),
-                ("-", "bullet_list", LinePrefix),
-                ("*", "bullet_list", LinePrefix),
-                ("1.", "numbered_list", LinePrefix),
-                (">", "quote_block", LinePrefix),
-            ]
-        );
     }
 
     fn escaped(text: &str, escaped: &[usize]) -> Option<ConversionKind> {

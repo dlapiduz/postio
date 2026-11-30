@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Refuse a browser engine in the Linux app's dependency graph.
+"""Refuse a browser engine in the Linux app's dependency graph, and in the
+Mac's composer.
 
 The reader is Blitz (ADR 0042) and the composer is a native text view
 (ADR 0039), so no part of the app needs WebKit. Without an engine, "the
@@ -7,7 +8,9 @@ composer reaches no network and runs no script" is a fact of the graph
 rather than something an egress test has to keep catching (spec 015 US5).
 
 Reads the manifests, the lock file and the Flatpak manifests as text and
-never runs cargo, so it costs nothing and needs no toolchain.
+never runs cargo, so it costs nothing and needs no toolchain. On the Mac the
+reader is a hardened WKWebView, so `import WebKit` is allowed in the
+reader's files, named below, and nowhere else.
 
 Usage: check-no-browser-engine.py [--root DIR]
 Exit status: 0 clean, 1 an engine is named.
@@ -24,6 +27,19 @@ ENGINE = re.compile(
     re.IGNORECASE,
 )
 
+READER = {
+    "macos/Sources/PostioAppKit/MessageBodyView.swift",
+    "macos/Sources/PostioAppKit/ReaderPolicy.swift",
+    "macos/Sources/PostioAppKit/ReaderView.swift",
+    "macos/Sources/PostioKit/ReaderConfiguration.swift",
+    "macos/Sources/PostioKit/ReaderFind.swift",
+    "macos/Sources/PostioKit/ReaderPaging.swift",
+    "macos/Sources/PostioKit/ReaderSchemeHandlers.swift",
+}
+
+SWIFT_ENGINE = re.compile(r"^\s*(?:@\w+\s+)*import\s+(?:class\s+|struct\s+)?WebKit\b")
+
+
 def scanned(root: Path) -> list[Path]:
     files = [root / "Cargo.toml", root / "Cargo.lock"]
     files += sorted(root.glob("crates/*/Cargo.toml"))
@@ -38,6 +54,13 @@ def violations(root: Path) -> list[str]:
         for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
             for match in ENGINE.finditer(line):
                 found.append(f"{relative}:{number}: names `{match.group(1)}`")
+    for path in sorted(root.glob("macos/Sources/**/*.swift")):
+        relative = path.relative_to(root).as_posix()
+        if relative in READER:
+            continue
+        for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
+            if SWIFT_ENGINE.match(line):
+                found.append(f"{relative}:{number}: imports WebKit outside the reader")
     return found
 
 
@@ -54,9 +77,9 @@ def main(argv: list[str]) -> int:
     for line in found:
         print(line, file=sys.stderr)
     print(
-        "\nA browser engine is back in the graph. The composer is a native text view (ADR 0039)\n"
-        "and the reader is Blitz (ADR 0042): find what pulled it in "
-        "(`cargo tree -i webkit6`) and remove it.",
+        "\nA browser engine is back. The composer is a native text view on both platforms\n"
+        "(ADR 0039) and the Linux reader is Blitz (ADR 0042): find what pulled it in\n"
+        "(`cargo tree -i webkit6`, or the Swift import) and remove it.",
         file=sys.stderr,
     )
     return 1

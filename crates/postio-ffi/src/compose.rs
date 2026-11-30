@@ -87,12 +87,13 @@ pub struct AttachmentFfi {
     pub size: String,
 }
 
-/// A picture put into a draft's body (#1571): the draft with the part on it, and the script that
-/// draws the picture at the caret.
+/// A picture put into a draft's body (#1571): the draft with the part on it, and the part's
+/// content id for the composer to place at the caret.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct InlineImageFfi {
     pub draft: DraftFfi,
-    pub script: String,
+    pub content_id: String,
+    pub alt: String,
 }
 
 /// What will be sent, in the composer footer's words: `html + text/plain`, or `text/plain,

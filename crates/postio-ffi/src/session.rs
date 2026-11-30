@@ -768,25 +768,6 @@ impl Session {
         self.rich_html_of(&text)
     }
 
-    /// The script that applies a mark to the composer's selection; `nil` for a command that is not
-    /// a mark.
-    #[uniffi::method(name = "markScript")]
-    pub fn mark_script_ffi(&self, command: String) -> Option<String> {
-        self.mark_script(&command)
-    }
-
-    /// The script that links the selection to `href`, or `nil` when a message may not point there.
-    #[uniffi::method(name = "linkScript")]
-    pub fn link_script_ffi(&self, href: String) -> Option<String> {
-        self.link_script(&href)
-    }
-
-    /// The one script the composer's editing surface runs, so both frontends run one dialect.
-    #[uniffi::method(name = "editorScript")]
-    pub fn editor_script_ffi(&self) -> String {
-        self.editor_script().to_owned()
-    }
-
     /// Throw a draft away: the row and the server copy.
     #[uniffi::method(name = "discardDraft")]
     pub fn discard_draft_ffi(&self, draft: i64) -> Option<String> {
@@ -2843,27 +2824,6 @@ impl Session {
         postio_body::render(&postio_body::Document::from_text_quoting(text)).1
     }
 
-    /// The script that applies a mark (`postio_ui::compose::mark_script`), shared so both composers
-    /// do the same for `bold`.
-    pub fn mark_script(&self, command: &str) -> Option<String> {
-        postio_ui::compose::mark_script(command)
-    }
-
-    /// The script that links the selection to `href`, or `None` when a message may not point there.
-    /// Gated before the
-    /// document is touched, so a refused scheme is not a link that vanishes at the next parse.
-    pub fn link_script(&self, href: &str) -> Option<String> {
-        postio_ui::compose::link_script(href)
-    }
-
-    /// The composer's editing bridge (`postio_ui::compose::editor_script`): it decides the dialect
-    /// the surface emits, so it
-    /// crosses rather than being rewritten in Swift. Assembled, not the bare constant: the body
-    /// reads `POSTIO_MARKDOWN` without defining it.
-    pub fn editor_script(&self) -> &'static str {
-        postio_ui::compose::editor_script()
-    }
-
     /// Write the draft to the store and answer it with its id; idempotent on that id, or every
     /// autosave would insert a row.
     pub async fn save_draft(&self, edited: crate::DraftFfi) -> Option<crate::DraftFfi> {
@@ -2932,8 +2892,8 @@ impl Session {
         self.write_draft(&database, draft, &edited).await
     }
 
-    /// The bytes first, then the row, and the script only once both are written, so nothing draws a
-    /// picture whose part is not in the store.
+    /// The bytes first, then the row, and the content id only once both are written, so nothing
+    /// draws a picture whose part is not in the store.
     pub async fn insert_inline_image(
         &self,
         edited: crate::DraftFfi,
@@ -2947,15 +2907,15 @@ impl Session {
         };
         let attachment = postio_session::attaching::inline_image(&blobs, &bytes, &mime_type)
             .map_err(|message| crate::ComposeError::Refused { message })?;
-        let script = attachment
+        let alt = attachment
+            .filename
+            .clone()
+            .unwrap_or_else(|| "image".to_owned());
+        let content_id = attachment
             .content_id
             .as_deref()
-            .and_then(|id| {
-                postio_ui::compose::image_script(
-                    id,
-                    attachment.filename.as_deref().unwrap_or("image"),
-                )
-            })
+            .and_then(postio_body::ContentId::parse)
+            .map(|id| id.as_str().to_owned())
             .ok_or_else(|| crate::ComposeError::Refused {
                 message: "The picture could not be given a name the message can refer to."
                     .to_owned(),
@@ -2968,7 +2928,11 @@ impl Session {
         })?;
         draft.attachments.push(attachment);
         let draft = self.write_draft(&database, draft, &edited).await?;
-        Ok(crate::InlineImageFfi { draft, script })
+        Ok(crate::InlineImageFfi {
+            draft,
+            content_id,
+            alt,
+        })
     }
 
     pub async fn attach_remote_image(
