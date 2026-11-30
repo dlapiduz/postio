@@ -18,6 +18,7 @@ mod pool;
 mod selection;
 mod settings;
 mod transport;
+mod wire_date;
 
 use std::collections::BTreeMap;
 use std::fmt;
