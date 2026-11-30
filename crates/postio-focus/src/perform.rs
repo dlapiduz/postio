@@ -575,6 +575,18 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             },
         },
+        Request::EventConflict(event) => Reply::EventConflict(
+            client
+                .event_conflict(event)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::ResolveConflict { event, resolution } => Reply::ConflictResolved(
+            client
+                .resolve_conflict(event, resolution)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
             stamp,
             answer: client

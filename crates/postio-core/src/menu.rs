@@ -102,7 +102,14 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::ToggleCalendar7
         | C::ToggleCalendar8
         | C::ToggleCalendar9
-        | C::ShowAllCalendars => None,
+        | C::ShowAllCalendars
+        | C::ConflictNextField
+        | C::ConflictPreviousField
+        | C::ConflictChooseMine
+        | C::ConflictChooseTheirs
+        | C::KeepMine
+        | C::KeepTheirs
+        | C::SaveMix => None,
         C::PopOut | C::PopIn | C::CloseWindow => Some(M::App),
         C::CalendarsPopover => Some(M::View),
         C::NextInConversation | C::PrevInConversation => Some(M::Go),
@@ -348,6 +355,7 @@ mod tests {
             crate::registry::all().filter(|spec| {
                 spec.contexts != crate::Context::Contacts.as_set()
                     && spec.contexts != crate::Context::CalendarsPopover.as_set()
+                    && spec.contexts != crate::Context::CalendarConflict.as_set()
             })
         };
         let total = counted().count();

@@ -275,3 +275,10 @@ toggle_calendar_7	7
 toggle_calendar_8	8
 toggle_calendar_9	9
 show_all_calendars	0
+conflict_next_field	j | Down
+conflict_previous_field	k | Up
+conflict_choose_mine	h | Left
+conflict_choose_theirs	l | Right
+keep_mine	1
+keep_theirs	2
+save_mix	Return

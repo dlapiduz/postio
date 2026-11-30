@@ -2942,6 +2942,61 @@ button.focus-open-mark {
   background-color: var(--postio-ground);
 }
 
+.focus-grid-detail-head {
+  padding: var(--postio-space-6) var(--postio-space-6) var(--postio-space-4);
+  border-bottom: 1px solid var(--postio-hairline);
+}
+
+.focus-grid-detail-banner {
+  margin: var(--postio-space-4) var(--postio-space-6) 0;
+}
+
+.focus-grid-detail-body {
+  padding: var(--postio-space-2) var(--postio-space-6) var(--postio-space-6);
+}
+
+.focus-grid-detail-title {
+  font-size: var(--postio-text-title);
+  font-weight: var(--postio-font-heading-weight);
+}
+
+.focus-grid-detail-when {
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-detail-heading {
+  margin-top: var(--postio-space-2);
+  font-size: var(--postio-text-label);
+  font-weight: bold;
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-detail-name {
+  color: var(--postio-ink);
+}
+
+.focus-grid-detail-answer {
+  font-size: var(--postio-text-label);
+}
+
+.focus-grid-warning {
+  color: var(--postio-warning);
+}
+
+.focus-grid-avatar {
+  min-width: 1.4rem;
+  min-height: 1.4rem;
+  border-radius: 999px;
+  font-size: var(--postio-text-micro);
+  font-weight: bold;
+  background-color: var(--postio-active-bg);
+  color: var(--postio-ink);
+}
+
+.focus-grid-invitation {
+  min-width: 360px;
+}
+
 .focus-grid-footer {
   padding: var(--postio-space-1) var(--postio-space-4);
   border-top: 1px solid var(--postio-hairline);
@@ -2976,6 +3031,49 @@ button.focus-open-mark {
   border-radius: var(--postio-radius-sm);
   background-color: var(--postio-hover-bg);
   color: var(--postio-ink-secondary);
+}
+
+.focus-grid-conflict {
+  min-width: 640px;
+  padding: var(--postio-space-4) var(--postio-space-6);
+  border-radius: var(--postio-radius-lg);
+}
+
+.focus-grid-conflict-title {
+  font-size: var(--postio-text-title);
+  font-weight: bold;
+}
+
+.focus-grid-conflict-table {
+  border: 1px solid var(--postio-hairline);
+  border-radius: var(--postio-radius-md);
+}
+
+.focus-grid-conflict-head,
+.focus-grid-conflict-field {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-conflict-cell {
+  padding: var(--postio-space-2) var(--postio-space-3);
+  border: 2px solid transparent;
+}
+
+.focus-grid-conflict-differs {
+  font-weight: bold;
+}
+
+.focus-grid-conflict-chosen {
+  border-color: var(--postio-accent);
+  background-color: var(--postio-accent-soft);
+}
+
+.focus-grid-conflict-here {
+  background-color: var(--postio-ground);
+  color: var(--postio-ink);
+  font-weight: bold;
 }
 
 .focus-grid-calendars-popover {

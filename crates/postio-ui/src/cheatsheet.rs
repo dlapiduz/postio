@@ -50,6 +50,7 @@ fn heading(context: Context) -> &'static str {
         Context::Calendar => "Calendar",
         Context::CalendarWindow => "Calendar window",
         Context::CalendarsPopover => "Calendars",
+        Context::CalendarConflict => "A conflict",
     }
 }
 
