@@ -1,6 +1,3 @@
-//! Add account opened from Calendar (spec 017 screen 08): each mail account with its calendars'
-//! state, the selected one's sign-in, and a way to add a mail account first (O4).
-
 use postio_model::calendar::{CalendarOffer, OfferKind, TurnOnRefusal};
 use postio_model::ids::AccountId;
 
@@ -212,7 +209,6 @@ pub fn refusal(refused: &TurnOnRefusal, address: &str) -> String {
     }
 }
 
-/// `selected` past the offers is the Add a mail account row.
 pub fn add_account(
     offers: &[CalendarOffer],
     selected: usize,
