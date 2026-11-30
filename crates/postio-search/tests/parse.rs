@@ -1179,3 +1179,294 @@ fn a_set_only_holds_one_name_valued_field() {
     assert!(Field::From.takes_set() && Field::Label.takes_set() && Field::In.takes_set());
     assert!(!Field::Is.takes_set() && !Field::Header.takes_set() && !Field::After.takes_set());
 }
+
+mod quick_add {
+    use jiff::{SignedDuration, ZonedDateTime};
+    use postio_search::quick_add::{Defaults, Found, Length, QuickAdd, When, parse};
+
+    fn now() -> ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 28, 11, 20, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::fixed(jiff::tz::offset(2)))
+            .unwrap()
+    }
+
+    fn defaults() -> Defaults {
+        Defaults {
+            length: SignedDuration::from_mins(30),
+            lengths: vec![("lunch".to_owned(), SignedDuration::from_hours(1))],
+            calendars: vec![
+                "Work".to_owned(),
+                "Personal".to_owned(),
+                "Team Offsite".to_owned(),
+            ],
+        }
+    }
+
+    fn when_words(when: &When) -> String {
+        match when {
+            When::AllDay(day) => format!("{} all day", day.strftime("%a %-d %b")),
+            When::At { start, end, .. } => format!(
+                "{} {}-{}",
+                start.strftime("%a %-d %b"),
+                start.strftime("%H:%M"),
+                end.strftime("%H:%M")
+            ),
+        }
+    }
+
+    struct Row {
+        line: &'static str,
+        what: &'static str,
+        when: Option<&'static str>,
+        place: Option<&'static str>,
+        invitees: &'static [&'static str],
+        calendar: Option<&'static str>,
+        reminder: Option<i64>,
+    }
+
+    const fn row(line: &'static str, what: &'static str, when: Option<&'static str>) -> Row {
+        Row {
+            line,
+            what,
+            when,
+            place: None,
+            invitees: &[],
+            calendar: None,
+            reminder: None,
+        }
+    }
+
+    fn seen(line: &str, parsed: &QuickAdd) -> String {
+        format!(
+            "{line}: what {:?} when {:?} place {:?} invitees {:?} calendar {:?} reminder {:?}",
+            parsed.what.value,
+            parsed.when.as_ref().map(|when| when_words(&when.value)),
+            parsed.place.as_ref().map(|place| &place.value),
+            parsed
+                .invitees
+                .iter()
+                .map(|name| &name.value)
+                .collect::<Vec<_>>(),
+            parsed.calendar.as_ref().map(|calendar| &calendar.value),
+            parsed
+                .reminder
+                .as_ref()
+                .map(|reminder| reminder.value.as_mins()),
+        )
+    }
+
+    #[test]
+    fn a_table_of_typed_lines_reads_into_its_fields() {
+        let rows = [
+            Row {
+                place: Some("Harbor Café"),
+                invitees: &["Ana"],
+                ..row(
+                    "Lunch with Ana thursday 12:30 at Harbor Café",
+                    "Lunch with Ana",
+                    Some("Thu 1 Oct 12:30-13:30"),
+                )
+            },
+            row(
+                "Dentist tomorrow 3pm",
+                "Dentist",
+                Some("Tue 29 Sep 15:00-15:30"),
+            ),
+            row(
+                "Standup today 4:30pm",
+                "Standup",
+                Some("Mon 28 Sep 16:30-17:00"),
+            ),
+            row(
+                "Call the bank at 16:00",
+                "Call the bank",
+                Some("Mon 28 Sep 16:00-16:30"),
+            ),
+            row(
+                "Review next tuesday 10am",
+                "Review",
+                Some("Tue 29 Sep 10:00-10:30"),
+            ),
+            row(
+                "Ship the release in 2 hours",
+                "Ship the release",
+                Some("Mon 28 Sep 13:20-13:50"),
+            ),
+            row(
+                "Design review friday 3-4pm",
+                "Design review",
+                Some("Fri 2 Oct 15:00-16:00"),
+            ),
+            row(
+                "Retro 11-1pm thursday",
+                "Retro",
+                Some("Thu 1 Oct 11:00-13:00"),
+            ),
+            row(
+                "Planning wednesday 10:00 to 11:30",
+                "Planning",
+                Some("Wed 30 Sep 10:00-11:30"),
+            ),
+            row("Offsite friday", "Offsite", Some("Fri 2 Oct all day")),
+            row(
+                "Mum's birthday tomorrow",
+                "Mum's birthday",
+                Some("Tue 29 Sep all day"),
+            ),
+            row(
+                "Team lunch next week",
+                "Team lunch",
+                Some("Mon 5 Oct all day"),
+            ),
+            row(
+                "Interview 10/2 11am",
+                "Interview",
+                Some("Fri 2 Oct 11:00-11:30"),
+            ),
+            row("Drinks at 6pm", "Drinks", Some("Mon 28 Sep 18:00-18:30")),
+            Row {
+                place: Some("The Anchor"),
+                ..row(
+                    "Drinks at The Anchor at 6pm",
+                    "Drinks",
+                    Some("Mon 28 Sep 18:00-18:30"),
+                )
+            },
+            Row {
+                place: Some("Blue Door"),
+                ..row(
+                    "Coffee @ Blue Door tomorrow 8am",
+                    "Coffee",
+                    Some("Tue 29 Sep 08:00-08:30"),
+                )
+            },
+            Row {
+                place: Some("Luigi's"),
+                invitees: &["Sam"],
+                ..row(
+                    "Dinner with Sam at Luigi's 19:30",
+                    "Dinner with Sam",
+                    Some("Mon 28 Sep 19:30-20:00"),
+                )
+            },
+            row(
+                "Look at the report friday",
+                "Look at the report",
+                Some("Fri 2 Oct all day"),
+            ),
+            Row {
+                invitees: &["Ana", "Ben Ruiz"],
+                calendar: Some("Work"),
+                ..row(
+                    "Sync with Ana and Ben Ruiz monday 2pm on work",
+                    "Sync with Ana and Ben Ruiz",
+                    Some("Mon 28 Sep 14:00-14:30"),
+                )
+            },
+            Row {
+                calendar: Some("Personal"),
+                ..row(
+                    "Gym tomorrow 7am #personal",
+                    "Gym",
+                    Some("Tue 29 Sep 07:00-07:30"),
+                )
+            },
+            Row {
+                calendar: Some("Team Offsite"),
+                ..row(
+                    "Kickoff friday on Team Offsite",
+                    "Kickoff",
+                    Some("Fri 2 Oct all day"),
+                )
+            },
+            Row {
+                reminder: Some(15),
+                ..row(
+                    "Board call friday 9am remind me 15 minutes before",
+                    "Board call",
+                    Some("Fri 2 Oct 09:00-09:30"),
+                )
+            },
+            Row {
+                reminder: Some(60),
+                ..row(
+                    "Flight oct 12 6:45am an hour before",
+                    "Flight",
+                    Some("Mon 12 Oct 06:45-07:15"),
+                )
+            },
+            row(
+                "Workshop friday 9am for 3 hours",
+                "Workshop",
+                Some("Fri 2 Oct 09:00-12:00"),
+            ),
+            row(
+                "Read the quarterly report",
+                "Read the quarterly report",
+                None,
+            ),
+            row("Read 2 chapters", "Read 2 chapters", None),
+            row(
+                "Pick up the morning paper",
+                "Pick up the morning paper",
+                None,
+            ),
+            row("Coffee with the team", "Coffee with the team", None),
+            row("Tag it #urgent", "Tag it #urgent", None),
+        ];
+        for row in rows {
+            let parsed = parse(row.line, now(), &defaults());
+            let expected = format!(
+                "{}: what {:?} when {:?} place {:?} invitees {:?} calendar {:?} reminder {:?}",
+                row.line, row.what, row.when, row.place, row.invitees, row.calendar, row.reminder,
+            );
+            assert_eq!(seen(row.line, &parsed), expected);
+        }
+    }
+
+    fn words(line: &str, found: &Found<impl Sized>) -> String {
+        found.words(line)
+    }
+
+    #[test]
+    fn each_field_names_the_words_it_came_from() {
+        let line = "Lunch with Ana thursday 12:30 at Harbor Café";
+        let parsed = parse(line, now(), &defaults());
+        assert_eq!(words(line, &parsed.what), "Lunch with Ana");
+        assert_eq!(words(line, parsed.when.as_ref().unwrap()), "thursday 12:30");
+        assert_eq!(
+            words(line, parsed.place.as_ref().unwrap()),
+            "at Harbor Café"
+        );
+        assert_eq!(words(line, &parsed.invitees[0]), "Ana");
+    }
+
+    #[test]
+    fn the_title_keeps_words_on_both_sides_of_the_time() {
+        let line = "Call Bob at 3pm about taxes";
+        let parsed = parse(line, now(), &defaults());
+        assert_eq!(parsed.what.value, "Call Bob about taxes");
+        assert_eq!(words(line, &parsed.what), "Call Bob about taxes");
+        assert_eq!(
+            parsed.what.from.len(),
+            2,
+            "two runs of words: {:?}",
+            parsed.what.from
+        );
+    }
+
+    #[test]
+    fn the_length_says_where_it_came_from() {
+        let length = |line: &str| match parse(line, now(), &defaults()).when.unwrap().value {
+            When::At { length, .. } => length,
+            When::AllDay(_) => panic!("{line} is timed"),
+        };
+        assert_eq!(
+            length("Lunch thursday 12:30"),
+            Length::Keyword("lunch".to_owned())
+        );
+        assert_eq!(length("Call thursday 12:30"), Length::Default);
+        assert_eq!(length("Call thursday 12-1pm"), Length::Typed);
+        assert_eq!(length("Call thursday 12:30 for 45 min"), Length::Typed);
+    }
+}

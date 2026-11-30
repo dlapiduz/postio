@@ -16,6 +16,7 @@ pub mod natural;
 mod parser;
 pub mod passage;
 pub mod query;
+pub mod quick_add;
 pub mod relax;
 pub mod results;
 mod size;
