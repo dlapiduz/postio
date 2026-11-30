@@ -11,6 +11,7 @@
 #   scripts/issue-land.sh --refs-only           # Refs, not Closes: the issue is not done yet
 #   scripts/issue-land.sh --closes 12,34        # a batch: the PR closes these too
 #   scripts/issue-land.sh --title "feat(x): y"  # the PR's title, when the first commit's is not it
+#   scripts/issue-land.sh --fixes-nightly       # it fixes a red main: label it so it may merge
 #   scripts/issue-land.sh --detach [args]       # the same, in a process no tool call can kill
 #   scripts/issue-land.sh --status              # what the detached run did, or is doing
 #
@@ -105,7 +106,7 @@ ORIGINAL_ARGS=("$@")
 # path is visible.
 GATE_BUDGET_SECONDS=300
 
-MSG=""; WIP=0; GATES_ONLY=0; MERGE=1; WAIT=0; REFS_ONLY=0; TITLE_ARG=""; CLOSES=""
+MSG=""; WIP=0; GATES_ONLY=0; MERGE=1; WAIT=0; REFS_ONLY=0; TITLE_ARG=""; CLOSES=""; FIXES_NIGHTLY=0
 while [ $# -gt 0 ]; do
     case "$1" in
         -m|--message) MSG="$2"; shift 2 ;;
@@ -115,6 +116,7 @@ while [ $# -gt 0 ]; do
         --wait)       WAIT=1;       shift ;;
         --refs-only)  REFS_ONLY=1;  shift ;;
         --title)      TITLE_ARG="$2"; shift 2 ;;
+        --fixes-nightly) FIXES_NIGHTLY=1; shift ;;
         --closes)     [ $# -ge 2 ] || { echo "--closes needs issue numbers: --closes 12,34" >&2; exit 2; }
                       CLOSES="$2"; shift 2 ;;
         --full|--full-suite)
@@ -131,6 +133,10 @@ if [ -n "$CLOSES" ] && ! printf '%s' "$CLOSES" | grep -qE '^#?[0-9]+(,#?[0-9]+)*
     exit 2
 fi
 CLOSES_LINES=$(printf '%s' "$CLOSES" | tr ',' '\n' | sed -n 's/^#*\([0-9][0-9]*\)$/Closes #\1/p')
+if [ "$FIXES_NIGHTLY" = 1 ] && [ "$WIP" = 1 ]; then
+    echo "--fixes-nightly labels the PR, and --wip opens none: land without --wip." >&2
+    exit 2
+fi
 
 # A landing that runs past this is stuck, not slow: one ran 2 days and 10 hours unnoticed. The
 # watchdog names the phase and stops every process under this one. `exec` keeps the pid, so a
@@ -733,6 +739,17 @@ BODY
 fi
 URL=$(gh pr view --json url -q .url)
 echo "$URL"
+
+# First, while the push's checks are still starting: `Nightly is green` asks for the labels when
+# it runs, and a re-run of it asks again.
+if [ "$FIXES_NIGHTLY" = 1 ]; then
+    if gh pr edit --add-label fixes-nightly >/dev/null 2>&1; then
+        echo "labelled fixes-nightly"
+    else
+        echo "WARNING: could not label $URL fixes-nightly; while main is red it cannot merge" >&2
+        echo "         without it: gh pr edit --add-label fixes-nightly, then re-run the check." >&2
+    fi
+fi
 
 # The storyboard review on a PR that was already open: its body is not rewritten, so a current
 # summary arrives as a comment and a missing or stale one as a labelled warning.
