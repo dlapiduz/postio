@@ -137,12 +137,21 @@ impl Chrome {
         let top = gtk::CenterBox::new();
         top.add_css_class("focus-top-bar");
         let sections = [
-            (CommandId::GoToMail, "Mail"),
-            (CommandId::GoToCalendar, "Calendar"),
+            (CommandId::GoToMail, "Mail", "mail-unread-symbolic"),
+            (
+                CommandId::GoToCalendar,
+                "Calendar",
+                "x-office-calendar-symbolic",
+            ),
         ]
-        .map(|(command, label)| {
-            let button = gtk::Button::with_label(label);
+        .map(|(command, label, icon)| {
+            let content = adw::ButtonContent::builder()
+                .label(label)
+                .icon_name(icon)
+                .build();
+            let button = gtk::Button::builder().child(&content).build();
             button.add_css_class("focus-section");
+            button.set_widget_name(label);
             (command, button)
         });
         let switcher = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -356,8 +365,7 @@ impl Chrome {
         self.sections
             .iter()
             .find(|(_, button)| button.has_css_class("focus-section-active"))
-            .and_then(|(_, button)| button.label())
-            .map(|label| label.to_string())
+            .map(|(_, button)| button.widget_name().to_string())
             .unwrap_or_default()
     }
 
