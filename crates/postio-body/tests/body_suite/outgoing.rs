@@ -225,3 +225,16 @@ fn an_inline_image_from_a_real_message_does_survive() {
         "the backstop must not strip cid: {html}"
     );
 }
+
+#[test]
+fn a_long_plain_paragraph_reopens_from_the_draft_as_one_line() {
+    let sentence = "I would rather take the sign-off question first, while everyone is \
+                    still in the room and awake, because the layout argument eats the hour.";
+    let document = postio_body::Document::from_text(sentence);
+    let body = postio_body::message_body(&document);
+    assert!(
+        body.html.is_none(),
+        "a plain paragraph is filed as text alone"
+    );
+    assert_eq!(postio_body::draft_document(&body), document);
+}

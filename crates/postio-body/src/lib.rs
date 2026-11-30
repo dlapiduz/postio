@@ -38,7 +38,7 @@ pub use edit_ops::{
     MarkSet, Unit, apply, marks_in_force, slice,
 };
 pub use narrow::{Lost, Narrowed, narrow};
-pub use outgoing::{harden, message_body, render};
+pub use outgoing::{draft_document, harden, message_body, render};
 pub use own_text::{own_line, own_text};
 pub use parse::parse;
 pub use position::{BlockContext, DocPosition, Selection, block_at, block_context};

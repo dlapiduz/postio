@@ -2402,7 +2402,7 @@ impl Composer {
             }
         }
         imp.subject.set_text(&draft.subject);
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         // A different draft is a different history: `load` clears the Editor's so undo cannot cross
         // the swap.
         imp.held.take();
@@ -3846,16 +3846,6 @@ impl Completion {
     }
 }
 
-/// HTML is the record (ADR 0004 Q3), so a draft that has one is parsed from it; the text half
-/// covers older drafts and plain messages.
-fn document_of(body: &MessageBody) -> postio_body::Document {
-    match (&body.html, &body.text) {
-        (Some(html), _) => postio_body::parse(html),
-        (None, Some(text)) => postio_body::Document::from_text(text),
-        (None, None) => postio_body::Document::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4214,7 +4204,7 @@ mod tests {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         let draft = reply_draft(CommandId::Reply, &source, &account).expect("a reply");
 
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         let quoted = document
             .blocks
             .iter()
@@ -4264,7 +4254,7 @@ mod tests {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         let draft = reply_draft(CommandId::Reply, &source, &account).expect("a reply");
 
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         let quoted = document
             .blocks
             .iter()
@@ -4303,7 +4293,7 @@ mod tests {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         let draft = reply_draft(CommandId::Reply, &source, &account).expect("a reply");
 
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         let quoted = document
             .blocks
             .iter()
