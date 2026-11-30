@@ -105,7 +105,7 @@ fn row(offer: &CalendarOffer) -> OfferRow {
         ),
         (_, true) => (
             "Calendars on, synced with this account".to_owned(),
-            "on".to_owned(),
+            String::new(),
             Some(RowAction::Manage),
         ),
         (OfferKind::KnownServer, false) if offer.password_help.is_some() => (

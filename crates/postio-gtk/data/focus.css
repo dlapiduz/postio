@@ -2813,7 +2813,8 @@ button.postio-button-ghost.focus-thread-menu-entry {
 }
 
 .focus-calendar-accounts-row.focus-calendar-accounts-selected {
-  background-color: var(--postio-selected-bg);
+  background-color: var(--postio-selected-strong-bg);
+  box-shadow: inset 3px 0 0 var(--postio-ink-secondary);
 }
 
 .focus-calendar-accounts-badge {
