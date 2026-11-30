@@ -104,6 +104,7 @@ final class Engine {
             makeThreadPopovers(session)
             contactsView = ContactsModel(engine: session)
             calendar = CalendarModel(engine: session)
+            rulesList = RulesListModel(engine: session)
             sectionsChanged?()
             contactsSettings = ContactsSettingsModel(
                 engine: session,
@@ -756,6 +757,7 @@ final class Engine {
     @ObservationIgnored private(set) var contactsView: ContactsModel?
 
     @ObservationIgnored private(set) var calendar: CalendarModel?
+    @ObservationIgnored private(set) var rulesList: RulesListModel?
 
     @ObservationIgnored var sectionsChanged: (() -> Void)?
 
@@ -1307,6 +1309,7 @@ final class Engine {
             return
         }
         if contactsSettings?.apply(event) == true { return }
+        if rulesList?.apply(event) == true { return }
         if let calendar, calendar.apply(event) {
             if case .focusSection = event { sectionsChanged?() }
             return

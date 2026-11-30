@@ -53,6 +53,9 @@ struct MainWindow: View {
             if let contacts = engine.contactsView, contacts.isOpen {
                 ContactsScreen(model: contacts)
             }
+            if let rules = engine.rulesList, rules.isOpen {
+                RulesListView(model: rules)
+            }
             if let calendar = engine.calendar, calendar.isOpen {
                 CalendarScreen(model: calendar)
             }
@@ -64,6 +67,7 @@ struct MainWindow: View {
         .animation(nil, value: engine.results?.isOpen)
         .animation(nil, value: engine.contactsView?.isOpen)
         .animation(nil, value: engine.calendar?.isOpen)
+        .animation(nil, value: engine.rulesList?.isOpen)
         .background(HistorySwipeInstaller(engine: engine))
         // A child window rather than an overlay (`CommandBarPanel`).
         .background(MainToolbarInstaller(engine: engine))

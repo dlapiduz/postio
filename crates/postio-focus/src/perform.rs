@@ -484,6 +484,21 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::DigestWaiting { names, stamp } => Reply::DigestWaiting {
+            stamp,
+            answer: client
+                .digest_waiting(names)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::DeleteDigestRule { name, stamp } => Reply::DigestRuleDeleted {
+            stamp,
+            answer: client
+                .delete_digest_rule(name.clone())
+                .await
+                .map_err(|error| error.to_string()),
+            name,
+        },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
             answer: client

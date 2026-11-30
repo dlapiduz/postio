@@ -12,7 +12,6 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         CommandId::ToggleReadingPane,
         "specs/009-focus-macos M4 (the reading pane beside the list comes after parity)",
     ),
-    (CommandId::GoToDigestRules, "specs/009-focus-macos T114"),
     (CommandId::DigestLikeThis, "specs/009-focus-macos T115"),
     (
         CommandId::ContactsToggleEveryone,

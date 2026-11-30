@@ -27,6 +27,7 @@ mod focus_list;
 mod focus_message;
 mod focus_pickers;
 mod focus_reader;
+mod focus_rules;
 mod focus_search;
 mod focus_source;
 mod focus_states;
@@ -128,6 +129,7 @@ pub use focus_reader::{
     FocusMessageColumnFfi, FocusMessageOpenFfi, FocusReaderDocumentFfi, RenderModeWordsFfi,
     TreatmentFfi, focus_message_column,
 };
+pub use focus_rules::{RuleButtonFfi, RuleRowFfi, RulesListFfi};
 pub use focus_search::{
     ConversationOrderFfi, DropdownRowFfi, DropdownRowKindFfi, DropdownSectionFfi, DropdownStateFfi,
     DropdownViewFfi, FileCardFfi, FileCopyFfi, FilePreviewFfi, FilesHeaderFfi, FilterButtonFfi,
