@@ -17,6 +17,8 @@ fn calendar(id: i64, account: Option<i64>, name: &str, shown: bool) -> Calendar 
     }
 }
 
+type KeyNameShown = (Option<String>, String, bool);
+
 fn calendars() -> Vec<Calendar> {
     vec![
         calendar(2, Some(1), "Work", true),
@@ -45,7 +47,7 @@ fn calendars_are_grouped_by_account_and_numbered_in_the_order_shown() {
         Platform::Freedesktop,
     );
     let drawn = popover(&calendars(), &addresses(), &keymap);
-    let said: Vec<(String, Vec<(Option<String>, String, bool)>)> = drawn
+    let said: Vec<(String, Vec<KeyNameShown>)> = drawn
         .groups
         .iter()
         .map(|group| {
