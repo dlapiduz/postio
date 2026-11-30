@@ -115,6 +115,8 @@ impl Req {
             Req::Calendars => "Calendars",
             Req::SetCalendarShown { .. } => "SetCalendarShown",
             Req::SetCalendarDefault { .. } => "SetCalendarDefault",
+            Req::CalendarSync => "CalendarSync",
+            Req::SyncCalendarsNow => "SyncCalendarsNow",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::EventConflict(_) => "EventConflict",
             Req::ResolveConflict { .. } => "ResolveConflict",
@@ -690,6 +692,28 @@ impl Client {
     pub async fn calendars(&self) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
         self.read(Req::Calendars, "the calendars", only!(Resp::Calendars))
             .await
+    }
+
+    pub async fn calendar_sync(
+        &self,
+    ) -> Result<Vec<postio_model::calendar::CalendarSync>, StoreError> {
+        self.read(
+            Req::CalendarSync,
+            "the calendars' sync",
+            only!(Resp::CalendarSync),
+        )
+        .await
+    }
+
+    pub async fn sync_calendars_now(
+        &self,
+    ) -> Result<Vec<postio_model::calendar::CalendarSync>, StoreError> {
+        self.read(
+            Req::SyncCalendarsNow,
+            "syncing the calendars",
+            only!(Resp::CalendarSync),
+        )
+        .await
     }
 
     pub async fn set_calendar_shown(

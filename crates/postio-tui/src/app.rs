@@ -282,6 +282,7 @@ pub struct App {
     state: postio_core::SharedState,
     selection: postio_ui::selection::SelectionState,
     counts: Option<postio_client::protocol::FocusCounts>,
+    calendar_trouble: Option<String>,
     features: crate::places::Features,
     tracked: Vec<postio_model::AccountId>,
     last_synced: Option<jiff::Timestamp>,
@@ -502,6 +503,7 @@ impl App {
             state: postio_core::SharedState::default(),
             selection: postio_ui::selection::SelectionState::new(),
             counts: None,
+            calendar_trouble: None,
             features: crate::places::Features::default(),
             tracked: Vec::new(),
             last_synced: None,
@@ -1677,6 +1679,10 @@ impl App {
             filtered,
             rules,
         }
+    }
+
+    pub fn calendar_trouble(&self) -> Option<&str> {
+        self.calendar_trouble.as_deref()
     }
 
     pub fn sync_label(&self) -> postio_ui::focus_state::SyncLabel {

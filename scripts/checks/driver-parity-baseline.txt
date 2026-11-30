@@ -6,6 +6,7 @@ postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 01
 postio-ffi Input::CalendarShownSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
 postio-ffi Input::ClockTick # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-ffi Input::EditRule
@@ -19,6 +20,7 @@ postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/0
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
+postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
@@ -74,6 +76,7 @@ postio-tui Input::CalendarShownSet # the terminal has no Calendars pane yet (spe
 postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarsSettingsClosed # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Input::CalendarsSettingsOpened # the terminal has no Calendars pane yet (specs/017 T036)
+postio-tui Input::CalendarsSyncNow # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Input::Config
 postio-tui Input::ContactArrival
 postio-tui Input::ContactCardSwitch

@@ -2476,6 +2476,11 @@ impl FocusWindow {
                     settings.panel().show_calendars(view);
                 }
             }
+            Intent::CalendarTrouble(line) => {
+                if let Some(chrome) = self.chrome() {
+                    chrome.set_calendar_trouble(line.as_deref());
+                }
+            }
             Intent::ContactEdit(edit) => {
                 if let Some(view) = self.contacts() {
                     view.show_edit(edit.as_deref().cloned());
@@ -2765,6 +2770,11 @@ impl FocusWindow {
             #[weak(rename_to = window)]
             self,
             move |id| window.act(id)
+        ));
+        chrome.connect_calendar_trouble(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move || window.open_settings_at(postio_ui::settings::Section::Calendars)
         ));
         let titlebar = gtk::WindowHandle::new();
         titlebar.set_child(Some(chrome.top_bar()));

@@ -527,3 +527,90 @@ async fn a_standing_conflict_keeps_the_first_base_and_the_latest_server_copy_unt
     assert_eq!(marked().await, [false]);
     assert_eq!(calendars.conflict_of(event).await.expect("read"), None);
 }
+
+#[tokio::test]
+async fn each_account_s_sync_says_when_it_last_synced_and_what_waits() {
+    use postio_model::calendar::{CalendarSync, EventStatus, QueuedChange, QueuedKind};
+    use postio_storage::repository::{ChangeKind, ChangeState, StoredEvent};
+
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await.id;
+    let calendars = CalendarRepository::new(&connection);
+    let at = jiff::Timestamp::from_second(1_790_000_000).unwrap();
+    let remote = |href: &str| NewCalendar {
+        account: Some(account),
+        href: Some(href.to_owned()),
+        name: href.to_owned(),
+        colour: None,
+        writable: true,
+        schedules: false,
+    };
+    let work = calendars
+        .upsert_remote(account, &remote("work"))
+        .await
+        .expect("added");
+    let home = calendars
+        .upsert_remote(account, &remote("home"))
+        .await
+        .expect("added");
+    calendars.set_synced(work, None, at).await.expect("synced");
+    let earlier = at - jiff::SignedDuration::from_mins(5);
+    calendars
+        .set_synced(home, None, earlier)
+        .await
+        .expect("synced");
+    let lunch = calendars
+        .put_event(&StoredEvent {
+            calendar: work,
+            uid: "lunch@example.com".to_owned(),
+            href: None,
+            etag: None,
+            object: b"BEGIN:VCALENDAR\r\nEND:VCALENDAR\r\n".to_vec(),
+            title: "Lunch with Ana".to_owned(),
+            location: String::new(),
+            starts_at: at,
+            recurs: false,
+            status: EventStatus::Confirmed,
+            my_partstat: None,
+            source_message: None,
+        })
+        .await
+        .expect("an event");
+    calendars
+        .record_change(Some(lunch), work, ChangeKind::Create, None, None, at)
+        .await
+        .expect("queued");
+    calendars
+        .record_change(None, home, ChangeKind::Delete, None, Some("gone.ics"), at)
+        .await
+        .expect("queued");
+    let sent = calendars
+        .record_change(Some(lunch), work, ChangeKind::Update, None, None, at)
+        .await
+        .expect("queued");
+    calendars
+        .settle(sent, ChangeState::Sent)
+        .await
+        .expect("settled");
+
+    assert_eq!(
+        calendars.sync_overview().await.expect("read"),
+        vec![CalendarSync {
+            account,
+            synced_at: Some(earlier),
+            trouble: None,
+            queued: vec![
+                QueuedChange {
+                    title: Some("Lunch with Ana".to_owned()),
+                    kind: QueuedKind::New,
+                },
+                QueuedChange {
+                    title: None,
+                    kind: QueuedKind::Removed,
+                },
+            ],
+        }],
+        "the account is as fresh as its stalest calendar, and only queued changes wait"
+    );
+}

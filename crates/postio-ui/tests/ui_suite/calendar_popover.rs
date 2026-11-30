@@ -129,7 +129,7 @@ fn each_row_says_which_default_it_is_or_that_it_is_read_only() {
 
 #[test]
 fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
-    let drawn = postio_ui::calendar::settings::settings(&with_defaults(), &addresses());
+    let drawn = postio_ui::calendar::settings::settings(&with_defaults(), &addresses(), Vec::new());
     let rows: Vec<_> = drawn.groups.iter().flat_map(|group| &group.rows).collect();
     let work = rows.iter().find(|row| row.name == "Work").expect("Work");
     assert_eq!(work.default_for, Some(CalendarDefault::WorkHours));

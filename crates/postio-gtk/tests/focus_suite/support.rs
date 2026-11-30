@@ -351,8 +351,26 @@ impl Fixture {
         self.open_sized(None).await
     }
 
+    pub async fn open_wired(
+        &self,
+        configure: impl FnOnce(postio_session::Wiring) -> postio_session::Wiring,
+    ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
+        let blobs = BlobStore::open(self.blobs.path().to_path_buf(), &test_support::blob_keys())
+            .expect("a blob store");
+        let host = Host::start(self.database.clone(), blobs, configure).expect("a host");
+        self.open_on(host, None).await
+    }
+
     pub async fn open_sized(
         &self,
+        size: Option<(i32, i32)>,
+    ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
+        self.open_on(self.host(), size).await
+    }
+
+    async fn open_on(
+        &self,
+        host: Host,
         size: Option<(i32, i32)>,
     ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
         use gtk::prelude::*;
@@ -361,8 +379,7 @@ impl Fixture {
             window.set_default_size(width, height);
         }
         window.present();
-        let session =
-            postio_gtk::startup::adopt(&window, self.host(), &postio_config::Config::default());
+        let session = postio_gtk::startup::adopt(&window, host, &postio_config::Config::default());
         let client = session.client().clone();
         keep(session);
         assert!(

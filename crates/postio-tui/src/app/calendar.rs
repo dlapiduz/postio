@@ -189,6 +189,48 @@ mod tests {
     }
 
     #[test]
+    fn a_broken_calendar_account_takes_the_sync_label_until_it_is_fixed() {
+        use crate::app::Input;
+        use postio_model::calendar::{CalendarSync, SyncTrouble, TroubleKind};
+        let mut app = app((100, 24));
+        let account = crate::test_support::account();
+        let broken = CalendarSync {
+            account: account.id,
+            synced_at: None,
+            trouble: Some(SyncTrouble {
+                kind: TroubleKind::Password,
+                since: local(23, 9, 2),
+            }),
+            queued: Vec::new(),
+        };
+        let serve = |app: &mut App, sync: CalendarSync| {
+            let heard = update(app, Input::Host(postio_core::Event::CalendarChanged));
+            serve_focus(app, heard, |request| match request {
+                Request::CalendarSync => Some(Reply::CalendarSync(Ok(vec![sync.clone()]))),
+                Request::Calendars { stamp } => Some(Reply::Calendars {
+                    stamp: *stamp,
+                    answer: Ok((Vec::new(), vec![account.clone()])),
+                }),
+                _ => None,
+            });
+        };
+
+        serve(&mut app, broken.clone());
+        let drawn = screen(100, 24, &app);
+        let line = format!("{} needs a new password", account.address.address);
+        assert!(drawn.contains(&line), "{drawn}");
+
+        serve(
+            &mut app,
+            CalendarSync {
+                trouble: None,
+                ..broken
+            },
+        );
+        assert!(!screen(100, 24, &app).contains(&line));
+    }
+
+    #[test]
     fn g_e_draws_agenda_under_its_days_and_return_opens_an_event_that_escape_closes() {
         let mut app = app((100, 24));
         app.clock_for_tests(now());
