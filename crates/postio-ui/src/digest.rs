@@ -619,7 +619,7 @@ mod tests {
         let weekly = toml(
             "[[focus.digests]]\nname = \"N\"\nmatch = [\"from:a@b.test\"]\ncadence = \"weekly\"\nday = \"sunday\"\nat = \"09:00\"\n",
         );
-        assert_eq!(rule_when(&weekly).as_deref(), Some("Daily, 09:00"));
+        assert_eq!(rule_when(&weekly).as_deref(), Some("Weekly, Sunday 09:00"));
         let daily = toml(
             "[[focus.digests]]\nname = \"N\"\nmatch = [\"from:a@b.test\"]\ncadence = \"daily\"\nat = \"08:00\"\n",
         );
@@ -775,7 +775,7 @@ mod tests {
         assert_eq!(archive_all(14), "Archive all 14");
         assert_eq!(rule_line(None), "Edit rule and cadence");
         assert_eq!(
-            rule_line(Some("Daily, 09:00")),
+            rule_line(Some("Weekly, Sunday 09:00")),
             "Weekly, Sunday 09:00 \u{b7} Edit rule and cadence"
         );
         assert_eq!(source_line(Some(1), 14), "Source 2 of 14");
