@@ -36,6 +36,8 @@ pub fn wrap(text: &str, prefix: &str, width: usize) -> String {
         }
         current.push_str(word);
     }
+    // A space before a hard break would read as a soft one (RFC 3676 §4.2).
+    current.truncate(current.trim_end_matches(' ').len());
     lines.push(current);
 
     let last = lines.len() - 1;

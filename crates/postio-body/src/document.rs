@@ -394,8 +394,11 @@ impl Document {
                 // Not `inlines.is_empty()`: a span that unwrapped to nothing would drop a leading
                 // hard break.
                 let mut first_span = true;
-                for line in para.split('\n') {
-                    let fixed = !line.ends_with(' ');
+                let lines: Vec<&str> = para.split('\n').collect();
+                let last = lines.len() - 1;
+                for (index, line) in lines.into_iter().enumerate() {
+                    // A soft line that ends the paragraph ends it all the same.
+                    let fixed = !line.ends_with(' ') || index == last;
                     span.push(line);
                     if fixed {
                         if !first_span {
@@ -1504,7 +1507,8 @@ mod plain_text {
         ])]);
         for rendered in both(&document) {
             assert_eq!(
-                rendered, "italic ~~or not~~ ? ",
+                rendered.trim_end(),
+                "italic ~~or not~~ ?",
                 "Markdown reads no strike that opens on a space"
             );
         }

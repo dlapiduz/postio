@@ -238,3 +238,28 @@ fn a_long_plain_paragraph_reopens_from_the_draft_as_one_line() {
     );
     assert_eq!(postio_body::draft_document(&body), document);
 }
+
+#[test]
+fn a_line_typed_up_to_a_space_survives_the_draft_and_keeps_its_breaks() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let typed = Document {
+        blocks: vec![
+            Block::Paragraph(vec![text("first line "), Inline::Break, text("second ")]),
+            Block::Paragraph(vec![text("next ")]),
+        ],
+    };
+    let body = postio_body::message_body(&typed);
+    let wire = body.text.as_deref().unwrap_or_default();
+    assert!(
+        wire.lines().all(|line| !line.ends_with(' ')),
+        "a hard line ending in a space reads as a soft one, so the recipient's client joins it \
+         to the next: {wire:?}"
+    );
+    let trimmed = Document {
+        blocks: vec![
+            Block::Paragraph(vec![text("first line"), Inline::Break, text("second")]),
+            Block::Paragraph(vec![text("next")]),
+        ],
+    };
+    assert_eq!(postio_body::draft_document(&body), trimmed);
+}
