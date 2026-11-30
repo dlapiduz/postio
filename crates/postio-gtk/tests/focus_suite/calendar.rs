@@ -557,6 +557,17 @@ pub fn shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar() {
             window.calendar().is_some(),
             "Escape closes only the popover"
         );
+
+        assert_eq!(
+            view.grid().calendars_key_said(),
+            "C",
+            "the button teaches its key"
+        );
+        view.grid().click_calendars();
+        assert!(
+            crate::settle_until(async || view.grid().calendars_popover_said().is_some()).await,
+            "clicking the button opens the popover"
+        );
     });
 }
 

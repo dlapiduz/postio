@@ -73,6 +73,7 @@ pub struct CalendarScreen {
     pub empty: Option<String>,
     pub loaded: bool,
     pub calendars: Option<String>,
+    pub calendars_key: Option<String>,
     pub popover: Option<super::popover::CalendarsPopover>,
 }
 
@@ -445,6 +446,7 @@ pub fn screen(frame: &Frame<'_>, keymap: &Keymap) -> CalendarScreen {
         subtitle,
         views,
         today_key: hints::key(keymap, CommandId::CalendarToday),
+        calendars_key: hints::key(keymap, CommandId::CalendarsPopover),
         day_height: 24.0 * HOUR_HEIGHT,
         scroll_minute: FIRST_SHOWN_HOUR * 60,
         panel_width: if drawn == GridView::Day {

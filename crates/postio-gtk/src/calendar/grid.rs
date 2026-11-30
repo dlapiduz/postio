@@ -20,7 +20,7 @@ pub struct GridSurface {
     root: gtk::Box,
     title: gtk::Label,
     subtitle: gtk::Label,
-    today: KeycapButton,
+    today: Rc<KeycapButton>,
     tabs: gtk::Box,
     pages: gtk::Stack,
     header: gtk::Fixed,
@@ -35,7 +35,7 @@ pub struct GridSurface {
     footer: gtk::Box,
     summary: gtk::Label,
     empty: gtk::Label,
-    calendars: gtk::Button,
+    calendars: Rc<KeycapButton>,
     calendars_popover: gtk::Box,
     screen: Rc<RefCell<Option<CalendarScreen>>>,
     sent_width: Cell<f32>,
@@ -95,12 +95,13 @@ impl GridSurface {
         }
         let title = label("", "focus-grid-title");
         let subtitle = label("", "dim-label");
-        let today = KeycapButton::new(
+        let today = Rc::new(KeycapButton::new(
             Some(CommandId::CalendarToday),
             "Today",
             "focus-grid-today",
             false,
-        );
+        ));
+        KeycapButton::arm(&today);
         let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         tabs.add_css_class("linked");
         tabs.add_css_class("focus-grid-tabs");
@@ -114,11 +115,15 @@ impl GridSurface {
         bar.append(&subtitle);
         bar.append(&today.widget());
         bar.append(&spacer);
-        let calendars = gtk::Button::new();
-        calendars.add_css_class("flat");
-        calendars.add_css_class("focus-grid-calendars");
-        calendars.set_visible(false);
-        bar.append(&calendars);
+        let calendars = Rc::new(KeycapButton::new(
+            Some(CommandId::CalendarsPopover),
+            "",
+            "focus-grid-calendars",
+            false,
+        ));
+        KeycapButton::arm(&calendars);
+        calendars.widget().set_visible(false);
+        bar.append(&calendars.widget());
         bar.append(&tabs);
 
         let header = gtk::Fixed::new();
@@ -261,7 +266,7 @@ impl GridSurface {
         let act = Rc::clone(&surface.act);
         surface
             .calendars
-            .connect_clicked(move |_| act(CommandId::CalendarsPopover));
+            .connect_clicked(move || act(CommandId::CalendarsPopover));
         let screen = Rc::clone(&surface.screen);
         surface.canvas.set_draw_func(move |_, cairo, width, _| {
             if let Some(screen) = screen.borrow().as_ref() {
@@ -325,9 +330,12 @@ impl GridSurface {
             ));
         }
         self.summary.set_label(&screen.summary);
-        self.calendars.set_visible(screen.calendars.is_some());
+        self.calendars
+            .widget()
+            .set_visible(screen.calendars.is_some());
         self.calendars
             .set_label(screen.calendars.as_deref().unwrap_or_default());
+        self.calendars.set_key(screen.calendars_key.as_deref());
         self.show_calendars(screen.popover.as_ref());
         self.empty.set_visible(screen.empty.is_some());
         self.empty
@@ -657,9 +665,19 @@ impl GridSurface {
 
     pub fn calendars_said(&self) -> Option<String> {
         self.calendars
+            .widget()
             .is_visible()
-            .then(|| self.calendars.label().map(|label| label.to_string()))
-            .flatten()
+            .then(|| self.calendars.label())
+    }
+
+    pub fn calendars_key_said(&self) -> String {
+        self.calendars.key()
+    }
+
+    pub fn click_calendars(&self) {
+        if let Ok(button) = self.calendars.widget().downcast::<gtk::Button>() {
+            button.emit_clicked();
+        }
     }
 
     pub fn calendars_popover_said(&self) -> Option<Vec<(String, bool)>> {
