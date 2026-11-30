@@ -25,6 +25,7 @@ enum Aim {
     Before(Order),
     Keep(String),
     StartsAt(jiff::Timestamp),
+    Near(String, Order),
 }
 
 type Order = (Moment, Moment, String, String);
@@ -138,6 +139,18 @@ impl Grid {
                 .map(|event| event.id.clone())
                 .or(kept),
             Aim::StartsAt(_) => kept,
+            Aim::Near(key, from) => visible
+                .iter()
+                .any(|event| event.id == key)
+                .then_some(key)
+                .or_else(|| {
+                    visible
+                        .iter()
+                        .find(|event| order(event) > from)
+                        .or_else(|| visible.iter().rev().find(|event| order(event) < from))
+                        .map(|event| event.id.clone())
+                })
+                .or_else(|| first_on(anchor)),
             Aim::Keep(key) => visible
                 .iter()
                 .any(|event| event.id == key)
@@ -347,9 +360,10 @@ impl FocusController {
                 grid.anchor = day;
             }
         }
-        grid.aim = follow
-            .map(Aim::StartsAt)
-            .or_else(|| grid.cursor.clone().map(Aim::Keep));
+        let near = grid
+            .ringed()
+            .map(|event| Aim::Near(event.id.clone(), order(event)));
+        grid.aim = follow.map(Aim::StartsAt).or(near);
         if shown {
             self.grid_read(true)
         } else {

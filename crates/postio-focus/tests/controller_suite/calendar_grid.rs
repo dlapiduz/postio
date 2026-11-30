@@ -535,3 +535,30 @@ fn v_on_gtk_s_grid_moves_the_ringed_event() {
     let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
     assert_eq!(editor_shown(&opened), Some(true));
 }
+
+#[test]
+fn a_deleted_ring_moves_to_the_next_event_when_the_range_is_read_again() {
+    let mut focus = gtk();
+    let _ = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let asked = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the range is read again");
+    let found = store()
+        .into_iter()
+        .filter(|found| found.entry.event != EventId::new(2))
+        .collect();
+    let drawn_again = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(found),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        drawn(&drawn_again).as_ref().and_then(ringed).as_deref(),
+        Some("Harbor API review"),
+        "the ring goes to the event after the deleted one"
+    );
+}
