@@ -41,8 +41,6 @@ pub(super) fn queue(inner: &Inner) {
     });
 }
 
-// GTK can't remove an overlay (gtk_text_view_remove knows only anchored children), so
-// overlays are kept, moved and hidden; a removed one stayed drawn under the new one.
 fn place(inner: &Inner) {
     let mut overlays = Overlays {
         inner,
@@ -126,8 +124,6 @@ fn code_labels(overlays: &mut Overlays) {
     }
 }
 
-// GTK skips drawing a paragraph with no characters, so its paragraph background
-// too: an empty code line gets its ground from here instead.
 fn empty_code_grounds(overlays: &mut Overlays) {
     let inner = overlays.inner;
     let width = inner.view.visible_rect().width();

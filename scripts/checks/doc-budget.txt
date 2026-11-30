@@ -74,8 +74,9 @@ docs/decisions/0049-each-layer-asserts-its-own-question.md 386
 docs/decisions/0050-a-folder-is-created-locally-first.md 263
 docs/decisions/README.md 955
 docs/field-report.md 1717
-docs/gotchas.md 102
+docs/gotchas.md 110
 docs/gotchas/build.md 589
+docs/gotchas/composer.md 119
 docs/gotchas/gtk.md 323
 docs/gotchas/macos.md 339
 docs/gotchas/safety.md 247

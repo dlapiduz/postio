@@ -1892,8 +1892,6 @@ impl Composer {
         imp.source_notice.clone()
     }
 
-    // A key a text field keeps, such as `shift+Return`, never reaches the window's resolver, so
-    // the body runs the commands bound to one itself.
     fn body_key_command(&self, key: gdk::Key, state: gdk::ModifierType) -> Option<CommandId> {
         let chord = crate::keys::chord(key, state)?;
         if chord.survives_text_entry() || matches!(chord.key, postio_ui::keymap::Key::Char(_)) {

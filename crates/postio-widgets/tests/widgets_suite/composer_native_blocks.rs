@@ -261,10 +261,9 @@ pub fn every_line_of_a_code_block_sits_on_its_ground_while_typed() {
     let first = pixels(x, middle(0));
     for line in 1..=2 {
         let here = pixels(x, middle(line));
-        // Cairo and GSK round the one colour a level apart.
         assert!(
             here.iter().zip(first).all(|(a, b)| a.abs_diff(b) <= 2),
-            "line {line} is {here:?} and the first {first:?}: one ground, not layers"
+            "line {line} is {here:?} and the first {first:?}: one ground, not layers (Cairo and GSK round a level apart)"
         );
     }
     shown.assert_in_step();

@@ -268,7 +268,6 @@ pub fn outdent(text: &str, selection: Range<usize>) -> Edit {
 /// the line after it.
 pub fn line_break(text: &str, selection: Range<usize>) -> Edit {
     let Range { start, end } = clamp(text, selection);
-    // CommonMark's other hard break, two trailing spaces, can't be seen in the view.
     let head = format!("{}\\\n", &text[..start]);
     let caret = head.len();
     Edit::caret(format!("{head}{}", &text[end..]), caret)
@@ -583,7 +582,7 @@ mod tests {
     }
 
     #[test]
-    fn a_line_break_is_a_backslash_and_a_newline_in_place_of_the_selection() {
+    fn a_line_break_is_a_backslash_not_two_spaces_nobody_sees() {
         assert_eq!(run(line_break, "one|two"), "one\\\n|two");
         assert_eq!(run(line_break, "a «b c» d"), "a \\\n| d");
     }
