@@ -496,10 +496,12 @@ enum ComposeTextStyle {
                 [.foregroundColor: NSColor.secondaryLabelColor, .backgroundColor: ground,
                  quote: true],
                 range: range)
-            if let foldedFrom, Int(foldedFrom) < end {
+            if let foldedFrom, Int(foldedFrom) + 1 < end {
+                let hidden = NSRange(location: Int(foldedFrom) + 1, length: end - Int(foldedFrom) - 1)
                 storage.addAttributes(
-                    [.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear],
-                    range: NSRange(location: Int(foldedFrom), length: end - Int(foldedFrom)))
+                    [.font: NSFont.systemFont(ofSize: 0.01), .foregroundColor: NSColor.clear,
+                     .paragraphStyle: folded],
+                    range: hidden)
             }
         case .table:
             storage.addAttributes(
@@ -522,6 +524,13 @@ enum ComposeTextStyle {
         }
         return [.attachment: attachment, .toolTip: alt]
     }
+
+    private static let folded: NSParagraphStyle = {
+        let style = NSMutableParagraphStyle()
+        style.minimumLineHeight = 0.01
+        style.maximumLineHeight = 0.01
+        return style
+    }()
 
     private static let rule: NSImage = NSImage(size: NSSize(width: 480, height: 13), flipped: false) {
         rect in
