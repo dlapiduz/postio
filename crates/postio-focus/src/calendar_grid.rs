@@ -176,6 +176,7 @@ pub(crate) struct Grids {
     pub(crate) calendars: crate::quick_add::Calendars,
     popover: bool,
     conflict: Option<(postio_model::calendar::EventConflict, Choosing)>,
+    left_standing: Option<(postio_model::calendar::EventConflict, Choosing)>,
 }
 
 impl Default for Grids {
@@ -187,6 +188,7 @@ impl Default for Grids {
             calendars: crate::quick_add::Calendars::default(),
             popover: false,
             conflict: None,
+            left_standing: None,
         }
     }
 }
@@ -265,7 +267,7 @@ impl FocusController {
             C::KeepTheirs => ConflictResolution::KeepTheirs,
             C::SaveMix => ConflictResolution::Mix(choosing.mix(conflict)),
             C::Back => {
-                self.grids.conflict = None;
+                self.grids.left_standing = self.grids.conflict.take();
                 return Some(self.draw_grid());
             }
             C::CheatSheet => return None,
@@ -273,6 +275,12 @@ impl FocusController {
         };
         let event = conflict.event;
         self.grids.conflict = None;
+        self.grids.left_standing = None;
+        if let Some(grid) = self.grids.state.as_mut() {
+            grid.aim = grid
+                .ringed()
+                .map(|event| Aim::Near(event.id.clone(), order(event)));
+        }
         let mut steps = vec![Step::Ask(Request::ResolveConflict { event, resolution })];
         steps.extend(self.draw_grid());
         Some(steps)
@@ -460,7 +468,10 @@ impl FocusController {
         let (stamp, answer) = match reply {
             Reply::CalendarRange { stamp, answer } => (stamp, answer),
             Reply::EventConflict(Ok(Some(conflict))) if self.grid_shown() => {
-                let choosing = Choosing::new(&conflict);
+                let choosing = match self.grids.left_standing.take() {
+                    Some((before, choosing)) if before == *conflict => choosing,
+                    _ => Choosing::new(&conflict),
+                };
                 self.grids.conflict = Some((*conflict, choosing));
                 return self.draw_grid();
             }
@@ -798,6 +809,9 @@ impl FocusController {
                 &TimeZone::system(),
             )
         });
+        if let Some(table) = &drawn.conflict {
+            drawn.footer = table.keys.clone();
+        }
         drawn.popover = self.grids.popover.then(|| {
             postio_ui::calendar::popover::popover(
                 &calendars.list,

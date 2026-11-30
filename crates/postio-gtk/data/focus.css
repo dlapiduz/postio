@@ -3016,7 +3016,9 @@ button.focus-open-mark {
 }
 
 .focus-grid-conflict-here {
-  color: var(--postio-accent-text);
+  background-color: var(--postio-ground);
+  color: var(--postio-ink);
+  font-weight: bold;
 }
 
 .focus-grid-calendars-popover {

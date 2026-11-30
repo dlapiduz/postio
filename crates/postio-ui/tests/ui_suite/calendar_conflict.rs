@@ -146,7 +146,7 @@ fn the_table_says_each_field_both_sides_and_rings_what_each_one_keeps() {
             ),
             (
                 "Notes".to_owned(),
-                String::new(),
+                "None".to_owned(),
                 "Ana: I booked a table by the window".to_owned(),
                 true,
                 Some(())
@@ -193,6 +193,7 @@ fn the_table_says_each_field_both_sides_and_rings_what_each_one_keeps() {
             ("Keep mine".to_owned(), "1".to_owned()),
             ("Keep theirs".to_owned(), "2".to_owned()),
             ("Save the mix".to_owned(), "Return".to_owned()),
+            ("Decide later".to_owned(), "Escape".to_owned()),
         ]
     );
 }

@@ -1119,3 +1119,39 @@ fn one_and_two_keep_a_whole_side_and_escape_leaves_the_conflict_standing() {
         "Escape closes only the table"
     );
 }
+
+#[test]
+fn a_choice_made_before_escape_is_still_there_when_the_table_opens_again() {
+    use postio_model::calendar::{ConflictField, ConflictResolution, ConflictSide};
+    let (mut focus, _) = conflict_opened();
+    let _ = focus.handle_on(Input::Command(CommandId::ConflictChooseTheirs), &NoRows);
+    let _ = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let ticket = asks(&opened)
+        .into_iter()
+        .find_map(|(ticket, request)| {
+            matches!(request, Request::EventConflict(_)).then_some(ticket)
+        })
+        .expect("the conflict is read again");
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventConflict(Ok(Some(Box::new(lunch_conflict())))),
+        ),
+        &NoRows,
+    );
+    assert!(
+        drawn(&shown)
+            .and_then(|screen| screen.conflict)
+            .is_some_and(|table| table.keys.iter().any(|hint| hint.label == "decide later")),
+        "the bar under the table teaches its own keys"
+    );
+    let saved = focus.handle_on(Input::Command(CommandId::SaveMix), &NoRows);
+    assert_eq!(
+        resolution(&saved),
+        Some(ConflictResolution::Mix(vec![
+            (ConflictField::Title, ConflictSide::Theirs),
+            (ConflictField::Notes, ConflictSide::Mine),
+        ]))
+    );
+}

@@ -701,13 +701,11 @@ impl GridSurface {
         }
         for (at, row) in table.rows.iter().enumerate() {
             let line = i32::try_from(at + 1).unwrap_or(i32::MAX);
-            grid.attach(
-                &label(&row.label, "focus-grid-conflict-field"),
-                0,
-                line,
-                1,
-                1,
-            );
+            let field = label(&row.label, "focus-grid-conflict-field");
+            if row.here {
+                field.add_css_class("focus-grid-conflict-here");
+            }
+            grid.attach(&field, 0, line, 1, 1);
             for (column, text, side) in [
                 (1, &row.mine, postio_model::calendar::ConflictSide::Mine),
                 (2, &row.theirs, postio_model::calendar::ConflictSide::Theirs),

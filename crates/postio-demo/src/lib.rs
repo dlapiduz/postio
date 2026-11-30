@@ -753,7 +753,10 @@ async fn changed_on_both_sides(
     let base = moved(-60);
     let theirs = moved(30).replace(
         "LOCATION:",
-        "DESCRIPTION:Ana: I booked a table by the window\r\nLOCATION:",
+        &format!(
+            "DESCRIPTION:Ana: I booked a table by the window\r\nLAST-MODIFIED:{}\r\nLOCATION:",
+            stamp(start - jiff::SignedDuration::from_mins(109))
+        ),
     );
     let change = calendars
         .record_change(

@@ -23,6 +23,7 @@ pub struct ConflictTable {
     pub rows: Vec<ConflictTableRow>,
     pub foot: String,
     pub buttons: Vec<(CommandId, Hint)>,
+    pub keys: Vec<Hint>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -99,7 +100,9 @@ fn label(field: &ConflictField) -> String {
 
 fn words(value: &FieldValue, zone: &TimeZone) -> String {
     match value {
+        FieldValue::Text(text) if text.is_empty() => "None".to_owned(),
         FieldValue::Text(text) => text.clone(),
+        FieldValue::People(people) if people.is_empty() => "None".to_owned(),
         FieldValue::People(people) => people.join(", "),
         FieldValue::MinutesBefore(minutes) if minutes.is_empty() => "None".to_owned(),
         FieldValue::MinutesBefore(minutes) => minutes
@@ -173,11 +176,11 @@ pub fn table(
         ),
         None => format!("{server}, changed on another device"),
     };
-    let key = |command| crate::hints::key(keymap, command).unwrap_or_default();
     let buttons = [
         (CommandId::KeepMine, "Keep mine"),
         (CommandId::KeepTheirs, "Keep theirs"),
         (CommandId::SaveMix, "Save the mix"),
+        (CommandId::Back, "Decide later"),
     ]
     .into_iter()
     .filter_map(|(command, label)| Some((command, crate::hints::hint(keymap, command, label)?)))
@@ -186,16 +189,31 @@ pub fn table(
         title: format!("{} changed in two places", conflict.title),
         line: format!(
             "You changed it here, and it was changed on {server} too. Pick a side for each \
-             field that differs; the rest is the same."
+             field that differs."
         ),
         mine_heading: "On this computer".to_owned(),
         theirs_heading,
         rows,
-        foot: format!(
-            "{} keeps all of yours \u{b7} {} keeps all of theirs",
-            key(CommandId::KeepMine),
-            key(CommandId::KeepTheirs)
-        ),
+        foot: "Fields not shown in bold are the same on both sides.".to_owned(),
         buttons,
+        keys: [
+            crate::hints::pair(
+                keymap,
+                CommandId::ConflictNextField,
+                CommandId::ConflictPreviousField,
+                "field",
+            ),
+            crate::hints::pair(
+                keymap,
+                CommandId::ConflictChooseMine,
+                CommandId::ConflictChooseTheirs,
+                "side",
+            ),
+            crate::hints::hint(keymap, CommandId::SaveMix, "save the mix"),
+            crate::hints::hint(keymap, CommandId::Back, "decide later"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
     }
 }
