@@ -26,6 +26,9 @@ key     = "k"
 key     = "k"
 
 [[step]]
+key     = "k"
+
+[[step]]
 id      = "marked"
 key     = "k"
 check   = { app.focus.calendar.cursor = "12:30 Lunch with Ana" }
