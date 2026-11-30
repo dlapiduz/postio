@@ -1,5 +1,3 @@
-use chrono::{TimeZone, Utc};
-
 use postio_model::{
     Account, AccountId, AuthMethod, EmailAddress, Identity, IdentityId, Signature,
     TransportSecurity,
@@ -15,7 +13,10 @@ fn an_account() -> Account {
     account.incoming.host = "imap.mail.icloud.example".to_owned();
     account.outgoing.host = "smtp.mail.icloud.example".to_owned();
     account.auth = AuthMethod::AppPassword;
-    account.created_at = Utc.with_ymd_and_hms(2026, 1, 5, 8, 30, 0).unwrap();
+    account.created_at = jiff::civil::datetime(2026, 1, 5, 8, 30, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     account
 }
 
@@ -66,7 +67,10 @@ async fn an_account_round_trips_through_the_database() {
     assert_eq!(stored.auth, AuthMethod::AppPassword);
     assert_eq!(
         stored.created_at,
-        Utc.with_ymd_and_hms(2026, 1, 5, 8, 30, 0).unwrap(),
+        jiff::civil::datetime(2026, 1, 5, 8, 30, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
         "timestamps survive the round trip through integer milliseconds"
     );
 }

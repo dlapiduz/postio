@@ -368,7 +368,7 @@ fn build_fetched_message(
                 flags = list.into_iter().map(flag_from_wire).collect();
             }
             MessageDataItem::InternalDate(date) => {
-                internal_date = Some(date.as_ref().with_timezone(&chrono::Utc));
+                internal_date = Some(crate::chrono_edge::from_chrono(date.as_ref()));
             }
             MessageDataItem::Rfc822Size(value) => size = u64::from(value),
             MessageDataItem::ModSeq(value) => mod_seq = Some(ModSeq::new(value.get())),
@@ -466,10 +466,8 @@ fn list_id_from_header(raw: Option<&str>) -> Option<String> {
     postio_model::mime::list_id_from_text(value)
 }
 
-fn parse_rfc2822(text: &str) -> Option<chrono::DateTime<chrono::Utc>> {
-    chrono::DateTime::parse_from_rfc2822(text.trim())
-        .ok()
-        .map(|date| date.with_timezone(&chrono::Utc))
+fn parse_rfc2822(text: &str) -> Option<jiff::Timestamp> {
+    crate::chrono_edge::parse_rfc2822(text)
 }
 
 fn envelope_from_wire(
@@ -1083,7 +1081,7 @@ mod tests {
     #[test]
     fn a_date_header_the_sender_claimed_parses_as_rfc_2822() {
         let parsed = parse_rfc2822("Mon, 7 Feb 1994 21:52:25 -0800").expect("a valid date");
-        assert_eq!(parsed.to_rfc3339(), "1994-02-08T05:52:25+00:00");
+        assert_eq!(parsed.to_string(), "1994-02-08T05:52:25Z");
     }
 
     #[test]

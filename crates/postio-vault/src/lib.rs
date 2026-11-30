@@ -7,7 +7,7 @@
 
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use postio_model::MessageId;
 
 #[derive(Debug, thiserror::Error)]
@@ -31,7 +31,7 @@ pub struct Vault {
 pub struct Task {
     pub text: String,
     pub message: MessageId,
-    pub due: Option<NaiveDate>,
+    pub due: Option<Date>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -63,9 +63,9 @@ pub struct CapturedTask {
     pub note: PathBuf,
     pub message: MessageId,
     pub text: String,
-    pub due: Option<NaiveDate>,
+    pub due: Option<Date>,
     pub finished: bool,
-    pub done: Option<NaiveDate>,
+    pub done: Option<Date>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -119,7 +119,7 @@ impl Task {
             self.message.get()
         );
         if let Some(due) = self.due {
-            line.push_str(&format!(" {DUE} {}", due.format("%Y-%m-%d")));
+            line.push_str(&format!(" {DUE} {}", due.strftime("%Y-%m-%d")));
         }
         line
     }
@@ -375,7 +375,7 @@ fn captured(note: &Path, line: &str) -> Option<CapturedTask> {
     let message = MessageId::new(id.parse().ok()?);
     let date_after = |signifier: char| {
         let (_, after) = fields.split_once(signifier)?;
-        NaiveDate::parse_from_str(after.trim_start().get(..10)?, "%Y-%m-%d").ok()
+        Date::strptime("%Y-%m-%d", after.trim_start().get(..10)?).ok()
     };
     Some(CapturedTask {
         note: note.to_path_buf(),

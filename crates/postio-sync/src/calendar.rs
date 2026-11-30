@@ -76,8 +76,8 @@ pub fn occurrences<Z: TimeZone>(
         .map(|occurrence| {
             let when = occurrence.on(zone);
             StoredOccurrence {
-                start: when.start,
-                end: when.end,
+                start: postio_model::chrono_bridge::to_timestamp(when.start),
+                end: postio_model::chrono_bridge::to_timestamp(when.end),
                 all_day: occurrence.all_day,
                 floating: occurrence.floating,
                 recurrence_id: occurrence.recurrence_id,
@@ -124,7 +124,9 @@ pub async fn store_object_on<Z: TimeZone>(
         .map_err(failed)?;
     let window = expanded(connection, now).await?;
     let rows = occurrences(object.ics, window.range(), zone).map_err(failed)?;
-    let starts_at = rows.first().map_or(now, |row| row.start);
+    let starts_at = rows.first().map_or(now, |row| {
+        postio_model::chrono_bridge::from_timestamp(row.start)
+    });
     let event = StoredEvent {
         calendar: object.calendar,
         uid: master.uid.clone(),
@@ -133,7 +135,7 @@ pub async fn store_object_on<Z: TimeZone>(
         object: object.ics.to_vec(),
         title: master.title.clone(),
         location: master.location.clone(),
-        starts_at,
+        starts_at: postio_model::chrono_bridge::to_timestamp(starts_at),
         recurs: master.recurs || events.len() > 1,
         status: match master.status {
             postio_calendar::Status::Confirmed => EventStatus::Confirmed,

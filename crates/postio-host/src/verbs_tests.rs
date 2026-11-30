@@ -1,4 +1,3 @@
-use chrono::{DateTime, Local, TimeZone as _, Utc};
 use postio_client::protocol::ClientKind;
 use postio_core::{Command, Event, MessageTarget};
 use postio_model::MessageId;
@@ -6,14 +5,13 @@ use postio_storage::repository::MessageRepository;
 
 use crate::tests::World;
 
-fn saturday_at_nine_past_four() -> DateTime<Local> {
-    Local
-        .with_ymd_and_hms(2026, 9, 26, 16, 9, 0)
-        .single()
-        .expect("a time the clocks do not skip")
+fn saturday_at_nine_past_four() -> jiff::ZonedDateTime {
+    jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
 }
 
-fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
+fn snoozed_until(world: &World, message: MessageId) -> Option<jiff::Timestamp> {
     world.rt.block_on(async {
         let reader = world.database().read().await.expect("a reader");
         MessageRepository::new(&reader)
@@ -25,7 +23,7 @@ fn snoozed_until(world: &World, message: MessageId) -> Option<DateTime<Utc>> {
     })
 }
 
-fn snooze(until: DateTime<Utc>, message: MessageId) -> Command {
+fn snooze(until: jiff::Timestamp, message: MessageId) -> Command {
     Command::Snooze {
         target: MessageTarget::Messages(vec![message]),
         until: Some(until),
@@ -38,22 +36,20 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
     let (client, events) = world.frontend(ClientKind::Focus);
     let now = saturday_at_nine_past_four();
     let local = |day: u32, hour: u32| {
-        Local
-            .with_ymd_and_hms(2026, 9, day, hour, 0, 0)
-            .single()
-            .expect("a time")
+        jiff::civil::datetime(2026, 9, day as i8, hour as i8, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     };
-    let presets = postio_ui::schedule::snooze_presets(now);
+    let presets = postio_ui::schedule::snooze_presets(now.clone());
     assert_eq!(
-        presets.map(|(_, at)| at),
+        presets.clone().map(|(_, at)| at.clone()),
         [
             local(26, 18),
             local(27, 8),
             local(28, 8),
-            Local
-                .with_ymd_and_hms(2026, 10, 3, 8, 0, 0)
-                .single()
-                .expect("a time"),
+            jiff::civil::datetime(2026, 10, 3, 8, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap(),
         ],
         "screen 11's four times"
     );
@@ -64,9 +60,9 @@ fn a_snooze_comes_back_at_the_preset_or_the_typed_time_it_was_given() {
         "the coming Tuesday at 09:00, local time"
     );
 
-    let chosen = presets.iter().map(|(_, at)| *at).chain([typed]);
+    let chosen = presets.iter().map(|(_, at)| at.clone()).chain([typed]);
     for until in chosen {
-        let until = until.with_timezone(&Utc);
+        let until = until.timestamp();
         world.send(&client, snooze(until, world.message()));
         world.hear(&events, |event| {
             matches!(event, Event::ActionCompleted { description, .. } if description.starts_with("Snoozed"))
@@ -84,7 +80,8 @@ fn a_snooze_hides_the_mail_and_undoing_its_unsnooze_puts_back_the_chosen_time() 
     let world = World::new();
     let (client, events) = world.frontend(ClientKind::Focus);
     let message = world.message();
-    let until = (Utc::now() + chrono::TimeDelta::days(2)).with_nanosecond_zeroed();
+    let until = (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 2))
+        .with_nanosecond_zeroed();
 
     world.send(&client, snooze(until, message));
     world.hear(&events, |event| {
@@ -118,9 +115,9 @@ trait Millis {
     fn with_nanosecond_zeroed(self) -> Self;
 }
 
-impl Millis for DateTime<Utc> {
+impl Millis for jiff::Timestamp {
     fn with_nanosecond_zeroed(self) -> Self {
-        DateTime::from_timestamp_millis(self.timestamp_millis()).expect("a time")
+        jiff::Timestamp::from_millisecond(self.as_millisecond()).expect("a time")
     }
 }
 
@@ -130,7 +127,7 @@ fn letter(
     subject: &str,
     rfc: &str,
     parent: Option<&str>,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> (MessageId, postio_model::ThreadId) {
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
@@ -187,7 +184,7 @@ fn reminder_on(
     })
 }
 
-type Answered = (Option<DateTime<Utc>>, Option<DateTime<Utc>>);
+type Answered = (Option<jiff::Timestamp>, Option<jiff::Timestamp>);
 
 fn reminders_on(world: &World, thread: postio_model::ThreadId) -> Vec<Answered> {
     world.rt.block_on(async {
@@ -198,7 +195,7 @@ fn reminders_on(world: &World, thread: postio_model::ThreadId) -> Vec<Answered> 
             [thread.get()],
             |row| {
                 use postio_storage::sql::RowExt as _;
-                let time = |index: usize| -> postio_storage::Result<Option<DateTime<Utc>>> {
+                let time = |index: usize| -> postio_storage::Result<Option<jiff::Timestamp>> {
                     Ok(row
                         .col::<Option<i64>>(index)?
                         .map(postio_storage::repository::from_millis))
@@ -211,20 +208,20 @@ fn reminders_on(world: &World, thread: postio_model::ThreadId) -> Vec<Answered> 
     })
 }
 
-fn tuesday_at_nine() -> DateTime<Utc> {
+fn tuesday_at_nine() -> jiff::Timestamp {
     postio_ui::schedule::remind_presets(saturday_at_nine_past_four())[1]
         .1
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
-fn remind(message: MessageId, at: Option<DateTime<Utc>>) -> Command {
+fn remind(message: MessageId, at: Option<jiff::Timestamp>) -> Command {
     Command::RemindIfNoReply {
         target: MessageTarget::Messages(vec![message]),
         at,
     }
 }
 
-fn fire_at(world: &World, now: DateTime<Utc>) -> usize {
+fn fire_at(world: &World, now: jiff::Timestamp) -> usize {
     world
         .rt
         .block_on(crate::focus::fire_reminders(world.database(), now))
@@ -235,7 +232,7 @@ fn fire_at(world: &World, now: DateTime<Utc>) -> usize {
 fn a_reminder_is_set_on_the_conversation_and_undo_takes_it_back() {
     let world = World::new();
     let (client, events) = world.frontend(ClientKind::Focus);
-    let set_on = saturday_at_nine_past_four().with_timezone(&Utc);
+    let set_on = saturday_at_nine_past_four().timestamp();
     let (budget, thread) = letter(
         &world,
         "tove@example.org",
@@ -246,11 +243,10 @@ fn a_reminder_is_set_on_the_conversation_and_undo_takes_it_back() {
     );
     assert_eq!(
         tuesday_at_nine(),
-        Local
-            .with_ymd_and_hms(2026, 9, 29, 9, 0, 0)
-            .single()
-            .expect("a time")
-            .with_timezone(&Utc),
+        jiff::civil::datetime(2026, 9, 29, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
+            .timestamp(),
         "the picker's In 2 working days, on a Saturday"
     );
 
@@ -304,7 +300,7 @@ fn a_reminder_is_set_on_the_conversation_and_undo_takes_it_back() {
 fn a_reminder_nobody_answered_fires_when_its_time_passes() {
     let world = World::new();
     let (client, events) = world.frontend(ClientKind::Focus);
-    let set_on = saturday_at_nine_past_four().with_timezone(&Utc);
+    let set_on = saturday_at_nine_past_four().timestamp();
     let (budget, thread) = letter(
         &world,
         "tove@example.org",
@@ -318,7 +314,7 @@ fn a_reminder_nobody_answered_fires_when_its_time_passes() {
         matches!(event, Event::ActionCompleted { .. })
     });
 
-    let monday = tuesday_at_nine() - chrono::TimeDelta::hours(20);
+    let monday = tuesday_at_nine() - jiff::SignedDuration::from_hours(20);
     assert_eq!(fire_at(&world, monday), 0, "not before it is due");
     assert_eq!(
         reminder_on(&world, thread).and_then(|reminder| reminder.fired_at),
@@ -342,11 +338,14 @@ fn a_reminder_that_came_due_while_focus_was_closed_fires_when_it_opens() {
         "Atlas Q3 budget",
         "<atlas@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(3),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 3),
     );
     world.send(
         &client,
-        remind(budget, Some(Utc::now() - chrono::TimeDelta::hours(1))),
+        remind(
+            budget,
+            Some(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1)),
+        ),
     );
     world.hear(&events, |event| {
         matches!(event, Event::ActionCompleted { .. })
@@ -365,8 +364,8 @@ fn a_reminder_that_came_due_while_focus_was_closed_fires_when_it_opens() {
     assert!(fired.is_surfaced());
 }
 
-fn tomorrow() -> DateTime<Utc> {
-    (Utc::now() + chrono::TimeDelta::days(1)).with_nanosecond_zeroed()
+fn tomorrow() -> jiff::Timestamp {
+    (jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24)).with_nanosecond_zeroed()
 }
 
 #[test]
@@ -379,7 +378,7 @@ fn a_reply_from_somebody_else_cancels_the_reminder() {
         "Atlas Q3 budget",
         "<atlas@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(2),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 2),
     );
     let due = tomorrow();
     world.send(&client, remind(budget, Some(due)));
@@ -394,7 +393,7 @@ fn a_reply_from_somebody_else_cancels_the_reminder() {
         "Re: Atlas Q3 budget",
         "<atlas-reply@example.org>",
         Some("<atlas@example.org>"),
-        Utc::now() - chrono::TimeDelta::hours(1),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
     );
     assert_eq!(replied_in, thread, "the reply joined the conversation");
 
@@ -420,7 +419,7 @@ fn the_person_s_own_message_does_not_cancel_their_reminder() {
         "Atlas Q3 budget",
         "<atlas@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(2),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 2),
     );
     let due = tomorrow();
     world.send(&client, remind(budget, Some(due)));
@@ -434,7 +433,7 @@ fn the_person_s_own_message_does_not_cancel_their_reminder() {
         "Re: Atlas Q3 budget",
         "<nudge@example.com>",
         Some("<atlas@example.org>"),
-        Utc::now() - chrono::TimeDelta::hours(1),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
     );
 
     world.host().enable_focus(crate::FocusSetup::default());
@@ -457,15 +456,15 @@ fn the_person_s_own_reply_settles_a_surfaced_reminder() {
         "Atlas Q3 budget",
         "<atlas@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(3),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 3),
     );
-    let due = Utc::now() - chrono::TimeDelta::hours(2);
+    let due = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(2);
     world.send(&client, remind(budget, Some(due)));
     world.hear(&events, |event| {
         matches!(event, Event::ActionCompleted { .. })
     });
     assert_eq!(
-        fire_at(&world, due + chrono::TimeDelta::minutes(1)),
+        fire_at(&world, due + jiff::SignedDuration::from_mins(1)),
         1,
         "it fired"
     );
@@ -476,7 +475,7 @@ fn the_person_s_own_reply_settles_a_surfaced_reminder() {
         let mut message = postio_model::Message::new(
             world.account,
             sent,
-            Utc::now() - chrono::TimeDelta::minutes(30),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(30),
         );
         message.subject = Some("Re: Atlas Q3 budget".to_owned());
         message.from = vec![postio_model::EmailAddress::new(
@@ -503,7 +502,10 @@ fn the_person_s_own_reply_settles_a_surfaced_reminder() {
 
     let settled = world
         .rt
-        .block_on(crate::focus::settle_replied(world.database(), Utc::now()))
+        .block_on(crate::focus::settle_replied(
+            world.database(),
+            jiff::Timestamp::now(),
+        ))
         .expect("the timer's pass");
     assert_eq!(settled, 1, "one surfaced reminder settled");
     assert_eq!(reminder_on(&world, thread), None, "it no longer stands");
@@ -532,12 +534,12 @@ pub(crate) fn invited(world: &World) -> MessageId {
     let start = crate::tests::ahead();
     let request = crate::tests::invitation_mail(
         world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &crate::tests::calendar(
             "REQUEST",
             "review@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &crate::tests::when(start, 45),
         ),
     );
@@ -551,7 +553,7 @@ pub(crate) fn invited(world: &World) -> MessageId {
                 span: None,
                 excerpt: None,
                 starts_at: Some(start),
-                ends_at: Some(start + chrono::TimeDelta::minutes(45)),
+                ends_at: Some(start + jiff::SignedDuration::from_mins(45)),
                 due_at: None,
                 invite: Some(postio_storage::repository::InviteIdentity {
                     uid: "review@example.org".to_owned(),
@@ -610,7 +612,7 @@ fn outbox(world: &World) -> Outbox {
 }
 
 impl Outbox {
-    fn drain_at(&self, world: &World, now: DateTime<Utc>) -> postio_sync::DrainReport {
+    fn drain_at(&self, world: &World, now: jiff::Timestamp) -> postio_sync::DrainReport {
         let tokens = postio_account::auth::StoredPasswordSource::new(self.secrets.clone());
         world.rt.block_on(async {
             let connection = world.database().connect().await.expect("a connection");
@@ -647,8 +649,10 @@ pub(crate) fn answer_on(
     crate::tests::marker_on(world, message).and_then(|marker| marker.answer)
 }
 
-fn after_the_window() -> DateTime<Utc> {
-    Utc::now() + postio_session::actions::RSVP_WINDOW + chrono::TimeDelta::seconds(1)
+fn after_the_window() -> jiff::Timestamp {
+    jiff::Timestamp::now()
+        + postio_session::actions::RSVP_WINDOW
+        + jiff::SignedDuration::from_secs(1)
 }
 
 #[test]
@@ -684,7 +688,7 @@ fn an_accepted_invitation_waits_out_its_window_and_then_one_reply_leaves() {
         "accepting while the window is open"
     );
 
-    outbox.drain_at(&world, Utc::now());
+    outbox.drain_at(&world, jiff::Timestamp::now());
     assert_eq!(
         outbox.sent(),
         0,
@@ -770,13 +774,16 @@ fn when_the_window_closes_the_answer_stands() {
         matches!(event, Event::ActionCompleted { .. })
     });
 
-    let settle = |now: DateTime<Utc>| {
+    let settle = |now: jiff::Timestamp| {
         world
             .rt
             .block_on(crate::focus::settle_answers(world.database(), now))
             .expect("the timer's pass")
     };
-    assert!(settle(Utc::now()).is_empty(), "not while it is open");
+    assert!(
+        settle(jiff::Timestamp::now()).is_empty(),
+        "not while it is open"
+    );
     assert_eq!(
         answer_on(&world, request),
         Some(postio_model::listing::InviteAnswer::Accepting)
@@ -965,7 +972,7 @@ fn a_dismissed_marker_stays_gone_and_three_from_one_sender_stop_that_kind() {
 
     let next = crate::tests::letter_from_tove(
         &world,
-        Utc::now(),
+        jiff::Timestamp::now(),
         &format!("Hi,\n\n{}\n\nThanks,\nTove", crate::tests::APPROVE),
         |_| {},
     );
@@ -1131,7 +1138,7 @@ fn a_sweep_says_what_it_would_move_then_moves_exactly_that_as_one_undo() {
         "Lunch?",
         "<lunch@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::hours(1),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1),
     );
     world.host().enable_focus(crate::FocusSetup::default());
     sorted_through(&world, letter);
@@ -1207,7 +1214,7 @@ fn a_sweep_says_what_it_would_move_then_moves_exactly_that_as_one_undo() {
     }
 }
 
-fn newsletter(world: &World, from: &str, subject: &str, ago: chrono::TimeDelta) -> MessageId {
+fn newsletter(world: &World, from: &str, subject: &str, ago: jiff::SignedDuration) -> MessageId {
     let (id, _) = letter(
         world,
         from,
@@ -1217,12 +1224,12 @@ fn newsletter(world: &World, from: &str, subject: &str, ago: chrono::TimeDelta) 
             subject.to_lowercase().replace(' ', "-")
         ),
         None,
-        Utc::now() - ago,
+        jiff::Timestamp::now() - ago,
     );
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(id, "Newsletters", Utc::now() - ago)
+            .hold(id, "Newsletters", jiff::Timestamp::now() - ago)
             .await
             .expect("held");
     });
@@ -1244,13 +1251,13 @@ fn a_delivered_digest_is_announced_and_listed_with_its_count_senders_and_place()
         &world,
         "news@ledger.example",
         "The weekly numbers",
-        chrono::TimeDelta::days(2),
+        jiff::SignedDuration::from_hours(24 * 2),
     );
     newsletter(
         &world,
         "news@ledger.example",
         "The rate decision",
-        chrono::TimeDelta::days(1),
+        jiff::SignedDuration::from_hours(24),
     );
     let (client, events) = world.frontend(ClientKind::Focus);
     assert!(
@@ -1305,11 +1312,14 @@ fn a_fired_reminder_is_announced_and_listed_with_its_conversation() {
         "Atlas Q3 budget",
         "<atlas@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(3),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 3),
     );
     world.send(
         &client,
-        remind(budget, Some(Utc::now() - chrono::TimeDelta::hours(1))),
+        remind(
+            budget,
+            Some(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1)),
+        ),
     );
     world.hear(&events, |event| {
         matches!(event, Event::ActionCompleted { .. })
@@ -1349,11 +1359,14 @@ fn an_archived_reminder_row_leaves_and_undo_brings_it_back() {
         "Atlas Q3 budget",
         "<atlas@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(3),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 3),
     );
     world.send(
         &client,
-        remind(budget, Some(Utc::now() - chrono::TimeDelta::hours(1))),
+        remind(
+            budget,
+            Some(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1)),
+        ),
     );
     world.hear(&events, |event| {
         matches!(event, Event::ActionCompleted { .. })
@@ -1434,13 +1447,13 @@ fn archiving_a_digest_archives_every_message_in_it_as_one_undo() {
         &world,
         "news@ledger.example",
         "The weekly numbers",
-        chrono::TimeDelta::days(2),
+        jiff::SignedDuration::from_hours(24 * 2),
     );
     let second = newsletter(
         &world,
         "news@ledger.example",
         "The rate decision",
-        chrono::TimeDelta::days(1),
+        jiff::SignedDuration::from_hours(24),
     );
     let (client, events) = world.frontend(ClientKind::Focus);
     world.host().enable_focus(
@@ -1501,19 +1514,17 @@ fn archiving_a_digest_archives_every_message_in_it_as_one_undo() {
 /// The day is computed: a fixed "sunday" came due on any Monday or Tuesday run, and the due timer's
 /// immediate first tick then raced the test's own verbs.
 fn two_senders() -> String {
-    use chrono::Datelike as _;
-    let day = (Utc::now() + chrono::TimeDelta::days(3))
-        .weekday()
-        .to_string()
-        .to_lowercase();
-    let day = match day.as_str() {
-        "mon" => "monday",
-        "tue" => "tuesday",
-        "wed" => "wednesday",
-        "thu" => "thursday",
-        "fri" => "friday",
-        "sat" => "saturday",
-        _ => "sunday",
+    let day = jiff::tz::Offset::UTC
+        .to_datetime(jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 3))
+        .weekday();
+    let day = match day {
+        jiff::civil::Weekday::Monday => "monday",
+        jiff::civil::Weekday::Tuesday => "tuesday",
+        jiff::civil::Weekday::Wednesday => "wednesday",
+        jiff::civil::Weekday::Thursday => "thursday",
+        jiff::civil::Weekday::Friday => "friday",
+        jiff::civil::Weekday::Saturday => "saturday",
+        jiff::civil::Weekday::Sunday => "sunday",
     };
     format!(
         "[[focus.digests]]
@@ -1534,19 +1545,19 @@ fn stopping_a_sender_releases_what_the_rule_held_for_them_and_undo_puts_it_back(
         &world,
         "news@ledger.example",
         "The weekly numbers",
-        chrono::TimeDelta::days(2),
+        jiff::SignedDuration::from_hours(24 * 2),
     );
     let more = newsletter(
         &world,
         "news@ledger.example",
         "The rate decision",
-        chrono::TimeDelta::days(1),
+        jiff::SignedDuration::from_hours(24),
     );
     let editor = newsletter(
         &world,
         "editor@ledger.example",
         "A letter",
-        chrono::TimeDelta::days(1),
+        jiff::SignedDuration::from_hours(24),
     );
     world.host().enable_focus(
         crate::FocusSetup::default()
@@ -1617,7 +1628,7 @@ fn stopping_a_rule_s_only_sender_removes_the_rule_and_undo_puts_it_back_whole() 
         &world,
         "news@ledger.example",
         "The weekly numbers",
-        chrono::TimeDelta::days(1),
+        jiff::SignedDuration::from_hours(24),
     );
     world.host().enable_focus(
         crate::FocusSetup::default()
@@ -1659,7 +1670,7 @@ fn newsletter_unheld(world: &World, from: &str, subject: &str) -> MessageId {
             subject.to_lowercase().replace(' ', "-")
         ),
         None,
-        Utc::now(),
+        jiff::Timestamp::now(),
     )
     .0
 }
@@ -1681,7 +1692,7 @@ fn a_rule_s_preview_counts_what_the_executor_finds_in_the_last_ninety_days() {
             &format!("Issue {days}"),
             &format!("<issue-{days}@ledger.example>"),
             None,
-            Utc::now() - chrono::TimeDelta::days(days),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days),
         );
         recent.push(id);
     }
@@ -1691,7 +1702,7 @@ fn a_rule_s_preview_counts_what_the_executor_finds_in_the_last_ninety_days() {
         "An old issue",
         "<old-issue@ledger.example>",
         None,
-        Utc::now() - chrono::TimeDelta::days(100),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 100),
     );
     letter(
         &world,
@@ -1699,10 +1710,10 @@ fn a_rule_s_preview_counts_what_the_executor_finds_in_the_last_ninety_days() {
         "Lunch?",
         "<lunch@example.org>",
         None,
-        Utc::now() - chrono::TimeDelta::days(1),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24),
     );
     let (client, _) = world.frontend(ClientKind::Focus);
-    let since = Utc::now() - chrono::TimeDelta::days(90);
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 90);
 
     let preview = world
         .rt
@@ -1721,7 +1732,7 @@ fn a_rule_s_preview_counts_what_the_executor_finds_in_the_last_ninety_days() {
             account: postio_model::AccountScope::Unified,
             query: format!(
                 "from:news@ledger.example after:{}",
-                since.format("%Y-%m-%d")
+                since.strftime("%Y-%m-%d")
             ),
             newest_first: true,
             scope: postio_search::facets::Scope::default(),
@@ -1751,11 +1762,11 @@ fn a_preview_counts_a_message_two_of_its_queries_match_once() {
             &format!("Issue {days}"),
             &format!("<issue-{days}@ledger.example>"),
             None,
-            Utc::now() - chrono::TimeDelta::days(days),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days),
         );
     }
     let (client, _) = world.frontend(ClientKind::Focus);
-    let since = Utc::now() - chrono::TimeDelta::days(90);
+    let since = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 90);
     let preview = world
         .rt
         .block_on(client.digest_preview(
@@ -1786,9 +1797,9 @@ fn a_rule_is_written_to_config_edited_in_its_place_and_removing_it_releases_its_
         queries: vec!["from:news@ledger.example".to_owned()],
         cadence: postio_model::listing::Cadence::Weekly,
         day: Some(postio_client::protocol::RuleDay::Weekday(
-            chrono::Weekday::Sun,
+            jiff::civil::Weekday::Sunday,
         )),
-        at: chrono::NaiveTime::from_hms_opt(9, 0, 0).expect("a time"),
+        at: jiff::civil::Time::new(9, 0, 0, 0).expect("a time"),
     };
 
     world
@@ -1823,7 +1834,7 @@ fn a_rule_is_written_to_config_edited_in_its_place_and_removing_it_releases_its_
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
         postio_storage::repository::DigestRepository::new(&connection)
-            .hold(held, "The Ledger", Utc::now())
+            .hold(held, "The Ledger", jiff::Timestamp::now())
             .await
             .expect("held");
     });
@@ -1955,7 +1966,7 @@ fn a_query_rule_s_preview_lists_what_it_matches_and_the_rule_holds_the_same() {
             &format!("Your receipt for order {days}"),
             &format!("<receipt-{days}@shop.example>"),
             None,
-            Utc::now() - chrono::TimeDelta::days(days),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * days),
         );
         receipts.push(id);
     }
@@ -1965,7 +1976,7 @@ fn a_query_rule_s_preview_lists_what_it_matches_and_the_rule_holds_the_same() {
         "Your order has shipped",
         "<shipped@shop.example>",
         None,
-        Utc::now() - chrono::TimeDelta::days(1),
+        jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24),
     );
     let (client, _) = world.frontend(ClientKind::Focus);
     let query = "subject:receipt from:orders@shop.example";
@@ -1974,7 +1985,7 @@ fn a_query_rule_s_preview_lists_what_it_matches_and_the_rule_holds_the_same() {
         .rt
         .block_on(client.digest_preview(
             vec![query.to_owned()],
-            Utc::now() - chrono::TimeDelta::days(90),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 90),
         ))
         .expect("a preview");
 
@@ -1984,7 +1995,7 @@ fn a_query_rule_s_preview_lists_what_it_matches_and_the_rule_holds_the_same() {
     assert_eq!(listed, receipts);
     let rule = postio_search::matcher::Matcher::new(&postio_search::parse(
         query,
-        chrono::Local::now().date_naive(),
+        jiff::ZonedDateTime::now().date(),
     ))
     .expect("a rule can hold by it as mail is filed");
     world.rt.block_on(async {
@@ -2014,7 +2025,7 @@ fn a_rule_the_filing_pass_could_never_answer_is_refused_with_a_sentence() {
         queries: vec![query.to_owned()],
         cadence: postio_model::listing::Cadence::Daily,
         day: None,
-        at: chrono::NaiveTime::from_hms_opt(9, 0, 0).expect("a time"),
+        at: jiff::civil::Time::new(9, 0, 0, 0).expect("a time"),
     };
 
     for query in ["invoice", "from:orders@shop.example has:attachment"] {

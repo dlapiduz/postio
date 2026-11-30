@@ -11,7 +11,6 @@ struct MessageWindowModelTests {
         private var _views: [(Int64, UInt32, UInt32)] = []
         private var _documents: [(Int64, TreatmentFfi?, Int32)] = []
         var shown: TreatmentFfi = .paper
-        var raw: Result<Data, Error> = .success(Data("Received: by example.com\r\n".utf8))
         var hold: DispatchSemaphore?
 
         var views: [(Int64, UInt32, UInt32)] { lock.withLock { _views } }
@@ -29,8 +28,6 @@ struct MessageWindowModelTests {
             if let hold { hold.wait() }
             return MessageWindowModelTests.document(shown: chosen ?? shown, of: message)
         }
-
-        func rawSource(_ message: Int64) throws -> Data { try raw.get() }
 
         private var _activated: [Int64] = []
         var refusal: String?
@@ -90,7 +87,7 @@ struct MessageWindowModelTests {
             message: message, subject: "Harbor API draft v3", position: "Message 1 of 3",
             labels: [], addLabel: action,
             fields: [], date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
-            more: nil, attachments: [])
+            more: nil, attachments: [], signed: nil)
     }
 
     nonisolated static func document(shown: TreatmentFfi, of message: Int64 = 0) -> FocusReaderDocumentFfi {
@@ -258,20 +255,6 @@ struct MessageWindowModelTests {
         #expect(source.documents.last?.0 == 7)
     }
 
-    @Test func aBodyThatLandsUnderTheSourceLeavesTheSource() async {
-        let source = Source()
-        let (model, _) = Self.model(source)
-        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
-        await model.settled()
-        model.apply(.viewSource)
-        await model.settled()
-        let documents = source.documents.count
-        model.bodyLanded(7)
-        await model.settled()
-        #expect(model.showingSource)
-        #expect(source.documents.count == documents)
-    }
-
     @Test func aStepTheControllerTookShowsItsMessageInPlace() async {
         let source = Source()
         let (model, _) = Self.model(source)
@@ -282,34 +265,6 @@ struct MessageWindowModelTests {
         #expect(!fresh)
         #expect(model.shown == 5)
         #expect(source.views.last.map { [$0.0, Int64($0.1), Int64($0.2)] } == [5, 2, 9])
-    }
-
-    @Test func vPutsTheSourceInPlaceAndVAgainTakesItAway() async {
-        let source = Source()
-        let (model, _) = Self.model(source)
-        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
-        await model.settled()
-        model.apply(.viewSource)
-        await model.settled()
-        #expect(model.source == "Received: by example.com\r\n")
-        #expect(model.showingSource)
-        model.apply(.viewSource)
-        #expect(!model.showingSource)
-        model.apply(.viewSource)
-        await model.settled()
-        model.closeSource()
-        #expect(model.source == nil, "Esc returns from the source too")
-    }
-
-    @Test func aSourceThatCannotBeReadSaysWhy() async {
-        let source = Source()
-        source.raw = .failure(SessionError.StoreUnavailable(message: "Not on this machine."))
-        let (model, _) = Self.model(source)
-        model.open(message: 7, index: 2, total: 9, mainWidth: 1440)
-        await model.settled()
-        model.apply(.viewSource)
-        await model.settled()
-        #expect(model.source?.contains("Not on this machine.") == true)
     }
 
     @Test func moreAndFindAreReportedSoBackClosesThemFirst() async {

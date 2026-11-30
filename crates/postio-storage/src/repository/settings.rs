@@ -3,7 +3,6 @@
 //! Deliberately the smallest accessor needed; grow it with the next setting.
 //! Focus's move picker keeps its Recent here ([`MOVE_RECENT`]).
 
-use chrono::Utc;
 use postio_model::MailboxId;
 use turso::params;
 
@@ -44,7 +43,7 @@ impl<'a> SettingsRepository<'a> {
             self.connection,
             "INSERT INTO settings (key, account_id, value, updated_at)
                  VALUES (?1, NULL, ?2, ?3)",
-            params![key, value, Utc::now().timestamp_millis()],
+            params![key, value, jiff::Timestamp::now().as_millisecond()],
         )
         .await?;
         Ok(())

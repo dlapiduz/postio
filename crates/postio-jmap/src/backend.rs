@@ -511,7 +511,7 @@ impl MailBackend for JmapBackend {
             .filter_map(convert::keyword)
             .map(|keyword| (keyword, true))
             .collect();
-        let received_at = message.internal_date.map(|date| date.to_rfc3339());
+        let received_at = message.internal_date.map(|date| date.to_string());
 
         let blob_id = self
             .connection

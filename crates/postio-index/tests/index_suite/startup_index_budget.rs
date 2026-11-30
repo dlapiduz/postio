@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_index::index::ensure_schema;
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::MessageRepository;
@@ -15,8 +14,11 @@ async fn an_ordinary_start_does_not_reindex_the_mailbox() {
 
     let messages = MessageRepository::new(&connection);
     for nth in 0..MESSAGES {
-        let received = Utc.with_ymd_and_hms(2026, 8, 20, 9, 0, 0).unwrap()
-            + chrono::Duration::seconds(nth as i64);
+        let received = jiff::civil::datetime(2026, 8, 20, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp()
+            + jiff::SignedDuration::from_secs(nth as i64);
         let mut message = Message::new(account.id, mailbox, received);
         message.from = vec![EmailAddress::new(Some("ada"), "ada@example.com")];
         message.subject = Some(format!("quarterly report {nth}"));

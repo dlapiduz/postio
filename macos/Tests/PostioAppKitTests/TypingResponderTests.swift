@@ -44,6 +44,14 @@ import Testing
         #expect(TypingResponder.isTyping(editor))
     }
 
+    @Test func aTextViewNobodyCanTypeIntoIsNot() {
+        let source = SourceNSTextView(frame: .zero)
+        source.isEditable = false
+        #expect(!TypingResponder.isTyping(source), "1, 2, 3 and Esc in the Source surface are commands")
+        source.isEditable = true
+        #expect(TypingResponder.isTyping(source))
+    }
+
     @Test func aTextFieldIsTyping() {
         #expect(TypingResponder.isTyping(NSTextField()))
     }

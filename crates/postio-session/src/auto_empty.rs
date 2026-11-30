@@ -1,7 +1,5 @@
 //! Auto-emptying Junk and Trash (#1932): purges what is old enough, a page at a time, off the
 //! interactive path under the background write gate.
-
-use chrono::{DateTime, Utc};
 use postio_core::retention::AutoEmpty;
 use postio_storage::repository::{AccountRepository, ExpiryRepository};
 use postio_storage::{Store, WritePriority};
@@ -19,7 +17,7 @@ pub struct Report {
 pub async fn run(
     database: &Store,
     policy: AutoEmpty,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<Report, Box<dyn std::error::Error>> {
     let mut report = Report::default();
     if !policy.is_on() {

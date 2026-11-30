@@ -1,6 +1,4 @@
 #![allow(dead_code)]
-
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::CommandId;
 use postio_focus::{
@@ -48,8 +46,10 @@ impl Rows for List {
     }
 }
 
-pub fn today() -> DateTime<Local> {
-    Local.with_ymd_and_hms(2026, 9, 26, 15, 0, 0).unwrap()
+pub fn today() -> jiff::ZonedDateTime {
+    jiff::civil::datetime(2026, 9, 26, 15, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
 }
 
 pub fn mac() -> FocusController {
@@ -168,7 +168,7 @@ pub fn conversation_matches(key: ConversationKey) -> Vec<ConversationMatch> {
             found: Match {
                 source: Source::Body,
                 passage: Some(passage_for(MessageId::new(500 + n))),
-                when: Some(when(n) - chrono::TimeDelta::days(1)),
+                when: Some(when(n) - jiff::SignedDuration::from_hours(24)),
             },
             to: Vec::new(),
         },
@@ -241,8 +241,12 @@ pub fn ben() -> EmailAddress {
 
 pub const CONVERSATIONS: i64 = 120;
 
-pub fn when(n: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap() - chrono::TimeDelta::days(n * 2)
+pub fn when(n: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        - jiff::SignedDuration::from_hours(24 * (n * 2))
 }
 
 pub fn conversation(n: i64) -> ConversationHit {
@@ -299,13 +303,13 @@ pub fn best_match() -> Vec<i64> {
 }
 
 pub fn months() -> [MonthCount; 12] {
-    let firsts = months_ending(today().date_naive());
+    let firsts = months_ending(today().date());
     firsts.map(|month| MonthCount {
         month,
         conversations: (0..CONVERSATIONS)
             .filter(|n| {
-                let day = when(*n).date_naive();
-                day >= month && day < month.checked_add_months(chrono::Months::new(1)).unwrap()
+                let day = jiff::tz::Offset::UTC.to_datetime(when(*n)).date();
+                day >= month && day < month.checked_add(jiff::Span::new().months(1)).unwrap()
             })
             .count() as u64,
     })
@@ -336,8 +340,12 @@ pub fn matching(query: &postio_search::ParsedQuery) -> Vec<i64> {
     (0..CONVERSATIONS)
         .filter(|n| !only || n % 2 == 0)
         .filter(|n| !never || n % 2 == 1)
-        .filter(|n| after.is_none_or(|day| when(*n).date_naive() >= day))
-        .filter(|n| before.is_none_or(|day| when(*n).date_naive() < day))
+        .filter(|n| {
+            after.is_none_or(|day| jiff::tz::Offset::UTC.to_datetime(when(*n)).date() >= day)
+        })
+        .filter(|n| {
+            before.is_none_or(|day| jiff::tz::Offset::UTC.to_datetime(when(*n)).date() < day)
+        })
         .collect()
 }
 
@@ -413,13 +421,13 @@ pub fn page(
         ..SearchFacets::default()
     };
     if found.len() as i64 != CONVERSATIONS {
-        facets.months = months_ending(today().date_naive()).map(|month| MonthCount {
+        facets.months = months_ending(today().date()).map(|month| MonthCount {
             month,
             conversations: found
                 .iter()
                 .filter(|n| {
-                    let day = when(**n).date_naive();
-                    day >= month && day < month.checked_add_months(chrono::Months::new(1)).unwrap()
+                    let day = jiff::tz::Offset::UTC.to_datetime(when(**n)).date();
+                    day >= month && day < month.checked_add(jiff::Span::new().months(1)).unwrap()
                 })
                 .count() as u64,
         });
@@ -561,8 +569,10 @@ pub fn search(focus: &mut FocusController, words: &str, rows: &List) -> Vec<Effe
     settle(focus, effects, rows)
 }
 
-pub fn month(year: i32, month: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(year, month, 1).unwrap()
+pub fn month(year: i32, month: u32) -> jiff::civil::Date {
+    jiff::civil::Date::new(year as i16, month as i8, 1)
+        .ok()
+        .unwrap()
 }
 
 pub fn copy_of(attachment: postio_model::AttachmentId) -> std::path::PathBuf {

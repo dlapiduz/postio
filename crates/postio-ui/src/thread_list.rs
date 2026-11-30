@@ -1,7 +1,5 @@
 //! An expanded thread as a splice over the windowed rows: the paged query never holds children, so
 //! cursor, scope and footer ask the splice (spec 013 R7).
-
-use chrono::{DateTime, Local};
 use postio_core::{CommandId, Keymap};
 use postio_model::EmailAddress;
 use postio_model::thread_view::{Line, ThreadView};
@@ -104,7 +102,7 @@ impl ChildRowView {
         index: usize,
         me: &[EmailAddress],
         keymap: &Keymap,
-        now: DateTime<Local>,
+        now: jiff::ZonedDateTime,
     ) -> Option<Self> {
         let member = view.members.get(index)?;
         let (line, placeholder) = match &member.line {
@@ -138,7 +136,7 @@ impl ChildRowView {
         })
     }
 
-    pub fn draft(view: &ThreadView, now: DateTime<Local>) -> Option<Self> {
+    pub fn draft(view: &ThreadView, now: jiff::ZonedDateTime) -> Option<Self> {
         let draft = view.draft.as_ref()?;
         let (line, placeholder) = if draft.first_words.trim().is_empty() {
             (NO_PREVIEW.to_owned(), true)
@@ -243,7 +241,6 @@ mod tests {
 
 #[cfg(test)]
 mod child_tests {
-    use chrono::{Local, TimeZone, Utc};
     use postio_model::thread_view::{Line, ThreadDraft, ThreadMember, ThreadView};
     use postio_model::{DraftId, EmailAddress, MessageId, ThreadId};
 
@@ -257,7 +254,10 @@ mod child_tests {
                 format!("{}@example.com", from.to_lowercase().replace(' ', ".")),
             )),
             own: false,
-            at: Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            at: jiff::civil::datetime(2026, 9, 21, 9, 14, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             seen: true,
             has_attachments: false,
             line,
@@ -274,15 +274,20 @@ mod child_tests {
             draft: Some(ThreadDraft {
                 id: DraftId::new(4),
                 first_words: "Thanks, I will send".into(),
-                updated_at: Utc.with_ymd_and_hms(2026, 9, 21, 11, 0, 0).unwrap(),
+                updated_at: jiff::civil::datetime(2026, 9, 21, 11, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp(),
             }),
             muted: None,
             labels: Vec::new(),
         }
     }
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 21, 12, 0, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 21, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn child(view: &ThreadView, index: usize) -> ChildRowView {

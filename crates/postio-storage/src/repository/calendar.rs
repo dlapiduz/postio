@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use postio_model::calendar::{
     AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, EventStatus, NewCalendar,
 };
@@ -73,7 +72,7 @@ pub struct StoredEvent {
     pub object: Vec<u8>,
     pub title: String,
     pub location: String,
-    pub starts_at: DateTime<Utc>,
+    pub starts_at: jiff::Timestamp,
     pub recurs: bool,
     pub status: EventStatus,
     pub my_partstat: Option<String>,
@@ -125,15 +124,15 @@ pub struct EventChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlannedReminder {
     pub event: EventId,
-    pub occurrence: DateTime<Utc>,
-    pub due: DateTime<Utc>,
+    pub occurrence: jiff::Timestamp,
+    pub due: jiff::Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DueReminder {
     pub event: EventId,
-    pub occurrence: DateTime<Utc>,
-    pub due: DateTime<Utc>,
+    pub occurrence: jiff::Timestamp,
+    pub due: jiff::Timestamp,
     pub title: String,
 }
 
@@ -181,8 +180,8 @@ impl ChangeState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredOccurrence {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: jiff::Timestamp,
+    pub end: jiff::Timestamp,
     pub all_day: bool,
     pub floating: bool,
     pub recurrence_id: Option<String>,
@@ -306,7 +305,7 @@ impl CalendarRepository<'_> {
                 "{AGENDA} WHERE {condition} AND c.shown = 1
                   ORDER BY o.start_utc {order}, o.event_id {order} LIMIT ?3"
             ),
-            bind![to_millis(start), event, limit],
+            bind![start.as_millisecond(), event, limit],
             read_entry,
         )
         .await?;
@@ -320,7 +319,7 @@ impl CalendarRepository<'_> {
         sql::first(
             self.connection,
             &format!("{AGENDA} WHERE o.event_id = ?1 AND o.start_utc = ?2"),
-            bind![cursor.event.get(), to_millis(cursor.start)],
+            bind![cursor.event.get(), cursor.start.as_millisecond()],
             read_entry,
         )
         .await
@@ -329,7 +328,7 @@ impl CalendarRepository<'_> {
     pub async fn next_of(
         &self,
         events: &[EventId],
-        from: DateTime<Utc>,
+        from: jiff::Timestamp,
     ) -> Result<Vec<AgendaEntry>> {
         if events.is_empty() {
             return Ok(Vec::new());
@@ -449,7 +448,7 @@ impl CalendarRepository<'_> {
         kind: ChangeKind,
         base: Option<(&[u8], Option<&str>)>,
         href: Option<&str>,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<EventChangeId> {
         let (object, etag) =
             base.map_or((None, None), |(object, etag)| (Some(object.to_vec()), etag));
@@ -551,7 +550,7 @@ impl CalendarRepository<'_> {
         &self,
         calendar: CalendarId,
         token: Option<&str>,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<()> {
         sql::execute(
             self.connection,
@@ -683,7 +682,7 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
-    pub async fn pending_by(&self, at: DateTime<Utc>, limit: u32) -> Result<Vec<DueReminder>> {
+    pub async fn pending_by(&self, at: jiff::Timestamp, limit: u32) -> Result<Vec<DueReminder>> {
         sql::all(
             self.connection,
             "SELECT r.event_id, r.occurrence_start_utc, r.due_at, e.title FROM event_reminders r
@@ -703,7 +702,7 @@ impl CalendarRepository<'_> {
         .await
     }
 
-    pub async fn next_reminder(&self) -> Result<Option<DateTime<Utc>>> {
+    pub async fn next_reminder(&self) -> Result<Option<jiff::Timestamp>> {
         let at: Option<i64> = sql::first(
             self.connection,
             "SELECT due_at FROM event_reminders WHERE state = 'pending' ORDER BY due_at LIMIT 1",
@@ -730,7 +729,7 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
-    pub async fn snooze_reminder(&self, due: &DueReminder, until: DateTime<Utc>) -> Result<()> {
+    pub async fn snooze_reminder(&self, due: &DueReminder, until: jiff::Timestamp) -> Result<()> {
         self.settle_reminder(due, ReminderState::Snoozed).await?;
         self.plan_reminders(&[PlannedReminder {
             event: due.event,

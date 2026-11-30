@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_storage::Connection;
 use postio_storage::sql::bind;
 
@@ -44,7 +43,12 @@ async fn a_mailbox_round_trips_through_the_database() {
     mailbox.generation = Some(Generation::new(1_707_000_000));
     mailbox.uid_next = Some(Uid::new(4_412));
     mailbox.highest_mod_seq = Some(ModSeq::new(90_210));
-    mailbox.last_synced_at = Some(Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap());
+    mailbox.last_synced_at = Some(
+        jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
+    );
 
     let id = mailboxes.create(&mut mailbox).await.expect("create");
 
@@ -254,7 +258,12 @@ async fn updating_a_mailbox_changes_its_row_and_its_sync_state() {
     mailbox.subscribed = false;
     mailbox.role = MailboxRole::Archive;
     mailbox.generation = Some(Generation::new(99));
-    mailbox.last_synced_at = Some(Utc.with_ymd_and_hms(2026, 3, 2, 10, 0, 0).unwrap());
+    mailbox.last_synced_at = Some(
+        jiff::civil::datetime(2026, 3, 2, 10, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp(),
+    );
     mailboxes.update(&mailbox).await.expect("update");
 
     let stored = mailboxes.get(id).await.expect("get").expect("the mailbox");
@@ -668,7 +677,10 @@ async fn recording_a_sync_sets_the_time_and_leaves_the_counts_alone() {
         .await
         .expect("counts");
 
-    let at = Utc.with_ymd_and_hms(2026, 9, 6, 18, 51, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 9, 6, 18, 51, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     repository
         .record_sync(inbox, at)
         .await
@@ -692,8 +704,14 @@ async fn a_second_pass_moves_the_time_forward() {
     let (_, inbox) = test_support::account_with_inbox(&connection).await;
     let repository = MailboxRepository::new(&connection);
 
-    let first = Utc.with_ymd_and_hms(2026, 9, 6, 9, 0, 0).unwrap();
-    let second = Utc.with_ymd_and_hms(2026, 9, 6, 18, 0, 0).unwrap();
+    let first = jiff::civil::datetime(2026, 9, 6, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
+    let second = jiff::civil::datetime(2026, 9, 6, 18, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     repository.record_sync(inbox, first).await.expect("first");
     repository.record_sync(inbox, second).await.expect("second");
 
@@ -715,7 +733,7 @@ async fn recording_a_sync_for_a_folder_that_is_gone_says_so() {
     let repository = MailboxRepository::new(&connection);
 
     let error = repository
-        .record_sync(MailboxId::new(404), Utc::now())
+        .record_sync(MailboxId::new(404), jiff::Timestamp::now())
         .await
         .expect_err("there is no such folder");
     assert!(matches!(error, postio_storage::Error::NotFound { .. }));

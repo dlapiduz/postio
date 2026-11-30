@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_index::{SearchRequest, index, search};
 use postio_model::AccountScope;
 use postio_model::{EmailAddress, Message};
@@ -14,7 +13,7 @@ async fn existing_message(
     mailbox: postio_model::MailboxId,
     subject: &str,
 ) -> Message {
-    let mut message = Message::new(account, mailbox, Utc::now());
+    let mut message = Message::new(account, mailbox, jiff::Timestamp::now());
     message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     message.subject = Some(subject.to_string());
     MessageRepository::new(connection)
@@ -25,7 +24,12 @@ async fn existing_message(
 }
 
 async fn find(connection: &Connection, account: postio_model::AccountId, text: &str) -> usize {
-    let query = parse(text, Utc::now().date_naive());
+    let query = parse(
+        text,
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account),
@@ -34,7 +38,7 @@ async fn find(connection: &Connection, account: postio_model::AccountId, text: &
         limit: 10,
         order: postio_search::ResultOrder::Relevance,
     };
-    search(connection, &request, Utc::now())
+    search(connection, &request, jiff::Timestamp::now())
         .await
         .expect("search")
         .hits

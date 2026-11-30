@@ -92,7 +92,7 @@ pub enum Event {
     ReminderDue {
         event: postio_model::ids::EventId,
         title: String,
-        starts: chrono::DateTime<chrono::Utc>,
+        starts: jiff::Timestamp,
         missed: bool,
     },
 

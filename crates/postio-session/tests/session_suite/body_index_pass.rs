@@ -22,7 +22,7 @@ async fn a_store_full_of_textless_bodies_is_swept_once_and_left_alone() {
         let mut message = Message::new(
             account.id,
             inbox,
-            chrono::Utc::now() - chrono::Duration::minutes(i as i64),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(i as i64),
         );
         message.subject = Some(format!("Report {i} attached"));
         message.sync.body_state = BodyState::Full;
@@ -67,7 +67,7 @@ async fn a_body_that_lands_is_indexed_a_moment_later_by_the_indexer() {
             .await
             .expect("schema");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let mut message = Message::new(account.id, inbox, chrono::Utc::now());
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.subject = Some("Landing".into());
         let id = MessageRepository::new(&connection)
             .create(&mut message)
@@ -150,9 +150,12 @@ async fn a_burst_indexes_the_bodies_it_names_and_leaves_the_rest_alone() {
             message.subject = Some(subject.to_owned());
             message
         };
-        let mut first = store_one("Named", chrono::Utc::now());
+        let mut first = store_one("Named", jiff::Timestamp::now());
         let named = messages.create(&mut first).await.expect("create named");
-        let mut second = store_one("Unnamed", chrono::Utc::now() - chrono::Duration::minutes(1));
+        let mut second = store_one(
+            "Unnamed",
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(1),
+        );
         let unnamed = messages.create(&mut second).await.expect("create unnamed");
 
         for message in [named, unnamed] {

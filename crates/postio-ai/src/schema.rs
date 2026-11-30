@@ -131,7 +131,7 @@ fn holds(kind: Kind, value: &Value, flat: bool) -> Result<bool, SchemaError> {
             .as_i64()
             .is_some_and(|number| (min..=max).contains(&number)),
         (Kind::Date, Value::String(text)) => {
-            text.is_empty() || chrono::NaiveDate::parse_from_str(text, "%Y-%m-%d").is_ok()
+            text.is_empty() || jiff::civil::Date::strptime("%Y-%m-%d", text).is_ok()
         }
         (Kind::Rows { max, fields }, Value::Array(rows)) => {
             if !flat || rows.len() > max {

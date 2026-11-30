@@ -8,7 +8,6 @@
 //! insert; [`ThreadingRepository::reconsider`] and [`ThreadingRepository::rethread_orphans`] repair
 //! that.
 
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, Assignment, MailboxId, Message, RfcMessageId, Thread, ThreadCue, ThreadId,
     ThreadIndex, assign, claimed_ids,
@@ -378,8 +377,8 @@ impl LoadedIndex {
                 bind![
                     account_id.get(),
                     cue.subject.as_str(),
-                    super::to_millis(from),
-                    super::to_millis(until),
+                    from.as_millisecond(),
+                    until.as_millisecond(),
                     exclude.map(ThreadId::get)
                 ],
                 |row| Ok(ThreadId::new(row.col(0)?)),
@@ -418,8 +417,8 @@ impl ThreadIndex for LoadedIndex {
     fn threads_with_subject(
         &self,
         _subject: &str,
-        _from: DateTime<Utc>,
-        _until: DateTime<Utc>,
+        _from: jiff::Timestamp,
+        _until: jiff::Timestamp,
     ) -> Option<ThreadId> {
         self.by_subject.filter(|found| self.allowed(*found))
     }

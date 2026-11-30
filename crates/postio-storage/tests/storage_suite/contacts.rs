@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, ContactId, ContactSource, ContactState, EmailAddress, MailboxId, Message,
 };
@@ -7,8 +5,12 @@ use postio_storage::Connection;
 use postio_storage::repository::ContactRepository;
 use postio_storage::test_support;
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 fn address(name: Option<&str>, address: &str) -> EmailAddress {
@@ -116,10 +118,7 @@ async fn seeing_the_same_address_twice_is_one_person_seen_twice() {
         stored.times_seen, 2,
         "addresses compare case-insensitively (FR-011)"
     );
-    assert_eq!(
-        stored.last_seen_at,
-        Some(postio_model::chrono_bridge::to_timestamp(at(1)))
-    );
+    assert_eq!(stored.last_seen_at, Some(at(1)));
     assert_eq!(
         stored.addresses.len(),
         1,
@@ -165,7 +164,7 @@ async fn last_seen_never_moves_backwards_and_an_older_name_does_not_win() {
     assert_eq!(stored.times_seen, 2, "a late message is still a sighting");
     assert_eq!(
         stored.last_seen_at,
-        Some(postio_model::chrono_bridge::to_timestamp(at(10))),
+        Some(at(10)),
         "but it does not make them more recent"
     );
     assert_eq!(stored.display_name(), "Ada Now");

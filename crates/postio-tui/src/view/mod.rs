@@ -26,8 +26,6 @@ pub mod state;
 pub mod strip;
 pub mod topbar;
 pub mod wrap;
-
-use chrono::{DateTime, Local};
 use ratatui::Frame;
 use ratatui::layout::Rect;
 use ratatui::text::Line;
@@ -35,7 +33,7 @@ use ratatui::text::Line;
 use crate::app::{App, Focus, Front};
 use crate::theme::{Role, Theme};
 
-pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: DateTime<Local>) -> hit::Hits {
+pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTime) -> hit::Hits {
     let mut hits = hit::Hits::default();
     let area = frame.area();
     if !app.fits() {
@@ -96,13 +94,13 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: DateTime<Local>) -
                 filtered::body(frame, body, app, theme, &mut hits);
             }
             _ if app.rules().is_some() => {
-                rules::body(frame, body, app, theme, now, &mut hits);
+                rules::body(frame, body, app, theme, now.clone(), &mut hits);
             }
             _ if app.results().is_some() && app.pane().is_none() => {
                 results::body(frame, body, app, theme, &mut hits);
             }
             Front::Composer if app.composer().is_some() && tab => {
-                composer::screen(frame, body, app, theme, now, &mut hits);
+                composer::screen(frame, body, app, theme, now.clone(), &mut hits);
             }
             _ => {
                 let beside = app
@@ -110,10 +108,10 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: DateTime<Local>) -
                     .and_then(|_| crate::layout::split_pane(window.list));
                 let region = beside.map_or(window.list, |(list, _)| list);
                 if let Some((_, pane)) = beside {
-                    pane::draw(frame, pane, app, theme, now, &mut hits);
+                    pane::draw(frame, pane, app, theme, now.clone(), &mut hits);
                 }
                 let list = region;
-                if let Some(said) = app.empty_inbox(now) {
+                if let Some(said) = app.empty_inbox(now.clone()) {
                     state::empty(frame, list, &said, theme, &mut hits);
                 } else {
                     list::draw(
@@ -123,7 +121,7 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: DateTime<Local>) -
                         &app.visible(),
                         app.top(),
                         theme,
-                        now,
+                        now.clone(),
                         &|command| app.hint(command),
                         app.captures(),
                         &mut hits,
@@ -132,14 +130,14 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: DateTime<Local>) -
             }
         }
         if app.front() == Front::Reader && app.pane().is_none() {
-            open::over_list(frame, area, app, theme, now, &mut hits);
+            open::over_list(frame, area, app, theme, now.clone(), &mut hits);
         }
         if app.front() == Front::Composer
             && !tab
             && app.composer().is_some()
             && let Some((_, inside)) = open::framed(frame, area, theme, &mut hits)
         {
-            composer::screen(frame, inside, app, theme, now, &mut hits);
+            composer::screen(frame, inside, app, theme, now.clone(), &mut hits);
         }
         digest::over_list(frame, area, app, theme, now, &mut hits);
         confirm::draw(frame, body, app, theme, &mut hits);
@@ -288,7 +286,6 @@ pub fn fit(text: &str, width: usize) -> String {
 mod every_surface;
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use ratatui::Terminal;
     use ratatui::backend::TestBackend;
 
@@ -408,7 +405,7 @@ mod tests {
         // "Tomorrow evening" after.
         let evening = format!(
             "2 {}",
-            postio_ui::schedule::schedule_presets(chrono::Local::now())[1].0
+            postio_ui::schedule::schedule_presets(jiff::ZonedDateTime::now())[1].0
         );
         for wanted in [
             "Send later",
@@ -802,7 +799,7 @@ mod tests {
                     read_receipts: 2,
                 },
                 connections: vec![postio_model::egress::EgressEvent {
-                    at: chrono::Utc::now(),
+                    at: jiff::Timestamp::now(),
                     subsystem: postio_model::egress::EgressSubsystem::Imap,
                     account: None,
                     host: "imap.example.com".into(),
@@ -893,8 +890,8 @@ mod tests {
 
     fn status_of(app: &App, colour: Colour) -> (String, Vec<ratatui::buffer::Cell>, Theme) {
         let theme = Theme::new(colour, Background::Dark, &Default::default()).0;
-        let now = chrono::Local
-            .with_ymd_and_hms(2026, 9, 23, 12, 0, 0)
+        let now = jiff::civil::datetime(2026, 9, 23, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
             .unwrap();
         let mut terminal = Terminal::new(TestBackend::new(160, 16)).unwrap();
         terminal

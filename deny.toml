@@ -45,6 +45,11 @@ ignore = [
     # there. Revisit both before Postio decrypts or signs.
     { id = "RUSTSEC-2023-0071", reason = "rsa timing leaks secret keys; postio-signature only verifies with public keys, confined by check-crate-boundaries.py" },
     { id = "RUSTSEC-2026-0387", reason = "crypto-bigint 0.5 timing leaks secrets; postio-signature only verifies with public keys, confined by check-crate-boundaries.py" },
+    # curve25519-dalek 4.1.3 arrives only through rPGP, which pins it. On 4.x
+    # the AVX-512 backend the advisory is about is reachable only on nightly:
+    # the app builds on pinned stable, and the nightly fuzz workspace ships
+    # nothing. Wrong the day a shipped build uses nightly or target-cpu=native.
+    { id = "RUSTSEC-2026-0620", reason = "curve25519-dalek 4.1.3 via rPGP: its AVX-512 backend is nightly-only on 4.x and Postio builds on pinned stable; drop when rPGP takes 5.1 (#2325)" },
 ]
 
 [licenses]

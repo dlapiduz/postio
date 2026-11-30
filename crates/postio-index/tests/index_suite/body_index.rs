@@ -6,7 +6,7 @@ use postio_storage::test_support;
 
 async fn a_message(connection: &Connection, subject: &str) -> i64 {
     let (account, mailbox) = test_support::account_with_inbox(connection).await;
-    let mut message = Message::new(account.id, mailbox, chrono::Utc::now());
+    let mut message = Message::new(account.id, mailbox, jiff::Timestamp::now());
     message.subject = Some(subject.to_owned());
     message.sync.body_state = BodyState::Full;
     MessageRepository::new(connection)

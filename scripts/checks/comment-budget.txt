@@ -1,4 +1,4 @@
-macos 1882
+macos 1877
 postio-account 1387
 postio-ai 53
 postio-bench 103
@@ -15,7 +15,7 @@ postio-extract 100
 postio-ffi 2477
 postio-focus 601
 postio-gmail 43
-postio-gtk 1547
+postio-gtk 1541
 postio-host 578
 postio-index 541
 postio-jmap 46

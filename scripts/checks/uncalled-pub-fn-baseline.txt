@@ -31,7 +31,6 @@ extensions_to_enable              # crates/postio-account/src/imap/dispatch.rs:1
 failing_tls                       # crates/postio-account/src/imap/transport.rs:618
 from_datetime                     # crates/postio-model/src/chrono_bridge.rs:72 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 from_weekday                      # crates/postio-model/src/chrono_bridge.rs:103 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
-from_zoned                        # crates/postio-model/src/chrono_bridge.rs:94 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 granting                          # crates/postio-contact-sync/src/lib.rs:738 -- the fake address book's answer to the permission prompt, for the gate's tests and the Swift fakes' Rust twin
 group_mail_query                  # crates/postio-ui/src/contacts.rs:27 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 group_rows                        # crates/postio-storage/src/repository/contacts.rs:1059 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
@@ -98,7 +97,6 @@ thread_page                       # crates/postio-runtime/src/store/local.rs -- 
 timing_out_after_the_payload      # crates/postio-smtp/src/transport.rs:594
 to_duration                       # crates/postio-model/src/chrono_bridge.rs:76 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 to_system_zoned                   # crates/postio-model/src/chrono_bridge.rs:90 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
-to_weekday                        # crates/postio-model/src/chrono_bridge.rs:98 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 user_names                        # crates/postio-storage/src/repository/contacts.rs:924 -- what with_user_names reads
 vanishing_after_the_payload       # crates/postio-smtp/src/transport.rs:583
 vanishing_at                      # crates/postio-smtp/src/transport.rs:572

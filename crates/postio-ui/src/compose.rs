@@ -530,37 +530,41 @@ mod recipient_tests {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SchedulePreset {
     pub label: &'static str,
-    pub when: chrono::DateTime<chrono::Local>,
+    pub when: jiff::ZonedDateTime,
 }
 
 /// Shared with the other composers: two frontends deciding what "tomorrow morning" means would send
 /// mail at the wrong hour.
-pub fn schedule_presets(now: chrono::DateTime<chrono::Local>) -> [SchedulePreset; 4] {
-    crate::schedule::schedule_presets(now).map(|(label, when)| SchedulePreset { label, when })
+pub fn schedule_presets(now: jiff::ZonedDateTime) -> [SchedulePreset; 4] {
+    crate::schedule::schedule_presets(now.clone())
+        .map(|(label, when)| SchedulePreset { label, when })
 }
 
 #[cfg(test)]
 mod schedule_tests {
     use super::*;
-    use chrono::{Datelike, Duration, TimeZone, Timelike};
 
-    fn local(
-        year: i32,
-        month: u32,
-        day: u32,
-        hour: u32,
-        minute: u32,
-    ) -> chrono::DateTime<chrono::Local> {
-        chrono::Local
-            .with_ymd_and_hms(year, month, day, hour, minute, 0)
-            .single()
-            .expect("an unambiguous local time")
+    fn local(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> jiff::ZonedDateTime {
+        jiff::civil::datetime(
+            year as i16,
+            month as i8,
+            day as i8,
+            hour as i8,
+            minute as i8,
+            0,
+            0,
+        )
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .unwrap()
     }
 
     #[test]
     fn an_hour_from_now_is_an_hour_from_now() {
         let now = local(2026, 3, 4, 9, 30);
-        assert_eq!(schedule_presets(now)[0].when, now + Duration::hours(1));
+        assert_eq!(
+            schedule_presets(now.clone())[0].when,
+            now.clone() + jiff::SignedDuration::from_hours(1)
+        );
     }
 
     #[test]
@@ -569,7 +573,7 @@ mod schedule_tests {
         assert_eq!(schedule_presets(before)[1].when.day(), 4);
 
         let after = local(2026, 3, 4, 19, 0);
-        let evening = schedule_presets(after)[1].when;
+        let evening = schedule_presets(after)[1].when.clone();
         assert_eq!(evening.day(), 5, "this evening stayed in the past");
         assert_eq!(evening.hour(), 18);
     }
@@ -577,9 +581,9 @@ mod schedule_tests {
     #[test]
     fn monday_morning_is_never_today() {
         let monday = local(2026, 3, 2, 10, 0);
-        assert_eq!(monday.weekday(), chrono::Weekday::Mon);
-        let next = schedule_presets(monday)[3].when;
-        assert_eq!(next.weekday(), chrono::Weekday::Mon);
+        assert_eq!(monday.weekday(), jiff::civil::Weekday::Monday);
+        let next = schedule_presets(monday)[3].when.clone();
+        assert_eq!(next.weekday(), jiff::civil::Weekday::Monday);
         assert_eq!(next.day(), 9, "Monday morning meant this morning");
     }
 
@@ -587,9 +591,9 @@ mod schedule_tests {
     fn every_preset_is_in_the_future() {
         for hour in [0, 7, 8, 12, 17, 18, 23] {
             let now = local(2026, 3, 4, hour, 0);
-            for preset in schedule_presets(now) {
+            for preset in schedule_presets(now.clone()) {
                 assert!(
-                    preset.when > now,
+                    preset.when > now.clone(),
                     "{} is not in the future at {hour}:00",
                     preset.label
                 );
@@ -661,10 +665,11 @@ pub fn subtitle(summary: &str, note: &str) -> String {
     }
 }
 
-pub fn saved_at(at: chrono::DateTime<chrono::Utc>) -> String {
+pub fn saved_at(at: jiff::Timestamp) -> String {
     format!(
         "Draft saved locally {}",
-        at.with_timezone(&chrono::Local).format("%H:%M")
+        at.to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%H:%M")
     )
 }
 
@@ -705,21 +710,23 @@ pub fn attachment_note(size: &str, large: bool, downloading: bool) -> String {
 
 /// The full "if no reply" is the verb's tooltip and accessible name (`remind_meaning`); the row has
 /// room for the day only.
-pub fn remind_words(at: Option<chrono::DateTime<chrono::Utc>>) -> String {
+pub fn remind_words(at: Option<jiff::Timestamp>) -> String {
     match at {
         Some(at) => format!(
             "Remind \u{b7} {}",
-            at.with_timezone(&chrono::Local).format("%a %-d %b")
+            at.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%a %-d %b")
         ),
         None => "Remind".to_owned(),
     }
 }
 
-pub fn remind_meaning(at: Option<chrono::DateTime<chrono::Utc>>) -> String {
+pub fn remind_meaning(at: Option<jiff::Timestamp>) -> String {
     match at {
         Some(at) => format!(
             "Remind if no reply \u{b7} {}",
-            at.with_timezone(&chrono::Local).format("%a %-d %b")
+            at.to_zoned_datetime(jiff::tz::TimeZone::system())
+                .strftime("%a %-d %b")
         ),
         None => "Remind if no reply".to_owned(),
     }
@@ -783,7 +790,7 @@ pub fn fold_quote(body: &str) -> Option<QuoteFold> {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NewerMessage {
     pub who: crate::author::Author,
-    pub at: chrono::DateTime<chrono::Utc>,
+    pub at: jiff::Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -791,7 +798,7 @@ pub struct OlderReplyFacts {
     pub number: usize,
     pub total: usize,
     pub who: crate::author::Author,
-    pub at: chrono::DateTime<chrono::Utc>,
+    pub at: jiff::Timestamp,
     pub newer: Vec<NewerMessage>,
 }
 
@@ -817,11 +824,11 @@ fn newer_count_words(count: usize) -> String {
     }
 }
 
-fn clock_and_day(at: chrono::DateTime<chrono::Utc>) -> (String, String) {
-    let local = at.with_timezone(&chrono::Local);
+fn clock_and_day(at: jiff::Timestamp) -> (String, String) {
+    let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
     (
-        local.format("%H:%M").to_string(),
-        local.format("%A").to_string(),
+        local.strftime("%H:%M").to_string(),
+        local.strftime("%A").to_string(),
     )
 }
 
@@ -897,7 +904,7 @@ pub struct ChooserView {
 pub fn forward_chooser(
     selected: postio_model::ForwardForm,
     messages: usize,
-    of: Option<(&crate::author::Author, chrono::DateTime<chrono::Utc>)>,
+    of: Option<(&crate::author::Author, jiff::Timestamp)>,
     keymap: &postio_core::Keymap,
 ) -> ChooserView {
     use postio_core::CommandId;
@@ -960,17 +967,16 @@ pub fn forward_not_local(form: postio_model::ForwardForm, missing: usize) -> Str
 #[cfg(test)]
 mod thread_words_tests {
     use crate::author::Author;
-    use chrono::{Local, TimeZone, Utc};
     use postio_core::Keymap;
     use postio_model::ForwardForm;
 
     use super::*;
 
-    fn at(hour: u32, minute: u32) -> chrono::DateTime<Utc> {
-        Local
-            .with_ymd_and_hms(2026, 9, 24, hour, minute, 0)
+    fn at(hour: u32, minute: u32) -> jiff::Timestamp {
+        jiff::civil::datetime(2026, 9, 24, hour as i8, minute as i8, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc)
+            .timestamp()
     }
 
     #[test]
@@ -1123,7 +1129,6 @@ mod thread_words_tests {
 
 #[cfg(test)]
 mod frame_tests {
-    use chrono::{Local, TimeZone, Utc};
     use postio_model::{AccountId, Draft, DraftKind};
 
     use super::*;
@@ -1210,7 +1215,7 @@ mod frame_tests {
         let mut source = Message::new(
             AccountId::UNASSIGNED,
             postio_model::ids::MailboxId::UNASSIGNED,
-            chrono::Utc::now(),
+            jiff::Timestamp::now(),
         );
         for state in [BodyState::NotFetched, BodyState::HeadersOnly] {
             source.sync.body_state = state;
@@ -1245,10 +1250,10 @@ mod frame_tests {
     fn remind_is_the_message_dialogs_word_and_says_its_day() {
         assert_eq!(remind_words(None), "Remind");
         assert_eq!(remind_meaning(None), "Remind if no reply");
-        let at = Local
-            .with_ymd_and_hms(2026, 9, 29, 9, 0, 0)
+        let at = jiff::civil::datetime(2026, 9, 29, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
             .unwrap()
-            .with_timezone(&Utc);
+            .timestamp();
         assert_eq!(remind_words(Some(at)), "Remind \u{b7} Tue 29 Sep");
         assert_eq!(
             remind_meaning(Some(at)),
@@ -1269,7 +1274,10 @@ mod frame_tests {
         assert_eq!(resumed_status(&draft), "draft is in the composer only");
 
         draft.id = DraftId::new(7);
-        draft.updated_at = Utc.with_ymd_and_hms(2026, 3, 4, 16, 12, 0).unwrap();
+        draft.updated_at = jiff::civil::datetime(2026, 3, 4, 16, 12, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         assert_eq!(resumed_status(&draft), saved_at(draft.updated_at));
         assert!(resumed_status(&draft).starts_with("Draft saved locally "));
 

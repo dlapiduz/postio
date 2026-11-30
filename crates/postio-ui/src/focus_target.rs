@@ -230,14 +230,8 @@ pub fn senders(rows: &[FocusRow]) -> Vec<EmailAddress> {
     senders
 }
 
-pub fn picker_target(selection: &Selection, cursor: Option<&FocusRow>) -> String {
-    let selected = match selection {
-        Selection::These(picked) => picked.len(),
-        Selection::Everything { .. } => return crate::pickers::EVERY_THREAD.to_owned(),
-    };
-    let Some(row) = cursor.and_then(FocusRow::as_conversation) else {
-        return String::new();
-    };
+pub fn said(row: &FocusRow) -> Option<(String, String)> {
+    let row = row.as_conversation()?;
     let representative = &row.summary.representative;
     let sender = representative
         .from
@@ -250,6 +244,17 @@ pub fn picker_target(selection: &Selection, cursor: Option<&FocusRow>) -> String
         .clone()
         .or_else(|| representative.subject.clone())
         .unwrap_or_default();
+    Some((sender, subject))
+}
+
+pub fn picker_target(selection: &Selection, cursor: Option<&FocusRow>) -> String {
+    let selected = match selection {
+        Selection::These(picked) => picked.len(),
+        Selection::Everything { .. } => return crate::pickers::EVERY_THREAD.to_owned(),
+    };
+    let Some((sender, subject)) = cursor.and_then(said) else {
+        return String::new();
+    };
     crate::pickers::target(selected.max(1), &sender, &subject)
 }
 
@@ -283,7 +288,6 @@ pub fn settle_command(id: CommandId, draft: Option<DraftId>) -> Command {
 
 #[cfg(test)]
 mod tests {
-    use chrono::Utc;
     use postio_model::listing::{MessageSummary, ThreadSummary};
 
     use super::*;
@@ -313,7 +317,7 @@ mod tests {
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                 subject: Some("Plans".into()),
                 preview: None,
-                received_at: Utc::now(),
+                received_at: jiff::Timestamp::now(),
                 seen: false,
                 flagged: false,
                 answered: false,
@@ -329,7 +333,7 @@ mod tests {
             unread_count: 1,
             flagged: false,
             has_attachments: false,
-            last_at: Utc::now(),
+            last_at: jiff::Timestamp::now(),
             marker: None,
             copies: copies.iter().map(|id| ThreadId::new(*id)).collect(),
             muted: None,

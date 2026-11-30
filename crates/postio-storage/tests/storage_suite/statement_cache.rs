@@ -1,7 +1,5 @@
 //! Compiling is most of what a small statement costs this engine; counted, not timed, this holds
 //! the storage layer to the per-connection statement cache.
-
-use chrono::{TimeZone, Utc};
 use postio_model::{BodyState, EmailAddress, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
@@ -36,7 +34,7 @@ async fn a_repeated_message_write_compiles_nothing() {
     let repository = MessageRepository::new(&connection);
 
     let message_numbered = |n: i64| {
-        let mut message = Message::new(account.id, mailbox.id, Utc.timestamp_opt(n, 0).unwrap());
+        let mut message = Message::new(account.id, mailbox.id, jiff::Timestamp::new(n, 0).unwrap());
         message.subject = Some(format!("interlock report {n}"));
         message.from = vec![EmailAddress::new(None::<String>, "ada@example.com")];
         message.to = vec![EmailAddress::new(None::<String>, "postio@example.net")];

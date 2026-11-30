@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
@@ -200,7 +199,7 @@ pub struct Account {
     /// [`crate::signature_default::resolve`]).
     #[serde(default)]
     pub default_signature_id: Option<SignatureId>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff::Timestamp,
     /// The account new messages come from when the message does not say (#960). It orders nothing
     /// and reply, reply-all and forward never read it: the replied-to message decides the address
     /// ([`crate::reply`]). At most one account carries it (`AccountRepository::set_default`); none
@@ -241,7 +240,7 @@ impl Account {
             max_message_size: None,
             default_signature_id: None,
             is_default: false,
-            created_at: Utc::now(),
+            created_at: jiff::Timestamp::now(),
             pending_deletion: false,
         }
     }

@@ -1,7 +1,5 @@
 //! The states of the terminal that `examples/shot.rs` draws and the surface tests drive: the
 //! inbox with one surface opened over it, reached as a person reaches it.
-
-use chrono::{TimeZone, Utc};
 use crossterm::event::{KeyCode, KeyModifiers};
 use postio_model::mailbox::MailboxRole;
 use postio_model::{AccountId, EmailAddress, MailboxId, MessageId};
@@ -342,7 +340,12 @@ pub fn state(state: &str, width: u16, height: u16) -> (App, Colour) {
             {
                 key(&mut app, KeyCode::Down, KeyModifiers::NONE);
             }
-            let at = |hour, minute| Utc.with_ymd_and_hms(2026, 9, 24, hour, minute, 0).unwrap();
+            let at = |hour, minute| {
+                jiff::civil::datetime(2026, 9, 24, hour as i8, minute as i8, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp()
+            };
             let connection = |hour, minute, subsystem, host: &str, port, failed| {
                 postio_model::egress::EgressEvent {
                     at: at(hour, minute),

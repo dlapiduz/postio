@@ -28,7 +28,7 @@ fn html_only_message(from_domain: &str, link_host: &str) -> Message {
     let mut message = Message::new(
         AccountId::new(1),
         postio_model::ids::MailboxId::new(1),
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     );
     message.id = postio_model::ids::MessageId::new(7);
     message.from = vec![EmailAddress::new(

@@ -21,9 +21,15 @@ test that is green on arrival is a guard, and says so.
 
 - `[P]`: the task touches different files and depends on no unfinished
   task. `[USn]`: the spec's user story.
-- `⛔ S1`, `⛔ S2`, `⛔ S3`: the task waits on that spike's "go". `⛔ handoff`:
-  held until the designer handoff for the grid views arrives (Q4 = C). A held
-  task is not started, and is not deleted.
+- `⛔ S1`, `⛔ S2`, `⛔ S4`: the task waits on that spike's "go". `⛔ tasks`:
+  held until the maintainer starts the tasks slice (Q10). A held task is not
+  started, and is not deleted. The `⛔ handoff` hold was lifted on
+  2026-11-29 (Q9).
+- **Struck** tasks keep their id, struck through, with one line saying why.
+- **The focus-calendar handoff** is cited by its section and screen number,
+  never copied into the repository. Each screen a task draws is compared
+  with its PNG at 1440×900 on both platforms, and what differs is listed in
+  the landing note with why.
 - **Commits** end with `Refs: specs/017-calendar` and the task ids. Never
   write a closing keyword.
 - **Code comments follow CLAUDE.md's rules.** A comment is a why the code
@@ -76,7 +82,7 @@ the plan's research section it settles. Spike code is not merged.
   - `PUT` with `If-Match` answered 412.
 
   **Go** when each works over `pimalaya-stream` with the graph's existing TLS. Record it in plan R3.
-- [ ] T005 [P] **S3, Google CalDAV scheduling (gates Phase 11).** With a test Google account and the person's own OAuth client (never CI), create an event with an attendee over CalDAV and see whether Google sends the invitation. Record `schedules` for the Google row in plan R5.
+- [ ] ~~T005 [P] **S3, Google CalDAV scheduling.**~~ Struck: Google syncs through its Calendar API, not CalDAV (Q11); S4 (T074) replaces it.
 
 ## Phase 3: Foundational (blocks every story)
 
@@ -111,7 +117,7 @@ the plan's research section it settles. Spike code is not merged.
   Then implement them, and wire them in `crates/postio-focus/src/surfaces.rs`.
 - [x] T014 [US1] GTK: Agenda and the open event in a new `crates/postio-widgets/src/calendar/`, in the existing list language (`/gtk-design`, agent-designed per Q4 = C), with one `crates/postio-gtk/tests/focus_suite/calendar.rs` case per path. T002's `agenda-walk` goes green
 - [x] T015 [P] [US1] Terminal: Agenda and the open event in a new `crates/postio-tui/src/view/calendar.rs`, with cases in `crates/postio-tui/tests/tui_suite/`
-- [ ] T016 [P] [US1] Mac: Agenda through `crates/postio-ffi/src/` and `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases. `crates/postio-ffi/tests/ffi_suite/command_coverage.rs` stays green
+- [ ] ~~T016 [P] [US1] Mac: Agenda.~~ Struck: the Mac gets Plan, Day, Week and Month (T055, T057), never Agenda (Q9).
 - [x] T017 [US1] Write failing cases in `crates/postio-index/` and `crates/postio-host/tests/host_suite/` for event search (plan R8): free text, `after:`, `before:`, `with:`, `in:`, and an operator with no event meaning giving the hint. Then implement the executor arm and `event_search`.
 
 ## Phase 5: User Story 2, invitations with clashes (P1)
@@ -128,7 +134,6 @@ the plan's research section it settles. Spike code is not merged.
   Then implement them in `crates/postio-host/src/calendar/` and the marker code in `crates/postio-host/src/focus/`.
 - [x] T019 [US2] Add `tentative_invite` (`alt+y`) beside `accept_invite` in `crates/postio-calendar/src/reply.rs` and the RSVP path, with cases
 - [x] T020 [US2] Draw the new chips in the Linux frontends' marker (`crates/postio-gtk/src/list/row.rs`, `crates/postio-tui/src/view/list.rs`), with one frontend case each
-- [ ] T047 [P] [US2] Mac: the same chips in `macos/Sources/PostioKit/`'s marker, with a `macos/Tests/PostioKitTests/` case
 
 ## Phase 6: User Story 7, pop out (P2)
 
@@ -147,7 +152,6 @@ focused window.
   Then implement a new `crates/postio-focus/src/surface_host.rs`.
 - [x] T022 [US7] Write a failing case in `crates/postio-host/tests/host_suite/` for the `calendar.window` settings row (`{ popped, width, height }`, no position), then implement it
 - [x] T023 [US7] GTK: the Calendar window on the window machinery ADR 0034's detached composers use, in `crates/postio-gtk/src/`. `present()` the target window with the key event's activation token. Add `crates/postio-gtk/tests/focus_suite/calendar_pop_out.rs`, one case per row of `contracts/calendar-mode.md` that pops out. T002's `pop-out` goes green. Note any compositor focus trap in `docs/gotchas/gtk.md`
-- [ ] T024 [P] [US7] Mac: an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases
 - [x] T025 [US7] Run `/ux-review` on both storyboards, and fix or contest the verdicts
 - [x] T026 [US7] File the follow-up that folds `detach_composer` into `pop_out`, with `scripts/issue-file.sh` (plan R9)
 
@@ -167,7 +171,6 @@ focused window.
   Then implement the verbs in `crates/postio-host/src/calendar/`.
 - [x] T029 [US3] Extend the date grammar with durations ("1h", "until 4") in `crates/postio-search/src/date.rs`, with unit cases, for the editor (plan R6)
 - [x] T030 [US3] The event editor dialog in GTK and the terminal, with one frontend case per path (`c`, type, `mod+s`; `v` "Next week"; `#` then `z`)
-- [ ] T048 [P] [US3] Mac: the event editor in `macos/Sources/PostioKit/`, with the same three cases in `macos/Tests/PostioKitTests/`
 
 ## Phase 8: User Story 4, CalDAV sync: generic, iCloud, Fastmail (P2) ⛔ S2
 
@@ -207,20 +210,138 @@ once.
 - [ ] T049 [P] [US5] Mac: reminders through `UNUserNotificationCenter` with Open and Snooze, with a `macos/Tests/PostioKitTests/` case
 - [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
 
-## Phase 10: User Story 6, Day, Week and Month (P3) ⛔ handoff
+## What the focus-calendar handoff changes above
 
-Every task here is held for the designer handoff (Q4 = C).
+The handoff arrived on 2026-11-29 and the maintainer adopted it (spec,
+Q9 to Q12). Built tasks keep their ticks; what they built is changed by the
+tasks below. Each line says why.
 
-- [ ] T039 [US6] ⛔ handoff Add the grid layout as pure functions in `crates/postio-ui/src/calendar/grid.rs` (columns, overlaps, all-day row, the narrow fallback), with unit cases
-- [ ] T040 [US6] ⛔ handoff Add Day and Week behaviour (`2`, `3`, `j` and `k` through events in time order) to `crates/postio-focus/src/calendar.rs`, and offer `calendar_day` and `calendar_week` in the registry
-- [ ] T041 [US6] ⛔ handoff Draw Day and Week in `crates/postio-widgets/src/calendar/` and on the Mac, to the handoff, with `focus_suite` cases and a storyboard
-- [ ] T042 [US6] ⛔ handoff Month (`4`): layout, behaviour and drawing, as T039 to T041 did for the other grids
+| Id | Now | Why |
+|---|---|---|
+| T002 | `agenda-walk` stays the terminal's; T056 writes `plan-walk` for the graphical apps | the graphical apps retire Agenda (Q9) |
+| ~~T005~~ | struck | Google is not CalDAV (Q11) |
+| T012, T013 | Agenda's model and behaviour are the terminal's only; T040 is the graphical behaviour | Plan is the default (Q9) |
+| T014 | GTK's Agenda gives way to T041's grids | GTK moves to the handoff too (Q9) |
+| ~~T016~~ | struck | the Mac gets Plan, Day, Week and Month (T055, T057), never Agenda |
+| T024 | moved to Phase 10, after T057 | the Mac's pop out needs its Calendar first |
+| T030 | GTK's `c` becomes quick add (T066); the editor stays on `mod+e` | quick add is how events start (D5) |
+| T036 | its "Keep this one" becomes the per-field dialog (T071); its pane is drawn as screen 11 (T069) | D16, D18 |
+| T039, T040, T041, T042 | unheld and widened below | Q4's hold is lifted (Q9) |
+| T043 | the Google row's `[calendar]` table and scope, not `[caldav]` | Q11 |
+| T047 | moved to Phase 11, with the popover | it reads T051's clash read |
+| T048 | the Mac's editor for `mod+e`; `c` is T067's quick add | D5 |
+| T050 | the Mac's Settings ▸ Calendars, drawn as screen 11 | D18 |
 
-## Phase 11: Google (second sync slice, P2) ⛔ S3
+## Phase 10: The grids, read-only: Mac soonest, GTK beside it (US1, US6)
 
-- [ ] T043 [US4] ⛔ S3 Add the Google `[caldav]` row (with `oauth_scopes`, and `schedules` from S3) to `crates/postio-account/data/providers.toml`. Request the scope incrementally when calendars are turned on, in `crates/postio-account/src/oauth/`. Add quirks as data (no `AUDIO` alarms, no VTODO), with cases on the wire server
+**Goal**: Plan, Day, Week and Month on the Mac and GTK from one set of
+`postio-ui` models, with the sections.
+**Independent test**: quickstart "Slice E"; US1 and US6 scenarios.
 
-## Phase 12: Polish and landing
+- [ ] T051 [US1] (in progress, `feature/calendar-range`) Write failing counted cases in `crates/postio-host/tests/host_suite/calendar_range.rs`, then add `occurrences_in(range)` over `event_occurrences` in `crates/postio-storage/src/repository/calendar.rs` and `crates/postio-host/src/calendar/`:
+  - a fixed number of statements at 50,000 occurrences (data-model, "Reads");
+  - UID de-duplication at read time: one entry naming every calendar it is on, the writable copy acted on;
+  - the clash read (`clashes(range, except)`) that the Invite marker, the popover, quick add and T047's chips use.
+- [ ] T039 [US6] (in progress, `feature/calendar-grid`) The grid layout as pure functions in `crates/postio-ui/src/calendar/grid.rs`, with unit cases in numbers:
+  - Plan's columns (the anchor day 380, six sharing the rest), Day's and Week's;
+  - the all-day row and events spanning days;
+  - the now line on today only;
+  - card content by size (160 wide; 34, 56 and 84 tall);
+  - overlaps in lanes, and `j` order;
+  - the per-day load and the week's summary (spec D13);
+  - the narrow fallback.
+- [ ] T052 Write failing cases in `crates/postio-core/tests/core_suite/` for `contracts/calendar-mode.md`'s commands, then add them to `crates/postio-core/src/registry.rs`, `context.rs` and `command.rs`:
+  - `go_to_mail` (`mod+1`) and `go_to_calendar`'s `mod+2`, graphical;
+  - `calendar_day`, `calendar_plan`, `calendar_week`, `calendar_month` (`1` to `4`), graphical; retire `calendar_agenda`;
+  - `calendar_previous_day`, `calendar_next_day` (`h`, `l`); `calendar_today` to `.`;
+  - `email_attendees` to `E`; `reschedule_event` (`r`), `propose_time` (`p`), `join_call` (`mod+j`), `calendars_popover` (`C`, O2);
+  - `cheat_sheet` in the Calendar contexts;
+  - `Context::CalendarsPopover` and `Context::EventConflict` with their commands; `keep_mine` and `keep_theirs` to `1` and `2` there once `feature/calendar` is on `main`;
+  - the results tabs to `mod+alt+1` to `mod+alt+4` (O1);
+  - no collision in any context.
+
+  O1 and O2 are recommendations the maintainer confirms on the PR; a default is one registry line to change. Regenerate `docs/keybindings.md` and `crates/postio-core/tests/golden/linux-bindings.txt`.
+- [ ] T040 [US1] [US6] Write failing cases in `crates/postio-focus/src/calendar.rs` and `surface_host.rs`, then implement them (`contracts/calendar-mode.md`, "Behaviour"):
+  - sections: `mod+1` and `mod+2` keep each section's place; `Esc` at Calendar's root shows Mail; with Calendar popped out, `mod+2` raises its window;
+  - `CalendarMode` with `View`, the anchor, the cursor and overlays (data-model);
+  - Plan by default on today, the cursor on the next event that has not ended;
+  - `1` to `4`, `h`, `l`, `[`, `]`, `.`, `j`, `k` across days, `Return` per view;
+  - the terminal's Agenda unchanged.
+- [ ] T042 [US6] Month: its layout in `crates/postio-ui/src/calendar/grid.rs` (35 or 42 cells, weekends, three events and "+N more", the load line, the day's popover) and its behaviour in `crates/postio-focus/src/calendar.rs` (a day cursor, `j` and `k` a week, `Return` the popover, then Day), with cases. T057 and T041 draw it.
+- [ ] T053 [US1] `Req::CalendarRange` and `Resp::CalendarRange` over T051 in `crates/postio-client/src/protocol.rs` and `api.rs`, and the host's minute tick for the now line, with a fake-clock case in `crates/postio-host/tests/host_suite/`
+- [ ] T054 [US1] Write failing cases in `crates/postio-ui/tests/ui_suite/calendar_screen.rs`, then add `CalendarScreen` in `crates/postio-ui/src/calendar/screen.rs`: the bar's title and subtitle ("Today and the next 6 days", "Week 40", "October 2026"), the view switcher's state, the columns from T039 and T042, the footer's keys and the period's load, and every state of the spec's table for the grids
+- [ ] T055 [US1] Export `CalendarScreen`, the views' commands and the geometry input through a new `crates/postio-ffi/src/calendar.rs`. Only strings, ids, `DayNumber`s, minute offsets, lanes and enums cross (plan R12): an `ffi_suite` case asserts it. `command_coverage` stays green
+- [ ] T056 [P] Write `storyboards/calendar/plan-walk.toml` and move `pop-out.toml` to `mod+2` and `mod+1` (`contracts/calendar-mode.md`, "Storyboards"), and see both red on `main`
+- [ ] T057 [US1] [US6] Mac: in `macos/Sources/PostioKit/`, the Mail and Calendar segmented control (⌘1, ⌘2) in the unified toolbar, Calendar's bar, and Plan, Day (its column; the panel is T062), Week and Month drawn from T055. Lift the Calendar commands' Apple exclusion in `registry::offered_on` as each is drawn. One `macos/Tests/PostioKitTests/` case per surface and the key table. Compare screens 01 to 04 and 13 at 1440×900 and list what differs and why
+- [ ] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
+- [ ] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
+
+## Phase 11: The detail panel and the invitation popover (US2, US6)
+
+**Goal**: Day's panel, the invitation popover, and the verbs they offer.
+
+- [ ] T058 [P] **S5, iCloud's scheduling (gates T060's sending paths).** With a test iCloud account (never CI, `#[ignore]`), save an event with an attendee over CalDAV and see whether iCloud sends the invitation. Record it in plan R5. If it does not, the iCloud row says `schedules = false`, and Postio sends iMIP itself
+- [ ] T059 [US2] [US6] Write failing cases, then add `DetailPanel` and `InvitationPopover` in `crates/postio-ui/src/calendar/` (data-model): the roles (organiser, guest, invited, read-only), the countdown on a fake clock, Overlaps from T051's clash read, invited and going. Add the related-mail read in `crates/postio-host/src/calendar/` (the invitation's thread, then threads with the same participants and subject), counted
+- [ ] T060 [US2] Write failing cases in `crates/postio-host/tests/host_suite/calendar_verbs.rs` (`contracts/event-verbs.md`), then implement them:
+  - `reschedule_event`: free slots from local occurrences, no connection;
+  - `propose_time`: an iTIP `COUNTER` built in `crates/postio-calendar/src/`, sent after the undo window;
+  - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line;
+  - `email_attendees` on `E`; a guest's writes to the organiser;
+  - a guest's edit: reply, reminders and `events.private_note`, which never reaches the object, a PUT or a message;
+  - `Return` in the popover opens the invitation's message in Mail (O3).
+- [ ] T061 [US2] [US6] GTK: Day's panel (screens 02, 10), the invitation popover (06) and Month's day popover (04) on `GtkPopover`, with one `focus_suite` case each. Write `storyboards/calendar/invitation-popover.toml` red first; `/ux-review`
+- [ ] T062 [US2] [US6] Mac: the same in `macos/Sources/PostioKit/` (`NSPopover`), with `macos/Tests/PostioKitTests/` cases. Compare screens 02, 06 and 10
+- [ ] T047 [P] [US2] Mac: the clash chips in `macos/Sources/PostioKit/`'s marker, from T051's clash read, with a `macos/Tests/PostioKitTests/` case
+
+## Phase 12: Quick add (US8)
+
+**Goal**: `c` makes an event from one line in plain words.
+
+- [ ] T063 [P] [US8] Write a failing table of phrases in `crates/postio-search/`, then add the event-line parser beside the date grammar (plan R6): What, When, Where, Reminder and invitee names, each with the span it came from. Contacts matching is the host's
+- [ ] T064 [P] [US8] Write a failing table in `crates/postio-ui/tests/ui_suite/`, then add `default_calendar` in `crates/postio-ui/src/calendar/` (spec D14, data-model), including screen 05's case. Add `calendars.default_for` and the `calendar.work_hours` settings row in `crates/postio-storage/src/schema.rs`
+- [ ] T065 [US8] Write failing cases, then add `QuickAdd` in `crates/postio-ui/src/calendar/quick_add.rs` (fields with their sources, the calendar and why, the day's strip with any clash from T051) and its behaviour in `crates/postio-focus/src/` (`c`, `Tab`, `Return` as `save_event`, `mod+Return` as `save_and_send_event`, `Esc` writes nothing)
+- [ ] T066 [US8] GTK: quick add as an `AdwDialog` on `c`, with three `focus_suite` cases (type and `Return`; `Tab` to the calendar and change it; `mod+Return`). Move `storyboards/calendar/new-event.toml` to it, red first. The terminal keeps the editor
+- [ ] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
+- [ ] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
+
+## Phase 13: Accounts and calendars (US4)
+
+**Goal**: the Calendars popover, the accounts' states, Add account, and the
+per-field conflict.
+
+- [ ] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
+- [ ] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
+- [ ] T070 [US4] Add account opened from Calendar (screen 08): the `add_account` dialog's calendar rows (Google with Manage, iCloud with the app password and where to make one, Other CalDAV), GTK and Mac, one case each. Whether an account may have its mail off waits on the maintainer (O4)
+- [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):
+  - failing cases in `crates/postio-calendar/src/edit.rs`, then `merge` reports each field changed on both sides, and `resolve(base, ours, theirs, choices)` writes the mix byte-faithfully;
+  - the host keeps the table on the conflicted change, and `keep_mine`, `keep_theirs` and `save_mix` queue the result with `If-Match` on their ETag;
+  - `ConflictTable` in `crates/postio-ui/src/calendar/`;
+  - the dialog in GTK and on the Mac, replacing "Keep this one"; `storyboards/calendar/keep-this-one.toml` becomes the table's, red first.
+- [ ] T072 [US3] The repeating-event picker (screen 09): each option's sentence ("Tuesday 29 September moves to 09:30. The others stay at 09:00.") in `crates/postio-ui/src/calendar/`, and the organiser's "email the guests" switch in the host (`sendUpdates`, or an iTIP REQUEST, or nothing). The guest's banner (screen 10). GTK and Mac, one case each
+- [ ] T073 [US4] Write failing fake-clock cases, then poll each calendar account every 60 seconds while a window is shown and every 15 minutes while the store is held with none shown (assumption A3), in `crates/postio-session/src/calendar_sync.rs`
+
+## Phase 14: Google through the Calendar API (US4) ⛔ S4
+
+**Goal**: a Google account's calendars sync both ways (spec D11, Q11).
+
+- [ ] T074 [P] **S4, `io-gcal` (gates T075).** In a scratch crate, against recorded Calendar API v3 responses: `calendarList`, `events.list` with a token and with a `410`, `patch` with `If-Match` answered `412`, `sendUpdates`, the attendee patch, `conferenceData`. Find out whether Google acts on an iTIP `COUNTER` by mail. Record the verdict in plan R10. Spike code is not merged
+- [ ] T043 [US4] Rename the presets' `[caldav]` table to `[calendar]` with `protocol` in `crates/postio-account/src/discovery/providers_toml.rs` and `crates/postio-account/data/providers.toml`, and add the Google row (`protocol = "google"`, the calendar scope). Request the scope incrementally when calendars are turned on, in `crates/postio-account/src/oauth/`. `account_suite` cases
+- [ ] T075 [US4] ⛔ S4 Write failing cases against a server replaying recorded responses in `crates/postio-gmail/tests/`, then add the Google `CalendarBackend` in `crates/postio-gmail/src/calendar/` (plan R10): the JSON and iCalendar mapping, sync by token, `410` to a full sync, `If-Match`, `sendUpdates`, replies by `responseStatus`, and `google_calendar` egress rows. Add the `postio-gmail → postio-dav` edge to `check-crate-boundaries.py`
+- [ ] T076 [US4] A Meet link (`conferenceData`) asked for in quick add and the editor, with a `POSTIO-CONSENT:` line, and Join on Google events. Cases on the replay server
+
+## Phase 15: Tasks ⛔ tasks
+
+Every task here is held until the maintainer starts the tasks slice (Q10).
+
+- [ ] T077 ⛔ tasks Write the ADR for Apple Reminders through EventKit in `docs/decisions/` before any Reminders code
+- [ ] T078 ⛔ tasks The task model and store (data-model, "Tasks"), with Postio's own tasks and the Obsidian vault's `Projects/*/Tasks.md` (the files capture writes, `crates/postio-vault/`)
+- [ ] T079 ⛔ tasks Google Tasks as a source, with its own incremental scope, in `crates/postio-gmail/`
+- [ ] T080 ⛔ tasks Mac: Apple Reminders through EventKit, after T077, asking for permission only when the person turns it on. On Linux, Add account says it is not available
+- [ ] T081 ⛔ tasks The Tasks panel (300 wide) on Plan, Day and Month; "N tasks due" in the all-day row; Month's due counts; Day's Prep section; the footers' task counts
+- [ ] T082 ⛔ tasks Task blocks: `b` blocks the next free slot that fits (arrows adjust), drag, on the calendar the person picks (default a local Postio calendar that never syncs); focus hours in the load
+- [ ] T083 ⛔ tasks `t` new task, `x` done, and quick add's Event or Task switch on `mod+t`, in the registry and every frontend
+
+## Phase 16: Polish and landing
 
 - [x] T044 [P] Add the hostile event fixtures' zero-connection test to `crates/postio-host/tests/host_suite/calendar_privacy.rs` (spec SC-007)
 - [x] T045 [P] Update `docs/ARCHITECTURE.md` (the diagram and §9 for `postio-dav`) and `docs/PRODUCT.md` (a calendar section, and §17 for reminders)
@@ -229,27 +350,36 @@ Every task here is held for the designer handoff (Q4 = C).
 ## Dependencies and order
 
 ```text
-T001-T002 ─▶ T003 S1 ─▶ Phase 3 ─▶ Phase 4 (US1) ─┬─▶ Phase 5 (US2)
-                                                  ├─▶ Phase 6 (US7 pop out)
-                                                  ├─▶ Phase 7 (US3) ─▶ Phase 8 (US4) ⛔ S2 ─▶ Phase 11 ⛔ S3
-                                                  └─▶ Phase 9 (US5)
-                                    Phase 10 (US6) ⛔ handoff, after Phase 4
+Phases 1-9 (built) ─▶ Phase 10: T051, T039 ─▶ T052 ─▶ T040, T042 ─▶ T053, T054 ─▶ T055 ─▶ T057 (Mac) ─┬─▶ T024
+                                                                         └──────▶ T041 (GTK) ─┤
+                      Phase 11: T058 ─▶ T059 ─▶ T060 ─▶ T061 (GTK), T062 (Mac), T047 ◀────────┘
+                      Phase 12: T063, T064 ─▶ T065 ─▶ T066 (GTK), T067 (Mac); T048
+                      Phase 13: T068, T069 (+T050), T070, T071, T072, T073      (after Phase 10)
+                      Phase 14: T074 S4 ─▶ T043 ─▶ T075 ─▶ T076                  (after Phase 13's T071)
+                      Phase 15: ⛔ tasks
 ```
 
-- Phases 5, 6, 7 and 9 each depend only on Phase 4, and can run in any order.
-- Phase 8 needs Phase 7 and S2. Phase 11 needs Phase 8 and S3.
-- Phase 10 is held.
+- T051 and T039 run now, in parallel. T052 can start beside them.
+- The Mac's grids (T057) come before GTK's (T041), on the same models, so
+  the Mac gets the read-only views soonest; the two may overlap once T055
+  is in.
+- Phase 13 needs only Phase 10; Phase 14 needs T071's merge path for `412`.
+- Phase 15 is held.
 
 ## Parallel examples
 
-- Phase 2: T004 and T005 beside T003.
-- Phase 4: T009 and T012, then T015 and T016 once T011 is in.
-- After Phase 4: Phase 5, Phase 6 and Phase 9 in parallel lanes.
+- Phase 10: T051, T039 and T052 at once; then T057 and T041 once T055 is in.
+- Phase 11: T058 beside T059; T061 and T062 once T060 is in.
+- Phase 12: T063 and T064 beside each other.
+- Phase 13: T068, T069 and T073 in parallel lanes.
 
 ## Implementation strategy
 
-1. **MVP is Phase 4 plus Phase 5**: a local calendar where accepted
-   invitations land, and clashes show in the inbox. No network.
-2. Then pop out (Phase 6), which the maintainer asked for.
-3. Then management (Phase 7), then sync (Phase 8), then reminders (Phase 9).
-4. The grids follow the handoff, and Google follows S3.
+1. **MVP was Phase 4 plus Phase 5**: a local calendar where accepted
+   invitations land, and clashes show in the inbox.
+2. **The handoff's MVP is Phase 10**: Plan, Day, Week and Month, read-only,
+   on the Mac first and GTK beside it, with the sections.
+3. Then the panel and the popover (Phase 11), quick add (Phase 12), and the
+   accounts' surfaces and the per-field conflict (Phase 13).
+4. Then Google (Phase 14), after S4.
+5. Tasks wait for the maintainer (Phase 15).

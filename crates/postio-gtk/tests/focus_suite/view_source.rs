@@ -177,11 +177,11 @@ pub fn signed_mark() {
             Some("V"),
             "the mark is a control, so it carries its key"
         );
-        let gap = || reading.mark_gap_after_sender().expect("both drawn");
+        let follows = |gap: Option<f32>| gap.is_some_and(|gap| (0.0..=12.0).contains(&gap));
         assert!(
-            crate::settle_until(async || (0.0..=12.0).contains(&gap())).await,
-            "the mark follows the sender, not the date: {} px after it",
-            gap()
+            crate::settle_until(async || follows(reading.mark_gap_after_sender())).await,
+            "the mark follows the sender, not the date: {:?} px after it",
+            reading.mark_gap_after_sender()
         );
         reading.press_mark();
         assert!(

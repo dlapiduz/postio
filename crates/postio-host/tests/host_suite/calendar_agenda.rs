@@ -71,7 +71,7 @@ async fn with_occurrences(count: usize) -> Store {
             object: daily("many@example.com"),
             title: "Many".to_owned(),
             location: String::new(),
-            starts_at: now(),
+            starts_at: postio_model::chrono_bridge::to_timestamp(now()),
             recurs: false,
             status: postio_model::calendar::EventStatus::Confirmed,
             my_partstat: None,
@@ -81,8 +81,8 @@ async fn with_occurrences(count: usize) -> Store {
         .expect("event");
     let rows: Vec<StoredOccurrence> = (0..count)
         .map(|n| StoredOccurrence {
-            start: now() + Duration::minutes(n as i64),
-            end: now() + Duration::minutes(n as i64 + 1),
+            start: postio_model::chrono_bridge::to_timestamp(now() + Duration::minutes(n as i64)),
+            end: postio_model::chrono_bridge::to_timestamp(now() + Duration::minutes(n as i64 + 1)),
             all_day: false,
             floating: false,
             recurrence_id: None,
@@ -96,16 +96,38 @@ async fn with_occurrences(count: usize) -> Store {
 async fn a_page_costs_the_same_statements_at_fifty_thousand_occurrences() {
     let few = with_occurrences(60).await;
     let many = with_occurrences(50_000).await;
-    let _ = page(&few, AgendaAnchor::From(now()), 50).await;
-    let _ = page(&many, AgendaAnchor::From(now()), 50).await;
+    let _ = page(
+        &few,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+        50,
+    )
+    .await;
+    let _ = page(
+        &many,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+        50,
+    )
+    .await;
 
     let mut rows = 0;
     let small = counted_async(|| async {
-        rows = page(&few, AgendaAnchor::From(now()), 50).await.len();
+        rows = page(
+            &few,
+            AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+            50,
+        )
+        .await
+        .len();
     })
     .await;
     let large = counted_async(|| async {
-        rows = page(&many, AgendaAnchor::From(now()), 50).await.len();
+        rows = page(
+            &many,
+            AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+            50,
+        )
+        .await
+        .len();
     })
     .await;
 
@@ -125,11 +147,19 @@ async fn a_page_costs_the_same_statements_at_fifty_thousand_occurrences() {
 async fn pages_after_and_before_a_row_continue_without_a_gap_or_a_repeat() {
     let database = with_occurrences(120).await;
 
-    let first = page(&database, AgendaAnchor::From(now()), 50).await;
+    let first = page(
+        &database,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+        50,
+    )
+    .await;
     let second = page(&database, AgendaAnchor::After(first[49].cursor()), 50).await;
     let back = page(&database, AgendaAnchor::Before(second[0].cursor()), 50).await;
 
-    assert_eq!(second[0].start, first[49].start + Duration::minutes(1));
+    assert_eq!(
+        postio_model::chrono_bridge::from_timestamp(second[0].start),
+        postio_model::chrono_bridge::from_timestamp(first[49].start) + Duration::minutes(1)
+    );
     assert_eq!(
         back, first,
         "paging back from the second page gives the first again"
@@ -141,10 +171,19 @@ async fn an_object_s_occurrences_land_at_their_instants_with_the_moved_one_named
     let database = test_support::memory().await;
     store(&database, DST).await;
 
-    let rows = page(&database, AgendaAnchor::From(now()), 10).await;
+    let rows = page(
+        &database,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+        10,
+    )
+    .await;
     let starts: Vec<String> = rows
         .iter()
-        .map(|row| row.start.format("%m-%d %H:%M").to_string())
+        .map(|row| {
+            postio_model::chrono_bridge::from_timestamp(row.start)
+                .format("%m-%d %H:%M")
+                .to_string()
+        })
         .collect();
 
     assert_eq!(
@@ -186,13 +225,21 @@ async fn a_floating_time_is_placed_on_the_local_clock_when_stored() {
     .await
     .expect("stored");
 
-    let rows = agenda_page(&database, AgendaAnchor::From(now()), 3, &new_york, now())
-        .await
-        .expect("a page");
+    let rows = agenda_page(
+        &database,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now())),
+        3,
+        &new_york,
+        now(),
+    )
+    .await
+    .expect("a page");
 
     assert_eq!(
         rows[0].start,
-        Utc.with_ymd_and_hms(2026, 12, 3, 12, 0, 0).unwrap()
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 12, 3, 12, 0, 0).unwrap()
+        )
     );
     assert!(rows[0].floating);
 }
@@ -203,10 +250,18 @@ async fn a_page_past_the_expanded_window_expands_the_rule_further() {
     store(&database, &daily("standup@example.com")).await;
     let later = now() + Duration::days(4 * 365);
 
-    let rows = page(&database, AgendaAnchor::From(later), 3).await;
+    let rows = page(
+        &database,
+        AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(later)),
+        3,
+    )
+    .await;
 
     assert_eq!(rows.len(), 3);
-    assert!(rows[0].start >= later && rows[0].start < later + Duration::days(1));
+    assert!(
+        rows[0].start >= postio_model::chrono_bridge::to_timestamp(later)
+            && rows[0].start < postio_model::chrono_bridge::to_timestamp(later + Duration::days(1))
+    );
     assert_eq!(rows[0].title, "Standup");
 }
 
@@ -216,21 +271,29 @@ async fn a_search_finds_events_by_their_words_and_bounds_and_names_what_it_ignor
     store(&database, DST).await;
     store(&database, FLOATING).await;
 
-    let found = postio_host::calendar::search_events(&database, "design", &Utc, now(), 20)
-        .await
-        .expect("searched");
+    let found = postio_host::calendar::search_events(
+        &database,
+        "design",
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+        20,
+    )
+    .await
+    .expect("searched");
     assert_eq!(found.entries.len(), 1);
     assert_eq!(found.entries[0].title, "Design sync");
     assert_eq!(
         found.entries[0].start,
-        Utc.with_ymd_and_hms(2026, 10, 6, 13, 30, 0).unwrap()
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 10, 6, 13, 30, 0).unwrap()
+        )
     );
 
     let found = postio_host::calendar::search_events(
         &database,
         "after:2026-11-15 with:ada.norwood@example.com is:unread",
-        &Utc,
-        now(),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
         20,
     )
     .await
@@ -238,7 +301,9 @@ async fn a_search_finds_events_by_their_words_and_bounds_and_names_what_it_ignor
     assert_eq!(found.entries.len(), 1);
     assert_eq!(
         found.entries[0].start,
-        Utc.with_ymd_and_hms(2026, 11, 17, 14, 30, 0).unwrap()
+        postio_model::chrono_bridge::to_timestamp(
+            Utc.with_ymd_and_hms(2026, 11, 17, 14, 30, 0).unwrap()
+        )
     );
     assert_eq!(found.ignored, ["is"]);
 }

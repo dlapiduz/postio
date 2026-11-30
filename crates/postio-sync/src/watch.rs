@@ -6,13 +6,11 @@
 //! A state machine the caller drives, with no timers or connections. A wake-up says only that a
 //! mailbox changed; the response is always a resync pull.
 
-use std::collections::HashMap;
-use std::time::Duration;
-
-use chrono::{DateTime, TimeDelta, Utc};
 use postio_account::backend::{Capabilities, Capability, MailboxEvent, MailboxStatus};
 use postio_account::cancel::CancelToken;
 use postio_model::{MailboxId, ModSeq, Uid};
+use std::collections::HashMap;
+use std::time::Duration;
 
 /// A ceiling, not a target: `WatchPolicy::idle_refresh` is far below it because the protocol's
 /// tolerance is not the network's.
@@ -75,7 +73,7 @@ pub enum Watch {
     /// `until` is when to come back; `None` means nothing is due without something else happening
     /// first (suspended, nothing registered, or a step awaiting its report).
     Wait {
-        until: Option<DateTime<Utc>>,
+        until: Option<jiff::Timestamp>,
     },
 }
 
@@ -118,16 +116,16 @@ impl Signature {
 struct Target {
     path: String,
     attention: Attention,
-    due_at: DateTime<Utc>,
+    due_at: jiff::Timestamp,
     /// When the server last told us this mailbox's state (a `STATUS` answer, or an `IDLE` that
     /// reported); a quiet `IDLE` is not evidence.
-    verified_at: Option<DateTime<Utc>>,
+    verified_at: Option<jiff::Timestamp>,
     signature: Option<Signature>,
     in_flight: Option<CancelToken>,
 }
 
 impl Target {
-    fn wants_verifying(&self, now: DateTime<Utc>, interval: Duration) -> bool {
+    fn wants_verifying(&self, now: jiff::Timestamp, interval: Duration) -> bool {
         match self.verified_at {
             None => true,
             Some(at) => now - at >= delta(interval),
@@ -188,7 +186,7 @@ impl Watcher {
         let target = self.targets.entry(mailbox).or_insert_with(|| Target {
             path: path.clone(),
             attention,
-            due_at: DateTime::<Utc>::MIN_UTC,
+            due_at: jiff::Timestamp::MIN,
             verified_at: None,
             signature: None,
             in_flight: None,
@@ -210,7 +208,7 @@ impl Watcher {
 
     /// Returns a step at most once per mailbox until it is reported (`woke`, `observed` or
     /// `failed`): the duplicate-connection guarantee.
-    pub fn next_push(&mut self, now: DateTime<Utc>) -> Watch {
+    pub fn next_push(&mut self, now: jiff::Timestamp) -> Watch {
         let Some(mailbox) = self.pushed else {
             return Watch::Wait { until: None };
         };
@@ -218,13 +216,13 @@ impl Watcher {
     }
 
     /// The mailbox due soonest, never the pushed one, which belongs to `next_push`.
-    pub fn next_poll(&mut self, now: DateTime<Utc>) -> Watch {
+    pub fn next_poll(&mut self, now: jiff::Timestamp) -> Watch {
         if self.suspended || self.policy.manual {
             return Watch::Wait { until: None };
         }
 
         let mut due: Option<MailboxId> = None;
-        let mut next: Option<DateTime<Utc>> = None;
+        let mut next: Option<jiff::Timestamp> = None;
         for (id, target) in &self.targets {
             if self.pushed == Some(*id) {
                 continue;
@@ -255,7 +253,7 @@ impl Watcher {
         &mut self,
         mailbox: MailboxId,
         events: &[MailboxEvent],
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Wake {
         let Some(target) = self.targets.get_mut(&mailbox) else {
             return Wake::Quiet;
@@ -277,7 +275,7 @@ impl Watcher {
         &mut self,
         mailbox: MailboxId,
         status: &MailboxStatus,
-        now: DateTime<Utc>,
+        now: jiff::Timestamp,
     ) -> Wake {
         let idled = self.can_idle && self.pushed == Some(mailbox);
         let interval = self.policy.poll_interval;
@@ -298,7 +296,7 @@ impl Watcher {
 
     /// The mailbox is released, not left in flight (a wedged target is silently unwatched), and
     /// held off one poll interval.
-    pub fn failed(&mut self, mailbox: MailboxId, now: DateTime<Utc>) {
+    pub fn failed(&mut self, mailbox: MailboxId, now: jiff::Timestamp) {
         let interval = self.policy.poll_interval;
         if let Some(target) = self.targets.get_mut(&mailbox) {
             target.in_flight = None;
@@ -310,7 +308,7 @@ impl Watcher {
     /// the loser, so the target would stay outstanding and the inbox unwatched.
     /// Cancelling unwinds a half-run command; making the target due re-establishes the watch. Call
     /// only when the caller is known to be gone.
-    pub fn interrupted(&mut self, now: DateTime<Utc>) {
+    pub fn interrupted(&mut self, now: jiff::Timestamp) {
         for target in self.targets.values_mut() {
             if let Some(cancel) = target.in_flight.take() {
                 cancel.cancel();
@@ -345,7 +343,7 @@ impl Watcher {
     }
 
     /// Un-parks the watcher and makes everything due at once: the time away is unknown.
-    pub fn resume(&mut self, now: DateTime<Utc>) {
+    pub fn resume(&mut self, now: jiff::Timestamp) {
         self.suspended = false;
         for target in self.targets.values_mut() {
             target.due_at = now;
@@ -353,7 +351,7 @@ impl Watcher {
         }
     }
 
-    fn step(&mut self, mailbox: MailboxId, now: DateTime<Utc>) -> Watch {
+    fn step(&mut self, mailbox: MailboxId, now: jiff::Timestamp) -> Watch {
         if self.suspended || self.policy.manual {
             return Watch::Wait { until: None };
         }
@@ -395,8 +393,8 @@ impl Watcher {
     }
 }
 
-fn delta(duration: Duration) -> TimeDelta {
-    TimeDelta::from_std(duration).unwrap_or(TimeDelta::MAX)
+fn delta(duration: Duration) -> jiff::SignedDuration {
+    jiff::SignedDuration::try_from(duration).unwrap_or(jiff::SignedDuration::MAX)
 }
 
 #[cfg(test)]
@@ -495,7 +493,7 @@ mod tests {
         let mut watcher = Watcher::new(WatchPolicy::default(), &idling());
         let inbox = MailboxId::new(1);
         watcher.watch(inbox, "INBOX", Attention::Push);
-        watcher.next_push(DateTime::<Utc>::MIN_UTC);
+        watcher.next_push(jiff::Timestamp::MIN);
         let outstanding = watcher.targets[&inbox]
             .in_flight
             .clone()
@@ -512,7 +510,7 @@ mod tests {
         let mut watcher = Watcher::new(WatchPolicy::default(), &idling());
         let inbox = MailboxId::new(1);
         watcher.watch(inbox, "INBOX", Attention::Push);
-        let now = DateTime::<Utc>::MIN_UTC;
+        let now = jiff::Timestamp::MIN;
 
         assert!(
             !matches!(watcher.next_push(now), Watch::Wait { .. }),
@@ -550,7 +548,7 @@ mod tests {
         let mut watcher = Watcher::new(policy, &idling());
         let inbox = MailboxId::new(1);
         watcher.watch(inbox, "INBOX", Attention::Push);
-        let now = DateTime::<Utc>::MIN_UTC;
+        let now = jiff::Timestamp::MIN;
 
         assert!(
             matches!(watcher.next_push(now), Watch::Wait { until: None }),
@@ -566,7 +564,7 @@ mod tests {
     fn a_write_driving_the_connection_costs_the_watcher_its_evidence() {
         let mut watcher = Watcher::new(WatchPolicy::default(), &idling());
         let mailbox = MailboxId::new(1);
-        let now = DateTime::<Utc>::MIN_UTC;
+        let now = jiff::Timestamp::MIN;
         watcher.watch(mailbox, "INBOX", Attention::Push);
 
         let status = MailboxStatus {
@@ -620,7 +618,7 @@ mod tests {
 
         let mut watcher = Watcher::new(policy, &idling());
         let inbox = MailboxId::new(1);
-        let now = DateTime::<Utc>::MIN_UTC;
+        let now = jiff::Timestamp::MIN;
         watcher.watch(inbox, "INBOX", Attention::Push);
         watcher.observed(inbox, &status(), now);
         let Watch::Idle { timeout, .. } = watcher.next_push(now) else {
@@ -632,13 +630,13 @@ mod tests {
         watcher.watch(inbox, "INBOX", Attention::Push);
         assert!(matches!(watcher.next_push(now), Watch::Poll { .. }));
         watcher.observed(inbox, &status(), now);
-        let almost = now + TimeDelta::seconds(299);
+        let almost = now + jiff::SignedDuration::from_secs(299);
         assert!(
             matches!(watcher.next_push(almost), Watch::Wait { .. }),
             "not yet: the interval is five minutes"
         );
         assert!(matches!(
-            watcher.next_push(now + TimeDelta::seconds(300)),
+            watcher.next_push(now + jiff::SignedDuration::from_secs(300)),
             Watch::Poll { .. }
         ));
     }
@@ -646,7 +644,7 @@ mod tests {
     #[test]
     fn a_watcher_with_nothing_registered_asks_for_nothing() {
         let mut watcher = Watcher::new(WatchPolicy::default(), &idling());
-        let now = DateTime::<Utc>::MIN_UTC;
+        let now = jiff::Timestamp::MIN;
 
         assert!(matches!(
             watcher.next_push(now),

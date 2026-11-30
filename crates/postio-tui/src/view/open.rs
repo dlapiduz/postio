@@ -1,8 +1,6 @@
 //! The open message: three header rows, a hairline, and one column that scrolls as a whole.
 //! [`document`] lays the column out and records what each row is for, so the mouse does what the
 //! keys do. Everything from mail reaches here as `SafeText` or as lines `reader` made safe.
-
-use chrono::{DateTime, Local};
 use postio_core::CommandId;
 use postio_ui::focus_dialog;
 use postio_ui::terminal::SafeText;
@@ -191,7 +189,7 @@ pub(super) fn restyle(line: &Line<'static>, from: usize, to: usize, style: Style
 fn card(
     rows: &mut Rows,
     row: &Row,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hint: &dyn Fn(CommandId) -> Option<String>,
     capture: bool,
 ) {
@@ -199,8 +197,9 @@ fn card(
         return;
     };
     let theme = rows.theme;
-    let line = postio_ui::focus_row::marker_line(marker, now.with_timezone(&chrono::Utc), &Local)
-        .capturing(capture);
+    let line =
+        postio_ui::focus_row::marker_line(marker, now.timestamp(), &jiff::tz::TimeZone::system())
+            .capturing(capture);
     let accent = theme.style(super::list::marker_role(&line));
     let surface = theme.style(Role::Surface);
     let width = rows.width;
@@ -423,7 +422,7 @@ fn banner_rows(rows: &mut Rows, text: &str, actions: &[(&str, Option<&str>, Comm
     rows.push(Line::from(spans), At::Nothing, segments);
 }
 
-pub fn document(app: &App, theme: &Theme, width: u16, now: DateTime<Local>) -> Document {
+pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) -> Document {
     let Some(member) = app.reading().map(|reading| &reading.shown) else {
         return Document::default();
     };
@@ -474,7 +473,7 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: DateTime<Local>) -> D
     rows.hairline();
 
     let label = |name: &str| Span::styled(format!("{name:<6}"), dim);
-    let date = postio_ui::focus_row::message_date(member.when, now);
+    let date = postio_ui::focus_row::message_date(member.when, now.clone());
     let from = match &member.address {
         Some(address) if address != member.from.as_str() && !member.from.as_str().is_empty() => {
             format!(
@@ -714,7 +713,7 @@ pub fn over_list(
     area: Rect,
     app: &App,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     let Some((outer, inside)) = framed(frame, area, theme, hits) else {
@@ -836,7 +835,7 @@ pub fn draw(
     outer: u16,
     app: &App,
     theme: &Theme,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     hits: &mut Hits,
 ) {
     if area.width < 10 || area.height < 5 {

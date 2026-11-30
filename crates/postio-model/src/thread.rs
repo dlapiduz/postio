@@ -1,11 +1,10 @@
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
 use crate::ids::{AccountId, LabelId, MailboxId, MessageId, ThreadId};
 
-fn epoch() -> DateTime<Utc> {
-    DateTime::from_timestamp(0, 0).expect("the Unix epoch is a valid timestamp")
+fn epoch() -> jiff::Timestamp {
+    jiff::Timestamp::UNIX_EPOCH
 }
 
 /// Reconstructed locally by the JWZ pass over `Message-ID`, `In-Reply-To`, `References` and
@@ -25,8 +24,8 @@ pub struct Thread {
     pub unread_count: u32,
     pub has_attachments: bool,
     pub is_flagged: bool,
-    pub first_at: DateTime<Utc>,
-    pub last_at: DateTime<Utc>,
+    pub first_at: jiff::Timestamp,
+    pub last_at: jiff::Timestamp,
 }
 
 impl Thread {

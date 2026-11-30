@@ -4,7 +4,7 @@
 //! A bare name, month or weekday stays free text, and so does `in` a folder that is not a role:
 //! `in:` naming a missing folder selects nothing, so guessing wrong would hide every result.
 
-use chrono::{Datelike, Days, Months, NaiveDate, Weekday};
+use jiff::civil::Weekday;
 
 use crate::ParsedQuery;
 use crate::date::{month_from_name, parse_date, weekday_from_name};
@@ -22,7 +22,11 @@ const STOP_WORDS: &[&str] = &[
 
 /// `names` is the address book: given a name as typed, what `from:` or `to:` should say, or `None`
 /// for an unknown name.
-pub fn lower(text: &str, today: NaiveDate, names: &dyn Fn(&str) -> Option<String>) -> ParsedQuery {
+pub fn lower(
+    text: &str,
+    today: jiff::civil::Date,
+    names: &dyn Fn(&str) -> Option<String>,
+) -> ParsedQuery {
     lower_with_origins(text, today, names).query
 }
 
@@ -42,7 +46,7 @@ pub struct Origin {
 
 pub fn lower_with_origins(
     text: &str,
-    today: NaiveDate,
+    today: jiff::civil::Date,
     names: &dyn Fn(&str) -> Option<String>,
 ) -> Lowered {
     let words = words(text);
@@ -154,15 +158,15 @@ fn word(raw: String, start: usize) -> Word {
 
 #[derive(Debug, Clone, Copy)]
 struct Period {
-    from: NaiveDate,
-    until: NaiveDate,
+    from: jiff::civil::Date,
+    until: jiff::civil::Date,
 }
 
 impl Period {
-    fn day(date: NaiveDate) -> Option<Self> {
+    fn day(date: jiff::civil::Date) -> Option<Self> {
         Some(Self {
             from: date,
-            until: date.succ_opt()?,
+            until: date.tomorrow().ok()?,
         })
     }
 
@@ -183,7 +187,7 @@ enum Unit {
 
 struct Lowering<'a> {
     words: &'a [Word],
-    today: NaiveDate,
+    today: jiff::civil::Date,
     names: &'a dyn Fn(&str) -> Option<String>,
 }
 
@@ -365,7 +369,7 @@ impl Lowering<'_> {
         let key = self.key(at)?;
         match key {
             "today" => return Some((at + 1, Period::day(self.today)?)),
-            "yesterday" => return Some((at + 1, Period::day(self.today.pred_opt()?)?)),
+            "yesterday" => return Some((at + 1, Period::day(self.today.yesterday().ok()?)?)),
             "this" | "last" => {
                 let back = key == "last";
                 let next = self.key(at + 1)?;
@@ -409,34 +413,45 @@ impl Lowering<'_> {
             return None;
         }
         let today = self.today;
-        let days = |n: u32| today.checked_sub_days(Days::new(u64::from(n)));
+        let days = |n: u32| {
+            today
+                .checked_sub(jiff::Span::new().days((u64::from(n)) as i64))
+                .ok()
+        };
         let period = match self.key(at + 1)? {
             "day" | "days" => Period::day(days(count)?)?,
             "week" | "weeks" => Self::containing(Unit::Week, days(count.checked_mul(7)?)?)?,
-            "month" | "months" => {
-                Self::containing(Unit::Month, today.checked_sub_months(Months::new(count))?)?
-            }
+            "month" | "months" => Self::containing(
+                Unit::Month,
+                today
+                    .checked_sub(jiff::Span::new().months(count as i64))
+                    .ok()?,
+            )?,
             "year" | "years" => Self::containing(
                 Unit::Year,
-                today.checked_sub_months(Months::new(count.checked_mul(12)?))?,
+                today
+                    .checked_sub(jiff::Span::new().months((count.checked_mul(12)?) as i64))
+                    .ok()?,
             )?,
             _ => return None,
         };
         Some((at + 3, period))
     }
 
-    fn containing(unit: Unit, date: NaiveDate) -> Option<Period> {
+    fn containing(unit: Unit, date: jiff::civil::Date) -> Option<Period> {
         let from = match unit {
-            Unit::Week => {
-                date.checked_sub_days(Days::new(u64::from(date.weekday().num_days_from_monday())))?
-            }
-            Unit::Month => date.with_day(1)?,
-            Unit::Year => NaiveDate::from_ymd_opt(date.year(), 1, 1)?,
+            Unit::Week => date
+                .checked_sub(
+                    jiff::Span::new().days(i64::from(date.weekday().to_monday_zero_offset())),
+                )
+                .ok()?,
+            Unit::Month => date.first_of_month(),
+            Unit::Year => jiff::civil::Date::new(date.year(), 1, 1).ok()?,
         };
         let until = match unit {
-            Unit::Week => from.checked_add_days(Days::new(7))?,
-            Unit::Month => from.checked_add_months(Months::new(1))?,
-            Unit::Year => from.checked_add_months(Months::new(12))?,
+            Unit::Week => from.checked_add(jiff::Span::new().days(7)).ok()?,
+            Unit::Month => from.checked_add(jiff::Span::new().months(1)).ok()?,
+            Unit::Year => from.checked_add(jiff::Span::new().months(12)).ok()?,
         };
         Some(Period { from, until })
     }
@@ -445,8 +460,8 @@ impl Lowering<'_> {
         let today = self.today;
         let mut year = today.year();
         loop {
-            let from = NaiveDate::from_ymd_opt(year, first, 1)?;
-            let until = from.checked_add_months(Months::new(3))?;
+            let from = jiff::civil::Date::new(year, first as i8, 1).ok()?;
+            let until = from.checked_add(jiff::Span::new().months(3)).ok()?;
             let mark = if ended { until } else { from };
             if mark <= today {
                 return Some(Period { from, until });
@@ -462,10 +477,12 @@ impl Lowering<'_> {
         let today = self.today;
         let (start, step) = match unit {
             Unit::Week => {
-                let since_monday = u64::from(today.weekday().num_days_from_monday());
-                let monday = today.checked_sub_days(Days::new(since_monday))?;
-                let next = monday.checked_add_days(Days::new(7))?;
-                let last = monday.checked_sub_days(Days::new(7))?;
+                let since_monday = i64::from(today.weekday().to_monday_zero_offset());
+                let monday = today
+                    .checked_sub(jiff::Span::new().days(since_monday))
+                    .ok()?;
+                let next = monday.checked_add(jiff::Span::new().days(7)).ok()?;
+                let last = monday.checked_sub(jiff::Span::new().days(7)).ok()?;
                 return Some(if back {
                     Period {
                         from: last,
@@ -478,46 +495,48 @@ impl Lowering<'_> {
                     }
                 });
             }
-            Unit::Month => (today.with_day(1)?, Months::new(1)),
+            Unit::Month => (today.first_of_month(), jiff::Span::new().months(1)),
             Unit::Year => (
-                NaiveDate::from_ymd_opt(today.year(), 1, 1)?,
-                Months::new(12),
+                jiff::civil::Date::new(today.year(), 1, 1).ok()?,
+                jiff::Span::new().months(12),
             ),
         };
         Some(if back {
             Period {
-                from: start.checked_sub_months(step)?,
+                from: start.checked_sub(step).ok()?,
                 until: start,
             }
         } else {
             Period {
                 from: start,
-                until: start.checked_add_months(step)?,
+                until: start.checked_add(step).ok()?,
             }
         })
     }
 
-    fn latest(&self, weekday: Weekday, strictly: bool) -> Option<NaiveDate> {
+    fn latest(&self, weekday: Weekday, strictly: bool) -> Option<jiff::civil::Date> {
         let today = self.today;
         let mut back =
-            (today.weekday().num_days_from_monday() + 7 - weekday.num_days_from_monday()) % 7;
+            (today.weekday().to_monday_zero_offset() + 7 - weekday.to_monday_zero_offset()) % 7;
         if strictly && back == 0 {
             back = 7;
         }
-        today.checked_sub_days(Days::new(u64::from(back)))
+        today
+            .checked_sub(jiff::Span::new().days(i64::from(back)))
+            .ok()
     }
 
     /// In September, August is this year's and December last year's.
     fn month(&self, month: u32) -> Option<Period> {
-        let year = if month <= self.today.month() {
+        let year = if month <= u32::try_from(self.today.month()).ok()? {
             self.today.year()
         } else {
             self.today.year() - 1
         };
-        let from = NaiveDate::from_ymd_opt(year, month, 1)?;
+        let from = jiff::civil::Date::new(year, i8::try_from(month).ok()?, 1).ok()?;
         Some(Period {
             from,
-            until: from.checked_add_months(Months::new(1))?,
+            until: from.checked_add(jiff::Span::new().months(1)).ok()?,
         })
     }
 
@@ -526,12 +545,12 @@ impl Lowering<'_> {
             return None;
         }
         let year: i32 = key.parse().ok()?;
-        if !(1970..=self.today.year()).contains(&year) {
+        if !(1970..=i32::from(self.today.year())).contains(&year) {
             return None;
         }
         Some(Period {
-            from: NaiveDate::from_ymd_opt(year, 1, 1)?,
-            until: NaiveDate::from_ymd_opt(year + 1, 1, 1)?,
+            from: jiff::civil::Date::new(year as i16, 1, 1).ok()?,
+            until: jiff::civil::Date::new((year + 1) as i16, 1, 1).ok()?,
         })
     }
 
@@ -542,10 +561,18 @@ impl Lowering<'_> {
         };
         let today = self.today;
         let from = match self.key(unit_at)? {
-            "day" | "days" => today.checked_sub_days(Days::new(u64::from(count)))?,
-            "week" | "weeks" => today.checked_sub_days(Days::new(u64::from(count) * 7))?,
-            "month" | "months" => today.checked_sub_months(Months::new(count))?,
-            "year" | "years" => today.checked_sub_months(Months::new(count.checked_mul(12)?))?,
+            "day" | "days" => today
+                .checked_sub(jiff::Span::new().days((u64::from(count)) as i64))
+                .ok()?,
+            "week" | "weeks" => today
+                .checked_sub(jiff::Span::new().days((u64::from(count) * 7) as i64))
+                .ok()?,
+            "month" | "months" => today
+                .checked_sub(jiff::Span::new().months(count as i64))
+                .ok()?,
+            "year" | "years" => today
+                .checked_sub(jiff::Span::new().months((count.checked_mul(12)?) as i64))
+                .ok()?,
             _ => return None,
         };
         Some((unit_at + 1, vec![format!("after:{from}")]))
@@ -589,14 +616,13 @@ fn operator(field: &str, value: &str) -> String {
 
 #[cfg(test)]
 mod tests {
-    use chrono::NaiveDate;
 
     use super::lower;
     use crate::parse;
     use crate::query::TokenKind;
 
-    fn today() -> NaiveDate {
-        NaiveDate::from_ymd_opt(2026, 9, 26).expect("a real date")
+    fn today() -> jiff::civil::Date {
+        jiff::civil::Date::new(2026, 9, 26).expect("a real date")
     }
 
     fn names(name: &str) -> Option<String> {

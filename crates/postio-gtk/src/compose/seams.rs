@@ -113,7 +113,7 @@ fn autosave(
     let frame = Rc::downgrade(frame);
     let on_saved: shared::OnSaved = Rc::new(move |_id| {
         if let Some(frame) = frame.upgrade() {
-            frame.saved(postio_ui::clock::now().to_utc());
+            frame.saved((postio_ui::clock::now()).clone().timestamp());
         }
     });
     shared::install_autosave(composer, client, Some(on_saved))

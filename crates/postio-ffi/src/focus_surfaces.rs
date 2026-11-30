@@ -525,8 +525,8 @@ pub struct CaptureViewFfi {
 }
 
 /// A day, as it crosses: "YYYY-MM-DD".
-fn day(day: chrono::NaiveDate) -> String {
-    day.format("%Y-%m-%d").to_string()
+fn day(day: jiff::civil::Date) -> String {
+    day.strftime("%Y-%m-%d").to_string()
 }
 
 impl From<postio_focus::CaptureView> for CaptureViewFfi {
@@ -694,7 +694,7 @@ impl Session {
     /// A quick pick: the due day, "YYYY-MM-DD", or `None` for none. A day
     /// that does not read is none.
     pub fn focus_capture_due(&self, day: Option<String>) {
-        let due = day.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok());
+        let due = day.and_then(|day| jiff::civil::Date::strptime("%Y-%m-%d", &day).ok());
         self.focus_driver()
             .input(postio_focus::Input::CaptureDue(due));
     }
@@ -772,7 +772,7 @@ impl Session {
         let task = postio_vault::Task {
             text,
             message: postio_model::MessageId::new(message),
-            due: due.and_then(|day| chrono::NaiveDate::parse_from_str(&day, "%Y-%m-%d").ok()),
+            due: (due.and_then(|day| jiff::civil::Date::strptime("%Y-%m-%d", &day).ok())),
         };
         let project = project.map(|project| postio_vault::Project {
             name: project.name,

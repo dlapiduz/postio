@@ -29,7 +29,7 @@ pub(crate) async fn with_a_draft(
         match state {
             DraftState::Queued => {
                 drafts
-                    .queue_send(&mut draft, chrono::Utc::now())
+                    .queue_send(&mut draft, jiff::Timestamp::now())
                     .await
                     .expect("queue the send");
             }

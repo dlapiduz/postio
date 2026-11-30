@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use postio_client::protocol::ClientKind;
 use postio_core::{Command, Event};
 use postio_model::MessageId;
@@ -13,22 +12,22 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
     world.rt.block_on(async {
         postio_session::calendar::agenda_page(
             world.database(),
-            AgendaAnchor::From(Utc::now() - chrono::TimeDelta::days(1)),
+            AgendaAnchor::From(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24)),
             50,
             &chrono::Local,
-            Utc::now(),
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
         )
         .await
         .expect("a page")
     })
 }
 
-fn local_event(world: &World, title: &str, start: DateTime<Utc>, minutes: i64) {
+fn local_event(world: &World, title: &str, start: jiff::Timestamp, minutes: i64) {
     let ics = calendar(
         "PUBLISH",
         &format!("{title}@example.com"),
         0,
-        Utc::now(),
+        jiff::Timestamp::now(),
         &when(start, minutes),
     )
     .replace("SUMMARY:Roadmap review", &format!("SUMMARY:{title}"));
@@ -50,7 +49,7 @@ fn local_event(world: &World, title: &str, start: DateTime<Utc>, minutes: i64) {
                 source_message: None,
             },
             &chrono::Local,
-            Utc::now(),
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
         )
         .await
         .expect("stored");
@@ -83,7 +82,12 @@ fn marker_note(world: &World, message: MessageId) -> Option<String> {
         })
         .expect("the invitation's row");
     let marker = row.marker.expect("its marker");
-    postio_ui::focus_row::marker_line(&marker, Utc::now(), &chrono::Local).note
+    postio_ui::focus_row::marker_line(
+        &marker,
+        jiff::Timestamp::now(),
+        &jiff::tz::TimeZone::system(),
+    )
+    .note
 }
 
 fn answer(
@@ -111,17 +115,17 @@ fn an_invitation_overlapping_a_local_event_says_what_it_clashes_with() {
     local_event(
         &world,
         "Standup",
-        start - chrono::TimeDelta::minutes(15),
+        start - jiff::SignedDuration::from_mins(15),
         30,
     );
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &when(start, 45),
         ),
     );
@@ -141,12 +145,12 @@ fn accepting_puts_the_event_on_this_computer_and_undo_takes_it_off() {
     let start = ahead();
     let request = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             0,
-            Utc::now(),
+            jiff::Timestamp::now(),
             &when(start, 45),
         ),
     );
@@ -187,8 +191,8 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
     crate::verbs_tests::sending(&world);
     let request = crate::verbs_tests::invited(&world);
     let start = ahead();
-    let moved = start + chrono::TimeDelta::hours(2);
-    let stamp = Utc::now();
+    let moved = start + jiff::SignedDuration::from_hours(2);
+    let stamp = jiff::Timestamp::now();
     let (client, events) = world.frontend(ClientKind::Focus);
     answer(
         &world,
@@ -202,12 +206,12 @@ fn an_update_to_an_accepted_event_moves_it_and_says_so() {
 
     let update = invitation_mail(
         &world,
-        chrono::TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         &calendar(
             "REQUEST",
             "review@example.org",
             1,
-            stamp + chrono::TimeDelta::hours(1),
+            stamp + jiff::SignedDuration::from_hours(1),
             &when(moved, 30),
         ),
     );
@@ -243,14 +247,18 @@ fn a_tentative_answer_puts_the_event_on_the_calendar_as_tentative() {
     let shown = agenda(&world);
     assert_eq!(shown[0].my_partstat.as_deref(), Some("TENTATIVE"));
     assert_eq!(
-        postio_ui::calendar::agenda_rows(&shown, Utc::now(), &chrono::Local)
-            .iter()
-            .find_map(|row| match row {
-                postio_ui::calendar::AgendaRow::Occurrence(row) =>
-                    row.chip.as_ref().map(|chip| chip.label()),
-                postio_ui::calendar::AgendaRow::Day { .. } => None,
-            })
-            .as_deref(),
+        postio_ui::calendar::agenda_rows(
+            &shown,
+            jiff::Timestamp::now(),
+            &jiff::tz::TimeZone::system()
+        )
+        .iter()
+        .find_map(|row| match row {
+            postio_ui::calendar::AgendaRow::Occurrence(row) =>
+                row.chip.as_ref().map(|chip| chip.label()),
+            postio_ui::calendar::AgendaRow::Day { .. } => None,
+        })
+        .as_deref(),
         Some("Tentative")
     );
 }
@@ -274,14 +282,14 @@ fn stored(world: &World, ics: &str) {
                 source_message: None,
             },
             &chrono::Local,
-            Utc::now(),
+            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
         )
         .await
         .expect("stored");
     });
 }
 
-fn daily_standup(world: &World, first: DateTime<Utc>) {
+fn daily_standup(world: &World, first: jiff::Timestamp) {
     stored(
         world,
         &format!(
@@ -289,16 +297,16 @@ fn daily_standup(world: &World, first: DateTime<Utc>) {
              UID:standup@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDTEND:{}\r\n\
              RRULE:FREQ=DAILY;COUNT=4\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
             crate::tests::ics_utc(first),
-            crate::tests::ics_utc(first + chrono::TimeDelta::minutes(15)),
+            crate::tests::ics_utc(first + jiff::SignedDuration::from_mins(15)),
         ),
     );
 }
 
-fn fields(title: &str, start: DateTime<Utc>, minutes: i64) -> EventFields {
+fn fields(title: &str, start: jiff::Timestamp, minutes: i64) -> EventFields {
     EventFields {
         title: title.to_owned(),
         start,
-        end: start + chrono::TimeDelta::minutes(minutes),
+        end: start + jiff::SignedDuration::from_mins(minutes),
         all_day: false,
         location: String::new(),
         notes: String::new(),
@@ -397,7 +405,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
     daily_standup(&world, first);
     let days = agenda(&world);
     assert_eq!(days.len(), 4, "{days:?}");
-    let later = chrono::TimeDelta::hours(1);
+    let later = jiff::SignedDuration::from_hours(1);
 
     let reason = refused(
         &world,
@@ -563,7 +571,7 @@ fn save_and_send_queues_one_invitation_behind_the_window_and_undo_takes_both_bac
             .expect("held back")
     });
     assert_eq!(
-        (not_before - invitation.updated_at).num_seconds(),
+        not_before.duration_since(invitation.updated_at).as_secs(),
         postio_core::command::RSVP_WINDOW.as_secs() as i64,
         "held back for exactly the undo window"
     );

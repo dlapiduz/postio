@@ -8,7 +8,7 @@ async fn a_message(
     account: AccountId,
     mailbox: postio_model::MailboxId,
 ) -> postio_model::MessageId {
-    let mut message = postio_model::Message::new(account, mailbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account, mailbox, jiff::Timestamp::now());
     MessageRepository::new(connection)
         .create(&mut message)
         .await
@@ -183,7 +183,7 @@ async fn a_resync_does_not_take_a_label_off_a_message() {
     let labels = LabelRepository::new(&connection);
     let messages = MessageRepository::new(&connection);
 
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     message.server.uid = Some(postio_model::Uid::new(1));
     message.server.uid_validity = Some(postio_model::UidValidity::new(100));
     message.server.remote_id = Some(postio_model::RemoteId::new("100:1"));
@@ -193,7 +193,7 @@ async fn a_resync_does_not_take_a_label_off_a_message() {
     labels.create(&mut work).await.expect("create");
     labels.attach(message.id, work.id).await.expect("attach");
 
-    let mut fetched = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut fetched = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     fetched.server = message.server.clone();
     messages
         .upsert_batch(&mut vec![fetched])
@@ -216,7 +216,7 @@ async fn a_threaded_message(
     references: &[&str],
     labels: &[LabelId],
 ) -> postio_model::ThreadId {
-    let mut message = postio_model::Message::new(account, mailbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account, mailbox, jiff::Timestamp::now());
     message.rfc_message_id = Some(postio_model::RfcMessageId::new(rfc));
     message.references = references
         .iter()

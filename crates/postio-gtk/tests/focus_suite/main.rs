@@ -580,6 +580,10 @@ const CASES: &[(&str, fn())] = &[
         pickers::m_moves_three_to_receipts_and_ctrl_z_returns_them as fn(),
     ),
     (
+        "pickers::a_name_no_folder_has_makes_it_and_moves_the_mail_there",
+        pickers::a_name_no_folder_has_makes_it_and_moves_the_mail_there as fn(),
+    ),
+    (
         "surfaced::a_delivered_digest_is_one_row_where_it_came_due",
         surfaced::a_delivered_digest_is_one_row_where_it_came_due as fn(),
     ),

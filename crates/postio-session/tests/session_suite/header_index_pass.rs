@@ -16,7 +16,12 @@ fn a_block(nth: usize) -> String {
 }
 
 async fn hits(connection: &Connection, account: postio_model::AccountId, query: &str) -> usize {
-    let parsed = postio_search::parse(query, chrono::Utc::now().date_naive());
+    let parsed = postio_search::parse(
+        query,
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
+    );
     postio_index::search(
         connection,
         &postio_index::SearchRequest {
@@ -27,7 +32,7 @@ async fn hits(connection: &Connection, account: postio_model::AccountId, query: 
             limit: 500,
             order: postio_search::ResultOrder::Relevance,
         },
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("search runs")
@@ -48,7 +53,7 @@ async fn mail_that_was_already_here_becomes_findable_by_header_and_stays_swept()
         let mut message = Message::new(
             account.id,
             inbox,
-            chrono::Utc::now() - chrono::Duration::minutes(nth as i64),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(nth as i64),
         );
         message.subject = Some(format!("Engine notes {nth}"));
         messages.create(&mut message).await.expect("create");
@@ -120,7 +125,7 @@ async fn a_store_whose_blocks_were_never_written_gives_the_pass_nothing_to_do() 
         let mut message = Message::new(
             account.id,
             inbox,
-            chrono::Utc::now() - chrono::Duration::minutes(nth),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(nth),
         );
         message.sync.body_state = BodyState::Full;
         messages.create(&mut message).await.expect("create");

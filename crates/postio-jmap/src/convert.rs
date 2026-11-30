@@ -1,10 +1,8 @@
-use std::collections::BTreeMap;
-
-use chrono::{DateTime, Utc};
 use io_jmap::rfc8621::email::JmapEmail;
 use io_jmap::rfc8621::mailbox::{JmapMailbox, JmapMailboxRole};
 use postio_account::backend::{Envelope, FetchedMessage, MailboxSummary};
 use postio_model::{EmailAddress, Flag, FlagSet, RemoteId, RfcMessageId, Uid, UidValidity};
+use std::collections::BTreeMap;
 
 /// JMAP ids never renumber, so there is exactly one generation; `MailboxStatus` reports the same.
 pub(crate) const GENERATION: u32 = 0;
@@ -50,7 +48,7 @@ pub(crate) fn fetched(email: &JmapEmail, position: u32) -> Option<FetchedMessage
         uid_validity: UidValidity::new(GENERATION),
         mod_seq: None,
         flags: flags(email.keywords.as_ref()),
-        internal_date: rfc3339(email.received_at.as_deref()).unwrap_or_else(Utc::now),
+        internal_date: rfc3339(email.received_at.as_deref()).unwrap_or_else(jiff::Timestamp::now),
         size: email.size.unwrap_or_default(),
         envelope: Some(envelope(email)),
         structure: None,
@@ -92,10 +90,8 @@ fn first_id(list: Option<&[String]>) -> Option<RfcMessageId> {
     list.and_then(|ids| ids.first()).map(RfcMessageId::new)
 }
 
-fn rfc3339(value: Option<&str>) -> Option<DateTime<Utc>> {
-    value
-        .and_then(|value| DateTime::parse_from_rfc3339(value).ok())
-        .map(|date| date.with_timezone(&Utc))
+fn rfc3339(value: Option<&str>) -> Option<jiff::Timestamp> {
+    value.and_then(|value| value.parse::<jiff::Timestamp>().ok())
 }
 
 pub(crate) fn flags(keywords: Option<&BTreeMap<String, bool>>) -> FlagSet {

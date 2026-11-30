@@ -23,7 +23,7 @@ impl<'a> EgressLogRepository<'a> {
             "INSERT INTO egress_log (at, subsystem, account_id, host, port, outcome)
              VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
             bind![
-                event.at.timestamp_millis(),
+                event.at.as_millisecond(),
                 event.subsystem.as_str(),
                 event.account.map(AccountId::get),
                 event.host,
@@ -47,7 +47,7 @@ impl<'a> EgressLogRepository<'a> {
                 let account: Option<i64> = row.col(2)?;
                 let outcome: String = row.col(5)?;
                 Ok(EgressEvent {
-                    at: chrono::DateTime::from_timestamp_millis(at).unwrap_or_default(),
+                    at: super::from_millis(at),
                     subsystem: EgressSubsystem::parse(&subsystem)
                         .unwrap_or(EgressSubsystem::Discovery),
                     account: account.map(AccountId::new),
@@ -78,7 +78,6 @@ impl<'a> EgressLogRepository<'a> {
 mod tests {
     use super::*;
     use crate::test_support;
-    use chrono::Utc;
 
     #[tokio::test]
     async fn a_connection_round_trips_and_lists_newest_first() {
@@ -88,7 +87,7 @@ mod tests {
         assert_eq!(log.count().await.expect("count"), 0);
 
         let first = EgressEvent {
-            at: Utc::now() - chrono::Duration::minutes(2),
+            at: jiff::Timestamp::now() - jiff::SignedDuration::from_mins(2),
             subsystem: EgressSubsystem::Discovery,
             account: None,
             host: "autoconfig.example.com".to_string(),
@@ -96,7 +95,7 @@ mod tests {
             outcome: EgressOutcome::Failed,
         };
         let second = EgressEvent {
-            at: Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: EgressSubsystem::Imap,
             account: None,
             host: "imap.example.com".to_string(),
@@ -121,7 +120,7 @@ mod tests {
         let connection = database.connect().await.expect("checkout");
         let log = EgressLogRepository::new(&connection);
         log.record(&EgressEvent {
-            at: Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: EgressSubsystem::Model,
             account: None,
             host: "127.0.0.1".to_string(),

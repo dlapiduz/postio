@@ -494,7 +494,7 @@ pub(crate) const SWEEP_WINDOW: u32 = 50;
 pub(crate) async fn sweep_window(
     connection: &postio_storage::Connection,
     inbox: postio_model::MailboxId,
-    after: &mut Option<(chrono::DateTime<chrono::Utc>, postio_model::MessageId)>,
+    after: &mut Option<(jiff::Timestamp, postio_model::MessageId)>,
 ) -> Result<Vec<postio_model::Message>, postio_storage::Error> {
     let messages = postio_storage::repository::MessageRepository::new(connection);
     let window = messages

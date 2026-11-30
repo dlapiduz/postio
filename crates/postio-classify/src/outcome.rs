@@ -4,8 +4,6 @@
 
 use std::ops::Range;
 
-use chrono::{DateTime, Utc};
-
 /// Every field is optional; an empty outcome is the common one.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Outcome {
@@ -105,9 +103,9 @@ pub struct MarkerCandidate {
     pub kind: MarkerKind,
     /// `None` for an invitation, which quotes nothing.
     pub span: Option<Span>,
-    pub starts_at: Option<DateTime<Utc>>,
-    pub ends_at: Option<DateTime<Utc>>,
-    pub due_at: Option<DateTime<Utc>>,
+    pub starts_at: Option<jiff::Timestamp>,
+    pub ends_at: Option<jiff::Timestamp>,
+    pub due_at: Option<jiff::Timestamp>,
     pub invite: Option<InviteIdentity>,
     /// What the store records as the marker's source: the person's model and the built-in detector
     /// answer the same question in turn.
@@ -133,7 +131,7 @@ pub enum MarkerKind {
 pub struct InviteIdentity {
     pub uid: InviteUid,
     pub sequence: u32,
-    pub stamp: Option<DateTime<Utc>>,
+    pub stamp: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]

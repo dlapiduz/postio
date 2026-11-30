@@ -33,7 +33,7 @@ async fn total_hits_stops_counting_at_the_cap() {
         .await
         .expect("commit bulk load transaction");
 
-    let query = parse("bulk", at(12).date_naive());
+    let query = parse("bulk", jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),

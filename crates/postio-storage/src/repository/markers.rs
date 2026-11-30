@@ -2,7 +2,6 @@
 //! page in one batched statement. A dismissal is for good: insert and replace keep it, and only
 //! `dismiss` with `None` (undo) lifts it.
 
-use chrono::{DateTime, Utc};
 use postio_model::ids::MessageId;
 use postio_model::listing::{InviteAnswer, MarkerKind};
 
@@ -34,7 +33,7 @@ pub enum InviteState {
 pub struct InviteIdentity {
     pub uid: String,
     pub sequence: i64,
-    pub stamp: Option<DateTime<Utc>>,
+    pub stamp: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,13 +44,13 @@ pub struct Marker {
     /// `None` for an invitation or a reminder.
     pub span: Option<(u32, u32)>,
     pub excerpt: Option<String>,
-    pub starts_at: Option<DateTime<Utc>>,
-    pub ends_at: Option<DateTime<Utc>>,
-    pub due_at: Option<DateTime<Utc>>,
+    pub starts_at: Option<jiff::Timestamp>,
+    pub ends_at: Option<jiff::Timestamp>,
+    pub due_at: Option<jiff::Timestamp>,
     pub invite: Option<InviteIdentity>,
     pub invite_state: Option<InviteState>,
     pub answer: Option<InviteAnswer>,
-    pub dismissed_at: Option<DateTime<Utc>>,
+    pub dismissed_at: Option<jiff::Timestamp>,
 }
 
 #[derive(Debug)]
@@ -79,7 +78,11 @@ impl<'a> MarkerRepository<'a> {
         Ok(written > 0)
     }
 
-    pub async fn set_moved(&self, message: MessageId, from: Option<DateTime<Utc>>) -> Result<bool> {
+    pub async fn set_moved(
+        &self,
+        message: MessageId,
+        from: Option<jiff::Timestamp>,
+    ) -> Result<bool> {
         let set = sql::execute(
             self.connection,
             "UPDATE markers SET moved_from = ?2 WHERE message_id = ?1",
@@ -108,7 +111,7 @@ impl<'a> MarkerRepository<'a> {
 
     /// With `None`, takes the dismissal back as undo does. Answers whether the message has a marker
     /// at all.
-    pub async fn dismiss(&self, message: MessageId, at: Option<DateTime<Utc>>) -> Result<bool> {
+    pub async fn dismiss(&self, message: MessageId, at: Option<jiff::Timestamp>) -> Result<bool> {
         let changed = sql::execute(
             self.connection,
             "UPDATE markers SET dismissed_at = ?2 WHERE message_id = ?1",
@@ -129,7 +132,7 @@ impl<'a> MarkerRepository<'a> {
         &self,
         message: MessageId,
         answer: Option<InviteAnswer>,
-        until: Option<DateTime<Utc>>,
+        until: Option<jiff::Timestamp>,
     ) -> Result<bool> {
         use turso::Value::{Integer, Null, Text};
         let changed = sql::execute(
@@ -147,7 +150,7 @@ impl<'a> MarkerRepository<'a> {
 
     /// What Focus's due timer makes final each tick. One statement, a seek on
     /// `idx_markers_answer_until`.
-    pub async fn answers_due(&self, now: DateTime<Utc>) -> Result<Vec<MessageId>> {
+    pub async fn answers_due(&self, now: jiff::Timestamp) -> Result<Vec<MessageId>> {
         sql::all(
             self.connection,
             Self::explain_answers_due(),
@@ -231,7 +234,7 @@ const COLUMNS: &str = "message_id, kind, source, span_start, span_end, excerpt, 
 fn values(marker: &Marker) -> Vec<turso::Value> {
     use turso::Value::{Integer, Null, Text};
     let integer = |value: Option<i64>| value.map_or(Null, Integer);
-    let time = |value: Option<DateTime<Utc>>| integer(value.map(to_millis));
+    let time = |value: Option<jiff::Timestamp>| integer(value.map(to_millis));
     let text = |value: Option<&str>| value.map_or(Null, |value| Text(value.to_owned()));
     let invite = marker.invite.as_ref();
     vec![
@@ -254,7 +257,7 @@ fn values(marker: &Marker) -> Vec<turso::Value> {
 }
 
 fn read_marker(row: &Row) -> Result<Marker> {
-    let time = |index: usize| -> Result<Option<DateTime<Utc>>> {
+    let time = |index: usize| -> Result<Option<jiff::Timestamp>> {
         Ok(row.col::<Option<i64>>(index)?.map(from_millis))
     };
     let span = match (row.col::<Option<i64>>(3)?, row.col::<Option<i64>>(4)?) {

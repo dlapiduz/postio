@@ -9,7 +9,7 @@ publish.workspace = true
 repository.workspace = true
 
 [dependencies]
-chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 # HTTP/1.1 framing over a loopback port or local socket (R16). `client` only, TLS off, so nothing
 # can speak to another machine.
 io-http = { version = "0.9", default-features = false, features = ["std"] }

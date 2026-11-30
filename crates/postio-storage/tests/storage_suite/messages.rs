@@ -1,8 +1,6 @@
+use postio_storage::Connection;
 use postio_storage::sql::bind;
 use std::time::Duration;
-
-use chrono::{DateTime, TimeZone, Utc};
-use postio_storage::Connection;
 
 use postio_model::{
     Attachment, BodyState, Disposition, EmailAddress, Flag, FlagSet, MailboxId, Message, MessageId,
@@ -13,10 +11,8 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 fn a_message(mailbox: MailboxId, account: postio_model::AccountId, seconds: i64) -> Message {
@@ -757,7 +753,7 @@ async fn a_snoozed_message_leaves_every_ordinary_scope_and_appears_in_snoozed() 
 
     let mut message = a_message(inbox, account.id, 70);
     let id = messages.create(&mut message).await.expect("create");
-    let until = Utc::now() + Duration::from_secs(3600);
+    let until = jiff::Timestamp::now() + Duration::from_secs(3600);
 
     assert_eq!(messages.snooze(&[id], until).await.expect("snooze"), 1);
 
@@ -805,7 +801,7 @@ async fn waking_due_snoozes_clears_only_what_is_due_and_says_which_mailboxes_cha
     let mut not_due = a_message(archive.id, account.id, 71);
     let not_due_id = messages.create(&mut not_due).await.expect("create not due");
 
-    let now = Utc::now();
+    let now = jiff::Timestamp::now();
     messages
         .snooze(&[due_id], now - Duration::from_secs(1))
         .await
@@ -873,9 +869,11 @@ async fn waking_due_snoozes_never_touches_another_accounts_rows() {
     let mut message_b = a_message(inbox_b, account_b.id, 71);
     let id_b = messages.create(&mut message_b).await.expect("create b");
 
-    let now = Utc::now();
-    let due =
-        DateTime::from_timestamp_millis((now - Duration::from_secs(1)).timestamp_millis()).unwrap();
+    let now = jiff::Timestamp::now();
+    let due = jiff::Timestamp::from_millisecond(
+        (now - jiff::SignedDuration::from_secs(1)).as_millisecond(),
+    )
+    .unwrap();
     messages.snooze(&[id_a], due).await.expect("snooze a");
     messages.snooze(&[id_b], due).await.expect("snooze b");
 
@@ -906,7 +904,7 @@ async fn unsnoozing_clears_it_immediately_without_waiting_for_wake_due() {
     let mut message = a_message(inbox, account.id, 70);
     let id = messages.create(&mut message).await.expect("create");
     messages
-        .snooze(&[id], Utc::now() + Duration::from_secs(3600))
+        .snooze(&[id], jiff::Timestamp::now() + Duration::from_secs(3600))
         .await
         .expect("snooze");
 
@@ -2112,7 +2110,7 @@ async fn a_truncated_header_block_says_so_when_it_is_read_back() {
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     let id = messages.create(&mut message).await.expect("create");
 
     messages
@@ -2144,7 +2142,7 @@ async fn a_whole_header_block_is_not_marked_truncated() {
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     let id = messages.create(&mut message).await.expect("create");
 
     messages
@@ -2180,7 +2178,7 @@ async fn the_stored_block_comes_back_as_headers_rather_than_being_parsed_and_dro
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     let id = messages.create(&mut message).await.expect("create");
 
     messages
@@ -2231,7 +2229,7 @@ async fn a_message_with_no_stored_block_has_no_headers_rather_than_an_error() {
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     let id = messages.create(&mut message).await.expect("create");
 
     let headers = messages
@@ -2252,7 +2250,7 @@ async fn a_fetched_message_with_no_stored_block_is_offered_for_repair() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
 
-    let mut fetched = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut fetched = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     fetched.raw_blob_id = Some(postio_model::BlobId::new("a".repeat(64)));
     let fetched_id = messages.create(&mut fetched).await.expect("create");
     messages
@@ -2270,7 +2268,7 @@ async fn a_fetched_message_with_no_stored_block_is_offered_for_repair() {
         .await
         .expect("set");
 
-    let mut untouched = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut untouched = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     messages.create(&mut untouched).await.expect("create");
 
     let candidates = messages
@@ -2313,7 +2311,7 @@ async fn writing_a_repaired_block_leaves_the_body_beside_it_readable() {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let messages = MessageRepository::new(&connection);
 
-    let mut message = postio_model::Message::new(account.id, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
     let id = messages.create(&mut message).await.expect("create");
 
     let words = "the difference engine's seventh column".to_owned();

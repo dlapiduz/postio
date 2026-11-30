@@ -55,7 +55,7 @@ impl App {
                     self,
                     &crate::theme::Theme::plain(),
                     column,
-                    chrono::Local::now(),
+                    jiff::ZonedDateTime::now(),
                 )
                 .lines
                 .iter()

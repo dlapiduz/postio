@@ -67,7 +67,7 @@ fn batch(account: &Account, mailbox: &Mailbox, run: u32) -> Vec<Message> {
     (0..BATCH as u32)
         .map(|n| {
             let uid = base + n + 1;
-            let mut message = Message::new(account.id, mailbox.id, chrono::Utc::now());
+            let mut message = Message::new(account.id, mailbox.id, jiff::Timestamp::now());
             message.subject = Some(format!("Bench note {}", uid / 4));
             message.from = vec![EmailAddress::new(
                 Some("Ada Lovelace"),

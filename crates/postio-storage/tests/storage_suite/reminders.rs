@@ -1,12 +1,15 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::ids::{AccountId, MailboxId, MessageId, ThreadId};
 use postio_model::{EmailAddress, Message, RfcMessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{MessageRepository, ReminderRepository, ThreadingRepository};
 use postio_storage::test_support;
 
-fn at(hour: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 29, 0, 0, 0).unwrap() + TimeDelta::hours(hour)
+fn at(hour: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 29, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(hour)
 }
 
 async fn file(

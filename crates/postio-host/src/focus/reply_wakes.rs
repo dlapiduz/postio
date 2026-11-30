@@ -80,7 +80,6 @@ fn received(role: MailboxRole) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{DateTime, Utc};
     use postio_model::{AccountId, Flag, MailboxId, Message, Thread};
     use postio_storage::repository::ThreadRepository;
     use postio_storage::test_support::{self, counting};
@@ -101,8 +100,8 @@ mod tests {
         }
     }
 
-    fn later() -> DateTime<Utc> {
-        Utc::now() + std::time::Duration::from_secs(86_400)
+    fn later() -> jiff::Timestamp {
+        jiff::Timestamp::now() + std::time::Duration::from_secs(86_400)
     }
 
     struct Scene {
@@ -150,7 +149,7 @@ mod tests {
         thread: ThreadId,
         seconds: i64,
     ) -> Message {
-        let at = DateTime::<Utc>::from_timestamp(1_800_000_000 + seconds, 0).expect("a time");
+        let at = jiff::Timestamp::from_second(1_800_000_000 + seconds).expect("a time");
         let mut message = Message::new(account, mailbox, at);
         message.subject = Some("Tide gate".to_owned());
         message.flags = [Flag::Seen].into_iter().collect();
@@ -270,7 +269,7 @@ mod tests {
         let scene = a_snoozed_conversation().await;
         let wakes = ReplyWakes::wrapping(Arc::new(Nothing));
 
-        let unrelated = Message::new(scene.account, scene.inbox, Utc::now());
+        let unrelated = Message::new(scene.account, scene.inbox, jiff::Timestamp::now());
         let alone = [FiledMessage {
             message: &unrelated,
             thread: None,

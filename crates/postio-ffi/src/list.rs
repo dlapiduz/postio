@@ -102,10 +102,10 @@ impl postio_ui::conversation::ConversationMessage for RowFfi {
         self.seen
     }
 
-    fn received_at(&self) -> chrono::DateTime<chrono::Utc> {
+    fn received_at(&self) -> jiff::Timestamp {
         // Seconds cross the C ABI; an unrepresentable stamp sorts as the epoch rather than
         // panicking a redraw.
-        chrono::DateTime::from_timestamp(self.received_at, 0).unwrap_or_default()
+        jiff::Timestamp::from_second(self.received_at).unwrap_or_default()
     }
 
     fn ordinal(&self) -> i64 {
@@ -125,7 +125,7 @@ impl From<MessageSummary> for RowFfi {
             from: row.from.map(|address| address.display().to_string()),
             subject: row.subject,
             preview: row.preview,
-            received_at: row.received_at.timestamp(),
+            received_at: row.received_at.as_second(),
             seen: row.seen,
             flagged: row.flagged,
             answered: row.answered,
@@ -154,7 +154,7 @@ impl From<ThreadSummary> for RowFfi {
         }
         base.flagged = row.flagged;
         base.has_attachments = row.has_attachments;
-        base.received_at = row.last_at.timestamp();
+        base.received_at = row.last_at.as_second();
         // Scoped, unlike `message_count`: unread is what you act on from this folder.
         base.seen = row.unread_count == 0;
         base.thread_count = row.message_count;

@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_ffi::{
     Session, SessionOptions, settings_agent_sharing, settings_agent_words,
     settings_patch_revoke_agent, settings_patch_revoke_all_agents, settings_sections,
@@ -80,7 +79,7 @@ async fn the_activity_resolves_ids_to_the_rows_they_name() {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         message.from = vec![EmailAddress::new(Some("Shop"), "shop@example.org")];
         message.subject = Some("Your receipt".to_owned());
         let id = repository.create(&mut message).await.expect("a message");
@@ -92,7 +91,10 @@ async fn the_activity_resolves_ids_to_the_rows_they_name() {
         "{{\"at\":\"2026-10-16T11:00:00+00:00\",\"tool\":\"read_message\",\"accounts\":[{a}],\"mailboxes\":[{i}],\"messages\":[{m}],\"outcome\":\"answered\"}}\n\
          {{\"at\":\"2026-10-16T11:30:00+00:00\",\"tool\":\"archive_messages\",\"accounts\":[{a}],\"mailboxes\":[],\"messages\":[],\"outcome\":\"refused\"}}\n"
     );
-    let now = Utc.with_ymd_and_hms(2026, 10, 16, 12, 0, 0).unwrap();
+    let now = jiff::civil::datetime(2026, 10, 16, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let activity = session.agent_activity_from(&log, now).await;
 
     assert_eq!(activity.summary, "2 calls \u{b7} last 30 min ago");

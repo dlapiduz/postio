@@ -160,7 +160,6 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Local, TimeZone, Utc};
 use postio_model::listing::MarkerKind;
 use postio_model::{
     AccountId, Attachment, EmailAddress, Flag, FlagSet, Label, MailboxId, MailboxRole, Message,
@@ -533,8 +532,8 @@ pub const TODAY: &[Row] = &[
 /// "came due" agree.
 pub fn config() -> String {
     let day = today()
-        .with_timezone(&Local)
-        .format("%A")
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .strftime("%A")
         .to_string()
         .to_lowercase();
     format!(
@@ -650,25 +649,24 @@ const EVENTS: [(&str, i64, i64, i64, &str); 6] = [
     ("Quarterly planning", 2, 10 * 60, 120, "Room 4.12"),
 ];
 
-async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<Utc>) {
+async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Timestamp) {
     use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
     let calendars = CalendarRepository::new(connection);
     let local = calendars.local().await.expect("On this computer").id;
-    let midnight = today.with_timezone(&Local).date_naive();
+    let midnight = today.to_zoned_datetime(jiff::tz::TimeZone::system()).date();
     postio_index::events::ensure(connection)
         .await
         .expect("the events' index");
     for (n, (title, day, minute, length, place)) in EVENTS.into_iter().enumerate() {
-        let start = Local
-            .from_local_datetime(
-                &(midnight + chrono::Duration::days(day)).and_time(chrono::NaiveTime::MIN),
-            )
-            .earliest()
-            .map(|at| at.to_utc())
+        let start = (midnight + jiff::SignedDuration::from_hours(24 * day))
+            .to_datetime(jiff::civil::Time::MIN)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .ok()
+            .map(|at| at.timestamp())
             .unwrap_or(today)
-            + chrono::Duration::minutes(minute);
-        let end = start + chrono::Duration::minutes(length);
-        let stamp = |at: DateTime<Utc>| at.format("%Y%m%dT%H%M%SZ").to_string();
+            + jiff::SignedDuration::from_mins(minute);
+        let end = start + jiff::SignedDuration::from_mins(length);
+        let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
         let uid = format!("demo-event-{n}@example.test");
         let object = format!(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
@@ -722,16 +720,20 @@ async fn calendar_demo(connection: &postio_storage::Connection, today: DateTime<
     }
 }
 
-pub fn today() -> DateTime<Utc> {
+pub fn today() -> jiff::Timestamp {
     postio_model::clock::now()
-        .date_naive()
-        .and_hms_opt(16, 9, 0)
-        .and_then(|at| Local.from_local_datetime(&at).single())
-        .map(|at| at.with_timezone(&Utc))
-        .unwrap_or_else(|| postio_model::clock::now().to_utc())
+        .date()
+        .at(16, 9, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .map(|at| at.timestamp())
+        .unwrap_or_else(|_| postio_model::clock::now().timestamp())
 }
 
-pub async fn synced(connection: &postio_storage::Connection, inbox: MailboxId, at: DateTime<Utc>) {
+pub async fn synced(
+    connection: &postio_storage::Connection,
+    inbox: MailboxId,
+    at: jiff::Timestamp,
+) {
     let mailboxes = postio_storage::repository::MailboxRepository::new(connection);
     if let Ok(Some(mut mailbox)) = mailboxes.get(inbox).await {
         mailbox.last_synced_at = Some(at);
@@ -750,9 +752,9 @@ pub async fn empty_demo() -> (Store, AccountId) {
         postio_storage::test_support::mailbox(&connection, &account, folder).await;
     }
     let filtered = postio_storage::test_support::mailbox(&connection, &account, "Filtered").await;
-    let morning = today() - chrono::Duration::hours(7);
+    let morning = today() - jiff::SignedDuration::from_hours(7);
     for step in 0..186_i64 {
-        let at = morning + chrono::Duration::minutes(step * 2);
+        let at = morning + jiff::SignedDuration::from_mins(step * 2);
         let mut message = Message::new(account.id, filtered.id, at);
         message.flags = [Flag::Seen].into_iter().collect();
         MessageRepository::new(&connection)
@@ -1122,13 +1124,13 @@ pub async fn demo() -> (Store, AccountId) {
     calendar_demo(&connection, today).await;
     let mut labels: HashMap<&str, postio_model::LabelId> = HashMap::new();
     for (index, row) in TODAY.iter().enumerate() {
-        let at = today - chrono::Duration::minutes(row.minutes);
+        let at = today - jiff::SignedDuration::from_mins(row.minutes);
         let mut previous: Option<RfcMessageId> = None;
         let mut last = MessageId::UNASSIGNED;
         for step in 0..row.messages {
             let later = (row.messages - 1 - step) as i64;
             let newest = later == 0;
-            let when = at - chrono::Duration::minutes(40 * later);
+            let when = at - jiff::SignedDuration::from_mins(40 * later);
             let mut message = message(report.account.id, inbox, row, when, newest);
             if newest && index == OPENED {
                 message.attachments = opened_parts();
@@ -1215,13 +1217,17 @@ pub async fn demo() -> (Store, AccountId) {
         .mailbox(MailboxRole::Archive)
         .map_or(inbox, |mailbox| mailbox.id);
     let last_month = {
-        use chrono::Datelike as _;
-        let first = today.date_naive().with_day(1).unwrap_or(today.date_naive());
+        let first = jiff::tz::Offset::UTC
+            .to_datetime(today)
+            .date()
+            .first_of_month();
         let first = first
-            .checked_sub_months(chrono::Months::new(1))
+            .checked_sub(jiff::Span::new().months(1))
+            .ok()
             .unwrap_or(first);
-        let nineteenth = first.with_day(19).unwrap_or(first);
-        today - (today.date_naive() - nineteenth)
+        let nineteenth = first.with().day(19).build().unwrap_or(first);
+        let back = (jiff::tz::Offset::UTC.to_datetime(today).date() - nineteenth).get_days();
+        today - jiff::SignedDuration::from_hours(24 * i64::from(back))
     };
     for (mailbox, subject, preview, days) in [
         (
@@ -1250,7 +1256,7 @@ pub async fn demo() -> (Store, AccountId) {
             ("Marisol Quint", "marisol@example.com"),
             subject,
             preview,
-            last_month + chrono::Duration::days(days),
+            last_month + jiff::SignedDuration::from_hours(24 * days),
         )
         .await;
     }
@@ -1260,7 +1266,7 @@ pub async fn demo() -> (Store, AccountId) {
         archive,
         ("Marisol Quint", "marisol@example.com"),
         "Q4 headcount numbers",
-        today - chrono::Duration::days(2),
+        today - jiff::SignedDuration::from_hours(24 * 2),
     )
     .await;
     for (subject, days) in [
@@ -1275,14 +1281,14 @@ pub async fn demo() -> (Store, AccountId) {
             ("Receipts", "receipts@shop.example"),
             subject,
             "Thank you for your order.",
-            today - chrono::Duration::days(days),
+            today - jiff::SignedDuration::from_hours(24 * days),
         )
         .await;
     }
     let digests = postio_storage::repository::DigestRepository::new(&connection);
     let mut newsletter_ids = Vec::with_capacity(NEWSLETTERS.len());
     for (index, (from, subject, minutes)) in NEWSLETTERS.iter().enumerate() {
-        let at = today - chrono::Duration::minutes(*minutes);
+        let at = today - jiff::SignedDuration::from_mins(*minutes);
         let mut message = Message::new(report.account.id, inbox, at);
         message.date = Some(at);
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
@@ -1319,7 +1325,7 @@ pub async fn demo() -> (Store, AccountId) {
                 (name, address),
                 &format!("Issue {}", 50 - week),
                 "An earlier issue.",
-                today - chrono::Duration::days(7 * week),
+                today - jiff::SignedDuration::from_hours(24 * (7 * week)),
             )
             .await;
         }
@@ -1327,7 +1333,7 @@ pub async fn demo() -> (Store, AccountId) {
     postio_storage::sql::batch(&connection, "COMMIT")
         .await
         .expect("commit");
-    let due = today - chrono::Duration::minutes(9);
+    let due = today - jiff::SignedDuration::from_mins(9);
     let delivery = digests
         .deliver("Newsletters", due, due)
         .await
@@ -1399,7 +1405,7 @@ pub async fn demo() -> (Store, AccountId) {
         .await
         .expect("a summary");
     for (index, (from, subject, preview, reason, source, minutes)) in FILTERED.iter().enumerate() {
-        let at = today - chrono::Duration::minutes(*minutes);
+        let at = today - jiff::SignedDuration::from_mins(*minutes);
         let mut message = Message::new(report.account.id, archive, at);
         message.date = Some(at);
         message.from = vec![EmailAddress::new(Some(from.0), from.1)];
@@ -1573,10 +1579,9 @@ async fn people(connection: &postio_storage::Connection) {
                      SELECT a.id, ?2 - ?3, ?4 FROM addresses a WHERE a.contact_id = ?1",
                     postio_storage::sql::bind![
                         person.get(),
-                        postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
-                            chrono::DateTime::from_timestamp_millis(1_790_000_000_000)
-                                .expect("a date"),
-                        )),
+                        postio_model::month_key(
+                            jiff::Timestamp::from_millisecond(1_790_000_000_000).expect("a date"),
+                        ),
                         back,
                         share
                     ],
@@ -1660,7 +1665,9 @@ async fn people(connection: &postio_storage::Connection) {
                 let mut message = Message::new(
                     AccountId::new(account),
                     MailboxId::new(archive),
-                    today() - chrono::Duration::days(days) - chrono::Duration::minutes(n),
+                    today()
+                        - jiff::SignedDuration::from_hours(24 * days)
+                        - jiff::SignedDuration::from_mins(n),
                 );
                 message.from = vec![EmailAddress::new(Some(name), address)];
                 message.to = vec![EmailAddress::new(Some("You"), "you@example.com")];
@@ -1711,7 +1718,7 @@ pub async fn filed(
     from: (&str, &str),
     subject: &str,
     preview: &str,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) {
     let mut message = Message::new(account, mailbox, at);
     message.date = Some(at);
@@ -1742,7 +1749,7 @@ async fn waiting_on(
     mailbox: MailboxId,
     to: (&str, &str),
     subject: &str,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) {
     let mut message = Message::new(account.id, mailbox, at);
     message.date = Some(at);
@@ -1772,8 +1779,8 @@ async fn waiting_on(
         postio_storage::sql::bind![
             thread.thread_id.get(),
             id.get(),
-            at.timestamp(),
-            (at + chrono::Duration::days(7)).timestamp()
+            at.as_second(),
+            (at + jiff::SignedDuration::from_hours(24 * 7)).as_second()
         ],
     )
     .await
@@ -1784,7 +1791,7 @@ pub fn message(
     account: AccountId,
     inbox: MailboxId,
     row: &Row,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
     newest: bool,
 ) -> Message {
     let mut message = Message::new(account, inbox, at);
@@ -1811,8 +1818,8 @@ pub fn message(
     message
 }
 
-pub fn marker(message: MessageId, ask: &Ask, today: DateTime<Utc>) -> Marker {
-    let midnight = today - chrono::Duration::minutes(16 * 60 + 9);
+pub fn marker(message: MessageId, ask: &Ask, today: jiff::Timestamp) -> Marker {
+    let midnight = today - jiff::SignedDuration::from_mins(16 * 60 + 9);
     let blank = Marker {
         message,
         kind: MarkerKind::Question,
@@ -1833,12 +1840,14 @@ pub fn marker(message: MessageId, ask: &Ask, today: DateTime<Utc>) -> Marker {
             hour,
             minutes,
         } => {
-            let starts = midnight + chrono::Duration::days(*days) + chrono::Duration::hours(*hour);
+            let starts = midnight
+                + jiff::SignedDuration::from_hours(24 * (*days))
+                + jiff::SignedDuration::from_hours(*hour);
             Marker {
                 kind: MarkerKind::Invite,
                 source: MarkerSource::Calendar,
                 starts_at: Some(starts),
-                ends_at: Some(starts + chrono::Duration::minutes(*minutes)),
+                ends_at: Some(starts + jiff::SignedDuration::from_mins(*minutes)),
                 ..blank
             }
         }
@@ -1851,7 +1860,11 @@ pub fn marker(message: MessageId, ask: &Ask, today: DateTime<Utc>) -> Marker {
             kind: MarkerKind::Todo,
             span: Some((0, sentence.len() as u32)),
             excerpt: Some((*sentence).to_owned()),
-            due_at: Some(midnight + chrono::Duration::days(*days) + chrono::Duration::hours(17)),
+            due_at: Some(
+                midnight
+                    + jiff::SignedDuration::from_hours(24 * (*days))
+                    + jiff::SignedDuration::from_hours(17),
+            ),
             ..blank
         },
     }
@@ -1962,8 +1975,8 @@ mod tests {
     #[test]
     fn the_demo_digest_rule_comes_due_on_the_day_the_seed_delivers() {
         let day = super::today()
-            .with_timezone(&chrono::Local)
-            .format("%A")
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%A")
             .to_string()
             .to_lowercase();
         let config = super::config();
@@ -2095,7 +2108,7 @@ mod tests {
         let unit = if newest > 100_000_000_000 { 1000 } else { 1 };
         let days = (newest - oldest) / unit / 86_400;
         assert!((700..=740).contains(&days), "spans {days} days");
-        let today = today().timestamp();
+        let today = today().as_second();
         let age = (today - newest / unit) / 3_600;
         assert!((0..=24).contains(&age), "newest is {age} hours old");
 
@@ -2216,19 +2229,18 @@ mod tests {
     }
 
     use super::*;
-    use chrono::{Datelike, TimeZone, Weekday};
 
-    const WEEKDAYS: [(&str, Weekday); 7] = [
-        ("Monday", Weekday::Mon),
-        ("Tuesday", Weekday::Tue),
-        ("Wednesday", Weekday::Wed),
-        ("Thursday", Weekday::Thu),
-        ("Friday", Weekday::Fri),
-        ("Saturday", Weekday::Sat),
-        ("Sunday", Weekday::Sun),
+    const WEEKDAYS: [(&str, jiff::civil::Weekday); 7] = [
+        ("Monday", jiff::civil::Weekday::Monday),
+        ("Tuesday", jiff::civil::Weekday::Tuesday),
+        ("Wednesday", jiff::civil::Weekday::Wednesday),
+        ("Thursday", jiff::civil::Weekday::Thursday),
+        ("Friday", jiff::civil::Weekday::Friday),
+        ("Saturday", jiff::civil::Weekday::Saturday),
+        ("Sunday", jiff::civil::Weekday::Sunday),
     ];
 
-    fn weekday_named(text: &str) -> Option<Weekday> {
+    fn weekday_named(text: &str) -> Option<jiff::civil::Weekday> {
         WEEKDAYS
             .iter()
             .filter_map(|(name, day)| text.find(name).map(|at| (at, *day)))
@@ -2238,7 +2250,10 @@ mod tests {
 
     #[test]
     fn a_marker_date_agrees_with_the_weekday_its_row_names() {
-        let today = Utc.with_ymd_and_hms(2026, 6, 2, 16, 9, 0).unwrap();
+        let today = jiff::civil::datetime(2026, 6, 2, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let mut checked = 0;
         for row in TODAY {
             let Some(ask) = &row.ask else { continue };
@@ -2254,15 +2269,17 @@ mod tests {
             let Some(named) = weekday_named(words) else {
                 continue;
             };
-            let date = date.expect("a dated marker").date_naive();
+            let date = jiff::tz::Offset::UTC
+                .to_datetime(date.expect("a dated marker"))
+                .date();
             assert_eq!(
                 date.weekday(),
                 named,
-                "{:?} says {named} but its marker is {date}",
+                "{:?} says {named:?} but its marker is {date}",
                 row.subject
             );
             assert!(
-                date > today.date_naive(),
+                date > jiff::tz::Offset::UTC.to_datetime(today).date(),
                 "{:?} is in the past",
                 row.subject
             );

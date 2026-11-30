@@ -4,7 +4,7 @@
 use postio_model::UnsubscribeActivation;
 use postio_model::ids::{AccountId, UnsubscribeActivationId};
 
-use super::{from_millis, to_millis};
+use super::from_millis;
 
 use crate::error::Result;
 use crate::sql::{self, RowExt as _, bind};
@@ -33,7 +33,7 @@ impl<'a> UnsubscribeRepository<'a> {
             bind![
                 activation.account_id.get(),
                 activation.list_identifier,
-                to_millis(activation.activated_at),
+                activation.activated_at.as_millisecond(),
             ],
         )
         .await?;
@@ -70,7 +70,6 @@ fn read_activation(row: &Row) -> Result<UnsubscribeActivation> {
 mod tests {
     use super::*;
     use crate::test_support;
-    use chrono::Utc;
 
     #[tokio::test]
     async fn an_activation_round_trips_and_lists_newest_first() {
@@ -84,10 +83,13 @@ mod tests {
         let mut first = UnsubscribeActivation::new(
             account,
             "list-id.old-newsletter.example.com",
-            Utc::now() - chrono::Duration::minutes(2),
+            jiff::Timestamp::now() - jiff::SignedDuration::from_mins(2),
         );
-        let mut second =
-            UnsubscribeActivation::new(account, "new-newsletter.example.com", Utc::now());
+        let mut second = UnsubscribeActivation::new(
+            account,
+            "new-newsletter.example.com",
+            jiff::Timestamp::now(),
+        );
         log.record(&mut first).await.expect("record");
         log.record(&mut second).await.expect("record");
 
@@ -118,9 +120,13 @@ mod tests {
             .expect("second account");
         let log = UnsubscribeRepository::new(&connection);
 
-        let mut mine = UnsubscribeActivation::new(mine_account, "mine.example.com", Utc::now());
-        let mut theirs =
-            UnsubscribeActivation::new(theirs_owner.id, "theirs.example.com", Utc::now());
+        let mut mine =
+            UnsubscribeActivation::new(mine_account, "mine.example.com", jiff::Timestamp::now());
+        let mut theirs = UnsubscribeActivation::new(
+            theirs_owner.id,
+            "theirs.example.com",
+            jiff::Timestamp::now(),
+        );
         log.record(&mut mine).await.expect("record");
         log.record(&mut theirs).await.expect("record");
 

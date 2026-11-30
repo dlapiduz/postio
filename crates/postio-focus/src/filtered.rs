@@ -706,9 +706,14 @@ impl FocusController {
         let days: Vec<_> = filtered
             .rows
             .iter()
-            .map(|row| row.at.with_timezone(&chrono::Local).date_naive())
+            .map(|row| {
+                row.at
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .date()
+            })
             .collect();
-        let headings = words::day_headings(&days, now.date_naive());
+        let days: Vec<jiff::civil::Date> = days.into_iter().collect();
+        let headings = words::day_headings(&days, now.date());
         let selection = filtered.cursor.selection();
         let bar = postio_ui::selection::summary(&selection, Some(filtered.rows.len() as u32), &[])
             .map(|summary| self.filtered_bar(summary));
@@ -745,7 +750,7 @@ impl FocusController {
                     subject: row.message.subject.clone().unwrap_or_default(),
                     preview: row.message.preview.clone(),
                     pill: words::pill(&row.reason, row.source.as_deref()),
-                    time: postio_ui::row::timestamp(row.at, now),
+                    time: postio_ui::row::timestamp(row.at, now.clone()),
                     heading,
                     selected: selection.contains(row.message.id),
                     messages: row.message.thread_count.max(1),

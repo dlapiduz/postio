@@ -1,8 +1,6 @@
 //! A thread expanded in place. The children are only a splice over the frontend's paged rows;
 //! `Through` makes them part of the list so the cursor, `j`/`k`, `G` and the selection walk them.
 //! Everything the controller says about positions is a display position, children counted.
-
-use chrono::Local;
 use postio_core::{CommandId, Event};
 use postio_model::{MessageId, ThreadId, ThreadView};
 use postio_ui::focus_list::FocusRow;
@@ -317,11 +315,15 @@ impl FocusController {
     }
 
     pub(crate) fn child_views(&self, view: &ThreadView) -> Vec<ChildRowView> {
-        let now = self.pickers.clock.unwrap_or_else(Local::now);
+        let now = self
+            .pickers
+            .clock
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
         let keymap = self.keymap();
         (0..view.members.len())
-            .filter_map(|index| ChildRowView::member(view, index, &[], keymap, now))
-            .chain(ChildRowView::draft(view, now))
+            .filter_map(|index| ChildRowView::member(view, index, &[], keymap, now.clone()))
+            .chain(ChildRowView::draft(view, now.clone()))
             .collect()
     }
 

@@ -5,8 +5,6 @@
 
 use std::collections::BTreeMap;
 
-use chrono::{DateTime, Utc};
-
 use postio_model::{
     AccountId, Flag, FlagSet, MailboxId, Message, MessageId, Operation, OperationTarget, ThreadId,
 };
@@ -35,7 +33,7 @@ pub async fn relocate(
     by_source: &BTreeMap<MailboxId, Vec<MessageId>>,
     destination: MailboxId,
     relocation: Relocation,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> Result<()> {
     let messages = MessageRepository::new(transaction);
     let queue = OperationQueueRepository::new(transaction);
@@ -64,7 +62,7 @@ pub async fn mark_filtered(
     account: AccountId,
     rows: &[&Message],
     reason: Option<FilterReason>,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> Result<()> {
     let wanted: Option<Flag> = reason.map(FilterReason::keyword);
     let others: FlagSet = FilterReason::ALL
@@ -124,7 +122,7 @@ pub async fn set_flag(
     rows: &[&Message],
     flag: &Flag,
     wanted: bool,
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> Result<Vec<MessageId>> {
     let one: FlagSet = std::iter::once(flag.clone()).collect();
     let messages = MessageRepository::new(transaction);
@@ -174,7 +172,7 @@ pub async fn purge(
     account: AccountId,
     mailbox: MailboxId,
     ids: &[MessageId],
-    at: DateTime<Utc>,
+    at: jiff::Timestamp,
 ) -> Result<()> {
     OperationQueueRepository::new(transaction)
         .enqueue_many(account, ids, &Operation::Purge { mailbox }, at)

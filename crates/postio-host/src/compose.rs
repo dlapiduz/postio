@@ -1,8 +1,6 @@
 //! The store half of writing mail: saving, discarding and queueing drafts, and what the composer
 //! reads.
 //! Every function logs and answers `None` or an error rather than panicking.
-
-use chrono::{DateTime, Utc};
 use postio_client::protocol::Queued;
 use postio_model::contact_group::RecipientCandidate;
 use postio_model::ids::{AccountId, MailboxId, MessageId};
@@ -21,8 +19,8 @@ use postio_storage::{BlobStore, Store};
 pub const SUGGESTION_LIMIT: u32 = 8;
 
 /// From the clock seam, so a storyboard that stops the clock dates the Outbox by its own day.
-fn now() -> DateTime<Utc> {
-    postio_model::clock::now().with_timezone(&Utc)
+fn now() -> jiff::Timestamp {
+    (postio_model::clock::now()).clone().timestamp()
 }
 
 /// Autosave: the draft and its Drafts-folder upload are queued in one transaction.
@@ -46,7 +44,7 @@ pub async fn delete_draft(database: &Store, id: DraftId) -> postio_storage::Resu
 pub async fn queue_send(
     database: &Store,
     draft: &mut Draft,
-    at: Option<DateTime<Utc>>,
+    at: Option<jiff::Timestamp>,
 ) -> postio_storage::Result<()> {
     let (connection, _permit) = database.interactive_write().await?;
     expand_groups(&connection, draft).await?;
@@ -128,7 +126,7 @@ enum DraftOp {
     Send {
         generation: u64,
         draft: Draft,
-        at: Option<DateTime<Utc>>,
+        at: Option<jiff::Timestamp>,
         reply: tokio::sync::oneshot::Sender<Result<Queued, StoreError>>,
     },
     Discard {
@@ -264,7 +262,7 @@ impl DraftWriter {
         &self,
         generation: u64,
         draft: Draft,
-        at: Option<DateTime<Utc>>,
+        at: Option<jiff::Timestamp>,
     ) -> impl Future<Output = Result<Queued, StoreError>> + Send + 'static {
         let (reply, answer) = tokio::sync::oneshot::channel();
         self.hand_over(DraftOp::Send {
@@ -603,15 +601,9 @@ pub async fn focus_counts(
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         let inboxes = threads.unified_inboxes().await?;
         // Local midnight, like `filter_decisions.decided_at`.
-        let midnight = chrono::Local::now()
-            .date_naive()
-            .and_hms_opt(0, 0, 0)
-            .and_then(|midnight| {
-                chrono::TimeZone::from_local_datetime(&chrono::Local, &midnight).earliest()
-            })
-            .map_or_else(chrono::Utc::now, |midnight| {
-                midnight.with_timezone(&chrono::Utc)
-            });
+        let midnight = jiff::ZonedDateTime::now()
+            .start_of_day()
+            .map_or_else(|_| jiff::Timestamp::now(), |midnight| midnight.timestamp());
         Ok::<_, postio_storage::Error>(postio_client::protocol::FocusCounts {
             conversations: threads.focus_count(&inboxes).await?,
             unread: threads.focus_unread(&inboxes).await?,

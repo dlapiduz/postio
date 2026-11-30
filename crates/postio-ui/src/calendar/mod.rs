@@ -1,6 +1,6 @@
 pub mod editor;
 
-use chrono::{DateTime, Datelike, NaiveDate, TimeZone, Utc, Weekday};
+use jiff::civil::Weekday;
 use postio_model::calendar::{
     AgendaCursor, AgendaEntry, EventDetail, EventStatus, Frequency, Participation, Repeat,
 };
@@ -10,7 +10,10 @@ use crate::contacts_view::thousands;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AgendaRow {
-    Day { date: NaiveDate, label: String },
+    Day {
+        date: jiff::civil::Date,
+        label: String,
+    },
     Occurrence(OccurrenceRow),
 }
 
@@ -64,39 +67,39 @@ impl Chip {
     }
 }
 
-pub fn day_label(day: NaiveDate, today: NaiveDate) -> String {
+pub fn day_label(day: jiff::civil::Date, today: jiff::civil::Date) -> String {
     let date = if day.year() == today.year() {
-        day.format("%A %-d %B").to_string()
+        day.strftime("%A %-d %B").to_string()
     } else {
-        day.format("%A %-d %B %Y").to_string()
+        day.strftime("%A %-d %B %Y").to_string()
     };
-    match (day - today).num_days() {
+    match i64::from((day - today).get_days()) {
         0 => format!("Today \u{b7} {date}"),
         1 => format!("Tomorrow \u{b7} {date}"),
         _ => date,
     }
 }
 
-fn time_label<Z: TimeZone>(entry: &AgendaEntry, zone: &Z) -> String {
+fn time_label(entry: &AgendaEntry, zone: &jiff::tz::TimeZone) -> String {
     if entry.all_day {
         return "All day".to_owned();
     }
     entry
         .start
-        .with_timezone(zone)
-        .naive_local()
-        .format("%H:%M")
+        .to_zoned_datetime(zone.clone())
+        .datetime()
+        .strftime("%H:%M")
         .to_string()
 }
 
-fn local_day<Z: TimeZone>(at: DateTime<Utc>, zone: &Z) -> NaiveDate {
-    at.with_timezone(zone).date_naive()
+fn local_day(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> jiff::civil::Date {
+    at.to_zoned_datetime(zone.clone()).date()
 }
 
-pub fn agenda_rows<Z: TimeZone>(
+pub fn agenda_rows(
     entries: &[AgendaEntry],
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
 ) -> Vec<AgendaRow> {
     let today = local_day(now, zone);
     let mut rows = Vec::with_capacity(entries.len() + 4);
@@ -155,13 +158,17 @@ pub struct FoundEvent {
     pub accessible: String,
 }
 
-pub fn found_event<Z: TimeZone>(entry: &AgendaEntry, today: NaiveDate, zone: &Z) -> FoundEvent {
+pub fn found_event(
+    entry: &AgendaEntry,
+    today: jiff::civil::Date,
+    zone: &jiff::tz::TimeZone,
+) -> FoundEvent {
     let day = local_day(entry.start, zone);
-    let date = match (day - today).num_days() {
+    let date = match i64::from((day - today).get_days()) {
         0 => "Today".to_owned(),
         1 => "Tomorrow".to_owned(),
-        _ if day.year() == today.year() => day.format("%a %-d %b").to_string(),
-        _ => day.format("%a %-d %b %Y").to_string(),
+        _ if day.year() == today.year() => day.strftime("%a %-d %b").to_string(),
+        _ => day.strftime("%a %-d %b %Y").to_string(),
     };
     let when = format!("{date} \u{b7} {}", time_label(entry, zone));
     let mut accessible = vec![entry.title.clone(), when.clone()];
@@ -251,13 +258,17 @@ pub struct EventView {
     pub reminders: Vec<String>,
 }
 
-pub fn event_view<Z: TimeZone>(detail: &EventDetail, zone: &Z, today: NaiveDate) -> EventView {
+pub fn event_view(
+    detail: &EventDetail,
+    zone: &jiff::tz::TimeZone,
+    today: jiff::civil::Date,
+) -> EventView {
     let entry = &detail.entry;
     let day = local_day(entry.start, zone);
-    let day_words = match (day - today).num_days() {
+    let day_words = match i64::from((day - today).get_days()) {
         0 => "Today".to_owned(),
         1 => "Tomorrow".to_owned(),
-        _ => day.format("%a %-d %b").to_string(),
+        _ => day.strftime("%a %-d %b").to_string(),
     };
     let when = if entry.all_day {
         format!("{day_words} \u{b7} All day")
@@ -266,10 +277,14 @@ pub fn event_view<Z: TimeZone>(detail: &EventDetail, zone: &Z, today: NaiveDate)
             "{day_words} \u{b7} {}\u{2013}{}",
             entry
                 .start
-                .with_timezone(zone)
-                .naive_local()
-                .format("%H:%M"),
-            entry.end.with_timezone(zone).naive_local().format("%H:%M")
+                .to_zoned_datetime(zone.clone())
+                .datetime()
+                .strftime("%H:%M"),
+            entry
+                .end
+                .to_zoned_datetime(zone.clone())
+                .datetime()
+                .strftime("%H:%M")
         )
     };
     let mut people = Vec::new();
@@ -336,11 +351,11 @@ fn plural(n: i64, unit: &str) -> String {
 }
 
 const WEEKDAYS: [Weekday; 5] = [
-    Weekday::Mon,
-    Weekday::Tue,
-    Weekday::Wed,
-    Weekday::Thu,
-    Weekday::Fri,
+    jiff::civil::Weekday::Monday,
+    jiff::civil::Weekday::Tuesday,
+    jiff::civil::Weekday::Wednesday,
+    jiff::civil::Weekday::Thursday,
+    jiff::civil::Weekday::Friday,
 ];
 
 pub fn repeat_words(repeat: &Repeat) -> String {
@@ -354,8 +369,8 @@ pub fn repeat_words(repeat: &Repeat) -> String {
         && repeat.interval <= 1
         && !repeat.weekdays.is_empty()
     {
-        let mut days = repeat.weekdays.clone();
-        days.sort_by_key(Weekday::num_days_from_monday);
+        let mut days: Vec<Weekday> = repeat.weekdays.to_vec();
+        days.sort_by_key(|day| day.to_monday_zero_offset());
         if days == WEEKDAYS {
             "Every weekday".to_owned()
         } else {
@@ -368,7 +383,7 @@ pub fn repeat_words(repeat: &Repeat) -> String {
         format!("Every {} {unit}s", repeat.interval)
     };
     if let Some(until) = repeat.until {
-        words.push_str(&format!(" until {}", until.format("%-d %b")));
+        words.push_str(&format!(" until {}", until.strftime("%-d %b")));
     } else if let Some(count) = repeat.count {
         words.push_str(&format!(", {count} times"));
     }
@@ -377,13 +392,13 @@ pub fn repeat_words(repeat: &Repeat) -> String {
 
 fn weekday_name(day: &Weekday) -> String {
     match day {
-        Weekday::Mon => "Monday",
-        Weekday::Tue => "Tuesday",
-        Weekday::Wed => "Wednesday",
-        Weekday::Thu => "Thursday",
-        Weekday::Fri => "Friday",
-        Weekday::Sat => "Saturday",
-        Weekday::Sun => "Sunday",
+        jiff::civil::Weekday::Monday => "Monday",
+        jiff::civil::Weekday::Tuesday => "Tuesday",
+        jiff::civil::Weekday::Wednesday => "Wednesday",
+        jiff::civil::Weekday::Thursday => "Thursday",
+        jiff::civil::Weekday::Friday => "Friday",
+        jiff::civil::Weekday::Saturday => "Saturday",
+        jiff::civil::Weekday::Sunday => "Sunday",
     }
     .to_owned()
 }

@@ -1,6 +1,3 @@
-use std::collections::BTreeSet;
-
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use postio_index::index::ensure_schema;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountId, AccountScope, Message, MessageId, test_corpus};
@@ -10,6 +7,7 @@ use postio_search::{ParsedQuery, ResultOrder, parse};
 use postio_storage::Connection;
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
+use std::collections::BTreeSet;
 
 const DIVIDING: &[&str] = &[
     "from:ada.norwood@example.com",
@@ -80,12 +78,15 @@ const NOTHING: &[&str] = &[
     "subject:{zeppelin dirigible}",
 ];
 
-fn today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 9, 26).expect("a real date")
+fn today() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 9, 26).expect("a real date")
 }
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 26, 16, 9, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct Corpus {

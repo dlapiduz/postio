@@ -151,13 +151,12 @@ impl EgressSink for AccountEgress {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::Utc;
     use postio_model::egress::{EgressOutcome, EgressSubsystem};
     use postio_storage::test_support;
 
     fn event(host: &str) -> EgressEvent {
         EgressEvent {
-            at: Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: EgressSubsystem::Imap,
             account: None,
             host: host.to_string(),

@@ -1,5 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
-
 use postio_model::{
     Account, AddressId, ContactId, ContactKind, ContactSource, ContactView, EmailAddress,
     MailboxId, Message,
@@ -8,8 +6,12 @@ use postio_storage::repository::{ContactRepository, MessageRepository};
 use postio_storage::test_support::counting::{counted_async, unbounded};
 use postio_storage::{Checkout, Connection, test_support};
 
-fn at(days: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 12, 0, 0).unwrap() + chrono::Duration::days(days)
+fn at(days: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(24 * days)
 }
 
 fn who(name: Option<&str>, address: &str) -> EmailAddress {
@@ -114,10 +116,7 @@ async fn an_address_with_mail_and_no_person_gets_one_on_demand_and_only_once() {
     );
     assert_eq!(ada.times_seen, 3, "three messages, once each");
     assert_eq!(ada.written, 1, "one of them was sent from my own address");
-    assert_eq!(
-        ada.last_seen_at,
-        Some(postio_model::chrono_bridge::to_timestamp(at(5)))
-    );
+    assert_eq!(ada.last_seen_at, Some(at(5)));
     assert_eq!(ada.addresses.len(), 1);
     assert_eq!(
         contacts.count(ContactView::Written).await.unwrap(),
@@ -378,10 +377,7 @@ async fn new_mail_from_an_address_the_catch_up_has_not_reached_keeps_its_history
         ada.written, 1,
         "the history includes the message the user sent"
     );
-    assert_eq!(
-        ada.last_seen_at,
-        Some(postio_model::chrono_bridge::to_timestamp(at(9)))
-    );
+    assert_eq!(ada.last_seen_at, Some(at(9)));
     assert_eq!(
         contacts.unowned_count().await.unwrap(),
         0,

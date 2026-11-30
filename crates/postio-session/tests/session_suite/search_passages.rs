@@ -11,7 +11,7 @@ async fn store_fixture(
 ) -> MessageId {
     let parsed = postio_model::mime::parse(postio_model::test_corpus::load(fixture).bytes());
     let body = parsed.body.clone();
-    let mut message = parsed.into_message(account, inbox, chrono::Utc::now());
+    let mut message = parsed.into_message(account, inbox, jiff::Timestamp::now());
     message.sync.body_state = BodyState::Full;
     let messages = MessageRepository::new(connection);
     messages.create(&mut message).await.expect("create");
@@ -41,7 +41,7 @@ async fn store_bodiless(
     account: postio_model::AccountId,
     inbox: MailboxId,
 ) -> MessageId {
-    let mut message = postio_model::Message::new(account, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(account, inbox, jiff::Timestamp::now());
     message.subject = Some("Harbor survey".to_owned());
     message.from = vec![postio_model::EmailAddress::new(
         Some("Lena Park"),
@@ -94,7 +94,12 @@ async fn world() -> World {
 }
 
 fn parse(text: &str) -> postio_search::ParsedQuery {
-    postio_search::parse(text, chrono::Utc::now().date_naive())
+    postio_search::parse(
+        text,
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
+    )
 }
 
 async fn search(world: &World, text: &str) -> ConversationResults {
@@ -569,7 +574,8 @@ async fn a_message_on_its_own_is_a_conversation_of_one() {
 
 async fn mail_with_sheet(world: &World) -> (MessageId, postio_model::AttachmentId) {
     use postio_storage::sql::{self, RowExt as _};
-    let mut message = postio_model::Message::new(world.account, world.inbox, chrono::Utc::now());
+    let mut message =
+        postio_model::Message::new(world.account, world.inbox, jiff::Timestamp::now());
     message.subject = Some("Q3 numbers".to_owned());
     message.from = vec![postio_model::EmailAddress::new(
         Some("Ada Moreno"),

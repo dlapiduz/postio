@@ -19,12 +19,10 @@
 //! POSTIO-MEASUREMENT: its output is numbers a person reads, and indexing
 //! twenty thousand bodies takes minutes.
 
-use std::time::{Duration, Instant};
-
-use chrono::Utc;
 use postio_model::{BodyState, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
+use std::time::{Duration, Instant};
 
 #[global_allocator]
 static ALLOCATOR: mimalloc::MiMalloc = mimalloc::MiMalloc;
@@ -118,7 +116,7 @@ async fn what_indexing_every_body_leaves_resident() {
             .expect("the index schema");
         let repository = MessageRepository::new(&connection);
         for n in 0..bodies() {
-            let mut message = Message::new(account.id, inbox, Utc::now());
+            let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
             message.subject = Some(format!("Report {n}"));
             let id = repository.create(&mut message).await.expect("a message");
             repository

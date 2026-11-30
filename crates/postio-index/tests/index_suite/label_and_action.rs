@@ -1,6 +1,3 @@
-use std::collections::BTreeSet;
-
-use chrono::{DateTime, TimeZone, Utc};
 use postio_index::{SearchRequest, search};
 use postio_model::{Account, AccountScope, EmailAddress, Label, Message, MessageId};
 use postio_search::facets::Scope;
@@ -11,9 +8,13 @@ use postio_storage::repository::{
     MessageRepository,
 };
 use postio_storage::test_support;
+use std::collections::BTreeSet;
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -73,7 +74,7 @@ async fn label(connection: &Connection, account: &Account, name: &str) -> postio
         .expect("create label")
 }
 
-async fn mark(connection: &Connection, message: MessageId, dismissed: Option<DateTime<Utc>>) {
+async fn mark(connection: &Connection, message: MessageId, dismissed: Option<jiff::Timestamp>) {
     let markers = MarkerRepository::new(connection);
     markers
         .insert(&Marker {
@@ -153,7 +154,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> BTreeSet<MessageId> {
-    let parsed = parse(query, at(12).date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,

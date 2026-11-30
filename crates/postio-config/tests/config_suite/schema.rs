@@ -369,7 +369,7 @@ fn an_unparseable_role_is_dropped_rather_than_guessed() {
 
 #[test]
 fn a_digest_rule_says_when_it_comes_due() {
-    use chrono::{NaiveTime, Weekday};
+    use jiff::civil::{Time, Weekday};
     use postio_config::Due;
 
     let config = postio_config::Config::from_toml_str(
@@ -401,11 +401,11 @@ at      = "09:00"
         rules[0].queries,
         ["from:news@localfirst.example", "from:editor@ledger.example"]
     );
-    let at = |h, m| NaiveTime::from_hms_opt(h, m, 0).expect("a time");
+    let at = |h, m| Time::new(h, m, 0, 0).expect("a time");
     assert_eq!(
         rules[0].due(),
         Ok(Due::Weekly {
-            day: Weekday::Sat,
+            day: Weekday::Saturday,
             at: at(16, 0)
         })
     );

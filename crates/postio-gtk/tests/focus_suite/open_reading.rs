@@ -175,7 +175,7 @@ pub fn a_plain_body_has_no_frame_and_a_page_of_its_own_keeps_one() {
 pub fn the_header_card_names_from_to_and_cc_and_dates_today_relatively() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
-        let today = chrono::Utc::now() - chrono::Duration::minutes(1);
+        let today = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(1);
         fixture
             .file_addressed(
                 ("Lena Park", "lena@example.org"),
@@ -202,8 +202,8 @@ pub fn the_header_card_names_from_to_and_cc_and_dates_today_relatively() {
         let date = support::only(&card, "focus-open-date");
         let date = date.downcast::<gtk::Label>().expect("a label").text();
         let time = today
-            .with_timezone(&chrono::Local)
-            .format("%H:%M")
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%H:%M")
             .to_string();
         assert_eq!(date, format!("Today, {time}"));
 
@@ -264,8 +264,8 @@ pub fn the_header_card_has_no_cc_line_without_cc_and_dates_the_past_in_full() {
             .expect("a label")
             .text();
         let full = support::now()
-            .with_timezone(&chrono::Local)
-            .format("%-d %b %Y, %H:%M")
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime("%-d %b %Y, %H:%M")
             .to_string();
         assert_eq!(date, full);
     });

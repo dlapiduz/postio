@@ -1,6 +1,5 @@
 //! A named set of people, not a saved search: no query can express a hand-picked set of people.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
@@ -13,11 +12,11 @@ pub struct ContactGroup {
     pub id: ContactGroupId,
     pub name: String,
     pub uid: Option<String>,
-    pub created_at: DateTime<Utc>,
+    pub created_at: jiff::Timestamp,
 }
 
 impl ContactGroup {
-    pub fn new(name: impl Into<String>, created_at: DateTime<Utc>) -> Self {
+    pub fn new(name: impl Into<String>, created_at: jiff::Timestamp) -> Self {
         Self {
             id: ContactGroupId::UNASSIGNED,
             name: name.into(),
@@ -45,7 +44,7 @@ mod tests {
 
     #[test]
     fn a_new_group_carries_no_vcard_link_until_one_is_given() {
-        let group = ContactGroup::new("Book club", Utc::now());
+        let group = ContactGroup::new("Book club", jiff::Timestamp::now());
         assert_eq!(group.uid, None);
     }
 }

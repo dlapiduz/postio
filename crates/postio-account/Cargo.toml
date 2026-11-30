@@ -39,6 +39,7 @@ anyhow = "1.0.104"
 async-trait = { workspace = true }
 base64 = { workspace = true }
 chrono = { workspace = true, features = ["serde", "std"] }
+jiff = { workspace = true }
 # io-http's coroutines for the token POST and metadata GET, since `io-pim-discovery` has no
 # POST-capable one (ADR 0006 Q3).
 # `default-features = false`: its `rustls-ring` feature already turns on `io-http/client`.

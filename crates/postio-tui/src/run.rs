@@ -1227,7 +1227,8 @@ fn draw<W: io::Write>(
         terminal.backend_mut(),
         crossterm::terminal::BeginSynchronizedUpdate
     )?;
-    terminal.draw(|frame| hits = crate::view::draw(frame, app, theme, chrono::Local::now()))?;
+    terminal
+        .draw(|frame| hits = crate::view::draw(frame, app, theme, jiff::ZonedDateTime::now()))?;
     crossterm::execute!(
         terminal.backend_mut(),
         crossterm::terminal::EndSynchronizedUpdate

@@ -5,7 +5,6 @@
 //! [`FilterDecisionRepository::follow`] turns it into a decision on another machine. A backend with
 //! no keywords (Gmail) drops it, and filtering stays local.
 
-use chrono::{DateTime, Utc};
 use postio_model::ids::MessageId;
 use postio_model::{Flag, FlagSet};
 
@@ -100,7 +99,7 @@ pub struct FilterDecision {
     pub reason: FilterReason,
     pub source: Option<String>,
     pub layer: FilterLayer,
-    pub decided_at: DateTime<Utc>,
+    pub decided_at: jiff::Timestamp,
 }
 
 /// A decision whose message went to the trash is hidden (the person deleted it from Filtered; C4
@@ -183,7 +182,7 @@ impl<'a> FilterDecisionRepository<'a> {
 
     /// With `None`, makes the decision stand again, as undo does. The decision is kept either way:
     /// a restore is the person's word on it.
-    pub async fn restore(&self, message: MessageId, at: Option<DateTime<Utc>>) -> Result<bool> {
+    pub async fn restore(&self, message: MessageId, at: Option<jiff::Timestamp>) -> Result<bool> {
         let changed = sql::execute(
             self.connection,
             "UPDATE filter_decisions SET restored_at = ?2
@@ -217,7 +216,7 @@ impl<'a> FilterDecisionRepository<'a> {
     pub const EXPLAIN_COUNT_SINCE: &'static str =
         "SELECT COUNT(*) FROM filter_decisions WHERE decided_at >= ?1";
 
-    pub async fn count_since(&self, since: DateTime<Utc>) -> Result<u32> {
+    pub async fn count_since(&self, since: jiff::Timestamp) -> Result<u32> {
         let count = sql::scalar(
             self.connection,
             Self::EXPLAIN_COUNT_SINCE,

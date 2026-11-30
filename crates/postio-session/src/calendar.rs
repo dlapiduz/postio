@@ -17,8 +17,10 @@ pub async fn agenda_page<Z: TimeZone>(
     let connection = database.connect().await.map_err(failed)?;
     let window = expanded(&connection, now).await?;
     let at = match anchor {
-        AgendaAnchor::From(at) => at,
-        AgendaAnchor::After(cursor) | AgendaAnchor::Before(cursor) => cursor.start,
+        AgendaAnchor::From(at) => postio_model::chrono_bridge::from_timestamp(at),
+        AgendaAnchor::After(cursor) | AgendaAnchor::Before(cursor) => {
+            postio_model::chrono_bridge::from_timestamp(cursor.start)
+        }
     };
     if at + MARGIN > window.until || at - MARGIN < window.from {
         widen(&connection, window, at, zone).await?;
@@ -35,14 +37,14 @@ pub struct EventFound {
     pub ignored: Vec<String>,
 }
 
-pub async fn search_events<Z: TimeZone>(
+pub async fn search_events(
     database: &Store,
     text: &str,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &jiff::tz::TimeZone,
+    now: jiff::Timestamp,
     limit: u32,
 ) -> Result<EventFound, StoreError> {
-    let today = now.with_timezone(zone).date_naive();
+    let today = now.to_zoned_datetime(zone.clone()).date();
     let query = postio_search::parse(text, today);
     let connection = database.read().await.map_err(failed)?;
     let hits = postio_index::events::search_events(&connection, &query, zone, limit)
@@ -52,9 +54,9 @@ pub async fn search_events<Z: TimeZone>(
         .filters()
         .find_map(|clause| match clause.filter {
             postio_search::query::Filter::After(day) if !clause.negated => zone
-                .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap_or_default())
-                .earliest()
-                .map(|at| at.with_timezone(&Utc)),
+                .to_ambiguous_timestamp(day.to_datetime(jiff::civil::Time::midnight()))
+                .earlier()
+                .ok(),
             _ => None,
         })
         .unwrap_or(now);

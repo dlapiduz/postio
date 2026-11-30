@@ -831,7 +831,12 @@ impl Inner {
                     return InOrder::Answered(Resp::Stopped);
                 };
                 let account = draft.account_id;
-                let queued = entry.drafts.send(generation, *draft, at);
+                let queued = entry.drafts.send(
+                    generation,
+                    *draft,
+                    at.map(postio_model::chrono_bridge::from_timestamp)
+                        .map(postio_model::chrono_bridge::to_timestamp),
+                );
                 // The row left Drafts for the Outbox, so everybody's list moved: the news goes to
                 // the hub.
                 let hub = self.hub.clone();
@@ -955,9 +960,13 @@ impl Inner {
                     .map(Box::new),
             ),
             Req::ContactGlance(address) => Resp::ContactGlance(
-                contacts::contact_glance(&self.wiring.database, &address, chrono::Utc::now())
-                    .await
-                    .map(Box::new),
+                contacts::contact_glance(
+                    &self.wiring.database,
+                    &address,
+                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                )
+                .await
+                .map(Box::new),
             ),
             Req::ContactsPage {
                 tab,
@@ -986,8 +995,8 @@ impl Inner {
             Req::EventSearch { text, limit } => match calendar::search_events(
                 &self.wiring.database,
                 &text,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
                 limit,
             )
             .await
@@ -1026,8 +1035,12 @@ impl Inner {
                 Err(error) => Resp::Failed(error),
             },
             Req::ContactCard(person) => {
-                match contacts::contact_card(&self.wiring.database, person, chrono::Utc::now())
-                    .await
+                match contacts::contact_card(
+                    &self.wiring.database,
+                    person,
+                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                )
+                .await
                 {
                     Ok(card) => Resp::ContactCard(card.map(Box::new)),
                     Err(error) => Resp::Failed(error),
@@ -1289,7 +1302,15 @@ impl Inner {
                 query,
                 today,
             } => Resp::Relaxed(
-                search::relaxations(&self.wiring.database, account, &query, today).await,
+                search::relaxations(
+                    &self.wiring.database,
+                    account,
+                    &query,
+                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
+                        today,
+                    )),
+                )
+                .await,
             ),
             Req::Suggest {
                 account,
@@ -1313,7 +1334,15 @@ impl Inner {
                 today,
                 searches,
             } => Resp::SavedCounts(
-                search::saved_counts(&self.wiring.database, account, today, &searches).await,
+                search::saved_counts(
+                    &self.wiring.database,
+                    account,
+                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
+                        today,
+                    )),
+                    &searches,
+                )
+                .await,
             ),
             Req::StoredBody(message) => {
                 Resp::StoredBody(search::stored_body(&self.wiring.database, message).await)
@@ -1621,9 +1650,15 @@ impl Inner {
                 .draft_counts(account)
                 .await
                 .map_or_else(Resp::Failed, Resp::DraftCounts),
-            Req::DigestPreview { queries, since } => focus::rules::preview(self, &queries, since)
-                .await
-                .map_or_else(Resp::Failed, Resp::DigestPreview),
+            Req::DigestPreview { queries, since } => focus::rules::preview(
+                self,
+                &queries,
+                postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(since),
+                ),
+            )
+            .await
+            .map_or_else(Resp::Failed, Resp::DigestPreview),
             Req::SaveDigestRule { replacing, rule } => {
                 done(focus::rules::save(self, replacing, rule).await)
             }
@@ -2264,7 +2299,10 @@ impl Inner {
         offset: u32,
         limit: u32,
     ) -> Option<postio_search::results::SearchPage> {
-        let parsed = postio_search::parse(query, chrono::Local::now().date_naive());
+        let parsed = postio_search::parse(
+            query,
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
+        );
         let order = if newest_first {
             postio_search::ResultOrder::Newest
         } else {
@@ -2311,7 +2349,7 @@ impl Inner {
             mailboxes,
             group_by,
             groups as usize,
-            chrono::Local::now().date_naive(),
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
         )
         .await
     }
@@ -2322,7 +2360,10 @@ impl Inner {
         &self,
         search: postio_client::protocol::Search,
     ) -> Option<postio_client::protocol::Found> {
-        let query = postio_search::parse(&search.query, chrono::Local::now().date_naive());
+        let query = postio_search::parse(
+            &search.query,
+            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
+        );
         let order = if search.newest_first {
             postio_search::ResultOrder::Newest
         } else {
@@ -2415,7 +2456,7 @@ impl Inner {
         let mut activation = postio_model::UnsubscribeActivation::new(
             found.account_id,
             list.clone(),
-            chrono::Utc::now(),
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
         );
         let said = postio_ui::unsubscribe::confirmation_name(found.list_id.as_deref(), &found.from)
             .unwrap_or(list);

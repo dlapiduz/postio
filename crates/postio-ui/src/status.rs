@@ -1,12 +1,10 @@
 //! The sync status line's words and the tracker that folds core events into them, shared by both
 //! frontends.
 
-use std::time::{Duration, Instant};
-
-use chrono::{DateTime, Utc};
 use postio_core::{ConnectionState, Event};
 use postio_model::mailbox::Mailbox;
 use postio_model::{AccountId, MailboxId};
+use std::time::{Duration, Instant};
 
 const PROTOCOL: &str = "imap";
 
@@ -278,7 +276,7 @@ impl SyncTracker {
         };
         let converted = to_instant(
             latest,
-            crate::clock::now().with_timezone(&Utc),
+            (crate::clock::now()).clone().timestamp(),
             crate::clock::instant(),
         );
         if converted.is_some() && self.status.last_sync.is_none() {
@@ -290,8 +288,12 @@ impl SyncTracker {
 }
 
 /// `None` for a time in the future or older than the process: neither fits an `Instant`.
-pub fn to_instant(at: DateTime<Utc>, now: DateTime<Utc>, monotonic: Instant) -> Option<Instant> {
-    let age = now.signed_duration_since(at).to_std().ok()?;
+pub fn to_instant(
+    at: jiff::Timestamp,
+    now: jiff::Timestamp,
+    monotonic: Instant,
+) -> Option<Instant> {
+    let age = std::time::Duration::try_from(now.duration_since(at)).ok()?;
     monotonic.checked_sub(age)
 }
 
@@ -541,37 +543,37 @@ mod tracker_tests {
 
     #[test]
     fn the_last_sync_age_comes_off_the_monotonic_clock() {
-        let now = Utc::now();
+        let now = jiff::Timestamp::now();
         let monotonic = Instant::now();
 
-        let hour = to_instant(now - chrono::Duration::hours(1), now, monotonic)
+        let hour = to_instant(now - jiff::SignedDuration::from_hours(1), now, monotonic)
             .expect("an hour is expressible");
         assert!((monotonic.duration_since(hour).as_secs() as i64 - 3600).abs() <= 1);
 
         assert_eq!(
-            to_instant(now + chrono::Duration::hours(1), now, monotonic),
+            to_instant(now + jiff::SignedDuration::from_hours(1), now, monotonic),
             None
         );
     }
 
     #[test]
     fn folders_report_when_the_account_last_synced() {
-        let synced = |id: i64, at: Option<DateTime<Utc>>| {
+        let synced = |id: i64, at: Option<jiff::Timestamp>| {
             let mut mailbox = Mailbox::new(account(), "INBOX", Some('/'));
             mailbox.id = MailboxId::new(id);
             mailbox.role = MailboxRole::Inbox;
             mailbox.last_synced_at = at;
             mailbox
         };
-        let now = Utc::now();
+        let now = jiff::Timestamp::now();
 
         let mut tracker = SyncTracker::new();
         assert!(!tracker.note_last_sync(&[synced(1, None)]), "never synced");
         assert_eq!(tracker.status().last_sync, None);
 
         assert!(tracker.note_last_sync(&[
-            synced(1, Some(now - chrono::Duration::days(2))),
-            synced(2, Some(now - chrono::Duration::seconds(12))),
+            synced(1, Some(now - jiff::SignedDuration::from_hours(24 * 2))),
+            synced(2, Some(now - jiff::SignedDuration::from_secs(12))),
         ]));
         let age = Instant::now().saturating_duration_since(tracker.status().last_sync.unwrap());
         assert!(age.as_secs() <= 13, "the age came out as {age:?}");

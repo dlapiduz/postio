@@ -5,11 +5,6 @@
 //! A `CommandId` names what can be done; a `Command` is one invocation and may carry a target or
 //! payload.
 
-use std::fmt;
-use std::path::PathBuf;
-use std::str::FromStr;
-
-use chrono::{DateTime, Utc};
 use postio_model::calendar::{EditScope, EventFields, EventTarget};
 use postio_model::ids::{CalendarId, EventChangeId, EventId};
 use postio_model::{
@@ -17,6 +12,9 @@ use postio_model::{
     EmailAddress, JoinReceipt, LabelId, MailboxId, MailboxRole, MessageId, OperationRange,
     PersonEdit, PersonFields, ThreadId,
 };
+use std::fmt;
+use std::path::PathBuf;
+use std::str::FromStr;
 
 /// About ten seconds, the toast's own life; here so every frontend's toast says the window the
 /// engine keeps.
@@ -166,7 +164,7 @@ commands! {
     /// default.
     Snooze {
         target: MessageTarget = MessageTarget::Selection,
-        until: Option<DateTime<Utc>> = None,
+        until: Option<jiff::Timestamp> = None,
     } => "snooze",
     Unsnooze {
         target: MessageTarget = MessageTarget::Selection,
@@ -174,7 +172,7 @@ commands! {
     /// `None` clears the reminder: a value rather than a toggle, so undo can dispatch the inverse.
     RemindIfNoReply {
         target: MessageTarget = MessageTarget::Selection,
-        at: Option<DateTime<Utc>> = None,
+        at: Option<jiff::Timestamp> = None,
     } => "remind_if_no_reply",
     AddLabel {
         target: MessageTarget = MessageTarget::Selection,
@@ -609,7 +607,7 @@ commands! {
     } => Delete,
     MoveEventTo {
         event: EventTarget,
-        start: DateTime<Utc>,
+        start: jiff::Timestamp,
         scope: Option<EditScope>,
     } => MoveEvent,
     DuplicateEventOf {

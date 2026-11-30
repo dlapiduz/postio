@@ -6,14 +6,12 @@
 //! People for `from:` and `to:` rank by how often they wrote to you plus how often you wrote to
 //! them.
 
-use std::collections::{HashMap, HashSet};
-
-use chrono::{DateTime, NaiveDate, Utc};
 use postio_model::AccountScope;
 use postio_search::query::{Clause, Field, Filter, spell};
 use postio_search::suggest::{Completion, Person, Suggestions, Term, rank_words};
 use postio_storage::Connection;
 use postio_storage::sql::{self, RowExt as _};
+use std::collections::{HashMap, HashSet};
 
 use super::escape_like;
 use super::relaxations::counts;
@@ -40,8 +38,8 @@ pub const COMPLETION_COUNT_CAP: u64 = 1_000;
 const UNIT: char = '\u{1f}';
 
 /// The counted queries name no dates, so any day reads them the same.
-fn undated() -> NaiveDate {
-    NaiveDate::default()
+fn undated() -> jiff::civil::Date {
+    jiff::civil::Date::default()
 }
 
 pub async fn completions(
@@ -453,7 +451,7 @@ async fn people(
             .into_iter()
             .flatten()
             .max()
-            .and_then(DateTime::<Utc>::from_timestamp_millis);
+            .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok());
         Ok(Person {
             address: row.text(0)?,
             name: row.opt_text(1)?.filter(|name| !name.is_empty()),

@@ -1,12 +1,10 @@
 //! No test here configures `[focus.model]`, so nothing tries to reach a model, loopback included.
 
-use std::sync::Arc;
-
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions, UiEvent};
 use postio_model::Message;
 use postio_storage::repository::{DigestRepository, MessageRepository, StoredBody};
 use postio_storage::test_support;
+use std::sync::Arc;
 
 use crate::focus::heard;
 
@@ -19,7 +17,7 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let messages = MessageRepository::new(&connection);
-        let at = Utc::now() - chrono::TimeDelta::hours(2);
+        let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(2);
         let mut ids = [0_i64; 2];
         for (slot, (name, address, subject, text)) in [
             (
@@ -61,7 +59,7 @@ async fn a_delivered_digest(config: &str) -> (Arc<Session>, i64, [i64; 2]) {
                 .await
                 .expect("held");
         }
-        let due = Utc::now() - chrono::TimeDelta::hours(1);
+        let due = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
         let delivery = digests
             .deliver("Newsletters", due, due)
             .await

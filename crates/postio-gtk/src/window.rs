@@ -118,7 +118,7 @@ mod imp {
         /// as the machine having no network.
         pub tracked: RefCell<Vec<AccountId>>,
         pub facts: RefCell<Vec<postio_ui::focus_state::AccountFacts>>,
-        pub last_synced: Cell<Option<chrono::DateTime<chrono::Utc>>>,
+        pub last_synced: Cell<Option<jiff::Timestamp>>,
         pub state_banner: RefCell<Option<Rc<crate::banner::StateBanner>>>,
         pub focus_config: RefCell<postio_config::FocusConfig>,
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
@@ -164,7 +164,6 @@ mod imp {
             RefCell<Option<(gtk::Widget, postio_ui::contact_popover::PopoverView)>>,
         pub pending_link: RefCell<Option<String>>,
         pub pending_mailto: RefCell<Option<postio_model::mailto::Mailto>>,
-        pub moves: RefCell<Option<Rc<crate::move_picker::MovePicker>>>,
         pub driven_picker: RefCell<Option<Rc<crate::controller_picker::ControllerPicker>>>,
         pub compose: RefCell<Option<Rc<crate::compose::Compose>>>,
         pub capture: RefCell<Option<Rc<crate::capture::CaptureSheet>>>,
@@ -242,7 +241,6 @@ mod imp {
                 unanswered: RefCell::default(),
                 remind: RefCell::default(),
                 labels: RefCell::default(),
-                moves: RefCell::default(),
                 driven_picker: RefCell::default(),
                 pending_link: RefCell::default(),
                 pending_mailto: RefCell::default(),
@@ -634,8 +632,8 @@ impl FocusWindow {
         if let Some(labels) = imp.labels.borrow().as_ref() {
             labels.set_keymap(&keymap);
         }
-        if let Some(moves) = imp.moves.borrow().as_ref() {
-            moves.set_keymap(&keymap);
+        if let Some(driven) = imp.driven_picker.borrow().as_ref() {
+            driven.picker().set_keymap(&keymap);
         }
         if let Some(compose) = imp.compose.borrow().as_ref() {
             compose.set_keymap(&keymap);
@@ -1015,6 +1013,7 @@ impl FocusWindow {
                 if let Some(driven) = self.imp().driven_picker.borrow().as_ref() {
                     driven.close();
                 }
+                self.focus_list_soon();
             }
             SurfaceKind::Filtered => self.hide_filtered(),
             SurfaceKind::Contacts => self.show_mail(),
@@ -1115,7 +1114,10 @@ impl FocusWindow {
                         format!(
                             "{} \u{b7} {}",
                             row.from.as_ref().map_or("", |from| from.display()),
-                            postio_ui::row::timestamp(row.received_at, postio_ui::clock::now())
+                            postio_ui::row::timestamp(
+                                row.received_at,
+                                (postio_ui::clock::now()).clone()
+                            )
                         ),
                         row.preview.clone().unwrap_or_default(),
                     )
@@ -1390,7 +1392,7 @@ impl FocusWindow {
             message,
             self.cursor_row().as_ref(),
             &title,
-            postio_ui::clock::now(),
+            (postio_ui::clock::now()).clone(),
         )
     }
 
@@ -1943,7 +1945,7 @@ impl FocusWindow {
             CommandId::Snooze => self.open_when(When::Snooze),
             CommandId::RemindIfNoReply => self.open_when(When::Remind),
             CommandId::AddLabel => self.open_labels(),
-            CommandId::Move => self.open_moves(),
+            CommandId::Move | CommandId::CreateFolder => self.run_in_controller(id),
             CommandId::AcceptInvite | CommandId::DeclineInvite | CommandId::TentativeInvite => {
                 if let Some(message) = self.aimed_message() {
                     self.answer(message, id);
@@ -2291,10 +2293,10 @@ impl FocusWindow {
                 }
             }
             Intent::CloseSurface(kind) => self.close_surface(*kind),
-            Intent::OpenPicker(view) if view.kind == postio_focus::PickerKind::Move => {
+            Intent::OpenPicker(view) if crate::controller_picker::drives(view.kind) => {
                 self.open_driven_picker(view);
             }
-            Intent::PickerRows(view) if view.kind == postio_focus::PickerKind::Move => {
+            Intent::PickerRows(view) if crate::controller_picker::drives(view.kind) => {
                 if let Some(driven) = self.imp().driven_picker.borrow().as_ref() {
                     driven.show_rows(view);
                 }
@@ -3278,9 +3280,9 @@ impl FocusWindow {
                 event.get(),
                 title,
                 *starts,
-                postio_ui::clock::now().to_utc(),
+                (postio_ui::clock::now()).clone().timestamp(),
                 *missed,
-                &chrono::Local,
+                &jiff::tz::TimeZone::system(),
             )),
             _ => {}
         }
@@ -4384,7 +4386,8 @@ impl FocusWindow {
         if let Event::SyncProgress { done, total, .. } = event
             && done >= total
         {
-            imp.last_synced.set(Some(postio_ui::clock::now().to_utc()));
+            imp.last_synced
+                .set(Some((postio_ui::clock::now()).clone().timestamp()));
         }
         self.show_state();
     }
@@ -5726,7 +5729,7 @@ impl FocusWindow {
                 &everything,
                 0,
                 &self.keymap(),
-                &postio_ui::clock::now(),
+                &(postio_ui::clock::now()).clone(),
             )
             .shortcuts
             .into_iter()
@@ -5740,6 +5743,7 @@ impl FocusWindow {
                 .map(|(_, _, command)| command),
         );
         commands.extend(crate::places::Places::controls());
+        commands.extend(crate::controller_picker::controls());
         commands.extend(crate::row_menu::RowMenu::commands());
         commands.extend(crate::thread_popovers::ThreadMenu::controls());
         commands.extend([CommandId::ExpandThread, CommandId::CollapseThread]);
@@ -5840,12 +5844,6 @@ impl FocusWindow {
                     .map(|labels| Rc::clone(labels.picker())),
             )
             .chain(
-                imp.moves
-                    .borrow()
-                    .as_ref()
-                    .map(|moves| Rc::clone(moves.picker())),
-            )
-            .chain(
                 imp.driven_picker
                     .borrow()
                     .as_ref()
@@ -5855,38 +5853,15 @@ impl FocusWindow {
             .find(|picker| picker.is_open())
     }
 
-    fn open_moves(&self) {
-        let imp = self.imp();
-        let Some(client) = imp.client.borrow().clone() else {
-            return;
-        };
-        let picker = imp.moves.borrow().clone();
-        let picker = picker.unwrap_or_else(|| {
-            let picker = crate::move_picker::MovePicker::new(client, &self.keymap());
-            imp.moves.replace(Some(Rc::clone(&picker)));
-            picker
-        });
-        let Some((anchor, rect)) = self.at_the_row() else {
-            return;
-        };
-        let target = self.picker_target();
-        picker.open(
-            &anchor,
-            Some(&rect),
-            &target,
-            glib::clone!(
-                #[weak(rename_to = window)]
-                self,
-                move |command| window.send(command)
-            ),
-        );
-    }
-
     fn open_driven_picker(&self, view: &postio_focus::PickerView) {
         let imp = self.imp();
-        let picker = imp.driven_picker.borrow().clone();
+        let picker = imp
+            .driven_picker
+            .borrow()
+            .clone()
+            .filter(|picker| picker.kind() == view.kind);
         let picker = picker.unwrap_or_else(|| {
-            let picker = crate::controller_picker::ControllerPicker::new(&self.keymap());
+            let picker = crate::controller_picker::ControllerPicker::new(&self.keymap(), view.kind);
             picker.connect_input(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
@@ -5974,11 +5949,11 @@ impl FocusWindow {
                 move |at| window.send(match when {
                     When::Snooze => Command::Snooze {
                         target: MessageTarget::Selection,
-                        until: Some(at.to_utc()),
+                        until: Some(at.timestamp()),
                     },
                     When::Remind => Command::RemindIfNoReply {
                         target: MessageTarget::Selection,
-                        at: Some(at.to_utc()),
+                        at: Some(at.timestamp()),
                     },
                 })
             ));
@@ -5992,7 +5967,7 @@ impl FocusWindow {
             &anchor,
             Some(&rect),
             &self.picker_target(),
-            postio_ui::clock::now(),
+            (postio_ui::clock::now()).clone(),
         );
     }
 
@@ -6862,7 +6837,7 @@ impl FocusWindow {
                     &conversation.labels,
                     &me,
                     false,
-                    postio_ui::clock::now(),
+                    (postio_ui::clock::now()).clone(),
                 );
                 app.insert(
                     "focus.row.participants".to_owned(),

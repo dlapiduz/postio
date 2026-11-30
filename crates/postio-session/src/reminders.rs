@@ -28,12 +28,18 @@ pub async fn plan_reminders(
     let connection = database.connect().await.map_err(failed)?;
     let calendars = CalendarRepository::new(&connection);
     let occurrences = calendars
-        .agenda(AgendaAnchor::From(from), PLANNED_AT_ONCE)
+        .agenda(
+            AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(from)),
+            PLANNED_AT_ONCE,
+        )
         .await
         .map_err(failed)?;
     let mut alarms: HashMap<EventId, Vec<postio_calendar::Alarm>> = HashMap::new();
     let mut planned = Vec::new();
-    for occurrence in occurrences.iter().filter(|entry| entry.start < until) {
+    for occurrence in occurrences
+        .iter()
+        .filter(|entry| postio_model::chrono_bridge::from_timestamp(entry.start) < until)
+    {
         if let std::collections::hash_map::Entry::Vacant(slot) = alarms.entry(occurrence.event) {
             let found = calendars
                 .object(occurrence.event)
@@ -45,13 +51,17 @@ pub async fn plan_reminders(
                 .unwrap_or_default();
             slot.insert(found);
         }
-        for due in
-            postio_calendar::due_times(&alarms[&occurrence.event], occurrence.start, occurrence.end)
-        {
+        for due in postio_calendar::due_times(
+            &alarms[&occurrence.event],
+            postio_model::chrono_bridge::from_timestamp(occurrence.start),
+            postio_model::chrono_bridge::from_timestamp(occurrence.end),
+        ) {
             planned.push(PlannedReminder {
                 event: occurrence.event,
-                occurrence: occurrence.start,
-                due,
+                occurrence: postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(occurrence.start),
+                ),
+                due: postio_model::chrono_bridge::to_timestamp(due),
             });
         }
     }
@@ -68,11 +78,11 @@ pub async fn due_notices(
     let calendars = CalendarRepository::new(&connection);
     let mut notices = Vec::new();
     for reminder in calendars
-        .pending_by(now, DUE_AT_ONCE)
+        .pending_by(postio_model::chrono_bridge::to_timestamp(now), DUE_AT_ONCE)
         .await
         .map_err(failed)?
     {
-        if now - reminder.due > MISSED_WINDOW {
+        if now - postio_model::chrono_bridge::from_timestamp(reminder.due) > MISSED_WINDOW {
             calendars
                 .settle_reminder(&reminder, ReminderState::Missed)
                 .await
@@ -84,7 +94,7 @@ pub async fn due_notices(
             .await
             .map_err(failed)?;
         notices.push(Notice {
-            missed: reminder.due < started,
+            missed: reminder.due < postio_model::chrono_bridge::to_timestamp(started),
             reminder,
         });
     }
@@ -99,7 +109,10 @@ pub async fn snooze(
 ) -> Result<(), StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     CalendarRepository::new(&connection)
-        .snooze_reminder(reminder, now + SNOOZE)
+        .snooze_reminder(
+            reminder,
+            postio_model::chrono_bridge::to_timestamp(now + SNOOZE),
+        )
         .await
         .map_err(failed)
 }
@@ -109,5 +122,6 @@ pub async fn next_due(database: &Store) -> Result<Option<DateTime<Utc>>, StoreEr
     CalendarRepository::new(&connection)
         .next_reminder()
         .await
+        .map(|due| due.map(postio_model::chrono_bridge::from_timestamp))
         .map_err(failed)
 }

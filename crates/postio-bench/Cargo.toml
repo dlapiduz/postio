@@ -16,7 +16,7 @@ path = "src/lib.rs"
 # `postio-storage/test-support` is not unified onto every crate.
 [dev-dependencies]
 adw = { version = "0.9", package = "libadwaita", features = ["v1_7"] }
-chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 criterion = "0.8.2"
 futures-util = { workspace = true }
 gtk = { version = "0.11.5", package = "gtk4", features = ["v4_20"] }

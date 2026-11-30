@@ -278,7 +278,7 @@ mod tests {
     #[test]
     fn mail_left_in_the_inbox_is_counted_by_what_its_headers_say() {
         let mut tally = Tally::new();
-        let at = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+        let at = jiff::Timestamp::UNIX_EPOCH;
         let account = postio_model::AccountId::new(1);
         let inbox = postio_model::MailboxId::new(1);
         let backlog = postio_model::Message::new(account, inbox, at);

@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_extract::{EXTRACTOR_VERSION, Extracted, Limit, Location, Outcome, Unit};
 use postio_index::index;
 use postio_model::{
@@ -16,7 +15,7 @@ async fn message_with(
     identity: Option<ContentIdentity>,
     parts: &[(&str, &str, bool)],
 ) -> (MessageId, Vec<AttachmentId>) {
-    let mut message = Message::new(account, mailbox, Utc::now());
+    let mut message = Message::new(account, mailbox, jiff::Timestamp::now());
     message.subject = Some("Atlas budget".into());
     message.server.content_identity = identity;
     for (position, (name, mime, stored)) in parts.iter().enumerate() {
