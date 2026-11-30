@@ -1605,7 +1605,7 @@ mod sketch {
         };
 
         Envelope {
-            date: get("date").and_then(crate::chrono_edge::parse_rfc2822),
+            date: get("date").and_then(crate::date_header::parse),
             subject: get("subject").map(str::to_owned),
             from: get("from").map(addresses).unwrap_or_default(),
             sender: get("sender").and_then(|value| addresses(value).into_iter().next()),

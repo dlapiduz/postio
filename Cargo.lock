@@ -3387,6 +3387,7 @@ dependencies = [
  "bounded-static-derive",
  "chrono",
  "rand 0.10.4",
+ "serde",
  "thiserror",
 ]
 
@@ -5464,8 +5465,8 @@ dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.23.1",
- "chrono",
  "domain",
+ "imap-types",
  "io-http",
  "io-imap",
  "io-maildir",
@@ -5957,7 +5958,6 @@ version = "0.6.2"
 dependencies = [
  "async-channel",
  "async-trait",
- "chrono",
  "futures-util",
  "io-http",
  "jiff 1.0.2",

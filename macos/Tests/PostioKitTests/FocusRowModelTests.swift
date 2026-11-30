@@ -43,11 +43,11 @@ import Testing
     }
 
     static let question = MarkerLineFfi(
-        chip: "Question",
+            chip: "Question", spoken: "Question", automated: false,
         date: nil,
         quote: "Can you approve these by Friday so finance can close the quarter?",
         status: nil,
-        actions: [FocusRowActionFfi(command: "reply", label: "Reply")]
+        note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")]
     )
 
     @Test func aConversationWithNoMarkerIsOneLine() {
@@ -63,8 +63,8 @@ import Testing
 
     @Test func aReminderWithItsMarkerIsTwoLinesLikeAConversation() {
         let marker = MarkerLineFfi(
-            chip: "No reply", date: "since Sat 26 Sep", quote: nil, status: nil,
-            actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
+            chip: "No reply", spoken: "No reply", automated: false, date: "since Sat 26 Sep", quote: nil, status: nil,
+            note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
         let model = FocusRowModel(Self.row(kind: .reminder, marker: marker), binding: Self.binding)
         #expect(model.layout == .twoLine)
     }
@@ -127,8 +127,8 @@ import Testing
 
     @Test func anInvitesTwoAnswersKeepTheirOwnKeys() {
         let invite = MarkerLineFfi(
-            chip: "Invite", date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: nil,
-            actions: [
+            chip: "Invite", spoken: "Invite", automated: false, date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: nil,
+            note: nil, actions: [
                 FocusRowActionFfi(command: "accept_invite", label: "Accept"),
                 FocusRowActionFfi(command: "decline_invite", label: "Decline"),
             ])
@@ -169,13 +169,33 @@ import Testing
         )
     }
 
+    @Test func anInviteSaysWhatItClashesWithAndSaysItAloud() {
+        let invite = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Tue 29 Sep · 10:00–10:45", quote: nil,
+            status: nil, note: "Clashes with Standup",
+            actions: [FocusRowActionFfi(command: "accept_invite", label: "Accept")])
+        let model = FocusRowModel(Self.row(marker: invite), binding: Self.binding)
+        #expect(model.marker?.note == "Clashes with Standup")
+        #expect(model.accessibilityLabel.contains("Invite Tue 29 Sep · 10:00–10:45, Clashes with Standup"))
+    }
+
     @Test func aStatusStandsWhereTheActionsWouldBe() {
         let answered = MarkerLineFfi(
-            chip: "Invite", date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: "Accepted",
-            actions: [])
+            chip: "Invite", spoken: "Invite", automated: false, date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: "Accepted",
+            note: nil, actions: [])
         let model = FocusRowModel(Self.row(marker: answered), binding: Self.binding)
         #expect(model.marker?.status == "Accepted")
         #expect(model.marker?.actions.isEmpty == true)
+    }
+
+    @Test func anAutomatedSendersTodoIsHeardAsAutomatedAndKeepsTheFlagForTheInk() {
+        let notice = MarkerLineFfi(
+            chip: "To-do", spoken: "To-do from an automated sender", automated: true,
+            date: "Fri 2 Oct", quote: "Send the weir readings.", status: nil, note: nil, actions: [])
+        let model = FocusRowModel(Self.row(marker: notice), binding: Self.binding)
+        #expect(model.marker?.automated == true)
+        #expect(model.accessibilityLabel.contains("To-do from an automated sender Fri 2 Oct"))
+        #expect(!model.accessibilityLabel.contains(", To-do Fri"))
     }
 
     @Test func unreadIsBold() {

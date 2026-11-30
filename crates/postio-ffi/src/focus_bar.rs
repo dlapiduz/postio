@@ -132,11 +132,14 @@ pub struct PlaceEntryFfi {
     pub mark: PlaceMarkFfi,
     pub command: Option<String>,
     pub footer: String,
+    pub failure: Option<String>,
+    pub failure_label: Option<String>,
 }
 
 impl PlaceEntryFfi {
     fn of(token: u64, entry: postio_ui::places::Entry) -> Self {
         let footer = postio_ui::places::footer(Some(&entry));
+        let failure_label = entry.failure.as_ref().map(|_| entry.failure_label());
         PlaceEntryFfi {
             token,
             section: entry.section.title().to_owned(),
@@ -149,6 +152,8 @@ impl PlaceEntryFfi {
             },
             command: entry.go.map(|command| command.to_string()),
             count: entry.count,
+            failure_label,
+            failure: entry.failure,
             name: entry.name,
             footer,
         }

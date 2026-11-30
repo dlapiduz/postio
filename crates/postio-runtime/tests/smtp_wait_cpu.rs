@@ -146,7 +146,7 @@ async fn measure_a_waiting_send(network: NetworkSource) {
                 account.id,
                 OperationTarget::Draft(draft_id),
                 &Operation::Send { draft: draft_id },
-                postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                jiff::Timestamp::now(),
             )
             .await
             .expect("enqueue the send");

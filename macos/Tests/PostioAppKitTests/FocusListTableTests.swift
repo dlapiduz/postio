@@ -27,8 +27,8 @@ struct FocusListTableTests {
             hasAttachments: false, sendState: nil, pills: [],
             marker: marked
                 ? MarkerLineFfi(
-                    chip: "Question", date: nil, quote: "Do you have the numbers?", status: nil,
-                    actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
+            chip: "Question", spoken: "Question", automated: false, date: nil, quote: "Do you have the numbers?", status: nil,
+                    note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
                 : nil,
             writes: false, threadRow: nil, child: nil)
     }

@@ -1,6 +1,5 @@
 use std::sync::Mutex;
 
-use chrono::{TimeZone, Utc};
 use postio_model::ids::{AccountId, MailboxId, MessageId, ThreadId};
 use postio_model::mailbox::{Mailbox, MailboxRole};
 use postio_runtime::store::{
@@ -25,10 +24,7 @@ impl Fake {
             from: None,
             subject: Some(format!("message {position}")),
             preview: None,
-            received_at: postio_model::chrono_bridge::to_timestamp(
-                Utc.timestamp_opt(1_700_000_000 - position as i64, 0)
-                    .unwrap(),
-            ),
+            received_at: jiff::Timestamp::from_second(1_700_000_000 - position as i64).unwrap(),
             seen: position.is_multiple_of(2),
             flagged: false,
             answered: false,

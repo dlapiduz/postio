@@ -40,9 +40,9 @@ struct FocusListScrollTests {
                 countBadge: nil, hasAttachments: false, sendState: nil, pills: [],
                 marker: marked
                     ? MarkerLineFfi(
-                        chip: "Question", date: nil, quote: "Do you have the numbers?",
+            chip: "Question", spoken: "Question", automated: false, date: nil, quote: "Do you have the numbers?",
                         status: nil,
-                        actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
+                        note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
                     : nil,
                 writes: false, threadRow: nil, child: nil)
         }

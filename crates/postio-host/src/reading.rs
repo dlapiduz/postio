@@ -314,7 +314,7 @@ mod asked_tests {
         postio_model::Message::new(
             account,
             postio_model::MailboxId::new(1),
-            postio_model::chrono_bridge::to_timestamp(chrono::DateTime::UNIX_EPOCH),
+            jiff::Timestamp::UNIX_EPOCH,
         )
     }
 

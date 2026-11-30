@@ -28,11 +28,7 @@ async fn a_sync_batch_survives_the_ui_thread_writing_underneath_it() {
         let account = test_support::account(&connection).await;
         let inbox = test_support::mailbox(&connection, &account, INBOX).await;
         let drafts = test_support::mailbox(&connection, &account, "Drafts").await;
-        let mut message = Message::new(
-            account.id,
-            drafts.id,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message = Message::new(account.id, drafts.id, jiff::Timestamp::now());
         message.subject = Some("Being typed".into());
         let id = MessageRepository::new(&connection)
             .create(&mut message)

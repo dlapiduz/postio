@@ -1,7 +1,6 @@
 //! Fails if `postio-index`'s executor stops being reachable from this crate through an ordinary
 //! manifest dependency.
 
-use chrono::Utc;
 use postio_index::{SearchRequest, index, search};
 use postio_model::AccountScope;
 use postio_model::{EmailAddress, Message};
@@ -17,11 +16,7 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
     index::ensure_schema(&connection).await.expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut message = Message::new(
-        account.id,
-        mailbox,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    );
+    let mut message = Message::new(account.id, mailbox, jiff::Timestamp::now());
     message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     message.subject = Some("Quarterly report".to_string());
     MessageRepository::new(&connection)
@@ -31,7 +26,9 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
 
     let query = parse(
         "quarterly",
-        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+        jiff::Timestamp::now()
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .date(),
     );
     let request = SearchRequest {
         mailboxes: None,
@@ -41,13 +38,9 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
         limit: 10,
         order: postio_search::ResultOrder::Relevance,
     };
-    let results = search(
-        &connection,
-        &request,
-        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-    )
-    .await
-    .expect("search");
+    let results = search(&connection, &request, jiff::Timestamp::now())
+        .await
+        .expect("search");
 
     assert_eq!(results.hits.len(), 1);
     assert_eq!(results.hits[0].message_id, message.id);

@@ -768,20 +768,24 @@ final class FocusRowCell: NSView {
         }
         right -= CGFloat(FocusRowMetrics.gap)
 
+        let ink: NSColor = marker.automated ? .secondaryLabelColor : .controlAccentColor
         var x = start
         let chip = Ink.width(marker.chip, Ink.chip) + 12
         let frame = NSRect(x: x, y: line - 9, width: chip, height: 18)
-        NSColor.controlAccentColor.setStroke()
+        ink.setStroke()
         let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
         outline.lineWidth = 1
         outline.stroke()
-        Ink.draw(marker.chip, Ink.chip, colour: .controlAccentColor, x: x + 6, middle: line, room: chip)
+        Ink.draw(marker.chip, Ink.chip, colour: ink, x: x + 6, middle: line, room: chip)
         x += chip + 10
         if let date = marker.date {
-            x += Ink.draw(date, Ink.date, colour: .controlAccentColor, x: x, middle: line, room: max(0, right - x)) + 10
+            x += Ink.draw(date, Ink.date, colour: ink, x: x, middle: line, room: max(0, right - x)) + 10
+        }
+        if let note = marker.note, right - x >= 40 {
+            x += Ink.draw(note, Ink.body, colour: .labelColor, x: x, middle: line, room: right - x) + 10
         }
         if let quoted = marker.quoted, right - x >= 40 {
-            Ink.draw(quoted, Ink.quote, colour: .controlAccentColor, x: x, middle: line, room: right - x)
+            Ink.draw(quoted, Ink.quote, colour: ink, x: x, middle: line, room: right - x)
         }
     }
 

@@ -8,7 +8,6 @@ use io_imap::rfc3501::copy::{ImapCopyUid, ImapMessageCopyOptions};
 use io_imap::rfc3501::store::ImapMessageStoreOptions;
 use io_imap::rfc6851::r#move::ImapMessageMoveOptions;
 use io_imap::types::IntoStatic;
-use io_imap::types::datetime::DateTime as WireDateTime;
 use io_imap::types::fetch::MessageDataItem;
 use io_imap::types::flag::{Flag as WireFlag, StoreType};
 use io_imap::types::sequence::SequenceSet;
@@ -21,6 +20,7 @@ use crate::backend::{
 
 use super::fetch::flag_from_wire;
 use super::mailboxes::mailbox_argument;
+use super::wire_date::to_wire;
 use super::{ConnectionPool, Dispatch, ExpungeStrategy, ImapSession, MoveStrategy, Priority};
 
 /// Last-writer-wins: conditional `STORE (UNCHANGEDSINCE n)` is not reachable through `io-imap` (ADR
@@ -171,7 +171,7 @@ pub async fn append(
     let mailbox = mailbox.to_owned();
     let raw = message.raw.clone();
     let flags = wire_flags(&message.flags)?;
-    let date = message.internal_date.map(wire_date).transpose()?;
+    let date = message.internal_date.map(to_wire).transpose()?;
 
     pool.execute(priority, async |session| {
         let target = mailbox_argument(&mailbox)?;
@@ -348,14 +348,6 @@ fn wire_flags(flags: &FlagSet) -> BackendResult<Vec<WireFlag<'static>>> {
         .collect()
 }
 
-/// IMAP carries whole seconds, so a sub-second timestamp is truncated rather than refused.
-fn wire_date(at: jiff::Timestamp) -> BackendResult<WireDateTime> {
-    let at = crate::chrono_edge::to_wire(at);
-    WireDateTime::try_from(at).map_err(|error| BackendError::Protocol {
-        reason: format!("{at} is not a date IMAP can carry: {error}"),
-    })
-}
-
 #[cfg(test)]
 mod tests {
     use std::num::NonZeroU32;
@@ -479,17 +471,5 @@ mod tests {
 
         assert!(wire.iter().any(|flag| flag == "\\Seen"));
         assert!(wire.iter().any(|flag| flag == "$label1"));
-    }
-
-    #[test]
-    fn a_sub_second_internal_date_is_truncated_rather_than_refused() {
-        let at: jiff::Timestamp = "2026-08-23T12:00:00.750Z"
-            .parse()
-            .expect("a valid timestamp");
-
-        let carried = wire_date(at).expect("a carryable date");
-
-        assert_eq!(carried.as_ref().timestamp_subsec_nanos(), 0);
-        assert_eq!(carried.as_ref().timestamp(), at.as_second());
     }
 }

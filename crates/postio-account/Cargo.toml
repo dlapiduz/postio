@@ -15,6 +15,7 @@ default = ["imap"]
 # autoconfig discovery and keyring, which keeps a pre-1.0 protocol crate out of everything above
 # this one (ADR 0001).
 imap = [
+    "dep:imap-types",
     "dep:io-imap",
     "dep:io-sasl",
     "dep:postio-transport",
@@ -38,12 +39,14 @@ test-server = ["test-corpus"]
 anyhow = "1.0.104"
 async-trait = { workspace = true }
 base64 = { workspace = true }
-chrono = { workspace = true, features = ["serde", "std"] }
 jiff = { workspace = true }
 # io-http's coroutines for the token POST and metadata GET, since `io-pim-discovery` has no
 # POST-capable one (ADR 0006 Q3).
 # `default-features = false`: its `rustls-ring` feature already turns on `io-http/client`.
 io-http = { version = "0.9", default-features = false, features = ["std"] }
+# The same imap-types io-imap re-exports, named for `serde`: its impl is the only way to build a
+# date that does not name chrono here (imap/wire_date.rs).
+imap-types = { version = "2.0.0-alpha.8", default-features = false, features = ["serde"], optional = true }
 io-imap = { version = "0.12.0", default-features = false, features = ["client", "std"], optional = true }
 # The OAuth 2.0 wire core (#537). `client` is only the random generators; HTTP stays on this crate's
 # cancellable transport, because io-oauth's client wrapper consumes the status the
