@@ -24,11 +24,12 @@ struct PlacesModelTests {
 
     nonisolated static func entry(
         _ token: UInt64, _ section: String, _ name: String, count: String? = nil,
-        mark: PlaceMarkFfi, command: String? = nil
+        mark: PlaceMarkFfi, command: String? = nil, failure: String? = nil
     ) -> PlaceEntryFfi {
         PlaceEntryFfi(
             token: token, section: section, name: name, count: count, mark: mark, command: command,
-            footer: "↵ open \(name) · Esc close")
+            footer: "↵ open \(name) · Esc close", failure: failure,
+            failureLabel: failure.map { _ in "\(name) can't sync" })
     }
 
     nonisolated static let screen10: [PlaceEntryFfi] = [
@@ -54,6 +55,19 @@ struct PlacesModelTests {
         #expect(model.entries.map(\.cap) == ["g i", "g d", nil, nil, nil, nil])
         #expect(model.entries.map(\.heading) == ["Mailboxes", nil, "Folders", nil, "Labels", nil])
         #expect(model.placeholder == "Go to folder or label")
+    }
+
+    @Test func aFolderWhoseSyncFailedCarriesItsReasonAndWhatIsSaid() {
+        let (model, engine) = Self.model()
+        engine.places = [
+            Self.entry(1, "Mailboxes", "Inbox", mark: .role(role: .inbox)),
+            Self.entry(
+                2, "Folders", "Receipts", mark: .role(role: .regular),
+                failure: "The server refused the folder: quota exceeded"),
+        ]
+        model.apply(.focusOpenPlaces)
+        #expect(model.entries.map(\.failure) == [nil, "The server refused the folder: quota exceeded"])
+        #expect(model.entries.map(\.failureLabel) == [nil, "Receipts can't sync"])
     }
 
     @Test func aMailboxShowsItsRolesSymbolAndALabelItsDot() {

@@ -181,6 +181,8 @@ pub struct FocusRowActionFfi {
 pub struct MarkerLineFfi {
     /// The kind chip: "Invite", "Question", "To-do" or "No reply".
     pub chip: String,
+    pub spoken: String,
+    pub automated: bool,
     /// The date: "Tue 29 Sep · 10:00–10:45".
     pub date: Option<String>,
     /// The sentence the marker is about, verbatim.
@@ -287,6 +289,8 @@ fn conversation_row(
         );
         MarkerLineFfi {
             chip: line.chip.to_owned(),
+            spoken: line.spoken.to_owned(),
+            automated: line.automated,
             date: line.date,
             quote: line.quote,
             status: line.status.map(str::to_owned),

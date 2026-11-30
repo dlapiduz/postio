@@ -61,6 +61,12 @@ pub struct Entry {
     pub failure: Option<String>,
 }
 
+impl Entry {
+    pub fn failure_label(&self) -> String {
+        format!("{} can't sync", self.name)
+    }
+}
+
 pub fn mailbox_entry(mailbox: &Mailbox) -> Entry {
     let (section, rank) = match mailbox.role {
         MailboxRole::Regular => (Section::Folders, 0),

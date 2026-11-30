@@ -36,6 +36,8 @@ public final class PlacesModel {
         public let mark: Mark
         public let cap: String?
         public let footer: String
+        public let failure: String?
+        public let failureLabel: String?
     }
 
     public private(set) var isOpen = false
@@ -125,7 +127,7 @@ public final class PlacesModel {
                 id: place.token, heading: heading, name: place.name, count: place.count,
                 mark: Self.mark(place.mark, name: place.name),
                 cap: place.command.flatMap { KeyCapSpelling.cap(engine.binding(for: $0)) },
-                footer: place.footer)
+                footer: place.footer, failure: place.failure, failureLabel: place.failureLabel)
         }
         if entries.isEmpty {
             highlighted = nil

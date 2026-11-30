@@ -5,6 +5,13 @@ use postio_storage::test_support;
 use std::time::{Duration, Instant};
 
 async fn asked(question: &str) -> std::sync::Arc<Session> {
+    asked_with(question, None).await
+}
+
+async fn asked_with(
+    question: &str,
+    marked: Option<postio_storage::repository::MarkerSource>,
+) -> std::sync::Arc<Session> {
     let database = test_support::memory().await;
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let blobs = postio_storage::BlobStore::open(scratch.path(), &test_support::blob_keys())
@@ -27,6 +34,25 @@ async fn asked(question: &str) -> std::sync::Arc<Session> {
         message.to = vec![account.address.clone()];
         message.promoted = Some(postio_model::promoted::PromotedHeaders::default());
         let id = repository.create(&mut message).await.expect("a message");
+        if let Some(source) = marked {
+            postio_storage::repository::MarkerRepository::new(&connection)
+                .insert(&postio_storage::repository::Marker {
+                    message: id,
+                    kind: postio_model::listing::MarkerKind::Todo,
+                    source,
+                    span: None,
+                    excerpt: Some("Send the weir readings.".to_owned()),
+                    starts_at: None,
+                    ends_at: None,
+                    due_at: None,
+                    invite: None,
+                    invite_state: None,
+                    answer: None,
+                    dismissed_at: None,
+                })
+                .await
+                .expect("a marker");
+        }
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         let mut thread = postio_model::Thread::new(account.id);
         thread.subject = message.subject.clone();
@@ -168,6 +194,50 @@ async fn the_inbox_fills_with_focus_rows_that_carry_their_marker() {
         marker.actions
     );
     session.shutdown();
+}
+
+async fn marker_of_a_todo(
+    source: postio_storage::repository::MarkerSource,
+) -> postio_ffi::MarkerLineFfi {
+    let session = asked_with("Please send the weir readings.", Some(source)).await;
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            postio_ffi::UiEvent::FocusListChanged { total: 1 }
+        ))
+        .await
+    );
+    if session.focus_row_at(0).is_none() {
+        assert!(
+            heard(&session, 10, |event| matches!(
+                event,
+                postio_ffi::UiEvent::FocusPageReady { page: 0 }
+            ))
+            .await
+        );
+    }
+    let marker = session
+        .focus_row_at(0)
+        .and_then(|row| row.marker)
+        .expect("the to-do's marker line");
+    session.shutdown();
+    marker
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_automated_senders_todo_is_spoken_and_drawn_as_automated() {
+    let notice = marker_of_a_todo(postio_storage::repository::MarkerSource::Notice).await;
+    assert_eq!(notice.chip, "To-do");
+    assert!(notice.automated, "secondary ink, as on Linux (#2239)");
+    assert_eq!(notice.spoken, "To-do from an automated sender");
+
+    let asked = marker_of_a_todo(postio_storage::repository::MarkerSource::Detector).await;
+    assert!(!asked.automated);
+    assert_eq!(
+        asked.spoken, "To-do",
+        "a person's to-do is spoken as its chip"
+    );
 }
 
 #[test]
