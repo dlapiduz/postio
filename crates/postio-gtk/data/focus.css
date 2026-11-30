@@ -2791,7 +2791,7 @@ button.postio-button-ghost.focus-thread-menu-entry {
 /* Add account from Calendar (spec 017 screen 08): the mail accounts in one
    bordered list, the chosen one wearing the neutral selection. */
 .focus-calendar-accounts {
-  min-width: 48em;
+  min-width: 56em;
 }
 
 .focus-calendar-accounts-rows {
