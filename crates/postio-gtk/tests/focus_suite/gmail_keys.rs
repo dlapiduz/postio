@@ -209,7 +209,7 @@ impl World {
                 let mut message = parsed.into_message(
                     fixture.account.id,
                     fixture.inbox,
-                    support::now() - chrono::Duration::minutes(5),
+                    support::now() - jiff::SignedDuration::from_mins(5),
                 );
                 message.sync.body_state = postio_model::BodyState::Full;
                 message.promoted = Some(postio_model::promoted::PromotedHeaders {

@@ -63,6 +63,14 @@ pub struct FocusMessageViewFfi {
     pub actions: Vec<FocusVerbFfi>,
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
+    pub signed: Option<SignedMarkFfi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct SignedMarkFfi {
+    pub label: String,
+    pub accessible_name: String,
+    pub command: String,
 }
 
 #[uniffi::export]
@@ -176,7 +184,7 @@ impl Session {
             fields.extend(field(focus_dialog::FIELD_CC, &envelope.cc));
             date = postio_ui::focus_row::message_date(
                 envelope.date.unwrap_or(envelope.received_at),
-                postio_ui::clock::now(),
+                (postio_ui::clock::now()).clone(),
             );
             attachments = chips(
                 envelope.content_type.as_deref(),
@@ -228,6 +236,17 @@ impl Session {
             actions,
             more,
             attachments,
+            signed: reading.and_then(|reading| {
+                let mark = reading.authenticity.mark?;
+                let address = envelope
+                    .and_then(|envelope| envelope.from.first())
+                    .map_or("", |from| from.address.as_str());
+                Some(SignedMarkFfi {
+                    label: mark.label().to_owned(),
+                    accessible_name: mark.accessible_name(address),
+                    command: CommandId::ViewSource.to_string(),
+                })
+            }),
         }
     }
 }

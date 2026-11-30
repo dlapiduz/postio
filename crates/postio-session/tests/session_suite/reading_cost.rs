@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::{BodyState, EmailAddress, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
@@ -9,7 +8,7 @@ async fn the_body_and_the_row_cost_what_the_body_alone_did() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     message.from = vec![EmailAddress::new(Some("Ada"), "ada@example.com")];
     message.to = vec![EmailAddress::new(None::<String>, "postio@example.net")];
     let id = MessageRepository::new(&connection)

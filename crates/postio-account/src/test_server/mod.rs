@@ -10,13 +10,11 @@ mod session;
 mod state;
 mod wire;
 
+use postio_model::{FlagSet, ModSeq, Uid, UidValidity};
 use std::collections::BTreeSet;
 use std::net::SocketAddr;
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
-
-use chrono::{DateTime, Utc};
-use postio_model::{FlagSet, ModSeq, Uid, UidValidity};
 use tokio::net::TcpListener;
 use tokio::sync::Notify;
 use tokio::task::JoinHandle;
@@ -143,7 +141,7 @@ impl Fault {
 pub struct TestMessage {
     raw: Vec<u8>,
     flags: FlagSet,
-    internal_date: Option<DateTime<Utc>>,
+    internal_date: Option<jiff::Timestamp>,
 }
 
 impl TestMessage {
@@ -164,7 +162,7 @@ impl TestMessage {
         self
     }
 
-    pub fn with_internal_date(mut self, at: DateTime<Utc>) -> Self {
+    pub fn with_internal_date(mut self, at: jiff::Timestamp) -> Self {
         self.internal_date = Some(at);
         self
     }
@@ -523,7 +521,7 @@ impl TestServer {
             mailbox.push(
                 message.raw,
                 message.flags,
-                message.internal_date.unwrap_or_else(Utc::now),
+                message.internal_date.unwrap_or_else(jiff::Timestamp::now),
             )
         };
         self.shared.notify();

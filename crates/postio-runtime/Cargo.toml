@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 async-channel = { workspace = true }
 chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 # `FuturesUnordered` only, for the concurrent sync wave; `default-features = false` keeps the
 # futures executor and `Sink` out of the graph.
 futures-util = { workspace = true }

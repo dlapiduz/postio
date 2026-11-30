@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::{EmailAddress, Message};
 use postio_storage::Connection;
 use postio_storage::repository::MessageRepository;
@@ -35,7 +34,10 @@ async fn main() {
         .await
         .expect("schema");
 
-    let base = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+    let base = jiff::civil::datetime(2020, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut rng = Xorshift64(0x5eed_1234_5678_9abc);
     let repository = MessageRepository::new(&connection);
 
@@ -46,7 +48,7 @@ async fn main() {
         account_ids.push(account.id.get());
         for i in 0..PER_ACCOUNT {
             let sender = rng.below(SENDER_COUNT);
-            let received_at = base + chrono::Duration::minutes((i * ACCOUNTS + a) as i64);
+            let received_at = base + jiff::SignedDuration::from_mins((i * ACCOUNTS + a) as i64);
             let mut message = Message::new(account.id, mailbox, received_at);
             message.from = vec![EmailAddress::new(
                 Some(format!("Sender {sender}")),
@@ -268,7 +270,10 @@ async fn report(label: &str, connection: &Connection, sql: &str, params: &[turso
 }
 
 async fn measure_insert(connection: &Connection, label: &str) {
-    let base = Utc.with_ymd_and_hms(2030, 1, 1, 0, 0, 0).unwrap();
+    let base = jiff::civil::datetime(2030, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let account = postio_storage::sql::scalar(connection, "SELECT id FROM accounts LIMIT 1", ())
         .await
         .expect("an account");
@@ -287,7 +292,7 @@ async fn measure_insert(connection: &Connection, label: &str) {
                 (
                     account,
                     mailbox,
-                    (base + chrono::Duration::minutes(i)).timestamp_millis(),
+                    (base + jiff::SignedDuration::from_mins(i)).as_millisecond(),
                 ),
             )
             .await

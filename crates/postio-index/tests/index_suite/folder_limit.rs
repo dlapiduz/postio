@@ -1,4 +1,3 @@
-use chrono::Duration;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, MailboxId};
 use postio_search::facets::Scope;
@@ -33,9 +32,9 @@ async fn a_folder_limit_keeps_other_folders_out_of_the_hits_and_the_total() {
     let archive = test_support::mailbox(&connection, &account, "Archive")
         .await
         .id;
-    let mail = |days| Mail {
+    let mail = |days: i64| Mail {
         subject: "Harbour plan",
-        ago: Duration::days(days),
+        ago: jiff::SignedDuration::from_hours(24 * days),
         ..Mail::default()
     };
     let shared = file(&connection, &account, inbox, mail(3)).await;

@@ -1,7 +1,5 @@
 //! Conversation rules without a toolkit: who is in a thread, its date span, its order and what
 //! opens expanded (ADR 0015).
-
-use chrono::{DateTime, Datelike, Local, Utc};
 use postio_model::address::EmailAddress;
 
 /// Shared with the header's participant chips so the faces and the names agree about who was
@@ -82,7 +80,11 @@ pub fn message_count(messages: usize) -> String {
 
 /// `10-25 Aug`, `24 Aug`, `28 Dec 2025 - 3 Jan 2026`: one day says one date, a shared month
 /// is written once, a year boundary carries both years, and `now` omits the current year.
-pub fn date_span(first: DateTime<Local>, last: DateTime<Local>, now: DateTime<Local>) -> String {
+pub fn date_span(
+    first: jiff::ZonedDateTime,
+    last: jiff::ZonedDateTime,
+    now: jiff::ZonedDateTime,
+) -> String {
     // Defensive: out-of-order dates (a bad `Date` header) must not draw `25-10 Aug`.
     let (first, last) = if first <= last {
         (first, last)
@@ -93,33 +95,33 @@ pub fn date_span(first: DateTime<Local>, last: DateTime<Local>, now: DateTime<Lo
     let same_year = first.year() == last.year();
     let this_year = same_year && first.year() == now.year();
 
-    if first.date_naive() == last.date_naive() {
+    if first.date() == last.date() {
         return if this_year {
-            format!("{} {}", first.day(), month(first))
+            format!("{} {}", first.day(), month(&first))
         } else {
-            format!("{} {} {}", first.day(), month(first), first.year())
+            format!("{} {} {}", first.day(), month(&first), first.year())
         };
     }
     if !same_year {
         return format!(
             "{} {} {} - {} {} {}",
             first.day(),
-            month(first),
+            month(&first),
             first.year(),
             last.day(),
-            month(last),
+            month(&last),
             last.year()
         );
     }
     let span = if first.month() == last.month() {
-        format!("{}-{} {}", first.day(), last.day(), month(last))
+        format!("{}-{} {}", first.day(), last.day(), month(&last))
     } else {
         format!(
             "{} {} - {} {}",
             first.day(),
-            month(first),
+            month(&first),
             last.day(),
-            month(last)
+            month(&last)
         )
     };
     if this_year {
@@ -131,33 +133,30 @@ pub fn date_span(first: DateTime<Local>, last: DateTime<Local>, now: DateTime<Lo
 
 /// `Mon 25 Aug at 12:00`. Longer than the list's timestamp on purpose; today and yesterday
 /// are words, and another year carries the year.
-pub fn message_when(at: DateTime<Local>, now: DateTime<Local>) -> String {
-    let time = at.format("%H:%M");
-    let days = now
-        .date_naive()
-        .signed_duration_since(at.date_naive())
-        .num_days();
+pub fn message_when(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
+    let time = at.strftime("%H:%M");
+    let days = i64::from((now.date() - at.date()).get_days());
     if days == 0 {
         return format!("Today at {time}");
     }
     if days == 1 {
         return format!("Yesterday at {time}");
     }
-    let weekday = at.format("%a");
+    let weekday = at.strftime("%a");
     if at.year() == now.year() {
-        format!("{weekday} {} {} at {time}", at.day(), month(at))
+        format!("{weekday} {} {} at {time}", at.day(), month(&at))
     } else {
         format!(
             "{weekday} {} {} {} at {time}",
             at.day(),
-            month(at),
+            month(&at),
             at.year()
         )
     }
 }
 
-fn month(at: DateTime<Local>) -> String {
-    at.format("%b").to_string()
+fn month(at: &jiff::ZonedDateTime) -> String {
+    at.strftime("%b").to_string()
 }
 
 /// A trait because the frontends carry different rows (the FFI's `RowFfi` crosses a C ABI).
@@ -165,7 +164,7 @@ pub trait ConversationMessage {
     /// What a conversation opens expanded, and what `unread_only` keeps.
     fn seen(&self) -> bool;
 
-    fn received_at(&self) -> DateTime<Utc>;
+    fn received_at(&self) -> jiff::Timestamp;
 
     /// Tie-break for two messages in the same second: the local id, stable and unique.
     fn ordinal(&self) -> i64;
@@ -369,13 +368,10 @@ mod tests {
         assert_eq!(participants(&[]), "");
     }
 
-    use chrono::TimeZone;
-
-    fn at(year: i32, month: u32, day: u32) -> DateTime<Local> {
-        Local
-            .with_ymd_and_hms(year, month, day, 12, 0, 0)
-            .single()
-            .expect("a real local time")
+    fn at(year: i32, month: u32, day: u32) -> jiff::ZonedDateTime {
+        jiff::civil::datetime(year as i16, month as i8, day as i8, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     #[test]
@@ -388,7 +384,10 @@ mod tests {
     #[test]
     fn a_conversation_had_in_one_day_says_one_date() {
         let day = at(2026, 8, 24);
-        assert_eq!(date_span(day, day, at(2026, 9, 3)), "24 Aug");
+        assert_eq!(
+            date_span(day.clone(), day.clone(), at(2026, 9, 3)),
+            "24 Aug"
+        );
     }
 
     #[test]
@@ -444,36 +443,39 @@ mod tests {
     #[test]
     fn a_message_from_today_does_not_name_the_day() {
         let now = at(2026, 8, 25);
-        let arrived = now - chrono::Duration::hours(2);
-        assert_eq!(message_when(arrived, now), "Today at 10:00");
+        let arrived = now.clone() - jiff::SignedDuration::from_hours(2);
+        assert_eq!(message_when(arrived, now.clone()), "Today at 10:00");
     }
 
     #[test]
     fn yesterday_is_a_word_rather_than_a_date() {
         let now = at(2026, 8, 25);
         let arrived = at(2026, 8, 24);
-        assert_eq!(message_when(arrived, now), "Yesterday at 12:00");
+        assert_eq!(message_when(arrived, now.clone()), "Yesterday at 12:00");
     }
 
     #[test]
     fn anything_older_carries_its_weekday() {
         let now = at(2026, 8, 25);
         let arrived = at(2026, 8, 10);
-        assert_eq!(message_when(arrived, now), "Mon 10 Aug at 12:00");
+        assert_eq!(message_when(arrived, now.clone()), "Mon 10 Aug at 12:00");
     }
 
     #[test]
     fn a_message_from_another_year_says_which() {
         let now = at(2026, 1, 3);
         let arrived = at(2025, 12, 28);
-        assert_eq!(message_when(arrived, now), "Sun 28 Dec 2025 at 12:00");
+        assert_eq!(
+            message_when(arrived, now.clone()),
+            "Sun 28 Dec 2025 at 12:00"
+        );
     }
 
     #[derive(Clone, Debug, PartialEq)]
     struct Msg {
         id: i64,
         seen: bool,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     }
 
     impl ConversationMessage for Msg {
@@ -481,7 +483,7 @@ mod tests {
             self.seen
         }
 
-        fn received_at(&self) -> DateTime<Utc> {
+        fn received_at(&self) -> jiff::Timestamp {
             self.at
         }
 
@@ -494,16 +496,13 @@ mod tests {
         Msg {
             id,
             seen,
-            at: Utc.timestamp_opt(1_770_000_000 + id, 0).single().unwrap(),
+            at: jiff::Timestamp::new(1_770_000_000 + id, 0).unwrap(),
         }
     }
 
     fn arrived(id: i64, second: i64) -> Msg {
         Msg {
-            at: Utc
-                .timestamp_opt(1_770_000_000 + second, 0)
-                .single()
-                .unwrap(),
+            at: jiff::Timestamp::from_second(1_770_000_000 + second).unwrap(),
             ..message(id, true)
         }
     }

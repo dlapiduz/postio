@@ -162,6 +162,47 @@ pub enum RawSegment {
     },
 }
 
+impl SourceView {
+    pub fn subject(&self) -> &str {
+        self.title.strip_prefix("Source · ").unwrap_or(&self.title)
+    }
+}
+
+pub const CLOSE: &str = "Close";
+pub const COPY_ALL: &str = "Copy all";
+pub const SAVE_AS: &str = "Save as .eml…";
+pub const FIND_PLACEHOLDER: &str = "Find in this tab";
+pub const HOPS_TITLE: &str = "Received, newest first";
+
+pub fn hop_line(hop: &Hop) -> String {
+    let mut line = String::new();
+    if let Some(from) = &hop.from {
+        line.push_str(&format!("from {from} "));
+    }
+    if let Some(by) = &hop.by {
+        line.push_str(&format!("by {by}"));
+    }
+    if let Some(at) = &hop.at {
+        line.push_str(&format!(" · {at}"));
+    }
+    if let Some(delay) = &hop.delay {
+        line.push_str(&format!(" · {delay} after the hop before"));
+    }
+    line
+}
+
+pub fn boundary_line(boundary: &str) -> String {
+    format!("──── {boundary}")
+}
+
+pub fn as_written_line(raw: &str) -> String {
+    format!("as written: {raw}")
+}
+
+pub fn fold_line(label: &str) -> String {
+    format!("{label} — Show")
+}
+
 pub fn eml_name(subject: &str) -> String {
     let kept: String = subject
         .chars()
@@ -329,8 +370,12 @@ fn hop(value: &str) -> (Hop, Option<i64>) {
     let at = date.filter(|date| !date.is_empty());
     let seconds = at
         .as_deref()
-        .and_then(|date| chrono::DateTime::parse_from_rfc2822(date).ok())
-        .map(|time| time.timestamp());
+        .and_then(|date| {
+            jiff::fmt::rfc2822::DateTimeParser::new()
+                .parse_timestamp(date)
+                .ok()
+        })
+        .map(|time| time.as_second());
     (
         Hop {
             from,
@@ -727,8 +772,8 @@ fn signature_section(signature: &SignatureInput) -> Section {
     let source = key_sources(&signature.sources, address);
     let seen = signature
         .first_seen
-        .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
-        .map(|at| format!(", first seen {}", at.format("%-d %B %Y")))
+        .and_then(|at| jiff::Timestamp::from_second(at).ok())
+        .map(|at| format!(", first seen {}", at.strftime("%-d %B %Y")))
         .unwrap_or_default();
     let intro = match (signature.status.as_str(), signature.scope.as_str()) {
         ("good", "whole") => format!("Good signature by a key from {source}{seen}."),
@@ -765,11 +810,11 @@ fn signature_section(signature: &SignatureInput) -> Section {
         ));
         match signature
             .accepted_at
-            .and_then(|at| chrono::DateTime::from_timestamp(at, 0))
+            .and_then(|at| jiff::Timestamp::from_second(at).ok())
         {
             Some(at) => lines.push(Line::text(format!(
                 "You accepted this key for {address} on {}.",
-                at.format("%-d %B %Y")
+                at.strftime("%-d %B %Y")
             ))),
             None => lines.push(Line {
                 action: Some((

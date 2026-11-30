@@ -1,6 +1,6 @@
 //! What a capture (a task or note written to the vault from a message) is made from and says.
 
-use chrono::{Datelike, NaiveDate, Weekday};
+use jiff::civil::Weekday;
 use postio_model::MessageId;
 use postio_model::listing::{MarkerKind, MarkerWhen};
 
@@ -13,7 +13,7 @@ pub struct Source {
     pub subject: String,
     pub when: String,
     pub sentence: Option<String>,
-    pub due: Option<NaiveDate>,
+    pub due: Option<jiff::civil::Date>,
 }
 
 /// The row under the cursor when it is the message aimed at, else the open message's title. `None`
@@ -22,7 +22,7 @@ pub fn source(
     message: MessageId,
     cursor: Option<&FocusRow>,
     open_title: &str,
-    now: chrono::DateTime<chrono::Local>,
+    now: jiff::ZonedDateTime,
 ) -> Option<Source> {
     let Some(row) = cursor.filter(|row| row.id() == message) else {
         return Some(Source {
@@ -49,7 +49,7 @@ pub fn source(
         sentence: marker.and_then(|marker| marker.excerpt.clone()),
         due: marker.and_then(|marker| match marker.when {
             Some(MarkerWhen::Due(at)) if marker.kind == MarkerKind::Todo => {
-                Some(at.with_timezone(&chrono::Local).date_naive())
+                Some(at.to_zoned_datetime(jiff::tz::TimeZone::system()).date())
             }
             _ => None,
         }),
@@ -95,24 +95,28 @@ impl Mode {
 pub const INBOX: &str = "Inbox";
 
 /// The first `weekday` after `today`, never `today` itself.
-pub fn next_weekday(today: NaiveDate, weekday: Weekday) -> NaiveDate {
-    let ahead = (7 + i64::from(weekday.num_days_from_monday())
-        - i64::from(today.weekday().num_days_from_monday()))
+pub fn next_weekday(today: jiff::civil::Date, weekday: Weekday) -> jiff::civil::Date {
+    let ahead = (7 + i64::from(weekday.to_monday_zero_offset())
+        - i64::from(today.weekday().to_monday_zero_offset()))
         % 7;
     let ahead = if ahead == 0 { 7 } else { ahead };
-    today + chrono::Duration::days(ahead)
+    today + jiff::SignedDuration::from_hours(24 * ahead)
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Pick {
     pub words: String,
-    pub day: Option<NaiveDate>,
+    pub day: Option<jiff::civil::Date>,
 }
 
 /// Today, the coming Mon/Wed/Fri, the mail's own due day if it is none of those, then "None".
-pub fn quick_picks(today: NaiveDate, due: Option<NaiveDate>) -> Vec<Pick> {
+pub fn quick_picks(today: jiff::civil::Date, due: Option<jiff::civil::Date>) -> Vec<Pick> {
     let mut days = vec![today];
-    for weekday in [Weekday::Mon, Weekday::Wed, Weekday::Fri] {
+    for weekday in [
+        jiff::civil::Weekday::Monday,
+        jiff::civil::Weekday::Wednesday,
+        jiff::civil::Weekday::Friday,
+    ] {
         days.push(next_weekday(today, weekday));
     }
     if let Some(due) = due
@@ -127,7 +131,7 @@ pub fn quick_picks(today: NaiveDate, due: Option<NaiveDate>) -> Vec<Pick> {
             words: if day == today {
                 "Today".to_owned()
             } else {
-                day.format("%a").to_string()
+                day.strftime("%a").to_string()
             },
             day: Some(day),
         })
@@ -139,9 +143,9 @@ pub fn quick_picks(today: NaiveDate, due: Option<NaiveDate>) -> Vec<Pick> {
     picks
 }
 
-pub fn due_label(due: Option<NaiveDate>) -> String {
+pub fn due_label(due: Option<jiff::civil::Date>) -> String {
     match due {
-        Some(day) => day.format("%A, %-d %B %Y").to_string(),
+        Some(day) => day.strftime("%A, %-d %B %Y").to_string(),
         None => "No due date".to_owned(),
     }
 }
@@ -169,11 +173,11 @@ pub fn open_count(open: usize) -> String {
     format!("{open} open")
 }
 
-pub fn footnote(mode: Mode, place: &str, due: Option<NaiveDate>) -> String {
+pub fn footnote(mode: Mode, place: &str, due: Option<jiff::civil::Date>) -> String {
     match mode {
         Mode::Task => format!(
             "Plain markdown, Obsidian Tasks format, written on this computer. It goes in {place}{}.",
-            due.map(|day| format!(", due {}", day.format("%a")))
+            due.map(|day| format!(", due {}", day.strftime("%a")))
                 .unwrap_or_default()
         ),
         Mode::Note => {
@@ -182,9 +186,11 @@ pub fn footnote(mode: Mode, place: &str, due: Option<NaiveDate>) -> String {
     }
 }
 
-pub fn added(mode: Mode, place: &str, due: Option<NaiveDate>) -> String {
+pub fn added(mode: Mode, place: &str, due: Option<jiff::civil::Date>) -> String {
     match (mode, due) {
-        (Mode::Task, Some(day)) => format!("Task added to {place} \u{b7} due {}", day.format("%a")),
+        (Mode::Task, Some(day)) => {
+            format!("Task added to {place} \u{b7} due {}", day.strftime("%a"))
+        }
         (Mode::Task, None) => format!("Task added to {place}"),
         (Mode::Note, _) => format!("Note added to {place}"),
     }
@@ -203,7 +209,7 @@ mod tests {
 
     #[test]
     fn what_a_capture_says_once_written_names_its_place_and_its_day() {
-        let friday = NaiveDate::from_ymd_opt(2026, 10, 2).expect("a day");
+        let friday = jiff::civil::Date::new(2026, 10, 2).expect("a day");
         assert_eq!(
             added(Mode::Task, "Review", Some(friday)),
             "Task added to Review \u{b7} due Fri"
@@ -231,18 +237,18 @@ mod tests {
         );
     }
 
-    fn day(y: i32, m: u32, d: u32) -> NaiveDate {
-        NaiveDate::from_ymd_opt(y, m, d).expect("a day")
+    fn day(y: i32, m: u32, d: u32) -> jiff::civil::Date {
+        jiff::civil::Date::new(y as i16, m as i8, d as i8).expect("a day")
     }
 
     #[test]
     fn the_quick_picks_name_the_coming_weekday_never_today() {
         assert_eq!(
-            next_weekday(day(2026, 9, 26), Weekday::Wed),
+            next_weekday(day(2026, 9, 26), jiff::civil::Weekday::Wednesday),
             day(2026, 9, 30)
         );
         assert_eq!(
-            next_weekday(day(2026, 9, 26), Weekday::Sat),
+            next_weekday(day(2026, 9, 26), jiff::civil::Weekday::Saturday),
             day(2026, 10, 3),
             "a week on, not today"
         );

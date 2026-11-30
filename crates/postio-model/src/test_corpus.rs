@@ -5,8 +5,6 @@
 
 use std::borrow::Cow;
 
-use chrono::{DateTime, Utc};
-
 use crate::ids::{AccountId, MailboxId};
 use crate::message::Message;
 use crate::mime;
@@ -198,8 +196,8 @@ impl Fixture {
     }
 }
 
-fn sentinel_received_at() -> DateTime<Utc> {
-    DateTime::from_timestamp(1_700_000_000, 0).expect("a valid fixed unix timestamp")
+fn sentinel_received_at() -> jiff::Timestamp {
+    jiff::Timestamp::from_second(1_700_000_000).expect("a valid fixed unix timestamp")
 }
 
 macro_rules! corpus {

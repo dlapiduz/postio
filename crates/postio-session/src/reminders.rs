@@ -58,8 +58,10 @@ pub async fn plan_reminders(
         ) {
             planned.push(PlannedReminder {
                 event: occurrence.event,
-                occurrence: postio_model::chrono_bridge::from_timestamp(occurrence.start),
-                due,
+                occurrence: postio_model::chrono_bridge::to_timestamp(
+                    postio_model::chrono_bridge::from_timestamp(occurrence.start),
+                ),
+                due: postio_model::chrono_bridge::to_timestamp(due),
             });
         }
     }
@@ -76,11 +78,11 @@ pub async fn due_notices(
     let calendars = CalendarRepository::new(&connection);
     let mut notices = Vec::new();
     for reminder in calendars
-        .pending_by(now, DUE_AT_ONCE)
+        .pending_by(postio_model::chrono_bridge::to_timestamp(now), DUE_AT_ONCE)
         .await
         .map_err(failed)?
     {
-        if now - reminder.due > MISSED_WINDOW {
+        if now - postio_model::chrono_bridge::from_timestamp(reminder.due) > MISSED_WINDOW {
             calendars
                 .settle_reminder(&reminder, ReminderState::Missed)
                 .await
@@ -92,7 +94,7 @@ pub async fn due_notices(
             .await
             .map_err(failed)?;
         notices.push(Notice {
-            missed: reminder.due < started,
+            missed: reminder.due < postio_model::chrono_bridge::to_timestamp(started),
             reminder,
         });
     }
@@ -107,7 +109,10 @@ pub async fn snooze(
 ) -> Result<(), StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     CalendarRepository::new(&connection)
-        .snooze_reminder(reminder, now + SNOOZE)
+        .snooze_reminder(
+            reminder,
+            postio_model::chrono_bridge::to_timestamp(now + SNOOZE),
+        )
         .await
         .map_err(failed)
 }
@@ -117,5 +122,6 @@ pub async fn next_due(database: &Store) -> Result<Option<DateTime<Utc>>, StoreEr
     CalendarRepository::new(&connection)
         .next_reminder()
         .await
+        .map(|due| due.map(postio_model::chrono_bridge::from_timestamp))
         .map_err(failed)
 }

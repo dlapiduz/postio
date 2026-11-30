@@ -13,6 +13,7 @@ mod auto_empty;
 mod backend_choice;
 mod calendar_agenda;
 mod calendar_privacy;
+mod calendar_range;
 mod calendar_reminders;
 mod e2e;
 mod gnupg_keyring;

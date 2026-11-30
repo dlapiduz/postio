@@ -85,7 +85,11 @@ async fn drain(
 ) -> DrainReport {
     Drainer::new(backend)
         .with_blobs(blobs)
-        .drain(connection, account.id, at(10))
+        .drain(
+            connection,
+            account.id,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain")
 }
@@ -104,7 +108,7 @@ async fn an_autosaved_draft_reaches_the_drafts_mailbox() {
 
     let mut draft = a_draft(&account, "Tide gate interlock");
     DraftRepository::new(&connection)
-        .save_and_sync(&mut draft, at(9))
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
         .await
         .expect("save and queue");
 
@@ -135,7 +139,10 @@ async fn editing_a_draft_replaces_its_copy_rather_than_adding_one() {
     let drafts = DraftRepository::new(&connection);
 
     let mut draft = a_draft(&account, "Tide gate interlock");
-    drafts.save_and_sync(&mut draft, at(9)).await.expect("save");
+    drafts
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .await
+        .expect("save");
     drain(&connection, &backend, &blobs.store, &account).await;
     let first = drafts
         .get(draft.id)
@@ -147,7 +154,10 @@ async fn editing_a_draft_replaces_its_copy_rather_than_adding_one() {
 
     draft.body.text = Some("Half a thought, now most of one.".to_owned());
     drafts
-        .save_and_sync(&mut draft, at(10))
+        .save_and_sync(
+            &mut draft,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("save again");
     let report = drain(&connection, &backend, &blobs.store, &account).await;
@@ -182,7 +192,10 @@ async fn a_run_of_autosaves_costs_one_round_trip() {
     for (index, hour) in [7, 8, 9].into_iter().enumerate() {
         draft.subject = format!("Tide gate interlock, revision {index}");
         drafts
-            .save_and_sync(&mut draft, at(hour))
+            .save_and_sync(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(at(hour)),
+            )
             .await
             .expect("save");
     }
@@ -212,11 +225,17 @@ async fn discarding_a_draft_takes_the_server_copy_with_it() {
     let drafts = DraftRepository::new(&connection);
 
     let mut draft = a_draft(&account, "Tide gate interlock");
-    drafts.save_and_sync(&mut draft, at(9)).await.expect("save");
+    drafts
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .await
+        .expect("save");
     drain(&connection, &backend, &blobs.store, &account).await;
     assert_eq!(exists(&backend, "Drafts").await, 1);
 
-    drafts.discard(draft.id, at(10)).await.expect("discard");
+    drafts
+        .discard(draft.id, postio_model::chrono_bridge::to_timestamp(at(10)))
+        .await
+        .expect("discard");
     let report = drain(&connection, &backend, &blobs.store, &account).await;
 
     assert_eq!(report.applied, 1, "{report:?}");
@@ -237,8 +256,14 @@ async fn a_draft_discarded_before_it_was_ever_uploaded_asks_the_server_for_nothi
     let drafts = DraftRepository::new(&connection);
 
     let mut draft = a_draft(&account, "Tide gate interlock");
-    drafts.save_and_sync(&mut draft, at(9)).await.expect("save");
-    drafts.discard(draft.id, at(10)).await.expect("discard");
+    drafts
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .await
+        .expect("save");
+    drafts
+        .discard(draft.id, postio_model::chrono_bridge::to_timestamp(at(10)))
+        .await
+        .expect("discard");
 
     let report = drain(&connection, &backend, &blobs.store, &account).await;
 
@@ -271,7 +296,7 @@ async fn a_renumbered_drafts_mailbox_is_never_expunged_by_a_stale_uid() {
                 mailbox: drafts_mailbox,
                 remote_id: postio_model::RemoteId::new("1:1"),
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue");
@@ -297,7 +322,7 @@ async fn a_draft_whose_attachment_is_still_being_written_waits_rather_than_fails
         1_024,
     )];
     DraftRepository::new(&connection)
-        .save_and_sync(&mut draft, at(9))
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
         .await
         .expect("save");
 
@@ -321,7 +346,7 @@ async fn the_copy_in_drafts_keeps_the_bcc_the_sent_message_will_not() {
     let mut draft = a_draft(&account, "Tide gate interlock");
     draft.bcc = vec![EmailAddress::new(None::<String>, "quiet@example.com")];
     DraftRepository::new(&connection)
-        .save_and_sync(&mut draft, at(9))
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
         .await
         .expect("save and queue");
 
@@ -388,7 +413,7 @@ async fn a_draft_this_client_uploaded_does_not_come_back_as_a_second_row() {
 
     let mut draft = a_draft(&account, "Tide gate interlock");
     DraftRepository::new(&connection)
-        .save_and_sync(&mut draft, at(9))
+        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
         .await
         .expect("save and queue");
     drain(&connection, &backend, &blobs.store, &account).await;

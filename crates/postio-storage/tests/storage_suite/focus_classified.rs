@@ -1,22 +1,24 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::{BodyState, Message, MessageId};
 use postio_storage::Connection;
 use postio_storage::repository::{FocusClassifiedRepository, FocusStage, MessageRepository};
 use postio_storage::test_support::{self, counting::counted_async};
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 30, 12, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 30, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
-fn since() -> DateTime<Utc> {
-    now() - TimeDelta::days(30)
+fn since() -> jiff::Timestamp {
+    now() - jiff::SignedDuration::from_hours(24 * 30)
 }
 
 async fn message(
     connection: &Connection,
     account: postio_model::AccountId,
     mailbox: postio_model::MailboxId,
-    ago: TimeDelta,
+    ago: jiff::SignedDuration,
     state: BodyState,
 ) -> MessageId {
     let messages = MessageRepository::new(connection);
@@ -46,7 +48,7 @@ async fn the_catch_up_reads_recent_inbox_mail_with_a_body_and_no_record_newest_f
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let archive = test_support::mailbox(&connection, &account, "Archive").await;
-    let hours = TimeDelta::hours;
+    let hours = jiff::SignedDuration::from_hours;
 
     let newest = message(&connection, account.id, inbox, hours(1), BodyState::Full).await;
     let partial = message(&connection, account.id, inbox, hours(2), BodyState::Partial).await;
@@ -62,7 +64,7 @@ async fn the_catch_up_reads_recent_inbox_mail_with_a_body_and_no_record_newest_f
         &connection,
         account.id,
         inbox,
-        TimeDelta::days(40),
+        jiff::SignedDuration::from_hours(24 * 40),
         BodyState::Full,
     )
     .await;
@@ -125,7 +127,7 @@ async fn a_record_is_one_per_message_and_stage_at_the_latest_version() {
         &connection,
         account.id,
         inbox,
-        TimeDelta::hours(1),
+        jiff::SignedDuration::from_hours(1),
         BodyState::Full,
     )
     .await;
@@ -158,7 +160,7 @@ async fn the_catch_up_s_read_is_one_statement_that_seeks() {
             &connection,
             account.id,
             inbox,
-            TimeDelta::hours(hour),
+            jiff::SignedDuration::from_hours(hour),
             BodyState::Full,
         )
         .await;
@@ -196,7 +198,7 @@ async fn of_the_bodies_that_landed_the_stage_takes_recent_inbox_mail_it_has_not_
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let archive = test_support::mailbox(&connection, &account, "Archive").await;
-    let hours = TimeDelta::hours;
+    let hours = jiff::SignedDuration::from_hours;
     let older = message(&connection, account.id, inbox, hours(3), BodyState::Full).await;
     let newer = message(&connection, account.id, inbox, hours(1), BodyState::Full).await;
     let done = message(&connection, account.id, inbox, hours(2), BodyState::Full).await;
@@ -212,7 +214,7 @@ async fn of_the_bodies_that_landed_the_stage_takes_recent_inbox_mail_it_has_not_
         &connection,
         account.id,
         inbox,
-        TimeDelta::days(40),
+        jiff::SignedDuration::from_hours(24 * 40),
         BodyState::Full,
     )
     .await;
@@ -241,7 +243,7 @@ async fn the_filing_catch_up_reads_inbox_mail_filed_since_a_mark_newest_first() 
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     let archive = test_support::mailbox(&connection, &account, "Archive").await;
-    let hours = TimeDelta::hours;
+    let hours = jiff::SignedDuration::from_hours;
     let before = message(
         &connection,
         account.id,

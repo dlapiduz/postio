@@ -1,4 +1,3 @@
-use chrono::{Duration, TimeZone, Utc};
 use postio_core::retention::AutoEmpty;
 use postio_model::{Flag, MailboxRole, Message, MessageId, Operation};
 use postio_storage::repository::{
@@ -7,8 +6,11 @@ use postio_storage::repository::{
 use postio_storage::test_support;
 use postio_storage::test_support::counting::counted_async;
 
-fn now() -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 19, 12, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 10, 19, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -48,7 +50,11 @@ async fn file(
     flagged: bool,
 ) -> MessageId {
     let connection = world.database.connect().await.expect("checkout");
-    let mut message = Message::new(world.account.id, mailbox, now() - Duration::days(days));
+    let mut message = Message::new(
+        world.account.id,
+        mailbox,
+        now() - jiff::SignedDuration::from_hours(24 * days),
+    );
     if flagged {
         message.flags.insert(Flag::Flagged);
     }
@@ -133,7 +139,11 @@ async fn a_big_folder_is_emptied_a_page_at_a_time() {
     let total = postio_session::auto_empty::PAGE as usize + 5;
     let connection = world.database.connect().await.expect("checkout");
     for n in 0..total {
-        let mut message = Message::new(world.account.id, world.trash, now() - Duration::days(60));
+        let mut message = Message::new(
+            world.account.id,
+            world.trash,
+            now() - jiff::SignedDuration::from_hours(24 * 60),
+        );
         message.subject = Some(format!("old {n}"));
         MessageRepository::new(&connection)
             .create(&mut message)

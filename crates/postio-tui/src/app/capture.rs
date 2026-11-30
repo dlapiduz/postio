@@ -183,8 +183,8 @@ mod tests {
         seed_places, serve_focus, serve_vault, show_focus, type_text,
     };
 
-    fn due_day() -> chrono::NaiveDate {
-        crate::test_support::now().date_naive() + chrono::Duration::days(2)
+    fn due_day() -> jiff::civil::Date {
+        crate::test_support::now().date() + jiff::SignedDuration::from_hours(24 * 2)
     }
 
     fn project(name: &str) -> postio_vault::Project {
@@ -223,11 +223,10 @@ mod tests {
             kind: MarkerKind::Todo,
             when: Some(MarkerWhen::Due(
                 due_day()
-                    .and_hms_opt(12, 0, 0)
+                    .at(12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
                     .unwrap()
-                    .and_local_timezone(chrono::Local)
-                    .unwrap()
-                    .with_timezone(&chrono::Utc),
+                    .timestamp(),
             )),
             excerpt: Some("Please send the Atlas figures by Friday".into()),
             answer: None,
@@ -340,7 +339,7 @@ mod tests {
         update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
         update(&mut app, key(KeyCode::Right, KeyModifiers::NONE));
         assert!(
-            !flat(&screen(120, 40, &app)).contains(&format!("{}", due_day().format("%Y-%m-%d"))),
+            !flat(&screen(120, 40, &app)).contains(&format!("{}", due_day().strftime("%Y-%m-%d"))),
             "a pick other than the mail's day moved the due day"
         );
         update(&mut app, press('N'));
@@ -403,7 +402,7 @@ mod tests {
         assert!(
             drawn.contains(&format!(
                 "Task added to Atlas · due {}",
-                due_day().format("%a")
+                due_day().strftime("%a")
             )),
             "{drawn}"
         );
@@ -464,7 +463,7 @@ mod tests {
         );
         assert_eq!(
             app.capture().unwrap().view().due,
-            Some(crate::test_support::now().date_naive())
+            Some(crate::test_support::now().date())
         );
         update(
             &mut app,

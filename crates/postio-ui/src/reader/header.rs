@@ -1,8 +1,6 @@
 //! The reading pane's header as rendered strings, so every frontend shows the same sender (ADR
 //! 0019).
 //! Layout stays with each toolkit.
-
-use chrono::{DateTime, Local, Utc};
 use postio_core::{CommandId, Keymap};
 use postio_model::DraftState;
 use postio_model::address::EmailAddress;
@@ -28,8 +26,8 @@ impl MessageHeader {
         to: &[EmailAddress],
         cc: &[EmailAddress],
         subject: Option<&str>,
-        date: DateTime<Utc>,
-        now: DateTime<Local>,
+        date: jiff::Timestamp,
+        now: jiff::ZonedDateTime,
     ) -> Self {
         Self {
             subject: subject_text(subject),
@@ -125,9 +123,9 @@ pub fn subject_text(subject: Option<&str>) -> String {
         .unwrap_or_else(|| NO_SUBJECT.to_string())
 }
 
-pub fn absolute_date(at: DateTime<Utc>, now: DateTime<Local>) -> String {
-    let local = at.with_timezone(&now.timezone());
-    local.format("%a, %-d %b %Y at %H:%M").to_string()
+pub fn absolute_date(at: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
+    let local = at.to_zoned_datetime(now.time_zone().clone());
+    local.strftime("%a, %-d %b %Y at %H:%M").to_string()
 }
 
 /// A verb the reader offers under the message; which verbs, in what order, is shared so frontends
@@ -369,8 +367,11 @@ mod tests {
             &many(200),
             &[],
             Some("Subject"),
-            Utc.with_ymd_and_hms(2026, 8, 12, 14, 32, 0).unwrap(),
-            Local::now(),
+            jiff::civil::datetime(2026, 8, 12, 14, 32, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+            jiff::ZonedDateTime::now(),
         );
         let full = header.to.as_deref().expect("a To line");
         assert!(full.contains("p199@example.com"), "the last recipient went");
@@ -382,8 +383,6 @@ mod tests {
             "what is drawn is the shortened form"
         );
     }
-
-    use chrono::TimeZone;
 
     use super::*;
 
@@ -435,16 +434,24 @@ mod tests {
     #[test]
     fn the_date_line_is_always_absolute() {
         // Built in the local zone: fixing both ends in UTC passes in only one timezone.
-        let local = |y, m, d, h, min| Local.with_ymd_and_hms(y, m, d, h, min, 0).unwrap();
+        let local = |y, m, d, h, min| {
+            jiff::civil::datetime(y as i16, m as i8, d as i8, h as i8, min as i8, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+        };
         let now = local(2026, 8, 26, 9, 0);
-        let at = local(2026, 8, 12, 14, 32).with_timezone(&Utc);
+        let at = local(2026, 8, 12, 14, 32).timestamp();
 
         assert_eq!(absolute_date(at, now), "Wed, 12 Aug 2026 at 14:32");
     }
 
     #[test]
     fn a_whole_envelope_renders_every_line_a_reader_asks_for() {
-        let local = |y, m, d, h, min| Local.with_ymd_and_hms(y, m, d, h, min, 0).unwrap();
+        let local = |y, m, d, h, min| {
+            jiff::civil::datetime(y as i16, m as i8, d as i8, h as i8, min as i8, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+        };
         let header = MessageHeader::of(
             &[addr(Some("Ada Lovelace"), "ada@example.com")],
             &[addr(None, "bob@example.com")],
@@ -453,7 +460,7 @@ mod tests {
                 addr(None, "carol@example.com"),
             ],
             Some("Dinner Friday?"),
-            local(2026, 8, 12, 14, 32).with_timezone(&Utc),
+            local(2026, 8, 12, 14, 32).timestamp(),
             local(2026, 8, 26, 9, 0),
         );
 
@@ -475,8 +482,8 @@ mod tests {
             &[],
             &[],
             None,
-            Utc::now(),
-            Local::now(),
+            jiff::Timestamp::now(),
+            jiff::ZonedDateTime::now(),
         );
         assert_eq!(header.to_line(), None);
         assert_eq!(header.cc_toggle_label(), None);

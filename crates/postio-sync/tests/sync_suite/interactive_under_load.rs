@@ -31,7 +31,11 @@ async fn fixture() -> (test_support::TempStore, Mailbox, MessageId) {
     let account = test_support::account(&connection).await;
     let inbox = test_support::mailbox(&connection, &account, INBOX).await;
     let drafts = test_support::mailbox(&connection, &account, "Drafts").await;
-    let mut message = postio_model::Message::new(account.id, drafts.id, chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        account.id,
+        drafts.id,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.subject = Some("Being typed".into());
     let scratch = MessageRepository::new(&connection)
         .create(&mut message)

@@ -315,7 +315,7 @@ fn due_timer(
                 tick.tick().await;
                 let config = config.read().expect("never poisoned").clone();
                 let mut surfaced_changed = false;
-                match deliver_due(&database, &config, &chrono::Local::now()).await {
+                match deliver_due(&database, &config, &jiff::ZonedDateTime::now()).await {
                     Ok(0) => {}
                     Ok(delivered) => {
                         tracing::debug!(delivered, "Focus delivered digests");
@@ -325,7 +325,7 @@ fn due_timer(
                         tracing::warn!(%error, "Focus could not deliver its digests: {error}");
                     }
                 }
-                match fire_reminders(&database, chrono::Utc::now()).await {
+                match fire_reminders(&database, jiff::Timestamp::now()).await {
                     Ok(0) => {}
                     Ok(fired) => {
                         tracing::debug!(fired, "Focus surfaced reminders");
@@ -336,7 +336,7 @@ fn due_timer(
                     }
                 }
                 // The person's own reply is filed in Sent, so a surfaced reminder stops standing.
-                if let Err(error) = settle_replied(&database, chrono::Utc::now()).await {
+                if let Err(error) = settle_replied(&database, jiff::Timestamp::now()).await {
                     tracing::warn!(%error, "Focus could not settle its answered reminders: {error}");
                 }
                 // The filing pass settles one when its reply arrives, so the timer asks the store
@@ -355,7 +355,7 @@ fn due_timer(
                 }
                 // Written in the background so the row never waits for the model.
                 summary::summarise_in_background(&inner, &models, &config, &summarising);
-                match settle_answers(&database, chrono::Utc::now()).await {
+                match settle_answers(&database, jiff::Timestamp::now()).await {
                     Ok(settled) => {
                         for (account, message) in settled {
                             inner.hub.emit(postio_core::Event::MessagesChanged {

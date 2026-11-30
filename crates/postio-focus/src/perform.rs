@@ -269,7 +269,7 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                     negated: false,
                     filter: postio_search::query::Filter::From(address.clone()),
                 }),
-                postio_ui::clock::now().date_naive(),
+                (postio_ui::clock::now()).clone().date(),
             );
             Reply::LatestFrom {
                 stamp,
@@ -530,6 +530,13 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
         },
+        Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
+            stamp,
+            answer: client
+                .occurrences_in(from, to)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::AgendaPage {
             anchor,
             limit,
@@ -698,11 +705,10 @@ async fn accounts(client: &Client) -> Result<crate::AccountsRead, String> {
         });
         if let Ok(mailboxes) = client.mailboxes(account.id).await {
             read.last_synced = read.last_synced.max(
-                (mailboxes
+                mailboxes
                     .iter()
                     .filter_map(|mailbox| mailbox.last_synced_at)
-                    .max())
-                .map(postio_model::chrono_bridge::from_timestamp),
+                    .max(),
             );
         }
     }

@@ -29,13 +29,20 @@ async fn a_due_snooze_wakes_and_repaints_without_being_asked() {
         let inbox = test_support::mailbox(&connection, &account, "INBOX")
             .await
             .id;
-        let mut message = postio_model::Message::new(account.id, inbox, Utc::now());
+        let mut message = postio_model::Message::new(
+            account.id,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        );
         let message_id = MessageRepository::new(&connection)
             .create(&mut message)
             .await
             .expect("insert a message");
         MessageRepository::new(&connection)
-            .snooze(&[message_id], Utc::now() - Duration::from_secs(1))
+            .snooze(
+                &[message_id],
+                postio_model::chrono_bridge::to_timestamp(Utc::now() - Duration::from_secs(1)),
+            )
             .await
             .expect("snooze it into the past, so it is already due");
         (account, inbox, message_id)

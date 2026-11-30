@@ -514,6 +514,19 @@ pub enum UiEvent {
     /// repaint the badge.
     /// Boundary-local.
     NoticesChanged,
+    FocusCalendar {
+        screen: crate::focus_calendar::CalendarScreenFfi,
+    },
+    FocusSection {
+        section: crate::focus_calendar::SectionFfi,
+    },
+    FocusOpenSource {
+        message: i64,
+        over: crate::focus_source::SourceOverFfi,
+    },
+    FocusSource {
+        verb: crate::focus_source::SourceVerbFfi,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]

@@ -134,7 +134,10 @@ async fn a_drain_settles_the_rows_it_finds() {
     let still_pending = with_store(&database, "reading the queue", async |connection| {
         let connection = &connection;
         OperationQueueRepository::new(connection)
-            .pending(report.account.id, Utc::now())
+            .pending(
+                report.account.id,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
     })
     .await;
@@ -731,7 +734,11 @@ async fn mail_that_arrives_during_a_long_download_is_still_noticed() {
     // on purpose: it charges latency on entry, so each costs a round trip.
     {
         let connection = database.connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(account.id, mailbox.id, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account.id,
+            mailbox.id,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         for uid in 500u32..800 {
             message.id = postio_model::ids::MessageId::new(0);
             message.subject = Some(format!("queued {uid}"));
@@ -895,7 +902,10 @@ async fn a_connection_that_will_not_open_leaves_the_queue_where_it_is() {
 
     let connection = database.connect().await.expect("a connection");
     let pending = OperationQueueRepository::new(&connection)
-        .pending(report.account.id, Utc::now())
+        .pending(
+            report.account.id,
+            postio_model::chrono_bridge::to_timestamp(Utc::now()),
+        )
         .await
         .expect("the queue reads");
     assert_eq!(
@@ -1224,7 +1234,7 @@ async fn queue_a_flag_change(
                 &Operation::SetFlags {
                     flags: postio_model::FlagSet::from_iter([postio_model::Flag::Seen]),
                 },
-                Utc::now(),
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
             )
             .await?;
         Ok(message)
@@ -1317,7 +1327,10 @@ async fn a_draft_saved_while_connected_reaches_the_server_without_being_asked() 
     {
         let connection = database.connect().await.expect("checkout");
         postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(&mut draft, Utc::now())
+            .save_and_sync(
+                &mut draft,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("save and queue");
     }
@@ -2328,7 +2341,10 @@ async fn a_queued_action_does_not_wait_out_a_sync_wave() {
             return false;
         };
         OperationQueueRepository::new(&connection)
-            .pending(report.account.id, Utc::now())
+            .pending(
+                report.account.id,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .is_ok_and(|due| due.is_empty())
     })
@@ -2394,7 +2410,7 @@ async fn an_idle_engine_does_not_poll_the_queue() {
                 &Operation::SetFlags {
                     flags: postio_model::FlagSet::from_iter([postio_model::Flag::Seen]),
                 },
-                Utc::now(),
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
             )
             .await
             .expect("queued");
@@ -2403,7 +2419,10 @@ async fn an_idle_engine_does_not_poll_the_queue() {
     loop {
         let connection = database.connect().await.expect("a connection");
         let due = OperationQueueRepository::new(&connection)
-            .pending(report.account.id, Utc::now())
+            .pending(
+                report.account.id,
+                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+            )
             .await
             .expect("the queue");
         if due.is_empty() {

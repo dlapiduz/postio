@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_model::ids::{AccountId, MailboxId, MessageId, ThreadId};
 use postio_model::listing::{InviteAnswer, MarkerKind, MarkerSummary, MarkerWhen};
 use postio_model::{EmailAddress, Message, RfcMessageId};
@@ -11,8 +10,12 @@ use postio_storage::repository::{
 use postio_storage::test_support;
 use postio_storage::test_support::counting::{counted_async, scans};
 
-fn at(hour: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 1, 0, 0, 0).unwrap() + TimeDelta::hours(hour)
+fn at(hour: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_hours(hour)
 }
 
 /// Files a message from `sender` and threads it, as a sync pass does.
@@ -117,7 +120,10 @@ async fn world(connection: &Connection) -> Vec<(AccountId, MailboxId)> {
     )
     .await;
     MessageRepository::new(connection)
-        .snooze(&[snoozed], Utc::now() + TimeDelta::days(1))
+        .snooze(
+            &[snoozed],
+            jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24),
+        )
         .await
         .expect("snooze");
     file(

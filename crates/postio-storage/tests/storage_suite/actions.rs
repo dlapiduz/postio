@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_storage::Connection;
 use postio_storage::sql::bind;
 
@@ -7,8 +6,11 @@ use postio_storage::actions::{Relocation, relocate, set_flag};
 use postio_storage::repository::{MessageRepository, OperationQueueRepository};
 use postio_storage::test_support;
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 4, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 4, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 #[tokio::test]

@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId, MessageTarget};
 use postio_focus::{
@@ -68,7 +67,10 @@ impl Rows for List {
             from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
             subject: Some("Harbor API draft v3".into()),
             preview: None,
-            received_at: Utc.with_ymd_and_hms(2026, 9, 21, 9, 14, 0).unwrap(),
+            received_at: jiff::civil::datetime(2026, 9, 21, 9, 14, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             seen: true,
             flagged: false,
             answered: false,
@@ -89,7 +91,10 @@ fn member_id(thread: ThreadId, index: usize) -> MessageId {
 }
 
 fn view(thread: ThreadId) -> ThreadView {
-    let at = Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 9, 21, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     ThreadView {
         thread,
         subject: Some("Harbor API draft v3".into()),
@@ -102,7 +107,7 @@ fn view(thread: ThreadId) -> ThreadView {
                     EmailAddress::new(Some("Ben Adeyemi"), "ben@example.com")
                 }),
                 own: false,
-                at: at + chrono::Duration::minutes(index as i64),
+                at: at + jiff::SignedDuration::from_mins(index as i64),
                 seen: index < 4,
                 has_attachments: false,
                 line: Line::Own(format!("Message {index} says its own thing.")),

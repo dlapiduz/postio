@@ -1,7 +1,6 @@
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use io_webdav::client::{WebdavClientStd, WebdavClientStdConnectOptions, WebdavClientStdError};
 use io_webdav::rfc4918::WebdavAuth;
 use io_webdav::rfc4918::report::WebdavReport;
@@ -124,12 +123,12 @@ fn unquoted(etag: Option<String>) -> String {
     etag.unwrap_or_default().trim_matches('"').to_owned()
 }
 
-fn query(window: Option<(DateTime<Utc>, DateTime<Utc>)>) -> String {
+fn query(window: Option<(jiff::Timestamp, jiff::Timestamp)>) -> String {
     let range = window.map_or(String::new(), |(from, until)| {
         format!(
             "<c:time-range start=\"{}\" end=\"{}\"/>",
-            from.format("%Y%m%dT%H%M%SZ"),
-            until.format("%Y%m%dT%H%M%SZ")
+            from.strftime("%Y%m%dT%H%M%SZ"),
+            until.strftime("%Y%m%dT%H%M%SZ")
         )
     });
     format!(
@@ -167,7 +166,7 @@ impl CalendarBackend for WebdavBackend {
     async fn listing(
         &self,
         calendar: &str,
-        window: Option<(DateTime<Utc>, DateTime<Utc>)>,
+        window: Option<(jiff::Timestamp, jiff::Timestamp)>,
     ) -> DavResult<Vec<Listed>> {
         let calendar = calendar.to_owned();
         self.with(move |client| {

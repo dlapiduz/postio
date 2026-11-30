@@ -97,7 +97,7 @@ fn html_only_message() -> postio_model::Message {
     use postio_model::ids::{AccountId, MailboxId};
 
     let mut message =
-        postio_model::Message::new(AccountId::new(1), MailboxId::new(1), chrono::Utc::now());
+        postio_model::Message::new(AccountId::new(1), MailboxId::new(1), jiff::Timestamp::now());
     message.rfc_message_id = Some(postio_model::ids::RfcMessageId::new(
         "html-only@example.com",
     ));

@@ -1,4 +1,3 @@
-use chrono::{Duration, NaiveDate};
 use postio_model::{Account, LabelId, MessageId};
 use postio_search::facets::{SearchFacets, months_ending, preset_starts};
 use postio_search::results::ConversationOrder;
@@ -53,7 +52,7 @@ async fn world() -> (postio_storage::Store, postio_storage::Checkout) {
     let atlas = label(&connection, &account, "Atlas").await;
     let q3 = label(&connection, &account, "Q3 close").await;
     let labels = LabelRepository::new(&connection);
-    let days = Duration::days;
+    let days = |n: i64| jiff::SignedDuration::from_hours(24 * n);
     let mail = |from, to, subject, body, ago| Mail {
         from,
         to,
@@ -261,7 +260,7 @@ async fn a_conversation_is_in_the_month_of_its_newest_match() {
     let (_database, connection) = world().await;
     let (_, facets) = facets(&connection, "atlas").await;
 
-    let months: Vec<NaiveDate> = facets.months.iter().map(|month| month.month).collect();
+    let months: Vec<jiff::civil::Date> = facets.months.iter().map(|month| month.month).collect();
     assert_eq!(months, months_ending(today()), "the last twelve months");
     let counts: Vec<u64> = facets
         .months
@@ -302,7 +301,7 @@ async fn a_match_past_the_cap_makes_every_count_a_floor() {
             .collect::<Vec<_>>()
             .join(",")
     );
-    let received = now().timestamp_millis() - 86_400_000;
+    let received = now().as_millisecond() - 86_400_000;
     connection.execute("BEGIN", ()).await.expect("begin");
     postio_index::index::defer_documents(&connection)
         .await

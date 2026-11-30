@@ -52,8 +52,8 @@ pub enum Verb<'a> {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Dates {
     AsTyped,
-    Rolling { today: chrono::NaiveDate },
-    Fixed { today: chrono::NaiveDate },
+    Rolling { today: jiff::civil::Date },
+    Fixed { today: jiff::civil::Date },
 }
 
 impl<'a> Verb<'a> {
@@ -600,7 +600,7 @@ pinned = false
 
     #[test]
     fn a_rolling_save_keeps_its_dates_relative_and_a_fixed_one_iso() {
-        let today = chrono::NaiveDate::from_ymd_opt(2026, 9, 29).unwrap();
+        let today = jiff::civil::Date::new(2026, 9, 29).ok().unwrap();
         let saved = |query: &str, dates| {
             let edit = edit(
                 "",

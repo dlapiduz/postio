@@ -54,7 +54,7 @@ re-broken fix. An issue is done when its acceptance is covered by tests.
 pushes, opens the PR and arms auto-merge. Report the PR number and stop or
 claim the next issue; never wait on CI. A red PR check is yours
 (`issue-claim.sh --resume <n>`); a failure outside your diff is probably
-someone else's. While `main` is red only a `fixes-nightly` PR merges.
+someone else's. Red `main`: only the fix merges, landed with `--fixes-nightly`.
 
 ## What the code must do
 

@@ -3,7 +3,6 @@
 //! the body scrolls.
 
 use adw::prelude::*;
-use chrono::{DateTime, Utc};
 use postio_model::address::EmailAddress;
 use postio_ui::reader::header::MessageHeader as HeaderLines;
 
@@ -180,9 +179,16 @@ impl MessageHeader {
         to: &[EmailAddress],
         cc: &[EmailAddress],
         subject: Option<&str>,
-        date: DateTime<Utc>,
+        date: jiff::Timestamp,
     ) {
-        let lines = HeaderLines::of(from, to, cc, subject, date, postio_ui::clock::now());
+        let lines = HeaderLines::of(
+            from,
+            to,
+            cc,
+            subject,
+            date,
+            (postio_ui::clock::now()).clone(),
+        );
 
         // The last message's warning was about its sender, not this one's.
         self.set_warning(None);

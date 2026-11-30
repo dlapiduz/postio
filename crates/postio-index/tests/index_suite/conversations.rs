@@ -1,4 +1,3 @@
-use chrono::{DateTime, Duration, NaiveDate, TimeZone, Utc};
 use postio_index::executor::{ConversationRequest, search_conversations};
 use postio_model::{
     Account, AccountScope, Attachment, EmailAddress, Flag, MailboxId, Message, MessageId, Thread,
@@ -12,12 +11,15 @@ use postio_storage::Connection;
 use postio_storage::repository::{MessageRepository, ThreadRepository};
 use postio_storage::test_support;
 
-pub(crate) fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 30, 12, 0, 0).unwrap()
+pub(crate) fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 30, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
-pub(crate) fn today() -> NaiveDate {
-    now().date_naive()
+pub(crate) fn today() -> jiff::civil::Date {
+    jiff::tz::Offset::UTC.to_datetime(now()).date()
 }
 
 #[derive(Clone, Default)]
@@ -26,7 +28,7 @@ pub(crate) struct Mail {
     pub to: &'static [&'static str],
     pub subject: &'static str,
     pub body: &'static str,
-    pub ago: Duration,
+    pub ago: jiff::SignedDuration,
     pub unread: bool,
     pub flagged: bool,
     pub answered: bool,
@@ -151,7 +153,7 @@ fn keys(results: &ConversationResults) -> Vec<ConversationKey> {
 #[tokio::test]
 async fn a_thread_whose_messages_match_is_one_hit() {
     let (_database, connection, account, inbox) = store().await;
-    let at = |hours: i64| Duration::hours(hours);
+    let at = |hours: i64| jiff::SignedDuration::from_hours(hours);
     let kickoff = file(
         &connection,
         &account,
@@ -254,7 +256,7 @@ async fn a_thread_whose_messages_match_is_one_hit() {
 #[tokio::test]
 async fn the_reasons_say_why_a_conversation_ranks_where_it_does() {
     let (_database, connection, account, inbox) = store().await;
-    let day = |days: i64| Duration::days(days);
+    let day = |days: i64| jiff::SignedDuration::from_hours(24 * days);
     let replied = file(
         &connection,
         &account,
@@ -384,7 +386,7 @@ async fn best_match_and_newest_order_the_same_hits_two_ways() {
         Mail {
             subject: "Budget review",
             body: "The budget, line by line: the budget for travel, the budget for tools.",
-            ago: Duration::hours(3),
+            ago: jiff::SignedDuration::from_hours(3),
             ..Mail::default()
         },
     )
@@ -398,7 +400,7 @@ async fn best_match_and_newest_order_the_same_hits_two_ways() {
             body: "Several things happened this week, among them a remark about the \
                    budget, a long discussion of the offsite, the menu for Friday, the \
                    parking situation, and who is bringing the projector next time.",
-            ago: Duration::hours(2),
+            ago: jiff::SignedDuration::from_hours(2),
             ..Mail::default()
         },
     )
@@ -439,7 +441,7 @@ async fn offset_and_limit_page_through_conversations() {
                 Mail {
                     subject: "Invoice",
                     body: "invoice attached",
-                    ago: Duration::days(nth),
+                    ago: jiff::SignedDuration::from_hours(24 * nth),
                     ..Mail::default()
                 },
             )
@@ -454,7 +456,7 @@ async fn offset_and_limit_page_through_conversations() {
         Mail {
             subject: "Invoice question",
             body: "about the invoice",
-            ago: Duration::days(10),
+            ago: jiff::SignedDuration::from_hours(24 * 10),
             ..Mail::default()
         },
     )
@@ -466,7 +468,7 @@ async fn offset_and_limit_page_through_conversations() {
         Mail {
             subject: "Re: Invoice question",
             body: "the invoice is paid",
-            ago: Duration::days(9),
+            ago: jiff::SignedDuration::from_hours(24 * 9),
             ..Mail::default()
         },
     )
@@ -514,7 +516,7 @@ async fn it_says_how_many_messages_it_looked_through() {
             Mail {
                 subject: if nth == 0 { "Ferry times" } else { "Other" },
                 body: "nothing much",
-                ago: Duration::days(nth as i64),
+                ago: jiff::SignedDuration::from_hours(24 * (nth as i64)),
                 ..Mail::default()
             },
         )
@@ -541,7 +543,7 @@ async fn a_filter_narrows_the_hits_without_losing_their_order() {
         Mail {
             subject: "Budget review",
             body: "The budget, line by line: the budget for travel, the budget for tools.",
-            ago: Duration::hours(3),
+            ago: jiff::SignedDuration::from_hours(3),
             ..Mail::default()
         },
     )
@@ -555,7 +557,7 @@ async fn a_filter_narrows_the_hits_without_losing_their_order() {
             body: "Several things happened this week, among them a remark about the \
                    budget, a long discussion of the offsite, the menu for Friday, the \
                    parking situation, and who is bringing the projector next time.",
-            ago: Duration::hours(2),
+            ago: jiff::SignedDuration::from_hours(2),
             ..Mail::default()
         },
     )
@@ -568,7 +570,7 @@ async fn a_filter_narrows_the_hits_without_losing_their_order() {
             from: "grace",
             subject: "Budget",
             body: "Grace's budget",
-            ago: Duration::hours(1),
+            ago: jiff::SignedDuration::from_hours(1),
             ..Mail::default()
         },
     )
@@ -613,7 +615,11 @@ async fn a_message_filed_twice_is_one_match() {
         .await
         .expect("an archive");
     let messages = MessageRepository::new(&connection);
-    let mut first = Message::new(account.id, inbox, now() - Duration::hours(2));
+    let mut first = Message::new(
+        account.id,
+        inbox,
+        now() - jiff::SignedDuration::from_hours(2),
+    );
     first.from = vec![EmailAddress::new(Some("ada"), "ada@example.com".to_owned())];
     first.subject = Some("Nebula survey".to_owned());
     first.server.content_identity = Some(postio_model::ContentIdentity::new("jmap-email", "e-1"));
@@ -731,7 +737,7 @@ pub(crate) async fn mail_with_budget_sheet(
             subject: "Q3 numbers",
             body: "The sheet is attached, as promised.",
             file: Some("Atlas-Q3-budget.xlsx"),
-            ago: Duration::days(2),
+            ago: jiff::SignedDuration::from_hours(24 * 2),
             ..Mail::default()
         },
     )
@@ -898,7 +904,7 @@ async fn the_files_tab_has_one_card_per_matching_attachment_with_its_match() {
             subject: "The plan",
             body: "Attached.",
             file: Some("kestrel-plan.pdf"),
-            ago: Duration::days(1),
+            ago: jiff::SignedDuration::from_hours(24),
             ..Mail::default()
         },
     )
@@ -912,7 +918,7 @@ async fn the_files_tab_has_one_card_per_matching_attachment_with_its_match() {
             subject: "Field notes",
             body: "A kestrel over the car park again.",
             file: Some("notes.pdf"),
-            ago: Duration::days(3),
+            ago: jiff::SignedDuration::from_hours(24 * 3),
             ..Mail::default()
         },
     )
@@ -1013,7 +1019,7 @@ async fn the_files_count_is_the_cards_the_tab_lists() {
             subject: "The plan",
             body: "Attached.",
             file: Some("kestrel-plan.pdf"),
-            ago: Duration::days(1),
+            ago: jiff::SignedDuration::from_hours(24),
             ..Mail::default()
         },
     )
@@ -1026,7 +1032,7 @@ async fn the_files_count_is_the_cards_the_tab_lists() {
             subject: "Field notes",
             body: "A kestrel over the car park again.",
             file: Some("notes.pdf"),
-            ago: Duration::days(3),
+            ago: jiff::SignedDuration::from_hours(24 * 3),
             ..Mail::default()
         },
     )
@@ -1069,7 +1075,7 @@ async fn words_in_the_senders_name_are_its_reason() {
             from: "harbour",
             subject: "One weekend only",
             body: "Everything half price.",
-            ago: Duration::days(2),
+            ago: jiff::SignedDuration::from_hours(24 * 2),
             ..Mail::default()
         },
     )
@@ -1088,13 +1094,25 @@ async fn a_subject_every_reply_repeats_is_one_match() {
     let (_database, connection, account, inbox) = store().await;
     let mut ids = Vec::new();
     for (subject, body, ago) in [
-        ("Atlas kickoff", "Agenda attached.", Duration::days(5)),
-        ("Re: Atlas kickoff", "Sounds good.", Duration::days(4)),
-        ("Re: Atlas kickoff", "See you there.", Duration::days(3)),
+        (
+            "Atlas kickoff",
+            "Agenda attached.",
+            jiff::SignedDuration::from_hours(24 * 5),
+        ),
+        (
+            "Re: Atlas kickoff",
+            "Sounds good.",
+            jiff::SignedDuration::from_hours(24 * 4),
+        ),
+        (
+            "Re: Atlas kickoff",
+            "See you there.",
+            jiff::SignedDuration::from_hours(24 * 3),
+        ),
         (
             "Re: Atlas kickoff",
             "One more atlas note.",
-            Duration::days(2),
+            jiff::SignedDuration::from_hours(24 * 2),
         ),
     ] {
         let message = file(
@@ -1127,8 +1145,18 @@ async fn a_subject_every_reply_repeats_is_one_match() {
 async fn the_people_count_leaves_you_out_as_the_tab_does() {
     let (_database, connection, account, inbox) = store().await;
     for (from, to, subject, ago) in [
-        ("ada", &["test"][..], "Atlas plan", Duration::days(5)),
-        ("test", &["ada"][..], "Re: Atlas plan", Duration::days(1)),
+        (
+            "ada",
+            &["test"][..],
+            "Atlas plan",
+            jiff::SignedDuration::from_hours(24 * 5),
+        ),
+        (
+            "test",
+            &["ada"][..],
+            "Re: Atlas plan",
+            jiff::SignedDuration::from_hours(24),
+        ),
     ] {
         file(
             &connection,
@@ -1154,7 +1182,7 @@ async fn the_people_count_leaves_you_out_as_the_tab_does() {
 #[tokio::test]
 async fn the_people_tab_lists_who_the_matched_mail_is_from_and_to_but_you() {
     let (_database, connection, account, inbox) = store().await;
-    let days = Duration::days;
+    let days = |n: i64| jiff::SignedDuration::from_hours(24 * n);
     for (from, to, subject, ago) in [
         ("ada", &["test"][..], "Atlas plan", days(5)),
         ("tomas", &["test", "ada"][..], "Atlas staffing", days(3)),
@@ -1209,7 +1237,7 @@ async fn the_people_tab_lists_who_the_matched_mail_is_from_and_to_but_you() {
 #[tokio::test]
 async fn a_hit_knows_its_best_message_s_place_in_its_thread() {
     let (_database, connection, account, inbox) = store().await;
-    let hours = Duration::hours;
+    let hours = jiff::SignedDuration::from_hours;
     let mut ids = Vec::new();
     for (ago, subject, body) in [
         (50, "Harbor plan", "Opening notes."),

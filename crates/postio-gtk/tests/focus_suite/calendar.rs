@@ -1,4 +1,3 @@
-use chrono::{DateTime, Duration, Utc};
 use gtk::prelude::*;
 use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
 
@@ -8,7 +7,7 @@ pub async fn with_events(fixture: &Fixture) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
-    let now: DateTime<Utc> = postio_model::clock::now().to_utc();
+    let now: jiff::Timestamp = (postio_model::clock::now()).clone().timestamp();
     for (n, (title, from_now)) in [
         ("Earlier", -120),
         ("Next up", 60),
@@ -18,7 +17,7 @@ pub async fn with_events(fixture: &Fixture) {
     .into_iter()
     .enumerate()
     {
-        let start = now + Duration::minutes(from_now);
+        let start = now + jiff::SignedDuration::from_mins(from_now);
         let event = calendars
             .put_event(&StoredEvent {
                 calendar: local,
@@ -29,7 +28,7 @@ pub async fn with_events(fixture: &Fixture) {
                     "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:case-{n}@example.test\r\n\
                      DTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDURATION:PT30M\r\nSUMMARY:{title}\r\n\
                      DESCRIPTION:Notes for {title}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-                    start.format("%Y%m%dT%H%M%SZ")
+                    start.strftime("%Y%m%dT%H%M%SZ")
                 )
                 .into_bytes(),
                 title: title.to_owned(),
@@ -47,7 +46,7 @@ pub async fn with_events(fixture: &Fixture) {
                 event,
                 &[StoredOccurrence {
                     start,
-                    end: start + Duration::minutes(30),
+                    end: start + jiff::SignedDuration::from_mins(30),
                     all_day: false,
                     floating: false,
                     recurrence_id: None,
@@ -136,9 +135,7 @@ pub fn slash_in_calendar_finds_an_event_and_return_opens_it_there() {
             ] {
                 let found = calendars
                     .agenda(
-                        postio_model::calendar::AgendaAnchor::From(
-                            postio_model::chrono_bridge::to_timestamp(chrono::DateTime::UNIX_EPOCH),
-                        ),
+                        postio_model::calendar::AgendaAnchor::From(jiff::Timestamp::UNIX_EPOCH),
                         10,
                     )
                     .await
@@ -386,7 +383,8 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             let told = std::rc::Rc::clone(&told);
             move |notice| told.borrow_mut().push(notice.body.clone())
         });
-        let starts = postio_model::clock::now().to_utc() - Duration::hours(2);
+        let starts =
+            (postio_model::clock::now()).clone().timestamp() - jiff::SignedDuration::from_hours(2);
 
         assert!(sink.emit(postio_core::Event::ReminderDue {
             event: postio_model::ids::EventId::new(7),

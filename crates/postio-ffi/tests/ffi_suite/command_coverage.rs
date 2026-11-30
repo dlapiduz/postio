@@ -8,23 +8,6 @@ const INTERCEPTED: &[CommandId] = postio_ffi::registry::INTERCEPTED;
 /// The list may only shrink: a command that gains a handler and is still listed fails the second
 /// assertion.
 const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
-    (CommandId::ViewSource, "specs/009-focus-macos T070"),
-    (
-        CommandId::SourceTabVerification,
-        "specs/016-message-authenticity T024",
-    ),
-    (
-        CommandId::SourceTabHeaders,
-        "specs/016-message-authenticity T024",
-    ),
-    (
-        CommandId::SourceTabRaw,
-        "specs/016-message-authenticity T024",
-    ),
-    (CommandId::CopySource, "specs/016-message-authenticity T024"),
-    (CommandId::SaveSource, "specs/016-message-authenticity T024"),
-    (CommandId::UnfoldPart, "specs/016-message-authenticity T024"),
-    (CommandId::ImportKey, "specs/016-message-authenticity T024"),
     (CommandId::SwitchTreatment, "specs/009-focus-macos T070"),
     (CommandId::MoreActions, "specs/009-focus-macos T067"),
     (
@@ -104,15 +87,22 @@ fn the_controller_answers(id: CommandId) -> bool {
         let _ = focus.handle(Input::Command(CommandId::ShowAllResults));
         focus.answers(id)
     };
+    let in_calendar = || {
+        let mut focus = fresh();
+        let _ = focus.handle(Input::Command(CommandId::GoToCalendar));
+        focus.answers(id)
+    };
     fresh().answers(id)
         || with_bar()
         || with_results()
+        || in_calendar()
         || [
             SurfaceKind::Filtered,
             SurfaceKind::Digest,
             SurfaceKind::Capture,
             SurfaceKind::ContactPopover,
             SurfaceKind::Contacts,
+            SurfaceKind::Source,
         ]
         .into_iter()
         .any(|kind| {

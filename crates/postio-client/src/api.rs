@@ -1,11 +1,6 @@
 //! Commands go down, events come up, and list reads are answered by the store's host in the same
 //! process (ADR 0041). `Client` implements `MailStore`, so a frontend cannot tell the difference.
 
-use std::future::Future;
-use std::pin::Pin;
-use std::sync::Arc;
-
-use chrono::{DateTime, Utc};
 use postio_core::{Command, EventEnvelope, InvocationId, SharedState};
 use postio_model::ListScope;
 use postio_model::contact_group::RecipientCandidate;
@@ -15,6 +10,9 @@ use postio_model::listing::{
 };
 use postio_model::mailbox::Mailbox;
 use postio_model::{Draft, DraftId};
+use std::future::Future;
+use std::pin::Pin;
+use std::sync::Arc;
 
 use crate::counting::Counts;
 use crate::protocol::{ListMailFound, Queued, Req, Resp};
@@ -114,6 +112,8 @@ impl Req {
             Req::ContactsOverview => "ContactsOverview",
             Req::ContactCard(_) => "ContactCard",
             Req::AgendaPage { .. } => "AgendaPage",
+            Req::OccurrencesIn { .. } => "OccurrencesIn",
+            Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
             Req::SetCalendarWindow(_) => "SetCalendarWindow",
@@ -539,7 +539,7 @@ impl Client {
         &self,
         generation: u64,
         draft: Draft,
-        at: Option<DateTime<Utc>>,
+        at: Option<jiff::Timestamp>,
     ) -> impl Future<Output = Result<Queued, StoreError>> + Send + 'static {
         let request = Req::QueueSend {
             generation,
@@ -678,6 +678,31 @@ impl Client {
             Req::AgendaPage { anchor, limit },
             "a page of the agenda",
             only!(Resp::AgendaPage),
+        )
+        .await
+    }
+
+    pub async fn occurrences_in(
+        &self,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
+        self.read(
+            Req::OccurrencesIn { from, to },
+            "what falls in a range",
+            only!(Resp::OccurrencesIn),
+        )
+        .await
+    }
+
+    pub async fn clashes(
+        &self,
+        query: postio_model::calendar::ClashQuery,
+    ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
+        self.read(
+            Req::Clashes(query),
+            "what a time clashes with",
+            only!(Resp::Clashes),
         )
         .await
     }
@@ -1437,7 +1462,7 @@ impl Client {
         &self,
         account: postio_model::AccountScope,
         query: postio_search::ParsedQuery,
-        today: chrono::NaiveDate,
+        today: jiff::civil::Date,
     ) -> Result<
         Vec<(
             postio_search::relax::Relaxation,
@@ -1521,7 +1546,7 @@ impl Client {
     pub async fn saved_counts(
         &self,
         account: postio_model::AccountScope,
-        today: chrono::NaiveDate,
+        today: jiff::civil::Date,
         searches: Vec<(String, String)>,
     ) -> Result<Vec<crate::protocol::SavedCount>, StoreError> {
         let request = Req::SavedCounts {
@@ -1850,7 +1875,7 @@ impl Client {
     pub async fn digest_preview(
         &self,
         queries: Vec<String>,
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
     ) -> Result<crate::protocol::DigestPreview, StoreError> {
         let request = Req::DigestPreview { queries, since };
         self.read(request, "a digest's preview", only!(Resp::DigestPreview))

@@ -1,8 +1,6 @@
 //! Recent searches (written when a search is committed, never per keystroke) and how far each
 //! saved search's results have been seen.
 
-use chrono::{DateTime, TimeZone, Utc};
-
 use crate::error::Result;
 use crate::sql::{self, RowExt as _};
 use crate::store::Connection;
@@ -12,7 +10,7 @@ pub const RECENT_KEPT: usize = 20;
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RecentSearch {
     pub query: String,
-    pub last_run_at: DateTime<Utc>,
+    pub last_run_at: jiff::Timestamp,
     /// The search stopped at the walk's cap, so `hits` is a floor.
     pub hits: u64,
     pub capped: bool,
@@ -22,8 +20,8 @@ pub struct SearchRepository<'a> {
     connection: &'a Connection,
 }
 
-fn from_millis(ms: i64) -> DateTime<Utc> {
-    Utc.timestamp_millis_opt(ms).single().unwrap_or_default()
+fn from_millis(ms: i64) -> jiff::Timestamp {
+    jiff::Timestamp::from_millisecond(ms).unwrap_or_default()
 }
 
 impl<'a> SearchRepository<'a> {
@@ -55,7 +53,7 @@ impl<'a> SearchRepository<'a> {
         query: &str,
         hits: u64,
         capped: bool,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<()> {
         sql::in_scope(self.connection, |_| async {
             sql::execute(
@@ -65,7 +63,7 @@ impl<'a> SearchRepository<'a> {
                  ON CONFLICT (query) DO UPDATE
                     SET last_run_at = excluded.last_run_at, hits = excluded.hits,
                         capped = excluded.capped",
-                sql::bind![query, at.timestamp_millis(), hits, capped],
+                sql::bind![query, at.as_millisecond(), hits, capped],
             )
             .await?;
             sql::execute(
@@ -92,7 +90,7 @@ impl<'a> SearchRepository<'a> {
     }
 
     /// `None` before the person first looked.
-    pub async fn seen_up_to(&self, key: &str) -> Result<Option<DateTime<Utc>>> {
+    pub async fn seen_up_to(&self, key: &str) -> Result<Option<jiff::Timestamp>> {
         sql::first(
             self.connection,
             "SELECT seen_up_to FROM saved_search_seen WHERE key = ?1",
@@ -102,12 +100,12 @@ impl<'a> SearchRepository<'a> {
         .await
     }
 
-    pub async fn mark_seen(&self, key: &str, up_to: DateTime<Utc>) -> Result<()> {
+    pub async fn mark_seen(&self, key: &str, up_to: jiff::Timestamp) -> Result<()> {
         sql::execute(
             self.connection,
             "INSERT INTO saved_search_seen (key, seen_up_to) VALUES (?1, ?2)
              ON CONFLICT (key) DO UPDATE SET seen_up_to = excluded.seen_up_to",
-            sql::bind![key, up_to.timestamp_millis()],
+            sql::bind![key, up_to.as_millisecond()],
         )
         .await?;
         Ok(())

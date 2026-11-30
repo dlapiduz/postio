@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{RemoteImagesFfi, Session, SessionOptions};
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
@@ -51,7 +50,7 @@ async fn a_store_with_html(senders: &[(&str, &str)]) -> (std::sync::Arc<Session>
         let repository = MessageRepository::new(&connection);
         let mut ids = Vec::new();
         for (sender, html) in senders {
-            let mut message = Message::new(account.id, inbox, Utc::now());
+            let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
             message.from = vec![EmailAddress::new(Some("Notices"), *sender)];
             let id = repository.create(&mut message).await.expect("a message");
             let html = (*html).to_owned();

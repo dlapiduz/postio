@@ -17,7 +17,11 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
     index::ensure_schema(&connection).await.expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let mut message = Message::new(account.id, mailbox, Utc::now());
+    let mut message = Message::new(
+        account.id,
+        mailbox,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    );
     message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     message.subject = Some("Quarterly report".to_string());
     MessageRepository::new(&connection)
@@ -25,7 +29,10 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
         .await
         .expect("create message");
 
-    let query = parse("quarterly", Utc::now().date_naive());
+    let query = parse(
+        "quarterly",
+        postio_model::chrono_bridge::to_date(Utc::now().date_naive()),
+    );
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(account.id),
@@ -34,9 +41,13 @@ async fn the_executor_is_reachable_from_postio_runtimes_own_dependency_graph() {
         limit: 10,
         order: postio_search::ResultOrder::Relevance,
     };
-    let results = search(&connection, &request, Utc::now())
-        .await
-        .expect("search");
+    let results = search(
+        &connection,
+        &request,
+        postio_model::chrono_bridge::to_timestamp(Utc::now()),
+    )
+    .await
+    .expect("search");
 
     assert_eq!(results.hits.len(), 1);
     assert_eq!(results.hits[0].message_id, message.id);

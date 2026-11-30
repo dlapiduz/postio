@@ -521,7 +521,7 @@ impl Reader {
         to: &[postio_model::address::EmailAddress],
         cc: &[postio_model::address::EmailAddress],
         subject: Option<&str>,
-        date: chrono::DateTime<chrono::Utc>,
+        date: jiff::Timestamp,
     ) {
         self.header.set_message(from, to, cc, subject, date);
     }

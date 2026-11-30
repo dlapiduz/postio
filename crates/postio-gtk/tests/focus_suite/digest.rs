@@ -1,4 +1,3 @@
-use chrono::Duration;
 use gtk::gdk;
 
 use crate::support::{self, Fixture};
@@ -38,8 +37,8 @@ pub async fn delivered_holding() -> (
     let delivery = digests
         .deliver(
             "Newsletters",
-            support::now() - Duration::minutes(15),
-            support::now() - Duration::minutes(15),
+            support::now() - jiff::SignedDuration::from_mins(15),
+            support::now() - jiff::SignedDuration::from_mins(15),
         )
         .await
         .expect("delivered")

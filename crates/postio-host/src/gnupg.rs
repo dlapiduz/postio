@@ -128,7 +128,7 @@ pub async fn sync(
         }
     };
     keys.drop_source(KeySource::Gnupg).await?;
-    let now = chrono::Utc::now().timestamp();
+    let now = jiff::Timestamp::now().as_second();
     let mut senders: Vec<postio_model::EmailAddress> = Vec::new();
     for key in &found {
         let addresses: Vec<postio_model::EmailAddress> = key

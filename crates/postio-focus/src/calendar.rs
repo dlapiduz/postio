@@ -1,4 +1,3 @@
-use chrono::{DateTime, Duration, Local, NaiveDate, TimeZone};
 use postio_core::CommandId;
 use postio_model::calendar::{AgendaAnchor, AgendaCursor, AgendaEntry, EventDetail};
 use postio_ui::calendar::{self as words, AgendaRow, EventView};
@@ -41,14 +40,14 @@ pub(crate) struct Calendar {
     asked_after: bool,
     ended_before: bool,
     ended_after: bool,
-    pending_cursor: Option<DateTime<chrono::Utc>>,
+    pending_cursor: Option<jiff::Timestamp>,
     pub(crate) open: Option<EventDetail>,
     detail_stamp: u64,
     pub(crate) popped: bool,
     pub(crate) editor: Option<crate::event_editor::Editor>,
     edit_when_open: bool,
-    pub(crate) follow: Option<DateTime<chrono::Utc>>,
-    pub(crate) undo_follows: Option<DateTime<chrono::Utc>>,
+    pub(crate) follow: Option<jiff::Timestamp>,
+    pub(crate) undo_follows: Option<jiff::Timestamp>,
 }
 
 impl Calendar {
@@ -78,26 +77,33 @@ impl Calendar {
     }
 }
 
-fn day_start(day: NaiveDate) -> DateTime<chrono::Utc> {
-    let midnight = day.and_hms_opt(0, 0, 0).unwrap_or_default();
-    Local
-        .from_local_datetime(&midnight)
-        .earliest()
-        .map_or_else(|| midnight.and_utc(), |at| at.to_utc())
+fn day_start(day: jiff::civil::Date) -> jiff::Timestamp {
+    let midnight = day.to_datetime(jiff::civil::Time::midnight());
+    jiff::tz::TimeZone::system()
+        .to_ambiguous_timestamp(midnight)
+        .earlier()
+        .unwrap_or_else(|_| {
+            jiff::tz::Offset::UTC
+                .to_timestamp(midnight)
+                .unwrap_or_default()
+        })
 }
 
 impl FocusController {
     pub(crate) fn open_calendar(&mut self) -> Vec<Step> {
+        if self.policy.caps.calendar_grids {
+            return self.open_grid(None);
+        }
         if self.calendar.is_some() {
             return Vec::new();
         }
         let mut steps = self.calendar_up();
-        let today = self.now().date_naive();
+        let today = self.now().date();
         steps.extend(self.calendar_go_to(today));
         steps
     }
 
-    fn calendar_up(&mut self) -> Vec<Step> {
+    pub(crate) fn calendar_up(&mut self) -> Vec<Step> {
         if self.calendar_popped() {
             self.focused = crate::Window::Calendar;
             return vec![Step::Show(Intent::PresentWindow(crate::Window::Calendar))];
@@ -111,18 +117,25 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_show(&mut self, found: &AgendaEntry) -> Vec<Step> {
+        if self.policy.caps.calendar_grids {
+            let zone = jiff::tz::TimeZone::system();
+            let day = postio_ui::calendar::screen::moment(found.start, &zone).date;
+            let key = postio_ui::calendar::screen::occurrence_key(found);
+            return self.open_grid(Some((day, key)));
+        }
         let mut steps = self.calendar_up();
         steps.extend(
             self.calendar_go_to(
-                postio_model::chrono_bridge::from_timestamp(found.start)
-                    .with_timezone(&Local)
-                    .date_naive(),
+                found
+                    .start
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .date(),
             ),
         );
         let Some(calendar) = self.calendar.as_mut() else {
             return steps;
         };
-        calendar.pending_cursor = Some(postio_model::chrono_bridge::from_timestamp(found.start));
+        calendar.pending_cursor = Some(found.start);
         calendar.detail_stamp += 1;
         steps.push(Step::Ask(Request::EventDetail {
             cursor: found.cursor(),
@@ -131,8 +144,8 @@ impl FocusController {
         steps
     }
 
-    fn calendar_go_to(&mut self, day: NaiveDate) -> Vec<Step> {
-        let now = self.now().to_utc();
+    fn calendar_go_to(&mut self, day: jiff::civil::Date) -> Vec<Step> {
+        let now = self.now().timestamp();
         let Some(calendar) = self.calendar.as_mut() else {
             return Vec::new();
         };
@@ -147,7 +160,7 @@ impl FocusController {
         calendar.pending_cursor = Some(now.max(day_start(day)));
         let mut steps = self.draw_calendar();
         steps.push(Step::Ask(Request::AgendaPage {
-            anchor: AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(day_start(day))),
+            anchor: AgendaAnchor::From(day_start(day)),
             limit: AGENDA_PAGE,
             stamp: self.calendar.as_ref().map_or(0, |calendar| calendar.stamp),
             placement: Placement::Replace,
@@ -166,6 +179,13 @@ impl FocusController {
                 | CommandId::LastMessage
                 | CommandId::OpenMessage
                 | CommandId::CalendarAgenda
+                | CommandId::GoToMail
+                | CommandId::CalendarDay
+                | CommandId::CalendarPlan
+                | CommandId::CalendarWeek
+                | CommandId::CalendarMonth
+                | CommandId::CalendarPreviousDay
+                | CommandId::CalendarNextDay
                 | CommandId::CalendarPrevious
                 | CommandId::CalendarNext
                 | CommandId::CalendarToday
@@ -183,6 +203,9 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
+        if self.policy.caps.calendar_grids {
+            return self.grid_command(id, rows);
+        }
         if self.calendar.as_ref()?.editor.is_some() {
             return self.editor_command(id);
         }
@@ -212,8 +235,7 @@ impl FocusController {
             }
             (CommandId::Delete, Some(entry)) => {
                 calendar.open = None;
-                calendar.undo_follows =
-                    Some(postio_model::chrono_bridge::from_timestamp(entry.start));
+                calendar.undo_follows = Some(entry.start);
                 let mut steps = self.verbs.post(postio_core::Command::DeleteEvent {
                     event: postio_model::calendar::EventTarget {
                         occurrence: entry.cursor(),
@@ -229,7 +251,7 @@ impl FocusController {
                 return Some(self.draw_calendar());
             }
             (CommandId::DuplicateEvent, Some(entry)) => {
-                calendar.follow = Some(postio_model::chrono_bridge::from_timestamp(entry.start));
+                calendar.follow = Some(entry.start);
                 return Some(
                     self.verbs
                         .post(postio_core::Command::DuplicateEventOf { event: entry.event }),
@@ -263,15 +285,16 @@ impl FocusController {
                 _ => Some(Vec::new()),
             };
         }
-        let today = self.now().date_naive();
+        let today = self.now().date();
         let shown_day = self
             .calendar
             .as_ref()
             .and_then(Calendar::current)
             .map_or(today, |entry| {
-                postio_model::chrono_bridge::from_timestamp(entry.start)
-                    .with_timezone(&Local)
-                    .date_naive()
+                entry
+                    .start
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .date()
             });
         match id {
             CommandId::Back => Some(self.close_calendar()),
@@ -283,8 +306,12 @@ impl FocusController {
             CommandId::CalendarToday | CommandId::CalendarAgenda => {
                 Some(self.calendar_go_to(today))
             }
-            CommandId::CalendarNext => Some(self.calendar_go_to(shown_day + Duration::days(7))),
-            CommandId::CalendarPrevious => Some(self.calendar_go_to(shown_day - Duration::days(7))),
+            CommandId::CalendarNext => {
+                Some(self.calendar_go_to(shown_day + jiff::SignedDuration::from_hours(24 * 7)))
+            }
+            CommandId::CalendarPrevious => {
+                Some(self.calendar_go_to(shown_day - jiff::SignedDuration::from_hours(24 * 7)))
+            }
             CommandId::GoToCalendar => Some(Vec::new()),
             CommandId::CheatSheet => None,
             id if crate::bar::goes(id) || is_destination(id) => {
@@ -310,7 +337,11 @@ impl FocusController {
         }
         self.calendar = None;
         self.surfaces.dismiss(SurfaceKind::Calendar);
-        vec![Step::Show(Intent::CloseSurface(SurfaceKind::Calendar))]
+        let mut steps = vec![Step::Show(Intent::CloseSurface(SurfaceKind::Calendar))];
+        if self.policy.caps.calendar_grids {
+            steps.push(Step::Show(Intent::Section(crate::Section::Mail)));
+        }
+        steps
     }
 
     fn calendar_step(&mut self, by: i64) -> Vec<Step> {
@@ -336,7 +367,11 @@ impl FocusController {
         let Some(calendar) = self.calendar.as_ref() else {
             return Vec::new();
         };
-        let rows = words::agenda_rows(&calendar.entries, self.now().to_utc(), &Local);
+        let rows = words::agenda_rows(
+            &calendar.entries,
+            self.now().timestamp(),
+            &jiff::tz::TimeZone::system(),
+        );
         let Some(AgendaRow::Occurrence(picked)) = rows.get(row) else {
             return self.draw_calendar();
         };
@@ -353,6 +388,9 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_at_root(&self) -> bool {
+        if self.policy.caps.calendar_grids {
+            return self.grid_at_root();
+        }
         self.calendar
             .as_ref()
             .is_none_or(|calendar| calendar.open.is_none())
@@ -431,11 +469,7 @@ impl FocusController {
                         calendar.asked_after = false;
                         let at = calendar.pending_cursor.take();
                         calendar.cursor = at
-                            .and_then(|at| {
-                                page.iter().position(|entry| {
-                                    postio_model::chrono_bridge::from_timestamp(entry.end) > at
-                                })
-                            })
+                            .and_then(|at| page.iter().position(|entry| entry.end > at))
                             .or_else(|| page.len().checked_sub(1));
                         calendar.entries = page;
                     }
@@ -476,27 +510,25 @@ impl FocusController {
         if !matches!(event, postio_core::Event::CalendarChanged) {
             return Vec::new();
         }
+        if self.policy.caps.calendar_grids {
+            return self.grid_heard();
+        }
         let Some(calendar) = self.calendar.as_mut() else {
             return Vec::new();
         };
-        let ringed = calendar
-            .current()
-            .map(|entry| postio_model::chrono_bridge::from_timestamp(entry.start));
-        let first = calendar
-            .entries
-            .first()
-            .map(|entry| postio_model::chrono_bridge::from_timestamp(entry.start));
+        let ringed = calendar.current().map(|entry| entry.start);
+        let first = calendar.entries.first().map(|entry| entry.start);
         calendar.stamp += 1;
         calendar.pending_cursor = calendar.follow.take().or(ringed);
         calendar.asked_before = false;
         calendar.asked_after = false;
         let from = match (first, calendar.pending_cursor) {
             (Some(first), Some(at)) => first.min(at),
-            (first, at) => first.or(at).unwrap_or_else(|| self.now().to_utc()),
+            (first, at) => first.or(at).unwrap_or_else(|| self.now().timestamp()),
         };
         let calendar = self.calendar.as_ref().expect("checked above");
         let mut steps = vec![Step::Ask(Request::AgendaPage {
-            anchor: AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(from)),
+            anchor: AgendaAnchor::From(from),
             limit: AGENDA_PAGE,
             stamp: calendar.stamp,
             placement: Placement::Replace,
@@ -508,12 +540,19 @@ impl FocusController {
     }
 
     pub(crate) fn draw_calendar(&self) -> Vec<Step> {
+        if self.policy.caps.calendar_grids {
+            return self.draw_grid();
+        }
         let Some(calendar) = self.calendar.as_ref() else {
             return Vec::new();
         };
         let now = self.now();
-        let today = now.date_naive();
-        let rows = words::agenda_rows(&calendar.entries, self.now().to_utc(), &Local);
+        let today = now.date();
+        let rows = words::agenda_rows(
+            &calendar.entries,
+            self.now().timestamp(),
+            &jiff::tz::TimeZone::system(),
+        );
         let cursor = calendar.cursor.and_then(|at| {
             let event = calendar.entries.get(at)?.cursor();
             rows.iter().position(|row| match row {
@@ -532,7 +571,7 @@ impl FocusController {
             open: calendar
                 .open
                 .as_ref()
-                .map(|detail| words::event_view(detail, &Local, today)),
+                .map(|detail| words::event_view(detail, &jiff::tz::TimeZone::system(), today)),
             popped: calendar.popped,
             open_keys: words::open_keys(
                 self.bar.keymap(),

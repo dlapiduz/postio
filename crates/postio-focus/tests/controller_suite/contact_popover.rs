@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId};
 use postio_focus::{
@@ -28,7 +27,10 @@ impl Rows for List {
     }
     fn row(&self, position: u32) -> Option<FocusRow> {
         (position == 0).then(|| {
-            let at = Utc.with_ymd_and_hms(2026, 9, 28, 9, 0, 0).unwrap();
+            let at = jiff::civil::datetime(2026, 9, 28, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp();
             FocusRow::conversation(ThreadSummary {
                 id: Some(ThreadId::new(7)),
                 representative: MessageSummary {
@@ -100,7 +102,7 @@ fn ada(arrival: Option<ContactArrival>) -> ContactGlance {
             messages: 431,
             from_you: 88,
             opened: 400,
-            last: Some(postio_model::chrono_bridge::to_timestamp(Utc::now())),
+            last: Some(jiff::Timestamp::now()),
             months: Vec::new(),
             recent: Vec::new(),
         },
@@ -406,7 +408,7 @@ fn jonas() -> ContactGlance {
             phones: vec!["+1 555 0142".into()],
             websites: Vec::new(),
         },
-        last_at: Some(postio_model::chrono_bridge::to_timestamp(Utc::now())),
+        last_at: Some(jiff::Timestamp::now()),
         with: vec!["Ben Adeyemi".into()],
     });
     glance

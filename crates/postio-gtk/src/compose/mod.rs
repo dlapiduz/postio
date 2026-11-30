@@ -138,7 +138,7 @@ impl Compose {
         remind.connect_chosen(glib::clone!(
             #[weak]
             composer,
-            move |at| composer.set_remind_at(Some(at.to_utc()))
+            move |at| composer.set_remind_at(Some(at.timestamp()))
         ));
         let compose = Rc::new(Compose {
             composer,
@@ -171,8 +171,12 @@ impl Compose {
         } else {
             subject
         };
-        self.remind
-            .open(&self.frame.remind, None, &target, postio_ui::clock::now());
+        self.remind.open(
+            &self.frame.remind,
+            None,
+            &target,
+            (postio_ui::clock::now()).clone(),
+        );
     }
 
     pub fn sync_forwarded(&self, cap: Option<&str>) {

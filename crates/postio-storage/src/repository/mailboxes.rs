@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, Generation, Mailbox, MailboxCounts, MailboxId, MailboxRole, ModSeq, RoleKind,
     SignatureId, Uid,
@@ -281,7 +280,7 @@ impl<'a> MailboxRepository<'a> {
     ///
     /// A narrow `UPDATE`, not [`update`](Self::update): counts are maintained by migration 0003's
     /// triggers and a stale whole-row write would overwrite them (#1281).
-    pub async fn record_sync(&self, id: MailboxId, at: DateTime<Utc>) -> Result<()> {
+    pub async fn record_sync(&self, id: MailboxId, at: jiff::Timestamp) -> Result<()> {
         let changed = sql::execute(
             self.connection,
             "UPDATE mailboxes SET last_synced_at = ?2 WHERE id = ?1",
@@ -485,8 +484,7 @@ fn read_mailbox(row: &Row) -> Result<Mailbox> {
         highest_mod_seq: row
             .col::<Option<i64>>(15)?
             .map(|value| ModSeq::new(value as u64)),
-        last_synced_at: (row.col::<Option<i64>>(12)?.map(from_millis))
-            .map(postio_model::chrono_bridge::to_timestamp),
+        last_synced_at: (row.col::<Option<i64>>(12)?.map(from_millis)),
         signature_id: row.col::<Option<i64>>(16)?.map(SignatureId::new),
         backfill_excluded: row.col(17)?,
         pending_create: row.col(19)?,

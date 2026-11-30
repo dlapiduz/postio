@@ -1,5 +1,8 @@
 use chrono::{DateTime, TimeZone, Utc};
-use postio_model::calendar::{AgendaAnchor, AgendaCursor, AgendaEntry, EventDetail, Participation};
+use postio_model::calendar::{
+    AgendaAnchor, AgendaCursor, AgendaEntry, ClashQuery, EventDetail, Participation,
+    RangeOccurrence,
+};
 use postio_model::listing::StoreError;
 use postio_storage::Store;
 use postio_storage::repository::{CalendarRepository, SettingsRepository};
@@ -31,20 +34,80 @@ pub async fn agenda_page<Z: TimeZone>(
         .map_err(failed)
 }
 
+pub const LONGEST_RANGE: jiff::SignedDuration = jiff::SignedDuration::from_hours(92 * 24);
+
+pub async fn occurrences_in<Z: TimeZone>(
+    database: &Store,
+    from: jiff::Timestamp,
+    to: jiff::Timestamp,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<Vec<RangeOccurrence>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let to = to.min(
+        from.checked_add(LONGEST_RANGE)
+            .unwrap_or(jiff::Timestamp::MAX),
+    );
+    reach(&connection, from, to, zone, now).await?;
+    CalendarRepository::new(&connection)
+        .occurrences_in(from, to)
+        .await
+        .map_err(failed)
+}
+
+pub async fn clashes<Z: TimeZone>(
+    database: &Store,
+    query: ClashQuery,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<Vec<RangeOccurrence>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    let (start, end, uid) = match query {
+        ClashQuery::Proposed { start, end, uid } => (start, end, uid.unwrap_or_default()),
+        ClashQuery::Occurrence(cursor) => {
+            let Some(entry) = calendars.occurrence(cursor).await.map_err(failed)? else {
+                return Ok(Vec::new());
+            };
+            let uid = calendars.uid_of(cursor.event).await.map_err(failed)?;
+            (entry.start, entry.end, uid.unwrap_or_default())
+        }
+    };
+    reach(&connection, start, end, zone, now).await?;
+    calendars.clashes(start, end, &uid).await.map_err(failed)
+}
+
+async fn reach<Z: TimeZone>(
+    connection: &Connection,
+    from: jiff::Timestamp,
+    to: jiff::Timestamp,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
+    let mut window = expanded(connection, now).await?;
+    for at in [from, to].map(postio_model::chrono_bridge::from_timestamp) {
+        if at + MARGIN > window.until || at - MARGIN < window.from {
+            widen(connection, window, at, zone).await?;
+            window = expanded(connection, now).await?;
+        }
+    }
+    Ok(())
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Default)]
 pub struct EventFound {
     pub entries: Vec<AgendaEntry>,
     pub ignored: Vec<String>,
 }
 
-pub async fn search_events<Z: TimeZone>(
+pub async fn search_events(
     database: &Store,
     text: &str,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &jiff::tz::TimeZone,
+    now: jiff::Timestamp,
     limit: u32,
 ) -> Result<EventFound, StoreError> {
-    let today = now.with_timezone(zone).date_naive();
+    let today = now.to_zoned_datetime(zone.clone()).date();
     let query = postio_search::parse(text, today);
     let connection = database.read().await.map_err(failed)?;
     let hits = postio_index::events::search_events(&connection, &query, zone, limit)
@@ -54,9 +117,9 @@ pub async fn search_events<Z: TimeZone>(
         .filters()
         .find_map(|clause| match clause.filter {
             postio_search::query::Filter::After(day) if !clause.negated => zone
-                .from_local_datetime(&day.and_hms_opt(0, 0, 0).unwrap_or_default())
-                .earliest()
-                .map(|at| at.with_timezone(&Utc)),
+                .to_ambiguous_timestamp(day.to_datetime(jiff::civil::Time::midnight()))
+                .earlier()
+                .ok(),
             _ => None,
         })
         .unwrap_or(now);

@@ -86,8 +86,6 @@ pub use messages::{
     UpsertReport,
 };
 
-use chrono::{DateTime, Utc};
-
 use crate::error::{Error, Result};
 
 /// A message hidden pending a remote delete or an unfinished snooze is not in the list, so counting
@@ -122,21 +120,13 @@ pub(crate) fn focus_excludes(alias: &str) -> String {
     )
 }
 
-pub(crate) fn to_millis(at: DateTime<Utc>) -> i64 {
-    at.timestamp_millis()
+pub(crate) fn to_millis(at: jiff::Timestamp) -> i64 {
+    at.as_millisecond()
 }
 
 /// A value the database cannot represent is clamped, not dropped: refusing to show the message
 /// would be worse than an odd date.
-pub fn from_millis(millis: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp_millis(millis).unwrap_or(if millis < 0 {
-        DateTime::<Utc>::MIN_UTC
-    } else {
-        DateTime::<Utc>::MAX_UTC
-    })
-}
-
-pub fn timestamp_from_millis(millis: i64) -> jiff::Timestamp {
+pub fn from_millis(millis: i64) -> jiff::Timestamp {
     jiff::Timestamp::from_millisecond(millis).unwrap_or(if millis < 0 {
         jiff::Timestamp::MIN
     } else {

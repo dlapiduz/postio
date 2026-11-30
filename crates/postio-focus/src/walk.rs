@@ -1,8 +1,6 @@
 //! Walking a thread in the message window: `[` `]` `{` `}` and `g u` are decided here and both
 //! frontends only draw. A message shown by stepping is marked read by the frontend's dwell, never
 //! at once.
-
-use chrono::Local;
 use postio_core::CommandId;
 use postio_model::{MessageId, ThreadId, ThreadView};
 use postio_ui::scope::{self, FooterAbout, ScopeFocus};
@@ -601,7 +599,11 @@ impl FocusController {
     }
 
     fn walk_bar(&self, walk: &Walk, at: usize) -> thread_bar::ThreadBarView {
-        let now = self.pickers.clock.unwrap_or_else(Local::now);
+        let now = self
+            .pickers
+            .clock
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
         let matched: &[MessageId] = walk
             .matches
             .as_ref()

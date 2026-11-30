@@ -19,7 +19,7 @@ CREATE INDEX IF NOT EXISTS search_documents_fts ON search_documents
 
 async fn a_listed_message(connection: &Connection, subject: &str) -> Message {
     let (account, mailbox) = test_support::account_with_inbox(connection).await;
-    let mut message = Message::new(account.id, mailbox, chrono::Utc::now());
+    let mut message = Message::new(account.id, mailbox, jiff::Timestamp::now());
     message.subject = Some(subject.to_string());
     message.list_id = Some("harbour-dev.lists.example.org".to_string());
     MessageRepository::new(connection)
@@ -30,7 +30,12 @@ async fn a_listed_message(connection: &Connection, subject: &str) -> Message {
 }
 
 async fn hits(connection: &Connection, account: postio_model::AccountId, query: &str) -> Vec<i64> {
-    let parsed = postio_search::parse(query, chrono::Utc::now().date_naive());
+    let parsed = postio_search::parse(
+        query,
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
+    );
     postio_index::search(
         connection,
         &postio_index::SearchRequest {
@@ -41,7 +46,7 @@ async fn hits(connection: &Connection, account: postio_model::AccountId, query: 
             limit: 10,
             order: postio_search::ResultOrder::Relevance,
         },
-        chrono::Utc::now(),
+        jiff::Timestamp::now(),
     )
     .await
     .expect("search runs")

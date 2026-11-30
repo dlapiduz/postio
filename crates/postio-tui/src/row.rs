@@ -1,7 +1,5 @@
 //! One row of the message list, built once when its page arrives. Every string that came from mail
 //! is already `SafeText`, so nothing drawn can carry an escape sequence to the terminal.
-
-use chrono::{DateTime, Utc};
 use postio_model::listing::{MarkerSummary, MessageSummary, ThreadSummary};
 use postio_model::{DraftState, MessageId, ThreadId};
 use postio_ui::focus_list::{Conversation, FocusRow};
@@ -34,7 +32,7 @@ pub struct Row {
     pub address: Option<String>,
     pub subject: SafeText,
     pub preview: SafeText,
-    pub when: DateTime<Utc>,
+    pub when: jiff::Timestamp,
     pub unread: bool,
     pub attachment: bool,
     pub count: u32,
@@ -45,8 +43,10 @@ pub struct Row {
 }
 
 impl Row {
-    pub fn day(&self) -> chrono::NaiveDate {
-        self.when.with_timezone(&chrono::Local).date_naive()
+    pub fn day(&self) -> jiff::civil::Date {
+        self.when
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .date()
     }
 
     pub fn two_lines(&self) -> bool {

@@ -1,7 +1,7 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use chrono::NaiveDate;
+use jiff::civil::Date;
 use postio_model::MessageId;
 use postio_vault::{NoteEntry, Reason, Task, Vault, VaultError};
 
@@ -44,8 +44,8 @@ fn open(dir: &tempfile::TempDir) -> Vault {
     Vault::open(dir.path(), None, Some(Path::new("Projects"))).expect("the vault")
 }
 
-fn day(month: u32, day: u32) -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, month, day).expect("a day")
+fn day(month: i8, day: i8) -> Date {
+    Date::new(2026, month, day).expect("a day")
 }
 
 #[test]
@@ -283,7 +283,7 @@ fn finished_tasks_are_read_back_with_their_done_date() {
     let mut tasks = open(&dir).tasks().expect("read back");
     tasks.sort_by_key(|task| task.message);
 
-    let summary: Vec<(i64, bool, Option<NaiveDate>, Option<NaiveDate>)> = tasks
+    let summary: Vec<(i64, bool, Option<Date>, Option<Date>)> = tasks
         .iter()
         .map(|task| (task.message.get(), task.finished, task.due, task.done))
         .collect();

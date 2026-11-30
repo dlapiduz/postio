@@ -189,8 +189,7 @@ mod tests {
     fn top(width: u16) -> (String, crate::app::App) {
         let mut app = app((width, 20));
         let mut contents = places();
-        contents.folders[0].last_synced_at =
-            Some(postio_model::chrono_bridge::to_timestamp(local(23, 16, 9)));
+        contents.folders[0].last_synced_at = Some(local(23, 16, 9));
         seed_places(&mut app, contents);
         (
             screen(width, 20, &app)

@@ -12,7 +12,7 @@ repository.workspace = true
 workspace = true
 
 [dependencies]
-chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 thiserror = { workspace = true }
 postio-body = { version = "0.6.2", path = "../postio-body" }
 postio-config = { version = "0.6.2", path = "../postio-config" }

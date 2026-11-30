@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{TimeZone, Utc};
 use postio_config::paths::Platform;
 use postio_core::{Command, CommandId};
 use postio_focus::{
@@ -33,9 +32,12 @@ fn row(n: i64, name: &str, kind: ContactKind) -> ContactListRow {
             name.to_lowercase().replace(' ', ".")
         )),
         address_count: 1,
-        last_seen_at: Some(postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
-        )),
+        last_seen_at: Some(
+            jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        ),
         source: ContactSource::Mail,
         state: ContactState::Live,
         sort_key: name.to_lowercase(),

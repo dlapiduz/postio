@@ -1,11 +1,11 @@
-use chrono::{DateTime, Utc};
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, EventStatus, NewCalendar,
+    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarMark, EventStatus, NewCalendar,
+    RangeOccurrence,
 };
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
 
-use super::{from_millis, timestamp_from_millis, to_millis};
+use super::{from_millis, to_millis};
 use crate::error::Result;
 use crate::sql::{self, Bind as _, RowExt as _, bind};
 use crate::store::Connection;
@@ -73,7 +73,7 @@ pub struct StoredEvent {
     pub object: Vec<u8>,
     pub title: String,
     pub location: String,
-    pub starts_at: DateTime<Utc>,
+    pub starts_at: jiff::Timestamp,
     pub recurs: bool,
     pub status: EventStatus,
     pub my_partstat: Option<String>,
@@ -125,15 +125,15 @@ pub struct EventChange {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlannedReminder {
     pub event: EventId,
-    pub occurrence: DateTime<Utc>,
-    pub due: DateTime<Utc>,
+    pub occurrence: jiff::Timestamp,
+    pub due: jiff::Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DueReminder {
     pub event: EventId,
-    pub occurrence: DateTime<Utc>,
-    pub due: DateTime<Utc>,
+    pub occurrence: jiff::Timestamp,
+    pub due: jiff::Timestamp,
     pub title: String,
 }
 
@@ -181,8 +181,8 @@ impl ChangeState {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StoredOccurrence {
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: jiff::Timestamp,
+    pub end: jiff::Timestamp,
     pub all_day: bool,
     pub floating: bool,
     pub recurrence_id: Option<String>,
@@ -190,14 +190,46 @@ pub struct StoredOccurrence {
 
 const OCCURRENCE_CHUNK: usize = 200;
 
-const AGENDA: &str = "SELECT o.event_id, e.calendar_id, c.name, c.colour, e.title, e.location,
+macro_rules! agenda_columns {
+    () => {
+        "o.event_id, e.calendar_id, c.name, c.colour, e.title, e.location,
         o.start_utc, o.end_utc, o.all_day, o.floating, o.recurrence_id, e.status, e.my_partstat,
         c.account_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM event_changes x
-                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))
-   FROM event_occurrences o
+                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))"
+    };
+}
+
+macro_rules! agenda_from {
+    () => {
+        "FROM event_occurrences o
    JOIN events e ON e.id = o.event_id
-   JOIN calendars c ON c.id = e.calendar_id";
+   JOIN calendars c ON c.id = e.calendar_id"
+    };
+}
+
+const AGENDA: &str = concat!("SELECT ", agenda_columns!(), "\n   ", agenda_from!());
+
+fn looked_back(from: jiff::Timestamp) -> i64 {
+    from.checked_sub(LONGEST_EVENT)
+        .unwrap_or(jiff::Timestamp::MIN)
+        .as_millisecond()
+}
+
+pub const LONGEST_EVENT: jiff::SignedDuration = jiff::SignedDuration::from_hours(60 * 24);
+
+const IN_RANGE: &str = concat!(
+    "SELECT ",
+    agenda_columns!(),
+    ", e.uid, c.writable\n   ",
+    agenda_from!(),
+    " WHERE o.start_utc >= ?1 AND o.start_utc < ?2 AND (o.end_utc > ?3 OR o.start_utc >= ?3)"
+);
+
+const CLASHING: &str = " AND o.all_day = 0 AND e.status <> 'cancelled'
+    AND coalesce(e.my_partstat, '') <> 'DECLINED' AND e.uid <> ?4";
+
+const CLASH_LIMIT: u32 = 20;
 
 impl CalendarRepository<'_> {
     pub async fn put_event(&self, event: &StoredEvent) -> Result<EventId> {
@@ -316,6 +348,57 @@ impl CalendarRepository<'_> {
         Ok(rows)
     }
 
+    pub async fn occurrences_in(
+        &self,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    ) -> Result<Vec<RangeOccurrence>> {
+        let rows = sql::all(
+            self.connection,
+            &format!("{IN_RANGE} AND c.shown = 1 ORDER BY o.start_utc, o.event_id"),
+            bind![
+                looked_back(from),
+                to.as_millisecond(),
+                from.as_millisecond()
+            ],
+            read_copy,
+        )
+        .await?;
+        Ok(fold_copies(rows))
+    }
+
+    pub async fn clashes(
+        &self,
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
+        except: &str,
+    ) -> Result<Vec<RangeOccurrence>> {
+        let rows = sql::all(
+            self.connection,
+            &format!("{IN_RANGE}{CLASHING} ORDER BY o.start_utc, o.event_id LIMIT ?5"),
+            bind![
+                looked_back(start),
+                end.as_millisecond(),
+                start.as_millisecond(),
+                except,
+                CLASH_LIMIT
+            ],
+            read_copy,
+        )
+        .await?;
+        Ok(fold_copies(rows))
+    }
+
+    pub async fn uid_of(&self, event: EventId) -> Result<Option<String>> {
+        sql::first(
+            self.connection,
+            "SELECT uid FROM events WHERE id = ?1",
+            [event.get()],
+            |row| row.col(0),
+        )
+        .await
+    }
+
     pub async fn occurrence(&self, cursor: AgendaCursor) -> Result<Option<AgendaEntry>> {
         sql::first(
             self.connection,
@@ -329,7 +412,7 @@ impl CalendarRepository<'_> {
     pub async fn next_of(
         &self,
         events: &[EventId],
-        from: DateTime<Utc>,
+        from: jiff::Timestamp,
     ) -> Result<Vec<AgendaEntry>> {
         if events.is_empty() {
             return Ok(Vec::new());
@@ -449,7 +532,7 @@ impl CalendarRepository<'_> {
         kind: ChangeKind,
         base: Option<(&[u8], Option<&str>)>,
         href: Option<&str>,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<EventChangeId> {
         let (object, etag) =
             base.map_or((None, None), |(object, etag)| (Some(object.to_vec()), etag));
@@ -551,7 +634,7 @@ impl CalendarRepository<'_> {
         &self,
         calendar: CalendarId,
         token: Option<&str>,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
     ) -> Result<()> {
         sql::execute(
             self.connection,
@@ -683,7 +766,7 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
-    pub async fn pending_by(&self, at: DateTime<Utc>, limit: u32) -> Result<Vec<DueReminder>> {
+    pub async fn pending_by(&self, at: jiff::Timestamp, limit: u32) -> Result<Vec<DueReminder>> {
         sql::all(
             self.connection,
             "SELECT r.event_id, r.occurrence_start_utc, r.due_at, e.title FROM event_reminders r
@@ -703,7 +786,7 @@ impl CalendarRepository<'_> {
         .await
     }
 
-    pub async fn next_reminder(&self) -> Result<Option<DateTime<Utc>>> {
+    pub async fn next_reminder(&self) -> Result<Option<jiff::Timestamp>> {
         let at: Option<i64> = sql::first(
             self.connection,
             "SELECT due_at FROM event_reminders WHERE state = 'pending' ORDER BY due_at LIMIT 1",
@@ -730,7 +813,7 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
-    pub async fn snooze_reminder(&self, due: &DueReminder, until: DateTime<Utc>) -> Result<()> {
+    pub async fn snooze_reminder(&self, due: &DueReminder, until: jiff::Timestamp) -> Result<()> {
         self.settle_reminder(due, ReminderState::Snoozed).await?;
         self.plan_reminders(&[PlannedReminder {
             event: due.event,
@@ -759,6 +842,70 @@ fn status_text(status: EventStatus) -> &'static str {
     }
 }
 
+struct Copy {
+    entry: AgendaEntry,
+    uid: String,
+    writable: bool,
+}
+
+fn read_copy(row: &Row) -> Result<Copy> {
+    Ok(Copy {
+        entry: read_entry(row)?,
+        uid: row.col(14)?,
+        writable: row.col(15)?,
+    })
+}
+
+fn fold_copies(rows: Vec<Copy>) -> Vec<RangeOccurrence> {
+    let mut folded: Vec<RangeOccurrence> = Vec::new();
+    let mut at: std::collections::HashMap<(String, Option<String>, i64), usize> =
+        std::collections::HashMap::new();
+    let mut primary: Vec<(bool, CalendarId)> = Vec::new();
+    for Copy {
+        entry,
+        uid,
+        writable,
+    } in rows
+    {
+        let mark = CalendarMark {
+            calendar: entry.calendar,
+            name: entry.calendar_name.clone(),
+            colour: entry.colour.clone(),
+            writable,
+        };
+        let key = (
+            uid.clone(),
+            entry.recurrence_id.clone(),
+            entry.start.as_millisecond(),
+        );
+        let rank = (!writable, entry.calendar);
+        match at.get(&key) {
+            None => {
+                at.insert(key, folded.len());
+                primary.push(rank);
+                folded.push(RangeOccurrence {
+                    entry,
+                    uid,
+                    calendars: vec![mark],
+                });
+            }
+            Some(&slot) => {
+                if rank < primary[slot] {
+                    primary[slot] = rank;
+                    folded[slot].entry = entry;
+                }
+                folded[slot].calendars.push(mark);
+            }
+        }
+    }
+    for found in &mut folded {
+        found
+            .calendars
+            .sort_by_key(|mark| (!mark.writable, mark.calendar));
+    }
+    folded
+}
+
 fn read_entry(row: &Row) -> Result<AgendaEntry> {
     let status: String = row.col(11)?;
     Ok(AgendaEntry {
@@ -768,8 +915,8 @@ fn read_entry(row: &Row) -> Result<AgendaEntry> {
         colour: row.col(3)?,
         title: row.col(4)?,
         location: row.col(5)?,
-        start: timestamp_from_millis(row.col(6)?),
-        end: timestamp_from_millis(row.col(7)?),
+        start: from_millis(row.col(6)?),
+        end: from_millis(row.col(7)?),
         all_day: row.col(8)?,
         floating: row.col(9)?,
         recurrence_id: row.col(10)?,

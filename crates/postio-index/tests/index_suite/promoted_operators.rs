@@ -1,6 +1,3 @@
-use std::collections::BTreeSet;
-
-use chrono::{DateTime, TimeZone, Utc};
 use postio_index::index::{ensure_schema, index_headers};
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountId, AccountScope, Message, MessageId, test_corpus};
@@ -9,9 +6,13 @@ use postio_search::{ResultOrder, parse};
 use postio_storage::Connection;
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
+use std::collections::BTreeSet;
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 26, 16, 9, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 26, 16, 9, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn corpus(connection: &Connection) -> (AccountId, Vec<(&'static str, Message)>) {
@@ -30,7 +31,7 @@ async fn corpus(connection: &Connection) -> (AccountId, Vec<(&'static str, Messa
 }
 
 async fn found(connection: &Connection, account: AccountId, text: &str) -> BTreeSet<MessageId> {
-    let query = parse(text, now().date_naive());
+    let query = parse(text, jiff::tz::Offset::UTC.to_datetime(now()).date());
     search(
         connection,
         &SearchRequest {

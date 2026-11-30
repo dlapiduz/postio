@@ -178,7 +178,7 @@ async fn stored(
     mime: &str,
     bytes: &[u8],
 ) -> AttachmentId {
-    let mut message = Message::new(account, inbox, chrono::Utc::now());
+    let mut message = Message::new(account, inbox, jiff::Timestamp::now());
     message.subject = Some("Quarterly figures".to_owned());
     let mut attachment = postio_model::Attachment::new(MessageId::UNASSIGNED, mime, 100);
     attachment.filename = Some(name.to_owned());

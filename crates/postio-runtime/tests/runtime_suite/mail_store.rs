@@ -25,9 +25,10 @@ impl Fake {
             from: None,
             subject: Some(format!("message {position}")),
             preview: None,
-            received_at: Utc
-                .timestamp_opt(1_700_000_000 - position as i64, 0)
-                .unwrap(),
+            received_at: postio_model::chrono_bridge::to_timestamp(
+                Utc.timestamp_opt(1_700_000_000 - position as i64, 0)
+                    .unwrap(),
+            ),
             seen: position.is_multiple_of(2),
             flagged: false,
             answered: false,

@@ -1,12 +1,10 @@
-use std::time::Duration;
-
-use chrono::Utc;
 use postio_ffi::{
     PickerKindFfi, PickerViewFfi, Session, SessionOptions, SurfaceKindFfi, ToastKindFfi, UiEvent,
 };
 use postio_model::Message;
 use postio_storage::repository::{DraftRepository, MessageRepository};
 use postio_storage::test_support;
+use std::time::Duration;
 
 use crate::focus::{cursor_on_the_first_row, heard};
 
@@ -93,7 +91,7 @@ async fn an_inbox_and_receipts() -> std::sync::Arc<Session> {
         test_support::mailbox(&connection, &account, "Receipts").await;
         let threads = postio_storage::repository::ThreadRepository::new(&connection);
         for (age, subject) in ["Invoice", "Lunch"].into_iter().enumerate() {
-            let at = Utc::now() - chrono::TimeDelta::minutes(age as i64);
+            let at = jiff::Timestamp::now() - jiff::SignedDuration::from_mins(age as i64);
             let mut message = Message::new(account.id, inbox, at);
             message.subject = Some(subject.to_owned());
             message.date = Some(at);

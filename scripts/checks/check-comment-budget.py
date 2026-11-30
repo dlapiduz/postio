@@ -9,6 +9,7 @@ its line fails, naming the remedy; one under it prints the lower number.
 `--update` rewrites the baseline from the tree (only to lower it, or for a
 new crate).
 """
+import subprocess
 import sys
 from pathlib import Path
 
@@ -16,9 +17,17 @@ ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "scripts/checks/comment-budget.txt"
 
 
+def unignored(*patterns):
+    """Files git would track under `patterns`, so a build's generated Swift or Rust never counts."""
+    listed = subprocess.run(
+        ["git", "ls-files", "-z", "--cached", "--others", "--exclude-standard", "--", *patterns],
+        cwd=ROOT, check=True, capture_output=True).stdout.decode().split("\0")
+    return sorted({ROOT / p for p in listed if p and (ROOT / p).is_file()})
+
+
 def counts():
     out = {}
-    for path in sorted(ROOT.glob("crates/*/**/*.rs")):
+    for path in unignored(":(glob)crates/*/**/*.rs"):
         crate = path.relative_to(ROOT).parts[1]
         n = sum(1 for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
                 if line.lstrip().startswith("//"))
@@ -26,7 +35,7 @@ def counts():
     out["macos"] = sum(
         sum(1 for line in p.read_text(encoding="utf-8", errors="replace").splitlines()
             if line.lstrip().startswith("//"))
-        for p in ROOT.glob("macos/**/*.swift"))
+        for p in unignored(":(glob)macos/**/*.swift"))
     return out
 
 

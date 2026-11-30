@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions};
 use postio_model::{EmailAddress, Label, Message};
 use postio_storage::repository::{ContactRepository, LabelRepository, MessageRepository};
@@ -18,7 +17,7 @@ async fn world() -> World {
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
     test_support::mailbox(&connection, &account, "Receipts").await;
     test_support::mailbox(&connection, &account, "Wayland-devel").await;
-    let mut sighting = Message::new(account.id, inbox, Utc::now());
+    let mut sighting = Message::new(account.id, inbox, jiff::Timestamp::now());
     sighting.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     ContactRepository::new(&connection)
         .record_message(&sighting, &[])
@@ -30,7 +29,7 @@ async fn world() -> World {
         .await
         .expect("a label")
         .get();
-    let mut message = Message::new(account.id, inbox, Utc::now());
+    let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
     MessageRepository::new(&connection)
         .create(&mut message)
         .await

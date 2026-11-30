@@ -1,7 +1,5 @@
 //! Running a search, and cutting each hit's excerpt: how many hits one run brings back and which
 //! text is highlighted are product decisions, so they live here once for every frontend.
-
-use chrono::Utc;
 use postio_index::executor::ConversationRequest;
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, AddressId, EmailAddress, LabelId, MailboxId, MessageId};
@@ -57,7 +55,7 @@ pub async fn execute_with_snippets(
     if results.total_hits == 0
         && let Some(offer) = results.suggestion.clone()
     {
-        let offered = postio_search::parse(&offer.term, postio_ui::clock::now().date_naive());
+        let offered = postio_search::parse(&offer.term, (postio_ui::clock::now()).clone().date());
         if let Some(mut found) = run(connection, account, &offered, scope, order).await
             && found.total_hits > 0
         {
@@ -99,7 +97,7 @@ async fn run(
             limit: HIT_LIMIT,
             order,
         },
-        postio_ui::clock::now().with_timezone(&Utc),
+        (postio_ui::clock::now()).clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))
@@ -178,9 +176,9 @@ pub async fn conversations(
             order,
             offset,
             limit,
-            today: now.date_naive(),
+            today: now.clone().date(),
         },
-        now.with_timezone(&Utc),
+        now.clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the conversation search did not run"))
@@ -215,7 +213,7 @@ pub async fn files(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: now.date_naive(),
+            today: now.clone().date(),
         },
     )
     .await
@@ -241,7 +239,7 @@ pub async fn people(
             order: ConversationOrder::Newest,
             offset,
             limit,
-            today: now.date_naive(),
+            today: now.clone().date(),
         },
     )
     .await
@@ -267,9 +265,9 @@ pub async fn matching(
             order: ConversationOrder::Newest,
             offset: 0,
             limit: u32::MAX,
-            today: now.date_naive(),
+            today: now.clone().date(),
         },
-        now.with_timezone(&Utc),
+        now.clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the match to act on could not be walked"))
@@ -897,7 +895,7 @@ pub async fn relaxations(
     connection: &Checkout,
     account: AccountScope,
     query: &ParsedQuery,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
 ) -> Option<
     Vec<(
         postio_search::relax::Relaxation,
@@ -967,7 +965,7 @@ pub async fn stats(
     mailboxes: &[MailboxId],
     group_by: postio_search::results::GroupBy,
     groups: usize,
-    today: chrono::NaiveDate,
+    today: jiff::civil::Date,
 ) -> Option<postio_search::results::MailStats> {
     use postio_search::results::{GroupBy, MailStats, STATS_CAP, StatsGroup};
     use std::collections::{HashMap, HashSet};
@@ -1019,7 +1017,7 @@ pub async fn stats(
                 .rsplit_once('@')
                 .map(|(_, domain)| domain.to_owned())
                 .unwrap_or(address),
-            GroupBy::Month => hit.received_at.format("%Y-%m").to_string(),
+            GroupBy::Month => hit.received_at.strftime("%Y-%m").to_string(),
         };
         let group = by_key.entry(key.clone()).or_insert_with(|| StatsGroup {
             key,
@@ -1070,7 +1068,7 @@ async fn limited(
             limit,
             order,
         },
-        postio_ui::clock::now().with_timezone(&Utc),
+        (postio_ui::clock::now()).clone().timestamp(),
     )
     .await
     .map_err(|error| tracing::warn!(%error, "the search did not run"))

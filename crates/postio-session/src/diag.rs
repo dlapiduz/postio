@@ -77,7 +77,7 @@ impl Report {
         use postio_search::ResultOrder;
         use postio_search::facets::Scope;
 
-        let today = postio_ui::clock::now().date_naive();
+        let today = (postio_ui::clock::now()).clone().date();
         let quoted = format!("\"{words}\"");
         for (label, typed) in [("as typed", words), ("quoted", quoted.as_str())] {
             let parsed = postio_search::parse(typed, today);

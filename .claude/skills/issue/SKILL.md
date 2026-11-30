@@ -63,7 +63,7 @@ scripts/issue-land.sh --detach --no-merge     # PR for a human first; say why
 
 **A landing costs you at most five minutes.** It formats, runs clippy, your crates' units and `scripts/check.sh` (a 300 s budget), commits, rebases, pushes, opens a PR closing the issue and arms auto-merge. PRs land **squashed**.
 - Then report the PR number; never wait on CI. PR checks run unattended; the full suite and the frontends run on `main` after each merge.
-- While `main` is red only a `fixes-nightly` PR merges.
+- Red `main`: only the fix merges, landed with `--fixes-nightly`.
 - A watchdog stops a landing stuck past 20 minutes and names the phase (`--status`).
 
 **Opening a PR by hand** (from a host that cannot build a crate the branch touches) skips the gates, so run what the host can: `scripts/check.sh`, the suites you touched, `scripts/doc-check.sh` (rustdoc under CI's flags). Then `gh pr merge <n> --auto --squash`.

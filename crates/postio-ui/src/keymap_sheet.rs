@@ -164,7 +164,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::EditConfig
         | C::Quit
         | C::CloseWindow
-        | C::GoToCalendar => Some(G::GoAndFind),
+        | C::GoToCalendar
+        | C::GoToMail => Some(G::GoAndFind),
 
         C::SaveSearch
         | C::BackToWords
@@ -220,6 +221,12 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CaptureWrite => Some(G::Obsidian),
 
         C::CalendarAgenda
+        | C::CalendarDay
+        | C::CalendarPlan
+        | C::CalendarWeek
+        | C::CalendarMonth
+        | C::CalendarPreviousDay
+        | C::CalendarNextDay
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday

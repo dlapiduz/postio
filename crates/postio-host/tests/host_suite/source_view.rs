@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_model::test_corpus;
 use postio_model::{BodyState, Message, MessageId};
 use postio_storage::repository::{MessageRepository, StoredBody};
@@ -35,7 +34,7 @@ impl Scene {
     pub(crate) async fn file(&self, fixture: &str, raw: bool) -> MessageId {
         let bytes = test_corpus::load(fixture).bytes();
         let parsed = postio_model::mime::parse(bytes);
-        let mut message = parsed.into_message(self.account.id, self.inbox, Utc::now());
+        let mut message = parsed.into_message(self.account.id, self.inbox, jiff::Timestamp::now());
         if raw {
             message.raw_blob_id = Some(self.blobs.put(bytes).expect("the raw source is kept"));
         }
@@ -60,7 +59,7 @@ impl Scene {
     }
 
     pub(crate) async fn file_envelope_only(&self) -> MessageId {
-        let mut message = Message::new(self.account.id, self.inbox, Utc::now());
+        let mut message = Message::new(self.account.id, self.inbox, jiff::Timestamp::now());
         message.subject = Some("Not downloaded".to_owned());
         let connection = self.database.connect().await.expect("a connection");
         MessageRepository::new(&connection)
@@ -391,12 +390,24 @@ fn the_source_surface_names_no_renderer() {
             })
             .map(|entry| entry.expect("a directory entry").path()),
     );
+    for mac in [
+        "PostioKit/SourceModel.swift",
+        "PostioAppKit/SourcePanel.swift",
+        "PostioAppKit/SourceWindowHost.swift",
+    ] {
+        files.push(root.join("macos/Sources").join(mac));
+    }
     for file in files {
         let text = std::fs::read_to_string(&file).expect("readable source");
         for refused in [
             "postio_render",
             "webkit",
+            "WebKit",
             "WebView",
+            "ReaderPolicy",
+            "ReaderView",
+            "MessageBodyView",
+            "focus_reader_document",
             "LinkButton",
             "use_markup",
             "set_markup",

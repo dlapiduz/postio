@@ -192,7 +192,7 @@ mod tests {
 
     #[test]
     fn a_parsed_message_says_what_its_promoted_headers_say() {
-        let at = chrono::DateTime::<chrono::Utc>::UNIX_EPOCH;
+        let at = jiff::Timestamp::UNIX_EPOCH;
         let (account, mailbox) = (crate::AccountId::new(1), crate::MailboxId::new(1));
         let newsletter = b"From: Ledger <news@ledger.example>\r\n\
                            List-Unsubscribe: <https://ledger.example/u/9>\r\n\

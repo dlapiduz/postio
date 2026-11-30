@@ -1,7 +1,5 @@
 //! Strong patterns only: automated mail is full of amounts and dates that ask nothing.
 
-use chrono::{DateTime, Local, TimeZone, Utc};
-
 use super::{
     contains_word, deadline, ends_in_question_mark, lexicon, sentences, starts_with_words,
     straightened,
@@ -11,7 +9,10 @@ use crate::outcome::{MarkedBy, MarkerCandidate, MarkerKind};
 
 pub(crate) fn notice(message: &BodyMessage<'_>, text: &OwnText<'_>) -> Option<MarkerCandidate> {
     let mail = message.filed.message;
-    let sent = mail.date.unwrap_or(mail.received_at).with_timezone(&Local);
+    let sent = mail
+        .date
+        .unwrap_or(mail.received_at)
+        .to_zoned_datetime(jiff::tz::TimeZone::system());
     let whole = flat(text.as_str());
     if lexicon::NOTICE_NO_ACTION
         .iter()
@@ -38,7 +39,7 @@ pub(crate) fn notice(message: &BodyMessage<'_>, text: &OwnText<'_>) -> Option<Ma
                 span: Some(clause.span.clone()),
                 starts_at: None,
                 ends_at: None,
-                due_at: due.map(|due| due.with_timezone(&Utc)),
+                due_at: due.map(|due| due.timestamp()),
                 invite: None,
                 by: MarkedBy::Notice,
             });
@@ -56,7 +57,7 @@ fn flat(text: &str) -> String {
 }
 
 /// `Some(None)`: owed with no day, which only an overdue amount is.
-fn obligation<Tz: TimeZone>(lower: &str, sent: &DateTime<Tz>) -> Option<Option<DateTime<Tz>>> {
+fn obligation(lower: &str, sent: &jiff::ZonedDateTime) -> Option<Option<jiff::ZonedDateTime>> {
     let day = || deadline::deadline_after(lower, sent, lexicon::NOTICE_DAYS);
     let has = |phrases: &[&str]| phrases.iter().any(|phrase| lower.contains(phrase));
     let amount = amount(lower);

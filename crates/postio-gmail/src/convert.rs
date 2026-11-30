@@ -1,4 +1,3 @@
-use chrono::{DateTime, Utc};
 use io_gmail::v1::rest::labels::GmailLabel;
 use io_gmail::v1::rest::labels::GmailLabelType;
 use io_gmail::v1::rest::messages::{GmailMessage, GmailMessageHeader};
@@ -86,8 +85,8 @@ pub(crate) fn fetched(message: &GmailMessage, position: u32) -> Option<FetchedMe
             .internal_date
             .as_deref()
             .and_then(|millis| millis.parse::<i64>().ok())
-            .and_then(DateTime::<Utc>::from_timestamp_millis)
-            .unwrap_or_else(Utc::now),
+            .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok())
+            .unwrap_or_else(jiff::Timestamp::now),
         size: message.size_estimate.unwrap_or_default(),
         envelope: Some(envelope(headers)),
         structure: None,
@@ -111,11 +110,7 @@ fn envelope(headers: &[GmailMessageHeader]) -> Envelope {
             .map(|header| header.value.clone())
     };
     Envelope {
-        date: header("Date").and_then(|value| {
-            DateTime::parse_from_rfc2822(&value)
-                .ok()
-                .map(|date| date.with_timezone(&Utc))
-        }),
+        date: header("Date").and_then(|value| postio_account::chrono_edge::parse_rfc2822(&value)),
         subject: header("Subject"),
         from: addresses(header("From")),
         sender: addresses(header("Sender")).into_iter().next(),

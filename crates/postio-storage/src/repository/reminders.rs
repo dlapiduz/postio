@@ -5,7 +5,6 @@
 //! had surfaced); fired by the due timer on the engine's tick. Like a snooze, a reminder lives in
 //! the store, so a resync forgets it (research R14).
 
-use chrono::{DateTime, Utc};
 use postio_model::ids::{MailboxId, MessageId, ReminderId, ThreadId};
 
 use super::{from_millis, to_millis};
@@ -20,11 +19,11 @@ pub struct Reminder {
     pub id: ReminderId,
     pub thread: ThreadId,
     pub anchor: MessageId,
-    pub set_at: DateTime<Utc>,
-    pub due_at: DateTime<Utc>,
-    pub fired_at: Option<DateTime<Utc>>,
-    pub cancelled_at: Option<DateTime<Utc>>,
-    pub settled_at: Option<DateTime<Utc>>,
+    pub set_at: jiff::Timestamp,
+    pub due_at: jiff::Timestamp,
+    pub fired_at: Option<jiff::Timestamp>,
+    pub cancelled_at: Option<jiff::Timestamp>,
+    pub settled_at: Option<jiff::Timestamp>,
 }
 
 impl Reminder {
@@ -67,8 +66,8 @@ impl<'a> ReminderRepository<'a> {
         &self,
         thread: ThreadId,
         anchor: MessageId,
-        due_at: DateTime<Utc>,
-        at: DateTime<Utc>,
+        due_at: jiff::Timestamp,
+        at: jiff::Timestamp,
     ) -> Result<ReminderId> {
         sql::in_scope(self.connection, |scope| async move {
             let repository = ReminderRepository::new(&scope);
@@ -136,7 +135,7 @@ impl<'a> ReminderRepository<'a> {
     }
 
     /// One statement, over `idx_reminders_standing`.
-    pub async fn due(&self, now: DateTime<Utc>) -> Result<Vec<Reminder>> {
+    pub async fn due(&self, now: jiff::Timestamp) -> Result<Vec<Reminder>> {
         sql::all(
             self.connection,
             Self::explain_due(),
@@ -155,7 +154,7 @@ impl<'a> ReminderRepository<'a> {
           ORDER BY due_at LIMIT 256"
     }
 
-    pub async fn fire(&self, id: ReminderId, at: DateTime<Utc>) -> Result<bool> {
+    pub async fn fire(&self, id: ReminderId, at: jiff::Timestamp) -> Result<bool> {
         let fired = sql::execute(
             self.connection,
             &format!(
@@ -168,7 +167,7 @@ impl<'a> ReminderRepository<'a> {
         Ok(fired > 0)
     }
 
-    pub async fn cancel(&self, id: ReminderId, at: DateTime<Utc>) -> Result<bool> {
+    pub async fn cancel(&self, id: ReminderId, at: jiff::Timestamp) -> Result<bool> {
         let cancelled = sql::execute(
             self.connection,
             &format!(
@@ -181,7 +180,7 @@ impl<'a> ReminderRepository<'a> {
         Ok(cancelled > 0)
     }
 
-    pub async fn settle(&self, id: ReminderId, at: DateTime<Utc>) -> Result<bool> {
+    pub async fn settle(&self, id: ReminderId, at: jiff::Timestamp) -> Result<bool> {
         let settled = sql::execute(
             self.connection,
             &format!("UPDATE reminders SET settled_at = ?2 WHERE id = ?1 AND {STANDING}"),
@@ -197,7 +196,7 @@ impl<'a> ReminderRepository<'a> {
     pub async fn writers_since(
         &self,
         thread: ThreadId,
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
     ) -> Result<Vec<String>> {
         sql::all(
             self.connection,
@@ -268,7 +267,7 @@ impl<'a> ReminderRepository<'a> {
 }
 
 fn read_reminder(row: &Row) -> Result<Reminder> {
-    let time = |index: usize| -> Result<Option<DateTime<Utc>>> {
+    let time = |index: usize| -> Result<Option<jiff::Timestamp>> {
         Ok(row.col::<Option<i64>>(index)?.map(from_millis))
     };
     Ok(Reminder {

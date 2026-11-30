@@ -6,7 +6,6 @@ use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
 use adw::prelude::*;
-use chrono::NaiveDate;
 use gtk::glib;
 use postio_client::Client;
 use postio_client::protocol::VaultPicture;
@@ -46,7 +45,7 @@ pub struct CaptureSheet {
     due_box: gtk::Box,
     due_day: gtk::Label,
     picks: gtk::Box,
-    due: Cell<Option<NaiveDate>>,
+    due: Cell<Option<jiff::civil::Date>>,
     project_title: gtk::Label,
     project_name: gtk::Label,
     project_note: gtk::Label,
@@ -475,7 +474,7 @@ impl CaptureSheet {
             self.picks.remove(&child);
         }
         let chosen = self.due.get();
-        let picks = capture::quick_picks(postio_ui::clock::now().date_naive(), chosen);
+        let picks = capture::quick_picks((postio_ui::clock::now()).clone().date(), chosen);
         for capture::Pick { words, day } in picks {
             let pick = gtk::ToggleButton::with_label(&words);
             let kind = if day == chosen {
@@ -669,7 +668,9 @@ impl CaptureSheet {
                     if let Some(sheet) = weak.upgrade() {
                         let said = due.map_or_else(
                             || format!("Task added to {place}"),
-                            |day| format!("Task added to {place} \u{b7} due {}", day.format("%a")),
+                            |day| {
+                                format!("Task added to {place} \u{b7} due {}", day.strftime("%a"))
+                            },
                         );
                         sheet.done(written.map(|_| said));
                     }

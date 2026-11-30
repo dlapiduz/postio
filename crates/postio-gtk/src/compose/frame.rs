@@ -6,7 +6,6 @@ use std::collections::HashMap;
 use std::rc::Rc;
 
 use adw::prelude::*;
-use chrono::{DateTime, Utc};
 use gtk::{gio, glib};
 use postio_core::{CommandId, Keymap};
 use postio_model::{Draft, DraftKind, Label, LabelId};
@@ -47,7 +46,7 @@ pub struct Frame {
     attach: gtk::Button,
     pub remind: gtk::Button,
     remind_key: RefCell<Option<String>>,
-    remind_at: Cell<Option<DateTime<Utc>>>,
+    remind_at: Cell<Option<jiff::Timestamp>>,
     known: RefCell<HashMap<LabelId, Label>>,
     thread_labels: Cell<bool>,
 }
@@ -198,7 +197,7 @@ impl Frame {
             move |_, parameter| {
                 if let Some(when) = parameter
                     .and_then(|value| value.get::<i64>())
-                    .and_then(DateTime::<Utc>::from_timestamp_millis)
+                    .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok())
                 {
                     composer.send_later(when);
                 }
@@ -252,7 +251,7 @@ impl Frame {
             }));
     }
 
-    fn draw_remind(&self, at: Option<DateTime<Utc>>) {
+    fn draw_remind(&self, at: Option<jiff::Timestamp>) {
         self.remind_at.set(at);
         self.remind.set_child(Some(&labelled(
             &remind_words(at),
@@ -268,14 +267,10 @@ impl Frame {
         self.title.set_text(title(draft.kind));
         self.summary.replace(summary(draft));
         self.draw_subtitle();
-        self.draw_remind(
-            draft
-                .remind_at
-                .map(postio_model::chrono_bridge::from_timestamp),
-        );
+        self.draw_remind(draft.remind_at);
     }
 
-    pub fn saved(&self, at: DateTime<Utc>) {
+    pub fn saved(&self, at: jiff::Timestamp) {
         self.note.replace(saved_at(at));
         self.draw_subtitle();
     }
@@ -292,11 +287,13 @@ impl Frame {
 
     pub fn pop_send_later(&self) {
         let menu = gio::Menu::new();
-        for (label, when) in postio_ui::schedule::schedule_presets(postio_ui::clock::now()) {
+        for (label, when) in
+            postio_ui::schedule::schedule_presets((postio_ui::clock::now()).clone())
+        {
             let item = gio::MenuItem::new(Some(label), None);
             item.set_action_and_target_value(
                 Some("focus-send-later.choose"),
-                Some(&when.with_timezone(&Utc).timestamp_millis().to_variant()),
+                Some(&when.clone().timestamp().as_millisecond().to_variant()),
             );
             menu.append_item(&item);
         }

@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::{BodyState, MailboxRole};
 use postio_storage::repository::{DraftRepository, MailboxRepository, MessageRepository};
 use postio_storage::seed::{
@@ -116,7 +115,10 @@ async fn downloaded_seeds_have_bodies_and_the_rest_do_not() {
 async fn recent_mail_is_in_the_last_month_with_its_bodies() {
     let database = test_support::memory().await;
     let report = seed_small(&database, 5).await;
-    let now = Utc.with_ymd_and_hms(2026, 9, 29, 9, 0, 0).unwrap();
+    let now = jiff::civil::datetime(2026, 9, 29, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let ids = seed_recent_with_bodies(&database, &report, 25, now, 11).await;
     assert_eq!(ids.len(), 25);
 
@@ -125,7 +127,7 @@ async fn recent_mail_is_in_the_last_month_with_its_bodies() {
     for id in &ids {
         let message = messages.get(*id).await.expect("a read").expect("there");
         assert!(message.received_at <= now);
-        assert!(now - message.received_at < chrono::TimeDelta::days(30));
+        assert!(now - message.received_at < jiff::SignedDuration::from_hours(24 * 30));
         assert_eq!(message.sync.body_state, BodyState::Full);
         assert!(
             messages
@@ -143,7 +145,10 @@ async fn recent_mail_is_in_the_last_month_with_its_bodies() {
 async fn dressing_a_store_for_a_picture_leaves_what_a_picture_shows() {
     let database = test_support::memory().await;
     let report = seed_small(&database, 9).await;
-    let at = Utc.with_ymd_and_hms(2026, 9, 29, 8, 0, 0).unwrap();
+    let at = jiff::civil::datetime(2026, 9, 29, 8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
 
     stamp_synced(&database, &report, at).await;
     queue_one_to_send(&database, report.account.id, at).await;
@@ -155,12 +160,7 @@ async fn dressing_a_store_for_a_picture_leaves_what_a_picture_shows() {
         .await
         .expect("a read")
     {
-        assert_eq!(
-            mailbox.last_synced_at,
-            Some(postio_model::chrono_bridge::to_timestamp(at)),
-            "{}",
-            mailbox.path
-        );
+        assert_eq!(mailbox.last_synced_at, Some(at), "{}", mailbox.path);
     }
     let drafts = DraftRepository::new(&connection)
         .list_for_account(report.account.id)

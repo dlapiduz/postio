@@ -1,6 +1,6 @@
 //! The Contacts view's words and shapes without a toolkit; a toolkit adds no word of its own.
 
-use chrono::{DateTime, Datelike, Local, Utc, Weekday};
+use jiff::civil::Weekday;
 use postio_core::{CommandId, Keymap};
 use postio_model::{
     CARD_RECENT, ContactArrival, ContactCardRead, ContactKind, ContactListRow, ContactTab,
@@ -153,17 +153,17 @@ pub fn tag_of(row: &ContactListRow) -> Option<String> {
     }
 }
 
-pub fn when_word(at: Option<DateTime<Utc>>, now: DateTime<Local>) -> String {
+pub fn when_word(at: Option<jiff::Timestamp>, now: jiff::ZonedDateTime) -> String {
     let Some(at) = at else {
         return String::new();
     };
-    let local = at.with_timezone(&now.timezone());
-    let days = (now.date_naive() - local.date_naive()).num_days();
+    let local = at.to_zoned_datetime(now.time_zone().clone());
+    let days = i64::from((now.date() - local.date()).get_days());
     match days {
         ..=0 => "today".to_owned(),
-        1..=6 => local.format("%a").to_string(),
-        _ if local.year() == now.year() => local.format("%-d %b").to_string(),
-        _ => local.format("%b %Y").to_string(),
+        1..=6 => local.strftime("%a").to_string(),
+        _ if local.year() == now.year() => local.strftime("%-d %b").to_string(),
+        _ => local.strftime("%b %Y").to_string(),
     }
 }
 
@@ -199,7 +199,7 @@ pub struct RowView {
 }
 
 /// `before` is the previous row's sort key; `None` for the first row.
-pub fn row(row: &ContactListRow, before: Option<&str>, now: DateTime<Local>) -> RowView {
+pub fn row(row: &ContactListRow, before: Option<&str>, now: jiff::ZonedDateTime) -> RowView {
     let letter = letter_of(&row.sort_key);
     let address = match (&row.preferred, row.address_count) {
         (Some(address), n) if n > 1 => format!("{address} +{}", n - 1),
@@ -213,11 +213,7 @@ pub fn row(row: &ContactListRow, before: Option<&str>, now: DateTime<Local>) -> 
         name: row.name.clone(),
         tag: tag_of(row),
         address,
-        when: when_word(
-            row.last_seen_at
-                .map(postio_model::chrono_bridge::from_timestamp),
-            now,
-        ),
+        when: when_word(row.last_seen_at, now.clone()),
         count_line: count_line(row),
         letter: before
             .map(letter_of)
@@ -404,10 +400,10 @@ pub fn file_kind(name: &str, mime: &str) -> String {
 }
 
 pub fn frequency(recent: &[RecentMessage]) -> Option<(String, Option<Weekday>)> {
-    let mut ins: Vec<DateTime<Utc>> = recent
+    let mut ins: Vec<jiff::Timestamp> = recent
         .iter()
         .filter(|message| !message.outgoing)
-        .map(|message| postio_model::chrono_bridge::from_timestamp(message.at))
+        .map(|message| message.at)
         .collect();
     if ins.len() < 3 {
         return None;
@@ -415,7 +411,7 @@ pub fn frequency(recent: &[RecentMessage]) -> Option<(String, Option<Weekday>)> 
     ins.sort();
     let mut gaps: Vec<i64> = ins
         .windows(2)
-        .map(|pair| (pair[1] - pair[0]).num_hours())
+        .map(|pair| pair[1].duration_since(pair[0]).as_hours())
         .collect();
     gaps.sort();
     let days = gaps[gaps.len() / 2] as f64 / 24.0;
@@ -432,7 +428,10 @@ pub fn frequency(recent: &[RecentMessage]) -> Option<(String, Option<Weekday>)> 
     };
     let mut by_day = [0u32; 7];
     for at in &ins {
-        by_day[at.weekday().num_days_from_monday() as usize] += 1;
+        by_day[jiff::tz::Offset::UTC
+            .to_datetime(*at)
+            .weekday()
+            .to_monday_zero_offset() as usize] += 1;
     }
     let (best, count) = by_day
         .iter()
@@ -440,23 +439,25 @@ pub fn frequency(recent: &[RecentMessage]) -> Option<(String, Option<Weekday>)> 
         .max_by_key(|(_, count)| **count)
         .map(|(day, count)| (day, *count))?;
     let weekday = (word == "weekly" && count * 2 >= ins.len() as u32)
-        .then(|| Weekday::try_from(best as u8).ok())
+        .then(|| Weekday::from_monday_zero_offset(best as i8).ok())
         .flatten();
     Some((word, weekday))
 }
 
 fn weekday_plural(day: Weekday) -> String {
-    format!("on {}s", day)
-        .replace("Mon", "Monday")
-        .replace("Tue", "Tuesday")
-        .replace("Wed", "Wednesday")
-        .replace("Thu", "Thursday")
-        .replace("Fri", "Friday")
-        .replace("Sat", "Saturday")
-        .replace("Sun", "Sunday")
+    let name = match day {
+        Weekday::Monday => "Monday",
+        Weekday::Tuesday => "Tuesday",
+        Weekday::Wednesday => "Wednesday",
+        Weekday::Thursday => "Thursday",
+        Weekday::Friday => "Friday",
+        Weekday::Saturday => "Saturday",
+        Weekday::Sunday => "Sunday",
+    };
+    format!("on {name}s")
 }
 
-pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> CardView {
+pub fn card(card: &ContactCardRead, keymap: &Keymap, now: jiff::ZonedDateTime) -> CardView {
     let person = &card.person;
     let name = person.shown_as().into_owned();
     let first = first_name(person);
@@ -497,13 +498,11 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
             let note = if primary {
                 "primary · replies go here".to_owned()
             } else {
-                match owned
-                    .last_seen_at
-                    .map(postio_model::chrono_bridge::from_timestamp)
-                {
+                match owned.last_seen_at {
                     Some(at) => format!(
                         "last used {} · {}",
-                        at.with_timezone(&now.timezone()).format("%B %Y"),
+                        at.to_zoned_datetime(now.time_zone().clone())
+                            .strftime("%B %Y"),
                         noun(owned.times_seen, "message", "messages")
                     ),
                     None => noun(owned.times_seen, "message", "messages"),
@@ -518,11 +517,11 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                     .iter()
                     .find(|note| note.address == owned.id)
                     .and_then(|note| note.bounced_at)
-                    .map(postio_model::chrono_bridge::from_timestamp)
                     .map(|at| {
                         format!(
                             "bounced {}",
-                            at.with_timezone(&now.timezone()).format("%-d %b")
+                            at.to_zoned_datetime(now.time_zone().clone())
+                                .strftime("%-d %b")
                         )
                     }),
                 can_split: person.addresses.len() > 1,
@@ -670,21 +669,18 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                 caption: "from you".to_owned(),
             },
             Tile {
-                value: reply_word(
-                    stats
-                        .reply_median()
-                        .map(postio_model::chrono_bridge::from_duration),
-                ),
+                value: reply_word(stats.reply_median()),
                 caption: "replies in".to_owned(),
             },
             Tile {
-                value: when_word(
-                    stats.last.map(postio_model::chrono_bridge::from_timestamp),
-                    now,
-                ),
-                caption: match stats.last.map(postio_model::chrono_bridge::from_timestamp) {
+                value: when_word(stats.last, now.clone()),
+                caption: match stats.last {
                     Some(at) => {
-                        format!("last {}", at.with_timezone(&now.timezone()).format("%H:%M"))
+                        format!(
+                            "last {}",
+                            at.to_zoned_datetime(now.time_zone().clone())
+                                .strftime("%H:%M")
+                        )
                     }
                     None => "last".to_owned(),
                 },
@@ -713,17 +709,12 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
                     .unwrap_or_else(|| "between issues".to_owned()),
             },
             Tile {
-                value: when_word(
-                    stats.last.map(postio_model::chrono_bridge::from_timestamp),
-                    now,
-                ),
+                value: when_word(stats.last, now.clone()),
                 caption: "last issue".to_owned(),
             },
         ]
     };
-    let this_month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
-        now.with_timezone(&Utc),
-    ));
+    let this_month = postio_model::month_key(now.timestamp());
     let by_month = |month: i64| {
         stats
             .months
@@ -737,8 +728,9 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
     let tallest = counts.iter().copied().max().unwrap_or(0).max(1) as f32;
     let month_label = |month: i64| {
         let (year, index) = (month.div_euclid(12), month.rem_euclid(12));
-        chrono::NaiveDate::from_ymd_opt(year as i32, index as u32 + 1, 1)
-            .map(|day| day.format("%b %Y").to_string())
+        jiff::civil::Date::new((year as i32) as i16, (index as u32 + 1) as i8, 1)
+            .ok()
+            .map(|day| day.strftime("%b %Y").to_string())
             .unwrap_or_default()
     };
     let months = MonthStrip {
@@ -770,10 +762,7 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: DateTime<Local>) -> Ca
             card.issues
                 .iter()
                 .map(|issue| CardLine {
-                    label: when_word(
-                        Some(postio_model::chrono_bridge::from_timestamp(issue.at)),
-                        now,
-                    ),
+                    label: when_word(Some(issue.at), now.clone()),
                     text: issue.subject.clone(),
                     state: if issue.opened { "opened" } else { "not opened" }.to_owned(),
                     yours: false,
@@ -887,7 +876,6 @@ mod tests {
         assert_eq!(this_computer(&on(Platform::Apple)), "this Mac");
         assert_eq!(this_computer(&on(Platform::Freedesktop)), "this computer");
     }
-    use chrono::TimeZone;
     use postio_model::{
         AddressId, Contact, ContactAddress, ContactId, ContactSettings, ContactSource,
         ContactState, ContactStats, EmailAddress, FileChip, IssueRead, MessageId, OpenItem,
@@ -896,8 +884,10 @@ mod tests {
 
     use super::*;
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 26, 16, 5, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 16, 5, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn keymap() -> Keymap {
@@ -913,9 +903,7 @@ mod tests {
             name: name.to_owned(),
             preferred: Some("ada@example.org".to_owned()),
             address_count: 3,
-            last_seen_at: Some(postio_model::chrono_bridge::to_timestamp(
-                now().with_timezone(&Utc),
-            )),
+            last_seen_at: Some(now().timestamp()),
             source: ContactSource::Mail,
             state: ContactState::Live,
             sort_key: name.to_lowercase(),
@@ -1054,9 +1042,12 @@ mod tests {
     fn address(id: i64, email: &str, name: Option<&str>, seen: u32) -> ContactAddress {
         let mut owned = ContactAddress::new(AddressId::new(id), EmailAddress::new(name, email));
         owned.times_seen = seen;
-        owned.last_seen_at = Some(postio_model::chrono_bridge::to_timestamp(
-            Utc.with_ymd_and_hms(2025, 3, 4, 9, 0, 0).unwrap(),
-        ));
+        owned.last_seen_at = Some(
+            jiff::civil::datetime(2025, 3, 4, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
+        );
         owned
     }
 
@@ -1065,7 +1056,7 @@ mod tests {
         person.id = ContactId::new(7);
         person.title = Some("Finance lead".into());
         person.organization = Some("Northwind Partners".into());
-        person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
+        person.saved_at = Some(jiff::Timestamp::now());
         person.note = Some("Prefers numbers in a sheet.".into());
         person
             .addresses
@@ -1073,9 +1064,7 @@ mod tests {
         person
             .addresses
             .push(address(3, "ada.moreno@example.com", Some("Ada M."), 6));
-        let month = postio_model::month_key(postio_model::chrono_bridge::to_timestamp(
-            now().with_timezone(&Utc),
-        ));
+        let month = postio_model::month_key(now().timestamp());
         ContactCardRead {
             person,
             groups: vec!["Atlas core".into(), "Finance".into()],
@@ -1083,9 +1072,7 @@ mod tests {
                 messages: 431,
                 from_you: 168,
                 opened: 400,
-                last: Some(postio_model::chrono_bridge::to_timestamp(
-                    now().with_timezone(&Utc),
-                )),
+                last: Some(now().timestamp()),
                 months: vec![(month - 11, 10), (month - 1, 20), (month, 40)],
                 recent: Vec::new(),
             },
@@ -1213,9 +1200,10 @@ mod tests {
         list.issues = vec![IssueRead {
             message: MessageId::new(9),
             subject: "Minutes".into(),
-            at: postio_model::chrono_bridge::to_timestamp(
-                Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
-            ),
+            at: jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap()
+                .timestamp(),
             opened: false,
         }];
         let view = card(&list, &keymap(), now());
@@ -1261,10 +1249,11 @@ mod tests {
         news.stats.recent = (0..4)
             .map(|week| RecentMessage {
                 message: MessageId::new(week + 1),
-                at: postio_model::chrono_bridge::to_timestamp(
-                    Utc.with_ymd_and_hms(2026, 9, 5, 12, 0, 0).unwrap()
-                        + chrono::Duration::days(7 * week),
-                ),
+                at: jiff::civil::datetime(2026, 9, 5, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp()
+                    + jiff::SignedDuration::from_hours(24 * (7 * week)),
                 outgoing: false,
             })
             .collect();
@@ -1274,17 +1263,19 @@ mod tests {
             IssueRead {
                 message: MessageId::new(4),
                 subject: "The quiet season".into(),
-                at: postio_model::chrono_bridge::to_timestamp(
-                    Utc.with_ymd_and_hms(2026, 9, 26, 12, 0, 0).unwrap(),
-                ),
+                at: jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp(),
                 opened: false,
             },
             IssueRead {
                 message: MessageId::new(3),
                 subject: "Seed saving, done properly".into(),
-                at: postio_model::chrono_bridge::to_timestamp(
-                    Utc.with_ymd_and_hms(2026, 9, 19, 12, 0, 0).unwrap(),
-                ),
+                at: jiff::civil::datetime(2026, 9, 19, 12, 0, 0, 0)
+                    .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                    .unwrap()
+                    .timestamp(),
                 opened: true,
             },
         ];

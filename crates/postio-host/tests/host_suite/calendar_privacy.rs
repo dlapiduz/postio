@@ -47,9 +47,15 @@ async fn a_hostile_event_is_stored_listed_opened_and_found_with_no_connection() 
         .await
         .expect("a read")
         .expect("the event");
-    let found = search_events(&database, "quarterly", &Utc, now, 10)
-        .await
-        .expect("searched");
+    let found = search_events(
+        &database,
+        "quarterly",
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now),
+        10,
+    )
+    .await
+    .expect("searched");
 
     assert!(
         detail.notes.contains("https://meet.example.net/j/123"),
