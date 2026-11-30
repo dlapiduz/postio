@@ -3066,8 +3066,8 @@ button.focus-open-mark {
 }
 
 .focus-grid-conflict-chosen {
-  border-color: var(--postio-accent);
-  background-color: var(--postio-accent-soft);
+  border-color: var(--postio-selected-border);
+  background-color: var(--postio-selected-bg);
 }
 
 .focus-grid-conflict-here {
