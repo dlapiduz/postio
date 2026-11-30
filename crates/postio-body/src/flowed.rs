@@ -20,6 +20,8 @@ pub fn wrap(text: &str, prefix: &str, width: usize) -> String {
         .saturating_sub(1)
         .max(1);
 
+    // A space before a hard break would read as a soft one (RFC 3676 §4.2).
+    let text = text.trim_end_matches(' ');
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     for word in text.split(' ') {
@@ -36,8 +38,6 @@ pub fn wrap(text: &str, prefix: &str, width: usize) -> String {
         }
         current.push_str(word);
     }
-    // A space before a hard break would read as a soft one (RFC 3676 §4.2).
-    current.truncate(current.trim_end_matches(' ').len());
     lines.push(current);
 
     let last = lines.len() - 1;
@@ -84,6 +84,11 @@ fn stuff(line: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_line_wrapping_at_its_trailing_space_ends_on_a_word() {
+        assert_eq!(wrap("hello there ", "", 6), "hello \nthere");
+    }
 
     #[test]
     fn short_text_is_one_unstuffed_line() {
