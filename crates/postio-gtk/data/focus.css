@@ -2788,6 +2788,47 @@ button.postio-button-ghost.focus-thread-menu-entry {
   font-size: var(--postio-text-title);
 }
 
+/* Add account from Calendar (spec 017 screen 08): the mail accounts in one
+   bordered list, the chosen one wearing the neutral selection. */
+.focus-calendar-accounts {
+  min-width: 40em;
+}
+
+.focus-calendar-accounts-rows {
+  border: 1px solid var(--postio-hairline);
+  border-radius: var(--postio-radius-lg);
+}
+
+.focus-calendar-accounts-row {
+  padding: var(--postio-space-3) var(--postio-space-4);
+  border-bottom: 1px solid var(--postio-hairline);
+}
+
+.focus-calendar-accounts-row:last-child {
+  border-bottom: none;
+}
+
+.focus-calendar-accounts-row:hover {
+  background-color: var(--postio-hover-bg);
+}
+
+.focus-calendar-accounts-row.focus-calendar-accounts-selected {
+  background-color: var(--postio-selected-bg);
+}
+
+.focus-calendar-accounts-badge {
+  min-width: 1.75em;
+  min-height: 1.75em;
+  border-radius: var(--postio-radius-md);
+  background-color: var(--postio-raised-bg);
+  color: var(--postio-ink-secondary);
+  font-weight: bold;
+}
+
+.focus-calendar-accounts-title {
+  font-weight: bold;
+}
+
 .focus-calendar-card-notes {
   margin-top: var(--postio-space-3);
 }

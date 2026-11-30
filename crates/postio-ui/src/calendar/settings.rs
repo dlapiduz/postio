@@ -1,4 +1,6 @@
-use postio_model::calendar::{Calendar, CalendarDefault, CalendarSync, QueuedKind, TroubleKind};
+use postio_model::calendar::{
+    Calendar, CalendarDefault, CalendarOffer, CalendarSync, OfferKind, QueuedKind, TroubleKind,
+};
 use postio_model::ids::{AccountId, CalendarId};
 
 use super::popover::{grouped, note};
@@ -11,11 +13,56 @@ pub const STORED_IN: &str = "Stored in Postio's database, not config.toml";
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarsSettings {
     pub accounts: Vec<SyncRow>,
+    pub off: Vec<OffRow>,
     pub groups: Vec<SettingsGroup>,
     pub footer: String,
 }
 
 pub const SYNC_HEADING: &str = "Sync";
+pub const OFF_HEADING: &str = "Mail accounts without calendars";
+pub const TURN_ON: &str = "Turn on";
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OffRow {
+    pub account: AccountId,
+    pub title: String,
+    pub detail: String,
+}
+
+pub fn off_rows(offers: &[CalendarOffer]) -> Vec<OffRow> {
+    offers
+        .iter()
+        .filter(|offer| !offer.on && offer.kind != OfferKind::Google)
+        .map(|offer| OffRow {
+            account: offer.account,
+            title: offer.address.clone(),
+            detail: match &offer.provider {
+                Some(provider) => format!("{provider}'s calendars, synced with this account"),
+                None => "Any calendar server that speaks CalDAV".to_owned(),
+            },
+        })
+        .collect()
+}
+
+pub const REMINDERS: [Option<u32>; 7] = [
+    None,
+    Some(0),
+    Some(5),
+    Some(10),
+    Some(30),
+    Some(60),
+    Some(1440),
+];
+
+pub fn reminder_label(minutes: Option<u32>) -> String {
+    match minutes {
+        None => "No reminder".to_owned(),
+        Some(0) => "At the start".to_owned(),
+        Some(1440) => "A day before".to_owned(),
+        Some(60) => "An hour before".to_owned(),
+        Some(minutes) => format!("{minutes} minutes before"),
+    }
+}
 pub const SYNC_NOTE: &str = "Postio keeps working from what's on this computer. Changes wait here \
                              until an account is reachable. Calendars are checked every minute \
                              while Postio is open.";
@@ -193,12 +240,15 @@ pub struct SettingsRow {
     pub note: String,
     pub default_for: Option<CalendarDefault>,
     pub choices: Vec<(Option<CalendarDefault>, String)>,
+    pub reminder: Option<u32>,
+    pub reminders: Vec<(Option<u32>, String)>,
 }
 
 pub fn settings(
     calendars: &[Calendar],
     addresses: &[(AccountId, String)],
     accounts: Vec<SyncRow>,
+    off: Vec<OffRow>,
 ) -> CalendarsSettings {
     let marks = Marks::of(calendars);
     let choices: Vec<(Option<CalendarDefault>, String)> = [
@@ -215,8 +265,13 @@ pub fn settings(
         (default_for, label)
     })
     .collect();
+    let reminders: Vec<(Option<u32>, String)> = REMINDERS
+        .into_iter()
+        .map(|minutes| (minutes, reminder_label(minutes)))
+        .collect();
     CalendarsSettings {
         accounts,
+        off,
         groups: grouped(calendars, addresses)
             .into_iter()
             .map(|(heading, rows)| SettingsGroup {
@@ -235,6 +290,8 @@ pub fn settings(
                         } else {
                             Vec::new()
                         },
+                        reminder: calendar.default_alarm_minutes,
+                        reminders: reminders.clone(),
                     })
                     .collect(),
             })

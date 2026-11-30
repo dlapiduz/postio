@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod card;
 pub mod editor;
 pub mod grid;

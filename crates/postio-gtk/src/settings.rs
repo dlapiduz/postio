@@ -520,6 +520,30 @@ impl crate::window::FocusWindow {
                         let feed = feed.clone();
                         move || feed(postio_focus::Input::CalendarsSyncNow)
                     }),
+                    turn_on: Rc::new({
+                        let window = self.downgrade();
+                        move |account| {
+                            let Some(window) = window.upgrade() else {
+                                return;
+                            };
+                            if let Some(settings) = window.settings() {
+                                settings.close();
+                            }
+                            window.act(postio_core::CommandId::GoToCalendar);
+                            if let Some(pane) = window.pane() {
+                                pane.feed()
+                                    .input(postio_focus::Input::CalendarAccountsOpened(Some(
+                                        account,
+                                    )));
+                            }
+                        }
+                    }),
+                    reminder: Rc::new({
+                        let feed = feed.clone();
+                        move |calendar, minutes| {
+                            feed(postio_focus::Input::CalendarReminderSet { calendar, minutes })
+                        }
+                    }),
                     shown: Rc::new({
                         let feed = feed.clone();
                         move |calendar, shown| {

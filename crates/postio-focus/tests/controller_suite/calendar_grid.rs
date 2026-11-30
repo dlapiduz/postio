@@ -1127,3 +1127,242 @@ fn the_first_list_opened_reads_the_calendars_sync_once() {
     );
     assert!(sync_asked(&opened(&mut focus)).is_none(), "once");
 }
+
+fn adding_shown(
+    effects: &[Effect],
+) -> Option<Option<postio_ui::calendar::accounts::AddAccountView>> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::CalendarAccounts(view) => Some(view.map(|view| *view)),
+            _ => None,
+        })
+}
+
+fn offers_asked(effects: &[Effect]) -> Option<Ticket> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| matches!(request, Request::CalendarOffers).then_some(ticket))
+}
+
+fn calendar_offers() -> Vec<postio_model::calendar::CalendarOffer> {
+    use postio_model::calendar::{CalendarOffer, OfferKind};
+    [
+        (1, "you@example.com", Some("Gmail"), OfferKind::Google),
+        (2, "you@example.net", Some("iCloud"), OfferKind::KnownServer),
+        (3, "you@example.org", None, OfferKind::Discovered),
+    ]
+    .into_iter()
+    .map(|(id, address, provider, kind)| CalendarOffer {
+        account: postio_model::AccountId::new(id),
+        address: address.to_owned(),
+        username: address.to_owned(),
+        provider: provider.map(str::to_owned),
+        kind,
+        password_help: None,
+        mail_password_serves: true,
+        on: false,
+    })
+    .collect()
+}
+
+fn adding_opened(focus: &mut FocusController) -> postio_ui::calendar::accounts::AddAccountView {
+    let opened = run(focus, CommandId::AddAccount);
+    let ticket = offers_asked(&opened).expect("it reads the mail accounts' calendars");
+    let read = focus.handle_on(
+        Input::Reply(ticket, Reply::CalendarOffers(Ok(calendar_offers()))),
+        &NoRows,
+    );
+    adding_shown(&read).flatten().expect("the dialog is drawn")
+}
+
+#[test]
+fn add_account_in_calendar_lists_the_mail_accounts_and_return_turns_one_on() {
+    use postio_model::calendar::TurnOn;
+    use postio_ui::calendar::accounts::OfferField;
+    let mut focus = gtk();
+    let view = adding_opened(&mut focus);
+    assert_eq!(
+        view.rows.len(),
+        4,
+        "three mail accounts and Add a mail account"
+    );
+
+    let picked = focus.handle_on(Input::CalendarAccountPicked(1), &NoRows);
+    let view = adding_shown(&picked).flatten().expect("redrawn");
+    assert_eq!(view.connect.as_deref(), Some("Connect iCloud"));
+    let typed = focus.handle_on(
+        Input::CalendarAccountTyped {
+            field: OfferField::Password,
+            text: "abcd-efgh".to_owned(),
+        },
+        &NoRows,
+    );
+    assert!(
+        shown(&typed).is_empty(),
+        "typing redraws nothing under the cursor"
+    );
+
+    let connecting = focus.handle_on(Input::CalendarAccountConnect, &NoRows);
+    let (ticket, asked) = asks(&connecting)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::TurnOnCalendars(asked) => Some((ticket, asked)),
+            _ => None,
+        })
+        .expect("Return asks the host to turn the calendars on");
+    assert_eq!(
+        asked,
+        TurnOn {
+            account: postio_model::AccountId::new(2),
+            address: None,
+            username: None,
+            password: Some("abcd-efgh".to_owned()),
+        }
+    );
+    assert!(adding_shown(&connecting).flatten().expect("busy").busy);
+    let again = focus.handle_on(Input::CalendarAccountConnect, &NoRows);
+    assert!(asks(&again).is_empty(), "one connect at a time");
+
+    let done = focus.handle_on(Input::Reply(ticket, Reply::TurnedOn(Ok(Ok(2)))), &NoRows);
+    assert_eq!(adding_shown(&done), Some(None), "the dialog closes");
+    assert!(
+        calendars_asked(&done).is_some(),
+        "the new calendars are read"
+    );
+}
+
+#[test]
+fn a_refused_connect_says_why_and_keeps_the_dialog_open() {
+    use postio_model::calendar::TurnOnRefusal;
+    let mut focus = gtk();
+    adding_opened(&mut focus);
+    let _ = focus.handle_on(Input::CalendarAccountPicked(2), &NoRows);
+    let connecting = focus.handle_on(Input::CalendarAccountConnect, &NoRows);
+    let ticket = asks(&connecting)
+        .into_iter()
+        .find_map(|(ticket, request)| {
+            matches!(request, Request::TurnOnCalendars(_)).then_some(ticket)
+        })
+        .expect("asked");
+
+    let refused = focus.handle_on(
+        Input::Reply(ticket, Reply::TurnedOn(Ok(Err(TurnOnRefusal::NoServer)))),
+        &NoRows,
+    );
+
+    let view = adding_shown(&refused).flatten().expect("still open");
+    assert!(!view.busy);
+    assert_eq!(
+        view.error.as_deref(),
+        Some("Postio found no calendar server for example.org. Enter its address.")
+    );
+}
+
+#[test]
+fn google_connects_nothing_and_the_last_row_leads_to_adding_a_mail_account() {
+    use postio_ui::calendar::accounts::RowAction;
+    let mut focus = gtk();
+    adding_opened(&mut focus);
+    let on_google = focus.handle_on(Input::CalendarAccountConnect, &NoRows);
+    assert!(asks(&on_google).is_empty(), "Google's client is held (Q11)");
+
+    let _ = focus.handle_on(Input::CalendarAccountPicked(3), &NoRows);
+    let adding_mail = focus.handle_on(Input::CalendarAccountConnect, &NoRows);
+    let intents = shown(&adding_mail);
+    assert!(
+        intents
+            .iter()
+            .any(|intent| matches!(intent, Intent::AddMailAccount)),
+        "{intents:?}"
+    );
+    assert_eq!(adding_shown(&adding_mail), Some(None));
+
+    adding_opened(&mut focus);
+    let manage = focus.handle_on(Input::CalendarAccountAction(RowAction::Manage), &NoRows);
+    assert!(shown(&manage).iter().any(|intent| matches!(
+        intent,
+        Intent::OpenSettings(postio_ui::settings::Section::Calendars)
+    )));
+}
+
+#[test]
+fn settings_turn_on_opens_the_dialog_on_that_account_and_sets_a_reminder() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let ticket = offers_asked(&opened).expect("the pane lists accounts without calendars");
+    let read = focus.handle_on(
+        Input::Reply(ticket, Reply::CalendarOffers(Ok(calendar_offers()))),
+        &NoRows,
+    );
+    let pane = settings_shown(&read).expect("drawn");
+    assert_eq!(
+        pane.off
+            .iter()
+            .map(|row| row.title.as_str())
+            .collect::<Vec<_>>(),
+        ["you@example.net", "you@example.org"]
+    );
+
+    let turning = focus.handle_on(
+        Input::CalendarAccountsOpened(Some(postio_model::AccountId::new(3))),
+        &NoRows,
+    );
+    let view = adding_shown(&turning).flatten().expect("the dialog");
+    assert_eq!(view.selected, 2, "on the account whose Turn on was pressed");
+
+    let set = focus.handle_on(
+        Input::CalendarReminderSet {
+            calendar: CalendarId::new(2),
+            minutes: Some(10),
+        },
+        &NoRows,
+    );
+    assert!(matches!(
+        &asks(&set)[..],
+        [(
+            _,
+            Request::SetCalendarReminder {
+                minutes: Some(10),
+                ..
+            }
+        )]
+    ));
+}
+
+#[test]
+fn the_dialog_s_keys_move_between_accounts_and_escape_closes_it() {
+    let mut focus = gtk();
+    adding_opened(&mut focus);
+    let down = run(&mut focus, CommandId::NextMessage);
+    assert_eq!(adding_shown(&down).flatten().expect("drawn").selected, 1);
+    let up = run(&mut focus, CommandId::PrevMessage);
+    assert_eq!(adding_shown(&up).flatten().expect("drawn").selected, 0);
+    let closed = run(&mut focus, CommandId::Back);
+    assert_eq!(adding_shown(&closed), Some(None));
+    let after = run(&mut focus, CommandId::NextMessage);
+    assert_eq!(adding_shown(&after), None, "j walks the grid again");
+}
+
+#[test]
+fn a_sync_round_reads_the_calendar_list_again_once_it_was_read() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("the list is read");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+    assert!(
+        calendars_asked(&heard).is_some(),
+        "a newly turned-on account's calendars arrive with a round"
+    );
+}

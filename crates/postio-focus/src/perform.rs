@@ -564,6 +564,28 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         ),
+        Request::SetCalendarReminder { calendar, minutes } => Reply::Calendars {
+            stamp: 0,
+            answer: match (
+                client.set_calendar_reminder(calendar, minutes).await,
+                client.accounts().await,
+            ) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::CalendarOffers => Reply::CalendarOffers(
+            client
+                .calendar_offers()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::TurnOnCalendars(asked) => Reply::TurnedOn(
+            client
+                .turn_on_calendars(asked)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::SetCalendarShown { calendar, shown } => Reply::Calendars {
             stamp: 0,
             answer: match (
