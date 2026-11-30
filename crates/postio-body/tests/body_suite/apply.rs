@@ -837,6 +837,21 @@ fn a_rule_goes_after_the_text_with_a_line_for_the_caret() {
 }
 
 #[test]
+fn a_rule_in_code_goes_after_the_block_and_leaves_the_code_whole() {
+    let code = Block::Code {
+        language: None,
+        text: "let x = 1;".into(),
+    };
+    let ruled = apply(
+        &doc(vec![code.clone()]),
+        &caret(&[0], 4),
+        EditIntent::InsertRule,
+    );
+    assert_eq!(ruled.document, doc(vec![code, Block::Rule, p("")]));
+    assert_eq!(ruled.selection, caret(&[2], 0));
+}
+
+#[test]
 fn pasted_inline_content_joins_the_caret_block() {
     let pasted = doc(vec![Block::Paragraph(vec![strong("big")])]);
     let edited = apply(

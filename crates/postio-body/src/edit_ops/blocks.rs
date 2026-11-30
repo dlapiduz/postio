@@ -215,7 +215,13 @@ pub(super) fn insert_rule(blocks: &mut Vec<Block>, selection: &Selection) -> Opt
     let parent = parent.to_vec();
     let block = block_at(blocks, &at.path)?;
     if matches!(block, Block::Code { .. }) {
-        return None;
+        let siblings = tree::container_mut(blocks, &parent)?;
+        siblings.insert(index + 1, Block::Rule);
+        siblings.insert(index + 2, Block::Paragraph(Vec::new()));
+        return Outcome::at(
+            DocPosition::new(tree::join(&parent, index + 2), 0),
+            Join::New,
+        );
     }
     if text_len(block)? == 0 {
         let siblings = tree::container_mut(blocks, &parent)?;
