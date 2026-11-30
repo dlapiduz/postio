@@ -38,7 +38,7 @@ fn a_quoted_reply_is_a_caret_line_an_attribution_and_the_source_as_a_quote() {
     assert_eq!(
         reply.blocks,
         vec![
-            Block::Paragraph(vec![Inline::Break]),
+            Block::Paragraph(Vec::new()),
             Block::Paragraph(vec![text("On 2026-08-26, Ada Lovelace wrote:")]),
             Block::Quoted(source),
         ]
@@ -854,4 +854,15 @@ mod requoting {
             format!("only my words\n\n{SIX}\n> six says hello\n> and goodbye")
         );
     }
+}
+
+#[test]
+fn a_reply_left_as_it_opened_sends_one_blank_line_above_the_attribution() {
+    let source = postio_body::quote_of(Some("<p>Six?</p>"), "Six?", "q1");
+    let reply = quoted_reply(&source, "On Monday, Bo wrote:");
+    let html = postio_body::message_body(&reply).html.unwrap_or_default();
+    assert!(
+        html.starts_with("<p><br></p><p>On Monday, Bo wrote:</p>"),
+        "{html}"
+    );
 }

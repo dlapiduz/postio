@@ -148,11 +148,9 @@ fn attribute_value(tag: &str, name: &str) -> Option<String> {
     Some(tag[start..end].to_owned())
 }
 
-/// The caret line is a `Break` paragraph, since `parse` narrows an empty one away on the first
-/// editor round trip.
 pub fn quoted_reply(source: &Quoted, attribution: &str) -> Document {
     let mut blocks = vec![
-        Block::Paragraph(vec![Inline::Break]),
+        Block::Paragraph(Vec::new()),
         Block::Paragraph(vec![Inline::Text(attribution.to_owned())]),
     ];
     if !source.is_empty() {
@@ -172,7 +170,7 @@ pub fn forwarded(source: &Quoted, header_lines: &[String]) -> Document {
         }
         header.push(Inline::Text(line.clone()));
     }
-    let mut blocks = vec![Block::Paragraph(vec![Inline::Break])];
+    let mut blocks = vec![Block::Paragraph(Vec::new())];
     if !header.is_empty() {
         blocks.push(Block::Paragraph(header));
     }
