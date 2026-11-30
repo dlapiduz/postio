@@ -104,7 +104,7 @@ fn row(offer: &CalendarOffer) -> OfferRow {
             Some(RowAction::Manage),
         ),
         (_, true) => (
-            "Calendars on, synced with this account".to_owned(),
+            "Calendars on for this account".to_owned(),
             String::new(),
             Some(RowAction::Manage),
         ),

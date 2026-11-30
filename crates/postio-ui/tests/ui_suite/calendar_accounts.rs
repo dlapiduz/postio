@@ -122,10 +122,7 @@ fn other_caldav_takes_an_address_and_a_turned_on_account_offers_nothing_to_conne
         postio_core::Keymap::defaults(),
     );
     assert!(view.connect.is_none() && view.fields.is_empty());
-    assert_eq!(
-        view.rows[1].detail,
-        "Calendars on, synced with this account"
-    );
+    assert_eq!(view.rows[1].detail, "Calendars on for this account");
 
     let last = add_account(
         &offers(),
