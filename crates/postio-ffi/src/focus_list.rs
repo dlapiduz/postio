@@ -1144,6 +1144,9 @@ impl FocusDriver {
             Intent::OpenRule(view) => self.say(UiEvent::FocusOpenRule {
                 view: (*view).into(),
             }),
+            Intent::RulesList(view) => self.say(UiEvent::FocusRulesList {
+                view: view.map(|view| (*view).into()),
+            }),
             Intent::Rule(view) => self.say(UiEvent::FocusRule {
                 view: (*view).into(),
             }),

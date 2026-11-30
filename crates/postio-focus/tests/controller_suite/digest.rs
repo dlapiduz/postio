@@ -580,3 +580,116 @@ fn a_rule_named_from_a_list_of_rules_opens_its_dialog_and_a_missing_one_says_so(
         Intent::Toast { text, .. } if text == postio_ui::focus_target::RULE_MISSING
     )));
 }
+
+fn rules_list(effects: &[Effect]) -> Option<Option<postio_focus::RulesListView>> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::RulesList(view) => Some(view.map(|view| *view)),
+            _ => None,
+        })
+}
+
+#[test]
+fn g_r_lists_the_rules_with_what_they_hold_and_removes_one_once_confirmed() {
+    let mut focus = mac();
+    let _ = focus.handle(Input::Config(config(false)));
+    let opened = run(&mut focus, CommandId::GoToDigestRules);
+    let view = rules_list(&opened).flatten().expect("the list is drawn");
+    assert_eq!(
+        view.rows
+            .iter()
+            .map(|row| row.name.as_str())
+            .collect::<Vec<_>>(),
+        ["Newsletters"]
+    );
+    assert_eq!(view.cursor, Some(0));
+    let (ticket, asked) = asks(&opened)
+        .into_iter()
+        .next()
+        .expect("what each holds is read");
+    let Request::DigestWaiting { names, stamp } = asked else {
+        panic!("asked {asked:?}");
+    };
+    assert_eq!(names, ["Newsletters"]);
+    let held = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::DigestWaiting {
+                stamp,
+                answer: Ok(vec![4]),
+            },
+        ),
+        &List,
+    );
+    let view = rules_list(&held).flatten().expect("redrawn");
+    assert_eq!(
+        (view.rows[0].held, view.rows[0].holds.as_str()),
+        (4, "holds 4")
+    );
+
+    let asked = run(&mut focus, CommandId::Delete);
+    assert!(asks(&asked).is_empty(), "nothing before the answer");
+    let confirm = shown(&asked)
+        .into_iter()
+        .find_map(|intent| match intent {
+            Intent::Confirm(confirm) => Some(confirm),
+            _ => None,
+        })
+        .expect("removing asks first");
+    assert_eq!(
+        confirm.heading,
+        postio_ui::focus_target::remove_rule_title("Newsletters")
+    );
+    assert_eq!(confirm.body, postio_ui::digest::remove_body(4));
+    let yes = focus.handle_on(Input::Confirmed(confirm.token), &List);
+    let (ticket, asked) = asks(&yes).into_iter().next().expect("the rule is removed");
+    let Request::DeleteDigestRule { name, stamp } = asked else {
+        panic!("asked {asked:?}");
+    };
+    assert_eq!(name, "Newsletters");
+    let gone = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::DigestRuleDeleted {
+                stamp,
+                name,
+                answer: Ok(4),
+            },
+        ),
+        &List,
+    );
+    assert!(
+        rules_list(&gone)
+            .flatten()
+            .expect("redrawn")
+            .rows
+            .is_empty()
+    );
+    assert!(shown(&gone).iter().any(|intent| matches!(
+        intent,
+        Intent::Toast { text, .. } if *text == postio_ui::focus_target::rule_removed("Newsletters", 4)
+    )));
+}
+
+#[test]
+fn return_on_a_rule_edits_it_and_linux_keeps_its_own_list() {
+    let mut focus = mac();
+    let _ = focus.handle(Input::Config(config(false)));
+    let _ = run(&mut focus, CommandId::GoToDigestRules);
+    let edit = run(&mut focus, CommandId::OpenMessage);
+    assert_eq!(
+        rules_list(&edit),
+        Some(None),
+        "the list makes way for the rule"
+    );
+    assert!(rule(&edit).is_some(), "and the rule opens in its sheet");
+
+    let mut focus = linux();
+    let _ = focus.handle(Input::Config(config(false)));
+    assert_eq!(
+        rules_list(&run(&mut focus, CommandId::GoToDigestRules)),
+        None
+    );
+}

@@ -26,6 +26,7 @@ mod focus_calendar;
 mod focus_compose;
 mod focus_keymap;
 mod focus_pickers;
+mod focus_rules;
 mod focus_scroll;
 mod focus_search;
 mod focus_source;

@@ -17,6 +17,7 @@ pub fn policy() -> Policy {
             contacts_view: false,
             calendar: true,
             calendar_grids: false,
+            rules_list: false,
         },
     }
 }

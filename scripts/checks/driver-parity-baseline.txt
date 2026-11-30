@@ -37,6 +37,7 @@ postio-gtk Input::RuleLikeThis
 postio-gtk Input::RuleMatchInstead
 postio-gtk Input::RuleQuery
 postio-gtk Input::RuleSchedule
+postio-gtk Input::RulesPoint # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Input::SearchExclude
 postio-gtk Input::SearchForget
 postio-gtk Input::SendQueued
@@ -52,6 +53,7 @@ postio-gtk Intent::OpenRule
 postio-gtk Intent::PickerField
 postio-gtk Intent::Quit
 postio-gtk Intent::Rule
+postio-gtk Intent::RulesList # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Intent::SaveDraft
 postio-gtk Intent::SyncLabel
 postio-tui Input::Accounts
@@ -90,6 +92,7 @@ postio-tui Input::Post
 postio-tui Input::QuickAddNextCalendar # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::QuickAddTyped # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::ResultsOrder
+postio-tui Input::RulesPoint # the terminal has its own rules screen (app/rules.rs)
 postio-tui Input::SavedSearches
 postio-tui Input::SearchExclude
 postio-tui Input::SearchForget
@@ -122,6 +125,7 @@ postio-tui Intent::OutlineFocusFilter
 postio-tui Intent::Place
 postio-tui Intent::PresentWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
 postio-tui Intent::Quit
+postio-tui Intent::RulesList # the terminal has its own rules screen (app/rules.rs)
 postio-tui Intent::Run
 postio-tui Intent::Section # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::SingleHeading

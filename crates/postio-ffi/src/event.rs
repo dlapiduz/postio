@@ -362,6 +362,9 @@ pub enum UiEvent {
     FocusOpenRule {
         view: crate::focus_surfaces::RuleViewFfi,
     },
+    FocusRulesList {
+        view: Option<crate::focus_rules::RulesListFfi>,
+    },
     FocusRule {
         view: crate::focus_surfaces::RuleViewFfi,
     },
