@@ -124,6 +124,7 @@ public struct FocusRowModel: Equatable, Sendable {
         public let date: String?
         public let quoted: String?
         public let status: String?
+        public let note: String?
         public let actions: [Action]
     }
 
@@ -185,6 +186,7 @@ public struct FocusRowModel: Equatable, Sendable {
                 date: line.date,
                 quoted: line.quote.map { "\u{201c}\($0)\u{201d}" },
                 status: line.status,
+                note: line.note,
                 actions: line.actions.map {
                     Action(
                         command: $0.command,
@@ -227,6 +229,7 @@ public struct FocusRowModel: Equatable, Sendable {
         if let marker {
             var said = marker.spoken
             if let date = marker.date { said += " \(date)" }
+            if let note = marker.note { said += ", \(note)" }
             if let quoted = marker.quoted { said += ": \(quoted)" }
             if let status = marker.status { said += ", \(status)" }
             parts.append(said)

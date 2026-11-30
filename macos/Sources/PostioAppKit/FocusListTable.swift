@@ -781,6 +781,9 @@ final class FocusRowCell: NSView {
         if let date = marker.date {
             x += Ink.draw(date, Ink.date, colour: ink, x: x, middle: line, room: max(0, right - x)) + 10
         }
+        if let note = marker.note, right - x >= 40 {
+            x += Ink.draw(note, Ink.body, colour: .labelColor, x: x, middle: line, room: right - x) + 10
+        }
         if let quoted = marker.quoted, right - x >= 40 {
             Ink.draw(quoted, Ink.quote, colour: ink, x: x, middle: line, room: right - x)
         }
