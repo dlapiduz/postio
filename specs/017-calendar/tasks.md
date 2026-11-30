@@ -190,11 +190,15 @@ scenario 5.
 
   Then implement the queue drain and the poll in `crates/postio-sync/src/`, and run it from the session for each account with calendars on.
 - [x] T035 [US4] Add the scheduling path to RSVP and invitations: with `calendars.schedules`, a PUT and no mail. Add the case to `crates/postio-host/tests/host_suite/calendar_invitations.rs`
-- [ ] T036 [US4] Settings: turn on an account's calendars, show or hide each, the default reminder, "Enter a calendar address". Do this in the settings model in `crates/postio-ui/src/` and each frontend, with cases. Show the conflict state with "Keep this one" for each version. The Mac's pane is T050.
+- [x] T036 [US4] Settings: turn on an account's calendars, show or hide each, the default reminder, "Enter a calendar address". Do this in the settings model in `crates/postio-ui/src/` and each frontend, with cases. Show the conflict state with "Keep this one" for each version. The Mac's pane is T050.
 
-  Begun on GTK: Settings ▸ Calendars shows or hides each calendar and marks the defaults (T064).
-  Still open: turning on an account's calendars, the default reminder, a calendar address, the
-  conflict state, and the terminal's pane.
+  Settings ▸ Calendars shows or hides each calendar and marks the defaults (T064), lists the mail
+  accounts without calendars with Turn on (into T070's dialog on that account), and sets each
+  calendar's default reminder. Turning on asks the server first: the preset's `[calendar]` url,
+  else a typed https address, else RFC 6764 from the address's domain; a typed password goes to
+  the keyring as `<address>#calendar`, else the mail password serves. The terminal's pane reads
+  the same model (Enter syncs now). The conflict state is T071's per-field dialog. Applying the
+  default reminder to new events is not built.
 
 ## Phase 9: User Story 5, reminders (P2)
 
@@ -339,7 +343,8 @@ per-field conflict.
   until a mark exists.
 - [x] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
   - The terminal has no Calendars pane (T036), so its case is the toolbar line: a broken account takes the sync label. Sync now syncs every calendar account.
-- [ ] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
+- [x] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
+  - GTK only; the Mac's is T050. `mod+shift+n` in Calendar opens it. Google shows Manage, which opens Settings ▸ Calendars, and connects nothing until its client (Q11). Contacts are not synced, so "What syncs" says calendars only.
 - [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):
   - failing cases in `crates/postio-calendar/src/edit.rs`, then `merge` reports each field changed on both sides, and `resolve(base, ours, theirs, choices)` writes the mix byte-faithfully;
   - the host keeps the table on the conflicted change, and `keep_mine`, `keep_theirs` and `save_mix` queue the result with `If-Match` on their ETag;

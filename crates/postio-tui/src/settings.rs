@@ -5,8 +5,9 @@ use postio_model::{AccountId, SignatureId};
 use postio_ui::settings::Section;
 
 /// The desktop's sections less Contacts, which has no commands in a terminal.
-const SECTIONS: [Section; 9] = [
+const SECTIONS: [Section; 10] = [
     Section::Accounts,
+    Section::Calendars,
     Section::Filtering,
     Section::Filters,
     Section::Composing,

@@ -1,8 +1,14 @@
 # A gap without a why predates this check; a new one needs `# why`.
 postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
+postio-ffi Input::CalendarAccountAction # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarAccountConnect # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarAccountPicked # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarAccountTyped # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Input::CalendarAccountsOpened # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarDefaultSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 017 Q9)
+postio-ffi Input::CalendarReminderSet # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarShownSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
@@ -18,12 +24,15 @@ postio-ffi Input::QuickAddNextCalendar # the Mac's quick add is PostioKit work (
 postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
 postio-ffi Input::Shown
 postio-ffi Input::Verb
+postio-ffi Intent::AddMailAccount # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
+postio-ffi Intent::CalendarAccounts # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
+postio-ffi Intent::OpenSettings # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::Quit
 postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CaptureDue
@@ -68,14 +77,17 @@ postio-tui Input::Accounts
 postio-tui Input::ArchiveDigest
 postio-tui Input::AtTop
 postio-tui Input::BarRoom
-postio-tui Input::CalendarDefaultSet # the terminal has no Calendars pane yet (specs/017 T036)
+postio-tui Input::CalendarAccountAction # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountConnect # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountPicked # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountTyped # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountsOpened # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarDefaultSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
 postio-tui Input::CalendarPick # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::CalendarPickDay # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
-postio-tui Input::CalendarShownSet # the terminal has no Calendars pane yet (specs/017 T036)
+postio-tui Input::CalendarReminderSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
+postio-tui Input::CalendarShownSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
 postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
-postio-tui Input::CalendarsSettingsClosed # the terminal has no Calendars pane yet (specs/017 T036)
-postio-tui Input::CalendarsSettingsOpened # the terminal has no Calendars pane yet (specs/017 T036)
-postio-tui Input::CalendarsSyncNow # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Input::Config
 postio-tui Input::ContactArrival
 postio-tui Input::ContactCardSwitch
@@ -117,10 +129,11 @@ postio-tui Input::ThreadMenuPick
 postio-tui Input::Timer
 postio-tui Input::Verb
 postio-tui Input::WindowFocused # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::AddMailAccount # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::Banner
+postio-tui Intent::CalendarAccounts # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::CalendarScreen # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::CalendarWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
-postio-tui Intent::CalendarsSettings # the terminal has no Calendars pane yet (specs/017 T036)
 postio-tui Intent::ContactEdit
 postio-tui Intent::ContactMerge
 postio-tui Intent::ContactPopover
@@ -135,6 +148,7 @@ postio-tui Intent::Footer
 postio-tui Intent::KeyboardHome
 postio-tui Intent::ListToTop
 postio-tui Intent::Mailto # the terminal's Agenda has no E; email_attendees is graphical (specs/017 D4)
+postio-tui Intent::OpenSettings # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::Outline
 postio-tui Intent::OutlineFocusFilter
 postio-tui Intent::Place

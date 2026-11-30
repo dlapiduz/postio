@@ -113,6 +113,8 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme) {
         }
     } else if section == Section::Privacy {
         privacy(&mut pane, app, settings.in_list(), columns, theme);
+    } else if section == Section::Calendars {
+        calendars(&mut pane, app, columns, theme);
     } else {
         if section == Section::Filtering {
             let (on, today) = app.filtering();
@@ -140,6 +142,71 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme) {
         }
         frame.render_widget(line, Rect::new(x, row, width, 1));
     }
+}
+
+fn calendars(pane: &mut Vec<Line>, app: &App, columns: usize, theme: &Theme) {
+    use postio_ui::calendar::settings as words;
+    let Some(view) = app.calendars_settings() else {
+        return;
+    };
+    let kicker = |text: &str| {
+        Line::styled(
+            text.to_uppercase(),
+            theme.style(Role::Dim).add_modifier(Modifier::BOLD),
+        )
+    };
+    let row = |title: &str, said: &str, role: Role| {
+        let title = SafeText::new(title);
+        let room = columns.saturating_sub(said.len() + 4);
+        Line::from(vec![
+            Span::styled(
+                format!("  {:<room$}", fit(title.as_str(), room)),
+                theme.style(role),
+            ),
+            Span::styled(format!("  {said}"), theme.style(Role::Dim)),
+        ])
+    };
+    if !view.accounts.is_empty() {
+        pane.push(kicker(words::SYNC_HEADING));
+        for account in &view.accounts {
+            let role = match account.state {
+                words::SyncState::Broken => Role::Warning,
+                _ => Role::Text,
+            };
+            pane.push(row(&account.title, &account.said, role));
+            if !account.detail.is_empty() {
+                pane.push(Line::styled(
+                    fit(&format!("    {}", account.detail), columns),
+                    theme.style(Role::Dim),
+                ));
+            }
+        }
+        pane.push(Line::default());
+    }
+    if !view.off.is_empty() {
+        pane.push(kicker(words::OFF_HEADING));
+        for off in &view.off {
+            pane.push(row(&off.title, &off.detail, Role::Text));
+        }
+        pane.push(Line::default());
+    }
+    for group in &view.groups {
+        pane.push(kicker(&group.heading));
+        for calendar in &group.rows {
+            let mut said = vec![if calendar.shown { "shown" } else { "hidden" }.to_owned()];
+            said.extend((!calendar.note.is_empty()).then(|| calendar.note.clone()));
+            said.push(words::reminder_label(calendar.reminder));
+            pane.push(row(&calendar.name, &said.join(" \u{b7} "), Role::Text));
+        }
+        pane.push(Line::default());
+    }
+    pane.push(Line::styled(
+        fit(
+            "Enter syncs now · calendars are turned on, shown and hidden in Postio's window",
+            columns,
+        ),
+        theme.style(Role::Dim),
+    ));
 }
 
 fn signatures(
