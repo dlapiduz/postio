@@ -264,9 +264,9 @@ fn quoted_halves(handle: &Handle) -> (String, String) {
 
 pub(crate) fn inline_for(handle: &Handle, name: &str) -> Option<Inline> {
     match name {
-        "strong" | "b" => Some(Inline::Strong(inlines_of(handle))),
-        "em" | "i" => Some(Inline::Emphasis(inlines_of(handle))),
-        "del" | "s" | "strike" => Some(Inline::Strikethrough(inlines_of(handle))),
+        "strong" | "b" => Some(Inline::Strong(content_of(handle))),
+        "em" | "i" => Some(Inline::Emphasis(content_of(handle))),
+        "del" | "s" | "strike" => Some(Inline::Strikethrough(content_of(handle))),
         "code" | "tt" | "kbd" | "samp" => Some(Inline::Code(raw_text(handle))),
         "br" => Some(Inline::Break),
         "a" => {
@@ -287,7 +287,7 @@ pub(crate) fn inline_for(handle: &Handle, name: &str) -> Option<Inline> {
             let href = Href::parse(&raw)?;
             Some(Inline::Link {
                 href,
-                inlines: inlines_of(handle),
+                inlines: content_of(handle),
             })
         }
         // Only a `cid:` source has anywhere to go: `Inline::Image` holds a `ContentId`.
@@ -505,9 +505,59 @@ fn inlines_of(handle: &Handle) -> Vec<Inline> {
 
 /// A block's last `<br>` draws no line, so it is not a `Break` (`write_line` adds one back).
 fn line_of(handle: &Handle) -> Vec<Inline> {
-    let mut inlines = inlines_of(handle);
+    let mut inlines = Vec::new();
+    gather_inlines(handle, &mut inlines);
     drop_last_break(&mut inlines);
-    trim_inlines(inlines)
+    collapse_line(&inlines)
+}
+
+/// HTML's rule across element boundaries: a space after a space or at a line's edge is not drawn.
+/// Trimming each element instead welds `a<a> link</a>` into "alink".
+fn collapse_line(inlines: &[Inline]) -> Vec<Inline> {
+    let mut stream = Vec::new();
+    crate::document::flatten_line(inlines, &mut stream);
+    let mut kept: Vec<Option<char>> = stream.clone();
+    let mut after_space = true;
+    for c in kept.iter_mut() {
+        match *c {
+            Some(' ') if after_space => *c = None,
+            Some(' ' | '\n') => after_space = true,
+            _ => after_space = false,
+        }
+    }
+    let mut at_end = true;
+    for (c, was) in kept.iter_mut().zip(&stream).rev() {
+        match (*c, was) {
+            (Some(' '), _) if at_end => *c = None,
+            (None, Some(' ')) => {}
+            (_, Some('\n')) => at_end = true,
+            _ => at_end = false,
+        }
+    }
+    let mut chars = kept.into_iter();
+    let mut line = crate::document::rebuild_line(inlines, &mut chars);
+    drop_empty_text(&mut line);
+    line
+}
+
+fn drop_empty_text(inlines: &mut Vec<Inline>) {
+    inlines.retain(|inline| !matches!(inline, Inline::Text(t) if t.is_empty()));
+    for inline in inlines {
+        if let Inline::Strong(inner)
+        | Inline::Emphasis(inner)
+        | Inline::Strikethrough(inner)
+        | Inline::Link { inlines: inner, .. } = inline
+        {
+            drop_empty_text(inner);
+        }
+    }
+}
+
+/// An element's own content, untrimmed: its edge spaces are settled by `collapse_line`.
+fn content_of(handle: &Handle) -> Vec<Inline> {
+    let mut inlines = Vec::new();
+    gather_inlines(handle, &mut inlines);
+    inlines
 }
 
 fn drop_last_break(inlines: &mut Vec<Inline>) -> bool {

@@ -1097,3 +1097,32 @@ fn spaces_a_browser_would_collapse_are_sent_and_reopened_as_typed() {
     };
     assert_eq!(reopened(&document), document);
 }
+
+#[test]
+fn a_mark_or_link_starting_on_a_space_does_not_weld_two_words() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let href = Href::parse("https://example.com/x").expect("a valid href");
+    let document = Document {
+        blocks: vec![
+            Block::Rule,
+            Block::Paragraph(vec![
+                text("a"),
+                Inline::Link {
+                    href,
+                    inlines: vec![text(" quote")],
+                },
+                Inline::Emphasis(vec![text(" it ends ")]),
+                text("here"),
+            ]),
+        ],
+    };
+    assert_eq!(reopened(&document), document);
+    assert_eq!(
+        parse("<p>a <em> b</em></p>").blocks,
+        vec![Block::Paragraph(vec![
+            text("a "),
+            Inline::Emphasis(vec![text("b")])
+        ])],
+        "HTML draws one space where two meet across an element's edge"
+    );
+}

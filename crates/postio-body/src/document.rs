@@ -834,7 +834,7 @@ fn keep_spaces(inlines: &[Inline]) -> Vec<Inline> {
 }
 
 /// `Some` for a text character, `Some('\n')` for a break, `None` for anything else drawn.
-fn flatten_line(inlines: &[Inline], out: &mut Vec<Option<char>>) {
+pub(crate) fn flatten_line(inlines: &[Inline], out: &mut Vec<Option<char>>) {
     for inline in inlines {
         match inline {
             Inline::Text(text) => out.extend(text.chars().map(Some)),
@@ -848,15 +848,16 @@ fn flatten_line(inlines: &[Inline], out: &mut Vec<Option<char>>) {
     }
 }
 
-fn rebuild_line(inlines: &[Inline], chars: &mut impl Iterator<Item = Option<char>>) -> Vec<Inline> {
+pub(crate) fn rebuild_line(
+    inlines: &[Inline],
+    chars: &mut impl Iterator<Item = Option<char>>,
+) -> Vec<Inline> {
     inlines
         .iter()
         .map(|inline| match inline {
-            Inline::Text(text) => Inline::Text(
-                text.chars()
-                    .map(|own| chars.next().flatten().unwrap_or(own))
-                    .collect(),
-            ),
+            Inline::Text(text) => {
+                Inline::Text(text.chars().filter_map(|_| chars.next()?).collect())
+            }
             Inline::Strong(inner) => Inline::Strong(rebuild_line(inner, chars)),
             Inline::Emphasis(inner) => Inline::Emphasis(rebuild_line(inner, chars)),
             Inline::Strikethrough(inner) => Inline::Strikethrough(rebuild_line(inner, chars)),
