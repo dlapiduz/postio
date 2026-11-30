@@ -65,7 +65,7 @@ Rules:
 
 `POSTIO_DEMO=<seed>` runs the app over an in-memory store of invented mail (FFI `demo` feature; `scripts/macos-build.sh` builds it for `macos-shot.sh`). No Keychain, store or network; its `config.toml` is a throwaway under `$TMPDIR` (`postio_ffi::demo::config_file`). Seeds: `small` (inbox), `small:<n>` for screen `n` (`small:22` digest, `small:23` a digest email, `small:25` capture with a throwaway vault).
 
-- `POSTIO_DEMO_KEYS='j j x ⏎'` presses keys after the first page lands (`⏎` Return, `⎋` Escape); `@rich` turns an open draft Rich
+- `POSTIO_DEMO_KEYS='j j x ⏎'` presses keys after the first page lands (`⏎` Return, `⎋` Escape)
 - `POSTIO_DEMO_STATE=offline|auth|first-sync|synced`
 - `POSTIO_WINDOW_SIZE=1440x900`, `POSTIO_APPEARANCE=light|dark`
 - `POSTIO_DEMO_AGENTS=<dir>/agents/mcp.sock` answers agents there; reach it with `postio-mcp` using `POSTIO_STORE=<dir>/postio.db` and `POSTIO_CONFIG` naming a file whose `[mcp]` shares `test@example.com`. Keep `<dir>` short (socket path length, see gotchas).
