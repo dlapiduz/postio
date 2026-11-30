@@ -730,12 +730,12 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
     match block {
         Block::Paragraph(inlines) => {
             out.push_str("<p>");
-            write_inlines(out, inlines, scheme);
+            write_line(out, inlines, scheme);
             out.push_str("</p>");
         }
         Block::Heading { level, inlines } => {
             let _ = write!(out, "<h{}>", level.digit());
-            write_inlines(out, inlines, scheme);
+            write_line(out, inlines, scheme);
             let _ = write!(out, "</h{}>", level.digit());
         }
         Block::List { kind, items } => write_list(out, *kind, items, scheme),
@@ -768,11 +768,42 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
                 let _ = write!(out, " {LANGUAGE_MARKER}=\"{}\"", language.as_str());
             }
             out.push('>');
+            // The HTML parser drops a newline straight after `<pre>` and the sanitiser's
+            // re-serialising would drop a second one, so such a text goes inside a `<code>`.
+            let opens_blank = text.starts_with('\n');
+            if opens_blank {
+                out.push_str("<code>");
+            }
             escape_text(out, text);
+            if opens_blank {
+                out.push_str("</code>");
+            }
             out.push_str("</pre>");
         }
         Block::Rule => out.push_str("<hr>"),
         Block::Table(table) => write_table(out, table, scheme),
+    }
+}
+
+/// A browser draws no line for a block's last `<br>`, so an empty line or one ending in a break
+/// gets one more; `parse` drops it again.
+fn write_line(out: &mut String, inlines: &[Inline], scheme: ImageScheme) {
+    write_inlines(out, inlines, scheme);
+    if inlines.is_empty() || ends_in_break(inlines) {
+        out.push_str("<br>");
+    }
+}
+
+fn ends_in_break(inlines: &[Inline]) -> bool {
+    match inlines.last() {
+        Some(Inline::Break) => true,
+        Some(
+            Inline::Strong(inner)
+            | Inline::Emphasis(inner)
+            | Inline::Strikethrough(inner)
+            | Inline::Link { inlines: inner, .. },
+        ) => ends_in_break(inner),
+        _ => false,
     }
 }
 
@@ -823,7 +854,7 @@ fn write_list(out: &mut String, kind: ListKind, items: &[ListItem], scheme: Imag
             Some((Block::Paragraph(inlines), rest)) => {
                 out.push_str("<p>");
                 out.push_str(glyph);
-                write_inlines(out, inlines, scheme);
+                write_line(out, inlines, scheme);
                 out.push_str("</p>");
                 for block in rest {
                     write_block(out, block, scheme);

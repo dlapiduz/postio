@@ -93,9 +93,10 @@ fn walk_blocks(node: &Handle, blocks: &mut Vec<Block>, loose: &mut Vec<Inline>) 
                 }
                 match block_for(child, &name) {
                     // An empty paragraph is narrowed away: editors make them (WebKit nests a new
-                    // list inside the paragraph). A deliberate blank line is `<p><br></p>`, a
-                    // Break.
-                    Some(Block::Paragraph(inlines)) if inlines.is_empty() => {
+                    // list inside the paragraph). A deliberate blank line is `<p><br></p>`.
+                    Some(Block::Paragraph(inlines))
+                        if inlines.is_empty() && !holds_break(child) =>
+                    {
                         flush(blocks, loose);
                     }
                     Some(block) => {
@@ -141,12 +142,12 @@ fn ends_with_space(loose: &[Inline]) -> bool {
 
 pub(crate) fn block_for(handle: &Handle, name: &str) -> Option<Block> {
     match name {
-        "p" => Some(Block::Paragraph(inlines_of(handle))),
+        "p" => Some(Block::Paragraph(line_of(handle))),
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
             let digit = name[1..].parse::<u8>().ok()?;
             Some(Block::Heading {
                 level: HeadingLevel::from_digit(digit)?,
-                inlines: inlines_of(handle),
+                inlines: line_of(handle),
             })
         }
         "ul" => Some(Block::List {
@@ -450,6 +451,37 @@ fn inlines_of(handle: &Handle) -> Vec<Inline> {
     let mut inlines = Vec::new();
     gather_inlines(handle, &mut inlines);
     trim_inlines(inlines)
+}
+
+/// A block's last `<br>` draws no line, so it is not a `Break` (`write_line` adds one back).
+fn line_of(handle: &Handle) -> Vec<Inline> {
+    let mut inlines = inlines_of(handle);
+    drop_last_break(&mut inlines);
+    trim_inlines(inlines)
+}
+
+fn drop_last_break(inlines: &mut Vec<Inline>) -> bool {
+    match inlines.last_mut() {
+        Some(Inline::Break) => {
+            inlines.pop();
+            true
+        }
+        Some(
+            Inline::Strong(inner)
+            | Inline::Emphasis(inner)
+            | Inline::Strikethrough(inner)
+            | Inline::Link { inlines: inner, .. },
+        ) => drop_last_break(inner),
+        _ => false,
+    }
+}
+
+fn holds_break(handle: &Handle) -> bool {
+    handle
+        .children
+        .borrow()
+        .iter()
+        .any(|child| name_of(child).as_deref() == Some("br") || holds_break(child))
 }
 
 fn gather_inlines(node: &Handle, out: &mut Vec<Inline>) {

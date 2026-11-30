@@ -750,7 +750,7 @@ fn a_plain_reply_turned_rich_quotes_what_it_quoted() {
         html,
         "<p>Yes, six.</p><p>On Monday, Bo wrote:</p>\
          <blockquote><p>Six?</p><blockquote><blockquote><p>Or seven?</p>\
-         </blockquote></blockquote></blockquote><p></p>"
+         </blockquote></blockquote></blockquote><p><br></p>"
     );
 }
 
@@ -1018,4 +1018,38 @@ fn the_composer_dialect_is_what_to_html_writes() {
         parse(webkit),
         "WebKit's own markup narrows once and stays narrowed"
     );
+}
+
+fn reopened(document: &Document) -> Document {
+    let html = postio_body::message_body(document)
+        .html
+        .expect("a document with a rule is sent as HTML");
+    parse(&html)
+}
+
+#[test]
+fn blank_lines_and_breaks_at_a_lines_end_survive_a_saved_draft() {
+    let text = |s: &str| Inline::Text(s.to_owned());
+    let document = Document {
+        blocks: vec![
+            Block::Rule,
+            Block::Paragraph(vec![text("a")]),
+            Block::Paragraph(Vec::new()),
+            Block::Paragraph(vec![text("b"), Inline::Break]),
+            Block::Paragraph(vec![Inline::Break]),
+            Block::Paragraph(vec![text("c")]),
+        ],
+    };
+    assert_eq!(reopened(&document), document);
+}
+
+#[test]
+fn a_code_block_opening_on_a_blank_line_keeps_it() {
+    let document = Document {
+        blocks: vec![Block::Code {
+            language: None,
+            text: "\nlet x = 1;".to_owned(),
+        }],
+    };
+    assert_eq!(reopened(&document), document);
 }
