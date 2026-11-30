@@ -163,6 +163,14 @@ command = "command_palette"
 context = "composer"
 reason  = "the composer's dialog has no arm for it; the palette is the inbox's bar"
 [[gap]]
+command = "inline_code"
+context = "composer"
+reason  = "an empty draft: the code mark waits for what is typed next, and the toolbar has no Code cap to light"
+[[gap]]
+command = "outdent"
+context = "composer"
+reason  = "an empty draft's one paragraph has nothing to outdent"
+[[gap]]
 command = "mark_sent"
 context = "composer"
 reason  = "an Outbox verb; nothing is in the Outbox (flickers: one run of two in T265 saw an effect, the composer still settling, so a stale report here is noise)"
