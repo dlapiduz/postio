@@ -64,10 +64,12 @@ check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places"
 
 [[step]]
 id      = "mixed"
-key     = "l"
+key     = "h"
+check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places" }
+expect  = "The dialog comes back as it was left, and h rings this computer's empty Notes, so the time is theirs and the notes are mine: a real mix."
 
 [[step]]
 id      = "saved"
 key     = "Return"
 check   = { app.focus.calendar.conflict = { absent = true }, view = "calendar" }
-expect  = "The dialog closes and Lunch with Ana moves to the other side's time, 13:00 to 13:45, with its note; its card no longer says it changed elsewhere."
+expect  = "The dialog closes and Lunch with Ana moves to the other side's time, 13:00 to 13:45, keeping this computer's empty notes; its card no longer says it changed elsewhere and keeps the ring."
