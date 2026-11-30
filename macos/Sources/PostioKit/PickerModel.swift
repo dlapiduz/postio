@@ -73,6 +73,15 @@ public final class PickerModel {
     public private(set) var highlighted: UInt64?
     public private(set) var inField = false
 
+    public var noMatch: String? {
+        guard rows.isEmpty, !typed.isEmpty else { return nil }
+        switch kind {
+        case .move: return "No folder matches \u{201c}\(typed)\u{201d}"
+        case .label: return "No label matches \u{201c}\(typed)\u{201d}"
+        case .newFolder, .snooze, .remind: return nil
+        }
+    }
+
     @ObservationIgnored private let engine: PickerEngine
     /// New words in a filter move the highlight to the first row they leave.
     @ObservationIgnored private var drawnFor = ""

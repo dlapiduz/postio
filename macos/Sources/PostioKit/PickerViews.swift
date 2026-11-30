@@ -62,8 +62,8 @@ public struct PickerView<Field: View>: View {
     @ViewBuilder
     private var rows: some View {
         if model.rows.isEmpty {
-            if !model.typed.isEmpty {
-                Text(nothing)
+            if let noMatch = model.noMatch {
+                Text(noMatch)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -97,11 +97,6 @@ public struct PickerView<Field: View>: View {
                 }
             }
         }
-    }
-
-    private var nothing: String {
-        let thing = model.kind == .move ? "folder" : "label"
-        return "No \(thing) matches \u{201c}\(model.typed)\u{201d}"
     }
 
     private var dateField: some View {
@@ -140,7 +135,7 @@ public enum PickerMetrics {
 
     @MainActor
     public static func rowsHeight(for model: PickerModel) -> CGFloat {
-        if model.rows.isEmpty { return model.typed.isEmpty ? 0 : row }
+        if model.rows.isEmpty { return model.noMatch == nil ? 0 : row }
         return model.rows.reduce(CGFloat(8)) { height, line in
             height + row + (line.section == nil ? 0 : section)
         }
