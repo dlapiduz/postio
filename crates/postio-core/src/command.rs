@@ -385,10 +385,16 @@ commands! {
     ScrollReaderUp => "scroll_reader_up",
 
     /// One variant per option, like the saved searches.
+    PickerChoose0 => "picker_choose_0",
     PickerChoose1 => "picker_choose_1",
     PickerChoose2 => "picker_choose_2",
     PickerChoose3 => "picker_choose_3",
     PickerChoose4 => "picker_choose_4",
+    PickerChoose5 => "picker_choose_5",
+    PickerChoose6 => "picker_choose_6",
+    PickerChoose7 => "picker_choose_7",
+    PickerChoose8 => "picker_choose_8",
+    PickerChoose9 => "picker_choose_9",
     PickerTypeDate => "picker_type_date",
     PickerToggle => "picker_toggle",
     PickerConfirm => "picker_confirm",

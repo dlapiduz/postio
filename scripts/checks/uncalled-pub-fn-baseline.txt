@@ -109,3 +109,4 @@ with_user_names                   # crates/postio-ui/src/reader/header.rs:162 --
 fail_next                         # crates/postio-dav/src/fake.rs -- sync's calendar cases (specs/017-calendar T034) queue faults with it
 sync_account                      # crates/postio-sync/src/caldav.rs -- the host's poll (specs/017-calendar T034, wired with T036's account switch) calls it
 utf16_of                          # crates/postio-body/src/projection.rs -- the Mac's NSTextView surface (specs/015-native-composer T053) converts offsets with it
+acts_on                           # crates/postio-ui/src/format_picker.rs -- the formatting picker draws it as its "acts on" line (specs/015-native-composer T070)

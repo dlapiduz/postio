@@ -34,54 +34,14 @@ pub fn pump() {
     }
 }
 
-/// 120 seconds before scaling: these wait on WebKit loading a document.
 pub fn settle_until(what: &str, done: impl Fn() -> bool) {
     postio_test_support::settle_until_within(
         postio_test_support::scaled(std::time::Duration::from_secs(120)),
         what,
-        || {
-            while glib::MainContext::default().iteration(false) {}
-            // A document held by a dead web process never arrives; fail now, naming the death.
-            if let Some(reason) = postio_widgets::composer::web_process::take_death() {
-                panic!("a WebKit web process died ({reason}) while waiting for {what}");
-            }
-        },
+        || while glib::MainContext::default().iteration(false) {},
         done,
     );
 }
-
-/// `decoded` means the pixels decoded, not that the header gave a size (#2157): WebKit takes
-/// `naturalWidth` from the header and decodes on first paint, so `decode()` asks for it now.
-pub(crate) fn image_state_js(find: &str) -> String {
-    format!(
-        "(() => {{ const i = {find}; if (!i) return 'absent'; \
-           if (!i.complete) return 'loading'; \
-           if (i.naturalWidth === 0) return 'broken'; \
-           if (i.postioDecoded === undefined) {{ \
-             i.postioDecoded = 'loading'; \
-             i.decode().then(() => {{ i.postioDecoded = 'decoded'; }}, \
-                             () => {{ i.postioDecoded = 'broken'; }}); \
-           }} \
-           return i.postioDecoded; }})()"
-    )
-}
-
-/// A broken image is final, so waiting longer cannot help (#1716).
-pub(crate) fn cid_image_decoded(state: &str, what: &str) -> bool {
-    match state {
-        "decoded" => true,
-        "broken" => panic!(
-            "{what}: the image finished loading with no pixels -- the postio-cid: \
-             request failed or was refused, or the bytes it served do not decode, \
-             so waiting longer cannot help"
-        ),
-        _ => false,
-    }
-}
-
-/// `editor.js` sets the marker last (#1716); a test that types must wait for it, not merely an
-/// editable body.
-pub(crate) const EDITOR_LISTENING: &str = "String(window.postioEditorReady === true)";
 
 pub mod app {
     use gtk::gdk;
@@ -115,13 +75,6 @@ pub mod composer {
     pub fn install(window: &Window) -> Composer {
         window.install_composer()
     }
-
-    pub fn install_native(window: &Window) -> Composer {
-        surface::test_choose(Some(surface::SurfaceKind::Native));
-        let composer = window.install_composer();
-        surface::test_choose(None);
-        composer
-    }
 }
 
 fn takes_text(window: &gtk::Window) -> bool {
@@ -139,7 +92,6 @@ struct Host {
     resolver: RefCell<Resolver>,
     context: Cell<Context>,
     restore: Cell<Option<Context>>,
-    /// A `contenteditable` is not a text widget, but it is typing.
     composer: RefCell<glib::WeakRef<Composer>>,
 }
 

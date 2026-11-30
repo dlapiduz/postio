@@ -2,7 +2,7 @@
 """Self-test for scripts/checks/check-no-browser-engine.py.
 
 Throwaway trees, one per way an engine can come back, and the real tree,
-which must pass only because of the named allowance.
+which must pass.
 
 Usage: scripts/tests/test-check-no-browser-engine.py
 Exit status: 0 all cases behaved, 1 otherwise.
@@ -54,10 +54,10 @@ def case(name: str, files: dict[str, str], expected: int, names: str | None = No
 
 case("a clean tree passes", {"crates/postio-widgets/Cargo.toml": CLEAN_CRATE}, 0)
 case(
-    "webkit6 in a crate the allowance does not name fails",
-    {"crates/postio-gtk/Cargo.toml": WEBKIT_CRATE},
+    "webkit6 in a crate fails",
+    {"crates/postio-widgets/Cargo.toml": WEBKIT_CRATE},
     1,
-    "crates/postio-gtk/Cargo.toml:6: names `webkit6`",
+    "crates/postio-widgets/Cargo.toml:6: names `webkit6`",
 )
 case(
     "webkit2gtk in the lock file fails",
@@ -80,10 +80,6 @@ case(
 real = check.violations(HERE.parent)
 if real:
     FAILURES.append("the real tree fails:\n" + "\n".join(real))
-check.ALLOWED.pop("crates/postio-widgets/Cargo.toml", None)
-if not any("crates/postio-widgets/Cargo.toml" in line for line in check.violations(HERE.parent)):
-    if (HERE.parent / "crates/postio-widgets/Cargo.toml").read_text().find("webkit6") >= 0:
-        FAILURES.append("without its allowance the composer's webkit6 is not reported")
 
 if FAILURES:
     for failure in FAILURES:

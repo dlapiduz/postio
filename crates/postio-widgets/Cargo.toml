@@ -31,9 +31,6 @@ thiserror = { workspace = true }
 tokio = { workspace = true, features = ["rt"] }
 tracing = { workspace = true }
 url = { workspace = true }
-# The composer's editing surface until ADR 0039's native editor is built; nothing else here draws
-# with WebKit.
-webkit6 = { version = "0.6", features = ["v2_50", "gtk_v4_18"] }
 postio-workspace-hack.workspace = true
 
 [build-dependencies]

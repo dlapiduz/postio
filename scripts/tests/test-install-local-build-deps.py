@@ -34,7 +34,7 @@ import patience  # noqa: E402  -- enabled by the sys.path line above
 import prereq  # noqa: E402
 
 prereq.only_on("linux", reason=(
-    "install-local.sh probes for gtk4/libadwaita/webkitgtk through pkg-config, which is the build this platform deliberately cannot do"
+    "install-local.sh probes for gtk4/libadwaita through pkg-config, which is the build this platform deliberately cannot do"
 ))
 
 HERE = Path(__file__).resolve().parent.parent
@@ -146,14 +146,14 @@ def cargo_ran(proc: subprocess.CompletedProcess) -> bool:
 
 def case_a_missing_library_is_reported_too() -> None:
     label = "a missing pkg-config library stops the build and is named"
-    proc = run(pkgconfig_missing="webkitgtk-6.0")
+    proc = run(pkgconfig_missing="libadwaita-1")
     if proc.returncode == 0:
         FAILURES.append(f"{label}: expected a non-zero exit, got 0\n{proc.stdout}")
         return
     if cargo_ran(proc):
         FAILURES.append(f"{label}: cargo was started with a library missing")
     combined = proc.stdout + proc.stderr
-    if "webkitgtk-6.0" not in combined:
+    if "libadwaita-1" not in combined:
         FAILURES.append(f"{label}: the missing library is unnamed: {combined!r}")
     if "README" not in combined:
         FAILURES.append(f"{label}: nothing points at the documented list: {combined!r}")

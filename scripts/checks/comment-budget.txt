@@ -2,7 +2,7 @@ macos 1877
 postio-account 1387
 postio-ai 53
 postio-bench 103
-postio-body 832
+postio-body 829
 postio-calendar 51
 postio-classify 220
 postio-client 120
@@ -15,7 +15,7 @@ postio-extract 100
 postio-ffi 2477
 postio-focus 601
 postio-gmail 43
-postio-gtk 1552
+postio-gtk 1541
 postio-host 578
 postio-index 541
 postio-jmap 46
@@ -33,8 +33,8 @@ postio-sync 994
 postio-test-support 106
 postio-transport 69
 postio-tui 496
-postio-ui 1667
+postio-ui 1665
 postio-vault 16
 postio-vcard 12
-postio-widgets 2230
+postio-widgets 2062
 postio-workspace-hack 7

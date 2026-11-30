@@ -361,15 +361,6 @@ const CASES: &[(&str, fn())] = &[
         compose_detach::a_detached_composer_window_holds_the_keyboard as fn(),
     ),
     (
-        "compose_detach::the_window_warms_its_editing_surface_without_being_asked_to_compose",
-        compose_detach::the_window_warms_its_editing_surface_without_being_asked_to_compose
-            as fn(),
-    ),
-    (
-        "compose_detach::a_warm_ask_made_before_the_composer_is_mounted_still_warms_it",
-        compose_detach::a_warm_ask_made_before_the_composer_is_mounted_still_warms_it as fn(),
-    ),
-    (
         "hostile_mail::each_hostile_message_opens_and_the_app_keeps_answering",
         hostile_mail::each_hostile_message_opens_and_the_app_keeps_answering as fn(),
     ),

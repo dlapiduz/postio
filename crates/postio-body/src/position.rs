@@ -135,7 +135,7 @@ pub fn block_context(document: &Document, at: &DocPosition) -> BlockContext {
     context
 }
 
-pub(crate) fn block_at<'a>(blocks: &'a [Block], path: &[u32]) -> Option<&'a Block> {
+pub fn block_at<'a>(blocks: &'a [Block], path: &[u32]) -> Option<&'a Block> {
     let (&first, rest) = path.split_first()?;
     let block = blocks.get(first as usize)?;
     if rest.is_empty() {

@@ -4,11 +4,9 @@
 # the toolbar's Strikethrough button.
 #
 # New behaviour, red on `main`: the WebView refuses strikethrough and
-# inline code with "in the Markdown view for now". On the native surface
-# by its preset until spec 015's step 4 makes it the only one.
+# inline code with "in the Markdown view for now".
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/014-compose-formatting US1" }
-preset = "native-composer"
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }

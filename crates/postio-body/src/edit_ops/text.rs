@@ -178,8 +178,20 @@ pub(super) fn split_block(blocks: &mut Vec<Block>, selection: &Selection) -> Opt
     let (parent, index) = tree::split(&at.path)?;
     let parent = parent.to_vec();
     let block = block_at(blocks, &at.path)?;
-    if matches!(block, Block::Code { .. }) {
-        return insert_break(blocks, &Selection::caret(at));
+    if let Block::Code { text, .. } = block {
+        let at_end = at.offset as usize == text.chars().count();
+        if !(at_end && text.ends_with("\n\n")) {
+            return insert_break(blocks, &Selection::caret(at));
+        }
+        let Some(Block::Code { text, .. }) = tree::block_mut(blocks, &at.path) else {
+            return None;
+        };
+        text.truncate(text.len() - 2);
+        tree::container_mut(blocks, &parent)?.insert(index + 1, Block::Paragraph(Vec::new()));
+        return Outcome::at(
+            DocPosition::new(tree::join(&parent, index + 1), 0),
+            Join::New,
+        );
     }
     let len = text_len(block)?;
     let siblings = tree::container(blocks, &parent)?.len();

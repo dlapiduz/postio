@@ -11,8 +11,7 @@
 # run's profile, or "it passed alone" answers a different question. A `package` narrows the first
 # run, and each retry builds the same scope: a bare `cargo nextest run` builds only default members,
 # and a retry of a postio-ffi test ran nothing and was called a second failure (#2154). The retry
-# exists because the GTK editor cases flake on a shared runner (a WebKit message that never arrives
-# with no GPU). It weakens nothing: a test that fails twice still fails. Further arguments are cargo
+# exists because GTK cases can flake on a loaded shared runner. It weakens nothing: a test that fails twice still fails. Further arguments are cargo
 # target selection used by the first run and each retry; `POSTIO_NEXTEST_FILTER`, when set, is a
 # filterset narrowing the first run. Together they let a PR re-run only what a red nightly failed
 # (`scripts/ci-nightly-rerun.py`). `POSTIO_FAILED_TESTS_FILE`, when set, receives the tests that

@@ -1,7 +1,5 @@
 //! The reader draws in this process, so moving through ten conversations must start no web process
-//! (counted as descendants named `WebKitWebProces`: Linux cuts `comm` to fifteen characters). The
-//! composer is still WebKit and warms on an idle turn, so the count is taken against a baseline
-//! after that.
+//! (counted as descendants named `WebKitWebProces`: Linux cuts `comm` to fifteen characters).
 
 use std::time::Duration;
 
@@ -95,14 +93,6 @@ pub fn ten_conversations_start_no_web_process_and_hold_what_one_holds() {
             "the first conversation never drew"
         );
         spend(Duration::from_millis(300)).await;
-        window.warm_composer();
-        spend(Duration::from_secs(2)).await;
-        let baseline = web_processes();
-        assert!(
-            !baseline.is_empty(),
-            "the composer's warm-up started no WebKit process this counter can \
-             see, so a zero below would prove nothing"
-        );
         let reading = window.reading().expect("the message is open");
         // The tiles are rasterised when the view draws, which a loaded machine reaches after the
         // snapshot: a baseline read earlier is 0 and every conversation looks like growth.
@@ -143,9 +133,8 @@ pub fn ten_conversations_start_no_web_process_and_hold_what_one_holds() {
 
         let now = web_processes();
         assert!(
-            now.iter().all(|pid| baseline.contains(pid)),
-            "moving through conversations started WebKit processes: {now:?} \
-             against {baseline:?} before"
+            now.is_empty(),
+            "moving through conversations started WebKit processes: {now:?}"
         );
         assert_eq!(
             postio_render::live_documents(),

@@ -53,8 +53,6 @@ impl Compose {
         let frame = frame::Frame::new(&composer, &keymap);
         composer.add_field_row(&frame.labels_row);
 
-        composer.flow_in_column();
-
         let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
         slot.set_vexpand(true);
         let column = adw::Clamp::builder()
@@ -238,10 +236,6 @@ impl Compose {
         self.composer.set_keymap(keymap);
         self.frame.set_keymap(keymap);
         self.remind.set_keymap(keymap);
-    }
-
-    pub fn warm(&self) {
-        self.composer.warm();
     }
 
     pub fn controls() -> Vec<CommandId> {

@@ -13,6 +13,10 @@ pub(super) fn anchor(inner: &Inner, range: std::ops::Range<u32>) -> u32 {
                 run,
                 Run::Image { .. }
                     | Run::RemoteImage { .. }
+                    | Run::Prefix {
+                        kind: postio_body::projection::PrefixKind::Task(_),
+                        ..
+                    }
                     | Run::Atomic {
                         kind: postio_body::projection::AtomicKind::Rule,
                         ..
@@ -34,14 +38,37 @@ pub(super) fn anchor(inner: &Inner, range: std::ops::Range<u32>) -> u32 {
         let anchor = buffer.create_child_anchor(&mut here);
         inner
             .view
-            .add_child_at_anchor(&widget(inner, &run), &anchor);
+            .add_child_at_anchor(&widget(inner, at, &run), &anchor);
         made += 1;
     }
     made
 }
 
-fn widget(inner: &Inner, run: &Run) -> gtk::Widget {
+fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
     match run {
+        Run::Prefix {
+            kind: postio_body::projection::PrefixKind::Task(task),
+            len,
+        } => {
+            let check = gtk::CheckButton::new();
+            check.set_active(*task == postio_body::Task::Done);
+            check.set_can_focus(false);
+            check.add_css_class("postio-task-box");
+            let title = postio_core::registry::get(postio_core::CommandId::ToggleTask).title;
+            check.update_property(&[gtk::accessible::Property::Label(title)]);
+            let me = inner.me.clone();
+            let text = at + len;
+            check.connect_toggled(move |_| {
+                if let Some(inner) = me.upgrade() {
+                    let item = inner.projection.borrow().position_of(text);
+                    inner.dispatch_at(
+                        postio_body::Selection::caret(item),
+                        postio_body::EditIntent::ToggleTask,
+                    );
+                }
+            });
+            check.upcast()
+        }
         Run::Image { content_id, alt } => {
             let picture = gtk::Picture::new();
             picture.set_can_shrink(true);

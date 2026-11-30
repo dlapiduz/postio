@@ -1,7 +1,7 @@
 use adw::prelude::*;
 use postio_core::CommandId;
 
-use crate::support::{self, Fixture};
+use crate::support;
 
 fn detach_key(window: &postio_gtk::window::FocusWindow) {
     support::press(
@@ -77,58 +77,6 @@ pub fn a_detached_composer_window_holds_the_keyboard() {
             seen.app.get("focus.composer.holds_keyboard"),
             Some(&serde_json::json!(true)),
             "the observation does not report the detached window holding the keyboard"
-        );
-    });
-}
-
-pub fn the_window_warms_its_editing_surface_without_being_asked_to_compose() {
-    crate::gtk_case(async {
-        let fixture = Fixture::empty().await;
-        fixture.file_from_ada("Budget", "Numbers.", 5).await;
-        let (window, _client) = fixture.open().await;
-        let composer = window.composer().expect("the composer is mounted");
-        assert!(
-            !composer.is_warm(),
-            "the composer was warm before anything asked, so this case could \
-             not fail"
-        );
-
-        window.warm_composer();
-        assert!(
-            crate::settle_until(async || composer.is_warm()).await,
-            "nothing warmed the editing surface: `Composer::warm` exists and its \
-             own test passes, which is the shape of bug #327 -- check what is \
-             supposed to *call* it"
-        );
-        assert!(
-            !composer.is_open(),
-            "warming the editing surface opened the composer"
-        );
-        assert!(
-            window
-                .compose_dialog()
-                .is_none_or(|dialog| !dialog.is_mapped()),
-            "warming the editing surface put the dialog over the list"
-        );
-    });
-}
-
-pub fn a_warm_ask_made_before_the_composer_is_mounted_still_warms_it() {
-    crate::gtk_case(async {
-        let fixture = Fixture::empty().await;
-        fixture.file_from_ada("Budget", "Numbers.", 5).await;
-        let window = postio_gtk::window::FocusWindow::new(None);
-        window.present();
-        window.warm_composer();
-        let session =
-            postio_gtk::startup::adopt(&window, fixture.host(), &postio_config::Config::default());
-        support::keep(session);
-        assert!(
-            crate::settle_until(async || window
-                .composer()
-                .is_some_and(|composer| composer.is_warm()))
-            .await,
-            "a warm ask that came before the composer was mounted was forgotten"
         );
     });
 }

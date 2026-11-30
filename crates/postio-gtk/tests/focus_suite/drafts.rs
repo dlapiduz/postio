@@ -79,24 +79,17 @@ pub fn g_t_lists_drafts_and_enter_opens_one_to_edit() {
             "the keyboard is in {:?}, not the body of a draft already addressed",
             composer.focused_field()
         );
+        let buffer = composer
+            .test_body_widget()
+            .downcast::<gtk::TextView>()
+            .expect("the body is a text view")
+            .buffer();
+        let caret = || buffer.iter_at_mark(&buffer.get_insert()).offset();
         assert!(
-            crate::settle_until(async || {
-                composer.test_body_eval(
-                    "(() => { const s = window.getSelection(); \
-                       if (!s.rangeCount) return 'none'; \
-                       const end = document.createRange(); \
-                       end.selectNodeContents(document.body); end.collapse(false); \
-                       return s.getRangeAt(0).compareBoundaryPoints(Range.START_TO_START, end) === 0 \
-                         ? 'end' : 'elsewhere'; })()",
-                ) == "end"
-            })
-            .await,
-            "the caret is not at the end of the resumed body: {}",
-            composer.test_body_eval(
-                "(() => { const s = window.getSelection(); \
-                   return s.rangeCount ? s.anchorNode.nodeName + ':' + s.anchorOffset \
-                     + ' of ' + document.body.innerText.length : 'none'; })()"
-            )
+            crate::settle_until(async || caret() == buffer.end_iter().offset()).await,
+            "the caret is at {} of {}, not the end of the resumed body",
+            caret(),
+            buffer.end_iter().offset()
         );
     });
 }

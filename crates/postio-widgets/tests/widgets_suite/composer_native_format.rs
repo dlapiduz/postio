@@ -13,7 +13,7 @@ fn place(view: &gtk::TextView, offset: i32) {
 pub fn the_toolbar_lights_what_the_caret_is_in() {
     let window = Window::default();
     window.present();
-    let composer = composer::install_native(&window);
+    let composer = composer::install(&window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: None,

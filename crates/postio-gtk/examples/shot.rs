@@ -456,8 +456,10 @@ fn stage(
             let composer = window.composer().ok_or("no composer")?;
             if !settle_until(|| {
                 composer
-                    .test_body_eval("document.querySelector('details.postio-quote') ? 'y' : 'n'")
-                    == "y"
+                    .document()
+                    .blocks
+                    .iter()
+                    .any(|block| matches!(block, postio_body::Block::Quoted(_)))
             }) {
                 return Err("the reply's quote never showed".into());
             }
@@ -887,7 +889,6 @@ fn stage(
             if !settle_until(|| composer.test_recipient_popover_visible()) {
                 return Err("the recipient suggestions never opened".into());
             }
-            // The editing surface paints in its own process: give it frames to draw.
             let typed = Instant::now();
             settle_until(|| typed.elapsed() > Duration::from_millis(500));
         }
@@ -898,11 +899,7 @@ fn stage(
             let composer = composing(window)?;
             if !settle_until(|| {
                 window.compose_dialog().is_some_and(|dialog| {
-                    let drawn_by_web_process = composer.test_body_eval(
-                        "document.querySelector('details.postio-quote') ? 'y' : 'n'",
-                    );
                     shown_with_class(&dialog, "focus-compose-labels")
-                        && matches!(drawn_by_web_process.as_str(), "y" | "")
                         && composer
                             .document()
                             .blocks
@@ -912,8 +909,6 @@ fn stage(
             }) {
                 return Err("the reply's labels and quote never showed".into());
             }
-            // The editing surface paints in its own process and restyles once on screen: give it
-            // frames.
             let shown = Instant::now();
             settle_until(|| shown.elapsed() > Duration::from_millis(500));
         }

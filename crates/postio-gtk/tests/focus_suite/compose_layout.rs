@@ -377,35 +377,30 @@ pub fn the_editor_is_drawn_on_the_dialogs_surface() {
             crate::settle_for(std::time::Duration::from_millis(300)).await;
             let picture = postio_widgets::capture::texture(&dialog).expect("the dialog was drawn");
             let at = bounds(&body, &dialog);
-            let around = pixel(
+            let middle = (at.y() + at.height() / 2.0) as i32;
+            let around = pixel(&picture.texture, (at.x() - 12.0) as i32, middle);
+            let inside = pixel(
                 &picture.texture,
-                (at.x() - 12.0) as i32,
-                (at.y() + at.height() / 2.0) as i32,
+                (at.x() + at.width() - 12.0) as i32,
+                middle,
             );
-            let want = css(around);
-            assert!(
-                crate::settle_until(async || composer
-                    .test_body_eval("getComputedStyle(document.body).backgroundColor")
-                    == want)
-                .await,
-                "{scheme:?}: the document's ground is {}, the dialog's {want}; its sheet ends {}",
-                composer.test_body_eval("getComputedStyle(document.body).backgroundColor"),
-                composer.test_body_eval("document.querySelector('style').textContent.slice(-300)")
+            assert_eq!(
+                css(inside),
+                css(around),
+                "{scheme:?}: the body's ground is not the dialog's"
             );
             seen.push(around);
         }
         manager.set_color_scheme(adw::ColorScheme::Default);
         assert_ne!(seen[0], seen[1], "the dialog did not go dark");
-        // A scheme change sends the editor a new sheet, which a slow runner applies after the next
-        // read: judge once it has landed.
-        assert!(
-            crate::settle_until(async || composer
-                .test_body_eval("getComputedStyle(document.body).paddingLeft")
-                == "0px")
-            .await,
-            "the text is inset from the column's edge: {}",
-            composer.test_body_eval("getComputedStyle(document.body).paddingLeft")
-        );
+        let view = composer
+            .test_body_widget()
+            .downcast::<gtk::TextView>()
+            .expect("the body is a text view");
+        let start = view.iter_location(&view.buffer().start_iter());
+        let (x, _) =
+            view.buffer_to_window_coords(gtk::TextWindowType::Widget, start.x(), start.y());
+        assert_eq!(x, 0, "the text is inset from the column's edge");
     });
 }
 

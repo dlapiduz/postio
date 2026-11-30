@@ -3,7 +3,7 @@
 # library.
 # Derived, not a list (#1152): the roots (the GTK crates, whose system libraries can be missing)
 # plus everything that reaches them by any edge;
-# `postio-bench` dev-depends on the desktop app, so it needs WebKit too. The roots are chosen by
+# `postio-bench` dev-depends on the desktop app, so it needs GTK too. The roots are chosen by
 # `pkg-config`, not `uname`: a Linux box without the
 # -dev packages is in the same position as a Mac (#555).
 #
@@ -17,7 +17,7 @@ set -euo pipefail
 cd "$(dirname "${BASH_SOURCE[0]}")/.."
 
 MISSING=""
-for lib in gtk4 libadwaita-1 webkitgtk-6.0; do
+for lib in gtk4 libadwaita-1; do
     pkg-config --exists "$lib" 2>/dev/null || MISSING="${MISSING:+$MISSING }$lib"
 done
 
