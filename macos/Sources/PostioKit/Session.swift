@@ -549,14 +549,6 @@ public final class PostioSession {
         inner.bindingsFor(command: command)
     }
 
-    /// `nil` when nothing is held back: a notice with nothing to report teaches people to dismiss
-    /// the one that matters.
-    /// Who `message` was addressed to; `nil` for a message the store does not hold. A read of its
-    /// own: the list draws no recipients.
-    /// `postio_ui::compose::EDITOR_SCRIPT`, crossing rather than copied because it decides the
-    /// dialect the surface emits; a second copy would produce `<div>`s where this produces `<p>`s.
-    public func editorScript() -> String { inner.editorScript() }
-
     /// Named for the Rich/Plain flip (#1293) rather than reusing `narrowPaste`, which would suggest
     /// a paste.
     public func plainTextOf(_ html: String) -> String {
@@ -565,16 +557,6 @@ public final class PostioSession {
 
     public func richHtmlOf(_ text: String) -> String {
         inner.richHtmlOf(text: text)
-    }
-
-    /// `nil` for a command that is not one of the marks.
-    public func markScript(_ command: String) -> String? {
-        inner.markScript(command: command)
-    }
-
-    /// `nil` when a message may not point there.
-    public func linkScript(_ href: String) -> String? {
-        inner.linkScript(href: href)
     }
 
     /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers

@@ -76,6 +76,17 @@ case(
     {"crates/postio-widgets/Cargo.toml": CLEAN_CRATE + 'webkit6-shim-free = "1"\n'},
     0,
 )
+case(
+    "WebKit imported by a Mac composer file fails",
+    {"macos/Sources/PostioAppKit/NativeComposeTextView.swift": "import AppKit\nimport WebKit\n"},
+    1,
+    "NativeComposeTextView.swift:2: imports WebKit outside the reader",
+)
+case(
+    "the Mac reader's own WebKit is allowed",
+    {"macos/Sources/PostioAppKit/ReaderView.swift": "import WebKit\n"},
+    0,
+)
 
 real = check.violations(HERE.parent)
 if real:

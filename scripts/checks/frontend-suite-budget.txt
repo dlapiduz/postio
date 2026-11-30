@@ -4,7 +4,7 @@
 # drives -- and names the path. scripts/checks/check-frontend-suite-budget.py
 # says why. The review itself: specs/012-test-suite-value/parity-review.tsv.
 
-crates/postio-ffi/tests/ffi_suite/compose.rs 47
+crates/postio-ffi/tests/ffi_suite/compose.rs 46
 crates/postio-ffi/tests/ffi_suite/config.rs 9
 crates/postio-ffi/tests/ffi_suite/contact_popover.rs 1
 crates/postio-ffi/tests/ffi_suite/contacts_settings.rs 3
