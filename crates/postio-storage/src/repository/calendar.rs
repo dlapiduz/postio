@@ -1,6 +1,7 @@
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarDefault, CalendarMark, CalendarSync,
-    EventStatus, NewCalendar, QueuedChange, QueuedKind, RangeOccurrence,
+    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarDefault, CalendarMark,
+    CalendarServer, CalendarSync, EventStatus, NewCalendar, QueuedChange, QueuedKind,
+    RangeOccurrence,
 };
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
@@ -503,6 +504,46 @@ impl CalendarRepository<'_> {
         Ok(())
     }
 
+    pub async fn set_default_alarm(
+        &self,
+        calendar: CalendarId,
+        minutes: Option<u32>,
+    ) -> Result<u64> {
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET default_alarm_minutes = ?2 WHERE id = ?1",
+            (calendar.get(), minutes.map(i64::from)),
+        )
+        .await
+    }
+
+    pub async fn set_server(&self, server: &CalendarServer) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "INSERT INTO calendar_servers (account_id, url, username) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account_id) DO UPDATE SET url = excluded.url, username = excluded.username",
+            (server.account.get(), server.url.as_str(), server.username.as_str()),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn servers(&self) -> Result<Vec<CalendarServer>> {
+        sql::all_unbounded(
+            self.connection,
+            "SELECT account_id, url, username FROM calendar_servers ORDER BY account_id",
+            (),
+            |row| {
+                Ok(CalendarServer {
+                    account: AccountId::new(row.col(0)?),
+                    url: row.col(1)?,
+                    username: row.col(2)?,
+                })
+            },
+        )
+        .await
+    }
+
     pub async fn default_for(&self, account: AccountId) -> Result<Option<CalendarId>> {
         sql::first(
             self.connection,
@@ -776,8 +817,10 @@ impl CalendarRepository<'_> {
     pub async fn sync_overview(&self) -> Result<Vec<CalendarSync>> {
         let mut accounts: Vec<CalendarSync> = sql::all_unbounded(
             self.connection,
-            "SELECT account_id, MIN(synced_at) FROM calendars
-              WHERE account_id IS NOT NULL GROUP BY account_id ORDER BY account_id",
+            "SELECT account_id, MIN(synced_at) FROM (
+                 SELECT account_id, synced_at FROM calendars WHERE account_id IS NOT NULL
+                 UNION ALL SELECT account_id, NULL FROM calendar_servers
+             ) GROUP BY account_id ORDER BY account_id",
             (),
             |row| {
                 Ok(CalendarSync {

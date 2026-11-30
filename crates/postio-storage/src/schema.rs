@@ -722,10 +722,19 @@ CREATE INDEX idx_markers_dismissed ON markers (dismissed_at, message_id);
     },
     Migration {
         from: stamp(0xa85c_b0e7),
-        to: FINGERPRINT,
+        to: stamp(0xcdd6_1ec0),
         statements: "ALTER TABLE calendars ADD COLUMN default_for TEXT CHECK (default_for IN ('work', 'outside'));
 CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
     WHERE default_for IS NOT NULL;",
+    },
+    Migration {
+        from: stamp(0xcdd6_1ec0),
+        to: FINGERPRINT,
+        statements: "CREATE TABLE calendar_servers (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT    NOT NULL,
+    username   TEXT    NOT NULL
+);",
     },
 ];
 

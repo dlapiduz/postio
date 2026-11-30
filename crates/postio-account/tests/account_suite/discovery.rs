@@ -800,10 +800,10 @@ async fn an_mx_hit_prefills_the_manual_form_rather_than_claiming_a_discovery() {
 }
 
 #[test]
-fn icloud_and_fastmail_name_their_calendar_servers_and_others_leave_it_to_discovery() {
+fn icloud_and_fastmail_name_their_calendar_servers_and_google_names_its_api() {
     let caldav = |domain: &str| {
         postio_account::discovery::preset_for_domain(domain)
-            .and_then(|preset| preset.caldav().cloned())
+            .and_then(|preset| preset.calendar().cloned())
     };
     let icloud = caldav("icloud.com").expect("iCloud's row");
     assert_eq!(icloud.url.as_deref(), Some("https://caldav.icloud.com/"));
@@ -813,12 +813,13 @@ fn icloud_and_fastmail_name_their_calendar_servers_and_others_leave_it_to_discov
         fastmail.url.as_deref(),
         Some("https://caldav.fastmail.com/")
     );
-    assert!(
-        caldav("gmail.com").is_none(),
-        "Google's calendars wait on its own slice (spike S3)"
+    assert_eq!(
+        caldav("gmail.com").expect("Google's row").protocol,
+        postio_account::discovery::CalendarProtocol::Google,
+        "Google's calendars are its Calendar API (spec 017 Q11)"
     );
     for preset in postio_account::discovery::presets() {
-        if let Some(row) = preset.caldav() {
+        if let Some(row) = preset.calendar() {
             assert!(
                 row.url
                     .as_deref()

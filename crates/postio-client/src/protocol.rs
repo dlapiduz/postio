@@ -177,8 +177,14 @@ pub enum Req {
         calendar: postio_model::ids::CalendarId,
         default_for: Option<postio_model::calendar::CalendarDefault>,
     },
+    SetCalendarReminder {
+        calendar: postio_model::ids::CalendarId,
+        minutes: Option<u32>,
+    },
     CalendarSync,
     SyncCalendarsNow,
+    CalendarOffers,
+    TurnOnCalendars(postio_model::calendar::TurnOn),
     OccurrencesIn {
         from: jiff::Timestamp,
         to: jiff::Timestamp,
@@ -559,6 +565,8 @@ pub enum Resp {
     AgendaPage(Vec<postio_model::calendar::AgendaEntry>),
     Calendars(Vec<postio_model::calendar::Calendar>),
     CalendarSync(Vec<postio_model::calendar::CalendarSync>),
+    CalendarOffers(Vec<postio_model::calendar::CalendarOffer>),
+    TurnedOn(Result<usize, postio_model::calendar::TurnOnRefusal>),
     OccurrencesIn(Vec<postio_model::calendar::RangeOccurrence>),
     Clashes(Vec<postio_model::calendar::RangeOccurrence>),
     EventDetail(Option<Box<postio_model::calendar::EventDetail>>),

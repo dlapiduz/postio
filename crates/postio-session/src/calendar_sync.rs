@@ -18,10 +18,6 @@ pub const UNSEEN_EVERY: Duration = Duration::from_secs(15 * 60);
 
 pub type Backends = Arc<dyn Fn(AccountId) -> Option<Arc<dyn CalendarBackend>> + Send + Sync>;
 
-pub fn no_account_has_a_calendar_server_yet(_: AccountId) -> Option<Arc<dyn CalendarBackend>> {
-    None
-}
-
 pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
 
 type Troubles = Arc<Mutex<BTreeMap<AccountId, SyncTrouble>>>;

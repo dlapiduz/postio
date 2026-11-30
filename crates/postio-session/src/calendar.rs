@@ -71,6 +71,20 @@ pub async fn set_calendar_default(
     calendars.list().await.map_err(failed)
 }
 
+pub async fn set_calendar_reminder(
+    database: &Store,
+    calendar: postio_model::ids::CalendarId,
+    minutes: Option<u32>,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    calendars
+        .set_default_alarm(calendar, minutes)
+        .await
+        .map_err(failed)?;
+    calendars.list().await.map_err(failed)
+}
+
 pub async fn calendar_sync(
     database: &Store,
     troubles: &[(

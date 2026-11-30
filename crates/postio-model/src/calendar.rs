@@ -33,6 +33,62 @@ pub struct NewCalendar {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarServer {
+    pub account: AccountId,
+    pub url: String,
+    pub username: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarOffer {
+    pub account: AccountId,
+    pub address: String,
+    pub username: String,
+    pub provider: Option<String>,
+    pub kind: OfferKind,
+    pub password_help: Option<String>,
+    pub mail_password_serves: bool,
+    pub on: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfferKind {
+    Google,
+    KnownServer,
+    Discovered,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TurnOn {
+    pub account: AccountId,
+    pub address: Option<String>,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+impl std::fmt::Debug for TurnOn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TurnOn")
+            .field("account", &self.account)
+            .field("address", &self.address.is_some())
+            .field("password", &self.password.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnOnRefusal {
+    NoServer,
+    NotHttps,
+    NeedsPassword,
+    Password,
+    Unreachable,
+    Refused,
+    Google,
+    Store(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct CalendarSync {
     pub account: AccountId,
     pub synced_at: Option<jiff::Timestamp>,
