@@ -114,7 +114,11 @@ fn an_unreachable_server_waits_without_alarm_and_a_day_old_sync_says_its_day() {
         ..healthy()
     };
 
-    let rows = sync_rows(&[unreachable.clone()], &addresses(), &zoned(11, 20));
+    let rows = sync_rows(
+        std::slice::from_ref(&unreachable),
+        &addresses(),
+        &zoned(11, 20),
+    );
     assert_eq!(rows[0].state, SyncState::Unreached);
     assert_eq!(
         rows[0].detail,

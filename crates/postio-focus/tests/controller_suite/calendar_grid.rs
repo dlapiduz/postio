@@ -1104,7 +1104,7 @@ fn the_first_list_opened_reads_the_calendars_sync_once() {
     let mut focus = gtk();
     let opened = |focus: &mut FocusController| {
         let inbox = postio_model::ListScope::Mailbox(postio_model::MailboxId::new(1));
-        let asked = focus.open(inbox.clone());
+        let asked = focus.open(inbox);
         let (ticket, _) = asks(&asked).into_iter().next().expect("the list opens");
         focus.handle_on(
             Input::Reply(
