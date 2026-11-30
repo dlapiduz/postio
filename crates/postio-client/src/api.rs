@@ -112,6 +112,7 @@ impl Req {
             Req::ContactsOverview => "ContactsOverview",
             Req::ContactCard(_) => "ContactCard",
             Req::AgendaPage { .. } => "AgendaPage",
+            Req::Calendars => "Calendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
@@ -680,6 +681,11 @@ impl Client {
             only!(Resp::AgendaPage),
         )
         .await
+    }
+
+    pub async fn calendars(&self) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(Req::Calendars, "the calendars", only!(Resp::Calendars))
+            .await
     }
 
     pub async fn occurrences_in(
