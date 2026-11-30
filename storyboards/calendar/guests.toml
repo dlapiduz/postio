@@ -39,6 +39,9 @@ check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cu
 expect  = "The card closes, Interview debrief stays where it was, and nothing is sent."
 
 [[step]]
+key     = "k"
+
+[[step]]
 id      = "guest"
 key     = "k"
 check   = { app.focus.calendar.cursor = "14:00 API review" }
