@@ -316,7 +316,7 @@ final class Engine {
 
     var mainContext: UiContext {
         if commandBar?.isOpen == true { return .search }
-        if calendar?.isOpen == true { return .calendar }
+        if calendar?.shownInMain == true { return .calendar }
         if results?.isOpen == true { return .results }
         if contactPopover?.isOpen == true { return .contactPopover }
         if contactsView?.isOpen == true { return .contacts }
@@ -758,6 +758,17 @@ final class Engine {
     @ObservationIgnored private(set) var calendar: CalendarModel?
 
     @ObservationIgnored var sectionsChanged: (() -> Void)?
+    @ObservationIgnored private var calendarWindow: CalendarWindowController?
+
+    private func calendarWindow(_ open: Bool, _ model: CalendarModel) {
+        guard open else {
+            calendarWindow?.close()
+            calendarWindow = nil
+            return
+        }
+        guard calendarWindow == nil, let session else { return }
+        calendarWindow = CalendarWindowController(model: model, session: session)
+    }
 
     @ObservationIgnored private(set) var contactPopover: ContactPopoverModel?
     @ObservationIgnored private(set) var contactPresenter: ContactPopover?
@@ -1307,8 +1318,17 @@ final class Engine {
             return
         }
         if contactsSettings?.apply(event) == true { return }
+        if case let .focusPresentWindow(window) = event {
+            switch window {
+            case .calendar: calendarWindow?.present()
+            case .main: mainWindow?.makeKeyAndOrderFront(nil)
+            case .composer: break
+            }
+            return
+        }
         if let calendar, calendar.apply(event) {
             if case .focusSection = event { sectionsChanged?() }
+            if case let .focusCalendarWindow(open) = event { calendarWindow(open, calendar) }
             return
         }
         if contactsView?.apply(event) != nil { return }
@@ -1470,9 +1490,8 @@ final class Engine {
                 if self.replayClick(key) { continue }
                 if self.replayIntoField(key) { continue }
                 let searching = self.commandBar?.isOpen == true
-                let composing = self.keyWindow.current == .compose
                 if case let .command(id) = session.key(
-                    key, in: composing ? .composer : searching ? .search : .list, typing: searching)
+                    key, in: searching ? .search : self.context, typing: searching)
                 {
                     self.run(id)
                 }

@@ -84,7 +84,7 @@ pub use focus_calendar::{
     CalendarCardFfi, CalendarCardLineFfi, CalendarChipFfi, CalendarColumnFfi,
     CalendarDayPopoverFfi, CalendarHourFfi, CalendarMonthCellFfi, CalendarMonthFfi,
     CalendarMonthItemFfi, CalendarNowFfi, CalendarPopoverLineFfi, CalendarScreenFfi,
-    CalendarViewFfi, CalendarViewTabFfi, SectionFfi, SectionTabFfi,
+    CalendarViewFfi, CalendarViewTabFfi, SectionFfi, SectionTabFfi, WindowFfi,
 };
 pub use focus_compose::{
     BarActionFfi, ChooserCardFfi, ChooserFfi, ComposerKindFfi, DraftEditFfi, ForwardFormFfi,

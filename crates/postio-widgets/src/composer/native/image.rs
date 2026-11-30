@@ -122,6 +122,8 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
         }
         _ => {
             let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
+            rule.set_margin_top(crate::widgets::space::S3);
+            rule.set_margin_bottom(crate::widgets::space::S3);
             super::a11y::name_object(&rule, "Divider");
             rule.upcast()
         }
