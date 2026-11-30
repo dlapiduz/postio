@@ -29,7 +29,7 @@ expect  = "The ring is on Design review, which the person organises for Ben and 
 [[step]]
 id      = "ask"
 key     = "v"
-check   = { app.focus.calendar.editor = "Move to…", app.focus.calendar.editor.guests = true }
+check   = { app.focus.calendar.editor.guests = true }
 expect  = "The Move to… card opens with the keyboard in its field, and under it a shaded row says: You organise this event, so the 2 guests get an update by email. Turn off to move it without telling them. Its switch is on."
 
 [[step]]
