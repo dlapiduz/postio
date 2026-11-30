@@ -1,7 +1,7 @@
 use jiff::civil::{Date, Time};
 use jiff::{SignedDuration, Timestamp, ZonedDateTime};
 use postio_core::{CommandId, Keymap};
-use postio_model::calendar::{AgendaEntry, EventFields};
+use postio_model::calendar::{AgendaEntry, Calendar, CalendarDefault, EventFields};
 use postio_model::ids::CalendarId;
 use postio_search::quick_add::{Defaults, Length, When, parse};
 
@@ -34,6 +34,30 @@ pub struct Marks {
     pub work: Option<CalendarId>,
     pub outside: Option<CalendarId>,
     pub work_hours: (i8, i8),
+}
+
+impl Marks {
+    pub fn of(calendars: &[Calendar]) -> Marks {
+        let marked = |wanted| {
+            calendars
+                .iter()
+                .find(|calendar| calendar.default_for == Some(wanted))
+                .map(|calendar| calendar.id)
+        };
+        Marks {
+            work: marked(CalendarDefault::WorkHours),
+            outside: marked(CalendarDefault::OutsideWorkHours),
+            ..Marks::default()
+        }
+    }
+
+    pub fn said(&self, default_for: CalendarDefault) -> String {
+        let (from, to) = self.work_hours;
+        match default_for {
+            CalendarDefault::WorkHours => format!("{from}:00\u{2013}{to}:00 on weekdays"),
+            CalendarDefault::OutsideWorkHours => "outside work hours".to_owned(),
+        }
+    }
 }
 
 impl Default for Marks {

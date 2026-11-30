@@ -717,8 +717,15 @@ CREATE INDEX idx_markers_dismissed ON markers (dismissed_at, message_id);
     },
     Migration {
         from: stamp(0x9364_970d),
-        to: FINGERPRINT,
+        to: stamp(0xa85c_b0e7),
         statements: "ALTER TABLE mailboxes ADD COLUMN pending_create INTEGER NOT NULL DEFAULT 0;",
+    },
+    Migration {
+        from: stamp(0xa85c_b0e7),
+        to: FINGERPRINT,
+        statements: "ALTER TABLE calendars ADD COLUMN default_for TEXT CHECK (default_for IN ('work', 'outside'));
+CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
+    WHERE default_for IS NOT NULL;",
     },
 ];
 

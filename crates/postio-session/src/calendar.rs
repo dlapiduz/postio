@@ -57,6 +57,20 @@ pub async fn set_calendar_shown(
     calendars.list().await.map_err(failed)
 }
 
+pub async fn set_calendar_default(
+    database: &Store,
+    calendar: postio_model::ids::CalendarId,
+    default_for: Option<postio_model::calendar::CalendarDefault>,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    calendars
+        .set_default_for(calendar, default_for)
+        .await
+        .map_err(failed)?;
+    calendars.list().await.map_err(failed)
+}
+
 pub async fn occurrences_in<Z: TimeZone>(
     database: &Store,
     from: jiff::Timestamp,

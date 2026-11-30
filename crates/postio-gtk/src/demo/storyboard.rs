@@ -148,8 +148,9 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 21] = [
+    pub const ALL: [Preset; 22] = [
         Preset::Settings(Section::Accounts),
+        Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
         Preset::Settings(Section::Filters),
         Preset::Settings(Section::Composing),
@@ -175,6 +176,7 @@ impl Preset {
     /// Settings' Appearance section is not a preset: Focus does not show it.
     pub fn id(self) -> &'static str {
         match self {
+            Preset::Settings(Section::Calendars) => "settings/calendars",
             Preset::Settings(Section::Filtering) => "settings/filtering",
             Preset::Settings(Section::Filters) => "settings/saved-searches",
             Preset::Settings(Section::Composing) => "settings/composing",

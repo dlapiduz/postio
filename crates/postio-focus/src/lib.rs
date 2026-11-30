@@ -273,6 +273,16 @@ pub enum Input {
     ContactCardSwitch(u32),
     ContactsSettingsOpened,
     ContactsSuggestion(u32),
+    CalendarsSettingsOpened,
+    CalendarsSettingsClosed,
+    CalendarShownSet {
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    },
+    CalendarDefaultSet {
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
+    },
     ContactsImported {
         made: Vec<postio_model::ContactId>,
         touched: Vec<postio_model::ContactId>,
@@ -514,6 +524,7 @@ pub enum Intent {
     ContactMerge(Option<Box<postio_ui::contact_merge::MergeSheetView>>),
     ContactEdit(Option<Box<postio_ui::contact_edit::EditView>>),
     ContactsSettings(Box<postio_ui::contacts_settings::SuggestionsView>),
+    CalendarsSettings(Box<postio_ui::calendar::settings::CalendarsSettings>),
     ContactsFocusFilter,
     ForwardChooser(Box<postio_ui::compose::ChooserView>),
     OlderReply(Option<Box<postio_ui::compose::OlderReplyView>>),
@@ -755,6 +766,10 @@ pub enum Request {
     SetCalendarShown {
         calendar: postio_model::ids::CalendarId,
         shown: bool,
+    },
+    SetCalendarDefault {
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
     },
     EventSearch {
         text: String,
@@ -1711,6 +1726,28 @@ impl FocusController {
                 let steps = self.contact_card_switch(index);
                 self.effects(steps)
             }
+            Input::CalendarsSettingsOpened => {
+                self.grids.calendars.settings_open = true;
+                let steps = self.read_calendars();
+                self.effects(steps)
+            }
+            Input::CalendarsSettingsClosed => {
+                self.grids.calendars.settings_open = false;
+                Vec::new()
+            }
+            Input::CalendarShownSet { calendar, shown } => {
+                self.effects(vec![feed::Step::Ask(Request::SetCalendarShown {
+                    calendar,
+                    shown,
+                })])
+            }
+            Input::CalendarDefaultSet {
+                calendar,
+                default_for,
+            } => self.effects(vec![feed::Step::Ask(Request::SetCalendarDefault {
+                calendar,
+                default_for,
+            })]),
             Input::ContactsSettingsOpened => {
                 let steps = self.contacts_settings_opened();
                 self.effects(steps)

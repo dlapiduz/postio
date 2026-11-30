@@ -114,6 +114,7 @@ impl Req {
             Req::AgendaPage { .. } => "AgendaPage",
             Req::Calendars => "Calendars",
             Req::SetCalendarShown { .. } => "SetCalendarShown",
+            Req::SetCalendarDefault { .. } => "SetCalendarDefault",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
@@ -697,6 +698,22 @@ impl Client {
         self.read(
             Req::SetCalendarShown { calendar, shown },
             "showing a calendar",
+            only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn set_calendar_default(
+        &self,
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
+    ) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(
+            Req::SetCalendarDefault {
+                calendar,
+                default_for,
+            },
+            "choosing a default calendar",
             only!(Resp::Calendars),
         )
         .await

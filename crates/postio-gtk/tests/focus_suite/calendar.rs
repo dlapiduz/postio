@@ -666,3 +666,49 @@ pub fn capital_e_writes_to_the_ringed_event_s_people() {
         );
     });
 }
+
+pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        let (window, _client) = fixture.open().await;
+        support::deliver_with(&window, "comma", gtk::gdk::ModifierType::CONTROL_MASK);
+        let settings = crate::settings::settings_shown(&window).await;
+        assert!(settings.is_some(), "mod+, opens Settings");
+        let panel = window.settings().expect("settings").panel().clone();
+        panel.show_section(postio_ui::settings::Section::Calendars);
+        assert!(
+            crate::settle_until(async || panel.calendars_shown().is_some()).await,
+            "the Calendars pane draws the calendars"
+        );
+        assert!(
+            panel
+                .calendars_texts()
+                .contains(&"On this computer".to_owned()),
+            "{:?}",
+            panel.calendars_texts()
+        );
+
+        panel.test_choose_calendar_default("On this computer", "Default outside work hours");
+        assert!(
+            crate::settle_until(async || panel
+                .calendars_texts()
+                .contains(&"default outside work hours".to_owned()))
+            .await,
+            "the row says which default it is: {:?}",
+            panel.calendars_texts()
+        );
+        let connection = fixture.database.connect().await.expect("a connection");
+        let local = CalendarRepository::new(&connection)
+            .local()
+            .await
+            .expect("local");
+        assert_eq!(
+            local.default_for,
+            Some(postio_model::calendar::CalendarDefault::OutsideWorkHours),
+            "the choice is kept in the store"
+        );
+    });
+}

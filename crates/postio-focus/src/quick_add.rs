@@ -2,9 +2,10 @@ use postio_core::CommandId;
 use postio_model::calendar::Calendar;
 use postio_model::ids::{AccountId, CalendarId};
 use postio_ui::calendar::quick_add::{self as words, Choice, Marks, Nearby, QuickAddView};
+use postio_ui::calendar::settings::{CalendarsSettings, settings};
 
 use crate::feed::Step;
-use crate::{FocusController, Reply, Request};
+use crate::{FocusController, Intent, Reply, Request};
 
 #[derive(Debug, Default)]
 pub(crate) struct Quick {
@@ -17,6 +18,7 @@ pub(crate) struct Calendars {
     pub(crate) list: Vec<Calendar>,
     pub(crate) addresses: Vec<(AccountId, String)>,
     pub(crate) read: bool,
+    pub(crate) settings_open: bool,
     stamp: u64,
 }
 
@@ -51,7 +53,7 @@ impl FocusController {
         calendars.list = list;
         calendars.addresses = accounts
             .into_iter()
-            .map(|account| (account.id, account.address.to_string()))
+            .map(|account| (account.id, account.address.address.clone()))
             .collect();
         calendars.read = true;
         let mut steps = if moved {
@@ -60,7 +62,17 @@ impl FocusController {
             Vec::new()
         };
         steps.extend(self.draw_calendar());
+        if self.grids.calendars.settings_open {
+            steps.push(Step::Show(Intent::CalendarsSettings(Box::new(
+                self.calendars_settings_view(),
+            ))));
+        }
         steps
+    }
+
+    pub fn calendars_settings_view(&self) -> CalendarsSettings {
+        let calendars = &self.grids.calendars;
+        settings(&calendars.list, &calendars.addresses)
     }
 
     fn choices(&self) -> Vec<Choice> {
@@ -179,7 +191,7 @@ impl FocusController {
                 viewing,
             },
             &self.choices(),
-            &Marks::default(),
+            &Marks::of(&self.grids.calendars.list),
             quick.chosen,
             self.bar.keymap(),
         ))

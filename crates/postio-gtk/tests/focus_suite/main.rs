@@ -213,6 +213,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::capital_e_writes_to_the_ringed_event_s_people as fn(),
     ),
     (
+        "calendar::settings_calendars_marks_the_calendar_new_events_go_to",
+        calendar::settings_calendars_marks_the_calendar_new_events_go_to as fn(),
+    ),
+    (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
     ),

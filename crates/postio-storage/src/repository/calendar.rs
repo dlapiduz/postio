@@ -1,6 +1,6 @@
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarMark, EventStatus, NewCalendar,
-    RangeOccurrence,
+    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarDefault, CalendarMark, EventStatus,
+    NewCalendar, RangeOccurrence,
 };
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
@@ -15,8 +15,7 @@ pub struct CalendarRepository<'a> {
     connection: &'a Connection,
 }
 
-const COLUMNS: &str =
-    "id, account_id, href, name, colour, writable, shown, schedules, default_alarm_minutes";
+const COLUMNS: &str = "id, account_id, href, name, colour, writable, shown, schedules, default_alarm_minutes, default_for";
 
 impl<'a> CalendarRepository<'a> {
     pub fn new(connection: &'a Connection) -> Self {
@@ -476,6 +475,32 @@ impl CalendarRepository<'_> {
             (calendar.get(), i64::from(shown)),
         )
         .await
+    }
+
+    pub async fn set_default_for(
+        &self,
+        calendar: CalendarId,
+        default_for: Option<CalendarDefault>,
+    ) -> Result<()> {
+        let word = |default_for| match default_for {
+            CalendarDefault::WorkHours => "work",
+            CalendarDefault::OutsideWorkHours => "outside",
+        };
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET default_for = NULL WHERE id = ?1 OR default_for = ?2",
+            (calendar.get(), default_for.map(word)),
+        )
+        .await?;
+        if let Some(default_for) = default_for {
+            sql::execute(
+                self.connection,
+                "UPDATE calendars SET default_for = ?2 WHERE id = ?1",
+                (calendar.get(), word(default_for)),
+            )
+            .await?;
+        }
+        Ok(())
     }
 
     pub async fn default_for(&self, account: AccountId) -> Result<Option<CalendarId>> {
@@ -952,5 +977,10 @@ fn read_calendar(row: &Row) -> Result<Calendar> {
         shown: row.col(6)?,
         schedules: row.col(7)?,
         default_alarm_minutes: minutes.and_then(|minutes| u32::try_from(minutes).ok()),
+        default_for: match row.col::<Option<String>>(9)?.as_deref() {
+            Some("work") => Some(CalendarDefault::WorkHours),
+            Some("outside") => Some(CalendarDefault::OutsideWorkHours),
+            _ => None,
+        },
     })
 }

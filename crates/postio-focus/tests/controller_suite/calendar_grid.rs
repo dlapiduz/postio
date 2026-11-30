@@ -9,7 +9,9 @@ use postio_focus::{
     Effect, FocusController, Input, Intent, NoRows, Policy, Reply, Request, Section, SurfaceKind,
     Ticket,
 };
-use postio_model::calendar::{AgendaEntry, CalendarMark, EventStatus, RangeOccurrence};
+use postio_model::calendar::{
+    AgendaEntry, CalendarDefault, CalendarMark, EventStatus, RangeOccurrence,
+};
 use postio_model::ids::{CalendarId, EventId};
 use postio_ui::calendar::screen::{CalendarScreen, GridView, day_number};
 use postio_ui::keymap::KeyContext;
@@ -600,6 +602,7 @@ fn calendar_list() -> Vec<postio_model::calendar::Calendar> {
             shown: true,
             schedules: false,
             default_alarm_minutes: None,
+            default_for: None,
         })
         .collect()
 }
@@ -849,4 +852,131 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         ["ada@example.com", "ben@example.com"]
     );
     assert_eq!(mailto.subject.as_deref(), Some("1:1 Ada Moreno"));
+}
+
+fn settings_shown(effects: &[Effect]) -> Option<postio_ui::calendar::settings::CalendarsSettings> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::CalendarsSettings(view) => Some((*view).clone()),
+            _ => None,
+        })
+}
+
+#[test]
+fn settings_draws_the_calendars_and_a_chosen_default_is_what_quick_add_proposes() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("the pane reads the calendars");
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((calendar_list(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let pane = settings_shown(&answered).expect("the pane is drawn");
+    assert_eq!(pane.groups[0].rows.len(), 3);
+
+    let chose = focus.handle_on(
+        Input::CalendarDefaultSet {
+            calendar: CalendarId::new(3),
+            default_for: Some(CalendarDefault::OutsideWorkHours),
+        },
+        &NoRows,
+    );
+    let [
+        (
+            ticket,
+            Request::SetCalendarDefault {
+                calendar,
+                default_for,
+            },
+        ),
+    ] = &asks(&chose)[..]
+    else {
+        panic!("one write, got {:?}", asks(&chose));
+    };
+    assert_eq!(
+        (*calendar, *default_for),
+        (CalendarId::new(3), Some(CalendarDefault::OutsideWorkHours))
+    );
+    let mut list = calendar_list();
+    list[2].default_for = Some(CalendarDefault::OutsideWorkHours);
+    let written = focus.handle_on(
+        Input::Reply(
+            *ticket,
+            Reply::Calendars {
+                stamp: 0,
+                answer: Ok((list.clone(), Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    let pane = settings_shown(&written).expect("the pane is drawn again");
+    assert_eq!(pane.groups[0].rows[2].note, "default outside work hours");
+
+    let _ = focus.handle_on(Input::CalendarsSettingsClosed, &NoRows);
+    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((list, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    assert!(
+        settings_shown(&answered).is_none(),
+        "a closed pane is not drawn"
+    );
+    let typed = focus.handle_on(
+        Input::QuickAddTyped("Dinner sunday 8pm".to_owned()),
+        &NoRows,
+    );
+    assert_eq!(
+        calendar_row(&quick_shown(&typed).flatten().expect("open")),
+        "Personal",
+        "outside work hours goes to the calendar marked for them"
+    );
+}
+
+#[test]
+fn an_invitee_on_an_account_s_domain_puts_the_event_on_that_account_s_calendar() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("quick add reads the calendars");
+    let mut account = postio_model::Account::new(
+        "Ada",
+        postio_model::EmailAddress::new(Some("Ada Moreno"), "ada@example.com"),
+    );
+    account.id = postio_model::AccountId::new(7);
+    let mut list = calendar_list();
+    list[1].account = Some(account.id);
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((list, vec![account])),
+            },
+        ),
+        &NoRows,
+    );
+    let typed = focus.handle_on(
+        Input::QuickAddTyped("Review tomorrow 3pm with lena@example.com".to_owned()),
+        &NoRows,
+    );
+    assert_eq!(
+        calendar_row(&quick_shown(&typed).flatten().expect("open")),
+        "Work",
+        "the account is matched by its address, not by how its name is written"
+    );
 }

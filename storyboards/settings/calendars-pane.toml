@@ -1,0 +1,13 @@
+# Settings ▸ Calendars (spec 017 D14, D17): every calendar, grouped by
+# account, with a switch that shows or hides it and, on one Postio can write
+# to, which default it is for new events. The demo marks none, so each says
+# "Not a default" and quick add falls through to On this computer.
+source = { kind = "spec", ref = "specs/017-calendar D14" }
+apps   = ["focus"]
+preset = "settings/calendars"
+
+[[step]]
+id     = "pane"
+wait   = { ms = 300 }
+check  = { app.focus.settings.section = "Calendars" }
+expect = "Settings is open on Calendars, listed under MAIL after Contacts. The pane lists On this computer, then the demo account's calendars under its address, each with a switch that is on and, beside it, a menu saying Not a default. Below, a line says a new event goes on the calendar for its time unless someone invited shares a domain with an account."
