@@ -286,9 +286,20 @@ fn open(_seed: &str) -> Result<Arc<Session>, SessionError> {
 mod tests {
     use super::*;
 
+    static EVERY_DEMO_WRITES_THE_ONE_SETTINGS_FILE: std::sync::Mutex<()> =
+        std::sync::Mutex::new(());
+
+    fn demo(seed: &str) -> (std::sync::MutexGuard<'static, ()>, Arc<Session>) {
+        let alone = EVERY_DEMO_WRITES_THE_ONE_SETTINGS_FILE
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let session = Session::open_demo(seed.to_owned()).expect("the demo opens");
+        (alone, session)
+    }
+
     #[test]
     fn screen_05s_people_complete_the_to_field() {
-        let session = Session::open_demo("small:05".to_owned()).expect("the demo opens");
+        let (_alone, session) = demo("small:05");
         let draft = crate::session::blocking(session.new_draft()).expect("a draft");
         let said: Vec<String> = session
             .recipient_suggestions(draft.account, "grac".to_owned(), 8, Vec::new())
@@ -304,7 +315,7 @@ mod tests {
 
     #[test]
     fn the_small_demo_opens_on_focus_s_inbox() {
-        let session = Session::open_demo("small".to_owned()).expect("the demo opens");
+        let (_alone, session) = demo("small");
         let counts = session.focus_counts().expect("its counts");
         assert!(counts.conversations > 5, "{counts:?}");
         session.shutdown();
@@ -312,7 +323,7 @@ mod tests {
 
     #[test]
     fn a_screen_after_the_seed_refiles_the_opened_row() {
-        let session = Session::open_demo("small:27".to_owned()).expect("the demo opens");
+        let (_alone, session) = demo("small:27");
         session.open_focus(crate::FocusScopeFfi::Inbox);
         let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
         let found = loop {
@@ -368,7 +379,7 @@ mod tests {
     /// The demo touches nobody's files: every ask for `config.toml` gets the demo's throwaway file.
     #[test]
     fn a_demo_s_config_file_is_its_own_never_the_installed_one() {
-        let session = Session::open_demo("small:25".to_owned()).expect("the demo opens");
+        let (_alone, session) = demo("small:25");
         let path = crate::settings::settings_path().expect("a path");
         let installed = postio_config::paths::config_path().expect("the installed path");
         assert!(
@@ -414,7 +425,7 @@ mod tests {
 
     #[test]
     fn a_demo_can_be_shown_offline_signed_out_or_syncing() {
-        let session = Session::open_demo("small".to_owned()).expect("the demo opens");
+        let (_alone, session) = demo("small");
         assert!(session.demo_state("offline".to_owned()));
         assert!(
             says(&session, |event| matches!(

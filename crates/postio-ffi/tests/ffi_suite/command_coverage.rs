@@ -8,8 +8,6 @@ const INTERCEPTED: &[CommandId] = postio_ffi::registry::INTERCEPTED;
 /// The list may only shrink: a command that gains a handler and is still listed fails the second
 /// assertion.
 const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
-    (CommandId::SwitchTreatment, "specs/009-focus-macos T070"),
-    (CommandId::MoreActions, "specs/009-focus-macos T067"),
     (
         CommandId::ToggleReadingPane,
         "specs/009-focus-macos M4 (the reading pane beside the list comes after parity)",
@@ -21,18 +19,6 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/011-focus-contacts",
     ),
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
-    (CommandId::FirstInConversation, "specs/013-focus-threads"),
-    (CommandId::LatestInConversation, "specs/013-focus-threads"),
-    (
-        CommandId::FirstUnreadInConversation,
-        "specs/013-focus-threads",
-    ),
-    (CommandId::OutlineFirstUnread, "specs/013-focus-threads"),
-    (CommandId::ForwardWhat1, "specs/013-focus-threads"),
-    (CommandId::ForwardWhat2, "specs/013-focus-threads"),
-    (CommandId::ForwardWhat3, "specs/013-focus-threads"),
-    (CommandId::ShowNewer, "specs/013-focus-threads"),
-    (CommandId::ExpandQuoted, "specs/013-focus-threads"),
     // Compose formatting (spec 014): the Mac's composer answers these in
     // its source view and chip row, which T039 and T048 build on a Mac.
     (CommandId::Heading2, "specs/014-compose-formatting T039"),
@@ -104,6 +90,10 @@ fn the_controller_answers(id: CommandId) -> bool {
             SurfaceKind::ContactPopover,
             SurfaceKind::Contacts,
             SurfaceKind::Source,
+            SurfaceKind::Message,
+            SurfaceKind::Composer,
+            SurfaceKind::ThreadMenu,
+            SurfaceKind::Outline,
         ]
         .into_iter()
         .any(|kind| {
@@ -173,17 +163,21 @@ async fn every_command_reaches_a_handler_a_window_or_this_boundary() {
 async fn a_command_that_gained_a_handler_leaves_the_orphan_list() {
     // An entry that is answered now claims something untrue; the list may only shrink.
     let wired = wired().await;
-    for &(id, issue) in KNOWN_ORPHANS {
-        let answered = wired.contains(&id)
-            || INTERCEPTED.contains(&id)
-            || the_controller_answers(id)
-            || !offered_on_the_mac(id);
-        assert!(
-            !answered,
-            "{id} is in KNOWN_ORPHANS citing {issue}, and it is answered now \
-             -- delete the line so this sweep keeps meaning something"
-        );
-    }
+    let stale: Vec<String> = KNOWN_ORPHANS
+        .iter()
+        .filter(|(id, _)| {
+            wired.contains(id)
+                || INTERCEPTED.contains(id)
+                || the_controller_answers(*id)
+                || !offered_on_the_mac(*id)
+        })
+        .map(|(id, issue)| format!("{id} ({issue})"))
+        .collect();
+    assert!(
+        stale.is_empty(),
+        "in KNOWN_ORPHANS and answered now -- delete these lines so this sweep keeps meaning \
+         something: {stale:?}"
+    );
 }
 
 #[test]
