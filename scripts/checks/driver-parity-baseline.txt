@@ -9,6 +9,8 @@ postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/0
 postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
 postio-ffi Input::Post
+postio-ffi Input::QuickAddNextCalendar # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
+postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
@@ -85,6 +87,8 @@ postio-tui Input::PopoverDone
 postio-tui Input::PopoverFilter
 postio-tui Input::PopoverToggle
 postio-tui Input::Post
+postio-tui Input::QuickAddNextCalendar # the terminal keeps the editor for c (specs/017 D5)
+postio-tui Input::QuickAddTyped # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::ResultsOrder
 postio-tui Input::SavedSearches
 postio-tui Input::SearchExclude
