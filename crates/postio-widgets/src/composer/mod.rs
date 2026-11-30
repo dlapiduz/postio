@@ -3459,11 +3459,7 @@ impl Composer {
 
 /// The formatting commands only the Markdown view makes for now: in the rich view each says where
 /// it is, never nothing (FR-029).
-const WAITS_FOR_MARKDOWN: [CommandId; 3] = [
-    CommandId::NormalText,
-    CommandId::Table,
-    CommandId::ClearFormatting,
-];
+const WAITS_FOR_MARKDOWN: [CommandId; 1] = [CommandId::Table];
 
 const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];
 

@@ -272,3 +272,43 @@ pub fn the_rich_view_runs_its_block_commands() {
         );
     }
 }
+
+pub fn normal_text_and_clear_formatting_undo_a_heading_and_a_mark() {
+    let window = Window::default();
+    let composer = native(&window);
+    typed(&composer, "words");
+    composer.dispatch(CommandId::Heading2);
+    drain();
+    composer.dispatch(CommandId::NormalText);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![t("words")])]
+    );
+    composer.dispatch(CommandId::Bold);
+    drain();
+    let view = composer
+        .test_body_widget()
+        .downcast::<gtk::TextView>()
+        .unwrap();
+    let buffer = view.buffer();
+    buffer.select_range(&buffer.iter_at_offset(0), &buffer.iter_at_offset(5));
+    composer.dispatch(CommandId::Bold);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![Inline::Strong(vec![t("words")])])],
+        "bold before it is cleared"
+    );
+    composer.dispatch(CommandId::ClearFormatting);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![t("words")])]
+    );
+    assert!(
+        !composer.status().contains("Markdown view"),
+        "{:?}",
+        composer.status()
+    );
+}

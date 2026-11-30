@@ -312,6 +312,10 @@ const CASES: &[(&str, fn())] = &[
         composer_formatting::the_rich_view_runs_its_block_commands as fn(),
     ),
     (
+        "composer_formatting::normal_text_and_clear_formatting_undo_a_heading_and_a_mark",
+        composer_formatting::normal_text_and_clear_formatting_undo_a_heading_and_a_mark as fn(),
+    ),
+    (
         "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",
         composer_formatting::a_backslash_keeps_the_marker_after_it_literal as fn(),
     ),

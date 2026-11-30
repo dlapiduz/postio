@@ -335,6 +335,8 @@ impl ComposerSurface for NativeSurface {
             CommandId::Indent => EditIntent::Indent,
             CommandId::Outdent => EditIntent::Outdent,
             CommandId::Divider => EditIntent::InsertRule,
+            CommandId::NormalText => EditIntent::NormalText,
+            CommandId::ClearFormatting => EditIntent::ClearFormatting,
             _ => return false,
         };
         self.inner.dispatch(intent);
