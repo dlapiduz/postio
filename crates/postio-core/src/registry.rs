@@ -2641,7 +2641,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::EmailAttendees,
         title: "Email attendees",
-        default_binding: "alt+e",
+        default_binding: "E",
         contexts: ctx(CALENDAR),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE

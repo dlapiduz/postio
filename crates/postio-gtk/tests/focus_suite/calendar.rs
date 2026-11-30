@@ -629,3 +629,29 @@ pub fn deleting_one_of_a_series_says_what_each_choice_does() {
         );
     });
 }
+
+pub fn capital_e_writes_to_the_ringed_event_s_people() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let _ = plan_on(&window).await;
+        support::press(&window, "E", gtk::gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || window.compose_dialog().is_some()).await,
+            "E opens a message to the event's people"
+        );
+        let dialog = window.compose_dialog().expect("the compose dialog");
+        assert!(
+            crate::settle_until(
+                async || crate::compose::field(&dialog, "Subject").as_deref() == Some("Next up")
+            )
+            .await,
+            "its subject is the event's title: {:?}",
+            crate::compose::field(&dialog, "Subject")
+        );
+    });
+}

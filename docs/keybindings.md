@@ -309,7 +309,7 @@ command from inside a text field.
 | `alt+y` | Accept tentatively | List, thread, reader, calendar, calendar window | Undo briefly | `tentative_invite` |
 | `ctrl+s` | Save | Calendar, calendar window | Undoable | `save_event` |
 | `ctrl+Return` or `alt+Return` | Save and send | Calendar, calendar window | Undo briefly | `save_and_send_event` |
-| `alt+e` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `E` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
 | `C` | Calendars… | Calendar, calendar window (not the terminal) |  | `calendars_popover` |
 | `1` | Show or hide calendar 1 | The Calendars popover (not the terminal) |  | `toggle_calendar_1` |
 | `2` | Show or hide calendar 2 | The Calendars popover (not the terminal) |  | `toggle_calendar_2` |

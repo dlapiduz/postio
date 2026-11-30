@@ -2486,6 +2486,7 @@ impl FocusWindow {
                     view.focus_filter();
                 }
             }
+            Intent::Mailto(mailto) => self.open_mailto((**mailto).clone()),
             Intent::WriteTo(address) => {
                 self.open_mailto(postio_model::mailto::Mailto {
                     to: vec![postio_model::EmailAddress::new(None::<String>, address)],

@@ -604,7 +604,12 @@ impl FocusController {
         }
         if !matches!(
             id,
-            C::NewEvent | C::EditEvent | C::Delete | C::MoveEvent | C::DuplicateEvent
+            C::NewEvent
+                | C::EditEvent
+                | C::Delete
+                | C::MoveEvent
+                | C::DuplicateEvent
+                | C::EmailAttendees
         ) {
             return None;
         }

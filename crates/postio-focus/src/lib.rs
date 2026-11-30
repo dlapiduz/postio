@@ -498,6 +498,7 @@ pub enum Intent {
     Outline(Box<postio_ui::thread_outline::OutlineView>),
     OutlineFocusFilter,
     WriteTo(String),
+    Mailto(Box<postio_model::mailto::Mailto>),
     Contacts(Box<contacts::ContactsView>),
     Calendar(Box<calendar::CalendarView>),
     CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),

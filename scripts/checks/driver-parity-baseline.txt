@@ -16,6 +16,7 @@ postio-ffi Input::Verb
 postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
+postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::Quit
 postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CaptureDue
@@ -120,6 +121,7 @@ postio-tui Intent::Empty
 postio-tui Intent::Footer
 postio-tui Intent::KeyboardHome
 postio-tui Intent::ListToTop
+postio-tui Intent::Mailto # the terminal's Agenda has no E; email_attendees is graphical (specs/017 D4)
 postio-tui Intent::Outline
 postio-tui Intent::OutlineFocusFilter
 postio-tui Intent::Place

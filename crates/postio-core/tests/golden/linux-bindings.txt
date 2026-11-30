@@ -263,7 +263,7 @@ duplicate_event	ctrl+shift+d | alt+D
 tentative_invite	alt+y
 save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
-email_attendees	alt+e
+email_attendees	E
 calendars_popover	C
 toggle_calendar_1	1
 toggle_calendar_2	2

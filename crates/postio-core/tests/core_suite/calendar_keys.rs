@@ -97,7 +97,7 @@ const CONTRACT: &[Row] = &[
     ),
     row("save_event", "mod+s", CALENDAR),
     row("save_and_send_event", "mod+Return", CALENDAR),
-    windowed("email_attendees", "alt+e", CALENDAR),
+    windowed("email_attendees", "E", CALENDAR),
     windowed(
         "close_window",
         "mod+w",

@@ -47,6 +47,7 @@ pub(crate) struct Calendar {
     pub(crate) popped: bool,
     pub(crate) editor: Option<crate::event_editor::Editor>,
     edit_when_open: bool,
+    mail_when_open: bool,
     pub(crate) follow: Option<jiff::Timestamp>,
     pub(crate) undo_follows: Option<jiff::Timestamp>,
     pub(crate) quick: Option<crate::quick_add::Quick>,
@@ -69,6 +70,7 @@ impl Calendar {
             popped: false,
             editor: None,
             edit_when_open: false,
+            mail_when_open: false,
             follow: None,
             undo_follows: None,
             quick: None,
@@ -201,6 +203,7 @@ impl FocusController {
                 | CommandId::DuplicateEvent
                 | CommandId::SaveEvent
                 | CommandId::SaveAndSendEvent
+                | CommandId::EmailAttendees
         )
     }
 
@@ -326,9 +329,17 @@ impl FocusController {
                     self.calendar_open_at(entry.cursor())
                 }
             }),
-            (CommandId::Delete | CommandId::MoveEvent | CommandId::DuplicateEvent, None) => {
-                Some(Vec::new())
+            (CommandId::EmailAttendees, Some(entry)) => {
+                calendar.mail_when_open = true;
+                Some(self.calendar_open_at(entry.cursor()))
             }
+            (
+                CommandId::Delete
+                | CommandId::MoveEvent
+                | CommandId::DuplicateEvent
+                | CommandId::EmailAttendees,
+                None,
+            ) => Some(Vec::new()),
             _ => None,
         }
     }
@@ -512,6 +523,30 @@ impl FocusController {
                 steps
             }
             Reply::EventDetail { stamp, answer } if stamp == calendar.detail_stamp => {
+                if std::mem::take(&mut calendar.mail_when_open) {
+                    let Ok(Some(detail)) = answer else {
+                        return Vec::new();
+                    };
+                    let mut to: Vec<postio_model::EmailAddress> = Vec::new();
+                    for address in detail
+                        .organiser
+                        .iter()
+                        .chain(detail.attendees.iter().map(|(address, _)| address))
+                    {
+                        if !to.iter().any(|kept| kept.same_address(address)) {
+                            to.push(address.clone());
+                        }
+                    }
+                    return vec![Step::Show(Intent::Mailto(Box::new(
+                        postio_model::mailto::Mailto {
+                            to,
+                            cc: Vec::new(),
+                            bcc: Vec::new(),
+                            subject: Some(detail.entry.title.clone()),
+                            body: None,
+                        },
+                    )))];
+                }
                 if let Ok(Some(detail)) = answer {
                     if std::mem::take(&mut calendar.edit_when_open) && detail.writable {
                         calendar.editor = Some(crate::event_editor::Editor::of(&detail));

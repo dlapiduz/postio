@@ -794,3 +794,59 @@ fn zero_in_the_popover_shows_every_hidden_calendar() {
         [(CalendarId::new(3), true)]
     );
 }
+
+#[test]
+fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::EmailAttendees), &NoRows);
+    let [(ticket, Request::EventDetail { cursor, stamp })] = asks(&asked)[..] else {
+        panic!("the event is read first: {asked:?}");
+    };
+    assert_eq!(cursor.event, EventId::new(2));
+    let address = |text: &str| postio_model::EmailAddress::new(None::<String>, text);
+    let detail = postio_model::calendar::EventDetail {
+        entry: event(2, local(9, 28, 11, 0), 45, "1:1 Ada Moreno").entry,
+        notes: String::new(),
+        organiser: Some(address("ada@example.com")),
+        attendees: vec![
+            (
+                address("ADA@example.com"),
+                postio_model::calendar::Participation::Accepted,
+            ),
+            (
+                address("ben@example.com"),
+                postio_model::calendar::Participation::NeedsAction,
+            ),
+        ],
+        zone: None,
+        repeat: None,
+        minutes_before: Vec::new(),
+        writable: true,
+    };
+    let written = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail))),
+            },
+        ),
+        &NoRows,
+    );
+    let mailto = shown(&written)
+        .into_iter()
+        .find_map(|intent| match intent {
+            Intent::Mailto(mailto) => Some(*mailto),
+            _ => None,
+        })
+        .expect("a message to them");
+    assert_eq!(
+        mailto
+            .to
+            .iter()
+            .map(|to| to.to_string())
+            .collect::<Vec<_>>(),
+        ["ada@example.com", "ben@example.com"]
+    );
+    assert_eq!(mailto.subject.as_deref(), Some("1:1 Ada Moreno"));
+}
