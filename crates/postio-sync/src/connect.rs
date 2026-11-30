@@ -324,7 +324,7 @@ impl Supervisor {
 /// For `observe`, on an error path where threading a random value is noise; it only has to differ
 /// between two clients.
 fn entropy_from(now: jiff::Timestamp) -> u64 {
-    postio_model::chrono_bridge::from_timestamp(now).timestamp_subsec_nanos() as u64
+    u64::from(now.subsec_nanosecond().unsigned_abs())
 }
 
 #[cfg(test)]
