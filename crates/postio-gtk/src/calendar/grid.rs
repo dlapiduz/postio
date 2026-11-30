@@ -14,7 +14,7 @@ use crate::list::Feed;
 const HEADER_HEIGHT: f64 = 54.0;
 const ALL_DAY_HEIGHT: f64 = 28.0;
 
-type Act = Rc<dyn Fn(CommandId)>;
+pub(super) type Act = Rc<dyn Fn(CommandId)>;
 
 pub struct GridSurface {
     root: gtk::Box,
@@ -31,12 +31,19 @@ pub struct GridSurface {
     weekdays: gtk::Box,
     month_page: gtk::Overlay,
     popover: gtk::Box,
+    days_page: gtk::Overlay,
+    invitation: gtk::Box,
+    ringed_card: RefCell<Option<gtk::Button>>,
     panel: gtk::Box,
+    panel_head: gtk::Box,
+    panel_banner: gtk::Box,
+    panel_body: gtk::Box,
     footer: gtk::Box,
     summary: gtk::Label,
     empty: gtk::Label,
     calendars: Rc<KeycapButton>,
     calendars_popover: gtk::Box,
+    conflict: gtk::Box,
     screen: Rc<RefCell<Option<CalendarScreen>>>,
     sent_width: Cell<f32>,
     act: Act,
@@ -45,7 +52,7 @@ pub struct GridSurface {
     ringed_at: Cell<Option<(f64, f64)>>,
 }
 
-fn label(text: &str, class: &str) -> gtk::Label {
+pub(super) fn label(text: &str, class: &str) -> gtk::Label {
     let label = gtk::Label::new(Some(text));
     label.add_css_class(class);
     label.set_xalign(0.0);
@@ -69,11 +76,31 @@ fn rgb(colour: &str) -> (f64, f64, f64) {
     }
 }
 
-fn clear(container: &impl IsA<gtk::Widget>) {
+pub(super) fn clear(container: &impl IsA<gtk::Widget>) {
     let container = container.as_ref();
     while let Some(child) = container.first_child() {
         child.unparent();
     }
+}
+
+pub(super) fn dot(colour: &str, size: i32) -> gtk::DrawingArea {
+    let dot = gtk::DrawingArea::new();
+    dot.set_content_width(size);
+    dot.set_content_height(size);
+    dot.set_valign(gtk::Align::Center);
+    let (r, g, b) = rgb(colour);
+    dot.set_draw_func(move |_, cairo, width, height| {
+        cairo.set_source_rgb(r, g, b);
+        cairo.arc(
+            f64::from(width) / 2.0,
+            f64::from(height) / 2.0,
+            f64::from(width.min(height)) / 2.0,
+            0.0,
+            std::f64::consts::TAU,
+        );
+        let _ = cairo.fill();
+    });
+    dot
 }
 
 fn idle(work: impl FnOnce() + 'static) {
@@ -152,6 +179,16 @@ impl GridSurface {
         let days = gtk::Box::new(gtk::Orientation::Vertical, 0);
         days.append(&header_overlaid_so_it_asks_no_width);
         days.append(&scroller);
+        let invitation = gtk::Box::new(gtk::Orientation::Vertical, S1);
+        invitation.add_css_class("focus-grid-popover");
+        invitation.add_css_class("focus-grid-invitation");
+        invitation.set_halign(gtk::Align::Start);
+        invitation.set_valign(gtk::Align::Start);
+        invitation.set_accessible_role(gtk::AccessibleRole::Dialog);
+        invitation.set_visible(false);
+        let days_page = gtk::Overlay::new();
+        days_page.set_child(Some(&days));
+        days_page.add_overlay(&invitation);
 
         let weekdays = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         weekdays.set_homogeneous(true);
@@ -177,12 +214,31 @@ impl GridSurface {
 
         let pages = gtk::Stack::new();
         pages.set_transition_type(gtk::StackTransitionType::None);
-        pages.add_named(&days, Some("days"));
+        pages.add_named(&days_page, Some("days"));
         pages.add_named(&month_page, Some("month"));
         pages.set_hexpand(true);
 
-        let panel = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        let panel_head = gtk::Box::new(gtk::Orientation::Vertical, S1);
+        panel_head.add_css_class("focus-grid-detail-head");
+        let panel_banner = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        panel_banner.add_css_class("focus-grid-detail-banner");
+        panel_banner.set_visible(false);
+        let panel_body = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        panel_body.add_css_class("focus-grid-detail-body");
+        let panel_content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        panel_content.append(&panel_head);
+        panel_content.append(&panel_banner);
+        panel_content.append(&panel_body);
+        let scroller_so_long_words_ask_no_width = gtk::ScrolledWindow::builder()
+            .child(&panel_content)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .build();
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, 0);
         panel.add_css_class("focus-grid-panel");
+        panel.set_accessible_role(gtk::AccessibleRole::Group);
+        panel.append(&scroller_so_long_words_ask_no_width);
+        panel.set_hexpand(false);
         panel.set_visible(false);
         let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         body.append(&pages);
@@ -208,6 +264,15 @@ impl GridSurface {
         calendars_popover.update_property(&[gtk::accessible::Property::Label("Calendars")]);
         calendars_popover.set_visible(false);
         body_and_empty.add_overlay(&calendars_popover);
+        let conflict = gtk::Box::new(gtk::Orientation::Vertical, S3);
+        conflict.add_css_class("focus-grid-popover");
+        conflict.add_css_class("focus-grid-conflict");
+        conflict.set_halign(gtk::Align::Center);
+        conflict.set_valign(gtk::Align::Start);
+        conflict.set_margin_top(S8 * 4);
+        conflict.set_accessible_role(gtk::AccessibleRole::Dialog);
+        conflict.set_visible(false);
+        body_and_empty.add_overlay(&conflict);
 
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, S3);
         footer.set_hexpand(true);
@@ -239,12 +304,19 @@ impl GridSurface {
             weekdays,
             month_page,
             popover,
+            days_page,
+            invitation,
+            ringed_card: RefCell::new(None),
             panel,
+            panel_head,
+            panel_banner,
+            panel_body,
             footer,
             summary,
             empty,
             calendars,
             calendars_popover,
+            conflict,
             screen: Rc::new(RefCell::new(None)),
             sent_width: Cell::new(0.0),
             act,
@@ -337,12 +409,19 @@ impl GridSurface {
             .set_label(screen.calendars.as_deref().unwrap_or_default());
         self.calendars.set_key(screen.calendars_key.as_deref());
         self.show_calendars(screen.popover.as_ref());
+        self.show_conflict(screen.conflict.as_ref());
         self.empty.set_visible(screen.empty.is_some());
         self.empty
             .set_label(screen.empty.as_deref().unwrap_or_default());
         self.panel
             .set_visible(screen.panel_width > 0.0 && screen.drawn != GridView::Month);
         self.panel.set_size_request(screen.panel_width as i32, -1);
+        super::detail::fill_panel(
+            &self.panel_head,
+            &self.panel_body,
+            screen.detail.as_ref(),
+            &self.act,
+        );
         self.screen.replace(Some(screen.clone()));
         if screen.drawn == GridView::Month {
             self.pages.set_visible_child_name("month");
@@ -353,6 +432,7 @@ impl GridSurface {
             self.place(screen);
             self.scroll(screen);
         }
+        self.show_invitation(screen);
         self.canvas
             .set_content_height((screen.day_height.max(1.0)) as i32);
         self.canvas.queue_draw();
@@ -384,6 +464,7 @@ impl GridSurface {
 
     fn place(&self, screen: &CalendarScreen) {
         self.ringed_at.set(None);
+        self.ringed_card.replace(None);
         clear(&self.header);
         clear(&self.timeline);
         for column in &screen.columns {
@@ -461,6 +542,7 @@ impl GridSurface {
         button.add_css_class("focus-grid-card");
         if card.cursor {
             button.add_css_class("focus-grid-ringed");
+            self.ringed_card.replace(Some(button.clone()));
             self.ringed_at
                 .set(Some((f64::from(card.y), f64::from(card.h))));
         }
@@ -549,13 +631,23 @@ impl GridSurface {
         self.popover
             .append(&label(&day.title, "focus-grid-popover-title"));
         self.popover.append(&label(&day.summary, "dim-label"));
+        if !day.lines.is_empty() {
+            self.popover
+                .append(&label("Agenda", "focus-grid-detail-heading"));
+        }
         for line in &day.lines {
             let row = gtk::Box::new(gtk::Orientation::Horizontal, S2);
-            row.append(&label(&line.time, "focus-grid-card-line"));
-            let title = label(&line.title, "focus-grid-card-title");
-            title.set_hexpand(true);
-            row.append(&title);
-            row.append(&label(&line.calendar, "dim-label"));
+            row.append(&dot(&line.colour, 8));
+            let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+            words.set_hexpand(true);
+            words.append(&label(&line.title, "focus-grid-detail-name"));
+            let when = if line.calendar.is_empty() {
+                line.time.clone()
+            } else {
+                format!("{} \u{b7} {}", line.time, line.calendar)
+            };
+            words.append(&label(&when, "dim-label"));
+            row.append(&words);
             self.popover.append(&row);
         }
         let keys = gtk::Box::new(gtk::Orientation::Horizontal, S2);
@@ -585,6 +677,69 @@ impl GridSurface {
         });
     }
 
+    fn show_invitation(&self, screen: &CalendarScreen) {
+        let shown = screen
+            .invitation
+            .as_ref()
+            .filter(|_| screen.drawn != GridView::Month);
+        let Some(popover) = shown else {
+            self.invitation.set_visible(false);
+            return;
+        };
+        super::detail::fill_invitation(&self.invitation, popover, &self.act);
+        self.invitation.set_visible(true);
+        let ringed = self.ringed_card.borrow().clone();
+        let (page, invitation) = (self.days_page.clone(), self.invitation.clone());
+        idle(move || {
+            let Some(bounds) = ringed.and_then(|card| card.compute_bounds(&page)) else {
+                return;
+            };
+            let room = (f64::from(page.width()), f64::from(page.height()));
+            let (wide, tall) = (
+                f64::from(invitation.width().max(360)),
+                f64::from(invitation.height().max(1)),
+            );
+            let gap = f64::from(S2);
+            let right = f64::from(bounds.x() + bounds.width()) + gap;
+            let x = if right + wide > room.0 {
+                (f64::from(bounds.x()) - wide - gap).max(0.0)
+            } else {
+                right
+            };
+            let y = f64::from(bounds.y()).min(room.1 - tall).max(0.0);
+            invitation.set_margin_start(x as i32);
+            invitation.set_margin_top(y as i32);
+        });
+    }
+
+    pub fn guest_banner_slot(&self) -> &gtk::Box {
+        &self.panel_banner
+    }
+
+    pub fn panel_said(&self) -> Option<String> {
+        if !self.panel.is_visible() {
+            return None;
+        }
+        let screen = self.screen.borrow();
+        screen
+            .as_ref()?
+            .detail
+            .as_ref()
+            .map(|detail| detail.title.clone())
+    }
+
+    pub fn invitation_said(&self) -> Option<String> {
+        if !self.invitation.is_visible() {
+            return None;
+        }
+        let screen = self.screen.borrow();
+        screen
+            .as_ref()?
+            .invitation
+            .as_ref()
+            .map(|popover| popover.title.clone())
+    }
+
     fn show_calendars(&self, popover: Option<&postio_ui::calendar::popover::CalendarsPopover>) {
         clear(&self.calendars_popover);
         let Some(popover) = popover else {
@@ -599,23 +754,7 @@ impl GridSurface {
                 .append(&label(&group.heading, "focus-grid-calendars-heading"));
             for row in &group.rows {
                 let line = gtk::Box::new(gtk::Orientation::Horizontal, S2);
-                let dot = gtk::DrawingArea::new();
-                dot.set_content_width(10);
-                dot.set_content_height(10);
-                dot.set_valign(gtk::Align::Center);
-                let (r, g, b) = rgb(&row.colour);
-                dot.set_draw_func(move |_, cairo, width, height| {
-                    cairo.set_source_rgb(r, g, b);
-                    cairo.arc(
-                        f64::from(width) / 2.0,
-                        f64::from(height) / 2.0,
-                        f64::from(width.min(height)) / 2.0,
-                        0.0,
-                        std::f64::consts::TAU,
-                    );
-                    let _ = cairo.fill();
-                });
-                line.append(&dot);
+                line.append(&dot(&row.colour, 10));
                 let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
                 words.set_hexpand(true);
                 words.append(&label(&row.name, "focus-grid-calendars-name"));
@@ -661,6 +800,105 @@ impl GridSurface {
         }
         self.calendars_popover.append(&keys);
         self.calendars_popover.set_visible(true);
+    }
+
+    fn show_conflict(&self, table: Option<&postio_ui::calendar::conflict::ConflictTable>) {
+        clear(&self.conflict);
+        let Some(table) = table else {
+            self.conflict.set_visible(false);
+            return;
+        };
+        self.conflict
+            .update_property(&[gtk::accessible::Property::Label(&table.title)]);
+        self.conflict
+            .append(&label(&table.title, "focus-grid-conflict-title"));
+        let line = label(&table.line, "dim-label");
+        line.set_wrap(true);
+        line.set_ellipsize(gtk::pango::EllipsizeMode::None);
+        line.set_max_width_chars(70);
+        self.conflict.append(&line);
+        let grid = gtk::Grid::new();
+        grid.add_css_class("focus-grid-conflict-table");
+        grid.set_column_homogeneous(false);
+        for (column, heading) in [
+            (1, table.mine_heading.as_str()),
+            (2, table.theirs_heading.as_str()),
+        ] {
+            grid.attach(&label(heading, "focus-grid-conflict-head"), column, 0, 1, 1);
+        }
+        for (at, row) in table.rows.iter().enumerate() {
+            let line = i32::try_from(at + 1).unwrap_or(i32::MAX);
+            let field = label(&row.label, "focus-grid-conflict-field");
+            if row.here {
+                field.add_css_class("focus-grid-conflict-here");
+            }
+            grid.attach(&field, 0, line, 1, 1);
+            for (column, text, side) in [
+                (1, &row.mine, postio_model::calendar::ConflictSide::Mine),
+                (2, &row.theirs, postio_model::calendar::ConflictSide::Theirs),
+            ] {
+                let cell = label(text, "focus-grid-conflict-cell");
+                cell.set_hexpand(true);
+                if row.differs {
+                    cell.add_css_class("focus-grid-conflict-differs");
+                }
+                if row.chosen == Some(side) {
+                    cell.add_css_class("focus-grid-conflict-chosen");
+                    cell.update_property(&[gtk::accessible::Property::Description("chosen")]);
+                }
+                if row.here {
+                    cell.add_css_class("focus-grid-conflict-here");
+                }
+                grid.attach(&cell, column, line, 1, 1);
+            }
+        }
+        self.conflict.append(&grid);
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        let said = label(&table.foot, "dim-label");
+        said.set_hexpand(true);
+        foot.append(&said);
+        for (command, hint) in &table.buttons {
+            let command = *command;
+            let button = KeycapButton::new(
+                Some(command),
+                &hint.label,
+                "focus-grid-conflict-button",
+                command == CommandId::SaveMix,
+            );
+            button.set_key(Some(&hint.key));
+            let act = Rc::clone(&self.act);
+            button.connect_clicked(move || act(command));
+            foot.append(&button.widget());
+        }
+        self.conflict.append(&foot);
+        self.conflict.set_visible(true);
+    }
+
+    pub fn conflict_said(&self) -> Option<Vec<String>> {
+        if !self.conflict.is_visible() {
+            return None;
+        }
+        let mut said = Vec::new();
+        let mut walk = vec![self.conflict.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = walk.pop() {
+            let mut child = widget.last_child();
+            while let Some(next) = child {
+                walk.push(next.clone());
+                child = next.prev_sibling();
+            }
+            let Ok(text) = widget.downcast::<gtk::Label>() else {
+                continue;
+            };
+            let words = text.label().to_string();
+            said.push(if text.has_css_class("focus-grid-conflict-chosen") {
+                format!("[{words}]")
+            } else if text.has_css_class("focus-grid-conflict-differs") {
+                format!("*{words}*")
+            } else {
+                words
+            });
+        }
+        Some(said)
     }
 
     pub fn calendars_said(&self) -> Option<String> {

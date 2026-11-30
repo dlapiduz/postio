@@ -79,7 +79,10 @@ CREATE TABLE event_changes (
     state       TEXT    NOT NULL CHECK (state IN ('queued', 'sent', 'conflict', 'failed')),
     created_at  INTEGER NOT NULL,
     -- Where the server keeps it: a delete must name it after the event row is gone.
-    href        TEXT
+    href        TEXT,
+    -- The server's version when the same field changed on both sides (spec 017 D16).
+    theirs_object BLOB,
+    theirs_etag   TEXT
 );
 
 CREATE INDEX idx_event_changes_state ON event_changes (state, id);

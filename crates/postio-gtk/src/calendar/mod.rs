@@ -2,6 +2,7 @@
 //! as a card over the dimmed agenda, and the footer of its keys. It draws what the controller says.
 
 pub mod accounts;
+mod detail;
 pub mod editor;
 pub mod grid;
 pub mod quick;

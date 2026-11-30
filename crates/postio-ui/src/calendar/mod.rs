@@ -1,5 +1,7 @@
 pub mod accounts;
 pub mod card;
+pub mod conflict;
+pub mod detail;
 pub mod editor;
 pub mod grid;
 pub mod load;
@@ -345,7 +347,7 @@ fn answer_words(answer: Participation) -> &'static str {
     }
 }
 
-fn reminder_words(minutes: i64) -> String {
+pub(crate) fn reminder_words(minutes: i64) -> String {
     match minutes {
         0 => "At the start".to_owned(),
         1 => "1 minute before".to_owned(),

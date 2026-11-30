@@ -665,6 +665,7 @@ struct Planned {
     place: &'static str,
     all_day: i64,
     invited: bool,
+    people: &'static str,
 }
 
 const fn at(title: &'static str, calendar: usize, day: i64, minute: i64, length: i64) -> Planned {
@@ -677,6 +678,7 @@ const fn at(title: &'static str, calendar: usize, day: i64, minute: i64, length:
         place: "",
         all_day: 0,
         invited: false,
+        people: "",
     }
 }
 
@@ -690,12 +692,16 @@ const fn all_day(title: &'static str, calendar: usize, day: i64, days: i64) -> P
         place: "",
         all_day: days,
         invited: false,
+        people: "",
     }
 }
 
 const WEEK: [Planned; 24] = [
     at("1:1 with Lena", 0, 0, 11 * 60, 45),
-    at("Lunch with Ana", 2, 0, 12 * 60 + 30, 45),
+    Planned {
+        place: "Harbor Caf\u{e9}",
+        ..at("Lunch with Ana", 2, 0, 12 * 60 + 30, 45)
+    },
     Planned {
         place: "meet.example.com \u{b7} Room 3B",
         ..at("API review", 1, 0, 14 * 60, 60)
@@ -704,6 +710,12 @@ const WEEK: [Planned; 24] = [
     at("School pickup", 3, 0, 17 * 60 + 45, 45),
     Planned {
         invited: true,
+        place: "Room 3B",
+        people: "ORGANIZER;CN=Hollis Varga:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Hollis Varga;PARTSTAT=ACCEPTED:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Marisol Quint;PARTSTAT=ACCEPTED:mailto:marisol@example.com\r\n\
+                 ATTENDEE;CN=Tobias Wren;PARTSTAT=TENTATIVE:mailto:tobias@example.net\r\n\
+                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:you@example.com\r\n",
         ..at("Design sync", 0, 1, 10 * 60, 45)
     },
     at("Platform sync", 0, 1, 10 * 60 + 30, 30),
@@ -725,6 +737,56 @@ const WEEK: [Planned; 24] = [
     at("Concert", 2, 15, 19 * 60, 150),
     at("Hiring loop", 1, 20, 14 * 60, 120),
 ];
+
+const CHANGED_TWICE: usize = 1;
+
+async fn changed_on_both_sides(
+    calendars: &postio_storage::repository::CalendarRepository<'_>,
+    event: postio_model::ids::EventId,
+    calendar: postio_model::ids::CalendarId,
+    ours: &str,
+    (start, end): (jiff::Timestamp, jiff::Timestamp),
+) {
+    let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let moved = |by: i64| {
+        let by = jiff::SignedDuration::from_mins(by);
+        ours.replace(
+            &format!("DTSTART:{}", stamp(start)),
+            &format!("DTSTART:{}", stamp(start + by)),
+        )
+        .replace(
+            &format!("DTEND:{}", stamp(end)),
+            &format!("DTEND:{}", stamp(end + by)),
+        )
+    };
+    let base = moved(-60);
+    let theirs = moved(30).replace(
+        "LOCATION:",
+        &format!(
+            "DESCRIPTION:Ana: I booked a table by the window\r\nLAST-MODIFIED:{}\r\nLOCATION:",
+            stamp(start - jiff::SignedDuration::from_mins(109))
+        ),
+    );
+    let change = calendars
+        .record_change(
+            Some(event),
+            calendar,
+            postio_storage::repository::ChangeKind::Update,
+            Some((base.as_bytes(), Some("\"1\""))),
+            None,
+            start,
+        )
+        .await
+        .expect("a demo change");
+    calendars
+        .settle(change, postio_storage::repository::ChangeState::Conflict)
+        .await
+        .expect("a demo conflict");
+    calendars
+        .hold_theirs(change, theirs.as_bytes(), "\"2\"")
+        .await
+        .expect("the server's version");
+}
 
 async fn calendar_week(
     connection: &postio_storage::Connection,
@@ -791,8 +853,8 @@ async fn calendar_week(
         let object = format!(
             "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
              UID:{uid}\r\nDTSTAMP:20260101T000000Z\r\n{when}\r\nSUMMARY:{}\r\n\
-             LOCATION:{}\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-            planned.title, planned.place
+             LOCATION:{}\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
+            planned.title, planned.place, planned.people
         );
         let event = calendars
             .put_event(&StoredEvent {
@@ -800,7 +862,7 @@ async fn calendar_week(
                 uid,
                 href: None,
                 etag: None,
-                object: object.into_bytes(),
+                object: object.clone().into_bytes(),
                 title: planned.title.to_owned(),
                 location: planned.place.to_owned(),
                 starts_at: start,
@@ -811,6 +873,16 @@ async fn calendar_week(
             })
             .await
             .expect("a demo event");
+        if n == CHANGED_TWICE {
+            changed_on_both_sides(
+                &calendars,
+                event,
+                ids[planned.calendar],
+                &object,
+                (start, end),
+            )
+            .await;
+        }
         calendars
             .set_occurrences(
                 event,

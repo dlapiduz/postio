@@ -147,6 +147,7 @@ fn the_strip_names_a_clash_and_otherwise_says_how_long_is_free() {
         status: EventStatus::Confirmed,
         my_partstat: None,
         queued: false,
+        conflict: false,
     };
     let day = [entry(1, 11, "Standup"), entry(2, 15, "Review")];
     let nearby = Nearby {

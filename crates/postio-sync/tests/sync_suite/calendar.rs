@@ -1,7 +1,10 @@
 use chrono::{DateTime, Duration, TimeZone, Utc};
 use postio_dav::{FakeCalendars, Fault};
+use postio_model::calendar::{
+    ConflictField, ConflictResolution, ConflictSide, EventConflict, FieldValue,
+};
 use postio_model::egress::{EgressOutcome, EgressSubsystem};
-use postio_model::ids::{AccountId, CalendarId};
+use postio_model::ids::{AccountId, CalendarId, EventId};
 use postio_storage::Store;
 use postio_storage::repository::{CalendarRepository, ChangeKind, EgressLogRepository, HeldEvent};
 use postio_storage::test_support;
@@ -296,6 +299,175 @@ async fn the_same_field_changed_on_both_sides_is_a_conflict_and_nothing_is_lost(
     assert_eq!(title(&server).0, "Theirs");
     let here = held(&world, "near.ics").await.expect("here");
     assert_eq!(title(&here.object).0, "Ours");
+}
+
+async fn conflicted(world: &World, ours: &str, theirs: &str) -> HeldEvent {
+    sync(world).await;
+    change_here(
+        world,
+        "near.ics",
+        postio_calendar::Edits {
+            title: Some(ours.to_owned()),
+            location: Some("Room 7".to_owned()),
+            ..postio_calendar::Edits::default()
+        },
+    )
+    .await;
+    server_title(world, theirs);
+    assert_eq!(sync(world).await.conflicts, 1);
+    held(world, "near.ics").await.expect("here")
+}
+
+fn server_title(world: &World, title: &str) {
+    world.fake.store(
+        "work",
+        "near.ics",
+        &event(
+            "near@example.com",
+            title,
+            "Room 2",
+            now() + Duration::days(1),
+        ),
+        Some(postio_model::chrono_bridge::to_timestamp(
+            now() + Duration::days(1),
+        )),
+    );
+}
+
+async fn resolve(world: &World, event: EventId, resolution: ConflictResolution) {
+    let connection = world.database.connect().await.expect("checkout");
+    postio_sync::caldav::resolve_conflict(&connection, event, &resolution, now(), &Utc)
+        .await
+        .expect("resolved");
+}
+
+async fn conflict_of(world: &World, event: EventId) -> Option<EventConflict> {
+    let connection = world.database.connect().await.expect("checkout");
+    postio_sync::caldav::conflict(&connection, event)
+        .await
+        .expect("read")
+}
+
+fn on_server(world: &World) -> (String, String) {
+    title(
+        &world
+            .fake
+            .object("work", "near.ics")
+            .expect("on the server")
+            .1,
+    )
+}
+
+#[tokio::test]
+async fn a_conflict_keeps_their_version_and_names_the_field_both_changed() {
+    let world = world().await;
+    let here = conflicted(&world, "Ours", "Theirs").await;
+
+    let table = conflict_of(&world, here.id).await.expect("a conflict");
+
+    let title = table
+        .rows
+        .iter()
+        .find(|row| row.field == ConflictField::Title)
+        .expect("a title row");
+    assert!(title.both_changed);
+    assert_eq!(
+        (&title.mine, &title.theirs),
+        (
+            &FieldValue::Text("Ours".to_owned()),
+            &FieldValue::Text("Theirs".to_owned())
+        )
+    );
+    let place = table
+        .rows
+        .iter()
+        .find(|row| row.field == ConflictField::Where)
+        .expect("a where row");
+    assert_eq!(
+        (place.both_changed, place.merged),
+        (false, ConflictSide::Mine)
+    );
+    assert_eq!(table.title, "Ours");
+}
+
+#[tokio::test]
+async fn keeping_mine_sends_it_over_theirs_and_leaves_no_conflict() {
+    let world = world().await;
+    let here = conflicted(&world, "Ours", "Theirs").await;
+
+    resolve(&world, here.id, ConflictResolution::KeepMine).await;
+    let synced = sync(&world).await;
+
+    assert_eq!((synced.sent, synced.conflicts), (1, 0));
+    assert_eq!(on_server(&world), ("Ours".to_owned(), "Room 7".to_owned()));
+    assert!(conflict_of(&world, here.id).await.is_none());
+}
+
+#[tokio::test]
+async fn keeping_theirs_puts_it_here_and_sends_nothing() {
+    let world = world().await;
+    let here = conflicted(&world, "Ours", "Theirs").await;
+
+    resolve(&world, here.id, ConflictResolution::KeepTheirs).await;
+    let synced = sync(&world).await;
+
+    assert_eq!((synced.sent, synced.conflicts), (0, 0));
+    let here = held(&world, "near.ics").await.expect("here");
+    assert_eq!(title(&here.object), on_server(&world));
+    assert_eq!(on_server(&world).0, "Theirs");
+}
+
+#[tokio::test]
+async fn the_mix_takes_each_chosen_side_and_what_only_one_side_changed() {
+    let world = world().await;
+    let here = conflicted(&world, "Ours", "Theirs").await;
+
+    resolve(
+        &world,
+        here.id,
+        ConflictResolution::Mix(vec![(ConflictField::Title, ConflictSide::Theirs)]),
+    )
+    .await;
+    sync(&world).await;
+
+    assert_eq!(
+        on_server(&world),
+        ("Theirs".to_owned(), "Room 7".to_owned())
+    );
+}
+
+#[tokio::test]
+async fn a_third_change_made_meanwhile_is_a_new_conflict_not_overwritten() {
+    let world = world().await;
+    let here = conflicted(&world, "Ours", "Theirs").await;
+
+    resolve(&world, here.id, ConflictResolution::KeepMine).await;
+    server_title(&world, "Theirs again");
+    let synced = sync(&world).await;
+
+    assert_eq!(synced.conflicts, 1);
+    assert_eq!(on_server(&world).0, "Theirs again");
+}
+
+#[tokio::test]
+async fn an_edit_behind_a_standing_conflict_waits_for_it() {
+    let world = world().await;
+    let here = conflicted(&world, "Ours", "Theirs").await;
+    change_here(
+        &world,
+        "near.ics",
+        postio_calendar::Edits {
+            notes: Some("Bring the slides".to_owned()),
+            ..postio_calendar::Edits::default()
+        },
+    )
+    .await;
+
+    let synced = sync(&world).await;
+
+    assert_eq!((synced.sent, synced.conflicts), (0, 1));
+    assert_eq!(on_server(&world).0, "Theirs");
+    assert!(conflict_of(&world, here.id).await.is_some());
 }
 
 #[tokio::test]

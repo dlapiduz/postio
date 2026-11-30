@@ -68,6 +68,8 @@ pub struct CalendarScreen {
     pub panel_width: f32,
     pub month: Option<MonthView>,
     pub day_popover: Option<DayPopover>,
+    pub detail: Option<super::detail::DetailPanel>,
+    pub invitation: Option<super::detail::InvitationPopover>,
     pub footer: Vec<Hint>,
     pub summary: String,
     pub empty: Option<String>,
@@ -75,6 +77,7 @@ pub struct CalendarScreen {
     pub calendars: Option<String>,
     pub calendars_key: Option<String>,
     pub popover: Option<super::popover::CalendarsPopover>,
+    pub conflict: Option<super::conflict::ConflictTable>,
 }
 
 #[derive(Debug, Clone, PartialEq)]
@@ -325,6 +328,7 @@ pub fn occurrences(found: &[RangeOccurrence], zone: &TimeZone) -> Vec<Occurrence
             event.colour = entry.colour.clone().unwrap_or_default();
             event.reply = reply_of(entry.my_partstat.as_deref());
             event.detail = entry.location.clone();
+            event.conflict = entry.conflict;
             event
         })
         .collect();
@@ -750,8 +754,12 @@ fn day_popover(
         title: long_date(day, today),
         summary: format!("{count} \u{b7} {free}"),
         lines,
-        keys: hints::hint(keymap, CommandId::OpenMessage, "open day")
-            .into_iter()
-            .collect(),
+        keys: [
+            hints::hint(keymap, CommandId::OpenMessage, "open day"),
+            hints::hint(keymap, CommandId::NewEvent, "new event"),
+        ]
+        .into_iter()
+        .flatten()
+        .collect(),
     }
 }

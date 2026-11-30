@@ -38,7 +38,7 @@ fn a_quoted_reply_is_a_caret_line_an_attribution_and_the_source_as_a_quote() {
     assert_eq!(
         reply.blocks,
         vec![
-            Block::Paragraph(vec![Inline::Break]),
+            Block::Paragraph(Vec::new()),
             Block::Paragraph(vec![text("On 2026-08-26, Ada Lovelace wrote:")]),
             Block::Quoted(source),
         ]
@@ -398,7 +398,7 @@ fn the_separator_sits_on_the_line_directly_above_the_signature() {
         "the separator must be adjacent to the signature:\n{rendered:?}"
     );
     let html = signed.to_html();
-    assert!(html.contains("-- <br>Lena"), "{html}");
+    assert!(html.contains("--\u{a0}<br>Lena"), "{html}");
 }
 
 #[test]
@@ -854,4 +854,70 @@ mod requoting {
             format!("only my words\n\n{SIX}\n> six says hello\n> and goodbye")
         );
     }
+}
+
+#[test]
+fn a_reply_left_as_it_opened_sends_one_blank_line_above_the_attribution() {
+    let source = postio_body::quote_of(Some("<p>Six?</p>"), "Six?", "q1");
+    let reply = quoted_reply(&source, "On Monday, Bo wrote:");
+    let html = postio_body::message_body(&reply).html.unwrap_or_default();
+    assert!(
+        html.starts_with("<p><br></p><p>On Monday, Bo wrote:</p>"),
+        "{html}"
+    );
+}
+
+#[test]
+fn a_resumed_draft_carries_on_after_the_persons_own_words() {
+    use postio_body::{DocPosition, resume_at};
+    let source = postio_body::quote_of(Some("<p>Six?</p>"), "Six?", "q1");
+    let mut reply = quoted_reply(&source, "On Monday, Bo wrote:");
+    assert_eq!(
+        resume_at(&reply),
+        DocPosition::new([0], 0),
+        "nothing typed yet"
+    );
+
+    reply.blocks[0] = Block::Paragraph(vec![text("Thanks, Monday.")]);
+    assert_eq!(
+        resume_at(&reply),
+        DocPosition::new([0], 15),
+        "not inside the attribution"
+    );
+
+    let signed = apply_signature(
+        &reply,
+        Some(&signature("Lena", None)),
+        Placement::AboveQuote,
+    );
+    assert_eq!(
+        resume_at(&signed),
+        DocPosition::new([0], 15),
+        "not inside the signature"
+    );
+
+    let plain = Document::from_text("one\n\ntwo");
+    assert_eq!(
+        resume_at(&plain),
+        DocPosition::new([1], 3),
+        "no quote: the end"
+    );
+}
+
+#[test]
+fn a_signed_plain_draft_reopens_with_its_separator_on_a_line_of_its_own() {
+    let signed = apply_signature(
+        &Document::from_text("Thanks."),
+        Some(&signature("Lena", None)),
+        Placement::BelowQuote,
+    );
+    let body = postio_body::message_body(&signed);
+    assert!(
+        body.text
+            .as_deref()
+            .unwrap_or_default()
+            .contains("-- \nLena"),
+        "{body:?}"
+    );
+    assert_eq!(postio_body::draft_document(&body), signed);
 }

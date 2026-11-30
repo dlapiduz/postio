@@ -307,7 +307,15 @@ tasks below. Each line says why.
   - `email_attendees` on `E`; a guest's writes to the organiser;
   - a guest's edit: reply, reminders and `events.private_note`, which never reaches the object, a PUT or a message;
   - `Return` in the popover opens the invitation's message in Mail (O3).
-- [ ] T061 [US2] [US6] GTK: Day's panel (screens 02, 10), the invitation popover (06) and Month's day popover (04) on `GtkPopover`, with one `focus_suite` case each. Write `storyboards/calendar/invitation-popover.toml` red first; `/ux-review`
+- [x] T061 [US2] [US6] GTK: Day's panel (screens 02, 10), the invitation popover (06) and Month's day popover (04) on `GtkPopover`, with one `focus_suite` case each. Write `storyboards/calendar/invitation-popover.toml` red first; `/ux-review`
+
+  Built before T059 and T060, so it carries the part of each it needs: `DetailPanel` and
+  `InvitationPopover` in `crates/postio-ui/src/calendar/detail.rs` (roles, countdown, people,
+  where, Overlaps read from the loaded range), and `EventDetail.invitation` so `y`, `alt+y` and
+  `Y` answer through the mail reply path. The popovers are overlaid boxes like the Calendars
+  popover, so keys stay with the window. Still open: Related mail and the popover's In your mail
+  (T059's read), Join, Reschedule and Propose (T060), the guest's banner in its slot (T072), and
+  answering an invitation that came only by sync, which says so for now.
 - [ ] T062 [US2] [US6] Mac: the same in `macos/Sources/PostioKit/` (`NSPopover`), with `macos/Tests/PostioKitTests/` cases. Compare screens 02, 06 and 10
 - [ ] T047 [P] [US2] Mac: the clash chips in `macos/Sources/PostioKit/`'s marker, from T051's clash read, with a `macos/Tests/PostioKitTests/` case
 
@@ -350,6 +358,12 @@ per-field conflict.
   - the host keeps the table on the conflicted change, and `keep_mine`, `keep_theirs` and `save_mix` queue the result with `If-Match` on their ETag;
   - `ConflictTable` in `crates/postio-ui/src/calendar/`;
   - the dialog in GTK and on the Mac, replacing "Keep this one"; `storyboards/calendar/keep-this-one.toml` becomes the table's, red first.
+
+  Built on GTK: the merge names each field both sides changed, `resolve` writes the mix line for
+  line, the store keeps the server's version on the conflicted change, the three answers queue the
+  result with `If-Match` on its ETag, and `Return` on a card that says "Changed elsewhere too" opens
+  the table (`storyboards/calendar/keep-this-one.toml`). Still open: the Mac's dialog, and choosing
+  a cell with the pointer.
 - [ ] T072 [US3] The repeating-event picker (screen 09): each option's sentence ("Tuesday 29 September moves to 09:30. The others stay at 09:00.") in `crates/postio-ui/src/calendar/`, and the organiser's "email the guests" switch in the host (`sendUpdates`, or an iTIP REQUEST, or nothing). The guest's banner (screen 10). GTK and Mac, one case each
 
   The sentences are built (`scope_sentence` in `crates/postio-ui/src/calendar/editor.rs`, drawn

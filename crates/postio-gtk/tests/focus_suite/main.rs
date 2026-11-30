@@ -209,8 +209,20 @@ const CASES: &[(&str, fn())] = &[
         calendar::deleting_one_of_a_series_says_what_each_choice_does as fn(),
     ),
     (
+        "calendar::return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs",
+        calendar::return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs as fn(),
+    ),
+    (
         "calendar::capital_e_writes_to_the_ringed_event_s_people",
         calendar::capital_e_writes_to_the_ringed_event_s_people as fn(),
+    ),
+    (
+        "calendar::day_s_panel_describes_the_ringed_event_and_follows_j",
+        calendar::day_s_panel_describes_the_ringed_event_and_follows_j as fn(),
+    ),
+    (
+        "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
+        calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
     ),
     (
         "calendar::settings_calendars_marks_the_calendar_new_events_go_to",

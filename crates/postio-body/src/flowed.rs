@@ -8,6 +8,8 @@ use std::borrow::Cow;
 
 pub const WIDTH: usize = 72;
 
+pub const SIGNATURE_SEPARATOR: &str = "-- ";
+
 /// `prefix` is the rendered quote depth and counts against `width`.
 /// Words split on a single space and rejoined, which is what keeps `unwrap` exact for prose with no
 /// doubled spaces.
@@ -20,6 +22,12 @@ pub fn wrap(text: &str, prefix: &str, width: usize) -> String {
         .saturating_sub(1)
         .max(1);
 
+    // A space before a hard break reads as soft (RFC 3676 §4.2); the separator's is fixed (§4.3).
+    let text = if text == SIGNATURE_SEPARATOR {
+        text
+    } else {
+        text.trim_end_matches(' ')
+    };
     let mut lines: Vec<String> = Vec::new();
     let mut current = String::new();
     for word in text.split(' ') {
@@ -82,6 +90,16 @@ fn stuff(line: &str) -> Cow<'_, str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_signature_separator_keeps_its_space() {
+        assert_eq!(wrap("-- ", "", WIDTH), "-- ");
+    }
+
+    #[test]
+    fn a_line_wrapping_at_its_trailing_space_ends_on_a_word() {
+        assert_eq!(wrap("hello there ", "", 6), "hello \nthere");
+    }
 
     #[test]
     fn short_text_is_one_unstuffed_line() {

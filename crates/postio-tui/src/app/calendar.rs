@@ -155,6 +155,7 @@ mod tests {
             status: EventStatus::Confirmed,
             my_partstat: None,
             queued: false,
+            conflict: false,
         }
     }
 
@@ -317,6 +318,7 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    invitation: None,
                 }))),
             }),
             _ => None,
@@ -369,6 +371,7 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    invitation: None,
                 }))),
             }),
             _ => None,

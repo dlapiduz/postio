@@ -1,6 +1,7 @@
 mod apply;
 mod document;
 mod edit;
+mod edit_sequences;
 mod formatting_wire;
 mod markdown_corpus;
 mod markdown_parity;

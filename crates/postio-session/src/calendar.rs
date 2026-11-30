@@ -229,10 +229,10 @@ pub async fn event_detail(
     let Some(entry) = calendars.occurrence(cursor).await.map_err(failed)? else {
         return Ok(None);
     };
-    let Some((object, writable)) = calendars.object(cursor.event).await.map_err(failed)? else {
+    let Some(held) = calendars.held(cursor.event).await.map_err(failed)? else {
         return Ok(None);
     };
-    let events = postio_calendar::parse_object(&object).map_err(failed)?;
+    let events = postio_calendar::parse_object(&held.object).map_err(failed)?;
     let master = events.iter().find(|event| event.recurrence_id.is_none());
     let event = events
         .iter()
@@ -261,7 +261,8 @@ pub async fn event_detail(
                 _ => None,
             })
             .collect(),
-        writable,
+        writable: held.writable,
+        invitation: held.source_message,
         entry,
     }))
 }
@@ -336,6 +337,29 @@ pub async fn set_calendar_window(
     let text = serde_json::to_string(&state).map_err(failed)?;
     SettingsRepository::new(&connection)
         .set(WINDOW_STATE_KEY, &text)
+        .await
+        .map_err(failed)
+}
+
+pub async fn event_conflict(
+    database: &Store,
+    event: postio_model::ids::EventId,
+) -> Result<Option<postio_model::calendar::EventConflict>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    postio_sync::caldav::conflict(&connection, event)
+        .await
+        .map_err(failed)
+}
+
+pub async fn resolve_conflict<Z: TimeZone + Sync>(
+    database: &Store,
+    event: postio_model::ids::EventId,
+    resolution: &postio_model::calendar::ConflictResolution,
+    zone: &Z,
+    now: DateTime<Utc>,
+) -> Result<(), StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    postio_sync::caldav::resolve_conflict(&connection, event, resolution, now, zone)
         .await
         .map_err(failed)
 }

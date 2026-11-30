@@ -64,6 +64,7 @@ fn event(id: i64, start: Timestamp, minutes: i64, title: &str) -> RangeOccurrenc
             status: EventStatus::Confirmed,
             my_partstat: None,
             queued: false,
+            conflict: false,
         },
         uid: format!("{id}@example.com"),
         calendars: vec![CalendarMark {
@@ -825,6 +826,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        invitation: None,
     };
     let written = focus.handle_on(
         Input::Reply(
@@ -978,6 +980,434 @@ fn an_invitee_on_an_account_s_domain_puts_the_event_on_that_account_s_calendar()
         calendar_row(&quick_shown(&typed).flatten().expect("open")),
         "Work",
         "the account is matched by its address, not by how its name is written"
+    );
+}
+
+fn lunch_conflict() -> postio_model::calendar::EventConflict {
+    use postio_model::calendar::{ConflictField, ConflictRow, ConflictSide, FieldValue};
+    let row = |field, mine: &str, theirs: &str, both_changed| ConflictRow {
+        field,
+        mine: FieldValue::Text(mine.to_owned()),
+        theirs: FieldValue::Text(theirs.to_owned()),
+        both_changed,
+        merged: ConflictSide::Mine,
+    };
+    postio_model::calendar::EventConflict {
+        event: EventId::new(2),
+        title: "1:1 Ada Moreno".to_owned(),
+        server: "Work".to_owned(),
+        changed_at: None,
+        rows: vec![
+            row(ConflictField::Title, "1:1 Ada Moreno", "1:1 Ada", true),
+            row(ConflictField::Where, "Room 2", "Room 2", false),
+            row(ConflictField::Notes, "Agenda", "Slides", true),
+        ],
+    }
+}
+
+fn conflict_opened() -> (FocusController, Vec<Effect>) {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        Platform::Freedesktop,
+    )));
+    set_clock(&mut focus, 9, 28, 11, 20, 0);
+    let _ = focus.handle(Input::CalendarWidth(1440.0));
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the grid reads its range");
+    let mut found = store();
+    found[1].entry.conflict = true;
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(found),
+            },
+        ),
+        &NoRows,
+    );
+    let card = drawn(&answered)
+        .and_then(|screen| {
+            screen
+                .columns
+                .into_iter()
+                .flat_map(|column| column.cards)
+                .find(|card| card.cursor)
+        })
+        .expect("a ringed card");
+    assert!(
+        format!("{:?}", card.lines).contains("Changed elsewhere too"),
+        "{:?}",
+        card.lines
+    );
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let ticket = asks(&opened)
+        .into_iter()
+        .find_map(|(ticket, request)| {
+            matches!(request, Request::EventConflict(event) if event == EventId::new(2))
+                .then_some(ticket)
+        })
+        .expect("Return on a conflicted event reads its conflict");
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventConflict(Ok(Some(Box::new(lunch_conflict())))),
+        ),
+        &NoRows,
+    );
+    (focus, shown)
+}
+
+fn resolution(effects: &[Effect]) -> Option<postio_model::calendar::ConflictResolution> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(_, request)| match request {
+            Request::ResolveConflict { event, resolution } if event == EventId::new(2) => {
+                Some(resolution)
+            }
+            _ => None,
+        })
+}
+
+#[test]
+fn return_on_a_conflicted_event_opens_the_table_and_its_keys_choose_and_save() {
+    use postio_model::calendar::{ConflictField, ConflictResolution, ConflictSide};
+    let (mut focus, shown) = conflict_opened();
+    let table = drawn(&shown)
+        .and_then(|screen| screen.conflict)
+        .expect("the table opens over the calendar");
+    assert_eq!(table.title, "1:1 Ada Moreno changed in two places");
+    assert_eq!(focus.key_context(), KeyContext::CalendarConflict);
+
+    for command in [
+        CommandId::ConflictNextField,
+        CommandId::ConflictChooseTheirs,
+    ] {
+        let _ = focus.handle_on(Input::Command(command), &NoRows);
+    }
+    let saved = focus.handle_on(Input::Command(CommandId::SaveMix), &NoRows);
+
+    assert_eq!(
+        resolution(&saved),
+        Some(ConflictResolution::Mix(vec![
+            (ConflictField::Title, ConflictSide::Mine),
+            (ConflictField::Notes, ConflictSide::Theirs),
+        ]))
+    );
+    assert!(drawn(&saved).is_some_and(|screen| screen.conflict.is_none()));
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+}
+
+#[test]
+fn one_and_two_keep_a_whole_side_and_escape_leaves_the_conflict_standing() {
+    use postio_model::calendar::ConflictResolution;
+    let (mut focus, _) = conflict_opened();
+    let kept = focus.handle_on(Input::Command(CommandId::KeepTheirs), &NoRows);
+    assert_eq!(resolution(&kept), Some(ConflictResolution::KeepTheirs));
+
+    let (mut focus, _) = conflict_opened();
+    let kept = focus.handle_on(Input::Command(CommandId::KeepMine), &NoRows);
+    assert_eq!(resolution(&kept), Some(ConflictResolution::KeepMine));
+
+    let (mut focus, _) = conflict_opened();
+    let left = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert_eq!(resolution(&left), None);
+    assert!(drawn(&left).is_some_and(|screen| screen.conflict.is_none()));
+    assert_eq!(
+        focus.section(),
+        Section::Calendar,
+        "Escape closes only the table"
+    );
+}
+
+#[test]
+fn a_choice_made_before_escape_is_still_there_when_the_table_opens_again() {
+    use postio_model::calendar::{ConflictField, ConflictResolution, ConflictSide};
+    let (mut focus, _) = conflict_opened();
+    let _ = focus.handle_on(Input::Command(CommandId::ConflictChooseTheirs), &NoRows);
+    let _ = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let ticket = asks(&opened)
+        .into_iter()
+        .find_map(|(ticket, request)| {
+            matches!(request, Request::EventConflict(_)).then_some(ticket)
+        })
+        .expect("the conflict is read again");
+    let shown = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventConflict(Ok(Some(Box::new(lunch_conflict())))),
+        ),
+        &NoRows,
+    );
+    assert!(
+        drawn(&shown)
+            .and_then(|screen| screen.conflict)
+            .is_some_and(|table| table.keys.iter().any(|hint| hint.label == "decide later")),
+        "the bar under the table teaches its own keys"
+    );
+    let saved = focus.handle_on(Input::Command(CommandId::SaveMix), &NoRows);
+    assert_eq!(
+        resolution(&saved),
+        Some(ConflictResolution::Mix(vec![
+            (ConflictField::Title, ConflictSide::Theirs),
+            (ConflictField::Notes, ConflictSide::Mine),
+        ]))
+    );
+}
+
+fn invited_store() -> Vec<RangeOccurrence> {
+    let mut found = store();
+    found[2].entry.my_partstat = Some("NEEDS-ACTION".to_owned());
+    found.push(event(8, local(9, 28, 14, 30), 30, "Platform sync"));
+    found
+}
+
+fn gtk_invited() -> FocusController {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        Platform::Freedesktop,
+    )));
+    set_clock(&mut focus, 9, 28, 11, 20, 0);
+    let _ = focus.handle(Input::CalendarWidth(1440.0));
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the range is read");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(invited_store()),
+            },
+        ),
+        &NoRows,
+    );
+    let walked = focus.handle_on(Input::Command(CommandId::NextMessage), &NoRows);
+    assert_eq!(
+        drawn(&walked).as_ref().and_then(ringed).as_deref(),
+        Some("Harbor API review ?"),
+        "an invitation's card says it is one"
+    );
+    focus
+}
+
+fn detail_asked(effects: &[Effect]) -> Option<(Ticket, EventId, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::EventDetail { cursor, stamp } => Some((ticket, cursor.event, stamp)),
+            _ => None,
+        })
+}
+
+fn detail_of(
+    found: &RangeOccurrence,
+    invitation: Option<i64>,
+) -> postio_model::calendar::EventDetail {
+    let address = |name: &str, text: &str| postio_model::EmailAddress::new(Some(name), text);
+    postio_model::calendar::EventDetail {
+        entry: found.entry.clone(),
+        notes: String::new(),
+        organiser: Some(address("Lena Park", "lena@example.com")),
+        attendees: vec![(
+            address("Ben Adeyemi", "ben@example.com"),
+            postio_model::calendar::Participation::Accepted,
+        )],
+        zone: None,
+        repeat: None,
+        minutes_before: Vec::new(),
+        writable: true,
+        invitation: invitation.map(postio_model::ids::MessageId::new),
+    }
+}
+
+fn read_detail(
+    focus: &mut FocusController,
+    effects: &[Effect],
+    invitation: Option<i64>,
+) -> Vec<Effect> {
+    let (ticket, event, stamp) = detail_asked(effects).expect("the ringed event is read");
+    let found = invited_store()
+        .into_iter()
+        .find(|found| found.entry.event == event)
+        .expect("in the store");
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail_of(&found, invitation)))),
+            },
+        ),
+        &NoRows,
+    )
+}
+
+#[test]
+fn day_s_panel_describes_the_ringed_event_and_follows_the_ring() {
+    let mut focus = gtk();
+    let day = run(&mut focus, CommandId::CalendarDay);
+    let (_, event, _) = detail_asked(&day).expect("Day reads the ringed event");
+    assert_eq!(event, EventId::new(2));
+    assert_eq!(
+        drawn(&day).expect("Day").detail,
+        None,
+        "nothing stale meanwhile"
+    );
+    let panel = drawn(&read_detail(&mut focus, &day, None))
+        .and_then(|screen| screen.detail)
+        .expect("the panel");
+    assert_eq!(panel.title, "1:1 Ada Moreno");
+    assert_eq!(panel.countdown.as_deref(), Some("ends in 25m"));
+
+    let walked = focus.handle_on(Input::Command(CommandId::NextMessage), &NoRows);
+    let (_, event, _) = detail_asked(&walked).expect("the next event is read");
+    assert_eq!(event, EventId::new(3));
+    let panel = drawn(&read_detail(&mut focus, &walked, None))
+        .and_then(|screen| screen.detail)
+        .expect("the panel");
+    assert_eq!(panel.title, "Harbor API review");
+    assert_eq!(panel.countdown.as_deref(), Some("starts in 2h 40m"));
+}
+
+#[test]
+fn plan_reads_no_detail_until_it_is_wanted() {
+    let mut focus = gtk();
+    let walked = focus.handle_on(Input::Command(CommandId::NextMessage), &NoRows);
+    assert_eq!(detail_asked(&walked), None);
+}
+
+#[test]
+fn return_on_an_unanswered_invitation_opens_its_popover_and_escape_closes_only_it() {
+    let mut focus = gtk_invited();
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let screen = drawn(&read_detail(&mut focus, &opened, Some(42))).expect("drawn");
+    assert_eq!(screen.view, GridView::Plan, "an invitation opens no Day");
+    let popover = screen.invitation.expect("the popover");
+    assert_eq!(popover.title, "Harbor API review");
+    assert_eq!(
+        popover
+            .overlaps
+            .iter()
+            .map(|overlap| (overlap.title.as_str(), overlap.mine))
+            .collect::<Vec<_>>(),
+        [("Platform sync", true)]
+    );
+    assert_eq!(
+        screen.footer[0].label, "accept",
+        "the footer is the popover's"
+    );
+
+    let closed = drawn(&focus.handle_on(Input::Command(CommandId::Back), &NoRows)).expect("drawn");
+    assert_eq!(closed.invitation, None);
+    assert_eq!(closed.view, GridView::Plan);
+    assert_eq!(
+        focus.section(),
+        Section::Calendar,
+        "Escape closed only the popover"
+    );
+}
+
+#[test]
+fn y_alt_y_and_shift_y_answer_through_the_invitation_s_message() {
+    for id in [
+        CommandId::AcceptInvite,
+        CommandId::TentativeInvite,
+        CommandId::DeclineInvite,
+    ] {
+        let mut focus = gtk_invited();
+        let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+        let _ = read_detail(&mut focus, &opened, Some(42));
+        let effects = focus.handle_on(Input::Command(id), &NoRows);
+        assert_eq!(
+            posted(&effects),
+            [
+                postio_core::command::answer_invite(
+                    id,
+                    Some(postio_model::ids::MessageId::new(42))
+                )
+                .expect("an answer")
+            ],
+            "{id:?}"
+        );
+        assert_eq!(
+            drawn(&effects).expect("drawn").invitation,
+            None,
+            "{id:?} closes it"
+        );
+    }
+}
+
+#[test]
+fn y_on_a_ringed_invitation_in_plan_reads_it_then_answers() {
+    let mut focus = gtk_invited();
+    let asked = focus.handle_on(Input::Command(CommandId::AcceptInvite), &NoRows);
+    assert!(
+        posted(&asked).is_empty(),
+        "nothing is answered before it is read"
+    );
+    let answered = read_detail(&mut focus, &asked, Some(42));
+    assert_eq!(
+        posted(&answered),
+        [postio_core::Command::AcceptInvite {
+            message: Some(postio_model::ids::MessageId::new(42))
+        }]
+    );
+}
+
+fn toasts(effects: &[Effect]) -> Vec<String> {
+    shown(effects)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::Toast { text, .. } => Some(text),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn an_invitation_that_came_without_mail_says_why_it_is_not_answered() {
+    let mut focus = gtk_invited();
+    let asked = focus.handle_on(Input::Command(CommandId::AcceptInvite), &NoRows);
+    let answered = read_detail(&mut focus, &asked, None);
+    assert!(posted(&answered).is_empty());
+    assert_eq!(
+        toasts(&answered),
+        ["That invitation came without its email, so Postio cannot answer it yet"]
+    );
+}
+
+#[test]
+fn y_on_one_s_own_event_says_there_is_nothing_to_answer() {
+    let mut focus = gtk();
+    let effects = focus.handle_on(Input::Command(CommandId::AcceptInvite), &NoRows);
+    assert!(posted(&effects).is_empty());
+    assert_eq!(
+        toasts(&effects),
+        ["1:1 Ada Moreno is not an invitation, so there is nothing to answer"]
+    );
+}
+
+#[test]
+fn v_in_the_popover_moves_the_overlapping_event_the_person_organises() {
+    let mut focus = gtk_invited();
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let _ = read_detail(&mut focus, &opened, Some(42));
+    let _ = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    let _ = focus.handle(Input::EventEditorTyped {
+        field: postio_ui::calendar::editor::EditorField::Starts,
+        text: "tomorrow".to_owned(),
+    });
+    let moved = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { event, .. }] = &posted(&moved)[..] else {
+        panic!("one move, got {:?}", posted(&moved));
+    };
+    assert_eq!(
+        event.occurrence.event,
+        EventId::new(8),
+        "it moves Platform sync, the person's own, not the invitation"
     );
 }
 

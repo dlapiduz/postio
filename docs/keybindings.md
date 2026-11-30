@@ -321,6 +321,13 @@ command from inside a text field.
 | `8` | Show or hide calendar 8 | The Calendars popover (not the terminal) |  | `toggle_calendar_8` |
 | `9` | Show or hide calendar 9 | The Calendars popover (not the terminal) |  | `toggle_calendar_9` |
 | `0` | Show all calendars | The Calendars popover (not the terminal) |  | `show_all_calendars` |
+| `j` or `Down` | Next field that differs | The conflict dialog (not the terminal) |  | `conflict_next_field` |
+| `k` or `Up` | Previous field that differs | The conflict dialog (not the terminal) |  | `conflict_previous_field` |
+| `h` or `Left` | Choose this computer's | The conflict dialog (not the terminal) |  | `conflict_choose_mine` |
+| `l` or `Right` | Choose the other side's | The conflict dialog (not the terminal) |  | `conflict_choose_theirs` |
+| `1` | Keep mine | The conflict dialog (not the terminal) |  | `keep_mine` |
+| `2` | Keep theirs | The conflict dialog (not the terminal) |  | `keep_theirs` |
+| `Return` | Save the mix | The conflict dialog (not the terminal) |  | `save_mix` |
 
 ## The one box
 

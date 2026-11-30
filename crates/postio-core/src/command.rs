@@ -597,6 +597,13 @@ commands! {
     ToggleCalendar8 => "toggle_calendar_8",
     ToggleCalendar9 => "toggle_calendar_9",
     ShowAllCalendars => "show_all_calendars",
+    ConflictNextField => "conflict_next_field",
+    ConflictPreviousField => "conflict_previous_field",
+    ConflictChooseMine => "conflict_choose_mine",
+    ConflictChooseTheirs => "conflict_choose_theirs",
+    KeepMine => "keep_mine",
+    KeepTheirs => "keep_theirs",
+    SaveMix => "save_mix",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.
