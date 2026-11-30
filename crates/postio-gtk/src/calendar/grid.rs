@@ -1,6 +1,3 @@
-//! Plan, Day, Week and Month drawn from `CalendarScreen`: the controller's geometry, placed as
-//! widgets over one painted canvas. It reports its width and the clicks it takes; it decides nothing.
-
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
@@ -120,13 +117,11 @@ impl GridSurface {
         let header = gtk::Fixed::new();
         let header_room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         header_room.set_size_request(-1, (HEADER_HEIGHT + ALL_DAY_HEIGHT) as i32);
-        // A Fixed asks for its children's right edge as its minimum width; as an overlay it asks
-        // nothing, so a wide Plan never widens the window.
-        let header_overlaid = gtk::Overlay::new();
-        header_overlaid.add_css_class("focus-grid-header");
-        header_overlaid.set_child(Some(&header_room));
-        header_overlaid.add_overlay(&header);
-        header_overlaid.set_overflow(gtk::Overflow::Hidden);
+        let header_overlaid_so_it_asks_no_width = gtk::Overlay::new();
+        header_overlaid_so_it_asks_no_width.add_css_class("focus-grid-header");
+        header_overlaid_so_it_asks_no_width.set_child(Some(&header_room));
+        header_overlaid_so_it_asks_no_width.add_overlay(&header);
+        header_overlaid_so_it_asks_no_width.set_overflow(gtk::Overflow::Hidden);
 
         let canvas = gtk::DrawingArea::new();
         canvas.set_hexpand(true);
@@ -143,7 +138,7 @@ impl GridSurface {
             .hexpand(true)
             .build();
         let days = gtk::Box::new(gtk::Orientation::Vertical, 0);
-        days.append(&header_overlaid);
+        days.append(&header_overlaid_so_it_asks_no_width);
         days.append(&scroller);
 
         let weekdays = gtk::Box::new(gtk::Orientation::Horizontal, 0);
