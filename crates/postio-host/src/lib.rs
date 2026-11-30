@@ -434,7 +434,7 @@ impl Host {
         let engines = Engines::default();
         let calendars = postio_session::calendar_sync::spawn(
             wiring.database.clone(),
-            wiring.calendars.clone(),
+            wiring.calendars.backends(),
             hub.clone(),
             false,
             Arc::new(chrono::Utc::now),
@@ -460,6 +460,17 @@ impl Host {
             calendars,
             #[cfg(test)]
             searches_in_flight: AtomicU64::new(0),
+        });
+        let connecting = Arc::clone(&inner);
+        inner.runtime().spawn(async move {
+            let wiring = &connecting.wiring;
+            let connected = wiring
+                .calendars
+                .load(&wiring.database, wiring.secrets.as_ref())
+                .await;
+            if connected > 0 {
+                connecting.calendars.sync_now();
+            }
         });
         let pump = Arc::clone(&inner);
         inner.runtime().spawn(async move {
@@ -1020,6 +1031,38 @@ impl Inner {
                     Ok(list) => Resp::Calendars(list),
                     Err(error) => Resp::Failed(error),
                 }
+            }
+            Req::SetCalendarReminder { calendar, minutes } => {
+                match calendar::set_calendar_reminder(&self.wiring.database, calendar, minutes)
+                    .await
+                {
+                    Ok(list) => Resp::Calendars(list),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::CalendarOffers => {
+                match postio_session::calendar_servers::offers(&self.wiring.database).await {
+                    Ok(offers) => Resp::CalendarOffers(offers),
+                    Err(error) => {
+                        Resp::Failed(postio_model::listing::StoreError::new(error.to_string()))
+                    }
+                }
+            }
+            Req::TurnOnCalendars(asked) => {
+                let turned = self
+                    .wiring
+                    .calendars
+                    .turn_on(
+                        &self.wiring.database,
+                        self.wiring.secrets.as_ref(),
+                        self.wiring.discovery.as_ref(),
+                        asked,
+                    )
+                    .await;
+                if turned.is_ok() {
+                    self.calendars.sync_now();
+                }
+                Resp::TurnedOn(turned)
             }
             Req::CalendarSync => self.calendar_sync().await,
             Req::SyncCalendarsNow => {

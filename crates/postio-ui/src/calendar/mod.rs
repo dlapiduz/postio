@@ -1,3 +1,4 @@
+pub mod accounts;
 pub mod card;
 pub mod conflict;
 pub mod detail;

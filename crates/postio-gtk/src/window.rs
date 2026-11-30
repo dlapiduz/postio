@@ -170,6 +170,7 @@ mod imp {
         pub surfaces: RefCell<Vec<postio_focus::SurfaceKind>>,
         pub told_shown: Cell<Option<MessageId>>,
         pub adding_account: RefCell<Option<adw::Dialog>>,
+        pub in_calendar: Cell<bool>,
         pub start_syncing: RefCell<Option<Rc<dyn Fn()>>>,
         pub settings: RefCell<Option<Rc<crate::settings::Settings>>>,
         pub settings_seams: RefCell<Option<crate::settings::Seams>>,
@@ -265,6 +266,7 @@ mod imp {
                 surfaces: RefCell::default(),
                 told_shown: Cell::default(),
                 adding_account: RefCell::default(),
+                in_calendar: Cell::default(),
                 start_syncing: RefCell::default(),
                 settings: RefCell::default(),
                 settings_seams: RefCell::default(),
@@ -2005,6 +2007,7 @@ impl FocusWindow {
             | CommandId::ForwardWhat3
             | CommandId::ShowNewer
             | CommandId::ExpandQuoted => self.run_in_controller(id),
+            CommandId::AddAccount if self.imp().in_calendar.get() => self.run_in_controller(id),
             CommandId::AddAccount => self.open_add_account(),
             CommandId::ZoomIn | CommandId::ZoomOut | CommandId::ZoomReset => {
                 if let Some(reading) = self.reading().filter(|reading| reading.is_open()) {
@@ -2317,6 +2320,9 @@ impl FocusWindow {
             Intent::Calendar(view) => self.show_calendar(view),
             Intent::CalendarScreen(screen) => self.show_calendar_screen(screen),
             Intent::Section(section) => {
+                self.imp()
+                    .in_calendar
+                    .set(*section == postio_focus::Section::Calendar);
                 if let Some(chrome) = self.imp().chrome.borrow().as_ref() {
                     chrome.show_section(*section == postio_focus::Section::Calendar);
                 }
@@ -2476,6 +2482,19 @@ impl FocusWindow {
                     settings.panel().show_calendars(view);
                 }
             }
+            Intent::CalendarAccounts(view) => {
+                let popped = self
+                    .imp()
+                    .calendar_window
+                    .borrow()
+                    .as_ref()
+                    .map(|(_, view)| Rc::clone(view));
+                if let Some(host) = popped.or_else(|| self.calendar_host()) {
+                    host.show_accounts(view.as_deref());
+                }
+            }
+            Intent::AddMailAccount => self.open_add_account(),
+            Intent::OpenSettings(section) => self.open_settings_at(*section),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());
@@ -6672,6 +6691,15 @@ impl FocusWindow {
                     serde_json::json!(editor.when.unwrap_or_else(|why| why)),
                 );
             }
+            let accounts = calendar.accounts().shown();
+            app.insert(
+                "focus.calendar.accounts".to_owned(),
+                serde_json::json!(
+                    accounts
+                        .as_ref()
+                        .and_then(|view| view.rows.get(view.selected).map(|row| row.title.clone()))
+                ),
+            );
             if let Some(ringed) = grid.ringed_said() {
                 app.insert(
                     "focus.calendar.cursor".to_owned(),

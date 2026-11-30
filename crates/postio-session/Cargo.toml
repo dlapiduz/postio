@@ -93,6 +93,8 @@ postio-extract = { workspace = true }
 # The `.eml` corpus, so a conversation search's passages are cut from mail
 # as clients actually quote it (spec 010 T028).
 postio-model = { workspace = true, features = ["test-corpus"] }
+# A discovery transport that answers without dialing, for turning on calendars.
+async-trait = { workspace = true }
 
 # Platform sections at the foot, after every plain table
 # (`check-target-sections-last.py`).

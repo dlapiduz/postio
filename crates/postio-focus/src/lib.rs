@@ -14,6 +14,7 @@ use postio_ui::focus_list::FocusRow;
 
 mod bar;
 mod calendar;
+mod calendar_accounts;
 mod calendar_grid;
 mod capture;
 mod compose;
@@ -285,6 +286,19 @@ pub enum Input {
         calendar: postio_model::ids::CalendarId,
         default_for: Option<postio_model::calendar::CalendarDefault>,
     },
+    CalendarReminderSet {
+        calendar: postio_model::ids::CalendarId,
+        minutes: Option<u32>,
+    },
+    CalendarAccountsOpened(Option<postio_model::ids::AccountId>),
+    CalendarAccountsClosed,
+    CalendarAccountPicked(usize),
+    CalendarAccountTyped {
+        field: postio_ui::calendar::accounts::OfferField,
+        text: String,
+    },
+    CalendarAccountConnect,
+    CalendarAccountAction(postio_ui::calendar::accounts::RowAction),
     ContactsImported {
         made: Vec<postio_model::ContactId>,
         touched: Vec<postio_model::ContactId>,
@@ -528,6 +542,9 @@ pub enum Intent {
     ContactsSettings(Box<postio_ui::contacts_settings::SuggestionsView>),
     CalendarsSettings(Box<postio_ui::calendar::settings::CalendarsSettings>),
     CalendarTrouble(Option<String>),
+    CalendarAccounts(Option<Box<postio_ui::calendar::accounts::AddAccountView>>),
+    AddMailAccount,
+    OpenSettings(postio_ui::settings::Section),
     ContactsFocusFilter,
     ForwardChooser(Box<postio_ui::compose::ChooserView>),
     OlderReply(Option<Box<postio_ui::compose::OlderReplyView>>),
@@ -774,8 +791,14 @@ pub enum Request {
         calendar: postio_model::ids::CalendarId,
         default_for: Option<postio_model::calendar::CalendarDefault>,
     },
+    SetCalendarReminder {
+        calendar: postio_model::ids::CalendarId,
+        minutes: Option<u32>,
+    },
     CalendarSync,
     SyncCalendarsNow,
+    CalendarOffers,
+    TurnOnCalendars(postio_model::calendar::TurnOn),
     EventConflict(postio_model::ids::EventId),
     ResolveConflict {
         event: postio_model::ids::EventId,
@@ -1044,6 +1067,8 @@ pub enum Reply {
         >,
     },
     CalendarSync(Result<Vec<postio_model::calendar::CalendarSync>, String>),
+    CalendarOffers(Result<Vec<postio_model::calendar::CalendarOffer>, String>),
+    TurnedOn(Result<Result<usize, postio_model::calendar::TurnOnRefusal>, String>),
     EventSearch {
         stamp: u64,
         answer: Result<(Vec<postio_model::calendar::AgendaEntry>, Vec<String>), String>,
@@ -1417,6 +1442,8 @@ impl FocusController {
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
                 | Reply::CalendarSync(_)
+                | Reply::CalendarOffers(_)
+                | Reply::TurnedOn(_)
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1752,7 +1779,38 @@ impl FocusController {
             }
             Input::CalendarsSettingsOpened => {
                 self.grids.calendars.settings_open = true;
-                let steps = self.read_calendars();
+                let mut steps = self.read_calendars();
+                steps.push(feed::Step::Ask(Request::CalendarOffers));
+                self.effects(steps)
+            }
+            Input::CalendarReminderSet { calendar, minutes } => {
+                self.effects(vec![feed::Step::Ask(Request::SetCalendarReminder {
+                    calendar,
+                    minutes,
+                })])
+            }
+            Input::CalendarAccountsOpened(account) => {
+                let steps = self.calendar_accounts_opened(account);
+                self.effects(steps)
+            }
+            Input::CalendarAccountsClosed => {
+                let steps = self.calendar_accounts_closed();
+                self.effects(steps)
+            }
+            Input::CalendarAccountPicked(at) => {
+                let steps = self.calendar_account_picked(at);
+                self.effects(steps)
+            }
+            Input::CalendarAccountTyped { field, text } => {
+                let steps = self.calendar_account_typed(field, text);
+                self.effects(steps)
+            }
+            Input::CalendarAccountConnect => {
+                let steps = self.calendar_account_connect();
+                self.effects(steps)
+            }
+            Input::CalendarAccountAction(action) => {
+                let steps = self.calendar_account_action(action);
                 self.effects(steps)
             }
             Input::CalendarsSettingsClosed => {
@@ -2651,6 +2709,8 @@ impl FocusController {
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
             Reply::CalendarSync(answer) => self.calendar_sync_read(answer),
+            Reply::CalendarOffers(answer) => self.calendar_offers_read(answer),
+            Reply::TurnedOn(answer) => self.calendars_turned_on(answer),
             reply @ Reply::EventDetail { stamp, .. }
                 if stamp & calendar_grid::DETAIL_STAMP != 0 =>
             {

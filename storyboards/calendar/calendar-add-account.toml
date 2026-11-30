@@ -1,0 +1,38 @@
+# Add account from Calendar (spec 017 A7, O4, screen 08): calendars hang off
+# a mail account, so the dialog lists the mail accounts with their
+# calendars' state and a last row that adds a mail account first. The arrow
+# keys move between rows, the chosen account shows its sign-in, and Escape
+# closes back to the grid. Nothing is connected here: the demo has no server.
+#
+# Keys rather than commands, so it loads, and is red, before the dialog exists.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar A7" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "g"
+
+[[step]]
+id      = "plan"
+key     = "e"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "Plan, on today."
+
+[[step]]
+id      = "open"
+key     = "ctrl+shift+n"
+expect  = "A dialog titled Add an account over the dimmed grid says calendars sync with one of your mail accounts and everything still works offline; it does not say mail settings are separate. Each mail account is a row with a badge, its kind and address and its calendars' state; the demo account's calendars are on. The last row is Add a mail account with an Add button. The first row is chosen. At the foot, a line says passwords are kept in the system keyring, beside Cancel with its Escape key."
+
+[[step]]
+id      = "last"
+key     = "Down"
+expect  = "The next row is chosen; when it is Add a mail account, the primary button reads Add a mail account with its Return key, and no sign-in fields show."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { app.focus.calendar.accounts = { absent = true }, app.focus.calendar.view = "plan" }
+expect  = "The dialog closes and Plan is as it was, still in Calendar."

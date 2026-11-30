@@ -163,7 +163,6 @@ impl Section {
             (self, frontend),
             (Section::Appearance, Frontend::Focus)
                 | (Section::Contacts, Frontend::Terminal)
-                | (Section::Calendars, Frontend::Terminal)
                 | (Section::Agents, Frontend::Terminal)
         )
     }

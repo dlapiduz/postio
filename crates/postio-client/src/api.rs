@@ -117,6 +117,9 @@ impl Req {
             Req::SetCalendarDefault { .. } => "SetCalendarDefault",
             Req::CalendarSync => "CalendarSync",
             Req::SyncCalendarsNow => "SyncCalendarsNow",
+            Req::SetCalendarReminder { .. } => "SetCalendarReminder",
+            Req::CalendarOffers => "CalendarOffers",
+            Req::TurnOnCalendars(_) => "TurnOnCalendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::EventConflict(_) => "EventConflict",
             Req::ResolveConflict { .. } => "ResolveConflict",
@@ -725,6 +728,42 @@ impl Client {
             Req::SetCalendarShown { calendar, shown },
             "showing a calendar",
             only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn set_calendar_reminder(
+        &self,
+        calendar: postio_model::ids::CalendarId,
+        minutes: Option<u32>,
+    ) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(
+            Req::SetCalendarReminder { calendar, minutes },
+            "a calendar's default reminder",
+            only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn calendar_offers(
+        &self,
+    ) -> Result<Vec<postio_model::calendar::CalendarOffer>, StoreError> {
+        self.read(
+            Req::CalendarOffers,
+            "the accounts' calendars",
+            only!(Resp::CalendarOffers),
+        )
+        .await
+    }
+
+    pub async fn turn_on_calendars(
+        &self,
+        asked: postio_model::calendar::TurnOn,
+    ) -> Result<Result<usize, postio_model::calendar::TurnOnRefusal>, StoreError> {
+        self.read(
+            Req::TurnOnCalendars(asked),
+            "turning on an account's calendars",
+            only!(Resp::TurnedOn),
         )
         .await
     }

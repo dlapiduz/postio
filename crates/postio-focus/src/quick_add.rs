@@ -2,7 +2,9 @@ use postio_core::CommandId;
 use postio_model::calendar::{Calendar, CalendarSync};
 use postio_model::ids::{AccountId, CalendarId};
 use postio_ui::calendar::quick_add::{self as words, Choice, Marks, Nearby, QuickAddView};
-use postio_ui::calendar::settings::{CalendarsSettings, settings, sync_rows, trouble_line};
+use postio_ui::calendar::settings::{
+    CalendarsSettings, off_rows, settings, sync_rows, trouble_line,
+};
 
 use crate::feed::Step;
 use crate::{FocusController, Intent, Reply, Request};
@@ -20,6 +22,8 @@ pub(crate) struct Calendars {
     pub(crate) read: bool,
     pub(crate) settings_open: bool,
     sync: Vec<CalendarSync>,
+    pub(crate) offers: Vec<postio_model::calendar::CalendarOffer>,
+    pub(crate) adding: Option<crate::calendar_accounts::Adding>,
     sync_read_once: bool,
     trouble: Option<String>,
     stamp: u64,
@@ -44,12 +48,14 @@ impl FocusController {
         vec![Step::Ask(Request::CalendarSync)]
     }
 
-    pub(crate) fn calendar_sync_heard(&self, event: &postio_core::Event) -> Vec<Step> {
-        if matches!(event, postio_core::Event::CalendarChanged) {
-            vec![Step::Ask(Request::CalendarSync)]
-        } else {
-            Vec::new()
+    pub(crate) fn calendar_sync_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        if !matches!(event, postio_core::Event::CalendarChanged) {
+            return Vec::new();
         }
+        if self.grids.calendars.read {
+            return self.read_calendars();
+        }
+        vec![Step::Ask(Request::CalendarSync)]
     }
 
     pub(crate) fn calendar_sync_read(
@@ -135,6 +141,7 @@ impl FocusController {
             &calendars.list,
             &calendars.addresses,
             sync_rows(&calendars.sync, &calendars.addresses, &self.now()),
+            off_rows(&calendars.offers),
         )
     }
 

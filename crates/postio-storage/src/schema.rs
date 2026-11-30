@@ -729,9 +729,18 @@ CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
     },
     Migration {
         from: stamp(0xcdd6_1ec0),
-        to: FINGERPRINT,
+        to: stamp(0xbf22_3fd6),
         statements: "ALTER TABLE event_changes ADD COLUMN theirs_object BLOB;
 ALTER TABLE event_changes ADD COLUMN theirs_etag TEXT;",
+    },
+    Migration {
+        from: stamp(0xbf22_3fd6),
+        to: FINGERPRINT,
+        statements: "CREATE TABLE calendar_servers (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT    NOT NULL,
+    username   TEXT    NOT NULL
+);",
     },
 ];
 

@@ -283,6 +283,7 @@ pub struct App {
     selection: postio_ui::selection::SelectionState,
     counts: Option<postio_client::protocol::FocusCounts>,
     calendar_trouble: Option<String>,
+    calendars_settings: Option<postio_ui::calendar::settings::CalendarsSettings>,
     features: crate::places::Features,
     tracked: Vec<postio_model::AccountId>,
     last_synced: Option<jiff::Timestamp>,
@@ -504,6 +505,7 @@ impl App {
             selection: postio_ui::selection::SelectionState::new(),
             counts: None,
             calendar_trouble: None,
+            calendars_settings: None,
             features: crate::places::Features::default(),
             tracked: Vec::new(),
             last_synced: None,
@@ -806,6 +808,9 @@ impl App {
                 KeyCode::Enter if matches!(was, Section::Accounts | Section::Privacy) => {
                     settings.set_in_list(true);
                 }
+                KeyCode::Enter if was == Section::Calendars => {
+                    return self.tell(postio_focus::Input::CalendarsSyncNow);
+                }
                 KeyCode::Enter => return vec![Effect::EditConfig(Some(was))],
                 _ => {
                     if let Outcome::Command(id) = self.keys.press(key, KeyContext::Global, false) {
@@ -813,10 +818,13 @@ impl App {
                     }
                 }
             }
-            if settings.current() == Section::Privacy && was != Section::Privacy {
+            let now = settings.current();
+            if now == Section::Privacy && was != Section::Privacy {
                 return vec![Effect::ReadPrivacy, Effect::Redraw];
             }
-            return vec![Effect::Redraw];
+            let mut effects = self.calendars_pane(was, now);
+            effects.push(Effect::Redraw);
+            return effects;
         }
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => settings.step_row(-1, count),
@@ -837,6 +845,22 @@ impl App {
             }
         }
         vec![Effect::Redraw]
+    }
+
+    fn calendars_pane(
+        &mut self,
+        was: postio_ui::settings::Section,
+        now: postio_ui::settings::Section,
+    ) -> Vec<Effect> {
+        use postio_ui::settings::Section;
+        match (was == Section::Calendars, now == Section::Calendars) {
+            (false, true) => self.tell(postio_focus::Input::CalendarsSettingsOpened),
+            (true, false) => {
+                self.calendars_settings = None;
+                self.tell(postio_focus::Input::CalendarsSettingsClosed)
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn settings_command(&mut self, id: &str) -> Vec<Effect> {
@@ -868,9 +892,12 @@ impl App {
             .cloned();
         let op = match (id, &account) {
             ("back", _) => {
+                let was = settings.current();
                 self.settings = None;
                 self.focus = Focus::List;
-                return vec![Effect::Redraw];
+                let mut effects = self.calendars_pane(was, postio_ui::settings::Section::Accounts);
+                effects.push(Effect::Redraw);
+                return effects;
             }
             ("undo", _) => settings.take_removed().map(AccountOp::Restore),
             ("toggle_account_enabled", Some(account)) => Some(AccountOp::SetEnabled {
@@ -1679,6 +1706,10 @@ impl App {
             filtered,
             rules,
         }
+    }
+
+    pub fn calendars_settings(&self) -> Option<&postio_ui::calendar::settings::CalendarsSettings> {
+        self.calendars_settings.as_ref()
     }
 
     pub fn calendar_trouble(&self) -> Option<&str> {

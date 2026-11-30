@@ -27,6 +27,14 @@ CREATE TABLE calendars (
 CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
     WHERE default_for IS NOT NULL;
 
+-- Where a mail account's calendars live once the person turns them on. The
+-- password is in the keyring, never here.
+CREATE TABLE calendar_servers (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT    NOT NULL,
+    username   TEXT    NOT NULL
+);
+
 CREATE TABLE events (
     id                INTEGER PRIMARY KEY AUTOINCREMENT,
     calendar_id       INTEGER NOT NULL REFERENCES calendars(id) ON DELETE CASCADE,

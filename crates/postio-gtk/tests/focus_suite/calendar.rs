@@ -700,7 +700,8 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
             panel.calendars_texts()
         );
 
-        panel.test_choose_calendar_default("On this computer", "Default outside work hours");
+        panel.test_choose_calendar("default", "On this computer", "Default outside work hours");
+        panel.test_choose_calendar("reminder", "On this computer", "10 minutes before");
         assert!(
             crate::settle_until(async || panel
                 .calendars_texts()
@@ -718,6 +719,14 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
             local.default_for,
             Some(postio_model::calendar::CalendarDefault::OutsideWorkHours),
             "the choice is kept in the store"
+        );
+        assert!(
+            crate::settle_until(async || CalendarRepository::new(&connection)
+                .local()
+                .await
+                .is_ok_and(|local| local.default_alarm_minutes == Some(10)))
+            .await,
+            "so is the default reminder"
         );
     });
 }
@@ -1018,9 +1027,10 @@ pub fn a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix() 
         fake.calendar("work", "Work", true);
         fake.fail_next(Fault::Unauthorized);
         let backend: Arc<dyn CalendarBackend> = fake;
+        let account = fixture.account.id;
         let (window, _client) = fixture
-            .open_wired(move |mut wiring| {
-                wiring.calendars = Arc::new(move |_| Some(Arc::clone(&backend)));
+            .open_wired(move |wiring| {
+                wiring.calendars.hold(account, backend);
                 wiring
             })
             .await;
@@ -1071,5 +1081,73 @@ pub fn a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix() 
             crate::settle_until(async || form().is_some()).await,
             "Update password opens the account's credential form"
         );
+    });
+}
+
+pub fn add_account_in_calendar_turns_on_a_mail_account_s_calendars() {
+    use postio_dav::{CalendarBackend, FakeCalendars};
+    use postio_session::calendar_servers::CalendarServers;
+    use postio_ui::calendar::accounts::OfferField;
+    use std::sync::Arc;
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let fake = Arc::new(FakeCalendars::new());
+        fake.calendar("work", "Work", true);
+        let secrets = Arc::new(postio_account::secret::MemorySecretStore::new());
+        let kept = Arc::clone(&secrets);
+        let (window, _client) = fixture
+            .open_wired(move |mut wiring| {
+                wiring.secrets = kept;
+                wiring.calendars = Arc::new(CalendarServers::new(Arc::new(move |_, _| {
+                    Ok(Arc::clone(&fake) as Arc<dyn CalendarBackend>)
+                })));
+                wiring
+            })
+            .await;
+        let view = plan_on(&window).await;
+
+        support::press(
+            &window,
+            "n",
+            gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK,
+        );
+        let card = view.accounts();
+        let address = fixture.account.address.address.clone();
+        assert!(
+            crate::settle_until(async || card
+                .texts()
+                .iter()
+                .any(|text| text.ends_with(address.as_str())))
+            .await,
+            "Add account in Calendar lists the mail account: {:?}",
+            card.texts()
+        );
+        assert!(
+            card.texts().contains(&"Add a mail account".to_owned()),
+            "{:?}",
+            card.texts()
+        );
+
+        card.type_into(OfferField::Address, "https://dav.example.test/");
+        card.type_into(OfferField::Password, "app-secret");
+        support::deliver_with(&window, "Return", gtk::gdk::ModifierType::empty());
+        assert!(
+            crate::settle_until(async || !card.is_open()).await,
+            "Return connects and the dialog closes: {:?}",
+            card.texts()
+        );
+        assert!(
+            crate::settle_until(
+                async || view.grid().calendars_said().as_deref() == Some("Calendars 2 of 2")
+            )
+            .await,
+            "the account's calendar arrives: {:?}",
+            view.grid().calendars_said()
+        );
+        assert_eq!(secrets.len(), 1, "the password went to the keyring");
     });
 }

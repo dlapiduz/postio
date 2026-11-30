@@ -1,6 +1,7 @@
 //! Calendar's Agenda in the list's language: day headings, one row per occurrence, the open event
 //! as a card over the dimmed agenda, and the footer of its keys. It draws what the controller says.
 
+pub mod accounts;
 mod detail;
 pub mod editor;
 pub mod grid;
@@ -33,6 +34,7 @@ pub struct AgendaView {
     card: gtk::Box,
     editor: Rc<editor::EventEditor>,
     quick: Rc<quick::QuickAddCard>,
+    accounts: Rc<accounts::AccountsCard>,
     rows: RefCell<Vec<AgendaRow>>,
     open: RefCell<Option<EventView>>,
     open_keys: RefCell<Vec<postio_ui::hints::Hint>>,
@@ -139,6 +141,17 @@ impl AgendaView {
             .build();
         shell.add_overlay(&scrim_quick);
         shell.add_overlay(quick.widget());
+        let accounts = accounts::AccountsCard::new(&feed, Rc::clone(&act));
+        let scrim_accounts = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        scrim_accounts.add_css_class("focus-calendar-scrim");
+        scrim_accounts.set_can_target(false);
+        accounts
+            .widget()
+            .bind_property("visible", &scrim_accounts, "visible")
+            .sync_create()
+            .build();
+        shell.add_overlay(&scrim_accounts);
+        shell.add_overlay(accounts.widget());
         let view = Rc::new(AgendaView {
             root,
             shell,
@@ -152,6 +165,7 @@ impl AgendaView {
             card,
             editor,
             quick,
+            accounts,
             rows: RefCell::new(Vec::new()),
             open: RefCell::new(None),
             open_keys: RefCell::new(Vec::new()),
@@ -229,13 +243,25 @@ impl AgendaView {
         let arriving = self.pages.visible_child_name().as_deref() != Some("grid");
         self.pages.set_visible_child_name("grid");
         self.grid.show(screen);
-        if arriving && !self.editor.is_open() && !self.quick.is_open() {
+        if arriving && !self.editor.is_open() && !self.quick.is_open() && !self.accounts.is_open() {
             self.grid.widget().grab_focus();
         }
     }
 
     pub fn quick(&self) -> &quick::QuickAddCard {
         &self.quick
+    }
+
+    pub fn accounts(&self) -> &accounts::AccountsCard {
+        &self.accounts
+    }
+
+    pub fn show_accounts(&self, view: Option<&postio_ui::calendar::accounts::AddAccountView>) {
+        let closing = view.is_none() && self.accounts.is_open();
+        self.accounts.show(view);
+        if closing {
+            self.focus_list();
+        }
     }
 
     pub fn grid(&self) -> &grid::GridSurface {

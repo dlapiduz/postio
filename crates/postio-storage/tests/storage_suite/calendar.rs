@@ -614,3 +614,71 @@ async fn each_account_s_sync_says_when_it_last_synced_and_what_waits() {
         "the account is as fresh as its stalest calendar, and only queued changes wait"
     );
 }
+
+#[tokio::test]
+async fn a_turned_on_account_keeps_its_server_shows_in_sync_and_goes_with_the_account() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await;
+    let calendars = CalendarRepository::new(&connection);
+    let server = |url: &str| postio_model::calendar::CalendarServer {
+        account: account.id,
+        url: url.to_owned(),
+        username: "ada@example.com".to_owned(),
+    };
+
+    calendars
+        .set_server(&server("https://dav.example.com/"))
+        .await
+        .expect("on");
+    calendars
+        .set_server(&server("https://caldav.example.com/"))
+        .await
+        .expect("moved");
+
+    assert_eq!(
+        calendars.servers().await.expect("servers"),
+        vec![server("https://caldav.example.com/")]
+    );
+    let sync = calendars.sync_overview().await.expect("overview");
+    assert_eq!(sync.len(), 1, "turned on and not synced yet: {sync:?}");
+    assert_eq!(sync[0].synced_at, None);
+    AccountRepository::new(&connection)
+        .delete(account.id)
+        .await
+        .expect("delete");
+    assert!(calendars.servers().await.expect("servers").is_empty());
+}
+
+#[tokio::test]
+async fn a_calendar_s_default_reminder_is_set_and_cleared() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars.local().await.expect("local").id;
+
+    calendars
+        .set_default_alarm(local, Some(10))
+        .await
+        .expect("set");
+    assert_eq!(
+        calendars
+            .local()
+            .await
+            .expect("local")
+            .default_alarm_minutes,
+        Some(10)
+    );
+    calendars
+        .set_default_alarm(local, None)
+        .await
+        .expect("clear");
+    assert_eq!(
+        calendars
+            .local()
+            .await
+            .expect("local")
+            .default_alarm_minutes,
+        None
+    );
+}

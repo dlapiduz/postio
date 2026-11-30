@@ -608,6 +608,15 @@ impl FocusController {
         if let Some(steps) = self.conflict_command(id) {
             return Some(steps);
         }
+        if let Some(steps) = self.adding_command(id) {
+            return Some(steps);
+        }
+        if id == C::AddAccount {
+            self.grids.popover = false;
+            let mut steps = self.draw_grid();
+            steps.extend(self.calendar_accounts_opened(None));
+            return Some(steps);
+        }
         if let Some(steps) = self.popover_command(id) {
             return Some(steps);
         }

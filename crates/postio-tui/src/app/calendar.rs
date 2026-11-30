@@ -189,6 +189,76 @@ mod tests {
     }
 
     #[test]
+    fn settings_calendars_shows_each_account_s_sync_the_accounts_without_and_the_reminders() {
+        use crate::app::Input;
+        use postio_model::calendar::{Calendar, CalendarOffer, CalendarSync, OfferKind};
+        let mut app = app((120, 40));
+        let account = crate::test_support::account();
+        let work = Calendar {
+            id: CalendarId::new(2),
+            account: Some(account.id),
+            href: Some("work".to_owned()),
+            name: "Work".to_owned(),
+            colour: None,
+            writable: true,
+            shown: true,
+            schedules: false,
+            default_alarm_minutes: Some(10),
+            default_for: None,
+        };
+        let other = CalendarOffer {
+            account: postio_model::AccountId::new(99),
+            address: "ada@example.org".to_owned(),
+            username: "ada@example.org".to_owned(),
+            provider: None,
+            kind: OfferKind::Discovered,
+            password_help: None,
+            mail_password_serves: true,
+            on: false,
+        };
+        update(
+            &mut app,
+            Input::Key(crossterm::event::KeyEvent::new(
+                KeyCode::Char(','),
+                KeyModifiers::ALT,
+            )),
+        );
+        let opened = update(&mut app, key(KeyCode::Down, KeyModifiers::NONE));
+        serve_focus(&mut app, opened, |request| match request {
+            Request::Calendars { stamp } => Some(Reply::Calendars {
+                stamp: *stamp,
+                answer: Ok((vec![work.clone()], vec![account.clone()])),
+            }),
+            Request::CalendarSync => Some(Reply::CalendarSync(Ok(vec![CalendarSync {
+                account: account.id,
+                synced_at: None,
+                trouble: None,
+                queued: Vec::new(),
+            }]))),
+            Request::CalendarOffers => Some(Reply::CalendarOffers(Ok(vec![other.clone()]))),
+            _ => None,
+        });
+
+        let drawn = screen(120, 40, &app);
+        assert!(drawn.contains("SYNC"), "{drawn}");
+        assert!(drawn.contains("not synced yet"), "{drawn}");
+        assert!(drawn.contains("ada@example.org"), "{drawn}");
+        assert!(drawn.contains("shown · 10 minutes before"), "{drawn}");
+
+        let synced = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            synced.iter().any(|effect| matches!(
+                effect,
+                crate::app::Effect::Focus {
+                    request: Request::SyncCalendarsNow,
+                    ..
+                }
+            )),
+            "Enter syncs now"
+        );
+    }
+
+    #[test]
     fn a_broken_calendar_account_takes_the_sync_label_until_it_is_fixed() {
         use crate::app::Input;
         use postio_model::calendar::{CalendarSync, SyncTrouble, TroubleKind};

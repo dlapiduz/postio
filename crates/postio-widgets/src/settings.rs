@@ -161,8 +161,10 @@ pub struct ContactsHooks {
 pub struct CalendarsHooks {
     pub opened: Rc<dyn Fn()>,
     pub sync_now: Rc<dyn Fn()>,
+    pub turn_on: Rc<dyn Fn(postio_model::ids::AccountId)>,
     pub shown: Rc<dyn Fn(CalendarId, bool)>,
     pub default_for: Rc<dyn Fn(CalendarId, Option<CalendarDefault>)>,
+    pub reminder: Rc<dyn Fn(CalendarId, Option<u32>)>,
 }
 
 /// A free function: `Section` is `postio_ui`'s, and a GTK icon name is not for the shared crate
@@ -1727,6 +1729,46 @@ impl SettingsPanel {
             note.set_wrap(true);
             group.note(&note);
         }
+        if !view.off.is_empty() {
+            group.section(postio_ui::calendar::settings::OFF_HEADING);
+            for row in &view.off {
+                let line = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+                line.add_css_class("postio-settings-switch-row");
+                let words = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+                words.set_hexpand(true);
+                words.set_valign(gtk::Align::Center);
+                let title = gtk::Label::new(Some(&row.title));
+                title.add_css_class("postio-settings-switch-title");
+                title.set_xalign(0.0);
+                words.append(&title);
+                let detail = gtk::Label::new(Some(&row.detail));
+                detail.add_css_class("dim-label");
+                detail.set_xalign(0.0);
+                words.append(&detail);
+                line.append(&words);
+                let button = gtk::Button::with_label(postio_ui::calendar::settings::TURN_ON);
+                crate::widgets::button::style(
+                    &button,
+                    crate::widgets::button::Kind::Secondary,
+                    crate::widgets::button::Size::Small,
+                );
+                button.set_valign(gtk::Align::Center);
+                button.set_widget_name(&format!("calendar-turn-on:{}", row.title));
+                button.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Turn on {}'s calendars",
+                    row.title
+                ))]);
+                let turn_on = hooks.as_ref().map(|hooks| Rc::clone(&hooks.turn_on));
+                let account = row.account;
+                button.connect_clicked(move |_| {
+                    if let Some(turn_on) = &turn_on {
+                        turn_on(account);
+                    }
+                });
+                line.append(&button);
+                group.control(&line);
+            }
+        }
         for heading in &view.groups {
             group.section(&heading.heading);
             for row in &heading.rows {
@@ -1746,6 +1788,36 @@ impl SettingsPanel {
                     words.append(&note);
                 }
                 line.append(&words);
+                let reminders: Vec<&str> = row
+                    .reminders
+                    .iter()
+                    .map(|(_, label)| label.as_str())
+                    .collect();
+                let reminder = gtk::DropDown::from_strings(&reminders);
+                reminder.set_valign(gtk::Align::Center);
+                reminder.set_widget_name(&format!("calendar-reminder:{}", row.name));
+                reminder.set_selected(
+                    row.reminders
+                        .iter()
+                        .position(|(minutes, _)| *minutes == row.reminder)
+                        .unwrap_or(0) as u32,
+                );
+                reminder.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Default reminder on {}",
+                    row.name
+                ))]);
+                let set = hooks.as_ref().map(|hooks| Rc::clone(&hooks.reminder));
+                let minutes: Vec<Option<u32>> =
+                    row.reminders.iter().map(|(minutes, _)| *minutes).collect();
+                let id = row.id;
+                reminder.connect_selected_notify(move |reminder| {
+                    if let (Some(set), Some(minutes)) =
+                        (&set, minutes.get(reminder.selected() as usize))
+                    {
+                        set(id, *minutes);
+                    }
+                });
+                line.append(&reminder);
                 if !row.choices.is_empty() {
                     let labels: Vec<&str> = row
                         .choices
@@ -1919,11 +1991,11 @@ impl SettingsPanel {
         self.imp().calendars_view.borrow().clone()
     }
 
-    pub fn test_choose_calendar_default(&self, name: &str, label: &str) {
+    pub fn test_choose_calendar(&self, menu: &str, name: &str, label: &str) {
         let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
         while let Some(widget) = stack.pop() {
             if let Some(choice) = widget.downcast_ref::<gtk::DropDown>()
-                && choice.widget_name() == format!("calendar-default:{name}")
+                && choice.widget_name() == format!("calendar-{menu}:{name}")
                 && let Some(strings) = choice.model().and_downcast::<gtk::StringList>()
                 && let Some(at) = (0..strings.n_items())
                     .find(|at| strings.string(*at).is_some_and(|text| text == label))

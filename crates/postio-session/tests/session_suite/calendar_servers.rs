@@ -1,0 +1,258 @@
+use std::sync::{Arc, Mutex};
+
+use async_trait::async_trait;
+use postio_account::discovery::{
+    AutoconfigEndpoint, CancelToken, DiscoveryAutoconfig, DiscoverySrvReport, DiscoveryTransport,
+    TransportError,
+};
+use postio_account::secret::{AccountKey, MemorySecretStore, Password, SecretStore};
+use postio_dav::{CalendarBackend, FakeCalendars, Fault};
+use postio_model::calendar::{CalendarServer, OfferKind, TurnOn, TurnOnRefusal};
+use postio_model::{Account, AuthMethod, EmailAddress};
+use postio_session::calendar_servers::{self, CalendarServers};
+use postio_storage::Store;
+use postio_storage::repository::{AccountRepository, CalendarRepository};
+use postio_storage::test_support;
+
+struct Finds(Option<&'static str>);
+
+#[async_trait]
+impl DiscoveryTransport for Finds {
+    async fn autoconfig(
+        &self,
+        _: AutoconfigEndpoint<'_>,
+        _: &CancelToken,
+    ) -> Result<DiscoveryAutoconfig, TransportError> {
+        Err(TransportError::new("offline"))
+    }
+
+    async fn srv(&self, _: &str, _: &CancelToken) -> Result<DiscoverySrvReport, TransportError> {
+        Err(TransportError::new("offline"))
+    }
+
+    async fn mx(&self, _: &str, _: &CancelToken) -> Result<Vec<String>, TransportError> {
+        Ok(Vec::new())
+    }
+
+    async fn caldav(&self, _: &str, _: &CancelToken) -> Result<Option<url::Url>, TransportError> {
+        Ok(self.0.map(|url| url::Url::parse(url).expect("a url")))
+    }
+}
+
+struct World {
+    database: Store,
+    secrets: MemorySecretStore,
+    fake: Arc<FakeCalendars>,
+    asked: Arc<Mutex<Vec<(CalendarServer, String)>>>,
+    servers: CalendarServers,
+}
+
+async fn world() -> World {
+    let fake = Arc::new(FakeCalendars::new());
+    fake.calendar("home", "Home", true);
+    fake.calendar("work", "Work", true);
+    let asked = Arc::new(Mutex::new(Vec::new()));
+    let servers = CalendarServers::new(Arc::new({
+        let (fake, asked) = (Arc::clone(&fake), Arc::clone(&asked));
+        move |server: &CalendarServer, password: &Password| {
+            asked
+                .lock()
+                .expect("never poisoned")
+                .push((server.clone(), password.expose().to_owned()));
+            Ok(Arc::clone(&fake) as Arc<dyn CalendarBackend>)
+        }
+    }));
+    World {
+        database: test_support::memory().await,
+        secrets: MemorySecretStore::new(),
+        fake,
+        asked,
+        servers,
+    }
+}
+
+async fn mail_account(database: &Store, address: &str, imap_host: &str) -> Account {
+    let connection = database.connect().await.expect("checkout");
+    let mut account = Account::new("Ada", EmailAddress::new(Some("Ada"), address));
+    account.incoming.host = imap_host.to_owned();
+    account.auth = AuthMethod::AppPassword;
+    AccountRepository::new(&connection)
+        .create(&mut account)
+        .await
+        .expect("an account");
+    account
+}
+
+fn turn_on(account: &Account) -> TurnOn {
+    TurnOn {
+        account: account.id,
+        address: None,
+        username: None,
+        password: None,
+    }
+}
+
+async fn servers(database: &Store) -> Vec<CalendarServer> {
+    let connection = database.connect().await.expect("checkout");
+    CalendarRepository::new(&connection)
+        .servers()
+        .await
+        .expect("servers")
+}
+
+#[tokio::test]
+async fn an_icloud_account_turns_on_with_its_preset_server_and_its_mail_app_password() {
+    let world = world().await;
+    let account = mail_account(&world.database, "ada@example.net", "imap.mail.me.com").await;
+    world
+        .secrets
+        .store(
+            &AccountKey::new("ada@example.net"),
+            &Password::new("abcd-efgh-ijkl-mnop"),
+        )
+        .await
+        .expect("the mail password");
+
+    let offer = calendar_servers::offers(&world.database)
+        .await
+        .expect("offers")
+        .into_iter()
+        .find(|offer| offer.account == account.id)
+        .expect("the account is offered");
+    assert_eq!(offer.provider.as_deref(), Some("iCloud"));
+    assert_eq!(offer.kind, OfferKind::KnownServer);
+    assert!(offer.mail_password_serves && !offer.on);
+
+    let found = world
+        .servers
+        .turn_on(
+            &world.database,
+            &world.secrets,
+            &Finds(None),
+            turn_on(&account),
+        )
+        .await;
+
+    assert_eq!(found, Ok(2), "it asked the server for its calendars");
+    let server = CalendarServer {
+        account: account.id,
+        url: "https://caldav.icloud.com/".to_owned(),
+        username: "ada@example.net".to_owned(),
+    };
+    assert_eq!(
+        *world.asked.lock().expect("never poisoned"),
+        vec![(server.clone(), "abcd-efgh-ijkl-mnop".to_owned())]
+    );
+    assert_eq!(servers(&world.database).await, vec![server]);
+    assert_eq!(world.secrets.len(), 1, "no second copy of the password");
+    let poller = Arc::new(world.servers).backends();
+    assert!(poller(account.id).is_some(), "the poller now syncs it");
+    let restarted = CalendarServers::new(Arc::new({
+        let fake = Arc::clone(&world.fake);
+        move |_: &CalendarServer, _: &Password| Ok(Arc::clone(&fake) as Arc<dyn CalendarBackend>)
+    }));
+    assert_eq!(
+        restarted.load(&world.database, &world.secrets).await,
+        1,
+        "the next start connects it again"
+    );
+    assert!(
+        calendar_servers::offers(&world.database)
+            .await
+            .expect("offers")
+            .iter()
+            .any(|offer| offer.account == account.id && offer.on)
+    );
+}
+
+#[tokio::test]
+async fn a_refused_password_keeps_nothing_and_a_typed_one_goes_only_to_the_keyring() {
+    let world = world().await;
+    let account = mail_account(&world.database, "ada@example.com", "imap.example.com").await;
+    world.fake.fail_next(Fault::Unauthorized);
+    let typed = TurnOn {
+        address: Some("https://dav.example.com/".to_owned()),
+        password: Some("app-secret".to_owned()),
+        ..turn_on(&account)
+    };
+
+    let refused = world
+        .servers
+        .turn_on(&world.database, &world.secrets, &Finds(None), typed.clone())
+        .await;
+
+    assert_eq!(refused, Err(TurnOnRefusal::Password));
+    assert!(servers(&world.database).await.is_empty());
+    assert!(world.secrets.is_empty(), "a refused password is not kept");
+
+    world
+        .servers
+        .turn_on(&world.database, &world.secrets, &Finds(None), typed)
+        .await
+        .expect("turned on");
+    assert_eq!(
+        world
+            .secrets
+            .retrieve(&AccountKey::new("ada@example.com#calendar"))
+            .await
+            .expect("kept")
+            .expose(),
+        "app-secret"
+    );
+    assert_eq!(
+        servers(&world.database).await[0].url,
+        "https://dav.example.com/"
+    );
+}
+
+#[tokio::test]
+async fn an_unknown_provider_is_found_by_discovery_and_a_plain_http_address_is_refused() {
+    let world = world().await;
+    let account = mail_account(&world.database, "ada@example.org", "mail.example.org").await;
+    world
+        .secrets
+        .store(
+            &AccountKey::new("ada@example.org"),
+            &Password::new("secret"),
+        )
+        .await
+        .expect("the mail password");
+    let plain = TurnOn {
+        address: Some("http://dav.example.org/".to_owned()),
+        ..turn_on(&account)
+    };
+
+    assert_eq!(
+        world
+            .servers
+            .turn_on(&world.database, &world.secrets, &Finds(None), plain)
+            .await,
+        Err(TurnOnRefusal::NotHttps)
+    );
+    assert_eq!(
+        world
+            .servers
+            .turn_on(
+                &world.database,
+                &world.secrets,
+                &Finds(None),
+                turn_on(&account)
+            )
+            .await,
+        Err(TurnOnRefusal::NoServer)
+    );
+    world
+        .servers
+        .turn_on(
+            &world.database,
+            &world.secrets,
+            &Finds(Some("https://dav.example.org/caldav/")),
+            turn_on(&account),
+        )
+        .await
+        .expect("found");
+    assert_eq!(
+        servers(&world.database).await[0].url,
+        "https://dav.example.org/caldav/"
+    );
+}
