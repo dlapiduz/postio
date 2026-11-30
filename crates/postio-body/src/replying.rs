@@ -472,8 +472,7 @@ pub fn source_document(source: &postio_model::Message) -> Document {
     }
 }
 
-/// Where a resumed draft's caret goes: the end of the person's own text, above a reply's
-/// attribution (or a forward's header), any signature placed above the quote, and the quote.
+/// The end of the person's own words: above an attribution or forward header, a signature, a quote.
 pub fn resume_at(document: &Document) -> crate::DocPosition {
     let projection = crate::project(document, None);
     let blocks = &document.blocks;

@@ -24,7 +24,6 @@ const STARTS: &[&str] = &[
 
 const TYPED: &[&str] = &["a", "word ", " ", "é", "x\u{301}", "😀", "--", "* ", "1. "];
 
-// xorshift64*: a failure names its seed, and the seed alone replays it.
 struct Rng(u64);
 
 impl Rng {
@@ -155,9 +154,6 @@ fn broken(start: &Document, script: &[Step]) -> Option<String> {
         .then(|| format!("redo did not reach the end\n expected: {end:?}\n got: {document:?}"))
 }
 
-// Reopening a draft and saving it again must file the same message. Comparing what is filed,
-// not the documents, lets two shapes that mean the same text (a double break, a paragraph
-// break) stand for each other.
 fn refiled_differently(document: &Document) -> Option<String> {
     let filed = message_body(document);
     let reopened = draft_document(&filed);

@@ -87,8 +87,7 @@ pub fn message_body(document: &Document) -> postio_model::MessageBody {
     }
 }
 
-/// Inverse of [`message_body`]: HTML is the record when there is one (ADR 0004 Q3), and the text
-/// half is always flowed.
+/// Inverse of [`message_body`]: its HTML when there is one (ADR 0004 Q3), else its flowed text.
 pub fn draft_document(body: &postio_model::MessageBody) -> Document {
     match (&body.html, &body.text) {
         (Some(html), _) => crate::parse(html),

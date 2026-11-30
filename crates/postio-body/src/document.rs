@@ -401,8 +401,8 @@ impl Document {
                 let lines: Vec<&str> = para.split('\n').collect();
                 let last = lines.len() - 1;
                 for (index, line) in lines.into_iter().enumerate() {
-                    // A soft line that ends the paragraph ends it all the same.
-                    let fixed = !line.ends_with(' ') || index == last;
+                    let ends_paragraph = index == last;
+                    let fixed = !line.ends_with(' ') || ends_paragraph;
                     span.push(line);
                     if fixed {
                         if !first_span {
@@ -775,8 +775,7 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
                 let _ = write!(out, " {LANGUAGE_MARKER}=\"{}\"", language.as_str());
             }
             out.push('>');
-            // The HTML parser drops a newline straight after `<pre>` and the sanitiser's
-            // re-serialising would drop a second one, so such a text goes inside a `<code>`.
+            // The parser eats a newline after `<pre>` and the sanitiser a second; not in `<code>`.
             let opens_blank = text.starts_with('\n');
             if opens_blank {
                 out.push_str("<code>");
@@ -792,8 +791,7 @@ fn write_block(out: &mut String, block: &Block, scheme: ImageScheme) {
     }
 }
 
-/// A browser draws no line for a block's last `<br>`, so an empty line or one ending in a break
-/// gets one more; `parse` drops it again.
+// A browser draws no line for a block's last `<br>`; `parse` drops the one added.
 fn write_line(out: &mut String, inlines: &[Inline], scheme: ImageScheme) {
     write_inlines(out, &keep_spaces(inlines), scheme);
     if inlines.is_empty() || ends_in_break(inlines) {
@@ -803,8 +801,7 @@ fn write_line(out: &mut String, inlines: &[Inline], scheme: ImageScheme) {
 
 const NBSP: char = '\u{a0}';
 
-/// A browser collapses a space at a line's edge or after another space, so those go out
-/// non-breaking, as the composer showed them; `parse` turns them back.
+// A browser collapses spaces at a line's edge and in a run; `parse` turns these back.
 fn keep_spaces(inlines: &[Inline]) -> Vec<Inline> {
     let mut stream = Vec::new();
     flatten_line(inlines, &mut stream);
@@ -833,7 +830,6 @@ fn keep_spaces(inlines: &[Inline]) -> Vec<Inline> {
     rebuild_line(inlines, &mut chars)
 }
 
-/// `Some` for a text character, `Some('\n')` for a break, `None` for anything else drawn.
 pub(crate) fn flatten_line(inlines: &[Inline], out: &mut Vec<Option<char>>) {
     for inline in inlines {
         match inline {

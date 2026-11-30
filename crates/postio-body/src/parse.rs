@@ -333,8 +333,6 @@ fn items_of(handle: &Handle) -> Vec<ListItem> {
             let mut blocks = blocks_of(item);
             if task.is_some() && attribute(item, TASK_MARKER).is_some() {
                 strip_box(&mut blocks);
-                // A box written loose, before an item's first block that is not a paragraph,
-                // is not a line of its own.
                 if box_is_loose(item)
                     && blocks.len() > 1
                     && blocks[0] == Block::Paragraph(Vec::new())
@@ -503,7 +501,6 @@ fn inlines_of(handle: &Handle) -> Vec<Inline> {
     trim_inlines(inlines)
 }
 
-/// A block's last `<br>` draws no line, so it is not a `Break` (`write_line` adds one back).
 fn line_of(handle: &Handle) -> Vec<Inline> {
     let mut inlines = Vec::new();
     gather_inlines(handle, &mut inlines);
@@ -511,8 +508,6 @@ fn line_of(handle: &Handle) -> Vec<Inline> {
     collapse_line(&inlines)
 }
 
-/// HTML's rule across element boundaries: a space after a space or at a line's edge is not drawn.
-/// Trimming each element instead welds `a<a> link</a>` into "alink".
 fn collapse_line(inlines: &[Inline]) -> Vec<Inline> {
     let mut stream = Vec::new();
     crate::document::flatten_line(inlines, &mut stream);
@@ -553,7 +548,6 @@ fn drop_empty_text(inlines: &mut Vec<Inline>) {
     }
 }
 
-/// An element's own content, untrimmed: its edge spaces are settled by `collapse_line`.
 fn content_of(handle: &Handle) -> Vec<Inline> {
     let mut inlines = Vec::new();
     gather_inlines(handle, &mut inlines);
@@ -628,11 +622,7 @@ fn raw_text(handle: &Handle) -> String {
     out
 }
 
-/// Edge whitespace is content: eating the space in `<strong>bold</strong> and <em>italic</em>`
-/// welds two words.
-/// Paragraph edges are trimmed later by `trim_inlines`.
-/// Only HTML's whitespace collapses: a non-breaking space is content (`unbreak` turns it into a
-/// space once the document is built).
+// ASCII only, so `&nbsp;` stays content; the line's edges are `collapse_line`'s.
 fn collapse(text: &str) -> String {
     let leading = text.starts_with(|c: char| c.is_ascii_whitespace());
     let trailing = text.ends_with(|c: char| c.is_ascii_whitespace());
