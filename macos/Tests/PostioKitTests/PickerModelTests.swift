@@ -158,6 +158,29 @@ struct PickerModelTests {
         #expect(picker.rows[0].create)
     }
 
+    @Test func aNameNoFolderHasIsCreatedFromTheMovePickerAndATakenOneSaysNothing() {
+        let (picker, engine) = Self.model()
+        picker.apply(.focusOpenPicker(view: Self.view(.move, rows: [
+            Self.row(51, "Receipts", detail: "214"),
+        ])))
+        picker.typed("Taxes")
+        picker.apply(.focusPickerRows(view: Self.view(.move, typed: "Taxes", rows: [
+            Self.row(52, "Create folder \u{201c}Taxes\u{201d}", create: true),
+        ])))
+        #expect(picker.rows.map(\.create) == [true])
+        picker.confirm()
+        #expect(engine.chosen == [52])
+
+        picker.apply(.focusOpenPicker(view: Self.view(.newFolder)))
+        picker.typed("Receipts")
+        picker.apply(.focusPickerRows(view: Self.view(.newFolder, typed: "Receipts", rows: [])))
+        #expect(picker.noMatch == nil, "a taken name is no filter that missed")
+        picker.apply(.focusOpenPicker(view: Self.view(.move)))
+        picker.typed("Zzz")
+        picker.apply(.focusPickerRows(view: Self.view(.move, typed: "Zzz", rows: [])))
+        #expect(picker.noMatch == "No folder matches \u{201c}Zzz\u{201d}")
+    }
+
     @Test func spaceTogglesTheHighlightedLabelAndTheHighlightStaysOnIt() {
         let (picker, engine) = Self.model()
         picker.apply(.focusOpenPicker(view: Self.view(.label)))
