@@ -1,6 +1,3 @@
-use std::collections::{BTreeSet, HashSet};
-
-use chrono::Duration;
 use postio_index::executor::{ConversationRequest, search_conversations};
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, MessageId, ThreadId};
@@ -8,6 +5,7 @@ use postio_search::facets::Scope;
 use postio_search::parse;
 use postio_search::results::{ConversationKey, ConversationOrder};
 use postio_storage::test_support::counting::{Counts, counted_async, install};
+use std::collections::{BTreeSet, HashSet};
 
 use crate::conversations::{Mail, file, now, store, thread, today};
 
@@ -30,7 +28,7 @@ async fn world() -> World {
         from,
         subject,
         body: "the plan for the quarter",
-        ago: Duration::days(days),
+        ago: jiff::SignedDuration::from_hours(24 * days),
         answered,
         ..Mail::default()
     };
@@ -177,7 +175,7 @@ async fn is_replied_costs_the_same_statements_however_many_threads_were_answered
                 Mail {
                     from: "ada",
                     subject: "Question",
-                    ago: Duration::days(days),
+                    ago: jiff::SignedDuration::from_hours(24 * days),
                     ..Mail::default()
                 },
             )
@@ -189,7 +187,7 @@ async fn is_replied_costs_the_same_statements_however_many_threads_were_answered
                 Mail {
                     from: "test",
                     subject: "Re: Question",
-                    ago: Duration::days(days - 1),
+                    ago: jiff::SignedDuration::from_hours(24 * (days - 1)),
                     ..Mail::default()
                 },
             )

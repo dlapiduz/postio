@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_storage::Connection;
 
 use postio_model::{
@@ -11,8 +10,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support;
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + chrono::Duration::minutes(minutes)
+fn at(minutes: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minutes)
 }
 
 fn a_draft(account: postio_model::AccountId) -> Draft {
@@ -1828,7 +1831,7 @@ async fn an_ordinary_message_has_no_send_state_at_all() {
     let account = test_support::account(&connection).await;
     let inbox = test_support::mailbox(&connection, &account, "INBOX").await;
 
-    let mut message = Message::new(account.id, inbox.id, chrono::Utc::now());
+    let mut message = Message::new(account.id, inbox.id, jiff::Timestamp::now());
     message.subject = Some("Ordinary mail".to_owned());
     MessageRepository::new(&connection)
         .create(&mut message)
@@ -1997,11 +2000,11 @@ async fn a_send_whose_operation_is_gone_stops_claiming_to_be_on_its_way() {
         let mut draft = a_draft(account.id);
         drafts.save(&mut draft).await.expect("save");
         drafts
-            .queue_send(&mut draft, Utc::now())
+            .queue_send(&mut draft, jiff::Timestamp::now())
             .await
             .expect("queue");
         let queued = OperationQueueRepository::new(&connection)
-            .pending(account.id, Utc::now())
+            .pending(account.id, jiff::Timestamp::now())
             .await
             .expect("the queue")
             .into_iter()
@@ -2017,7 +2020,7 @@ async fn a_send_whose_operation_is_gone_stops_claiming_to_be_on_its_way() {
         let mut draft = a_draft(account.id);
         drafts.save(&mut draft).await.expect("save");
         drafts
-            .queue_send(&mut draft, Utc::now())
+            .queue_send(&mut draft, jiff::Timestamp::now())
             .await
             .expect("queue");
         draft.id
@@ -2194,9 +2197,7 @@ async fn a_draft_keeps_its_remind_if_no_reply_until_it_is_sent() {
     let connection = database.connect().await.expect("checkout");
     let account = test_support::account(&connection).await;
     let drafts = DraftRepository::new(&connection);
-    let tuesday = chrono::DateTime::parse_from_rfc3339("2026-09-29T07:00:00Z")
-        .expect("a time")
-        .to_utc();
+    let tuesday: jiff::Timestamp = "2026-09-29T07:00:00Z".parse().expect("a time");
 
     let mut draft = a_draft(account.id);
     draft.remind_at = Some(tuesday);

@@ -1,5 +1,4 @@
 use crate::search_support::{asks, shown};
-use chrono::{NaiveDate, TimeZone, Utc};
 use postio_client::protocol::VaultPicture;
 use postio_config::paths::Platform;
 use postio_config::{Config, FocusConfig};
@@ -17,8 +16,8 @@ struct List;
 
 const ASK: &str = "Could you send the slides by Friday?";
 
-fn friday() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 10, 2).expect("a day")
+fn friday() -> jiff::civil::Date {
+    jiff::civil::Date::new(2026, 10, 2).expect("a day")
 }
 
 impl Rows for List {
@@ -33,11 +32,15 @@ impl Rows for List {
     }
     fn row(&self, position: u32) -> Option<FocusRow> {
         (position == 0).then(|| {
-            let at = Utc.with_ymd_and_hms(2026, 9, 28, 9, 0, 0).unwrap();
-            let due = chrono::Local
-                .from_local_datetime(&friday().and_hms_opt(12, 0, 0).unwrap())
+            let at = jiff::civil::datetime(2026, 9, 28, 9, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
                 .unwrap()
-                .to_utc();
+                .timestamp();
+            let due = friday()
+                .at(12, 0, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .unwrap()
+                .timestamp();
             FocusRow::conversation(ThreadSummary {
                 id: Some(ThreadId::new(7)),
                 representative: MessageSummary {
@@ -82,13 +85,11 @@ impl Rows for List {
 
 fn mac() -> FocusController {
     let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
-    let today = chrono::Local
-        .from_local_datetime(
-            &NaiveDate::from_ymd_opt(2026, 9, 28)
-                .unwrap()
-                .and_hms_opt(10, 0, 0)
-                .unwrap(),
-        )
+    let today = jiff::civil::Date::new(2026, 9, 28)
+        .ok()
+        .unwrap()
+        .at(10, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
         .unwrap();
     let _ = focus.handle(Input::Clock(Some(today)));
     focus

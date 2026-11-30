@@ -1,9 +1,12 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_storage::searches::SearchRepository;
 use postio_storage::test_support;
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 1, 9, 0, 0).unwrap() + TimeDelta::minutes(minutes)
+fn at(minutes: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 10, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minutes)
 }
 
 #[tokio::test]

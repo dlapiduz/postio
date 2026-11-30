@@ -202,7 +202,7 @@ pub struct Person {
     pub address: String,
     pub received: u64,
     pub sent: u64,
-    pub last: Option<chrono::DateTime<chrono::Utc>>,
+    pub last: Option<jiff::Timestamp>,
 }
 
 pub fn rank_words<'a>(prefix: &str, vocabulary: impl Iterator<Item = Term<'a>>) -> Vec<Completion> {

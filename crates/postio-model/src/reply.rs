@@ -137,7 +137,7 @@ fn quote_body(source: &Message) -> String {
 pub fn attribution(source: &Message) -> String {
     format!(
         "On {}, {} wrote:",
-        source.best_date().format("%Y-%m-%d"),
+        source.best_date().strftime("%Y-%m-%d"),
         source
             .primary_from()
             .map(EmailAddress::display)
@@ -153,7 +153,7 @@ pub fn forward_header(source: &Message) -> Vec<String> {
     vec![
         "---------- Forwarded message ----------".to_owned(),
         format!("From: {from}"),
-        format!("Date: {}", source.best_date().format("%Y-%m-%d %H:%M")),
+        format!("Date: {}", source.best_date().strftime("%Y-%m-%d %H:%M")),
         format!("Subject: {}", source.subject.as_deref().unwrap_or_default()),
         format!("To: {}", address::format_list(&source.to)),
     ]
@@ -216,7 +216,6 @@ mod tests {
     use crate::account::Identity;
     use crate::ids::{AccountId, IdentityId, MailboxId, MessageId};
     use crate::message::MessageBody;
-    use chrono::{TimeZone, Utc};
 
     fn account(address: &str) -> Account {
         let mut account = Account::new("Test", EmailAddress::new(None::<String>, address));
@@ -228,8 +227,8 @@ mod tests {
         account
     }
 
-    fn received_at() -> chrono::DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap()
+    fn received_at() -> jiff::Timestamp {
+        "2026-03-01T09:00:00Z".parse().unwrap()
     }
 
     fn a_message() -> Message {

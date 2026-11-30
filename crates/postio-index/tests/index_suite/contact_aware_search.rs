@@ -1,5 +1,3 @@
-use chrono::{TimeZone, Utc};
-
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, EmailAddress, Message, MessageId};
 use postio_search::facets::Scope;
@@ -8,8 +6,11 @@ use postio_storage::Connection;
 use postio_storage::repository::{ContactGroupRepository, ContactRepository, MessageRepository};
 use postio_storage::test_support;
 
-fn at(hour: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct World {
@@ -81,7 +82,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str, aware: bool) -> Vec<MessageId> {
-    let mut parsed = parse(query, at(12).date_naive());
+    let mut parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     if aware {
         parsed = parsed.contact_aware();
     }

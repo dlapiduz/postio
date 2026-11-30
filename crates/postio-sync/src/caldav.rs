@@ -46,7 +46,7 @@ pub async fn sync_account<Z: TimeZone + Sync>(
     let log = EgressLogRepository::new(&connection);
     for opened in backend.connections() {
         log.record(&EgressEvent {
-            at: now,
+            at: postio_model::chrono_bridge::to_timestamp(now),
             subsystem: EgressSubsystem::Caldav,
             account: Some(account),
             host: opened.host,
@@ -208,14 +208,22 @@ async fn pull<Z: TimeZone + Sync>(
                     }
                 }
                 calendars
-                    .set_synced(calendar.id, changes.token.as_deref(), now)
+                    .set_synced(
+                        calendar.id,
+                        changes.token.as_deref(),
+                        postio_model::chrono_bridge::to_timestamp(now),
+                    )
                     .await
                     .map_err(stored)?;
                 return Ok(());
             }
             Err(DavError::TokenExpired) => {
                 calendars
-                    .set_synced(calendar.id, None, now)
+                    .set_synced(
+                        calendar.id,
+                        None,
+                        postio_model::chrono_bridge::to_timestamp(now),
+                    )
                     .await
                     .map_err(stored)?;
             }
@@ -223,7 +231,13 @@ async fn pull<Z: TimeZone + Sync>(
         }
     }
     let window = backend
-        .listing(&calendar.href, Some((now - BEHIND, now + AHEAD)))
+        .listing(
+            &calendar.href,
+            Some((
+                postio_model::chrono_bridge::to_timestamp(now - BEHIND),
+                postio_model::chrono_bridge::to_timestamp(now + AHEAD),
+            )),
+        )
         .await?;
     synced.fetched += fetch_and_keep(connection, backend, calendar, &window, now, zone).await?;
     let seen: BTreeSet<&str> = window.iter().map(|item| item.href.as_str()).collect();
@@ -236,7 +250,11 @@ async fn pull<Z: TimeZone + Sync>(
     synced.fetched += fetch_and_keep(connection, backend, calendar, &rest, now, zone).await?;
     let token = backend.changes(&calendar.href, None).await?.token;
     calendars
-        .set_synced(calendar.id, token.as_deref(), now)
+        .set_synced(
+            calendar.id,
+            token.as_deref(),
+            postio_model::chrono_bridge::to_timestamp(now),
+        )
         .await
         .map_err(stored)?;
     Ok(())

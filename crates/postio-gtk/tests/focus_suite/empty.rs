@@ -35,7 +35,7 @@ pub fn with_filtering_the_empty_inbox_counts_what_was_filtered_today() {
                 .await;
         for _ in 0..2 {
             let mut message =
-                postio_model::Message::new(fixture.account.id, archive.id, chrono::Utc::now());
+                postio_model::Message::new(fixture.account.id, archive.id, jiff::Timestamp::now());
             postio_storage::repository::MessageRepository::new(&connection)
                 .create(&mut message)
                 .await
@@ -46,7 +46,7 @@ pub fn with_filtering_the_empty_inbox_counts_what_was_filtered_today() {
                     reason: FilterReason::Promotion,
                     source: None,
                     layer: FilterLayer::Header,
-                    decided_at: chrono::Utc::now(),
+                    decided_at: jiff::Timestamp::now(),
                 })
                 .await
                 .expect("recorded");

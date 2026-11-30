@@ -382,7 +382,9 @@ async fn a_folder_that_gains_a_message_is_counted_again() {
         let mut arrival = postio_model::Message::new(
             report.account.id,
             inbox,
-            chrono::Utc::now() + chrono::Duration::minutes(5),
+            postio_model::chrono_bridge::to_timestamp(
+                chrono::Utc::now() + chrono::Duration::minutes(5),
+            ),
         );
         arrival.subject = Some("A message that arrived after the count".to_owned());
         arrival.from = vec![postio_model::EmailAddress::new(
@@ -496,7 +498,11 @@ async fn the_unified_list_is_counted_once_while_nothing_moves() {
 
     {
         let connection = database.connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(account, inbox, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.subject = Some("a new conversation".to_owned());
         let id = postio_storage::repository::MessageRepository::new(&connection)
             .create(&mut message)
@@ -725,7 +731,11 @@ async fn focus_s_inbox_is_counted_once_while_nothing_moves() {
 
     {
         let connection = database.connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(account, inbox, chrono::Utc::now());
+        let mut message = postio_model::Message::new(
+            account,
+            inbox,
+            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+        );
         message.subject = Some("a new conversation".to_owned());
         let id = postio_storage::repository::MessageRepository::new(&connection)
             .create(&mut message)
@@ -911,7 +921,11 @@ async fn threaded(
     references: &[&str],
 ) -> (postio_model::MessageId, postio_model::ThreadId) {
     let connection = database.connect().await.expect("a connection");
-    let mut message = postio_model::Message::new(account, inbox, chrono::Utc::now());
+    let mut message = postio_model::Message::new(
+        account,
+        inbox,
+        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+    );
     message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
         "<{rfc}@example.com>"
     )));

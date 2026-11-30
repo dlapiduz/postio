@@ -444,8 +444,12 @@ impl RowWidget {
             .as_ref()
             .is_some_and(|capture| capture.get());
         Some(
-            marker_line(marker, postio_ui::clock::now().to_utc(), &chrono::Local)
-                .capturing(capture),
+            marker_line(
+                marker,
+                (postio_ui::clock::now()).clone().timestamp(),
+                &jiff::tz::TimeZone::system(),
+            )
+            .capturing(capture),
         )
     }
 
@@ -616,7 +620,7 @@ impl RowWidget {
                     .map(|me| me.borrow().clone())
                     .unwrap_or_default(),
                 self.imp().expanded.get(),
-                postio_ui::clock::now(),
+                (postio_ui::clock::now()).clone(),
             )
         });
         let mut drawn = Drawn {
@@ -647,7 +651,7 @@ impl RowWidget {
 
         // The trailing column first, from the right edge in, so the middle knows how much room it
         // has.
-        let time = postio_ui::row::timestamp(summary.last_at, postio_ui::clock::now());
+        let time = postio_ui::row::timestamp(summary.last_at, (postio_ui::clock::now()).clone());
         let time_layout = self.layout(&time, bold, 1.0);
         let (time_width, _) = time_layout.pixel_size();
         let mut trailing = width - TRAILING - time_width as f32;
@@ -864,8 +868,12 @@ impl RowWidget {
             .borrow()
             .as_ref()
             .is_some_and(|capture| capture.get());
-        let line = marker_line(marker, postio_ui::clock::now().to_utc(), &chrono::Local)
-            .capturing(capture);
+        let line = marker_line(
+            marker,
+            (postio_ui::clock::now()).clone().timestamp(),
+            &jiff::tz::TimeZone::system(),
+        )
+        .capturing(capture);
         let width = self.width() as f32;
         let mark = if line.automated {
             palette.dim
@@ -1064,7 +1072,7 @@ impl RowWidget {
             );
         }
 
-        let time = postio_ui::row::timestamp(digest.at, postio_ui::clock::now());
+        let time = postio_ui::row::timestamp(digest.at, (postio_ui::clock::now()).clone());
         let time_layout = self.layout(&time, true, 1.0);
         let (time_width, _) = time_layout.pixel_size();
         let mut trailing = width - TRAILING - time_width as f32;
@@ -1231,7 +1239,11 @@ pub fn spoken(item: &FocusRow) -> String {
         parts.push(postio_ui::row::send_state_word(state).to_owned());
     }
     if let Some(marker) = &summary.marker {
-        let line = marker_line(marker, postio_ui::clock::now().to_utc(), &chrono::Local);
+        let line = marker_line(
+            marker,
+            (postio_ui::clock::now()).clone().timestamp(),
+            &jiff::tz::TimeZone::system(),
+        );
         let mut said = line.spoken.to_owned();
         if let Some(date) = &line.date {
             said.push(' ');

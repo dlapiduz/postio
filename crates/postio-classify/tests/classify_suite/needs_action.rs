@@ -1,14 +1,12 @@
 //! The gate is precision: at least 9 in 10 markers made must be right, kind and quoted sentence.
 //! A detector that marks nothing fails; recall is reported, not gated.
 
-use std::collections::{BTreeMap, BTreeSet};
-
-use chrono::{DateTime, Local, NaiveDate, TimeZone, Utc};
 use postio_classify::{
     BodyMessage, Facts, FiledMessage, MarkerKind, OwnText, Rules, Senders, at_body,
 };
 use postio_model::{AccountId, EmailAddress, Identity, MailboxId, MailboxRole, Message, ThreadId};
 use serde::Deserialize;
+use std::collections::{BTreeMap, BTreeSet};
 
 const DATASET: &str = include_str!("../data/needs_action.toml");
 
@@ -48,8 +46,8 @@ fn dataset() -> Dataset {
     toml::from_str(DATASET).expect("needs_action.toml parses")
 }
 
-fn date(text: &str) -> NaiveDate {
-    NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a YYYY-MM-DD date")
+fn date(text: &str) -> jiff::civil::Date {
+    jiff::civil::Date::strptime("%Y-%m-%d", text).expect("a YYYY-MM-DD date")
 }
 
 fn normalized(text: &str) -> String {
@@ -219,7 +217,7 @@ fn correspondent() -> EmailAddress {
     EmailAddress::new(Some("Correspondent"), "correspondent@example.org")
 }
 
-fn message_for(item: &Item, user: &EmailAddress, sent: DateTime<Utc>) -> Addressed {
+fn message_for(item: &Item, user: &EmailAddress, sent: jiff::Timestamp) -> Addressed {
     let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
     message.date = Some(sent);
     message.from = vec![correspondent()];
@@ -269,19 +267,17 @@ fn identity(data: &Dataset) -> Identity {
 
 /// In this machine's zone, which the detector reads "by Friday" in, so the due day compares in it
 /// too.
-fn sent_at(data: &Dataset) -> DateTime<Utc> {
-    let noon = date(&data.sent).and_hms_opt(12, 0, 0).expect("noon");
-    Local
-        .from_local_datetime(&noon)
-        .single()
+fn sent_at(data: &Dataset) -> jiff::Timestamp {
+    let noon = date(&data.sent).at(12, 0, 0, 0);
+    noon.to_zoned_datetime(jiff::tz::TimeZone::system())
         .expect("noon is a real local time")
-        .with_timezone(&Utc)
+        .timestamp()
 }
 
 struct Marked {
     kind: &'static str,
     quote: String,
-    due: Option<NaiveDate>,
+    due: Option<jiff::civil::Date>,
 }
 
 fn classify(item: &Item, data: &Dataset) -> Option<Marked> {
@@ -322,7 +318,7 @@ fn classify(item: &Item, data: &Dataset) -> Option<Marked> {
         quote: own.chars().skip(span.start).take(span.len()).collect(),
         due: marker
             .due_at
-            .map(|due| due.with_timezone(&Local).date_naive()),
+            .map(|due| due.to_zoned_datetime(jiff::tz::TimeZone::system()).date()),
     })
 }
 

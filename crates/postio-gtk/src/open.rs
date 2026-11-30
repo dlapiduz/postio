@@ -1786,8 +1786,8 @@ impl OpenMessage {
     fn marker_card(&self, marker: &postio_model::listing::MarkerSummary) -> gtk::Box {
         let line = postio_ui::focus_row::marker_line(
             marker,
-            postio_ui::clock::now().to_utc(),
-            &chrono::Local,
+            (postio_ui::clock::now()).clone().timestamp(),
+            &jiff::tz::TimeZone::system(),
         )
         .capturing(self.capture.get());
         let card = gtk::Box::new(gtk::Orientation::Horizontal, S3);

@@ -37,7 +37,12 @@ pub struct ChipFfi {
 /// session state, so a bar can draw chips before any store is open.
 #[uniffi::export]
 pub fn query_chips(query: String) -> Vec<ChipFfi> {
-    let parsed = postio_search::parse(&query, chrono::Utc::now().date_naive());
+    let parsed = postio_search::parse(
+        &query,
+        jiff::tz::Offset::UTC
+            .to_datetime(jiff::Timestamp::now())
+            .date(),
+    );
     postio_ui::search::chips(&parsed)
         .into_iter()
         .map(|chip| ChipFfi {

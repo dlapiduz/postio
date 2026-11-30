@@ -2,14 +2,12 @@
 //! what a verb would aim at when it opened, wherever the cursor goes since. A queued send's toast
 //! carries an Undo of its own, which Undo runs first (#1752).
 
-use std::collections::{HashMap, HashSet};
-
-use chrono::{DateTime, Local};
 use postio_core::state::Selection;
 use postio_core::{Command, CommandId, Keymap, MessageTarget};
 use postio_model::{AccountId, Label, LabelId, Mailbox, MailboxId, MessageId, ThreadId};
 use postio_ui::focus_target::{Aim, AimRow};
 use postio_ui::pickers as words;
+use std::collections::{HashMap, HashSet};
 
 use crate::cursor::Rows;
 use crate::feed::Step;
@@ -21,6 +19,7 @@ pub enum PickerKind {
     Remind,
     Label,
     Move,
+    NewFolder,
 }
 
 impl PickerKind {
@@ -93,6 +92,7 @@ pub struct FoldersRead {
 #[derive(Debug, Clone)]
 struct Aimed {
     aims: Vec<MessageTarget>,
+    rows: Vec<MessageId>,
     everything: Option<Everything>,
     message: Option<MessageId>,
     from_list: bool,
@@ -114,10 +114,11 @@ impl Aimed {
 
 #[derive(Debug, Clone)]
 enum Choice {
-    At(DateTime<Local>),
+    At(jiff::ZonedDateTime),
     Label(Label),
     Create(String),
     Folder(MailboxId),
+    NewFolder(String),
 }
 
 #[derive(Debug, Clone)]
@@ -132,7 +133,7 @@ struct Open {
     kind: PickerKind,
     anchor: Anchor,
     target: String,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
     aimed: Aimed,
     typed: String,
     shown: Vec<Shown>,
@@ -142,14 +143,16 @@ struct Open {
     applied: HashSet<LabelId>,
     closing: bool,
     pending: Option<(String, bool)>,
+    making: Option<(postio_core::InvocationId, AccountId, String)>,
     folders: Vec<Mailbox>,
+    taken: Vec<String>,
     recent: Vec<MailboxId>,
     draft: bool,
 }
 
 #[derive(Debug, Default)]
 pub(crate) struct Pickers {
-    pub(crate) clock: Option<DateTime<Local>>,
+    pub(crate) clock: Option<jiff::ZonedDateTime>,
     open: Option<Open>,
     /// A read asked under an older stamp is for a picker no longer up.
     stamp: u64,
@@ -213,15 +216,15 @@ impl Pickers {
                 words::SNOOZE_TITLE,
                 PickerField::Date,
                 words::DATE_PLACEHOLDER,
-                Some(words::date_hint(&open.typed, open.now)),
+                Some(words::date_hint(&open.typed, open.now.clone())),
                 words::snooze_footnote(keymap),
             ),
             PickerKind::Remind => (
                 words::REMIND_TITLE,
                 PickerField::Date,
                 words::DATE_PLACEHOLDER,
-                Some(words::date_hint(&open.typed, open.now)),
-                words::remind_footnote(open.now),
+                Some(words::date_hint(&open.typed, open.now.clone())),
+                words::remind_footnote(open.now.clone()),
             ),
             PickerKind::Label => (
                 words::LABEL_TITLE,
@@ -236,6 +239,13 @@ impl Pickers {
                 words::MOVE_FILTER,
                 None,
                 words::move_footnote(keymap),
+            ),
+            PickerKind::NewFolder => (
+                words::NEW_FOLDER_TITLE,
+                PickerField::Filter,
+                words::NEW_FOLDER_FIELD,
+                None,
+                words::new_folder_footnote(keymap),
             ),
         };
         let view = PickerView {
@@ -269,16 +279,16 @@ impl Pickers {
         match open.kind {
             PickerKind::Snooze | PickerKind::Remind => {
                 let presets = match open.kind {
-                    PickerKind::Snooze => postio_ui::schedule::snooze_presets(open.now),
-                    _ => postio_ui::schedule::remind_presets(open.now),
+                    PickerKind::Snooze => postio_ui::schedule::snooze_presets(open.now.clone()),
+                    _ => postio_ui::schedule::remind_presets(open.now.clone()),
                 };
                 for (name, at) in presets {
                     let line = PickerRow {
                         name: name.to_owned(),
-                        detail: words::when_label(at, open.now),
+                        detail: words::when_label(at.clone(), open.now.clone()),
                         ..blank()
                     };
-                    row(self, Choice::At(at), true, line);
+                    row(self, Choice::At(at.clone()), true, line);
                 }
             }
             PickerKind::Label => {
@@ -308,7 +318,21 @@ impl Pickers {
                     }
                 }
             }
-            PickerKind::Move => {
+            PickerKind::Move | PickerKind::NewFolder => {
+                let taken = open.taken.iter().map(String::as_str);
+                if words::offers_folder(taken, &open.typed) {
+                    let name = open.typed.trim().to_owned();
+                    let line = PickerRow {
+                        name: words::create_folder(&name),
+                        create: true,
+                        ..blank()
+                    };
+                    row(self, Choice::NewFolder(name), false, line);
+                }
+                if open.kind == PickerKind::NewFolder {
+                    open.shown = shown;
+                    return rows;
+                }
                 for folder in words::move_rows(&open.folders, &open.recent, &open.typed) {
                     let line = PickerRow {
                         section: folder.section.map(str::to_owned),
@@ -373,6 +397,18 @@ impl FocusController {
     ) -> Option<Vec<Step>> {
         // "Move only this" is the one message the cursor is on, whatever is
         // selected: a message verb never widens to a selection's threads.
+        if id == CommandId::CreateFolder {
+            let anchor = Anchor::Row(self.cursor.position().unwrap_or(0));
+            let aimed = Aimed {
+                aims: Vec::new(),
+                rows: Vec::new(),
+                everything: None,
+                message: None,
+                from_list: false,
+                from_results: false,
+            };
+            return Some(self.open_picker(PickerKind::NewFolder, anchor, String::new(), aimed));
+        }
         let only_this = id == CommandId::MoveThisMessage;
         let kind = if only_this {
             PickerKind::Move
@@ -401,8 +437,14 @@ impl FocusController {
             };
         let position = self.cursor.position();
         let said = position.and_then(|position| rows.said(position));
+        let rows_aimed = match &selection {
+            Selection::These(ids) if !ids.is_empty() => ids.clone(),
+            Selection::These(_) => at.as_ref().map(|row| row.id).into_iter().collect(),
+            Selection::Everything { .. } => Vec::new(),
+        };
         let aimed = Aimed {
             aims,
+            rows: rows_aimed,
             everything,
             message: at.filter(|row| !row.digest).map(|row| row.id),
             from_list: true,
@@ -448,6 +490,7 @@ impl FocusController {
             .or_else(|| self.elsewhere_said(reading));
         let aimed = Aimed {
             aims,
+            rows: Vec::new(),
             everything: None,
             message: Some(at.id),
             from_list: false,
@@ -498,6 +541,7 @@ impl FocusController {
         };
         let aimed = Aimed {
             aims,
+            rows: Vec::new(),
             everything,
             message: focused,
             from_list: false,
@@ -509,6 +553,7 @@ impl FocusController {
     pub(crate) fn picker_on_shown(&mut self, shown: MessageId) -> Vec<Step> {
         let aimed = Aimed {
             aims: vec![MessageTarget::Messages(vec![shown])],
+            rows: Vec::new(),
             everything: None,
             message: Some(shown),
             from_list: false,
@@ -525,6 +570,7 @@ impl FocusController {
     pub(crate) fn picker_for_draft(&mut self, target: String) -> Vec<Step> {
         let aimed = Aimed {
             aims: Vec::new(),
+            rows: Vec::new(),
             everything: None,
             message: None,
             from_list: false,
@@ -546,7 +592,11 @@ impl FocusController {
     ) -> Vec<Step> {
         self.pickers.stamp += 1;
         let stamp = self.pickers.stamp;
-        let now = self.pickers.clock.unwrap_or_else(postio_ui::clock::now);
+        let now = self
+            .pickers
+            .clock
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
         let ask = match kind {
             PickerKind::Label => Some(Request::Labels {
                 message: aimed.message,
@@ -554,7 +604,7 @@ impl FocusController {
                 threads: aimed.threads(),
                 stamp,
             }),
-            PickerKind::Move => Some(Request::Folders { stamp }),
+            PickerKind::Move | PickerKind::NewFolder => Some(Request::Folders { stamp }),
             PickerKind::Snooze | PickerKind::Remind => None,
         };
         self.pickers.open = Some(Open {
@@ -571,7 +621,9 @@ impl FocusController {
             applied: HashSet::new(),
             closing: false,
             pending: None,
+            making: None,
             folders: Vec::new(),
+            taken: Vec::new(),
             recent: Vec::new(),
             draft: false,
         });
@@ -587,7 +639,10 @@ impl FocusController {
 
     pub fn in_empty_filter(&self) -> bool {
         self.pickers.open.as_ref().is_some_and(|open| {
-            matches!(open.kind, PickerKind::Label | PickerKind::Move) && open.typed.is_empty()
+            matches!(
+                open.kind,
+                PickerKind::Label | PickerKind::Move | PickerKind::NewFolder
+            ) && open.typed.is_empty()
         })
     }
 
@@ -640,10 +695,12 @@ impl FocusController {
         };
         let kind = open.kind;
         match kind {
-            PickerKind::Snooze | PickerKind::Remind => match words::typed(&open.typed, open.now) {
-                Some(at) => self.picker_act(when(kind, at)),
-                None => Vec::new(),
-            },
+            PickerKind::Snooze | PickerKind::Remind => {
+                match words::typed(&open.typed, open.now.clone()) {
+                    Some(at) => self.picker_act(when(kind, at.clone())),
+                    None => Vec::new(),
+                }
+            }
             PickerKind::Label => {
                 let names = open.labels.iter().map(|label| label.name.as_str());
                 if words::offers_create(names, &open.typed) {
@@ -653,7 +710,15 @@ impl FocusController {
                     self.close_picker(false)
                 }
             }
-            PickerKind::Move => Vec::new(),
+            PickerKind::Move | PickerKind::NewFolder => {
+                let taken = open.taken.iter().map(String::as_str);
+                if words::offers_folder(taken, &open.typed) {
+                    let name = open.typed.trim().to_owned();
+                    self.picker_new_folder(name)
+                } else {
+                    Vec::new()
+                }
+            }
         }
     }
 
@@ -663,17 +728,8 @@ impl FocusController {
         };
         match self.pickers.choice(token) {
             Some(Choice::At(at)) => self.picker_act(when(kind, at)),
-            Some(Choice::Folder(folder)) => {
-                let mut steps = self.picker_act(Command::Move {
-                    target: MessageTarget::Selection,
-                    to: Some(folder),
-                });
-                self.pickers.moved.retain(|moved| *moved != folder);
-                self.pickers.moved.insert(0, folder);
-                self.pickers.moved.truncate(words::RECENT);
-                steps.push(Step::Ask(Request::NoteMove(folder)));
-                steps
-            }
+            Some(Choice::Folder(folder)) => self.picker_move(folder),
+            Some(Choice::NewFolder(name)) => self.picker_new_folder(name),
             Some(Choice::Label(label)) => self.picker_label(label),
             Some(Choice::Create(name)) => self.picker_create(name, false),
             None => Vec::new(),
@@ -711,6 +767,9 @@ impl FocusController {
         let Some(aimed) = self.pickers.open.as_ref().map(|open| open.aimed.clone()) else {
             return Vec::new();
         };
+        if matches!(command, Command::Move { .. } | Command::Snooze { .. }) {
+            self.verbs.remember(aimed.rows);
+        }
         let mut steps = self.close_picker(true);
         steps.push(Step::Ask(Request::Send {
             command,
@@ -718,6 +777,61 @@ impl FocusController {
             everything: aimed.everything,
         }));
         steps
+    }
+
+    fn picker_move(&mut self, folder: MailboxId) -> Vec<Step> {
+        let mut steps = self.picker_act(Command::Move {
+            target: MessageTarget::Selection,
+            to: Some(folder),
+        });
+        self.pickers.moved.retain(|moved| *moved != folder);
+        self.pickers.moved.insert(0, folder);
+        self.pickers.moved.truncate(words::RECENT);
+        steps.push(Step::Ask(Request::NoteMove(folder)));
+        steps
+    }
+
+    fn picker_new_folder(&mut self, name: String) -> Vec<Step> {
+        let Some(open) = self.pickers.open.as_ref() else {
+            return Vec::new();
+        };
+        vec![Step::Ask(Request::CreateFolder {
+            message: open.aimed.message,
+            account: self.cursor.accounts().first().copied(),
+            name,
+            stamp: self.pickers.stamp,
+        })]
+    }
+
+    pub(crate) fn picker_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        let postio_core::Event::InvocationFinished {
+            invocation,
+            outcome,
+        } = event
+        else {
+            return Vec::new();
+        };
+        let stamp = self.pickers.stamp;
+        let Some(open) = self.pickers.open.as_mut() else {
+            return Vec::new();
+        };
+        let Some((account, path)) = open
+            .making
+            .take_if(|(making, _, _)| making == invocation)
+            .map(|(_, account, path)| (account, path))
+        else {
+            return Vec::new();
+        };
+        match outcome {
+            postio_core::InvocationOutcome::Completed => {
+                vec![Step::Ask(Request::FolderNamed {
+                    account,
+                    path,
+                    stamp,
+                })]
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn picker_label(&mut self, label: Label) -> Vec<Step> {
@@ -790,6 +904,8 @@ impl FocusController {
         let stamp = match &reply {
             Reply::Labels { stamp, .. }
             | Reply::LabelCreated { stamp, .. }
+            | Reply::FolderAsked { stamp, .. }
+            | Reply::FolderCreated { stamp, .. }
             | Reply::Folders { stamp, .. } => *stamp,
             _ => return Vec::new(),
         };
@@ -877,6 +993,7 @@ impl FocusController {
                     }
                 };
                 let mut folders = read.folders;
+                open.taken = folders.iter().map(|folder| folder.name.clone()).collect();
                 folders.retain(words::is_destination);
                 words::order_destinations(&mut folders);
                 open.folders = folders;
@@ -888,20 +1005,40 @@ impl FocusController {
                     .collect();
                 self.redraw_picker()
             }
+            Reply::FolderAsked { answer, .. } => {
+                match answer {
+                    Ok(asked) => open.making = Some(asked),
+                    Err(error) => tracing::warn!(%error, "Focus could not ask for a folder"),
+                }
+                Vec::new()
+            }
+            Reply::FolderCreated { answer, .. } => {
+                let folder = match answer {
+                    Ok(folder) => folder,
+                    Err(error) => {
+                        tracing::warn!(%error, "Focus could not make a folder");
+                        return Vec::new();
+                    }
+                };
+                match open.kind {
+                    PickerKind::NewFolder => self.close_picker(false),
+                    _ => self.picker_move(folder.id),
+                }
+            }
             _ => Vec::new(),
         }
     }
 }
 
-fn when(kind: PickerKind, at: DateTime<Local>) -> Command {
+fn when(kind: PickerKind, at: jiff::ZonedDateTime) -> Command {
     match kind {
         PickerKind::Remind => Command::RemindIfNoReply {
             target: MessageTarget::Selection,
-            at: Some(at.to_utc()),
+            at: Some(at.timestamp()),
         },
         _ => Command::Snooze {
             target: MessageTarget::Selection,
-            until: Some(at.to_utc()),
+            until: Some(at.timestamp()),
         },
     }
 }

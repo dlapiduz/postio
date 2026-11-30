@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{ExternalContactFfi, Session, SessionOptions};
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::{ContactGroupRepository, ContactRepository};
@@ -10,7 +9,7 @@ async fn directory() -> (std::sync::Arc<Session>, i64) {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         let contacts = ContactRepository::new(&connection);
-        let at = Utc::now();
+        let at = jiff::Timestamp::now();
         let own = [];
         let mail = |name: Option<&str>, address: &str| {
             let mut message = Message::new(account.id, inbox, at);

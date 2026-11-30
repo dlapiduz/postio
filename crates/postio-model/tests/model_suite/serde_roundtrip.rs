@@ -52,7 +52,7 @@ fn sample_account() -> Account {
         max_message_size: Some(25_000_000),
         default_signature_id: Some(SignatureId::new(4)),
         backend: postio_model::account::Backend::Imap,
-        created_at: at(1_000),
+        created_at: stamp(1_000),
         pending_deletion: false,
         is_default: true,
     }
@@ -96,7 +96,7 @@ fn sample_mailbox() -> Mailbox {
         generation: Some(Generation::new(12)),
         uid_next: Some(Uid::new(900)),
         highest_mod_seq: Some(ModSeq::new(4_000)),
-        last_synced_at: Some(at(2_000)),
+        last_synced_at: Some(stamp(2_000)),
         signature_id: Some(SignatureId::new(5)),
         backfill_excluded: false,
         pending_create: false,
@@ -119,7 +119,11 @@ fn sample_attachment() -> Attachment {
 }
 
 fn sample_message() -> Message {
-    let mut message = Message::new(AccountId::new(1), MailboxId::new(3), at(3_000));
+    let mut message = Message::new(
+        AccountId::new(1),
+        MailboxId::new(3),
+        postio_model::chrono_bridge::to_timestamp(at(3_000)),
+    );
     message.id = MessageId::new(5);
     message.thread_id = Some(ThreadId::new(9));
     message.rfc_message_id = Some(RfcMessageId::new("<a@example.com>"));
@@ -135,7 +139,7 @@ fn sample_message() -> Message {
     message.cc = vec![EmailAddress::new(None::<String>, "cc@example.com")];
     message.bcc = vec![EmailAddress::new(None::<String>, "bcc@example.com")];
     message.subject = Some("Re: Contract".into());
-    message.date = Some(at(2_900));
+    message.date = Some(postio_model::chrono_bridge::to_timestamp(at(2_900)));
     message.body = MessageBody {
         text: Some("hello".into()),
         html: Some("<p>hello</p>".into()),
@@ -158,7 +162,7 @@ fn sample_message() -> Message {
         flags_dirty: true,
         has_pending_operations: true,
         deleted_locally: false,
-        last_synced_at: Some(at(3_100)),
+        last_synced_at: Some(postio_model::chrono_bridge::to_timestamp(at(3_100))),
     };
     message.raw_blob_id = Some(BlobId::new("sha256:cafe"));
     message
@@ -177,8 +181,8 @@ fn sample_thread() -> Thread {
         unread_count: 1,
         has_attachments: true,
         is_flagged: false,
-        first_at: at(2_800),
-        last_at: at(3_000),
+        first_at: postio_model::chrono_bridge::to_timestamp(at(2_800)),
+        last_at: postio_model::chrono_bridge::to_timestamp(at(3_000)),
     }
 }
 
@@ -242,13 +246,13 @@ fn sample_draft() -> Draft {
         body_markdown: Some("sure".into()),
         labels: vec![LabelId::new(2), LabelId::new(4)],
         calendar_reply: Some("BEGIN:VCALENDAR\r\nMETHOD:REPLY\r\nEND:VCALENDAR\r\n".into()),
-        remind_at: Some(Utc.with_ymd_and_hms(2026, 9, 29, 7, 0, 0).unwrap()),
+        remind_at: Some("2026-09-29T07:00:00Z".parse().unwrap()),
         attachments: vec![],
         state: DraftState::Editing,
         rfc_message_id: Some(postio_model::RfcMessageId::new("reserved@example.com")),
         server: ServerIdentifiers::default(),
-        created_at: at(3_200),
-        updated_at: at(3_300),
+        created_at: stamp(3_200),
+        updated_at: stamp(3_300),
     }
 }
 
@@ -266,7 +270,7 @@ fn sample_contact_group() -> ContactGroup {
         id: ContactGroupId::new(3),
         name: "Book club".into(),
         uid: Some("group-uid-1".into()),
-        created_at: at(3_400),
+        created_at: stamp(3_400),
     }
 }
 
@@ -311,4 +315,19 @@ fn ids_serialize_transparently() {
         serde_json::to_string(&RfcMessageId::new("<a@b>")).unwrap(),
         "\"<a@b>\""
     );
+}
+
+#[test]
+fn a_repeat_writes_its_weekdays_by_their_short_names() {
+    let repeat = postio_model::calendar::Repeat {
+        frequency: postio_model::calendar::Frequency::Weekly,
+        interval: 1,
+        weekdays: vec![jiff::civil::Weekday::Monday, jiff::civil::Weekday::Sunday],
+        until: Some(jiff::civil::date(2026, 12, 31)),
+        count: None,
+    };
+    let json = serde_json::to_string(&repeat).expect("serialize");
+    assert!(json.contains(r#""weekdays":["Mon","Sun"]"#), "{json}");
+    assert!(json.contains(r#""until":"2026-12-31""#), "{json}");
+    roundtrip(&repeat);
 }

@@ -1393,8 +1393,8 @@ impl SettingsPanel {
             let when = gtk::Label::new(Some(
                 &entry
                     .at
-                    .with_timezone(&chrono::Local)
-                    .format(postio_ui::privacy::CONNECTION_WHEN)
+                    .to_zoned_datetime(jiff::tz::TimeZone::system())
+                    .strftime(postio_ui::privacy::CONNECTION_WHEN)
                     .to_string(),
             ));
             when.add_css_class("postio-settings-egress-when");

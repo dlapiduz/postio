@@ -1,8 +1,6 @@
 //! Focus's due timer: on the engine's tick, every digest whose time has come is delivered.
 //! A rule delivers as of the latest due time passed, so several missed deliveries arrive once,
 //! never empty; the first tick is at once.
-
-use chrono::{DateTime, TimeZone, Utc};
 use postio_config::FocusConfig;
 use postio_model::EmailAddress;
 use postio_storage::repository::{
@@ -13,20 +11,17 @@ use postio_ui::schedule::next_due;
 
 type Failure = postio_storage::Error;
 
-pub(crate) async fn deliver_due<Tz>(
+pub(crate) async fn deliver_due(
     database: &Store,
     config: &FocusConfig,
-    now: &DateTime<Tz>,
-) -> Result<usize, Failure>
-where
-    Tz: TimeZone,
-{
+    now: &jiff::ZonedDateTime,
+) -> Result<usize, Failure> {
     let rules = config.applicable_digests();
     if rules.is_empty() {
         return Ok(0);
     }
     let connection = database.connect_background().await?;
-    let zone = now.timezone();
+    let zone = now.time_zone().clone();
     let mut delivered = 0;
     for (rule, due) in rules {
         let name = rule.name.trim();
@@ -36,7 +31,7 @@ where
         else {
             continue;
         };
-        let Some(mut due_at) = next_due(&due, &since.with_timezone(&zone)) else {
+        let Some(mut due_at) = next_due(&due, &since.to_zoned_datetime(zone.clone())) else {
             continue;
         };
         if due_at > *now {
@@ -50,7 +45,7 @@ where
             .acquire(WritePriority::Background)
             .await;
         let made = DigestRepository::new(&connection)
-            .deliver(name, due_at.with_timezone(&Utc), now.with_timezone(&Utc))
+            .deliver(name, due_at.timestamp(), now.timestamp())
             .await?;
         delivered += usize::from(made.is_some());
     }
@@ -60,7 +55,10 @@ where
 /// A reminder due while Focus was closed fires at the first tick, offline too. It is never fired
 /// over a reply: a reply can reach the store by a way the filing pass never sees (another app's
 /// folder, a first sync), so the timer checks who has written since and cancels instead.
-pub(crate) async fn fire_reminders(database: &Store, now: DateTime<Utc>) -> Result<usize, Failure> {
+pub(crate) async fn fire_reminders(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<usize, Failure> {
     let due = {
         let reader = database.read().await?;
         ReminderRepository::new(&reader).due(now).await?
@@ -99,7 +97,10 @@ pub(crate) async fn fire_reminders(database: &Store, now: DateTime<Utc>) -> Resu
 /// The person's own reply is filed in Sent, which the filing pass does not read, and another app's
 /// folder can bring any reply; so each tick checks the surfaced conversations (one seek each, a few
 /// at most).
-pub(crate) async fn settle_replied(database: &Store, now: DateTime<Utc>) -> Result<usize, Failure> {
+pub(crate) async fn settle_replied(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<usize, Failure> {
     let surfaced = {
         let reader = database.read().await?;
         ReminderRepository::new(&reader).surfaced().await?
@@ -142,7 +143,7 @@ pub(crate) async fn settle_replied(database: &Store, now: DateTime<Utc>) -> Resu
 /// Answers each message it settled, with its account.
 pub(crate) async fn settle_answers(
     database: &Store,
-    now: DateTime<Utc>,
+    now: jiff::Timestamp,
 ) -> Result<Vec<(postio_model::AccountId, postio_model::MessageId)>, Failure> {
     let due = {
         let reader = database.read().await?;

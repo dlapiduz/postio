@@ -142,7 +142,7 @@ impl RowObject {
         }
     }
 
-    pub fn day(&self) -> Option<chrono::NaiveDate> {
+    pub fn day(&self) -> Option<jiff::civil::Date> {
         self.imp().item.borrow().as_ref().map(day_of)
     }
 
@@ -295,6 +295,11 @@ impl postio_focus::Rows for FocusList {
             .window()
             .resident_at(position)
             .and_then(RowObject::item)
+    }
+    fn said(&self, position: u32) -> Option<(String, String)> {
+        postio_focus::Rows::row(self, position)
+            .as_ref()
+            .and_then(postio_ui::focus_target::said)
     }
 }
 

@@ -1,10 +1,6 @@
 //! The `<100 ms` search budget on 120,000 messages. A date range in the same WHERE once tempted the
 //! planner into walking the range per hit (#1809), so a word plus a date is one of the shapes.
 
-use std::sync::OnceLock;
-use std::time::{Duration, Instant};
-
-use chrono::{DateTime, TimeZone, Utc};
 use criterion::{Criterion, criterion_group, criterion_main};
 use postio_index::{SearchRequest, search};
 use postio_model::AccountScope;
@@ -13,6 +9,8 @@ use postio_search::facets::Scope;
 use postio_search::parse;
 use postio_storage::repository::MessageRepository;
 use postio_storage::{Store, test_support};
+use std::sync::OnceLock;
+use std::time::{Duration, Instant};
 
 /// Multi-threaded because a store read may reach `block_in_place`. Criterion's `iter` runs on a
 /// thread with no ambient runtime, so `block_on` is safe here.
@@ -87,7 +85,10 @@ async fn build_corpus() -> Corpus {
         .expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let base = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+    let base = jiff::civil::datetime(2020, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut rng = Xorshift64::new(0x5eed_1234_5678_9abc);
     let repository = MessageRepository::new(&connection);
 
@@ -102,7 +103,7 @@ async fn build_corpus() -> Corpus {
         // each sender to one residue mod 100 and the composed query would match nothing. Message 0
         // is forced onto sender 42 so `from:sender42 quarterly` has at least one hit.
         let sender = if i == 0 { 42 } else { rng.below(SENDER_COUNT) };
-        let received_at = base + chrono::Duration::minutes(i as i64);
+        let received_at = base + jiff::SignedDuration::from_mins(i as i64);
         let mut message = Message::new(account.id, mailbox, received_at);
         message.from = vec![EmailAddress::new(
             Some(format!("Sender {sender}")),
@@ -179,14 +180,17 @@ async fn build_corpus() -> Corpus {
     }
 }
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2020, 6, 1, 0, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2020, 6, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn run(query: &str, limit: u32) -> Duration {
     let corpus = corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(now()).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(corpus.account_id),
@@ -206,7 +210,7 @@ async fn run(query: &str, limit: u32) -> Duration {
 async fn run_facets(query: &str) -> Duration {
     let corpus = corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(now()).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(corpus.account_id),
@@ -296,7 +300,10 @@ async fn build_multi_account_corpus() -> MultiAccount {
         .await
         .expect("schema");
 
-    let base = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+    let base = jiff::civil::datetime(2020, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut rng = Xorshift64::new(0x51de_9876_5432_10ab);
     let repository = MessageRepository::new(&connection);
     let mut first = None;
@@ -311,7 +318,7 @@ async fn build_multi_account_corpus() -> MultiAccount {
         for i in 0..PER_ACCOUNT {
             // Interleaved in time across accounts, so a unified recency order cannot be served from
             // one account's index.
-            let received_at = base + chrono::Duration::minutes((i * ACCOUNTS + a) as i64);
+            let received_at = base + jiff::SignedDuration::from_mins((i * ACCOUNTS + a) as i64);
             let mut message = Message::new(account.id, mailbox, received_at);
             message.from = vec![EmailAddress::new(
                 Some(format!("Sender {}", rng.below(SENDER_COUNT))),
@@ -348,7 +355,7 @@ async fn build_multi_account_corpus() -> MultiAccount {
 async fn run_multi_account(query: &str, account: AccountScope) -> Duration {
     let corpus = multi_account_corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(now()).date());
     let request = SearchRequest {
         mailboxes: None,
         account,

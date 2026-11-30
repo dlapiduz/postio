@@ -6,19 +6,32 @@ use postio_storage::repository::{
 use postio_storage::{BlobStore, Checkout, Store, WritePriority};
 
 static ANCHOR_SOURCE: std::sync::OnceLock<fn() -> Vec<Vec<u8>>> = std::sync::OnceLock::new();
-static ANCHORS: std::sync::OnceLock<Vec<Vec<u8>>> = std::sync::OnceLock::new();
+static SOURCED: std::sync::OnceLock<std::sync::Arc<Vec<Vec<u8>>>> = std::sync::OnceLock::new();
+static PROVIDED: std::sync::Mutex<Option<std::sync::Arc<Vec<Vec<u8>>>>> =
+    std::sync::Mutex::new(None);
 
 pub fn read_anchors_with(source: fn() -> Vec<Vec<u8>>) {
     let _ = ANCHOR_SOURCE.set(source);
 }
 
-fn anchors() -> &'static [Vec<u8>] {
-    ANCHORS.get_or_init(|| {
-        ANCHOR_SOURCE
-            .get()
-            .map(|source| source())
-            .unwrap_or_default()
-    })
+pub fn provide_anchors(certificates: Vec<Vec<u8>>) {
+    *PROVIDED.lock().expect("anchors lock") = Some(std::sync::Arc::new(certificates));
+}
+
+fn anchors() -> std::sync::Arc<Vec<Vec<u8>>> {
+    if let Some(provided) = PROVIDED.lock().expect("anchors lock").clone() {
+        return provided;
+    }
+    SOURCED
+        .get_or_init(|| {
+            std::sync::Arc::new(
+                ANCHOR_SOURCE
+                    .get()
+                    .map(|source| source())
+                    .unwrap_or_default(),
+            )
+        })
+        .clone()
 }
 
 const INLINE: &str = "-----BEGIN PGP SIGNED MESSAGE-----";
@@ -92,7 +105,7 @@ async fn record_autocrypt(
             addresses: std::slice::from_ref(&from),
             source: KeySource::Autocrypt,
             message: Some(message),
-            at: row.received_at.timestamp(),
+            at: row.received_at.as_second(),
         })
         .await?;
     Ok(Some(from))
@@ -137,7 +150,7 @@ async fn check_one(
                 status: "not_here_yet".to_owned(),
                 reason: None,
                 fingerprint: None,
-                checked_at: chrono::Utc::now().timestamp(),
+                checked_at: jiff::Timestamp::now().as_second(),
             };
             write(connection, message, &absent).await?;
             return Ok(true);
@@ -162,7 +175,7 @@ async fn check_one(
     if postio_signature::signed_scope(&bytes).and_then(|scope| scope.format())
         == Some(Format::Smime)
     {
-        for anchor in anchors() {
+        for anchor in anchors().iter() {
             keys.push_anchor(anchor.clone());
         }
     }
@@ -219,7 +232,7 @@ fn row_of(verdict: &Verdict) -> VerdictRow {
         .to_owned(),
         reason: verdict.reason.map(reason_name),
         fingerprint: verdict.signer.clone(),
-        checked_at: chrono::Utc::now().timestamp(),
+        checked_at: jiff::Timestamp::now().as_second(),
     }
 }
 
@@ -311,7 +324,7 @@ pub async fn import_keys(
             .await;
         let keys = KeyRepository::new(&connection);
         let contacts = postio_storage::repository::ContactRepository::new(&connection);
-        let at = chrono::Utc::now().timestamp();
+        let at = jiff::Timestamp::now().as_second();
         for key in &found {
             let named: Vec<EmailAddress> = key
                 .addresses

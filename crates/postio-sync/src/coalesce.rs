@@ -232,7 +232,6 @@ fn difference(from: &FlagSet, remove: &FlagSet) -> FlagSet {
 
 #[cfg(test)]
 mod tests {
-    use chrono::{TimeZone, Utc};
     use postio_model::{AccountId, Flag, MailboxId, MessageId, OperationState};
 
     use super::*;
@@ -250,7 +249,10 @@ mod tests {
     }
 
     fn row(id: i64, target: OperationTarget, operation: Operation) -> QueuedOperation {
-        let at = Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap();
+        let at = jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         QueuedOperation {
             id: OperationId::new(id),
             account_id: AccountId::new(1),

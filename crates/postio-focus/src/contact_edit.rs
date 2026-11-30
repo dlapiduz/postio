@@ -354,7 +354,7 @@ impl FocusController {
         };
         let keymap = self.bar.keymap();
         let now = self.bar.now();
-        let view = postio_ui::contacts_view::card(card, keymap, now);
+        let view = postio_ui::contacts_view::card(card, keymap, now.clone());
         let Some(switch) = view
             .switches
             .get(index as usize)

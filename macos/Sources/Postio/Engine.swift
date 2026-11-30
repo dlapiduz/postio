@@ -51,6 +51,9 @@ final class Engine {
     private func openStore(after started: StartedOverFfi? = nil) {
         state = .opening
         Task.detached(priority: .userInitiated) {
+            // Before the store opens: its signature checker starts with it, and a chain checked
+            // with no anchors stays unchecked.
+            PostioSession.provideTrustAnchors(PlatformAnchors.certificates())
             let opened = Result {
                 try DemoMode.seed.map(PostioSession.openDemo) ?? PostioSession.open()
             }
@@ -95,6 +98,7 @@ final class Engine {
             makeResults(session)
             digest = DigestModel(engine: session, source: session)
             ruleSheet = RuleSheetModel(engine: session)
+            makeSource(session)
             capture = CaptureModel(engine: session)
             makeContactPopover(session)
             makeThreadPopovers(session)
@@ -689,6 +693,37 @@ final class Engine {
         }
     }
 
+    @ObservationIgnored private(set) var source: SourceModel?
+    @ObservationIgnored private let sourceHost = SourceWindowHost()
+
+    @ObservationIgnored
+    private lazy var sourceSheet = FocusSheet { [weak self] in
+        guard let self, self.source?.closedByToolkit() == true else { return }
+        self.session?.focusSurfaceClosed(.source)
+    }
+
+    private func makeSource(_ session: PostioSession) {
+        let model = SourceModel(engine: session) { [weak self] command in
+            _ = self?.run(command)
+        }
+        model.host = sourceHost
+        source = model
+    }
+
+    private func apply(_ change: SourceModel.Change) {
+        switch change {
+        case .open:
+            guard let model = source else { return }
+            let window = secondary.kind == .message ? secondary.window : mainWindow
+            guard let window else { return }
+            sourceSheet.show(SourcePanel(model: model).preferredColorScheme(colorScheme), on: window)
+        case .redraw:
+            break
+        case .close:
+            sourceSheet.close()
+        }
+    }
+
     @ObservationIgnored private(set) var contactsSettings: ContactsSettingsModel?
 
     let settingsSection = SettingsSectionRequest()
@@ -1255,6 +1290,10 @@ final class Engine {
             apply(change)
             return
         }
+        if let change = source?.apply(event) {
+            apply(change)
+            return
+        }
         if let change = contactPopover?.apply(event) {
             if change == .close { contactRow = nil }
             contactPresenter?.apply(change)
@@ -1370,11 +1409,15 @@ final class Engine {
         case let .newMail(account, mailbox, messages):
             mailMoved()
             arrived(MailArrival(account: account, mailbox: mailbox, messages: messages))
-        case .messagesChanged, .messagesRemoved, .messageListChanged, .mailboxesChanged:
+        case let .messagesChanged(_, messages):
+            mailMoved()
+            if let shown = source?.message, messages.contains(shown) { source?.refresh() }
+        case .messagesRemoved, .messageListChanged, .mailboxesChanged:
             mailMoved()
         case let .bodyLoaded(_, message), let .bodyFailed(_, message),
              let .bodyReachable(_, message):
             messageWindow?.bodyLanded(message)
+            if source?.message == message { source?.refresh() }
         case let .reindexProgress(_, done, total):
             settingsActions.reindexProgressed(done: done, total: total)
         case let .focusConfirm(confirm):
@@ -1679,10 +1722,6 @@ final class Engine {
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
             composer?.model?.dismissSuggestions()
-        case Intercepted.back where keyWindow.current == .message && messageWindow?.showingSource == true:
-            // Esc from the raw source returns to the message; the controller does not know the
-            // source is up.
-            messageWindow?.closeSource()
         case Intercepted.unsubscribe where keyWindow.current == .message && messageWindow?.displayed != nil:
             // The one deliberate act, recorded by the boundary (#1585); the controller has no
             // message window to do it in.

@@ -2,7 +2,6 @@
 //! forward and `done` is reachable only from `confirmed`, so the only possible failure is a
 //! duplicate, never a loss.
 
-use chrono::Utc;
 use postio_model::ids::{AccountId, CrossAccountMoveId, MailboxId, MessageId, RemoteId};
 
 use crate::error::{Error, Result};
@@ -94,7 +93,7 @@ impl<'a> CrossAccountMoveRepository<'a> {
 
     /// The row is on disk before either queue runs anything: resumability is this insert.
     pub async fn create(&self, saga: &NewCrossAccountMove) -> Result<CrossAccountMoveId> {
-        let now = Utc::now().timestamp_millis();
+        let now = jiff::Timestamp::now().as_millisecond();
         sql::execute(
             self.connection,
             "INSERT INTO cross_account_moves
@@ -211,7 +210,11 @@ impl<'a> CrossAccountMoveRepository<'a> {
         sql::execute(
             self.connection,
             "UPDATE cross_account_moves SET phase = ?2, updated_at = ?3 WHERE id = ?1",
-            bind![id.get(), next.as_str(), Utc::now().timestamp_millis()],
+            bind![
+                id.get(),
+                next.as_str(),
+                jiff::Timestamp::now().as_millisecond()
+            ],
         )
         .await?;
         Ok(())
@@ -266,7 +269,7 @@ mod tests {
             .await
             .expect("second account");
         let target = test_support::mailbox(connection, &second, "INBOX").await;
-        let mut message = postio_model::Message::new(account.id, inbox, Utc::now());
+        let mut message = postio_model::Message::new(account.id, inbox, jiff::Timestamp::now());
         let message_id = crate::repository::MessageRepository::new(connection)
             .create(&mut message)
             .await

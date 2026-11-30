@@ -1,26 +1,27 @@
 //! The wall clock Postio reads, which a harness can `freeze` so storyboard frames are identical.
-//! Code that stamps or draws a time asks `now`, not `Local::now()`. Process-wide, because readers
+//! Code that stamps or draws a time asks `now`, not the system clock. Process-wide, because readers
 //! share no handle. Lives at the bottom of the graph so model stamps can read it;
 //! `postio_ui::clock` re-exports it.
 
 use std::sync::{Mutex, OnceLock};
 use std::time::Instant;
 
-use chrono::{DateTime, Local};
+use jiff::ZonedDateTime;
 
-fn slot() -> &'static Mutex<Option<DateTime<Local>>> {
-    static SLOT: OnceLock<Mutex<Option<DateTime<Local>>>> = OnceLock::new();
+fn slot() -> &'static Mutex<Option<ZonedDateTime>> {
+    static SLOT: OnceLock<Mutex<Option<ZonedDateTime>>> = OnceLock::new();
     SLOT.get_or_init(|| Mutex::new(None))
 }
 
-pub fn now() -> DateTime<Local> {
+pub fn now() -> ZonedDateTime {
     slot()
         .lock()
         .unwrap_or_else(|e| e.into_inner())
-        .unwrap_or_else(Local::now)
+        .clone()
+        .unwrap_or_else(ZonedDateTime::now)
 }
 
-pub fn freeze(at: DateTime<Local>) {
+pub fn freeze(at: ZonedDateTime) {
     *slot().lock().unwrap_or_else(|e| e.into_inner()) = Some(at);
     *monotonic().lock().unwrap_or_else(|e| e.into_inner()) = Some(Instant::now());
 }
@@ -51,21 +52,41 @@ pub fn thaw() {
 mod tests {
     use super::TURN;
     use super::*;
-    use chrono::{Duration, TimeZone};
+    use jiff::{SignedDuration, ZonedDateTime};
+
+    fn at(text: &str) -> ZonedDateTime {
+        text.parse::<jiff::civil::DateTime>()
+            .unwrap()
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
+    }
+
+    fn skew() -> SignedDuration {
+        now()
+            .timestamp()
+            .duration_since(jiff::Timestamp::now())
+            .abs()
+    }
 
     #[test]
     fn unfrozen_it_is_the_system_clock() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
         thaw();
-        let skew = (now() - Local::now()).abs();
-        assert!(skew < Duration::seconds(1), "skew {skew}");
+        assert!(skew() < SignedDuration::from_secs(1), "skew {:?}", skew());
+    }
+
+    #[test]
+    fn unfrozen_it_reads_in_the_system_zone() {
+        let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
+        thaw();
+        assert_eq!(now().time_zone(), &jiff::tz::TimeZone::system());
     }
 
     #[test]
     fn frozen_it_is_exact_from_any_thread() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let t = Local.with_ymd_and_hms(2026, 6, 2, 9, 0, 0).unwrap();
-        freeze(t);
+        let t = at("2026-06-02T09:00:00");
+        freeze(t.clone());
         assert_eq!(now(), t);
         assert_eq!(std::thread::spawn(now).join().unwrap(), t);
         thaw();
@@ -74,17 +95,17 @@ mod tests {
     #[test]
     fn thawing_restores_the_system_clock() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        let t = Local.with_ymd_and_hms(2001, 1, 1, 0, 0, 0).unwrap();
-        freeze(t);
+        let t = at("2001-01-01T00:00:00");
+        freeze(t.clone());
         assert_eq!(now(), t, "frozen first, or thawing proves nothing");
         thaw();
-        assert!((now() - Local::now()).abs() < Duration::seconds(1));
+        assert!(skew() < SignedDuration::from_secs(1));
     }
 
     #[test]
     fn the_monotonic_clock_stops_with_the_wall_clock() {
         let _turn = TURN.lock().unwrap_or_else(|e| e.into_inner());
-        freeze(Local.with_ymd_and_hms(2026, 6, 2, 9, 0, 0).unwrap());
+        freeze(at("2026-06-02T09:00:00"));
         let first = instant();
         std::thread::sleep(std::time::Duration::from_millis(20));
         assert_eq!(instant(), first, "an age on screen would grow while frozen");

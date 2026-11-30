@@ -161,7 +161,7 @@ mod tests {
                     ..SyncStatus::default()
                 },
             )],
-            Some(chrono::Utc::now()),
+            Some(jiff::Timestamp::now()),
             &[],
         );
         assert_eq!(SyncMarkFfi::of(&synced), SyncMarkFfi::Synced);
@@ -176,7 +176,7 @@ mod tests {
                     ..SyncStatus::default()
                 },
             )],
-            Some(chrono::Utc::now()),
+            Some(jiff::Timestamp::now()),
             &[],
         );
         assert_eq!(SyncMarkFfi::of(&folder), SyncMarkFfi::Failed);

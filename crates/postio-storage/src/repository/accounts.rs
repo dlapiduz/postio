@@ -3,7 +3,7 @@ use postio_model::{
     SignatureId, TransportSecurity,
 };
 
-use super::{from_millis, require_persisted, to_millis, unknown_enum};
+use super::{from_millis, require_persisted, unknown_enum};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -59,7 +59,7 @@ impl<'a> AccountRepository<'a> {
                     account.outgoing.username,
                     account.auth.as_str(),
                     account.enabled,
-                    to_millis(account.created_at),
+                    account.created_at.as_millisecond(),
                     optional_signature_id(account.default_signature_id),
                     account.oauth.as_ref().map(|oauth| oauth.client_id.as_str()),
                     account.oauth.as_ref().map(|oauth| oauth.token_url.as_str()),
@@ -137,7 +137,7 @@ impl<'a> AccountRepository<'a> {
                     account.outgoing.username,
                     account.auth.as_str(),
                     account.enabled,
-                    to_millis(account.created_at),
+                    account.created_at.as_millisecond(),
                     optional_signature_id(account.default_signature_id),
                     account.oauth.as_ref().map(|oauth| oauth.client_id.as_str()),
                     account.oauth.as_ref().map(|oauth| oauth.token_url.as_str()),

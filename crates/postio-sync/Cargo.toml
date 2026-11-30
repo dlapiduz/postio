@@ -11,6 +11,7 @@ repository.workspace = true
 [dependencies]
 async-trait = { workspace = true }
 chrono = { workspace = true, features = ["std"] }
+jiff = { workspace = true }
 # `default-features = false` drops `io-imap` and its TLS stack (ADR 0001). A path, not the workspace
 # entry: an inherited dependency cannot turn default features off.
 postio-account = { version = "0.6.2", path = "../postio-account", default-features = false }

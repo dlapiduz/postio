@@ -1,7 +1,6 @@
 //! Candidates for emptying Junk and Trash (#1932); the deleting is [`crate::actions::purge`]. One
 //! page per call, oldest first, so a pass never reads the mailbox.
 
-use chrono::{DateTime, Utc};
 use postio_model::MailboxRole;
 use postio_model::ids::{AccountId, MailboxId, MessageId};
 
@@ -30,7 +29,7 @@ impl<'a> ExpiryRepository<'a> {
         &self,
         account: AccountId,
         role: MailboxRole,
-        before: DateTime<Utc>,
+        before: jiff::Timestamp,
         limit: u32,
     ) -> Result<Expired> {
         let mut messages = sql::all(

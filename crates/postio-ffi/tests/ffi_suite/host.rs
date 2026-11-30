@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_ffi::{Session, SessionOptions};
 use postio_model::{Mailbox, MailboxRole, Message};
 use postio_storage::repository::{MailboxRepository, MessageRepository};
@@ -25,7 +24,7 @@ async fn archiving_through_the_boundary_moves_the_message() {
             .create(&mut archive)
             .await
             .expect("an Archive folder");
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         MessageRepository::new(&connection)
             .create(&mut message)
             .await

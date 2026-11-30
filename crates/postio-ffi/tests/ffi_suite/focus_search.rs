@@ -39,18 +39,23 @@ async fn with_history() -> std::sync::Arc<Session> {
             .await
             .expect("the search index");
         let searches = SearchRepository::new(&connection);
-        let now = chrono::Utc::now();
+        let now = jiff::Timestamp::now();
         searches
             .remember(
                 "from:ada invoice",
                 6,
                 false,
-                now - chrono::TimeDelta::days(3),
+                now - jiff::SignedDuration::from_hours(24 * 3),
             )
             .await
             .expect("remembered");
         searches
-            .remember("atlas budget", 48, false, now - chrono::TimeDelta::hours(2))
+            .remember(
+                "atlas budget",
+                48,
+                false,
+                now - jiff::SignedDuration::from_hours(2),
+            )
             .await
             .expect("remembered");
     }

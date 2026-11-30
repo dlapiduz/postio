@@ -1,7 +1,6 @@
 //! Plain serialisable data (like `listing`), so the store's one owner can answer a frontend in
 //! another process; `postio-storage` fills it in one read.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::address::EmailAddress;
@@ -23,7 +22,7 @@ pub struct ThreadMember {
     pub id: MessageId,
     pub from: Option<EmailAddress>,
     pub own: bool,
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
     pub seen: bool,
     pub has_attachments: bool,
     pub line: Line,
@@ -37,7 +36,7 @@ pub struct ThreadMember {
 pub struct ThreadDraft {
     pub id: DraftId,
     pub first_words: String,
-    pub updated_at: DateTime<Utc>,
+    pub updated_at: jiff::Timestamp,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

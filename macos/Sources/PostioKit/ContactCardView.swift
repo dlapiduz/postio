@@ -194,6 +194,22 @@ struct ContactCardView: View {
                     }
                 }
             }
+            if let title = card.keysTitle, !card.keys.isEmpty {
+                section(title) {
+                    VStack(alignment: .leading, spacing: 8) {
+                        ForEach(Array(card.keys.enumerated()), id: \.offset) { _, key in
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(key.text).font(.system(size: 12.5))
+                                Text(key.fingerprint)
+                                    .font(.system(size: 11.5, design: .monospaced))
+                                    .foregroundStyle(.secondary)
+                                    .textSelection(.enabled)
+                            }
+                            .accessibilityElement(children: .combine)
+                        }
+                    }
+                }
+            }
         }
     }
 

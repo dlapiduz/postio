@@ -1,7 +1,6 @@
 use crate::search_support::{asks, shown};
-use chrono::{DateTime, Local, TimeZone, Utc};
 use postio_config::paths::Platform;
-use postio_core::{Command, CommandId, Event, MessageTarget};
+use postio_core::{Command, CommandId, Event, InvocationId, InvocationOutcome, MessageTarget};
 use postio_focus::{
     Anchor, Effect, FocusController, FoldersRead, Input, Intent, LabelsRead, PickerField,
     PickerKind, PickerView, Policy, Reply, Request, RowFacts, Rows, SurfaceKind, ToastKind,
@@ -49,15 +48,22 @@ impl Rows for List {
     }
 }
 
-fn saturday_afternoon() -> DateTime<Local> {
+fn saturday_afternoon() -> jiff::ZonedDateTime {
     local_at(2026, 9, 26, 16, 9)
 }
 
-fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Local> {
-    Local
-        .with_ymd_and_hms(year, month, day, hour, minute, 0)
-        .single()
-        .expect("an unambiguous local time")
+fn local_at(year: i32, month: u32, day: u32, hour: u32, minute: u32) -> jiff::ZonedDateTime {
+    jiff::civil::datetime(
+        year as i16,
+        month as i8,
+        day as i8,
+        hour as i8,
+        minute as i8,
+        0,
+        0,
+    )
+    .to_zoned_datetime(jiff::tz::TimeZone::system())
+    .unwrap()
 }
 
 fn controller(platform: Platform) -> FocusController {
@@ -162,7 +168,9 @@ fn answer(
         .find_map(|(ticket, request)| match request {
             Request::Labels { stamp, .. }
             | Request::Folders { stamp }
-            | Request::CreateLabel { stamp, .. } => Some((ticket, stamp)),
+            | Request::CreateLabel { stamp, .. }
+            | Request::CreateFolder { stamp, .. }
+            | Request::FolderNamed { stamp, .. } => Some((ticket, stamp)),
             _ => None,
         })
         .unwrap_or_else(|| panic!("no picker read in {effects:?}"));
@@ -266,7 +274,7 @@ fn a_number_key_picks_a_numbered_preset() {
     let effects = run(&mut focus, CommandId::Snooze, &rows);
     let view = opened(&effects);
     let now = saturday_afternoon();
-    let presets = postio_ui::schedule::snooze_presets(now);
+    let presets = postio_ui::schedule::snooze_presets(now.clone());
     let drawn: Vec<(&str, &str, Option<&str>)> = view
         .rows
         .iter()
@@ -275,7 +283,13 @@ fn a_number_key_picks_a_numbered_preset() {
     let wanted: Vec<(String, String, Option<&str>)> = presets
         .iter()
         .zip(["1", "2", "3", "4"])
-        .map(|((name, at), key)| ((*name).to_owned(), pickers::when_label(*at, now), Some(key)))
+        .map(|((name, at), key)| {
+            (
+                (*name).to_owned(),
+                pickers::when_label(at.clone(), now.clone()),
+                Some(key),
+            )
+        })
         .collect();
     assert_eq!(
         drawn,
@@ -295,7 +309,7 @@ fn a_number_key_picks_a_numbered_preset() {
         (
             Command::Snooze {
                 target: MessageTarget::Selection,
-                until: Some(presets[1].1.to_utc()),
+                until: Some(presets[1].1.timestamp()),
             },
             vec![MessageTarget::Threads(vec![ThreadId::new(500)])],
         ),
@@ -343,7 +357,7 @@ fn tab_then_tue_9am_is_the_same_instant_on_both_platforms() {
         assert!(closes_the_picker(&effects));
         chosen.push(command);
     }
-    let tuesday = local_at(2026, 9, 29, 9, 0).to_utc();
+    let tuesday = local_at(2026, 9, 29, 9, 0).timestamp();
     assert_eq!(
         chosen,
         vec![
@@ -383,7 +397,7 @@ fn remind_offers_its_presets_and_sets_a_reminder() {
         sent(&effects).0,
         Command::RemindIfNoReply {
             target: MessageTarget::Selection,
-            at: Some(local_at(2026, 9, 27, 9, 0).to_utc()),
+            at: Some(local_at(2026, 9, 27, 9, 0).timestamp()),
         },
         "a click chooses a row as its number would"
     );
@@ -513,6 +527,307 @@ fn a_name_nobody_has_makes_a_label_and_puts_it_on() {
     let names: Vec<&str> = listed.rows.iter().map(|row| row.name.as_str()).collect();
     assert_eq!(names, ["Atlas", "Harbor", "Receipts"]);
     assert!(listed.rows[2].applied);
+}
+
+fn folders_read() -> FoldersRead {
+    FoldersRead {
+        folders: vec![
+            folder(1, "INBOX", MailboxRole::Inbox),
+            folder(2, "Archive", MailboxRole::Archive),
+            folder(3, "Travel", MailboxRole::Regular),
+        ],
+        recent: Vec::new(),
+    }
+}
+
+fn made(
+    focus: &mut FocusController,
+    effects: &[Effect],
+    rows: &List,
+    outcome: InvocationOutcome,
+    folder: Mailbox,
+) -> Vec<Effect> {
+    let invocation = InvocationId::next();
+    let path = folder.path.clone();
+    let taken = answer(focus, effects, rows, |stamp| Reply::FolderAsked {
+        stamp,
+        answer: Ok((invocation, AccountId::new(1), path.clone())),
+    });
+    assert!(!closes_the_picker(&taken), "it waits for the session");
+    let other = focus.handle_on(
+        Input::Event(Event::InvocationFinished {
+            invocation: InvocationId::next(),
+            outcome: InvocationOutcome::Completed,
+        }),
+        rows,
+    );
+    assert!(
+        asked(&other).is_empty(),
+        "another command's ending: {other:?}"
+    );
+    let finished = focus.handle_on(
+        Input::Event(Event::InvocationFinished {
+            invocation,
+            outcome,
+        }),
+        rows,
+    );
+    if !asked_for(&finished, &path) {
+        return finished;
+    }
+    answer(focus, &finished, rows, |stamp| Reply::FolderCreated {
+        stamp,
+        answer: Ok(folder),
+    })
+}
+
+fn asked_for(effects: &[Effect], wanted: &str) -> bool {
+    asked(effects).iter().any(|request| {
+        matches!(
+            request,
+            Request::FolderNamed { account, path, .. }
+                if *account == AccountId::new(1) && path == wanted
+        )
+    })
+}
+
+fn asks_for_folder(effects: &[Effect], wanted: &str) -> bool {
+    asked(effects).iter().any(|request| {
+        matches!(
+            request,
+            Request::CreateFolder { message, name, .. }
+                if *message == Some(MessageId::new(100)) && name == wanted
+        )
+    })
+}
+
+#[test]
+fn a_name_no_folder_has_makes_the_folder_and_moves_the_mail_into_it() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    focus.handle_on(Input::Point(0), &rows);
+    let effects = run(&mut focus, CommandId::Move, &rows);
+    answer(&mut focus, &effects, &rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(folders_read()),
+    });
+    let effects = focus.handle_on(
+        Input::PickerTyped {
+            text: "Receipts ".to_owned(),
+        },
+        &rows,
+    );
+    let listed = view(&effects);
+    let names: Vec<&str> = listed.rows.iter().map(|row| row.name.as_str()).collect();
+    assert_eq!(names, [pickers::create_folder("Receipts")]);
+    assert!(listed.rows[0].create);
+
+    let effects = focus.handle_on(Input::PickerChoose(listed.rows[0].token), &rows);
+    assert!(asks_for_folder(&effects, "Receipts"), "{effects:?}");
+    assert!(!closes_the_picker(&effects), "it waits for the folder");
+
+    let effects = made(
+        &mut focus,
+        &effects,
+        &rows,
+        InvocationOutcome::Completed,
+        folder(9, "Receipts", MailboxRole::Regular),
+    );
+    assert!(closes_the_picker(&effects));
+    assert_eq!(
+        sent(&effects).0,
+        Command::Move {
+            target: MessageTarget::Selection,
+            to: Some(MailboxId::new(9)),
+        }
+    );
+    assert!(asked(&effects).contains(&Request::NoteMove(MailboxId::new(9))));
+    assert_eq!(focus.key_context(), KeyContext::List);
+}
+
+#[test]
+fn return_on_a_new_name_makes_the_folder_too() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    focus.handle_on(Input::Point(0), &rows);
+    let effects = run(&mut focus, CommandId::Move, &rows);
+    answer(&mut focus, &effects, &rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(folders_read()),
+    });
+    focus.handle_on(
+        Input::PickerTyped {
+            text: "Receipts".to_owned(),
+        },
+        &rows,
+    );
+    let effects = run(&mut focus, CommandId::PickerConfirm, &rows);
+    assert!(asks_for_folder(&effects, "Receipts"), "{effects:?}");
+}
+
+#[test]
+fn a_taken_or_special_name_offers_no_new_folder() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    focus.handle_on(Input::Point(0), &rows);
+    let effects = run(&mut focus, CommandId::Move, &rows);
+    answer(&mut focus, &effects, &rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(folders_read()),
+    });
+    let effects = focus.handle_on(
+        Input::PickerTyped {
+            text: "Receipts".to_owned(),
+        },
+        &rows,
+    );
+    assert!(view(&effects).rows[0].create, "a free name is offered");
+    for typed in ["travel", "inbox", "INBOX", "Trash", "Sent"] {
+        let effects = focus.handle_on(
+            Input::PickerTyped {
+                text: typed.to_owned(),
+            },
+            &rows,
+        );
+        assert!(
+            view(&effects).rows.iter().all(|row| !row.create),
+            "{typed}: {:?}",
+            view(&effects).rows
+        );
+    }
+}
+
+#[test]
+fn a_folder_that_could_not_be_made_leaves_the_picker_up_and_moves_nothing() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    focus.handle_on(Input::Point(0), &rows);
+    let effects = run(&mut focus, CommandId::Move, &rows);
+    answer(&mut focus, &effects, &rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(folders_read()),
+    });
+    let effects = focus.handle_on(
+        Input::PickerTyped {
+            text: "A/B".to_owned(),
+        },
+        &rows,
+    );
+    let effects = focus.handle_on(Input::PickerChoose(view(&effects).rows[0].token), &rows);
+    let effects = made(
+        &mut focus,
+        &effects,
+        &rows,
+        InvocationOutcome::Rejected {
+            reason: "A folder's name cannot hold \"/\"".to_owned(),
+        },
+        folder(9, "A/B", MailboxRole::Regular),
+    );
+    assert!(asked(&effects).is_empty(), "nothing is read: {effects:?}");
+    assert!(!closes_the_picker(&effects));
+    assert!(
+        asked(&effects)
+            .iter()
+            .all(|request| !matches!(request, Request::Send { .. })),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn new_folder_asks_for_a_name_and_makes_the_folder_alone() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    focus.handle_on(Input::Point(0), &rows);
+    let effects = run(&mut focus, CommandId::CreateFolder, &rows);
+    let picker = opened(&effects);
+    assert_eq!(picker.kind, PickerKind::NewFolder);
+    assert_eq!(picker.title, pickers::NEW_FOLDER_TITLE);
+    assert_eq!(picker.field, PickerField::Filter);
+    assert_eq!(picker.placeholder, pickers::NEW_FOLDER_FIELD);
+    assert!(picker.rows.is_empty());
+    assert_eq!(focus.key_context(), KeyContext::Picker);
+    answer(&mut focus, &effects, &rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(folders_read()),
+    });
+
+    let effects = focus.handle_on(
+        Input::PickerTyped {
+            text: "Travel".to_owned(),
+        },
+        &rows,
+    );
+    assert!(view(&effects).rows.is_empty(), "Travel is taken");
+    let effects = focus.handle_on(
+        Input::PickerTyped {
+            text: "Receipts".to_owned(),
+        },
+        &rows,
+    );
+    let listed = view(&effects);
+    assert_eq!(listed.rows.len(), 1);
+    assert_eq!(listed.rows[0].name, pickers::create_folder("Receipts"));
+
+    let effects = run(&mut focus, CommandId::PickerConfirm, &rows);
+    assert!(
+        asked(&effects).iter().any(|request| matches!(
+            request,
+            Request::CreateFolder { name, .. } if name == "Receipts"
+        )),
+        "{effects:?}"
+    );
+    let effects = made(
+        &mut focus,
+        &effects,
+        &rows,
+        InvocationOutcome::Completed,
+        folder(9, "Receipts", MailboxRole::Regular),
+    );
+    assert!(closes_the_picker(&effects));
+    assert!(
+        asked(&effects)
+            .iter()
+            .all(|request| !matches!(request, Request::Send { .. } | Request::NoteMove(_))),
+        "nothing moves: {effects:?}"
+    );
+    assert_eq!(focus.cursor(), Some(0));
+}
+
+#[test]
+fn undoing_a_move_from_the_picker_puts_the_cursor_back_on_its_row() {
+    let before = List::of(4);
+    let mut focus = mac();
+    focus.handle_on(Input::Point(1), &before);
+    let effects = run(&mut focus, CommandId::Move, &before);
+    let effects = answer(&mut focus, &effects, &before, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(folders_read()),
+    });
+    focus.handle_on(
+        Input::PickerChoose(token(&view(&effects), "Travel")),
+        &before,
+    );
+    let after = List {
+        rows: before
+            .rows
+            .iter()
+            .filter(|row| row.id != MessageId::new(101))
+            .cloned()
+            .collect(),
+    };
+    let _ = focus.landed(&after, false);
+    let _ = run(&mut focus, CommandId::LastMessage, &after);
+    let _ = focus.handle(Input::Event(Event::UndoPerformed {
+        description: "Moved 1 thread, undone".into(),
+    }));
+    let cursor = shown(&focus.landed(&before, false))
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::Cursor { position, .. } => Some(position),
+            _ => None,
+        });
+    assert_eq!(cursor, Some(1));
 }
 
 #[test]
@@ -745,7 +1060,7 @@ fn a_queued_sends_own_undo_runs_first_until_a_new_toast_replaces_it() {
 
     let effects = focus.handle(Input::SendQueued {
         draft,
-        at: Some(Utc::now()),
+        at: Some(jiff::Timestamp::now()),
     });
     assert!(
         matches!(
@@ -856,7 +1171,7 @@ fn a_reminder_for_the_draft_is_handed_back_and_sends_nothing() {
     );
     assert!(
         shown(&effects).contains(&Intent::DraftReminder {
-            at: local_at(2026, 9, 27, 9, 0).to_utc()
+            at: local_at(2026, 9, 27, 9, 0).timestamp()
         }),
         "{effects:?}"
     );

@@ -1,5 +1,3 @@
-use chrono::{TimeZone, Utc};
-
 use postio_index::{SearchRequest, search};
 use postio_model::{AccountScope, EmailAddress, Message, MessageId};
 use postio_search::facets::Scope;
@@ -8,8 +6,11 @@ use postio_storage::Connection;
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support;
 
-fn at(hour: u32) -> chrono::DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 8, 20, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 8, 20, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 fn address(email: &str) -> EmailAddress {
@@ -71,7 +72,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> Vec<MessageId> {
-    let parsed = parse(query, at(12).date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,
@@ -161,7 +162,10 @@ async fn a_hit_from_a_named_person_carries_the_users_name() {
         )
         .await
         .expect("the user names ada");
-    let parsed = parse("with:ada@work.example", at(12).date_naive());
+    let parsed = parse(
+        "with:ada@work.example",
+        jiff::tz::Offset::UTC.to_datetime(at(12)).date(),
+    );
     let hits = search(
         &world.connection,
         &SearchRequest {

@@ -229,7 +229,7 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
     for activation in left {
         let when = activation
             .activated_at
-            .format(privacy::LEFT_WHEN)
+            .strftime(privacy::LEFT_WHEN)
             .to_string();
         let list = SafeText::new(&activation.list_identifier);
         pane.push(Line::from(vec![
@@ -274,8 +274,8 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
     for connection in connections {
         let when = connection
             .at
-            .with_timezone(&chrono::Local)
-            .format(privacy::CONNECTION_WHEN)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .strftime(privacy::CONNECTION_WHEN)
             .to_string();
         let outcome = connection.outcome.as_str();
         let what = SafeText::new(&privacy::connection(connection)).to_string();

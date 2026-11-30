@@ -98,7 +98,7 @@ async fn world() -> World {
 }
 
 async fn run(connection: &Connection, query: &str) -> Vec<postio_model::MessageId> {
-    let parsed = parse(query, at(12).date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(at(12)).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Unified,

@@ -294,7 +294,7 @@ fn report_egress(
 ) {
     if let Some(sink) = egress {
         sink.record(postio_model::egress::EgressEvent {
-            at: chrono::Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: postio_model::egress::EgressSubsystem::Discovery,
             account: None,
             host: host.to_owned(),

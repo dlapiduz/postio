@@ -1,6 +1,4 @@
 //! The known-sender popover without a toolkit: avatar, tiles, open lines, arrival control, actions.
-
-use chrono::{DateTime, Datelike, Local, Utc};
 use postio_core::{CommandId, Keymap};
 use postio_model::{
     Contact, ContactArrival, ContactId, ContactKind, ContactStats, OpenItem, OpenSide,
@@ -158,18 +156,18 @@ pub fn role_line(person: &Contact) -> String {
     }
 }
 
-pub fn last_word(last: Option<DateTime<Utc>>, now: DateTime<Local>) -> String {
+pub fn last_word(last: Option<jiff::Timestamp>, now: jiff::ZonedDateTime) -> String {
     let Some(last) = last else {
         return "—".to_owned();
     };
-    let local = last.with_timezone(&now.timezone());
-    let days = (now.date_naive() - local.date_naive()).num_days();
+    let local = last.to_zoned_datetime(now.time_zone().clone());
+    let days = i64::from((now.date() - local.date()).get_days());
     match days {
         ..=0 => "today".to_owned(),
         1 => "yesterday".to_owned(),
-        2..=6 => local.format("%A").to_string().to_lowercase(),
-        _ if local.year() == now.year() => local.format("%-d %b").to_string(),
-        _ => local.format("%b %Y").to_string(),
+        2..=6 => local.strftime("%A").to_string().to_lowercase(),
+        _ if local.year() == now.year() => local.strftime("%-d %b").to_string(),
+        _ => local.strftime("%b %Y").to_string(),
     }
 }
 
@@ -181,11 +179,11 @@ fn count_tile(count: u32, one: &str, many: &str) -> Tile {
 }
 
 /// `~45 min`, `~3 h`, `~2 d`; `—` when the ring has too few answers.
-pub fn reply_word(median: Option<chrono::Duration>) -> String {
+pub fn reply_word(median: Option<jiff::SignedDuration>) -> String {
     let Some(median) = median else {
         return "—".to_owned();
     };
-    let minutes = median.num_minutes().max(1);
+    let minutes = median.as_mins().max(1);
     if minutes < 60 {
         format!("~{minutes} min")
     } else if minutes < 48 * 60 {
@@ -195,28 +193,21 @@ pub fn reply_word(median: Option<chrono::Duration>) -> String {
     }
 }
 
-pub fn tiles(stats: &ContactStats, now: DateTime<Local>) -> [Tile; 3] {
+pub fn tiles(stats: &ContactStats, now: jiff::ZonedDateTime) -> [Tile; 3] {
     [
         count_tile(stats.messages, "message", "messages"),
         Tile {
-            value: reply_word(
-                stats
-                    .reply_median()
-                    .map(postio_model::chrono_bridge::from_duration),
-            ),
+            value: reply_word(stats.reply_median()),
             caption: "replies in".to_owned(),
         },
         Tile {
-            value: last_word(
-                stats.last.map(postio_model::chrono_bridge::from_timestamp),
-                now,
-            ),
+            value: last_word(stats.last, now.clone()),
             caption: "last".to_owned(),
         },
     ]
 }
 
-pub fn view(facts: &Facts<'_>, keymap: &Keymap, now: DateTime<Local>) -> PopoverView {
+pub fn view(facts: &Facts<'_>, keymap: &Keymap, now: jiff::ZonedDateTime) -> PopoverView {
     let person = facts.person;
     let first = first_name(person);
     let name = person.shown_as().into_owned();
@@ -256,7 +247,7 @@ pub fn view(facts: &Facts<'_>, keymap: &Keymap, now: DateTime<Local>) -> Popover
     };
     let intro = facts
         .introduction
-        .map(|introduction| intro_view(introduction, facts.stats, keymap, now));
+        .map(|introduction| intro_view(introduction, facts.stats, keymap, now.clone()));
     let actions = if intro.is_some() {
         vec![
             action("Add contact", CommandId::ContactAdd, true, true),
@@ -289,7 +280,7 @@ pub fn view(facts: &Facts<'_>, keymap: &Keymap, now: DateTime<Local>) -> Popover
                 |owned| owned.address.address.clone(),
             ),
         role: role_line(person),
-        tiles: tiles(facts.stats, now),
+        tiles: tiles(facts.stats, now.clone()),
         open,
         hints: [
             crate::hints::pair(
@@ -313,14 +304,16 @@ pub fn intro_view(
     introduction: &postio_model::Introduction,
     stats: &ContactStats,
     keymap: &Keymap,
-    now: DateTime<Local>,
+    now: jiff::ZonedDateTime,
 ) -> IntroView {
-    let last_at = introduction
-        .last_at
-        .map(postio_model::chrono_bridge::from_timestamp);
+    let last_at = introduction.last_at;
     let when = last_at.map(|at| {
-        let local = at.with_timezone(&now.timezone());
-        format!("{} {}", last_word(Some(at), now), local.format("%H:%M"))
+        let local = at.to_zoned_datetime(now.time_zone().clone());
+        format!(
+            "{} {}",
+            last_word(Some(at), now.clone()),
+            local.strftime("%H:%M")
+        )
     });
     let sent = match (stats.messages, when) {
         (1, Some(when)) => format!("Sent 1 message \u{b7} {when}"),
@@ -329,7 +322,7 @@ pub fn intro_view(
         (n, None) => format!("Sent {n} messages"),
     };
     let first = if stats.messages <= 1 {
-        let day = last_at.map_or_else(|| "today".to_owned(), |at| last_word(Some(at), now));
+        let day = last_at.map_or_else(|| "today".to_owned(), |at| last_word(Some(at), now.clone()));
         format!("First email {day}")
     } else {
         format!("{} emails so far", stats.messages)
@@ -387,13 +380,14 @@ pub fn step_arrival(from: Option<ContactArrival>, by: i32) -> ContactArrival {
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeZone;
     use postio_model::{AddressId, ContactAddress, EmailAddress, MessageId};
 
     use super::*;
 
-    fn now() -> DateTime<Local> {
-        Local.with_ymd_and_hms(2026, 9, 26, 16, 5, 0).unwrap()
+    fn now() -> jiff::ZonedDateTime {
+        jiff::civil::datetime(2026, 9, 26, 16, 5, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::system())
+            .unwrap()
     }
 
     fn ada() -> Contact {
@@ -413,9 +407,7 @@ mod tests {
             messages: 431,
             from_you: 88,
             opened: 400,
-            last: Some(postio_model::chrono_bridge::to_timestamp(
-                now().with_timezone(&Utc),
-            )),
+            last: Some(now().timestamp()),
             months: Vec::new(),
             recent: Vec::new(),
         }
@@ -561,9 +553,7 @@ mod tests {
                 phones: vec!["+1 555 0142".into()],
                 websites: vec!["harbordata.example".into()],
             },
-            last_at: Some(postio_model::chrono_bridge::to_timestamp(
-                now().with_timezone(&Utc),
-            )),
+            last_at: Some(now().timestamp()),
             with: vec!["Ben Adeyemi".into()],
         };
         let popover = view(
@@ -762,7 +752,7 @@ mod tests {
         person.title = None;
         person.organization = None;
         assert_eq!(role_line(&person), "Seen in your mail");
-        person.saved_at = Some(postio_model::chrono_bridge::to_timestamp(Utc::now()));
+        person.saved_at = Some(jiff::Timestamp::now());
         assert_eq!(role_line(&person), "In your contacts");
         person.kind = ContactKind::Newsletter;
         assert_eq!(role_line(&person), "Newsletter");
@@ -770,7 +760,7 @@ mod tests {
 
     #[test]
     fn the_last_tile_names_the_day_the_way_a_person_would() {
-        let at = |days: i64| Some(now().with_timezone(&Utc) - chrono::Duration::days(days));
+        let at = |days: i64| Some(now().timestamp() - jiff::SignedDuration::from_hours(24 * days));
         assert_eq!(last_word(None, now()), "—");
         assert_eq!(last_word(at(0), now()), "today");
         assert_eq!(last_word(at(1), now()), "yesterday");
@@ -789,7 +779,7 @@ mod tests {
 
     #[test]
     fn a_reply_time_is_said_in_the_unit_a_person_would() {
-        let said = |minutes| reply_word(Some(chrono::Duration::minutes(minutes)));
+        let said = |minutes| reply_word(Some(jiff::SignedDuration::from_mins(minutes)));
         assert_eq!(said(0), "~1 min");
         assert_eq!(said(45), "~45 min");
         assert_eq!(said(180), "~3 h");

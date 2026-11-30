@@ -49,7 +49,7 @@ struct Chooser {
     /// The composer opened on a form other than This and the engine has
     /// not built it yet: a refusal falls back to This.
     opening: bool,
-    of: Option<(Author, chrono::DateTime<chrono::Utc>)>,
+    of: Option<(Author, jiff::Timestamp)>,
 }
 
 #[derive(Debug, Clone)]
@@ -584,9 +584,13 @@ impl FocusController {
         };
         match saved {
             Ok(true) if ended => {
-                let now = self.pickers.clock.unwrap_or_else(postio_ui::clock::now);
+                let now = self
+                    .pickers
+                    .clock
+                    .clone()
+                    .unwrap_or_else(postio_ui::clock::now);
                 vec![Step::Show(Intent::Toast {
-                    text: postio_ui::compose::saved_at(now.to_utc()),
+                    text: postio_ui::compose::saved_at(now.timestamp()),
                     kind: ToastKind::Completed {
                         undoable: false,
                         seconds: None,

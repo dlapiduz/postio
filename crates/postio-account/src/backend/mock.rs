@@ -9,7 +9,6 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
 use async_trait::async_trait;
-use chrono::{DateTime, Utc};
 use postio_model::{
     ChangeFeed, EmailAddress, Flag, FlagSet, ModSeq, RemoteId, RfcMessageId, Uid, UidValidity,
 };
@@ -45,7 +44,7 @@ pub enum Fault {
 pub struct MockMessage {
     raw: Vec<u8>,
     flags: FlagSet,
-    internal_date: Option<DateTime<Utc>>,
+    internal_date: Option<jiff::Timestamp>,
     structure: Option<BodyStructure>,
     parts: HashMap<String, Vec<u8>>,
 }
@@ -71,7 +70,7 @@ impl MockMessage {
         self
     }
 
-    pub fn with_internal_date(mut self, internal_date: DateTime<Utc>) -> Self {
+    pub fn with_internal_date(mut self, internal_date: jiff::Timestamp) -> Self {
         self.internal_date = Some(internal_date);
         self
     }
@@ -188,7 +187,7 @@ struct MessageState {
     uid: u32,
     raw: Vec<u8>,
     flags: FlagSet,
-    internal_date: DateTime<Utc>,
+    internal_date: jiff::Timestamp,
     mod_seq: u64,
     envelope: Envelope,
     structure: Option<BodyStructure>,
@@ -234,7 +233,7 @@ impl MailboxState {
         let internal_date = message
             .internal_date
             .or(envelope.date)
-            .unwrap_or_else(Utc::now);
+            .unwrap_or_else(jiff::Timestamp::now);
         self.messages.push(MessageState {
             uid,
             raw: message.raw,
@@ -1606,11 +1605,7 @@ mod sketch {
         };
 
         Envelope {
-            date: get("date").and_then(|value| {
-                DateTime::parse_from_rfc2822(value)
-                    .ok()
-                    .map(|date| date.with_timezone(&Utc))
-            }),
+            date: get("date").and_then(crate::chrono_edge::parse_rfc2822),
             subject: get("subject").map(str::to_owned),
             from: get("from").map(addresses).unwrap_or_default(),
             sender: get("sender").and_then(|value| addresses(value).into_iter().next()),

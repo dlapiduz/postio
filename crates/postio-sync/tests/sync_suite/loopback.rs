@@ -398,7 +398,11 @@ async fn a_queued_flag_change_and_move_reach_a_real_server() {
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, account, at(10))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -435,7 +439,11 @@ async fn a_local_move_still_reaches_the_server() {
         .expect("the local move");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, account, at(10))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -476,7 +484,11 @@ async fn a_local_delete_still_reaches_the_server() {
         .expect("the local delete");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, account, at(10))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -509,7 +521,11 @@ async fn a_purge_removes_exactly_that_message_from_the_server() {
     .await;
 
     let report = Drainer::new(&backend)
-        .drain(&connection, account, at(10))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -540,7 +556,7 @@ async fn a_bulk_move_over_a_predicate_still_reaches_the_server() {
                 from: inbox.id,
                 to: archive.id,
             },
-            at(9),
+            postio_model::chrono_bridge::to_timestamp(at(9)),
         )
         .await
         .expect("enqueue_set")
@@ -551,7 +567,11 @@ async fn a_bulk_move_over_a_predicate_still_reaches_the_server() {
         .expect("the local bulk move");
 
     let report = Drainer::new(&backend)
-        .drain(&connection, account, at(10))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -590,7 +610,11 @@ async fn a_drained_move_does_not_resurrect_on_resync() {
         .await
         .expect("the local move");
     Drainer::new(&backend)
-        .drain(&connection, account, at(10))
+        .drain(
+            &connection,
+            account,
+            postio_model::chrono_bridge::to_timestamp(at(10)),
+        )
         .await
         .expect("drain");
 
@@ -736,18 +760,23 @@ async fn a_delivery_during_an_idle_wakes_the_watcher_and_the_pull_finds_it() {
     watcher.watch(inbox.id, INBOX, Attention::Push);
     watcher.watch(archive.id, ARCHIVE, Attention::Poll);
 
-    let Watch::Poll { .. } = watcher.next_push(at(9)) else {
+    let Watch::Poll { .. } = watcher.next_push(postio_model::chrono_bridge::to_timestamp(at(9)))
+    else {
         panic!("the first push step is a verifying STATUS");
     };
     let status = backend.status(INBOX).await.expect("status");
-    watcher.observed(inbox.id, &status, at(9));
+    watcher.observed(
+        inbox.id,
+        &status,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
 
     let Watch::Idle {
         path,
         timeout,
         cancel,
         ..
-    } = watcher.next_push(at(9))
+    } = watcher.next_push(postio_model::chrono_bridge::to_timestamp(at(9)))
     else {
         panic!("a verified mailbox is idled on");
     };
@@ -764,7 +793,13 @@ async fn a_delivery_during_an_idle_wakes_the_watcher_and_the_pull_finds_it() {
         "the server announced the delivery, so IDLE must not report silence"
     );
     assert!(
-        watcher.woke(inbox.id, &events, at(10)).needs_resync(),
+        watcher
+            .woke(
+                inbox.id,
+                &events,
+                postio_model::chrono_bridge::to_timestamp(at(10))
+            )
+            .needs_resync(),
         "an announced change needs a pull"
     );
 
@@ -799,23 +834,34 @@ async fn the_poll_floor_notices_what_no_wake_up_reported() {
     );
     watcher.watch(inbox.id, INBOX, Attention::Poll);
 
-    let Watch::Poll { path, .. } = watcher.next_poll(at(9)) else {
+    let Watch::Poll { path, .. } =
+        watcher.next_poll(postio_model::chrono_bridge::to_timestamp(at(9)))
+    else {
         panic!("a polled mailbox is checked");
     };
     let before = backend.status(&path).await.expect("status");
-    watcher.observed(inbox.id, &before, at(9));
+    watcher.observed(
+        inbox.id,
+        &before,
+        postio_model::chrono_bridge::to_timestamp(at(9)),
+    );
 
     server.deliver(INBOX, TestMessage::corpus("list-thread-01-root"));
 
-    let Watch::Poll { path, .. } = watcher.next_poll(at(9) + chrono::TimeDelta::seconds(300))
-    else {
+    let Watch::Poll { path, .. } = watcher.next_poll(postio_model::chrono_bridge::to_timestamp(
+        at(9) + chrono::TimeDelta::seconds(300),
+    )) else {
         panic!("the interval elapsed, so the mailbox is due");
     };
     let after = backend.status(&path).await.expect("status");
 
     assert!(
         watcher
-            .observed(inbox.id, &after, at(9) + chrono::TimeDelta::seconds(300))
+            .observed(
+                inbox.id,
+                &after,
+                postio_model::chrono_bridge::to_timestamp(at(9) + chrono::TimeDelta::seconds(300))
+            )
             .needs_resync(),
         "a mailbox that changed under a quiet connection still has to be pulled"
     );
@@ -858,7 +904,7 @@ fn body_request(mailbox: &Mailbox, message: MessageId, uid: Uid) -> BodyRequest 
         size: 0,
         text_size: 0,
         rank: postio_sync::order::sync_priority(mailbox.role),
-        received_at: at(9),
+        received_at: postio_model::chrono_bridge::to_timestamp(at(9)),
         want: postio_sync::backfill::Want::Text,
     }
 }
@@ -887,7 +933,12 @@ async fn enqueue(
     when: DateTime<Utc>,
 ) {
     OperationQueueRepository::new(connection)
-        .enqueue(account, OperationTarget::Message(message), &operation, when)
+        .enqueue(
+            account,
+            OperationTarget::Message(message),
+            &operation,
+            postio_model::chrono_bridge::to_timestamp(when),
+        )
         .await
         .expect("enqueue");
 }

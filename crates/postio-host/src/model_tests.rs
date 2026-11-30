@@ -129,7 +129,7 @@ fn a_delivered_digest(world: &World) -> (postio_model::DeliveryId, [postio_model
     let delivery = world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
         let digests = postio_storage::repository::DigestRepository::new(&connection);
-        let at = chrono::Utc::now() - chrono::TimeDelta::hours(1);
+        let at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(1);
         for message in [ledger, weekly] {
             digests
                 .hold(message, "Newsletters", at)
@@ -310,7 +310,7 @@ fn a_reference_that_no_longer_resolves_is_not_shown() {
             .set_summary(
                 delivery,
                 &serde_json::to_string(&stored).expect("json"),
-                chrono::Utc::now(),
+                jiff::Timestamp::now(),
             )
             .await
             .expect("written");

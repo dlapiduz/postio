@@ -8,7 +8,6 @@ use std::collections::{BTreeMap, BTreeSet};
 
 const CARD_KEY_ROWS: u32 = 64;
 
-use chrono::Utc;
 use postio_model::card::{ImportSummary, Member, ParsedCard, ParsedGroup, ParsedPerson};
 use postio_model::{
     AddressId, AddressMove, Contact, ContactAddress, ContactDetail, ContactId, ContactKind,
@@ -17,7 +16,7 @@ use postio_model::{
     SuggestionReason,
 };
 
-use super::{from_millis, timestamp_from_millis, to_millis};
+use super::{from_millis, to_millis};
 
 use crate::error::{Error, Result};
 use crate::sql::{self, RowExt as _, bind};
@@ -80,7 +79,7 @@ impl<'a> ContactRepository<'a> {
     /// one sighting. Call once per message, on first insert, so re-enumeration does not double
     /// count.
     pub async fn record_message(&self, message: &Message, own: &[EmailAddress]) -> Result<usize> {
-        let at = to_millis(message.best_date());
+        let at = (message.best_date()).as_millisecond();
         let account = message.account_id.get();
         let is_own = |address: &EmailAddress| own.iter().any(|mine| mine.same_address(address));
         let from_user = message.from.iter().any(is_own);
@@ -252,7 +251,7 @@ impl<'a> ContactRepository<'a> {
             .map(str::trim)
             .filter(|n| !n.is_empty())
             .map(str::to_owned);
-        let now = to_millis(Utc::now());
+        let now = to_millis(jiff::Timestamp::now());
         sql::in_scope(self.connection, |transaction| async move {
             let mut claimed: Vec<(i64, Option<i64>)> = Vec::new();
             for address in addresses {
@@ -380,7 +379,7 @@ impl<'a> ContactRepository<'a> {
             sql::all_unbounded(self.connection, &queries[3], ids(), |row| {
                 Ok(postio_model::RecentMessage {
                     message: postio_model::MessageId::new(row.col(0)?),
-                    at: timestamp_from_millis(row.col(1)?),
+                    at: from_millis(row.col(1)?),
                     outgoing: row.col::<String>(2)? == "out",
                 })
             })
@@ -391,7 +390,7 @@ impl<'a> ContactRepository<'a> {
             messages: count(messages),
             from_you: count(from_you),
             opened: count(opened),
-            last: last.map(timestamp_from_millis),
+            last: last.map(from_millis),
             months,
             recent,
         })
@@ -949,7 +948,10 @@ impl ContactRepository<'_> {
                         "SELECT count(*) FROM (SELECT 1 FROM addresses
                           WHERE bounced_at > ?1 AND contact_id IS NOT NULL LIMIT ?2)",
                         bind![
-                            to_millis(Utc::now() - chrono::Duration::days(BOUNCE_RECENT_DAYS)),
+                            to_millis(
+                                jiff::Timestamp::now()
+                                    - jiff::SignedDuration::from_hours(24 * (BOUNCE_RECENT_DAYS))
+                            ),
                             i64::from(REVIEW_CAP)
                         ],
                     )
@@ -1012,7 +1014,7 @@ impl ContactRepository<'_> {
                 Ok(IssueRead {
                     message: postio_model::MessageId::new(row.col(0)?),
                     subject: row.col(1)?,
-                    at: timestamp_from_millis(row.col(2)?),
+                    at: from_millis(row.col(2)?),
                     opened: row.col::<i64>(3)? != 0,
                 })
             })
@@ -1399,7 +1401,7 @@ fn read_list_row(row: &Row) -> Result<ContactListRow> {
         name: row.col(1)?,
         preferred: row.col(2)?,
         address_count: row.col(3)?,
-        last_seen_at: row.col::<Option<i64>>(4)?.map(timestamp_from_millis),
+        last_seen_at: row.col::<Option<i64>>(4)?.map(from_millis),
         source: ContactSource::from_name(&source).ok_or_else(|| Error::UnknownEnum {
             column: "contacts.source",
             value: source.clone(),
@@ -1543,7 +1545,7 @@ impl ContactRepository<'_> {
                     name,
                     organization.or(fallback_organization),
                     note,
-                    to_millis(Utc::now()),
+                    to_millis(jiff::Timestamp::now()),
                     fallback_title
                 ],
             )
@@ -1651,7 +1653,7 @@ impl ContactRepository<'_> {
             )
             .await?;
             let source = if seen > 0 { "mail" } else { "user" };
-            let now = to_millis(Utc::now());
+            let now = to_millis(jiff::Timestamp::now());
             sql::execute(
                 &transaction,
                 "INSERT INTO contacts (source, state, preferred_address, sort_key, name_key,
@@ -1817,7 +1819,7 @@ impl ContactRepository<'_> {
                     name,
                     organization,
                     note,
-                    to_millis(Utc::now())
+                    to_millis(jiff::Timestamp::now())
                 ],
             )
             .await?;
@@ -1844,7 +1846,7 @@ impl ContactRepository<'_> {
                     fields.note,
                     fields.source.as_str(),
                     fields.preferred.get(),
-                    to_millis(Utc::now())
+                    to_millis(jiff::Timestamp::now())
                 ],
             )
             .await?;
@@ -1869,7 +1871,7 @@ impl ContactRepository<'_> {
             sql::execute(
                 &transaction,
                 "UPDATE contacts SET state = 'deleted', updated_at = ?2 WHERE id = ?1",
-                bind![person.get(), to_millis(Utc::now())],
+                bind![person.get(), to_millis(jiff::Timestamp::now())],
             )
             .await?;
             Ok(state)
@@ -1889,7 +1891,11 @@ impl ContactRepository<'_> {
                 &transaction,
                 "UPDATE contacts SET state = ?2, merged_into = NULL, updated_at = ?3
                   WHERE id = ?1",
-                bind![person.get(), state.as_str(), to_millis(Utc::now())],
+                bind![
+                    person.get(),
+                    state.as_str(),
+                    to_millis(jiff::Timestamp::now())
+                ],
             )
             .await?;
             Ok(())
@@ -2519,7 +2525,8 @@ async fn import_group(
         Some(group) => group.id,
         None => {
             summary.groups_created += 1;
-            let mut group = postio_model::ContactGroup::new(card.name.trim(), Utc::now());
+            let mut group =
+                postio_model::ContactGroup::new(card.name.trim(), jiff::Timestamp::now());
             group.uid = card.uid.clone();
             groups.create(&mut group).await?
         }
@@ -2866,7 +2873,7 @@ async fn adopt(connection: &Connection, address: i64) -> Result<Option<i64>> {
         return Ok(None);
     }
 
-    let now = to_millis(Utc::now());
+    let now = to_millis(jiff::Timestamp::now());
     sql::execute(
         connection,
         "INSERT INTO contacts (source, state, preferred_address, sort_key, name_key,
@@ -3066,7 +3073,7 @@ async fn note_month_and_ring(
     now: &Recording<'_>,
     seen: &Seen<'_>,
 ) -> Result<()> {
-    let month = postio_model::month_key(timestamp_from_millis(now.at));
+    let month = postio_model::month_key(from_millis(now.at));
     sql::execute(
         connection,
         "INSERT INTO address_months (address_id, month, n) VALUES (?1, ?2, 1)
@@ -3368,7 +3375,7 @@ impl ContactRepository<'_> {
                         .as_deref()
                         .and_then(postio_model::AddressLabel::from_name),
                     bounced: row.col::<Option<i64>>(2)?.is_some(),
-                    bounced_at: row.col::<Option<i64>>(2)?.map(timestamp_from_millis),
+                    bounced_at: row.col::<Option<i64>>(2)?.map(from_millis),
                 })
             },
         )
@@ -3473,7 +3480,7 @@ impl ContactRepository<'_> {
             None => self.create(Some(&form.full_name()), &wanted).await?,
         };
         let styled = form.shown_as(form.show_as);
-        let now = to_millis(Utc::now());
+        let now = to_millis(jiff::Timestamp::now());
         let primary = wanted.get(form.primary).cloned();
         let labels: Vec<(String, Option<&'static str>)> = form
             .addresses
@@ -3865,7 +3872,7 @@ impl ContactRepository<'_> {
     pub async fn introduction_facts(
         &self,
         person: &postio_model::Contact,
-    ) -> Result<Option<(postio_model::MessageId, chrono::DateTime<Utc>, Vec<String>)>> {
+    ) -> Result<Option<(postio_model::MessageId, jiff::Timestamp, Vec<String>)>> {
         let ids: Vec<i64> = person.addresses.iter().map(|a| a.id.get()).collect();
         if ids.is_empty() {
             return Ok(None);
@@ -3915,7 +3922,7 @@ impl ContactRepository<'_> {
         details: &postio_model::SignatureDetails,
     ) -> Result<postio_model::SenderPrior> {
         use postio_model::DetailKind;
-        let now = to_millis(Utc::now());
+        let now = to_millis(jiff::Timestamp::now());
         type Held = (Option<i64>, Option<String>, Option<String>);
         let held: Held = sql::first(
             self.connection,
@@ -3966,7 +3973,7 @@ impl ContactRepository<'_> {
         })
         .await?;
         Ok(postio_model::SenderPrior {
-            saved_at: held.0.map(timestamp_from_millis),
+            saved_at: held.0.map(from_millis),
             title: held.1,
             organization: held.2,
             added,
@@ -3990,7 +3997,7 @@ impl ContactRepository<'_> {
                 prior.saved_at.map(|at| at.as_millisecond()),
                 prior.title.clone(),
                 prior.organization.clone(),
-                to_millis(Utc::now())
+                to_millis(jiff::Timestamp::now())
             ],
         )
         .await?;
@@ -4006,7 +4013,7 @@ impl ContactRepository<'_> {
             "UPDATE contacts SET saved_at = ?1
               WHERE saved_at IS NULL AND state = 'live' AND kind = 'person'
                 AND written > 0 AND ignored_at IS NULL",
-            bind![to_millis(Utc::now())],
+            bind![to_millis(jiff::Timestamp::now())],
         )
         .await?;
         Ok(usize::try_from(changed).unwrap_or(usize::MAX))
@@ -4220,7 +4227,7 @@ impl ContactRepository<'_> {
 
     /// Marked at the time of the report unless a later failure already is. Returns whether the
     /// store knows the address.
-    pub async fn mark_bounced(&self, address: &str, at: chrono::DateTime<Utc>) -> Result<bool> {
+    pub async fn mark_bounced(&self, address: &str, at: jiff::Timestamp) -> Result<bool> {
         let at = to_millis(at);
         let found = sql::first(
             self.connection,
@@ -4349,7 +4356,7 @@ pub(super) fn read_person(row: &Row) -> Result<Contact> {
         addresses: Vec::new(),
         seen_name: row.col(7)?,
         times_seen: row.col(8)?,
-        last_seen_at: row.col::<Option<i64>>(9)?.map(timestamp_from_millis),
+        last_seen_at: row.col::<Option<i64>>(9)?.map(from_millis),
         written: row.col(10)?,
         kind: ContactKind::from_name(&kind).ok_or_else(|| Error::UnknownEnum {
             column: "contacts.kind",
@@ -4359,7 +4366,7 @@ pub(super) fn read_person(row: &Row) -> Result<Contact> {
             column: "contacts.kind_source",
             value: kind_source.clone(),
         })?,
-        saved_at: row.col::<Option<i64>>(13)?.map(timestamp_from_millis),
+        saved_at: row.col::<Option<i64>>(13)?.map(from_millis),
         given_name: row.col(14)?,
         family_name: row.col(15)?,
         show_as: ShowAs::from_name(&show_as).ok_or_else(|| Error::UnknownEnum {
@@ -4378,7 +4385,7 @@ fn read_address(row: &Row, at: usize) -> Result<ContactAddress> {
             row.col::<String>(at + 1)?,
         ),
         times_seen: row.col(at + 3)?,
-        last_seen_at: row.col::<Option<i64>>(at + 4)?.map(timestamp_from_millis),
+        last_seen_at: row.col::<Option<i64>>(at + 4)?.map(from_millis),
         written: row.col(at + 5)?,
     })
 }

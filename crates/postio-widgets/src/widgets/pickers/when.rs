@@ -1,10 +1,8 @@
-use std::cell::RefCell;
-use std::rc::Rc;
-
-use chrono::{DateTime, Local};
 use gtk::gdk;
 use postio_core::Keymap;
 use postio_ui::pickers;
+use std::cell::RefCell;
+use std::rc::Rc;
 
 use super::{Field, Picked, Picker, Row};
 
@@ -14,14 +12,14 @@ pub enum When {
     Remind,
 }
 
-type Handler = Rc<dyn Fn(DateTime<Local>)>;
+type Handler = Rc<dyn Fn(jiff::ZonedDateTime)>;
 
 pub struct WhenPicker {
     picker: Rc<Picker>,
     when: When,
     keymap: RefCell<Keymap>,
-    presets: RefCell<Vec<DateTime<Local>>>,
-    now: RefCell<Option<DateTime<Local>>>,
+    presets: RefCell<Vec<jiff::ZonedDateTime>>,
+    now: RefCell<Option<jiff::ZonedDateTime>>,
     handler: RefCell<Option<Handler>>,
 }
 
@@ -57,7 +55,7 @@ impl WhenPicker {
         this
     }
 
-    pub fn connect_chosen(&self, handler: impl Fn(DateTime<Local>) + 'static) {
+    pub fn connect_chosen(&self, handler: impl Fn(jiff::ZonedDateTime) + 'static) {
         self.handler.replace(Some(Rc::new(handler)));
     }
 
@@ -75,21 +73,21 @@ impl WhenPicker {
         parent: &impl gtk::prelude::IsA<gtk::Widget>,
         rect: Option<&gdk::Rectangle>,
         target: &str,
-        now: DateTime<Local>,
+        now: jiff::ZonedDateTime,
     ) {
         let presets = match self.when {
-            When::Snooze => postio_ui::schedule::snooze_presets(now),
-            When::Remind => postio_ui::schedule::remind_presets(now),
+            When::Snooze => postio_ui::schedule::snooze_presets(now.clone()),
+            When::Remind => postio_ui::schedule::remind_presets(now.clone()),
         };
         self.presets
-            .replace(presets.iter().map(|(_, at)| *at).collect());
-        self.now.replace(Some(now));
+            .replace(presets.iter().map(|(_, at)| at.clone()).collect());
+        self.now.replace(Some(now.clone()));
         self.picker.set_rows(
             presets
                 .iter()
                 .map(|(name, at)| Row {
                     name: (*name).to_owned(),
-                    detail: pickers::when_label(*at, now),
+                    detail: pickers::when_label(at.clone(), now.clone()),
                     numbered: true,
                     ..Row::default()
                 })
@@ -105,13 +103,13 @@ impl WhenPicker {
     }
 
     fn preview(&self, text: &str) {
-        let Some(now) = *self.now.borrow() else {
+        let Some(now) = self.now.borrow().clone() else {
             return;
         };
         let hint = if text.trim().is_empty() {
             "Tab to type".to_owned()
         } else {
-            match pickers::typed(text, now) {
+            match pickers::typed(text, now.clone()) {
                 Some(at) => pickers::when_label(at, now),
                 None => "A day and a time: \u{201c}tue 9am\u{201d}".to_owned(),
             }
@@ -121,12 +119,12 @@ impl WhenPicker {
 
     fn picked(&self, picked: Picked) {
         let at = match picked {
-            Picked::Choose(index) => self.presets.borrow().get(index).copied(),
+            Picked::Choose(index) => self.presets.borrow().get(index).cloned(),
             Picked::Confirm { typed, selected } if typed.trim().is_empty() => {
-                selected.and_then(|index| self.presets.borrow().get(index).copied())
+                selected.and_then(|index| self.presets.borrow().get(index).cloned())
             }
             Picked::Confirm { typed, .. } => {
-                let now = *self.now.borrow();
+                let now = self.now.borrow().clone();
                 now.and_then(|now| pickers::typed(&typed, now))
             }
             Picked::Toggle(_) => None,

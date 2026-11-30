@@ -1,8 +1,3 @@
-use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
-use std::time::{Duration, Instant};
-
-use chrono::{DateTime, TimeZone, Utc};
 use criterion::{Criterion, criterion_group, criterion_main};
 use postio_index::{SearchRequest, search};
 use postio_model::AccountScope;
@@ -11,6 +6,9 @@ use postio_search::facets::Scope;
 use postio_search::parse;
 use postio_storage::repository::MessageRepository;
 use postio_storage::{Store, WritePriority, test_support};
+use std::sync::OnceLock;
+use std::sync::atomic::{AtomicBool, Ordering};
+use std::time::{Duration, Instant};
 
 /// Multi-threaded because a store read may reach `block_in_place`.
 fn on_runtime<T>(future: impl std::future::Future<Output = T>) -> T {
@@ -83,7 +81,10 @@ async fn build_corpus() -> Corpus {
     on_runtime(postio_index::index::ensure_schema(&connection)).expect("schema");
     let (account, mailbox) = test_support::account_with_inbox(&connection).await;
 
-    let base = Utc.with_ymd_and_hms(2020, 1, 1, 0, 0, 0).unwrap();
+    let base = jiff::civil::datetime(2020, 1, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
     let mut rng = Xorshift64(0x5eed_1234_5678_9abc);
     let repository = MessageRepository::new(&connection);
 
@@ -92,7 +93,7 @@ async fn build_corpus() -> Corpus {
         let mut message = Message::new(
             account.id,
             mailbox,
-            base + chrono::Duration::minutes(i as i64),
+            base + jiff::SignedDuration::from_mins(i as i64),
         );
         message.from = vec![EmailAddress::new(
             Some(format!("Sender {}", i % 500)),
@@ -159,14 +160,17 @@ async fn churn(database: Store, stop: &AtomicBool) {
     }
 }
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2020, 6, 1, 0, 0, 0).unwrap()
+fn now() -> jiff::Timestamp {
+    jiff::civil::datetime(2020, 6, 1, 0, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn one_search(query: &str) -> Duration {
     let corpus = corpus();
     let connection = corpus.database.connect().await.expect("checkout");
-    let parsed = parse(query, now().date_naive());
+    let parsed = parse(query, jiff::tz::Offset::UTC.to_datetime(now()).date());
     let request = SearchRequest {
         mailboxes: None,
         account: AccountScope::Account(corpus.account_id),

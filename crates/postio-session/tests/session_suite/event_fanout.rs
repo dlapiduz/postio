@@ -1,4 +1,3 @@
-use chrono::Utc;
 use postio_core::bridge::{Bridge, EventHub, EventStream};
 use postio_core::invocation::{EventEnvelope, InvocationOutcome};
 use postio_core::state::SharedState;
@@ -20,7 +19,7 @@ async fn world() -> World {
         let connection = database.connect().await.expect("a connection");
         let (account, inbox) = test_support::account_with_inbox(&connection).await;
         test_support::mailbox(&connection, &account, "Archive").await;
-        let mut message = Message::new(account.id, inbox, Utc::now());
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
         MessageRepository::new(&connection)
             .create(&mut message)
             .await

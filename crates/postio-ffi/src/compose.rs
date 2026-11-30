@@ -139,7 +139,7 @@ pub(crate) fn to_ffi(draft: &Draft, from: String, path: String) -> DraftFfi {
                 size: postio_ui::format::human_size(attachment.size),
             })
             .collect(),
-        remind_at: draft.remind_at.map(|at| at.timestamp_millis()),
+        remind_at: draft.remind_at.map(|at| at.as_millisecond()),
         labels: draft
             .labels
             .iter()
@@ -180,7 +180,7 @@ pub(crate) fn from_ffi(base: Draft, edited: &DraftFfi) -> Draft {
     draft.rich = edited.rich;
     draft.remind_at = edited
         .remind_at
-        .and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis);
+        .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok());
     draft.labels = edited
         .labels
         .iter()
@@ -267,11 +267,11 @@ pub struct SchedulePresetFfi {
 /// `postio_ui::compose::schedule_presets`'s.
 #[uniffi::export]
 pub fn schedule_presets() -> Vec<SchedulePresetFfi> {
-    postio_ui::compose::schedule_presets(chrono::Local::now())
+    postio_ui::compose::schedule_presets(jiff::ZonedDateTime::now())
         .into_iter()
         .map(|preset| SchedulePresetFfi {
             label: preset.label.to_owned(),
-            when: preset.when.timestamp_millis(),
+            when: preset.when.timestamp().as_millisecond(),
         })
         .collect()
 }
@@ -318,7 +318,9 @@ pub fn draft_summary(draft: DraftFfi) -> String {
 /// milliseconds), in the local zone.
 #[uniffi::export]
 pub fn draft_saved_words(at: i64) -> String {
-    let at = chrono::DateTime::<chrono::Utc>::from_timestamp_millis(at).unwrap_or_default();
+    let at = jiff::Timestamp::from_millisecond(at)
+        .ok()
+        .unwrap_or_default();
     postio_ui::compose::saved_at(at)
 }
 
@@ -328,17 +330,17 @@ pub fn draft_saved_words(at: i64) -> String {
 #[uniffi::export]
 pub fn remind_meaning(at: Option<i64>) -> String {
     postio_ui::compose::remind_meaning(
-        at.and_then(chrono::DateTime::<chrono::Utc>::from_timestamp_millis),
+        at.and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok()),
     )
 }
 
 #[uniffi::export]
 pub fn remind_presets() -> Vec<SchedulePresetFfi> {
-    postio_ui::schedule::remind_presets(postio_ui::clock::now())
+    postio_ui::schedule::remind_presets((postio_ui::clock::now()).clone())
         .into_iter()
         .map(|(label, when)| SchedulePresetFfi {
             label: label.to_owned(),
-            when: when.timestamp_millis(),
+            when: when.timestamp().as_millisecond(),
         })
         .collect()
 }

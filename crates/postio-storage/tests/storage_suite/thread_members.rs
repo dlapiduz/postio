@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_model::listing::MarkerKind;
 use postio_model::{
     AccountId, Draft, EmailAddress, Line, MailboxId, Message, MessageBody, MessageId, RfcMessageId,
@@ -10,8 +9,12 @@ use postio_storage::repository::{
 };
 use postio_storage::test_support::{self, counting::counted_async};
 
-fn at(minutes: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 9, 21, 9, 0, 0).unwrap() + chrono::TimeDelta::minutes(minutes)
+fn at(minutes: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 9, 21, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_mins(minutes)
 }
 
 struct Seed<'a> {

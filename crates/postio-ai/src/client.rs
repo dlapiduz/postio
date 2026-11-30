@@ -206,7 +206,7 @@ impl Client {
         };
         let (host, port) = self.endpoint.log_target();
         egress.record(EgressEvent {
-            at: chrono::Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: EgressSubsystem::Model,
             account,
             host,

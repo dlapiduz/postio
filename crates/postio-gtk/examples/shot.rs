@@ -932,8 +932,8 @@ fn stage(
             if !settle_until(|| composer.test_attachment_count() == 1) {
                 return Err("the attachment never landed".into());
             }
-            let due = chrono::Local::now() + chrono::Duration::days(3);
-            composer.set_remind_at(Some(due.with_timezone(&chrono::Utc)));
+            let due = jiff::ZonedDateTime::now() + jiff::SignedDuration::from_hours(24 * 3);
+            composer.set_remind_at(Some(due.timestamp()));
             let typed = Instant::now();
             settle_until(|| typed.elapsed() > Duration::from_millis(500));
         }

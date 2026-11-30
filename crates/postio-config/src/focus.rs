@@ -1,6 +1,6 @@
 use std::fmt;
 
-use chrono::{NaiveTime, Weekday};
+use jiff::civil::{Time, Weekday};
 use postio_model::EmailAddress;
 use serde::{Deserialize, Serialize};
 
@@ -243,9 +243,9 @@ pub struct DigestRule {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Due {
-    Daily { at: NaiveTime },
-    Weekly { day: Weekday, at: NaiveTime },
-    Monthly { day: u32, at: NaiveTime },
+    Daily { at: Time },
+    Weekly { day: Weekday, at: Time },
+    Monthly { day: u32, at: Time },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -294,7 +294,7 @@ impl DigestRule {
             queries,
             cadence: cadence.to_owned(),
             day,
-            at: at.format("%H:%M").to_string(),
+            at: at.strftime("%H:%M").to_string(),
             extras: Extras::default(),
         }
     }
@@ -366,38 +366,38 @@ impl FocusConfig {
     }
 }
 
-fn time_of_day(text: &str) -> Option<NaiveTime> {
+fn time_of_day(text: &str) -> Option<Time> {
     let (hour, minute) = text.trim().split_once(':')?;
     let digits = |part: &str, widths: std::ops::RangeInclusive<usize>| {
         (widths.contains(&part.len()) && part.bytes().all(|byte| byte.is_ascii_digit()))
-            .then(|| part.parse::<u32>().ok())
+            .then(|| part.parse::<i8>().ok())
             .flatten()
     };
-    NaiveTime::from_hms_opt(digits(hour, 1..=2)?, digits(minute, 2..=2)?, 0)
+    Time::new(digits(hour, 1..=2)?, digits(minute, 2..=2)?, 0, 0).ok()
 }
 
 fn weekday_name(day: Weekday) -> &'static str {
     match day {
-        Weekday::Mon => "monday",
-        Weekday::Tue => "tuesday",
-        Weekday::Wed => "wednesday",
-        Weekday::Thu => "thursday",
-        Weekday::Fri => "friday",
-        Weekday::Sat => "saturday",
-        Weekday::Sun => "sunday",
+        Weekday::Monday => "monday",
+        Weekday::Tuesday => "tuesday",
+        Weekday::Wednesday => "wednesday",
+        Weekday::Thursday => "thursday",
+        Weekday::Friday => "friday",
+        Weekday::Saturday => "saturday",
+        Weekday::Sunday => "sunday",
     }
 }
 
 fn weekday(name: &str) -> Option<Weekday> {
     let name = name.trim().to_ascii_lowercase();
     [
-        ("monday", Weekday::Mon),
-        ("tuesday", Weekday::Tue),
-        ("wednesday", Weekday::Wed),
-        ("thursday", Weekday::Thu),
-        ("friday", Weekday::Fri),
-        ("saturday", Weekday::Sat),
-        ("sunday", Weekday::Sun),
+        ("monday", Weekday::Monday),
+        ("tuesday", Weekday::Tuesday),
+        ("wednesday", Weekday::Wednesday),
+        ("thursday", Weekday::Thursday),
+        ("friday", Weekday::Friday),
+        ("saturday", Weekday::Saturday),
+        ("sunday", Weekday::Sunday),
     ]
     .into_iter()
     .find(|(full, _)| name == *full || name == full[..3])

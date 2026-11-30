@@ -289,7 +289,7 @@ pub fn opening_makes_no_connection_and_privacy_lists_the_log() {
             "opening Focus made an outbound connection"
         );
         log.record(&postio_model::egress::EgressEvent {
-            at: chrono::Utc::now(),
+            at: jiff::Timestamp::now(),
             subsystem: postio_model::egress::EgressSubsystem::Imap,
             account: Some(fixture.account.id),
             host: "imap.example.com".to_owned(),

@@ -8,6 +8,7 @@ import PostioKit
 public enum TypingResponder {
     public static func isTyping(_ responder: NSResponder?) -> Bool {
         guard let responder else { return false }
+        if let text = responder as? NSTextView, !text.isEditable { return false }
         if responder is NSTextInputClient { return true }
         // `NSTextField` is an `NSControl`, not an input client, in the moment before its editor is
         // installed.

@@ -10,7 +10,7 @@ public struct ScopeFooterWords: Equatable {
 
     public init(_ view: FooterViewFfi) {
         title = view.title
-        hints = view.keys.map { FocusHintRow.Hint(cap: $0.cap, label: $0.label) }
+        hints = view.keys.map { FocusHintRow.Hint(cap: KeyCapSpelling.cap($0.cap) ?? $0.cap, label: $0.label) }
         note = view.note
     }
 }

@@ -1,16 +1,12 @@
 //! `upsert_batch` once read every local copy awaiting a server identity into a map per batch, a
 //! full scan (#942); the rows a batch reads are the instrument: the fix reads none for a message
 //! the server can place by uid.
-
-use chrono::{TimeZone, Utc};
 use postio_model::{MailboxId, Message, RemoteId, RfcMessageId, Uid, UidValidity};
 use postio_storage::repository::MessageRepository;
 use postio_storage::test_support::{self, counting};
 
-fn at(seconds: i64) -> chrono::DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 fn from_server(mailbox: MailboxId, account: postio_model::AccountId, n: u32) -> Message {

@@ -6,7 +6,6 @@ use std::fmt;
 use std::future::Future;
 use std::pin::Pin;
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ListScope;
@@ -30,14 +29,14 @@ pub struct MessageSummary {
     pub subject: Option<String>,
     pub preview: Option<String>,
     /// What the row says, and the order of every list but a folder's, which a woken snooze tops.
-    pub received_at: DateTime<Utc>,
+    pub received_at: jiff::Timestamp,
     pub seen: bool,
     pub flagged: bool,
     pub answered: bool,
     /// Carried to the row, not flattened to a bool: Drafts and the Outbox must tell editing,
     /// failed, unconfirmed and queued apart (#1491).
     pub send_state: Option<crate::DraftState>,
-    pub send_at: Option<DateTime<Utc>>,
+    pub send_at: Option<jiff::Timestamp>,
     pub has_attachments: bool,
     pub thread_count: u32,
     /// Empty for received mail; in Drafts and the Outbox the sender is the person themselves, so
@@ -65,7 +64,7 @@ pub struct ThreadSummary {
     pub unread_count: u32,
     pub flagged: bool,
     pub has_attachments: bool,
-    pub last_at: DateTime<Utc>,
+    pub last_at: jiff::Timestamp,
     /// Read with the page, so drawing reads no body, and only for Focus's own scopes; other scopes
     /// answer `None`.
     #[serde(default)]
@@ -97,7 +96,7 @@ pub struct MarkerSummary {
     #[serde(default)]
     pub clash: Option<String>,
     #[serde(default)]
-    pub moved_from: Option<DateTime<Utc>>,
+    pub moved_from: Option<jiff::Timestamp>,
     pub notice: bool,
 }
 
@@ -112,10 +111,10 @@ pub enum MarkerKind {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 pub enum MarkerWhen {
     Event {
-        starts_at: DateTime<Utc>,
-        ends_at: DateTime<Utc>,
+        starts_at: jiff::Timestamp,
+        ends_at: jiff::Timestamp,
     },
-    Due(DateTime<Utc>),
+    Due(jiff::Timestamp),
 }
 
 /// The `-ing` states last while the reply waits in the outbox and can still be taken back.
@@ -139,21 +138,21 @@ pub enum Surfaced {
         count: u32,
         senders: Vec<EmailAddress>,
         summary_line: Option<String>,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
         position: u32,
     },
     Reminder {
         reminder: crate::ids::ReminderId,
         thread: ThreadId,
-        since: DateTime<Utc>,
+        since: jiff::Timestamp,
         representative: MessageSummary,
-        at: DateTime<Utc>,
+        at: jiff::Timestamp,
         position: u32,
     },
 }
 
 impl Surfaced {
-    pub fn at(&self) -> DateTime<Utc> {
+    pub fn at(&self) -> jiff::Timestamp {
         match self {
             Surfaced::Digest { at, .. } | Surfaced::Reminder { at, .. } => *at,
         }
@@ -301,10 +300,10 @@ pub trait MailStore: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use chrono::TimeZone as _;
 
-    fn at(hour: u32) -> DateTime<Utc> {
-        Utc.with_ymd_and_hms(2026, 9, 27, hour, 0, 0).unwrap()
+    fn at(hour: u32) -> jiff::Timestamp {
+        "2026-09-27T00:00:00Z".parse::<jiff::Timestamp>().unwrap()
+            + jiff::SignedDuration::from_hours(i64::from(hour))
     }
 
     fn row(marker: Option<MarkerSummary>) -> ThreadSummary {

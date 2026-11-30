@@ -417,22 +417,19 @@ pub struct ReminderNotice {
     pub body: String,
 }
 
-pub fn reminder<Z: chrono::TimeZone>(
+pub fn reminder(
     event: i64,
     title: &str,
-    starts: chrono::DateTime<chrono::Utc>,
-    now: chrono::DateTime<chrono::Utc>,
+    starts: jiff::Timestamp,
+    now: jiff::Timestamp,
     missed: bool,
-    zone: &Z,
-) -> ReminderNotice
-where
-    Z::Offset: std::fmt::Display,
-{
-    let at = starts.with_timezone(zone).format("%H:%M");
+    zone: &jiff::tz::TimeZone,
+) -> ReminderNotice {
+    let at = starts.to_zoned_datetime(zone.clone()).strftime("%H:%M");
     let body = if missed {
         format!("While Postio was closed: {title} at {at}")
     } else {
-        let minutes = (starts - now).num_minutes();
+        let minutes = starts.duration_since(now).as_mins();
         match minutes {
             ..=0 => format!("{title} \u{b7} {at} \u{b7} now"),
             1..=59 => format!("{title} \u{b7} {at} \u{b7} in {minutes} min"),
@@ -440,7 +437,7 @@ where
         }
     };
     ReminderNotice {
-        identifier: format!("reminder-{event}-{}", starts.timestamp()),
+        identifier: format!("reminder-{event}-{}", starts.as_second()),
         title: if missed {
             "Missed reminder"
         } else {
@@ -453,20 +450,22 @@ where
 
 #[cfg(test)]
 mod reminder_tests {
-    use chrono::{Duration, TimeZone, Utc};
 
     use super::reminder;
 
     #[test]
     fn a_reminder_says_what_when_and_how_soon_and_a_missed_one_says_so() {
-        let starts = Utc.with_ymd_and_hms(2026, 11, 24, 9, 30, 0).unwrap();
+        let starts = jiff::civil::datetime(2026, 11, 24, 9, 30, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap()
+            .timestamp();
         let soon = reminder(
             7,
             "Standup",
             starts,
-            starts - Duration::minutes(10),
+            starts - jiff::SignedDuration::from_mins(10),
             false,
-            &Utc,
+            &jiff::tz::TimeZone::UTC,
         );
         assert_eq!(soon.body, "Standup \u{b7} 09:30 \u{b7} in 10 min");
         assert_eq!(soon.title, "Reminder");
@@ -475,14 +474,22 @@ mod reminder_tests {
             7,
             "Standup",
             starts,
-            starts + Duration::hours(2),
+            starts + jiff::SignedDuration::from_hours(2),
             true,
-            &Utc,
+            &jiff::tz::TimeZone::UTC,
         );
         assert_eq!(missed.body, "While Postio was closed: Standup at 09:30");
         assert_ne!(
             soon.identifier,
-            reminder(8, "Standup", starts, starts, false, &Utc).identifier
+            reminder(
+                8,
+                "Standup",
+                starts,
+                starts,
+                false,
+                &jiff::tz::TimeZone::UTC
+            )
+            .identifier
         );
     }
 }

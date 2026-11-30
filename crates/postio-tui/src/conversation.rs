@@ -2,7 +2,6 @@
 //! what drawing this message needs, read when it is shown.
 
 use crate::reader::{Block, Rendered};
-use chrono::{DateTime, Utc};
 use postio_model::MessageId;
 use postio_ui::terminal::SafeText;
 
@@ -12,7 +11,7 @@ pub struct Member {
     pub from: SafeText,
     /// For the remote-image allow list.
     pub address: Option<String>,
-    pub when: DateTime<Utc>,
+    pub when: jiff::Timestamp,
     pub body: Option<Rendered>,
     pub held_back: postio_ui::reader::document::HeldBack,
     /// Kept to draw it again the other way (`view_original`).
@@ -35,7 +34,7 @@ impl Member {
             id,
             from: SafeText::default(),
             address: None,
-            when: DateTime::default(),
+            when: jiff::Timestamp::default(),
             body: None,
             held_back: Default::default(),
             source: None,

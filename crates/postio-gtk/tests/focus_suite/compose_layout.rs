@@ -234,6 +234,21 @@ fn family_drawing(label: &gtk::Label, at: usize) -> Option<String> {
     }
 }
 
+fn family_asked(label: &gtk::Label, at: usize) -> Option<String> {
+    let at = u32::try_from(at).ok()?;
+    label
+        .attributes()?
+        .attributes()
+        .into_iter()
+        .filter(|attribute| attribute.type_() == gtk::pango::AttrType::Family)
+        .filter(|attribute| (attribute.start_index()..attribute.end_index()).contains(&at))
+        .find_map(|attribute| {
+            attribute
+                .downcast_ref::<gtk::pango::AttrString>()
+                .map(|family| family.value().to_string())
+        })
+}
+
 pub fn a_shift_in_a_keycap_is_drawn_as_an_arrow() {
     crate::gtk_case(async {
         let (_window, dialog) = composing(None).await;
@@ -252,8 +267,13 @@ pub fn a_shift_in_a_keycap_is_drawn_as_an_arrow() {
             let text = cap.text();
             let at = text.find('\u{21e7}').expect("a shift");
             assert_eq!(
-                family_drawing(&cap, at).as_deref(),
+                family_asked(&cap, at).as_deref(),
                 Some("Adwaita Sans"),
+                "the shift in {text:?} asks for no face of its own, so the cap's Adwaita Mono draws it"
+            );
+            assert_ne!(
+                family_drawing(&cap, at).as_deref(),
+                Some("Adwaita Mono"),
                 "the shift in {text:?} is drawn in Adwaita Mono, whose hairline ⇧ reads as an empty box at cap size"
             );
         }
@@ -494,7 +514,9 @@ pub fn the_dialog_follows_the_message_dialogs_size_rule() {
         };
         fits("with no reminder");
         let composer = window.composer().expect("the composer");
-        composer.set_remind_at(Some(chrono::Utc::now() + chrono::Duration::days(3)));
+        composer.set_remind_at(Some(
+            jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24 * 3),
+        ));
         crate::settle();
         fits("with a reminder chosen");
         assert_eq!(

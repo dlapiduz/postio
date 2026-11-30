@@ -207,8 +207,8 @@ impl Session {
                         .map_or_else(|| "Someone".to_owned(), |from| from.display().to_owned()),
                     when: message
                         .best_date()
-                        .with_timezone(&chrono::Local)
-                        .format("%a %-d %b %H:%M")
+                        .to_zoned_datetime(jiff::tz::TimeZone::system())
+                        .strftime("%a %-d %b %H:%M")
                         .to_string(),
                     text,
                 });

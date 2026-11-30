@@ -1,7 +1,5 @@
 //! Protocol-neutral results; they stop short of `postio_model::Message` because a backend does not
 //! know local ids.
-
-use chrono::{DateTime, Utc};
 use postio_model::{
     AccountId, Attachment, BodyState, Disposition, EmailAddress, FlagSet, Mailbox, MailboxId,
     MailboxRole, Message, MessageId, ModSeq, RfcMessageId, Uid, UidValidity,
@@ -144,7 +142,7 @@ pub struct MailboxStatus {
 /// fetch: not in `ENVELOPE`, and JWZ threading needs `references`.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Envelope {
-    pub date: Option<DateTime<Utc>>,
+    pub date: Option<jiff::Timestamp>,
     pub subject: Option<String>,
     pub from: Vec<EmailAddress>,
     pub sender: Option<EmailAddress>,
@@ -342,7 +340,7 @@ pub struct FetchedMessage {
     pub uid_validity: UidValidity,
     pub mod_seq: Option<ModSeq>,
     pub flags: FlagSet,
-    pub internal_date: DateTime<Utc>,
+    pub internal_date: jiff::Timestamp,
     pub size: u64,
     pub envelope: Option<Envelope>,
     pub structure: Option<BodyStructure>,
@@ -433,7 +431,7 @@ pub struct AppendMessage {
     pub raw: Vec<u8>,
     pub flags: FlagSet,
     /// The `INTERNALDATE` to claim; the server's clock is used when absent.
-    pub internal_date: Option<DateTime<Utc>>,
+    pub internal_date: Option<jiff::Timestamp>,
 }
 
 impl AppendMessage {
@@ -450,7 +448,7 @@ impl AppendMessage {
         self
     }
 
-    pub fn with_internal_date(mut self, internal_date: DateTime<Utc>) -> Self {
+    pub fn with_internal_date(mut self, internal_date: jiff::Timestamp) -> Self {
         self.internal_date = Some(internal_date);
         self
     }

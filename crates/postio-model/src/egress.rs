@@ -3,7 +3,6 @@
 //! Defined here because the connecting crates and `postio-storage` cannot depend on each other.
 //! A row is ids, counts and outcomes, never content.
 
-use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 
 use crate::ids::AccountId;
@@ -66,7 +65,7 @@ impl EgressOutcome {
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct EgressEvent {
-    pub at: DateTime<Utc>,
+    pub at: jiff::Timestamp,
     pub subsystem: EgressSubsystem,
     /// `None` before an account exists, e.g. discovery during onboarding.
     pub account: Option<AccountId>,

@@ -75,12 +75,12 @@ async fn a_surfaced_row_s_position_is_one_statement() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
-    let now = chrono::Utc::now();
+    let now = jiff::Timestamp::now();
     for minutes in 0..5 {
         let mut message = postio_model::Message::new(
             account.id,
             inbox,
-            now - chrono::TimeDelta::minutes(minutes),
+            now - jiff::SignedDuration::from_mins(minutes),
         );
         postio_storage::repository::MessageRepository::new(&connection)
             .create(&mut message)
@@ -93,7 +93,7 @@ async fn a_surfaced_row_s_position_is_one_statement() {
     let position = threads
         .focus_position(
             &[(account.id, inbox)],
-            now - chrono::TimeDelta::seconds(150),
+            now - jiff::SignedDuration::from_secs(150),
         )
         .await
         .expect("a count");

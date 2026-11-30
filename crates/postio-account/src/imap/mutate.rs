@@ -2,8 +2,6 @@
 //! empty list: the wire carries sequence numbers and this layer keeps no sequence-to-UID map, since
 //! a plausible wrong id is worse than none; callers resync.
 //! A destination UID is reported only when the server sent `COPYUID`/`APPENDUID`.
-
-use chrono::{SubsecRound, Utc};
 use io_imap::client::ImapClientAsync;
 use io_imap::rfc3501::append::ImapMessageAppendOptions;
 use io_imap::rfc3501::copy::{ImapCopyUid, ImapMessageCopyOptions};
@@ -351,8 +349,8 @@ fn wire_flags(flags: &FlagSet) -> BackendResult<Vec<WireFlag<'static>>> {
 }
 
 /// IMAP carries whole seconds, so a sub-second timestamp is truncated rather than refused.
-fn wire_date(at: chrono::DateTime<Utc>) -> BackendResult<WireDateTime> {
-    let at = at.trunc_subsecs(0).fixed_offset();
+fn wire_date(at: jiff::Timestamp) -> BackendResult<WireDateTime> {
+    let at = crate::chrono_edge::to_wire(at);
     WireDateTime::try_from(at).map_err(|error| BackendError::Protocol {
         reason: format!("{at} is not a date IMAP can carry: {error}"),
     })
@@ -485,13 +483,13 @@ mod tests {
 
     #[test]
     fn a_sub_second_internal_date_is_truncated_rather_than_refused() {
-        let at = chrono::DateTime::parse_from_rfc3339("2026-08-23T12:00:00.750Z")
-            .expect("a valid timestamp")
-            .with_timezone(&Utc);
+        let at: jiff::Timestamp = "2026-08-23T12:00:00.750Z"
+            .parse()
+            .expect("a valid timestamp");
 
         let carried = wire_date(at).expect("a carryable date");
 
         assert_eq!(carried.as_ref().timestamp_subsec_nanos(), 0);
-        assert_eq!(carried.as_ref().timestamp(), at.timestamp());
+        assert_eq!(carried.as_ref().timestamp(), at.as_second());
     }
 }

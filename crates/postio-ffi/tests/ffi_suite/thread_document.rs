@@ -1,13 +1,10 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_ffi::{Session, SessionOptions};
 use postio_model::{AccountId, BodyState, EmailAddress, MailboxId, Message, Thread};
 use postio_storage::repository::{MessageRepository, StoredBody, ThreadRepository};
 use postio_storage::test_support;
 
-fn at(seconds: i64) -> DateTime<Utc> {
-    Utc.timestamp_opt(1_770_000_000 + seconds, 0)
-        .single()
-        .unwrap()
+fn at(seconds: i64) -> jiff::Timestamp {
+    jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()
 }
 
 async fn message(

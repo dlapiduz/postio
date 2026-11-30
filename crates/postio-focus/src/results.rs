@@ -2,10 +2,6 @@
 //! it. The query is edited only through `postio_search::edit`; rows are a window over the matching
 //! conversations, Top hits first, then newest month first; pages of fifty are read when wanted.
 
-use std::collections::{BTreeMap, BTreeSet};
-use std::time::Duration;
-
-use chrono::{DateTime, Local, NaiveDate};
 use postio_core::{CommandId, Keymap};
 use postio_model::{MailboxId, MessageId, ThreadId, ThreadView};
 use postio_search::ParsedQuery;
@@ -18,6 +14,8 @@ use postio_search::results::{
 };
 use postio_ui::hints::Hint;
 use postio_ui::search_view::{self as words, FilterKind, ResultChild};
+use std::collections::{BTreeMap, BTreeSet};
+use std::time::Duration;
 
 use crate::dropdown::{self, Run};
 use crate::feed::Step;
@@ -177,7 +175,7 @@ pub struct ResultRow {
     pub passage: Vec<Run>,
     pub folder: String,
     pub date: String,
-    pub at: chrono::DateTime<chrono::Utc>,
+    pub at: jiff::Timestamp,
     pub checked: bool,
     pub accessible: String,
 }
@@ -387,7 +385,7 @@ pub(crate) fn clause_of(
     field: &str,
     value: &str,
     negated: bool,
-    today: NaiveDate,
+    today: jiff::civil::Date,
 ) -> Option<Clause> {
     let value = if value.contains(char::is_whitespace) {
         format!("\"{}\"", value.replace('"', ""))
@@ -438,7 +436,7 @@ impl Frame {
 
 pub(crate) struct Words<'a> {
     pub(crate) keymap: &'a Keymap,
-    pub(crate) now: DateTime<Local>,
+    pub(crate) now: jiff::ZonedDateTime,
     pub(crate) folders: &'a [(MailboxId, String)],
     pub(crate) owners: &'a [(MailboxId, String)],
 }
@@ -662,7 +660,12 @@ impl Results {
         let messages = words::person_messages(person.received + person.sent);
         let last = person
             .last
-            .map(|last| words::hit_date(last.with_timezone(&Local), with.now))
+            .map(|last| {
+                words::hit_date(
+                    last.to_zoned_datetime(jiff::tz::TimeZone::system()),
+                    with.now.clone(),
+                )
+            })
             .unwrap_or_default();
         Some(PersonRow {
             accessible: words::person_accessible(&name, &person.address, &messages, &last),
@@ -722,7 +725,11 @@ impl Results {
             .as_ref()
             .map(postio_ui::command_bar::said_of)
             .unwrap_or_default();
-        let date = words::hit_date(hit.received_at.with_timezone(&Local), with.now);
+        let date = words::hit_date(
+            hit.received_at
+                .to_zoned_datetime(jiff::tz::TimeZone::system()),
+            with.now.clone(),
+        );
         let meta = words::file_meta(&sender, &date, hit.size);
         let name_terms: Vec<String> = self.terms.clone();
         let name = dropdown::marked(
@@ -869,7 +876,7 @@ impl Results {
     pub(crate) fn no_results_view(
         &self,
         keymap: &Keymap,
-        today: NaiveDate,
+        today: jiff::civil::Date,
         names: &QueryNames<'_>,
     ) -> Option<NoResultsView> {
         let none = self.none.as_ref()?;
@@ -1478,7 +1485,7 @@ impl Results {
             .and_then(|person| person.name.clone())
     }
 
-    pub(crate) fn query_view(&self, today: NaiveDate, names: &QueryNames<'_>) -> QueryView {
+    pub(crate) fn query_view(&self, today: jiff::civil::Date, names: &QueryNames<'_>) -> QueryView {
         let name_of = |address: &str| self.name_of(address).or_else(|| (names.lookup)(address));
         let ringed = self.loosened_token();
         let mut chips = Vec::new();
@@ -1603,7 +1610,7 @@ impl Results {
             ));
         }
         let months = self.month_bars();
-        let today = with.now.date_naive();
+        let today = with.now.date();
         let range = self.range(today, false);
         let groups = self
             .spans()
@@ -1724,7 +1731,7 @@ impl Results {
             return None;
         }
         if popover.kind == FilterKind::Date {
-            let today = with.now.date_naive();
+            let today = with.now.date();
             let what = self
                 .range(today, false)
                 .unwrap_or_else(|| words::date_presets(today)[0].label.to_lowercase());
@@ -1732,15 +1739,14 @@ impl Results {
         }
         let filters = self.filters();
         let name_of = |address: &str| self.name_of(address);
-        let what =
-            words::filter_button_label(popover.kind, &filters, &name_of, with.now.date_naive());
+        let what = words::filter_button_label(popover.kind, &filters, &name_of, with.now.date());
         let what = what
             .split_once(": ")
             .map_or(what.as_str(), |(_, value)| value);
         Some(words::previewing(what))
     }
 
-    fn offers(&self, today: NaiveDate) -> Vec<Offer> {
+    fn offers(&self, today: jiff::civil::Date) -> Vec<Offer> {
         let Some(popover) = self.popover.as_ref() else {
             return Vec::new();
         };
@@ -1843,7 +1849,7 @@ impl Results {
             })
     }
 
-    pub(crate) fn popover_view(&self, today: NaiveDate) -> Option<PopoverView> {
+    pub(crate) fn popover_view(&self, today: jiff::civil::Date) -> Option<PopoverView> {
         let popover = self.popover.as_ref()?;
         let offers = self.offers(today);
         let largest = offers
@@ -1941,7 +1947,7 @@ impl Results {
         &self,
         token: u64,
         exclude: bool,
-        today: NaiveDate,
+        today: jiff::civil::Date,
     ) -> Option<postio_search::edit::Edit> {
         use postio_search::edit::Edit;
         let offer = self
@@ -1989,7 +1995,7 @@ impl Results {
         months
             .iter()
             .map(|month| MonthBar {
-                label: month.month.format("%b").to_string(),
+                label: month.month.strftime("%b").to_string(),
                 conversations: month.conversations,
                 count: words::facet_count(month.conversations, capped),
                 height: month.conversations as f64 / tallest as f64,
@@ -1997,25 +2003,30 @@ impl Results {
                     && after.is_none_or(|after| {
                         month
                             .month
-                            .checked_add_months(chrono::Months::new(1))
-                            .is_some_and(|end| end > after)
+                            .checked_add(jiff::Span::new().months(1))
+                            .is_ok_and(|end| end > after)
                     })
                     && before.is_none_or(|before| month.month < before),
             })
             .collect()
     }
 
-    fn range(&self, today: NaiveDate, year: bool) -> Option<String> {
+    fn range(&self, today: jiff::civil::Date, year: bool) -> Option<String> {
         let (first, last) = self.range_months(today)?;
         Some(words::month_range(first, last, year))
     }
 
-    fn range_months(&self, today: NaiveDate) -> Option<(NaiveDate, NaiveDate)> {
+    fn range_months(
+        &self,
+        today: jiff::civil::Date,
+    ) -> Option<(jiff::civil::Date, jiff::civil::Date)> {
         let (after, before) = self.dates();
         if after.is_none() && before.is_none() {
             return None;
         }
-        let last = before.and_then(|before| before.pred_opt()).unwrap_or(today);
+        let last = before
+            .and_then(|before| before.yesterday().ok())
+            .unwrap_or(today);
         let first = after.unwrap_or_else(|| {
             self.frame
                 .as_ref()
@@ -2027,21 +2038,20 @@ impl Results {
     fn stepped(
         &self,
         back: bool,
-        today: NaiveDate,
-    ) -> Option<(Option<NaiveDate>, Option<NaiveDate>)> {
-        use chrono::{Datelike, Months};
-        let this = today.with_day(1)?;
-        let next = this.checked_add_months(Months::new(1))?;
+        today: jiff::civil::Date,
+    ) -> Option<(Option<jiff::civil::Date>, Option<jiff::civil::Date>)> {
+        let this = today.first_of_month();
+        let next = this.checked_add(jiff::Span::new().months(1)).ok()?;
         let (after, before) = self.dates();
         if after.is_none() && before.is_none() {
             return back.then_some((Some(this), Some(next)));
         }
         let before = before.or(after.map(|_| next));
-        let shift = |day: NaiveDate| {
+        let shift = |day: jiff::civil::Date| {
             if back {
-                day.checked_sub_months(Months::new(1))
+                day.checked_sub(jiff::Span::new().months(1)).ok()
             } else {
-                day.checked_add_months(Months::new(1))
+                day.checked_add(jiff::Span::new().months(1)).ok()
             }
         };
         let after = match after {
@@ -2058,18 +2068,23 @@ impl Results {
         Some((after, before))
     }
 
-    fn dates(&self) -> (Option<NaiveDate>, Option<NaiveDate>) {
+    fn dates(&self) -> (Option<jiff::civil::Date>, Option<jiff::civil::Date>) {
         dates_of(&self.parsed)
     }
 
-    pub(crate) fn months_to_dates(&self, first: u32, last: u32) -> Option<(NaiveDate, NaiveDate)> {
+    pub(crate) fn months_to_dates(
+        &self,
+        first: u32,
+        last: u32,
+    ) -> Option<(jiff::civil::Date, jiff::civil::Date)> {
         let months = &self.frame.as_ref()?.facets.months;
         let (first, last) = (first.min(last) as usize, first.max(last) as usize);
         let from = months.get(first)?.month;
         let to = months
             .get(last)?
             .month
-            .checked_add_months(chrono::Months::new(1))?;
+            .checked_add(jiff::Span::new().months(1))
+            .ok()?;
         Some((from, to))
     }
 
@@ -2133,7 +2148,11 @@ impl Results {
         .flatten()
         .collect::<Vec<_>>()
         .join(", ");
-        let date = words::hit_date(hit.newest_match.with_timezone(&Local), with.now);
+        let date = words::hit_date(
+            hit.newest_match
+                .to_zoned_datetime(jiff::tz::TimeZone::system()),
+            with.now.clone(),
+        );
         let passage_text: String = passage.iter().map(|run| run.text.as_str()).collect();
         // A row that says "K of M messages match" has said its count: the
         // reason line's matches, which count the subject once too, would
@@ -2326,8 +2345,8 @@ impl Results {
             .and_then(|each| words::sent_to(&each.to))
             .into_iter()
             .chain(std::iter::once(words::sent_at(
-                sent.with_timezone(&Local),
-                with.now,
+                sent.to_zoned_datetime(jiff::tz::TimeZone::system()),
+                with.now.clone(),
             )))
             .chain(words::thread_size(hit.messages))
             .collect();
@@ -2357,8 +2376,10 @@ impl Results {
                     when: words::match_when(
                         &each.found.source,
                         each.from.as_ref(),
-                        each.found.when.map(|when| when.with_timezone(&Local)),
-                        with.now,
+                        each.found
+                            .when
+                            .map(|when| when.to_zoned_datetime(jiff::tz::TimeZone::system())),
+                        with.now.clone(),
                     ),
                     passage,
                     file: matches!(
@@ -2612,7 +2633,7 @@ impl FocusController {
                 buttons: Vec::new(),
             };
         };
-        let mut view = results.query_view(self.bar.now().date_naive(), &names);
+        let mut view = results.query_view(self.bar.now().date(), &names);
         for button in &mut view.buttons {
             button.key = filter_command(button.kind)
                 .and_then(|command| postio_ui::hints::key(self.bar.keymap(), command));
@@ -2633,7 +2654,7 @@ impl FocusController {
         self.results
             .as_ref()
             .and_then(|results| {
-                results.no_results_view(self.bar.keymap(), self.bar.now().date_naive(), &names)
+                results.no_results_view(self.bar.keymap(), self.bar.now().date(), &names)
             })
             .map(|view| Step::Show(Intent::Relaxations(Some(Box::new(view)))))
             .into_iter()
@@ -2886,7 +2907,7 @@ impl FocusController {
                 .map(|view| vec![Step::Show(Intent::SavePopover(Some(Box::new(view))))])
                 .unwrap_or_default(),
             CommandId::StepRangeBack | CommandId::StepRangeForward => {
-                let today = self.bar.now().date_naive();
+                let today = self.bar.now().date();
                 let back = id == CommandId::StepRangeBack;
                 match results.stepped(back, today) {
                     Some((after, before)) => {
@@ -2962,7 +2983,7 @@ impl FocusController {
         if results.query.trim().is_empty() {
             return None;
         }
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         let query = self.query_view();
         let mut chips: Vec<String> = query
             .chips
@@ -3017,7 +3038,7 @@ impl FocusController {
         let Some(results) = self.results.as_ref() else {
             return Vec::new();
         };
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         let name = name.trim();
         let save = crate::SaveSearch {
             query: results.query.clone(),
@@ -3423,7 +3444,7 @@ impl FocusController {
     }
 
     fn results_edit(&mut self, edit: postio_search::edit::Edit) -> Vec<Step> {
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         let stamp = self.stamp();
         let Some(results) = self.results.as_ref() else {
             return Vec::new();
@@ -3446,7 +3467,7 @@ impl FocusController {
     }
 
     fn draw_popover(&self) -> Option<Step> {
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         let view = self.results.as_ref()?.popover_view(today)?;
         Some(Step::Show(Intent::Popover(Some(Box::new(view)))))
     }
@@ -3509,7 +3530,7 @@ impl FocusController {
     /// No words put back the dates it opened on; words that are no date change nothing but what it
     /// says they became.
     fn date_words(&mut self, text: String) -> Vec<Step> {
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         let Some(results) = self.results.as_mut() else {
             return Vec::new();
         };
@@ -3531,7 +3552,7 @@ impl FocusController {
     }
 
     fn date_preset(&mut self, token: u64) -> Vec<Step> {
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         let presets = words::date_presets(today);
         let Some(preset) = usize::try_from(token).ok().and_then(|at| presets.get(at)) else {
             return Vec::new();
@@ -3577,7 +3598,7 @@ impl FocusController {
 
     fn term_edit(&self, edit: TermEdit) -> Option<postio_search::edit::Edit> {
         use postio_search::edit::Edit;
-        let today = self.bar.now().date_naive();
+        let today = self.bar.now().date();
         Some(match edit {
             TermEdit::Add {
                 field,
@@ -3632,7 +3653,7 @@ impl FocusController {
             }
             Input::SearchPopover(kind) => self.open_popover(kind),
             Input::PopoverToggle { token, exclude } => {
-                let today = self.bar.now().date_naive();
+                let today = self.bar.now().date();
                 let edit = self
                     .results
                     .as_ref()
@@ -3670,7 +3691,11 @@ impl FocusController {
     }
 
     pub(crate) fn results_reply(&mut self, reply: Reply) -> Vec<Step> {
-        let now = self.pickers.clock.unwrap_or_else(Local::now);
+        let now = self
+            .pickers
+            .clock
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
         let Some(results) = self.results.as_mut() else {
             return Vec::new();
         };
@@ -3688,7 +3713,7 @@ impl FocusController {
                 let query = results.query.clone();
                 let ways_out = landed.nothing.then(|| Request::Relaxations {
                     query: results.parsed.clone(),
-                    today: self.bar.now().date_naive(),
+                    today: self.bar.now().date(),
                     stamp: results.stamp,
                 });
                 let mut steps = Vec::new();
@@ -3840,8 +3865,8 @@ fn without_field(parsed: &ParsedQuery, field: postio_search::query::Field) -> St
 
 fn date_terms(
     words: &str,
-    today: NaiveDate,
-) -> Option<(Option<NaiveDate>, Option<NaiveDate>, String)> {
+    today: jiff::civil::Date,
+) -> Option<(Option<jiff::civil::Date>, Option<jiff::civil::Date>, String)> {
     if words.trim().is_empty() {
         return None;
     }
@@ -3873,7 +3898,7 @@ fn date_terms(
     Some((after, before, terms))
 }
 
-fn dates_of(parsed: &ParsedQuery) -> (Option<NaiveDate>, Option<NaiveDate>) {
+fn dates_of(parsed: &ParsedQuery) -> (Option<jiff::civil::Date>, Option<jiff::civil::Date>) {
     let mut after = None;
     let mut before = None;
     for clause in parsed.filters().filter(|clause| !clause.negated) {
@@ -3938,7 +3963,7 @@ impl Results {
         &mut self,
         stamp: u64,
         answer: &Result<Vec<ConversationMatch>, String>,
-        now: DateTime<Local>,
+        now: jiff::ZonedDateTime,
     ) -> Option<bool> {
         let expansion = self.expansion.as_mut().filter(|each| each.stamp == stamp)?;
         match answer {
@@ -3956,7 +3981,7 @@ impl Results {
         &mut self,
         thread: ThreadId,
         view: Option<&ThreadView>,
-        now: DateTime<Local>,
+        now: jiff::ZonedDateTime,
     ) -> bool {
         let Some(expansion) = self.expansion.as_mut().filter(|each| each.thread == thread) else {
             return false;
@@ -3969,7 +3994,7 @@ impl Results {
         self.compose_children(now)
     }
 
-    fn compose_children(&mut self, now: DateTime<Local>) -> bool {
+    fn compose_children(&mut self, now: jiff::ZonedDateTime) -> bool {
         let Some(expansion) = self.expansion.as_mut() else {
             return false;
         };
@@ -4212,7 +4237,11 @@ impl FocusController {
         thread: ThreadId,
         view: Option<&ThreadView>,
     ) -> Vec<Step> {
-        let now = self.pickers.clock.unwrap_or_else(Local::now);
+        let now = self
+            .pickers
+            .clock
+            .clone()
+            .unwrap_or_else(postio_ui::clock::now);
         let Some(results) = self.results.as_mut() else {
             return Vec::new();
         };

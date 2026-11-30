@@ -61,7 +61,10 @@ impl World {
     async fn queued(&self) -> Vec<Operation> {
         let connection = self.database.connect().await.expect("a connection");
         OperationQueueRepository::new(&connection)
-            .pending(self.account, chrono::Utc::now() + chrono::Duration::days(1))
+            .pending(
+                self.account,
+                jiff::Timestamp::now() + jiff::SignedDuration::from_hours(24),
+            )
             .await
             .expect("the queue")
             .into_iter()
