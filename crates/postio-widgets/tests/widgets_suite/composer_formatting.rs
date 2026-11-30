@@ -224,3 +224,51 @@ pub fn shift_return_runs_line_break_in_both_views() {
         "the Markdown view writes the break it reads"
     );
 }
+
+pub fn the_rich_view_runs_its_block_commands() {
+    use postio_body::{HeadingLevel, ListKind, Task};
+    let heading = |level| {
+        Some(Block::Heading {
+            level,
+            inlines: vec![t("words")],
+        })
+    };
+    for (command, wanted) in [
+        (CommandId::Heading2, heading(HeadingLevel::Two)),
+        (CommandId::Heading6, heading(HeadingLevel::Six)),
+        (
+            CommandId::CodeBlock,
+            Some(Block::Code {
+                language: None,
+                text: "words".into(),
+            }),
+        ),
+        (
+            CommandId::TaskList,
+            Some(Block::List {
+                kind: ListKind::Bullet,
+                items: vec![postio_body::ListItem {
+                    task: Some(Task::Open),
+                    blocks: vec![Block::Paragraph(vec![t("words")])],
+                }],
+            }),
+        ),
+        (CommandId::Divider, None),
+    ] {
+        let window = Window::default();
+        let composer = native(&window);
+        typed(&composer, "words");
+        composer.dispatch(command);
+        drain();
+        let blocks = composer.document().blocks;
+        match wanted {
+            Some(block) => assert_eq!(blocks.first(), Some(&block), "{command:?}"),
+            None => assert!(blocks.contains(&Block::Rule), "{command:?}: {blocks:?}"),
+        }
+        assert!(
+            !composer.status().contains("Markdown view"),
+            "{command:?} refused: {:?}",
+            composer.status()
+        );
+    }
+}

@@ -308,6 +308,10 @@ const CASES: &[(&str, fn())] = &[
         composer_formatting::shift_return_runs_line_break_in_both_views as fn(),
     ),
     (
+        "composer_formatting::the_rich_view_runs_its_block_commands",
+        composer_formatting::the_rich_view_runs_its_block_commands as fn(),
+    ),
+    (
         "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",
         composer_formatting::a_backslash_keeps_the_marker_after_it_literal as fn(),
     ),

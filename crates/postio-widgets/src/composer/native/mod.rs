@@ -318,12 +318,23 @@ impl ComposerSurface for NativeSurface {
     }
 
     fn command(&self, id: postio_core::CommandId) -> bool {
-        use postio_body::Mark;
+        use postio_body::{BlockKind, HeadingLevel, Mark};
         use postio_core::CommandId;
         let intent = match id {
             CommandId::Strikethrough => EditIntent::ToggleMark(Mark::Strikethrough),
             CommandId::InlineCode => EditIntent::ToggleMark(Mark::Code),
             CommandId::LineBreak => EditIntent::InsertBreak,
+            CommandId::Heading2 => EditIntent::ToggleBlock(BlockKind::Heading(HeadingLevel::Two)),
+            CommandId::Heading3 => EditIntent::ToggleBlock(BlockKind::Heading(HeadingLevel::Three)),
+            CommandId::Heading4 => EditIntent::ToggleBlock(BlockKind::Heading(HeadingLevel::Four)),
+            CommandId::Heading5 => EditIntent::ToggleBlock(BlockKind::Heading(HeadingLevel::Five)),
+            CommandId::Heading6 => EditIntent::ToggleBlock(BlockKind::Heading(HeadingLevel::Six)),
+            CommandId::CodeBlock => EditIntent::ToggleBlock(BlockKind::CodeBlock),
+            CommandId::TaskList => EditIntent::ToggleBlock(BlockKind::TaskList),
+            CommandId::ToggleTask => EditIntent::ToggleTask,
+            CommandId::Indent => EditIntent::Indent,
+            CommandId::Outdent => EditIntent::Outdent,
+            CommandId::Divider => EditIntent::InsertRule,
             _ => return false,
         };
         self.inner.dispatch(intent);
