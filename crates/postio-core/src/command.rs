@@ -552,7 +552,6 @@ commands! {
     ShowNewer => "show_newer",
     ExpandQuoted => "expand_quoted",
     GoToCalendar => "go_to_calendar",
-    CalendarAgenda => "calendar_agenda",
     CalendarPrevious => "calendar_previous",
     CalendarNext => "calendar_next",
     CalendarToday => "calendar_today",
@@ -587,6 +586,17 @@ commands! {
         scope: Option<EditScope> = None,
     } => "save_and_send_event",
     EmailAttendees => "email_attendees",
+    CalendarsPopover => "calendars_popover",
+    ToggleCalendar1 => "toggle_calendar_1",
+    ToggleCalendar2 => "toggle_calendar_2",
+    ToggleCalendar3 => "toggle_calendar_3",
+    ToggleCalendar4 => "toggle_calendar_4",
+    ToggleCalendar5 => "toggle_calendar_5",
+    ToggleCalendar6 => "toggle_calendar_6",
+    ToggleCalendar7 => "toggle_calendar_7",
+    ToggleCalendar8 => "toggle_calendar_8",
+    ToggleCalendar9 => "toggle_calendar_9",
+    ShowAllCalendars => "show_all_calendars",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.

@@ -10,6 +10,7 @@ mod conversation;
 mod cost;
 mod demo;
 mod dwell;
+mod editor_doc;
 mod event;
 mod finder;
 mod focus;
@@ -27,6 +28,7 @@ mod focus_list;
 mod focus_message;
 mod focus_pickers;
 mod focus_reader;
+mod focus_rules;
 mod focus_search;
 mod focus_source;
 mod focus_states;
@@ -38,6 +40,7 @@ mod links;
 mod list;
 mod logging;
 mod mailbox;
+mod markdown_source;
 mod notify;
 mod palette;
 mod parts;
@@ -73,6 +76,10 @@ pub use cost::{
     reader_renders_issued, reader_surfaces_created, reader_surfaces_held,
 };
 pub use dwell::{DwellArmFfi, dwell_on_cursor};
+pub use editor_doc::{
+    EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi, EditorPatchFfi, EditorRunFfi,
+    EditorRunKindFfi,
+};
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};
 pub use focus::{FocusCountsFfi, FocusStripFfi, NoticesFfi};
@@ -83,7 +90,7 @@ pub use focus_calendar::{
     CalendarCardFfi, CalendarCardLineFfi, CalendarChipFfi, CalendarColumnFfi,
     CalendarDayPopoverFfi, CalendarHourFfi, CalendarMonthCellFfi, CalendarMonthFfi,
     CalendarMonthItemFfi, CalendarNowFfi, CalendarPopoverLineFfi, CalendarScreenFfi,
-    CalendarViewFfi, CalendarViewTabFfi, SectionFfi, SectionTabFfi,
+    CalendarViewFfi, CalendarViewTabFfi, SectionFfi, SectionTabFfi, WindowFfi,
 };
 pub use focus_compose::{
     BarActionFfi, ChooserCardFfi, ChooserFfi, ComposerKindFfi, DraftEditFfi, ForwardFormFfi,
@@ -128,6 +135,7 @@ pub use focus_reader::{
     FocusMessageColumnFfi, FocusMessageOpenFfi, FocusReaderDocumentFfi, RenderModeWordsFfi,
     TreatmentFfi, focus_message_column,
 };
+pub use focus_rules::{RuleButtonFfi, RuleRowFfi, RulesListFfi};
 pub use focus_search::{
     ConversationOrderFfi, DropdownRowFfi, DropdownRowKindFfi, DropdownSectionFfi, DropdownStateFfi,
     DropdownViewFfi, FileCardFfi, FileCopyFfi, FilePreviewFfi, FilesHeaderFfi, FilterButtonFfi,
@@ -164,6 +172,12 @@ pub use links::{link_gone, link_unknown, message_link, parse_message_link};
 pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi, mailbox_role_name};
+pub use markdown_source::{
+    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteAttachFfi, RemoteImageFfi,
+    RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
+    markdown_source_strip, remote_image_words, remote_images, remote_images_warning,
+    unlink_remote_image,
+};
 pub use notify::{
     MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, SuppressedFfi,
     decide_notification,

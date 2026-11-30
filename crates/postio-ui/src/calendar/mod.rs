@@ -3,7 +3,10 @@ pub mod editor;
 pub mod grid;
 pub mod load;
 pub mod month;
+pub mod popover;
+pub mod quick_add;
 pub mod screen;
+pub mod settings;
 
 use jiff::civil::Weekday;
 use postio_model::calendar::{

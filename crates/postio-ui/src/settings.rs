@@ -7,6 +7,7 @@ pub enum Section {
     Accounts,
     /// Kept in the store, not `config.toml`; the terminal has no pane.
     Contacts,
+    Calendars,
     Filtering,
     Filters,
     Composing,
@@ -40,9 +41,10 @@ impl Group {
 }
 
 impl Section {
-    pub const ALL: [Section; 11] = [
+    pub const ALL: [Section; 12] = [
         Section::Accounts,
         Section::Contacts,
+        Section::Calendars,
         Section::Filtering,
         Section::Filters,
         Section::Composing,
@@ -58,6 +60,7 @@ impl Section {
         match self {
             Section::Accounts
             | Section::Contacts
+            | Section::Calendars
             | Section::Filtering
             | Section::Filters
             | Section::Composing => Group::Mail,
@@ -78,6 +81,7 @@ impl Section {
             Section::Keyboard => "keys",
             Section::Accounts => "accounts",
             Section::Contacts => "contacts",
+            Section::Calendars => "calendars",
             Section::Filtering => "focus",
             Section::Sync => "sync",
             Section::Filters => "saved_searches",
@@ -92,6 +96,7 @@ impl Section {
         match self {
             Section::Accounts => "Accounts",
             Section::Contacts => crate::contacts_settings::TITLE,
+            Section::Calendars => crate::calendar::settings::TITLE,
             Section::Filtering => "Filtering",
             Section::Filters => "Saved searches",
             Section::Composing => "Composing",
@@ -108,6 +113,7 @@ impl Section {
         match self {
             Section::Accounts => "Every account this installation signs in to.",
             Section::Contacts => crate::contacts_settings::DESCRIPTION,
+            Section::Calendars => crate::calendar::settings::DESCRIPTION,
             Section::Filtering => "Spam and updates, archived as they arrive, with a reason.",
             Section::Filters => {
                 "Saved searches, and which of them are pinned across the command bar."
@@ -130,6 +136,9 @@ impl Section {
             Section::Contacts => {
                 "contacts people suggestions save automatically signature duplicates merge \
                  newsletter list automated kind address book sync"
+            }
+            Section::Calendars => {
+                "calendars calendar events show hide default work hours outside new event"
             }
             Section::Filtering => {
                 "filtering filtered spam promotion notification receipt shipping social \
@@ -154,6 +163,7 @@ impl Section {
             (self, frontend),
             (Section::Appearance, Frontend::Focus)
                 | (Section::Contacts, Frontend::Terminal)
+                | (Section::Calendars, Frontend::Terminal)
                 | (Section::Agents, Frontend::Terminal)
         )
     }
@@ -164,7 +174,7 @@ impl Section {
         match self {
             // Not `[accounts]`: #470 retired that table, and a footer naming it sends people to a
             // file that does not describe their account.
-            Section::Accounts | Section::Contacts => None,
+            Section::Accounts | Section::Contacts | Section::Calendars => None,
             Section::Filtering => Some("[focus]"),
             Section::Filters => Some("[saved_searches]"),
             Section::Composing => Some("[compose]"),
@@ -181,6 +191,7 @@ impl Section {
         match self {
             Section::Accounts => "accounts are in the encrypted store, not in config.toml",
             Section::Contacts => crate::contacts_settings::STORED_IN,
+            Section::Calendars => crate::calendar::settings::STORED_IN,
             Section::Filtering => "[focus] in config.toml · applied live",
             Section::Filters => "[saved_searches] in config.toml · applied live",
             Section::Composing => "[compose] in config.toml · applied live",
@@ -288,6 +299,7 @@ mod tests {
             [
                 Section::Accounts,
                 Section::Contacts,
+                Section::Calendars,
                 Section::Filtering,
                 Section::Filters,
                 Section::Composing,
@@ -301,7 +313,12 @@ mod tests {
         assert!(
             Section::ALL
                 .into_iter()
-                .filter(|section| !matches!(section, Section::Contacts | Section::Agents))
+                .filter(|section| {
+                    !matches!(
+                        section,
+                        Section::Contacts | Section::Calendars | Section::Agents
+                    )
+                })
                 .all(|section| section.shown_in(postio_core::Frontend::Terminal)),
             "the terminal shows the other nine: filtering runs while it has the store"
         );
@@ -403,11 +420,15 @@ idle = true
     }
 
     #[test]
-    fn every_section_that_owns_a_table_names_one_and_the_four_that_do_not_say_so() {
+    fn every_section_that_owns_a_table_names_one_and_the_five_that_do_not_say_so() {
         for section in Section::ALL {
             match section {
-                // Accounts and Contacts keep their state in the store, not in `config.toml` (#470).
-                Section::Accounts | Section::Contacts | Section::Privacy | Section::ConfigFile => {
+                // Kept in the store, not in `config.toml` (#470).
+                Section::Accounts
+                | Section::Contacts
+                | Section::Calendars
+                | Section::Privacy
+                | Section::ConfigFile => {
                     assert_eq!(
                         section.table(),
                         None,

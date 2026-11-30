@@ -447,6 +447,38 @@ pub fn rule_count(count: usize) -> String {
     }
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct RuleRow {
+    pub name: String,
+    pub matches: String,
+    pub when: Option<String>,
+    pub next: Option<String>,
+    pub holds: String,
+    pub held: u32,
+}
+
+pub fn rule_rows(rules: &[DigestRule], held: &[u32], now: &jiff::ZonedDateTime) -> Vec<RuleRow> {
+    rules
+        .iter()
+        .enumerate()
+        .map(|(index, rule)| {
+            let count = held.get(index).copied().unwrap_or(0);
+            RuleRow {
+                name: rule.name.clone(),
+                matches: rule.queries.join(", "),
+                when: rule_when(rule),
+                next: rule
+                    .due()
+                    .ok()
+                    .and_then(|due| crate::schedule::next_due(&due, now))
+                    .map(next_delivery),
+                holds: holds(count),
+                held: count,
+            }
+        })
+        .collect()
+}
+
 pub const RULE_ROW_BUTTONS: [(postio_core::CommandId, &str); 2] = [
     (postio_core::CommandId::OpenMessage, "Edit"),
     (postio_core::CommandId::Delete, "Remove"),
@@ -801,5 +833,28 @@ mod tests {
         assert_eq!(split_queries(" a , ,b "), vec!["a", "b"]);
         assert_eq!(new_rule_heading(2), "Digest these senders");
         assert_eq!(create_words(true), "Save");
+    }
+
+    #[test]
+    fn a_rule_row_says_what_it_matches_when_it_comes_and_what_it_holds() {
+        let mut daily = rule("Newsletters", &["from:news@example.com", "list:weekly"]);
+        daily.cadence = "daily".to_owned();
+        daily.at = "09:00".to_owned();
+        let now = jiff::civil::date(2026, 9, 26)
+            .at(12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .expect("a time");
+        let rows = rule_rows(&[daily, rule("Odd", &["from:x@example.com"])], &[3], &now);
+        assert_eq!(rows.len(), 2);
+        assert_eq!(rows[0].name, "Newsletters");
+        assert_eq!(rows[0].matches, "from:news@example.com, list:weekly");
+        assert_eq!(rows[0].when.as_deref(), Some("Daily, 09:00"));
+        assert_eq!(rows[0].next.as_deref(), Some("next Sun 27 Sep 09:00"));
+        assert_eq!((rows[0].holds.as_str(), rows[0].held), ("holds 3", 3));
+        assert_eq!(
+            (rows[1].when.clone(), rows[1].held),
+            (None, 0),
+            "no cadence, nothing read yet"
+        );
     }
 }

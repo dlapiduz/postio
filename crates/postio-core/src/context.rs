@@ -53,6 +53,7 @@ pub enum Context {
     Source,
     Calendar,
     CalendarWindow,
+    CalendarsPopover,
 }
 
 impl Context {
@@ -82,6 +83,7 @@ impl Context {
         Context::Source,
         Context::Calendar,
         Context::CalendarWindow,
+        Context::CalendarsPopover,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -108,6 +110,7 @@ impl Context {
             Context::Source => "source",
             Context::Calendar => "calendar",
             Context::CalendarWindow => "calendar_window",
+            Context::CalendarsPopover => "calendars_popover",
         }
     }
 

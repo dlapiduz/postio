@@ -444,6 +444,7 @@ pub(crate) struct FocusDriver {
     /// Each search lane's task in flight: a newer request aborts it, which drops the client's call,
     /// and the host stops the read when its reply channel closes.
     lanes: Mutex<std::collections::HashMap<postio_focus::Lane, tokio::task::AbortHandle>>,
+    calendar_popped: tokio::sync::mpsc::UnboundedSender<bool>,
     config_path: Mutex<Option<std::path::PathBuf>>,
     /// The thread open in place, read by the table through display positions. A leaf lock: nothing
     /// is taken while held.
@@ -464,6 +465,8 @@ impl FocusDriver {
         runtime: tokio::runtime::Handle,
         local: async_channel::Sender<UiEvent>,
     ) -> Arc<Self> {
+        let calendar_popped =
+            Self::one_writer_saves_calendar_popped_in_order(client.clone(), &runtime);
         Arc::new(FocusDriver {
             focus: Mutex::new(FocusController::new(Policy::for_platform(crate::PLATFORM))),
             list: Mutex::new(ListWindow::new()),
@@ -473,6 +476,7 @@ impl FocusDriver {
             page_reads: std::sync::atomic::AtomicUsize::new(0),
             search_reads: std::sync::atomic::AtomicUsize::new(0),
             lanes: Mutex::new(std::collections::HashMap::new()),
+            calendar_popped,
             config_path: Mutex::new(None),
             expanded: Mutex::new(None),
             me: Mutex::new(Vec::new()),
@@ -1140,6 +1144,9 @@ impl FocusDriver {
             Intent::OpenRule(view) => self.say(UiEvent::FocusOpenRule {
                 view: (*view).into(),
             }),
+            Intent::RulesList(view) => self.say(UiEvent::FocusRulesList {
+                view: view.map(|view| (*view).into()),
+            }),
             Intent::Rule(view) => self.say(UiEvent::FocusRule {
                 view: (*view).into(),
             }),
@@ -1175,6 +1182,13 @@ impl FocusDriver {
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
+            }),
+            Intent::CalendarWindow(open) => {
+                let _ = self.calendar_popped.send(open);
+                self.say(UiEvent::FocusCalendarWindow { open });
+            }
+            Intent::PresentWindow(window) => self.say(UiEvent::FocusPresentWindow {
+                window: window.into(),
             }),
             Intent::Section(section) => self.say(UiEvent::FocusSection {
                 section: section.into(),
@@ -1275,6 +1289,38 @@ impl FocusDriver {
         self.runtime.spawn(async move {
             tokio::time::sleep(after).await;
             driver.input(Input::Timer(token));
+        });
+    }
+
+    fn one_writer_saves_calendar_popped_in_order(
+        client: Client,
+        runtime: &tokio::runtime::Handle,
+    ) -> tokio::sync::mpsc::UnboundedSender<bool> {
+        let (sender, mut asked) = tokio::sync::mpsc::unbounded_channel();
+        runtime.spawn(async move {
+            while let Some(popped) = asked.recv().await {
+                let stored = client.calendar_window().await.unwrap_or_default();
+                let state = postio_model::calendar::CalendarWindowState { popped, ..stored };
+                if client.set_calendar_window(state).await.is_err() {
+                    tracing::warn!("the calendar window's state was not saved");
+                }
+            }
+        });
+        sender
+    }
+
+    pub(crate) fn restore_calendar_window(self: &Arc<Self>) {
+        let driver = Arc::clone(self);
+        self.runtime.spawn(async move {
+            if driver
+                .client
+                .calendar_window()
+                .await
+                .is_ok_and(|state| state.popped)
+            {
+                driver.input(Input::Command(postio_core::CommandId::GoToCalendar));
+                driver.input(Input::Command(postio_core::CommandId::PopOut));
+            }
         });
     }
 

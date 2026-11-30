@@ -59,6 +59,8 @@ pub fn search_saved(query: &str) -> String {
     format!("Saved \u{201c}{query}\u{201d}")
 }
 
+pub const REMOVE_RULE: &str = "Remove rule";
+
 pub fn remove_rule_title(name: &str) -> String {
     format!("Remove \u{201c}{name}\u{201d}?")
 }

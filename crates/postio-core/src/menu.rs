@@ -76,8 +76,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
         C::OpenContacts | C::GoToCalendar | C::GoToMail => Some(M::Go),
-        C::CalendarAgenda
-        | C::CalendarDay
+        C::CalendarDay
         | C::CalendarPlan
         | C::CalendarWeek
         | C::CalendarMonth
@@ -93,8 +92,19 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::TentativeInvite
         | C::SaveEvent
         | C::SaveAndSendEvent
-        | C::EmailAttendees => None,
+        | C::EmailAttendees
+        | C::ToggleCalendar1
+        | C::ToggleCalendar2
+        | C::ToggleCalendar3
+        | C::ToggleCalendar4
+        | C::ToggleCalendar5
+        | C::ToggleCalendar6
+        | C::ToggleCalendar7
+        | C::ToggleCalendar8
+        | C::ToggleCalendar9
+        | C::ShowAllCalendars => None,
         C::PopOut | C::PopIn | C::CloseWindow => Some(M::App),
+        C::CalendarsPopover => Some(M::View),
         C::NextInConversation | C::PrevInConversation => Some(M::Go),
         C::FirstInConversation | C::LatestInConversation | C::FirstUnreadInConversation => {
             Some(M::Go)
@@ -332,10 +342,13 @@ mod tests {
 
     #[test]
     fn most_of_the_registry_reaches_a_menu() {
-        // Guards a table that fell out of date and started answering `None` broadly. Contacts' own
-        // commands are excluded: they act on a focused row.
+        // Guards a table that fell out of date and started answering `None` broadly. Contacts' and
+        // the Calendars popover's own commands are excluded: they act on a focused row.
         let counted = || {
-            crate::registry::all().filter(|spec| spec.contexts != crate::Context::Contacts.as_set())
+            crate::registry::all().filter(|spec| {
+                spec.contexts != crate::Context::Contacts.as_set()
+                    && spec.contexts != crate::Context::CalendarsPopover.as_set()
+            })
         };
         let total = counted().count();
         let placed = counted()

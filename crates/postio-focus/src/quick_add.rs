@@ -1,0 +1,204 @@
+use postio_core::CommandId;
+use postio_model::calendar::Calendar;
+use postio_model::ids::{AccountId, CalendarId};
+use postio_ui::calendar::quick_add::{self as words, Choice, Marks, Nearby, QuickAddView};
+use postio_ui::calendar::settings::{CalendarsSettings, settings};
+
+use crate::feed::Step;
+use crate::{FocusController, Intent, Reply, Request};
+
+#[derive(Debug, Default)]
+pub(crate) struct Quick {
+    text: String,
+    chosen: Option<CalendarId>,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct Calendars {
+    pub(crate) list: Vec<Calendar>,
+    pub(crate) addresses: Vec<(AccountId, String)>,
+    pub(crate) read: bool,
+    pub(crate) settings_open: bool,
+    stamp: u64,
+}
+
+impl FocusController {
+    pub(crate) fn read_calendars(&mut self) -> Vec<Step> {
+        let calendars = &mut self.grids.calendars;
+        calendars.stamp += 1;
+        vec![Step::Ask(Request::Calendars {
+            stamp: calendars.stamp,
+        })]
+    }
+
+    pub(crate) fn calendars_read(&mut self, reply: Reply) -> Vec<Step> {
+        let Reply::Calendars { answer, .. } = reply else {
+            return Vec::new();
+        };
+        let (list, accounts) = match answer {
+            Ok(found) => found,
+            Err(error) => {
+                tracing::warn!(%error, "the calendars were not read");
+                return Vec::new();
+            }
+        };
+        let shown = |list: &[Calendar]| -> Vec<CalendarId> {
+            list.iter()
+                .filter(|calendar| calendar.shown)
+                .map(|calendar| calendar.id)
+                .collect()
+        };
+        let calendars = &mut self.grids.calendars;
+        let moved = calendars.read && shown(&calendars.list) != shown(&list);
+        calendars.list = list;
+        calendars.addresses = accounts
+            .into_iter()
+            .map(|account| (account.id, account.address.address.clone()))
+            .collect();
+        calendars.read = true;
+        let mut steps = if moved {
+            self.grid_reread()
+        } else {
+            Vec::new()
+        };
+        steps.extend(self.draw_calendar());
+        if self.grids.calendars.settings_open {
+            steps.push(Step::Show(Intent::CalendarsSettings(Box::new(
+                self.calendars_settings_view(),
+            ))));
+        }
+        steps
+    }
+
+    pub fn calendars_settings_view(&self) -> CalendarsSettings {
+        let calendars = &self.grids.calendars;
+        settings(&calendars.list, &calendars.addresses)
+    }
+
+    fn choices(&self) -> Vec<Choice> {
+        let calendars = &self.grids.calendars;
+        calendars
+            .list
+            .iter()
+            .filter(|calendar| calendar.writable && calendar.shown)
+            .map(|calendar| Choice {
+                id: calendar.id,
+                name: calendar.name.clone(),
+                address: calendar.account.and_then(|id| {
+                    calendars
+                        .addresses
+                        .iter()
+                        .find(|(account, _)| *account == id)
+                        .map(|(_, address)| address.clone())
+                }),
+            })
+            .collect()
+    }
+
+    pub(crate) fn quick_open(&mut self) -> Vec<Step> {
+        let Some(calendar) = self.calendar.as_mut() else {
+            return Vec::new();
+        };
+        calendar.quick = Some(Quick::default());
+        let mut steps = self.read_calendars();
+        steps.extend(self.draw_calendar());
+        steps
+    }
+
+    pub(crate) fn quick_typed(&mut self, text: String) -> Vec<Step> {
+        let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        else {
+            return Vec::new();
+        };
+        quick.text = text;
+        self.draw_calendar()
+    }
+
+    pub(crate) fn quick_next_calendar(&mut self) -> Vec<Step> {
+        let now = self.now();
+        let Some((_, made)) = self.quick_words(&now) else {
+            return Vec::new();
+        };
+        let choices = self.choices();
+        let Some(quick) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.quick.as_mut())
+        else {
+            return Vec::new();
+        };
+        let current = made
+            .map(|(_, calendar)| calendar)
+            .or_else(|| choices.first().map(|choice| choice.id));
+        let at = choices
+            .iter()
+            .position(|choice| Some(choice.id) == current)
+            .map_or(0, |at| (at + 1) % choices.len().max(1));
+        quick.chosen = choices.get(at).map(|choice| choice.id);
+        self.draw_calendar()
+    }
+
+    pub(crate) fn quick_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
+        self.calendar.as_ref()?.quick.as_ref()?;
+        Some(match id {
+            CommandId::Back => {
+                if let Some(calendar) = self.calendar.as_mut() {
+                    calendar.quick = None;
+                }
+                self.draw_calendar()
+            }
+            CommandId::SaveEvent => {
+                let now = self.now();
+                let Some((_, Some((fields, calendar_id)))) = self.quick_words(&now) else {
+                    return Some(self.draw_calendar());
+                };
+                if let Some(calendar) = self.calendar.as_mut() {
+                    calendar.quick = None;
+                    calendar.follow = Some(fields.start);
+                }
+                let mut steps = self.verbs.post(postio_core::Command::SaveEvent {
+                    event: None,
+                    calendar: Some(calendar_id),
+                    fields: Some(fields),
+                    scope: None,
+                });
+                steps.extend(self.draw_calendar());
+                steps
+            }
+            CommandId::CheatSheet => return None,
+            _ => Vec::new(),
+        })
+    }
+
+    fn quick_words(
+        &self,
+        now: &jiff::ZonedDateTime,
+    ) -> Option<(
+        QuickAddView,
+        Option<(postio_model::calendar::EventFields, CalendarId)>,
+    )> {
+        let quick = self.calendar.as_ref()?.quick.as_ref()?;
+        let (entries, loaded, viewing) = self.grid_nearby();
+        Some(words::quick_add(
+            &quick.text,
+            now,
+            Nearby {
+                entries: &entries,
+                loaded,
+                viewing,
+            },
+            &self.choices(),
+            &Marks::of(&self.grids.calendars.list),
+            quick.chosen,
+            self.bar.keymap(),
+        ))
+    }
+
+    pub(crate) fn quick_view(&self) -> Option<QuickAddView> {
+        let now = self.now();
+        self.quick_words(&now).map(|(view, _)| view)
+    }
+}

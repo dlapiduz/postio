@@ -697,6 +697,16 @@ impl Session {
 
     /// One picture in draft `draft`'s own body, by its `Content-ID`, for the composer's
     /// `postio-cid:` handler. `nil` is a broken picture, never a fetch.
+    #[uniffi::method(name = "attachRemoteImage")]
+    pub fn attach_remote_image_ffi(
+        &self,
+        draft: crate::DraftFfi,
+        href: String,
+        key: String,
+    ) -> crate::RemoteAttachFfi {
+        blocking(self.attach_remote_image(draft, href, key))
+    }
+
     #[uniffi::method(name = "resolveDraftCid")]
     pub fn resolve_draft_cid_ffi(
         &self,
@@ -2959,6 +2969,61 @@ impl Session {
         draft.attachments.push(attachment);
         let draft = self.write_draft(&database, draft, &edited).await?;
         Ok(crate::InlineImageFfi { draft, script })
+    }
+
+    pub async fn attach_remote_image(
+        &self,
+        edited: crate::DraftFfi,
+        href: String,
+        key: String,
+    ) -> crate::RemoteAttachFfi {
+        let refused =
+            |refusal: &postio_ui::compose::RemoteRefusal| crate::RemoteAttachFfi::Refused {
+                words: postio_ui::compose::remote_refusal(
+                    refusal,
+                    &postio_ui::compose::remote_host(&href),
+                    &key,
+                ),
+            };
+        let unreachable = |why: &str| {
+            refused(&postio_ui::compose::RemoteRefusal::Unreachable(
+                why.to_owned(),
+            ))
+        };
+        let (Some(client), Some((database, _))) = (self.client(), self.store_and_blobs()) else {
+            return unreachable("the store is not open");
+        };
+        let id = postio_model::ids::DraftId::new(edited.id);
+        let attachment = match client.attach_remote_image(id, href.clone()).await {
+            Ok(Ok(attachment)) => attachment,
+            Ok(Err(refusal)) => return refused(&refusal),
+            Err(_) => return unreachable("the store did not answer"),
+        };
+        let (Some(content_id), Some(web)) = (
+            attachment
+                .content_id
+                .as_deref()
+                .and_then(postio_body::ContentId::parse),
+            postio_body::WebHref::parse(&href),
+        ) else {
+            return refused(&postio_ui::compose::RemoteRefusal::NotAnImage);
+        };
+        let mut document = postio_body::parse(edited.body_html.as_deref().unwrap_or_default());
+        document.attach_remote(&web, &content_id);
+        let mut edited = edited;
+        edited.body_html = Some(document.editor_html());
+        let Some(mut draft) = self.rehydrate(&database, &edited).await else {
+            return unreachable("this draft is no longer in the store");
+        };
+        draft.attachments.push(attachment);
+        match self.write_draft(&database, draft, &edited).await {
+            Ok(draft) => crate::RemoteAttachFfi::Attached {
+                draft: draft.id,
+                attachments: draft.attachments,
+                content_id: content_id.as_str().to_owned(),
+            },
+            Err(_) => unreachable("the draft could not be saved"),
+        }
     }
 
     pub async fn resolve_draft_cid(

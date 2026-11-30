@@ -273,3 +273,54 @@ fn a_key_on_the_open_event_and_on_the_footer_has_one_word() {
         }
     }
 }
+
+#[test]
+fn each_scope_says_exactly_what_happens_to_the_series() {
+    use postio_model::calendar::EditScope::{All, This, ThisAndFollowing};
+    use postio_ui::calendar::editor::{ScopeChange, scope_sentence};
+    let day = jiff::civil::date(2026, 9, 29);
+    let nine = jiff::civil::time(9, 0, 0, 0);
+    let half_nine = jiff::civil::time(9, 30, 0, 0);
+    let moves = ScopeChange::Moves {
+        day,
+        from: nine,
+        to: half_nine,
+    };
+    for (change, scope, said) in [
+        (
+            &moves,
+            This,
+            "Tuesday 29 September moves to 09:30. The others stay at 09:00.",
+        ),
+        (
+            &moves,
+            ThisAndFollowing,
+            "Tuesday 29 September and the ones after move to 09:30. Earlier ones stay at 09:00.",
+        ),
+        (&moves, All, "Every one moves to 09:30."),
+        (
+            &ScopeChange::Goes { day },
+            This,
+            "Only Tuesday 29 September is deleted. The others stay.",
+        ),
+        (
+            &ScopeChange::Goes { day },
+            ThisAndFollowing,
+            "Tuesday 29 September and the ones after are deleted. Earlier ones stay.",
+        ),
+        (&ScopeChange::Goes { day }, All, "Every one is deleted."),
+        (
+            &ScopeChange::Changes { day },
+            This,
+            "Only Tuesday 29 September changes. The others stay as they are.",
+        ),
+        (
+            &ScopeChange::Changes { day },
+            ThisAndFollowing,
+            "Tuesday 29 September and the ones after change. Earlier ones stay as they are.",
+        ),
+        (&ScopeChange::Changes { day }, All, "Every one changes."),
+    ] {
+        assert_eq!(scope_sentence(change, scope), said);
+    }
+}

@@ -210,6 +210,7 @@ public final class PostioSession {
     public func focusPlaces(_ filter: String) -> [PlaceEntryFfi] { inner.focusPlaces(filter: filter) }
 
     public func focusOpenPlace(_ token: UInt64) { inner.focusOpenPlace(token: token) }
+    public func focusRulesPoint(_ index: UInt32) { inner.focusRulesPoint(index: index) }
     public func focusPlacesShown(_ shown: Bool) { inner.focusPlacesShown(shown: shown) }
 
     public func focusPlacesPlaceholder() -> String { inner.focusPlacesPlaceholder() }
@@ -246,6 +247,9 @@ public final class PostioSession {
 
     /// `nil` while its page is on its way.
     public func focusCalendarWidth(_ width: Double) { inner.focusCalendarWidth(width: width) }
+    public func focusWindowFocused(_ window: WindowFfi) { inner.focusWindowFocused(window: window) }
+
+    public func focusRestoreCalendarWindow() { inner.focusRestoreCalendarWindow() }
 
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
@@ -749,6 +753,11 @@ public final class PostioSession {
         try inner.insertInlineImage(draft: draft, bytes: bytes, mimeType: mimeType)
     }
 
+    public func attachRemoteImage(_ draft: DraftFfi, href: String, key: String) async -> RemoteAttachFfi {
+        let inner = inner
+        return await Task.detached { inner.attachRemoteImage(draft: draft, href: href, key: key) }.value
+    }
+
     public func resolveDraftCid(draft: Int64, contentId: String) -> InlinePart? {
         inner.resolveDraftCid(draft: draft, contentId: contentId)
     }
@@ -796,3 +805,5 @@ extension PostioSession: FocusRowSource {
         inner.focusResidentRowAt(position: position)
     }
 }
+
+extension PostioSession: RulesListEngine {}

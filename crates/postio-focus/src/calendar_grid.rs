@@ -24,6 +24,8 @@ enum Aim {
     After(Order),
     Before(Order),
     Keep(String),
+    StartsAt(jiff::Timestamp),
+    Near(String, Order),
 }
 
 type Order = (Moment, Moment, String, String);
@@ -45,6 +47,7 @@ pub(crate) struct Grid {
     anchor: Date,
     cursor: Option<String>,
     events: Vec<Occurrence>,
+    found: Vec<postio_model::calendar::AgendaEntry>,
     read: Option<(Date, Date)>,
     loaded: bool,
     stamp: u64,
@@ -60,6 +63,7 @@ impl Grid {
             anchor: today,
             cursor: None,
             events: Vec::new(),
+            found: Vec::new(),
             read: None,
             loaded: false,
             stamp: 0,
@@ -106,6 +110,15 @@ impl Grid {
                 .or(on.first())
                 .map(|event| event.id.clone())
         };
+        let aim = match aim {
+            Aim::StartsAt(at) => self
+                .found
+                .iter()
+                .find(|entry| entry.start == at)
+                .map(screen::occurrence_key)
+                .map_or_else(|| Aim::FirstOn(anchor), Aim::Keep),
+            aim => aim,
+        };
         let pick = match aim {
             Aim::NextNotOver => visible
                 .iter()
@@ -113,7 +126,13 @@ impl Grid {
                 .or_else(|| visible.iter().find(|event| !screen::has_ended(event, now)))
                 .or_else(|| visible.last())
                 .map(|event| event.id.clone()),
-            Aim::FirstOn(day) => first_on(day).or(kept),
+            Aim::FirstOn(day) => first_on(day).or(kept).or_else(|| {
+                visible
+                    .iter()
+                    .find(|event| screen::first_day(event) >= day)
+                    .or(visible.first())
+                    .map(|event| event.id.clone())
+            }),
             Aim::After(from) => visible
                 .iter()
                 .find(|event| order(event) > from)
@@ -125,6 +144,19 @@ impl Grid {
                 .find(|event| order(event) < from)
                 .map(|event| event.id.clone())
                 .or(kept),
+            Aim::StartsAt(_) => kept,
+            Aim::Near(key, from) => visible
+                .iter()
+                .any(|event| event.id == key)
+                .then_some(key)
+                .or_else(|| {
+                    visible
+                        .iter()
+                        .find(|event| order(event) > from)
+                        .or_else(|| visible.iter().rev().find(|event| order(event) < from))
+                        .map(|event| event.id.clone())
+                })
+                .or_else(|| first_on(anchor)),
             Aim::Keep(key) => visible
                 .iter()
                 .any(|event| event.id == key)
@@ -140,6 +172,8 @@ pub(crate) struct Grids {
     state: Option<Grid>,
     width: f32,
     ticking: bool,
+    pub(crate) calendars: crate::quick_add::Calendars,
+    popover: bool,
 }
 
 impl Default for Grids {
@@ -148,6 +182,8 @@ impl Default for Grids {
             state: None,
             width: DESIGN_WIDTH,
             ticking: false,
+            calendars: crate::quick_add::Calendars::default(),
+            popover: false,
         }
     }
 }
@@ -179,11 +215,80 @@ impl FocusController {
     }
 
     pub fn section(&self) -> Section {
-        if self.grid_shown() {
+        if self.grid_shown() && !self.calendar_popped() {
             Section::Calendar
         } else {
             Section::Mail
         }
+    }
+
+    pub(crate) fn grid_nearby(
+        &self,
+    ) -> (Vec<postio_model::calendar::AgendaEntry>, (Date, Date), Date) {
+        let today = self.zoned_now().date();
+        match self.grids.state.as_ref() {
+            Some(grid) => (
+                grid.found.clone(),
+                grid.read.unwrap_or((today, today)),
+                grid.anchor,
+            ),
+            None => (Vec::new(), (today, today), today),
+        }
+    }
+
+    pub(crate) fn grid_popover_open(&self) -> bool {
+        self.grids.popover && self.grid_shown()
+    }
+
+    pub(crate) fn grid_reread(&mut self) -> Vec<Step> {
+        if self.grid_shown() {
+            self.grid_read(true)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn popover_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
+        use CommandId as C;
+        if !self.grids.popover {
+            return None;
+        }
+        let calendars = &self.grids.calendars;
+        let order = postio_ui::calendar::popover::order(&calendars.list, &calendars.addresses);
+        let shown = |id: postio_model::ids::CalendarId| {
+            calendars
+                .list
+                .iter()
+                .any(|calendar| calendar.id == id && calendar.shown)
+        };
+        let toggled = postio_ui::calendar::popover::TOGGLES
+            .iter()
+            .position(|toggle| *toggle == id);
+        Some(match (id, toggled) {
+            (_, Some(at)) => match order.get(at).copied() {
+                Some(calendar) => vec![Step::Ask(Request::SetCalendarShown {
+                    calendar,
+                    shown: !shown(calendar),
+                })],
+                None => Vec::new(),
+            },
+            (C::ShowAllCalendars, _) => order
+                .into_iter()
+                .filter(|calendar| !shown(*calendar))
+                .map(|calendar| {
+                    Step::Ask(Request::SetCalendarShown {
+                        calendar,
+                        shown: true,
+                    })
+                })
+                .collect(),
+            (C::Back | C::CalendarsPopover, _) => {
+                self.grids.popover = false;
+                self.draw_grid()
+            }
+            (C::CheatSheet, _) => return None,
+            _ => Vec::new(),
+        })
     }
 
     fn grid_shown(&self) -> bool {
@@ -209,6 +314,9 @@ impl FocusController {
         }
         if !shown {
             steps.push(Step::Show(Intent::Section(Section::Calendar)));
+        }
+        if !self.grids.calendars.read {
+            steps.extend(self.read_calendars());
         }
         steps.extend(self.grid_read(true));
         steps.extend(self.draw_grid());
@@ -308,7 +416,10 @@ impl FocusController {
             return Vec::new();
         }
         match answer {
-            Ok(found) => grid.events = screen::occurrences(&found, &TimeZone::system()),
+            Ok(found) => {
+                grid.events = screen::occurrences(&found, &TimeZone::system());
+                grid.found = found.into_iter().map(|found| found.entry).collect();
+            }
             Err(error) => tracing::warn!(%error, "the calendar's range was not read"),
         }
         grid.loaded = true;
@@ -321,7 +432,20 @@ impl FocusController {
         let Some(grid) = self.grids.state.as_mut() else {
             return Vec::new();
         };
-        grid.aim = grid.cursor.clone().map(Aim::Keep);
+        let follow = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.follow.take());
+        if let Some(at) = follow {
+            let day = screen::moment(at, &TimeZone::system()).date;
+            if !screen::shown_days(grid.view, grid.anchor).contains(&day) {
+                grid.anchor = day;
+            }
+        }
+        let near = grid
+            .ringed()
+            .map(|event| Aim::Near(event.id.clone(), order(event)));
+        grid.aim = follow.map(Aim::StartsAt).or(near);
         if shown {
             self.grid_read(true)
         } else {
@@ -341,6 +465,18 @@ impl FocusController {
         use CommandId as C;
         if matches!(id, C::Search | C::CommandPalette) {
             return self.going(id, rows);
+        }
+        if id == C::Undo {
+            if let Some(calendar) = self.calendar.as_mut() {
+                calendar.follow = calendar.undo_follows.take();
+            }
+            return None;
+        }
+        if let Some(steps) = self.popover_command(id) {
+            return Some(steps);
+        }
+        if let Some(steps) = self.grid_verb(id) {
+            return Some(steps);
         }
         let today = self.zoned_now().date();
         let grid = self.grids.state.as_mut()?;
@@ -376,7 +512,11 @@ impl FocusController {
                     days_after(grid.anchor, 7 * i64::from(by))
                 };
                 grid.day_popover = false;
-                grid.aim = Some(Aim::FirstOn(grid.anchor));
+                let first_shown = screen::shown_days(grid.view, grid.anchor)
+                    .first()
+                    .copied()
+                    .unwrap_or(grid.anchor);
+                grid.aim = Some(Aim::FirstOn(first_shown));
                 Some(self.grid_moved())
             }
             C::CalendarToday => {
@@ -438,6 +578,52 @@ impl FocusController {
             }
             _ => Some(Vec::new()),
         }
+    }
+
+    fn grid_verb(&mut self, id: CommandId) -> Option<Vec<Step>> {
+        use CommandId as C;
+        let calendar = self.calendar.as_mut()?;
+        if calendar.quick.is_some() {
+            return self.quick_command(id);
+        }
+        if calendar.editor.is_some() {
+            return self.editor_command(id);
+        }
+        if id == C::NewEvent {
+            return Some(self.quick_open());
+        }
+        if id == C::CalendarsPopover {
+            self.grids.popover = true;
+            let mut steps = self.read_calendars();
+            steps.extend(self.draw_grid());
+            return Some(steps);
+        }
+        if calendar.open.is_some() && matches!(id, C::Back | C::OpenMessage) {
+            calendar.open = None;
+            return Some(self.draw_calendar());
+        }
+        if !matches!(
+            id,
+            C::NewEvent
+                | C::EditEvent
+                | C::Delete
+                | C::MoveEvent
+                | C::DuplicateEvent
+                | C::EmailAttendees
+        ) {
+            return None;
+        }
+        let acted_on = match &calendar.open {
+            Some(detail) => Some(detail.entry.clone()),
+            None => self.grids.state.as_ref().and_then(|grid| {
+                let key = grid.cursor.as_deref()?;
+                grid.found
+                    .iter()
+                    .find(|entry| screen::occurrence_key(entry) == key)
+                    .cloned()
+            }),
+        };
+        self.calendar_verb(id, acted_on)
     }
 
     fn grid_step(&mut self, forward: bool) -> Vec<Step> {
@@ -527,7 +713,18 @@ impl FocusController {
             loaded: grid.loaded,
             day_popover: grid.day_popover,
         };
-        let drawn = screen::screen(&frame, self.bar.keymap());
+        let mut drawn = screen::screen(&frame, self.bar.keymap());
+        let calendars = &self.grids.calendars;
+        if calendars.read {
+            drawn.calendars = Some(postio_ui::calendar::popover::label(&calendars.list));
+        }
+        drawn.popover = self.grids.popover.then(|| {
+            postio_ui::calendar::popover::popover(
+                &calendars.list,
+                &calendars.addresses,
+                self.bar.keymap(),
+            )
+        });
         vec![Step::Show(Intent::CalendarScreen(Box::new(drawn)))]
     }
 }

@@ -1728,6 +1728,7 @@ async fn people(connection: &postio_storage::Connection) {
     }
     {
         let contacts = ContactRepository::new(connection);
+        let last_seen = today();
         for (name, address, seen, saved) in [
             ("Ada Moreno", "ada.moreno@northwind.example", 412, true),
             ("A. Moreno", "a.moreno@example.net", 14, false),
@@ -1746,7 +1747,7 @@ async fn people(connection: &postio_storage::Connection) {
                      (address_id, account_id, times_seen, last_seen_at, last_name)
                  SELECT a.id, (SELECT id FROM accounts LIMIT 1), ?2, ?3, ?4
                    FROM addresses a WHERE a.contact_id = ?1",
-                postio_storage::sql::bind![person.get(), seen, 1_790_000_000_000_i64, name],
+                postio_storage::sql::bind![person.get(), seen, last_seen.as_millisecond(), name],
             )
             .await
             .expect("their sightings");
@@ -1758,9 +1759,7 @@ async fn people(connection: &postio_storage::Connection) {
                      SELECT a.id, ?2 - ?3, ?4 FROM addresses a WHERE a.contact_id = ?1",
                     postio_storage::sql::bind![
                         person.get(),
-                        postio_model::month_key(
-                            jiff::Timestamp::from_millisecond(1_790_000_000_000).expect("a date"),
-                        ),
+                        postio_model::month_key(last_seen),
                         back,
                         share
                     ],
@@ -1776,7 +1775,7 @@ async fn people(connection: &postio_storage::Connection) {
                 postio_storage::sql::bind![
                     person.get(),
                     seen,
-                    1_790_000_000_000_i64,
+                    last_seen.as_millisecond(),
                     if saved { "user" } else { "mail" },
                     if saved { Some(1_i64) } else { None },
                     if saved { Some("Finance lead") } else { None },
@@ -2051,6 +2050,31 @@ pub fn marker(message: MessageId, ask: &Ask, today: jiff::Timestamp) -> Marker {
 
 #[cfg(test)]
 mod tests {
+    #[tokio::test]
+    async fn nobody_is_seeded_as_seen_after_the_frozen_clock() {
+        use postio_storage::sql::scalar;
+        let today = jiff::civil::datetime(2026, 6, 2, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap();
+        postio_model::clock::freeze(today.clone());
+        let (database, _) = super::seeded(super::Seed::Small).await;
+        let connection = database.connect().await.expect("a connection");
+        let latest: i64 = scalar(
+            &connection,
+            "SELECT max(coalesce((SELECT max(last_seen_at) FROM contact_sightings), 0),
+                        coalesce((SELECT max(last_seen_at) FROM contacts), 0))",
+            (),
+        )
+        .await
+        .expect("the sightings");
+        postio_model::clock::thaw();
+        assert!(
+            latest <= today.timestamp().as_millisecond(),
+            "a sighting dated {:?}, after {today}",
+            jiff::Timestamp::from_millisecond(latest)
+        );
+    }
+
     #[tokio::test]
     async fn the_harbor_reply_lands_as_a_seventh_member_of_the_thread() {
         use postio_storage::sql::scalar;

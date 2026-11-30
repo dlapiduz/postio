@@ -57,7 +57,27 @@ pub async fn with_events(fixture: &Fixture) {
     }
 }
 
-pub fn g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home() {
+fn ringed(window: &postio_gtk::window::FocusWindow) -> Option<String> {
+    window.calendar()?.grid().ringed_said()
+}
+
+fn rings(window: &postio_gtk::window::FocusWindow, title: &str) -> bool {
+    ringed(window).is_some_and(|said| said.ends_with(title))
+}
+
+async fn plan_on(
+    window: &postio_gtk::window::FocusWindow,
+) -> std::rc::Rc<postio_gtk::calendar::AgendaView> {
+    support::keys(window, &["g", "e"]);
+    assert!(
+        crate::settle_until(async || rings(window, "Next up")).await,
+        "Calendar opens on Plan with the ring on the next event that has not ended: {:?}",
+        ringed(window)
+    );
+    window.calendar().expect("Calendar")
+}
+
+pub fn g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -65,42 +85,40 @@ pub fn g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home()
             .await;
         with_events(&fixture).await;
         let (window, _client) = fixture.open().await;
-
-        support::keys(&window, &["g", "e"]);
-        assert!(
-            crate::settle_until(async || window
-                .calendar()
-                .and_then(|view| view.ringed())
-                .is_some_and(|row| row.title == "Next up"))
-            .await,
-            "Agenda opens with the ring on the next event that has not ended"
+        let view = plan_on(&window).await;
+        assert_eq!(
+            view.grid().view_said(),
+            Some(postio_ui::calendar::screen::GridView::Plan)
         );
-        let view = window.calendar().expect("the agenda");
+        assert!(
+            crate::settle_until(async || window.chrome_section() == "Calendar").await,
+            "the top bar's switcher says Calendar"
+        );
 
         support::keys(&window, &["j"]);
         assert!(
-            crate::settle_until(async || view
-                .ringed()
-                .is_some_and(|row| row.title == "After that"))
-            .await,
-            "j moves the ring to the next occurrence"
+            crate::settle_until(async || rings(&window, "After that")).await,
+            "j moves the ring to the next event: {:?}",
+            ringed(&window)
         );
 
         support::keys(&window, &["Return"]);
         assert!(
-            crate::settle_until(async || view
-                .open_event()
-                .is_some_and(|open| open.notes == "Notes for After that"))
+            crate::settle_until(async || view.grid().view_said()
+                == Some(postio_ui::calendar::screen::GridView::Day)
+                && rings(&window, "After that"))
             .await,
-            "Return opens the event with its notes"
+            "Return opens the ringed event's day"
         );
 
         support::keys(&window, &["Escape"]);
-        assert!(crate::settle_until(async || view.open_event().is_none()).await);
-        assert_eq!(
-            view.ringed().map(|row| row.title).as_deref(),
-            Some("After that")
+        assert!(
+            crate::settle_until(async || view.grid().view_said()
+                == Some(postio_ui::calendar::screen::GridView::Plan))
+            .await,
+            "Escape climbs back to Plan"
         );
+        assert!(rings(&window, "After that"), "{:?}", ringed(&window));
 
         support::keys(&window, &["Escape"]);
         assert!(
@@ -111,10 +129,47 @@ pub fn g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home()
             !support::subjects(&window).is_empty(),
             "the inbox is back with its rows"
         );
+        assert_eq!(window.chrome_section(), "Mail");
     });
 }
 
-pub fn slash_in_calendar_finds_an_event_and_return_opens_it_there() {
+pub fn the_view_keys_draw_day_week_and_month_and_the_month_s_day_opens_its_popover() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        use postio_ui::calendar::screen::GridView;
+        for (key, drawn) in [
+            ("1", GridView::Day),
+            ("3", GridView::Week),
+            ("4", GridView::Month),
+            ("2", GridView::Plan),
+        ] {
+            support::keys(&window, &[key]);
+            assert!(
+                crate::settle_until(async || view.grid().view_said() == Some(drawn)).await,
+                "{key} draws {drawn:?}"
+            );
+        }
+        support::keys(&window, &["4"]);
+        assert!(
+            crate::settle_until(async || view.grid().view_said() == Some(GridView::Month)).await
+        );
+        support::keys(&window, &["Return"]);
+        assert!(
+            crate::settle_until(async || view.grid().popover_said().is_some()).await,
+            "Return on a month's day opens its popover"
+        );
+        support::keys(&window, &["Escape"]);
+        assert!(crate::settle_until(async || view.grid().popover_said().is_none()).await);
+    });
+}
+
+pub fn slash_in_calendar_finds_an_event_and_return_opens_its_day() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -155,14 +210,7 @@ pub fn slash_in_calendar_finds_an_event_and_return_opens_it_there() {
             }
         }
         let (window, _client) = fixture.open().await;
-        support::keys(&window, &["g", "e"]);
-        assert!(
-            crate::settle_until(async || window
-                .calendar()
-                .and_then(|view| view.ringed())
-                .is_some())
-            .await
-        );
+        let _ = plan_on(&window).await;
 
         support::press(&window, "slash", gtk::gdk::ModifierType::empty());
         let bar = window.bar().expect("/ opens the command bar over Calendar");
@@ -187,13 +235,14 @@ pub fn slash_in_calendar_finds_an_event_and_return_opens_it_there() {
         assert!(
             crate::settle_until(async || window
                 .calendar()
-                .and_then(|view| view.open_event())
-                .is_some_and(|open| open.notes == "Notes for After that"))
+                .is_some_and(|view| view.grid().view_said()
+                    == Some(postio_ui::calendar::screen::GridView::Day))
+                && rings(&window, "After that"))
             .await,
-            "Return opens the event in Calendar"
+            "Return opens the event's day in Calendar, ringed: {:?}",
+            ringed(&window)
         );
 
-        support::keys(&window, &["Escape"]);
         support::keys(&window, &["Escape"]);
         assert!(
             crate::settle_until(async || window.results().is_some()).await,
@@ -202,7 +251,7 @@ pub fn slash_in_calendar_finds_an_event_and_return_opens_it_there() {
     });
 }
 
-pub fn c_types_a_new_event_and_mod_s_puts_it_in_the_agenda() {
+pub fn c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -210,47 +259,85 @@ pub fn c_types_a_new_event_and_mod_s_puts_it_in_the_agenda() {
             .await;
         with_events(&fixture).await;
         let (window, _client) = fixture.open().await;
-        support::keys(&window, &["g", "e"]);
-        assert!(
-            crate::settle_until(async || window
-                .calendar()
-                .and_then(|view| view.ringed())
-                .is_some())
-            .await
-        );
-        let view = window.calendar().expect("the agenda");
+        let view = plan_on(&window).await;
 
         support::keys(&window, &["c"]);
-        let title = view
-            .editor()
-            .entry(postio_ui::calendar::editor::EditorField::Title)
-            .expect("a title field")
-            .clone();
+        let entry = view.quick().entry().clone();
         assert!(
-            crate::settle_until(async || title.has_focus() || title.focus_child().is_some()).await,
-            "c opens the editor with the keyboard in its title"
-        );
-        title.set_text("Dentist");
-        support::deliver_with(&window, "s", gtk::gdk::ModifierType::CONTROL_MASK);
-
-        assert!(
-            crate::settle_until(async || !view.editor().is_open()
-                && view.ringed().is_some_and(|row| row.title == "Dentist"))
+            crate::settle_until(async || view.quick().is_open()
+                && (entry.has_focus() || entry.focus_child().is_some()))
             .await,
-            "mod+s saves, closes the editor and rings the new event"
+            "c opens quick add with the keyboard in its line"
         );
+        entry.set_text("Dentist tomorrow 3pm");
         assert!(
             crate::settle_until(async || view
-                .keyboard_row()
-                .is_some_and(|row| row.contains("Dentist")))
+                .quick()
+                .rows_said()
+                .contains(&("What".to_owned(), "Dentist".to_owned())))
             .await,
-            "the keyboard is on the ringed row, not another: {:?}",
-            view.keyboard_row()
+            "the card reads the line as it is typed: {:?}",
+            view.quick().rows_said()
         );
+        entry.emit_activate();
+        assert!(
+            crate::settle_until(async || !view.quick().is_open() && rings(&window, "Dentist"))
+                .await,
+            "Return creates it, closes the card and rings it: {:?}",
+            ringed(&window)
+        );
+        assert!(crate::settle_until(async || view.grid().has_keyboard()).await);
     });
 }
 
-pub fn escape_leaves_the_editor_without_saving() {
+pub fn tab_in_quick_add_changes_its_calendar() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .create(&postio_model::calendar::NewCalendar {
+                    account: None,
+                    href: None,
+                    name: "Family".to_owned(),
+                    colour: None,
+                    writable: true,
+                    schedules: false,
+                })
+                .await
+                .expect("a second calendar");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["c"]);
+        assert!(crate::settle_until(async || view.quick().is_open()).await);
+        let calendar = || {
+            view.quick()
+                .rows_said()
+                .into_iter()
+                .find(|(label, _)| label == "Calendar")
+                .map(|(_, value)| value)
+        };
+        assert!(
+            crate::settle_until(async || calendar().is_some()).await,
+            "the card always shows its calendar"
+        );
+        let before = calendar();
+        support::keys(&window, &["Tab"]);
+        assert!(
+            crate::settle_until(async || calendar().is_some() && calendar() != before).await,
+            "Tab moves to another calendar: {:?}",
+            calendar()
+        );
+        assert!(view.quick().is_open(), "Tab stays in the card");
+    });
+}
+
+pub fn escape_leaves_quick_add_without_saving() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -258,48 +345,24 @@ pub fn escape_leaves_the_editor_without_saving() {
             .await;
         with_events(&fixture).await;
         let (window, _client) = fixture.open().await;
-        support::keys(&window, &["g", "e"]);
-        assert!(
-            crate::settle_until(async || window
-                .calendar()
-                .and_then(|view| view.ringed())
-                .is_some_and(|row| row.title == "Next up"))
-            .await
-        );
-        let view = window.calendar().expect("the agenda");
+        let view = plan_on(&window).await;
         support::keys(&window, &["c"]);
-        assert!(crate::settle_until(async || view.editor().is_open()).await);
-        view.editor()
-            .entry(postio_ui::calendar::editor::EditorField::Title)
-            .expect("a title field")
-            .set_text("Not kept");
+        assert!(crate::settle_until(async || view.quick().is_open()).await);
+        view.quick().entry().set_text("Not kept");
 
         support::keys(&window, &["Escape"]);
         assert!(
-            crate::settle_until(async || !view.editor().is_open()
-                && view.ringed().is_some_and(|row| row.title == "Next up")
-                && view.list_has_keyboard())
+            crate::settle_until(async || !view.quick().is_open()
+                && rings(&window, "Next up")
+                && view.grid().has_keyboard())
             .await,
-            "Escape closes the editor and gives the keyboard back to the agenda's ring"
+            "Escape closes the card and gives the keyboard back to the grid's ring"
         );
+        assert!(!view.grid().titles_said().contains(&"Not kept".to_owned()));
     });
 }
 
-async fn agenda_on(
-    window: &postio_gtk::window::FocusWindow,
-) -> std::rc::Rc<postio_gtk::calendar::AgendaView> {
-    support::keys(window, &["g", "e"]);
-    assert!(
-        crate::settle_until(async || window
-            .calendar()
-            .and_then(|view| view.ringed())
-            .is_some_and(|row| row.title == "Next up"))
-        .await
-    );
-    window.calendar().expect("the agenda")
-}
-
-pub fn v_moves_the_ringed_event_to_next_week() {
+pub fn mod_e_opens_the_editor_on_the_ringed_event() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -307,8 +370,32 @@ pub fn v_moves_the_ringed_event_to_next_week() {
             .await;
         with_events(&fixture).await;
         let (window, _client) = fixture.open().await;
-        let view = agenda_on(&window).await;
-        let before = view.ringed().expect("ringed").time;
+        let view = plan_on(&window).await;
+        support::deliver_with(&window, "e", gtk::gdk::ModifierType::CONTROL_MASK);
+        assert!(
+            crate::settle_until(async || view.editor().is_open()).await,
+            "mod+e edits the ringed event in the editor"
+        );
+        assert_eq!(
+            view.editor()
+                .entry(postio_ui::calendar::editor::EditorField::Title)
+                .map(|entry| entry.text().to_string())
+                .as_deref(),
+            Some("Next up")
+        );
+    });
+}
+
+pub fn v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        let before = ringed(&window).expect("ringed");
 
         support::keys(&window, &["v"]);
         let starts = view
@@ -321,18 +408,18 @@ pub fn v_moves_the_ringed_event_to_next_week() {
                 .await,
             "v asks where to, with the keyboard in the one field"
         );
+        let title_before = view.grid().title_said();
         starts.set_text("next week");
         starts.emit_activate();
 
         assert!(
             crate::settle_until(async || !view.editor().is_open()
-                && view
-                    .ringed()
-                    .is_some_and(|row| row.title == "Next up" && row.time == before)
-                && view.titles().last().is_some_and(|title| title == "Next up"))
+                && ringed(&window).as_deref() == Some(before.as_str())
+                && view.grid().title_said() != title_before)
             .await,
-            "Return moves it a week on at its own time, after the rest: {:?}",
-            view.titles()
+            "Return moves it a week on at its own time, and the grid goes there: {:?} {}",
+            ringed(&window),
+            view.grid().title_said()
         );
     });
 }
@@ -345,20 +432,25 @@ pub fn hash_deletes_the_ringed_event_and_undo_brings_it_back() {
             .await;
         with_events(&fixture).await;
         let (window, _client) = fixture.open().await;
-        let view = agenda_on(&window).await;
+        let view = plan_on(&window).await;
 
         support::keys(&window, &["numbersign"]);
         assert!(
-            crate::settle_until(async || !view.titles().contains(&"Next up".to_owned())).await,
+            crate::settle_until(async || !view
+                .grid()
+                .titles_said()
+                .contains(&"Next up".to_owned()))
+            .await,
             "# deletes it at once: {:?}",
-            view.titles()
+            view.grid().titles_said()
         );
 
         support::keys(&window, &["z"]);
         assert!(
-            crate::settle_until(async || view.titles().contains(&"Next up".to_owned())).await,
+            crate::settle_until(async || view.grid().titles_said().contains(&"Next up".to_owned()))
+                .await,
             "undo brings it back: {:?}",
-            view.titles()
+            view.grid().titles_said()
         );
     });
 }
@@ -401,6 +493,222 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             told.borrow()[0].starts_with("While Postio was closed: Standup at "),
             "{:?}",
             told.borrow()
+        );
+    });
+}
+
+pub fn shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .create(&postio_model::calendar::NewCalendar {
+                    account: None,
+                    href: None,
+                    name: "Family".to_owned(),
+                    colour: None,
+                    writable: true,
+                    schedules: false,
+                })
+                .await
+                .expect("a second calendar");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        assert!(
+            crate::settle_until(
+                async || view.grid().calendars_said().as_deref() == Some("Calendars 2 of 2")
+            )
+            .await,
+            "the bar says how many calendars are shown: {:?}",
+            view.grid().calendars_said()
+        );
+
+        support::press(&window, "C", gtk::gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || view.grid().calendars_popover_said().is_some()).await,
+            "C opens the popover"
+        );
+
+        support::keys(&window, &["1"]);
+        assert!(
+            crate::settle_until(async || view.grid().calendars_said().as_deref()
+                == Some("Calendars 1 of 2")
+                && !view.grid().titles_said().contains(&"Next up".to_owned()))
+            .await,
+            "1 hides the first calendar and its events leave the grid: {:?} {:?}",
+            view.grid().calendars_said(),
+            view.grid().titles_said()
+        );
+        assert_eq!(
+            view.grid().view_said(),
+            Some(postio_ui::calendar::screen::GridView::Plan),
+            "the digit went to the popover, not to the view keys"
+        );
+
+        support::keys(&window, &["Escape"]);
+        assert!(crate::settle_until(async || view.grid().calendars_popover_said().is_none()).await);
+        assert!(
+            window.calendar().is_some(),
+            "Escape closes only the popover"
+        );
+
+        assert_eq!(
+            view.grid().calendars_key_said(),
+            "C",
+            "the button teaches its key"
+        );
+        view.grid().click_calendars();
+        assert!(
+            crate::settle_until(async || view.grid().calendars_popover_said().is_some()).await,
+            "clicking the button opens the popover"
+        );
+    });
+}
+
+pub fn deleting_one_of_a_series_says_what_each_choice_does() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let calendars = CalendarRepository::new(&connection);
+            let local = calendars.local().await.expect("local").id;
+            let start = (postio_model::clock::now()).clone().timestamp()
+                + jiff::SignedDuration::from_mins(120);
+            let event = calendars
+                .put_event(&StoredEvent {
+                    calendar: local,
+                    uid: "weekly@example.test".to_owned(),
+                    href: None,
+                    etag: None,
+                    object: format!(
+                        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\n\
+                         UID:weekly@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\n\
+                         DURATION:PT30M\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Weekly sync\r\n\
+                         END:VEVENT\r\nEND:VCALENDAR\r\n",
+                        start.strftime("%Y%m%dT%H%M%SZ")
+                    )
+                    .into_bytes(),
+                    title: "Weekly sync".to_owned(),
+                    location: String::new(),
+                    starts_at: start,
+                    recurs: true,
+                    status: postio_model::calendar::EventStatus::Confirmed,
+                    my_partstat: None,
+                    source_message: None,
+                })
+                .await
+                .expect("a series");
+            calendars
+                .set_occurrences(
+                    event,
+                    &[StoredOccurrence {
+                        start,
+                        end: start + jiff::SignedDuration::from_mins(30),
+                        all_day: false,
+                        floating: false,
+                        recurrence_id: Some(start.strftime("%Y%m%dT%H%M%SZ").to_string()),
+                    }],
+                )
+                .await
+                .expect("its occurrence");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Weekly sync")).await);
+
+        support::keys(&window, &["numbersign"]);
+        assert!(
+            crate::settle_until(async || view
+                .editor()
+                .scope_said()
+                .is_some_and(|said| said.starts_with("Only ")
+                    && said.ends_with(" is deleted. The others stay.")))
+            .await,
+            "the picker says what This event does: {:?}",
+            view.editor().scope_said()
+        );
+    });
+}
+
+pub fn capital_e_writes_to_the_ringed_event_s_people() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let _ = plan_on(&window).await;
+        support::press(&window, "E", gtk::gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || window.compose_dialog().is_some()).await,
+            "E opens a message to the event's people"
+        );
+        let dialog = window.compose_dialog().expect("the compose dialog");
+        assert!(
+            crate::settle_until(
+                async || crate::compose::field(&dialog, "Subject").as_deref() == Some("Next up")
+            )
+            .await,
+            "its subject is the event's title: {:?}",
+            crate::compose::field(&dialog, "Subject")
+        );
+    });
+}
+
+pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        let (window, _client) = fixture.open().await;
+        support::deliver_with(&window, "comma", gtk::gdk::ModifierType::CONTROL_MASK);
+        let settings = crate::settings::settings_shown(&window).await;
+        assert!(settings.is_some(), "mod+, opens Settings");
+        let panel = window.settings().expect("settings").panel().clone();
+        panel.show_section(postio_ui::settings::Section::Calendars);
+        assert!(
+            crate::settle_until(async || panel.calendars_shown().is_some()).await,
+            "the Calendars pane draws the calendars"
+        );
+        assert!(
+            panel
+                .calendars_texts()
+                .contains(&"On this computer".to_owned()),
+            "{:?}",
+            panel.calendars_texts()
+        );
+
+        panel.test_choose_calendar_default("On this computer", "Default outside work hours");
+        assert!(
+            crate::settle_until(async || panel
+                .calendars_texts()
+                .contains(&"default outside work hours".to_owned()))
+            .await,
+            "the row says which default it is: {:?}",
+            panel.calendars_texts()
+        );
+        let connection = fixture.database.connect().await.expect("a connection");
+        let local = CalendarRepository::new(&connection)
+            .local()
+            .await
+            .expect("local");
+        assert_eq!(
+            local.default_for,
+            Some(postio_model::calendar::CalendarDefault::OutsideWorkHours),
+            "the choice is kept in the store"
         );
     });
 }

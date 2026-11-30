@@ -1811,17 +1811,7 @@ impl Composer {
         let caret = imp.source.selection().end;
         let returned = postio_ui::editor::source::close(&text, &imp.source.quotes(), Some(caret));
         self.hide_source();
-        // A document the view only rewrote is the same document (FR-024).
-        let before = imp.body.document();
-        let room = postio_ui::editor::source::typing_room(&before);
-        let unroomed = postio_body::Document {
-            blocks: before.blocks[room..].to_vec(),
-        };
-        let document = if postio_body::markdown::normalize(unroomed) == returned.document {
-            before
-        } else {
-            returned.document
-        };
+        let document = postio_ui::editor::source::kept(imp.body.document(), returned.document);
         imp.body.show_at(document, returned.caret.as_ref());
         match postio_ui::compose::narrowed_notice(returned.lost) {
             Some(words) => {
@@ -1906,39 +1896,14 @@ impl Composer {
     }
 
     fn edit_source(&self, id: CommandId) -> bool {
-        use postio_ui::editor::markdown_edit as edit;
         let imp = self.imp();
         let text = imp.source.text();
-        let at = imp.source.selection();
-        let heading = |level: u8| edit::heading(&text, at.clone(), level);
-        let result = match id {
-            CommandId::Bold => edit::wrap(&text, at, "**", "**"),
-            CommandId::Italic => edit::wrap(&text, at, "*", "*"),
-            CommandId::Strikethrough => edit::strikethrough(&text, at),
-            CommandId::InlineCode => edit::inline_code(&text, at),
-            CommandId::InsertLink => edit::link(&text, at),
-            CommandId::Heading1 => heading(1),
-            CommandId::Heading2 => heading(2),
-            CommandId::Heading3 => heading(3),
-            CommandId::Heading4 => heading(4),
-            CommandId::Heading5 => heading(5),
-            CommandId::Heading6 => heading(6),
-            CommandId::NormalText => edit::normal_text(&text, at),
-            CommandId::BulletList => edit::toggle_prefix(&text, at, "- "),
-            CommandId::NumberedList => edit::toggle_prefix(&text, at, "1. "),
-            CommandId::QuoteBlock => edit::toggle_prefix(&text, at, "> "),
-            CommandId::CodeBlock => edit::code_block(&text, at),
-            CommandId::TaskList => edit::task_list(&text, at),
-            CommandId::ToggleTask => edit::toggle_task(&text, at),
-            CommandId::Indent => edit::indent(&text, at),
-            CommandId::Outdent => edit::outdent(&text, at),
-            CommandId::Divider => edit::divider(&text, at),
-            CommandId::Table => edit::table(&text, at),
-            CommandId::ClearFormatting => edit::clear_formatting(&text, at),
-            CommandId::LineBreak => edit::line_break(&text, at),
-            _ => return false,
+        let Some(edit) =
+            postio_ui::editor::markdown_edit::for_command(id, &text, imp.source.selection())
+        else {
+            return false;
         };
-        imp.source.apply(result);
+        imp.source.apply(edit);
         true
     }
 

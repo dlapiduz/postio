@@ -11,8 +11,11 @@ async fn agenda_open() -> (Fixture, postio_gtk::window::FocusWindow) {
     let (window, _client) = fixture.open().await;
     support::keys(&window, &["g", "e"]);
     assert!(
-        crate::settle_until(async || window.calendar().and_then(|view| view.ringed()).is_some())
-            .await
+        crate::settle_until(async || window
+            .calendar()
+            .and_then(|view| view.grid().ringed_said())
+            .is_some())
+        .await
     );
     support::keys(&window, &["j"]);
     (fixture, window)
@@ -29,8 +32,7 @@ fn pop(window: &postio_gtk::window::FocusWindow) {
 fn ringed_out(window: &postio_gtk::window::FocusWindow) -> Option<String> {
     window
         .calendar_window_agenda()
-        .and_then(|agenda| agenda.ringed())
-        .map(|row| row.title)
+        .and_then(|agenda| agenda.grid().ringed_said())
 }
 
 pub fn mod_shift_o_moves_calendar_into_its_own_window_and_back_with_its_ring() {
@@ -39,15 +41,17 @@ pub fn mod_shift_o_moves_calendar_into_its_own_window_and_back_with_its_ring() {
         assert!(
             crate::settle_until(async || window
                 .calendar()
-                .and_then(|view| view.ringed())
-                .is_some_and(|row| row.title == "After that"))
+                .and_then(|view| view.grid().ringed_said())
+                .is_some_and(|said| said.ends_with("After that")))
             .await
         );
 
         pop(&window);
         assert!(
-            crate::settle_until(async || ringed_out(&window).as_deref() == Some("After that"))
-                .await,
+            crate::settle_until(
+                async || ringed_out(&window).is_some_and(|said| said.ends_with("After that"))
+            )
+            .await,
             "Calendar is in its own window with the same ring"
         );
         assert!(
@@ -67,8 +71,8 @@ pub fn mod_shift_o_moves_calendar_into_its_own_window_and_back_with_its_ring() {
             crate::settle_until(async || !window.calendar_window_open()
                 && window
                     .calendar()
-                    .and_then(|view| view.ringed())
-                    .is_some_and(|row| row.title == "After that"))
+                    .and_then(|view| view.grid().ringed_said())
+                    .is_some_and(|said| said.ends_with("After that")))
             .await,
             "the same chord brings Calendar back as the main window's mode"
         );

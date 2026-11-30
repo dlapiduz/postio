@@ -73,6 +73,21 @@ pub fn initials(from: Option<&EmailAddress>) -> String {
     letters.to_uppercase()
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TimeBasis {
+    offset: jiff::tz::Offset,
+    date: jiff::civil::Date,
+}
+
+impl TimeBasis {
+    pub fn of(now: &jiff::ZonedDateTime) -> Self {
+        Self {
+            offset: now.offset(),
+            date: now.date(),
+        }
+    }
+}
+
 /// Past the year it carries the year: "12 Aug" two years ago would mislead.
 pub fn timestamp(received: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
     let local = received.to_zoned_datetime(now.time_zone().clone());

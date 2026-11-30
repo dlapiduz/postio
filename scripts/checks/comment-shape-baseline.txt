@@ -102,7 +102,7 @@ crates/postio-ffi/src/session.rs 35
 crates/postio-ffi/src/settings.rs 1
 crates/postio-ffi/src/stack.rs 1
 crates/postio-ffi/src/unsubscribe.rs 1
-crates/postio-ffi/tests/ffi_suite/command_coverage.rs 2
+crates/postio-ffi/tests/ffi_suite/command_coverage.rs 1
 crates/postio-ffi/tests/ffi_suite/focus_scroll.rs 2
 crates/postio-ffi/tests/ffi_suite/focus_surfaces.rs 1
 crates/postio-ffi/tests/ffi_suite/main.rs 1
@@ -166,7 +166,7 @@ crates/postio-gtk/tests/focus_suite/observe.rs 1
 crates/postio-gtk/tests/focus_suite/one_composer.rs 1
 crates/postio-gtk/tests/focus_suite/open_keys.rs 2
 crates/postio-gtk/tests/focus_suite/place_strip.rs 1
-crates/postio-gtk/tests/focus_suite/reader_spawns_no_web_process.rs 2
+crates/postio-gtk/tests/focus_suite/reader_spawns_no_web_process.rs 1
 crates/postio-gtk/tests/focus_suite/registry_parity.rs 3
 crates/postio-gtk/tests/focus_suite/reload.rs 1
 crates/postio-gtk/tests/focus_suite/rule_query.rs 1
@@ -456,8 +456,7 @@ crates/postio-vcard/src/lib.rs 1
 crates/postio-widgets/data/space.rs 1
 crates/postio-widgets/src/body_view/find.rs 1
 crates/postio-widgets/src/capture.rs 3
-crates/postio-widgets/src/composer/editor.rs 5
-crates/postio-widgets/src/composer/mod.rs 20
+crates/postio-widgets/src/composer/mod.rs 18
 crates/postio-widgets/src/composer/source_view.rs 3
 crates/postio-widgets/src/drag_out.rs 2
 crates/postio-widgets/src/editor.rs 1
@@ -483,7 +482,6 @@ crates/postio-widgets/src/widgets/plate.rs 1
 crates/postio-widgets/src/widgets/settings_group.rs 1
 crates/postio-widgets/src/widgets/toast.rs 1
 crates/postio-widgets/tests/widgets_suite/body_view_fallback.rs 1
-crates/postio-widgets/tests/widgets_suite/composer_document.rs 3
 crates/postio-widgets/tests/widgets_suite/composer_focus.rs 1
 crates/postio-widgets/tests/widgets_suite/composer_markdown_source.rs 2
 crates/postio-widgets/tests/widgets_suite/composer_resume.rs 1

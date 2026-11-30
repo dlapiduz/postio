@@ -151,7 +151,7 @@ unit cases, `composer_markdown_source.rs`, and
 - [x] T036 [US7] Add the quote chip: a `GtkTextChildAnchor` on the `U+E001` line, atomic deletion with undo, and `U+E001` stripped from typed and pasted text (FR-025)
 - [x] T037 [US7] Add the narrowing notice line with Undo on return (FR-026). Make the view session one undo step in `EditHistory`, and save `body_markdown` from the view and reopen into it (FR-028).
 - [x] T038 [US7] Answer every now-phase formatting command in the rich view with its reason and the view's key (FR-029), from one word in `crates/postio-ui/src/compose.rs`. The registry's coverage sweep and a `composer_formatting.rs` case are red first.
-- [ ] T039 [US7] Mac:
+- [x] T039 [US7] Mac:
   - add the now-phase ids to `ComposeCommands.handled` in `macos/Sources/PostioKit/ComposeCommands.swift`, with `ComposeCommandsTests` red first;
   - expose `from_document_mapped`, `to_document_mapped` and `markdown_edit` through `crates/postio-ffi/src/session.rs`;
   - build the source view as an `NSTextView` with the quote chip as an `NSTextAttachment`, with Swift tests first.
@@ -170,7 +170,7 @@ unit cases, `composer_markdown_source.rs`, and
 - [x] T045 [US8] Write failing cases in a new `crates/postio-widgets/tests/widgets_suite/composer_remote_image.rs` for "The composer". Then build the "Not attached yet" rows in the attachment list, the button with its keycap, remove-to-link, "Downloading…", and the warning line before Send, in `crates/postio-widgets/src/composer/mod.rs`. The words go in `crates/postio-ui/src/compose.rs`.
 - [x] T046 [US8] Add a log case: the fetch logs the draft id, the outcome and the byte count, and never the address
 - [x] T047 [P] [US8] Draw the same row in the terminal composer's attachment list, `crates/postio-tui/src/view/composer.rs`, with TUI cases first
-- [ ] T048 [US8] Mac: claim `attach_remote_image` in `ComposeCommands`, expose the fetch through `crates/postio-ffi/src/session.rs`, and draw the row in `macos/Sources/PostioKit/ComposeColumn.swift`, with tests first
+- [x] T048 [US8] Mac: claim `attach_remote_image` in `ComposeCommands`, expose the fetch through `crates/postio-ffi/src/session.rs`, and draw the row in `macos/Sources/PostioKit/ComposeColumn.swift`, with tests first
 - [x] T049 [US8] Make `storyboards/compose/remote-image.toml` green, and run `/ux-review`
 
 ## Phase A7: Polish, and land the now phase

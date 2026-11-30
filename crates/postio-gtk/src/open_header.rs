@@ -16,6 +16,7 @@ pub struct HeaderCard {
     mark_word: gtk::Label,
     mark_key: gtk::Box,
     date: gtk::Label,
+    dated: std::cell::Cell<Option<jiff::Timestamp>>,
     to_label: gtk::Label,
     to: adw::WrapBox,
     cc_label: gtk::Label,
@@ -142,6 +143,7 @@ impl HeaderCard {
             mark_word,
             mark_key,
             date,
+            dated: std::cell::Cell::default(),
             to_label,
             to,
             cc_label,
@@ -194,10 +196,24 @@ impl HeaderCard {
                 }
             }
         }
+        self.dated.set(Some(date));
         self.date
             .set_text(&postio_ui::focus_row::message_date(date, now));
         recipients(&self.to_label, &self.to, to);
         recipients(&self.cc_label, &self.cc, cc);
+    }
+
+    pub fn redraw_date(&self) {
+        if let Some(date) = self.dated.get() {
+            self.date.set_text(&postio_ui::focus_row::message_date(
+                date,
+                postio_ui::clock::now(),
+            ));
+        }
+    }
+
+    pub fn date_said(&self) -> String {
+        self.date.text().to_string()
     }
 
     pub fn set_warning(&self, line: Option<&str>) {
@@ -268,6 +284,7 @@ impl HeaderCard {
         self.set_warning(None);
         self.set_mark(None, "");
         clear(&self.from);
+        self.dated.set(None);
         self.date.set_text("");
         recipients(&self.to_label, &self.to, &[]);
         recipients(&self.cc_label, &self.cc, &[]);

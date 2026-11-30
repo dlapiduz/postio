@@ -24,7 +24,9 @@ fn stamp(day: u32, hour: u32) -> jiff::Timestamp {
 }
 
 fn linux() -> FocusController {
-    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let mut policy = Policy::for_platform(Platform::Freedesktop);
+    policy.caps.calendar_grids = false;
+    let mut focus = FocusController::new(policy);
     let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
         &postio_config::KeyBindings::default(),
         Platform::Freedesktop,
@@ -815,6 +817,19 @@ fn hash_deletes_a_single_event_at_once_and_asks_which_for_a_series() {
         .expect("the picker");
     assert_eq!(picker.heading, "Delete event");
     assert_eq!(picker.scope, Some(EditScope::This));
+    assert_eq!(
+        picker
+            .scope_sentences
+            .iter()
+            .map(|(_, said)| said.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Only Tuesday 24 November is deleted. The others stay.",
+            "Tuesday 24 November and the ones after are deleted. Earlier ones stay.",
+            "Every one is deleted.",
+        ],
+        "each option says what it does (screen 09)"
+    );
 
     focus.handle_on(
         Input::EventEditorScope(EditScope::ThisAndFollowing),

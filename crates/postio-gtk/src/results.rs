@@ -351,10 +351,10 @@ impl ResultsPane {
             let act = Rc::clone(&act);
             move |command| act(command)
         });
-        let files = crate::results_files::FilesGrid::new(feed.clone(), Rc::clone(&act));
+        let files = crate::results_files::FilesGrid::new(feed.clone());
         let quick_look = crate::results_files::QuickLookPanel::new(Rc::clone(&act));
-        let people = crate::results_files::PeopleList::new(feed.clone(), Rc::clone(&act));
-        let events = crate::results_files::EventsList::new(feed.clone(), Rc::clone(&act));
+        let people = crate::results_files::PeopleList::new(feed.clone());
+        let events = crate::results_files::EventsList::new(feed.clone());
         let nothing = crate::results_files::NoResultsPage::new(Rc::clone(&act));
         let nothing_scroller = gtk::ScrolledWindow::builder()
             .child(nothing.widget())
@@ -458,8 +458,7 @@ impl ResultsPane {
                     return;
                 };
                 if let Some(Item::Row(position)) = pane.items.item_at(at) {
-                    pane.feed.input(Input::ResultsPoint(position));
-                    (pane.act)(CommandId::OpenMessage);
+                    pane.feed.input(Input::ResultsOpen(position));
                 }
             }
         });
@@ -1149,10 +1148,11 @@ impl ResultsPane {
         let weak = self.me.borrow().clone();
         click.connect_pressed(move |_, presses, _, _| {
             if let Some(pane) = weak.upgrade() {
-                pane.feed.input(Input::ResultsPoint(position));
-                if presses == 2 {
-                    (pane.act)(CommandId::OpenMessage);
-                }
+                pane.feed.input(if presses == 2 {
+                    Input::ResultsOpen(position)
+                } else {
+                    Input::ResultsPoint(position)
+                });
             }
         });
         line.add_controller(click);

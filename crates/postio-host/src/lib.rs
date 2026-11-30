@@ -992,6 +992,25 @@ impl Inner {
                 Ok(page) => Resp::AgendaPage(page),
                 Err(error) => Resp::Failed(error),
             },
+            Req::Calendars => match calendar::calendars(&self.wiring.database).await {
+                Ok(list) => Resp::Calendars(list),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::SetCalendarShown { calendar, shown } => {
+                match calendar::set_calendar_shown(&self.wiring.database, calendar, shown).await {
+                    Ok(list) => Resp::Calendars(list),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::SetCalendarDefault {
+                calendar,
+                default_for,
+            } => match calendar::set_calendar_default(&self.wiring.database, calendar, default_for)
+                .await
+            {
+                Ok(list) => Resp::Calendars(list),
+                Err(error) => Resp::Failed(error),
+            },
             Req::OccurrencesIn { from, to } => match calendar::occurrences_in(
                 &self.wiring.database,
                 from,

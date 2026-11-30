@@ -13,6 +13,13 @@ pub struct Calendar {
     pub shown: bool,
     pub schedules: bool,
     pub default_alarm_minutes: Option<u32>,
+    pub default_for: Option<CalendarDefault>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarDefault {
+    WorkHours,
+    OutsideWorkHours,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

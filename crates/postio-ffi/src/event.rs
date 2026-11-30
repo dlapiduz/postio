@@ -362,6 +362,9 @@ pub enum UiEvent {
     FocusOpenRule {
         view: crate::focus_surfaces::RuleViewFfi,
     },
+    FocusRulesList {
+        view: Option<crate::focus_rules::RulesListFfi>,
+    },
     FocusRule {
         view: crate::focus_surfaces::RuleViewFfi,
     },
@@ -516,6 +519,12 @@ pub enum UiEvent {
     NoticesChanged,
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
+    },
+    FocusCalendarWindow {
+        open: bool,
+    },
+    FocusPresentWindow {
+        window: crate::focus_calendar::WindowFfi,
     },
     FocusSection {
         section: crate::focus_calendar::SectionFfi,

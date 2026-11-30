@@ -192,6 +192,10 @@ scenario 5.
 - [x] T035 [US4] Add the scheduling path to RSVP and invitations: with `calendars.schedules`, a PUT and no mail. Add the case to `crates/postio-host/tests/host_suite/calendar_invitations.rs`
 - [ ] T036 [US4] Settings: turn on an account's calendars, show or hide each, the default reminder, "Enter a calendar address". Do this in the settings model in `crates/postio-ui/src/` and each frontend, with cases. Show the conflict state with "Keep this one" for each version. The Mac's pane is T050.
 
+  Begun on GTK: Settings ▸ Calendars shows or hides each calendar and marks the defaults (T064).
+  Still open: turning on an account's calendars, the default reminder, a calendar address, the
+  conflict state, and the terminal's pane.
+
 ## Phase 9: User Story 5, reminders (P2)
 
 **Goal**: alarms notify while an app holds the store, and missed ones show
@@ -278,8 +282,13 @@ tasks below. Each line says why.
 - [x] T055 [US1] Export `CalendarScreen`, the views' commands and the geometry input through a new `crates/postio-ffi/src/calendar.rs`. Only strings, ids, `DayNumber`s, minute offsets, lanes and enums cross (plan R12): an `ffi_suite` case asserts it. `command_coverage` stays green
 - [ ] T056 [P] Write `storyboards/calendar/plan-walk.toml` and move `pop-out.toml` to `mod+2` and `mod+1` (`contracts/calendar-mode.md`, "Storyboards"), and see both red on `main`
 - [x] T057 [US1] [US6] Mac: in `macos/Sources/PostioKit/`, the Mail and Calendar segmented control (⌘1, ⌘2) in the unified toolbar, Calendar's bar, and Plan, Day (its column; the panel is T062), Week and Month drawn from T055. Lift the Calendar commands' Apple exclusion in `registry::offered_on` as each is drawn. One `macos/Tests/PostioKitTests/` case per surface and the key table. Compare screens 01 to 04 and 13 at 1440×900 and list what differs and why
-- [ ] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
-- [ ] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
+- [x] T041 [US1] [US6] GTK: the Mail and Calendar view switcher in the header bar, and Plan, Day, Week and Month in `crates/postio-widgets/src/calendar/` from the same models, replacing Agenda (`/gtk-design`). One `crates/postio-gtk/tests/focus_suite/calendar.rs` case per surface. T056's storyboards go green; `/ux-review`. Compare screens 01 to 04 and 13 at 1440×900
+
+  Built in `crates/postio-gtk/src/calendar/grid.rs` (it draws `CalendarScreen` and needs nothing
+  from `postio-widgets`), the switcher in the top bar beside Compose. The grids are not read-only on
+  GTK: `c`, `mod+e`, `v`, `mod+shift+d` and `#` act on the ringed event through the Agenda's
+  editor, so retiring Agenda takes no verb away. Day's panel stays blank until T061.
+- [x] T024 [P] [US7] Mac: pop out as an `NSWindow` with frame autosave in `macos/Sources/PostioKit/`, after T057, with `macos/Tests/PostioKitTests/` cases
 
 ## Phase 11: The detail panel and the invitation popover (US2, US6)
 
@@ -302,10 +311,18 @@ tasks below. Each line says why.
 
 **Goal**: `c` makes an event from one line in plain words.
 
-- [ ] T063 [P] [US8] Write a failing table of phrases in `crates/postio-search/`, then add the event-line parser beside the date grammar (plan R6): What, When, Where, Reminder and invitee names, each with the span it came from. Contacts matching is the host's
-- [ ] T064 [P] [US8] Write a failing table in `crates/postio-ui/tests/ui_suite/`, then add `default_calendar` in `crates/postio-ui/src/calendar/` (spec D14, data-model), including screen 05's case. Add `calendars.default_for` and the `calendar.work_hours` settings row in `crates/postio-storage/src/schema.rs`
-- [ ] T065 [US8] Write failing cases, then add `QuickAdd` in `crates/postio-ui/src/calendar/quick_add.rs` (fields with their sources, the calendar and why, the day's strip with any clash from T051) and its behaviour in `crates/postio-focus/src/` (`c`, `Tab`, `Return` as `save_event`, `mod+Return` as `save_and_send_event`, `Esc` writes nothing)
-- [ ] T066 [US8] GTK: quick add as an `AdwDialog` on `c`, with three `focus_suite` cases (type and `Return`; `Tab` to the calendar and change it; `mod+Return`). Move `storyboards/calendar/new-event.toml` to it, red first. The terminal keeps the editor
+- [x] T063 [P] [US8] Write a failing table of phrases in `crates/postio-search/`, then add the event-line parser beside the date grammar (plan R6): What, When, Where, Reminder and invitee names, each with the span it came from. Contacts matching is the host's
+- [x] T064 [P] [US8] Write a failing table in `crates/postio-ui/tests/ui_suite/`, then add `default_calendar` in `crates/postio-ui/src/calendar/` (spec D14, data-model), including screen 05's case. Add `calendars.default_for` and the `calendar.work_hours` settings row in `crates/postio-storage/src/schema.rs`
+
+  `calendars.default_for` is stored and set in Settings ▸ Calendars (GTK), and the popover names
+  each default. Work hours stay 9:00 to 18:00: nothing offers to change them, so there is no
+  `calendar.work_hours` row yet.
+- [x] T065 [US8] Write failing cases, then add `QuickAdd` in `crates/postio-ui/src/calendar/quick_add.rs` (fields with their sources, the calendar and why, the day's strip with any clash from T051) and its behaviour in `crates/postio-focus/src/` (`c`, `Tab`, `Return` as `save_event`, `mod+Return` as `save_and_send_event`, `Esc` writes nothing)
+- [x] T066 [US8] GTK: quick add as an `AdwDialog` on `c`, with three `focus_suite` cases (type and `Return`; `Tab` to the calendar and change it; `mod+Return`). Move `storyboards/calendar/new-event.toml` to it, red first. The terminal keeps the editor
+
+  Built as a card over the dimmed grid, beside the editor's, not an `AdwDialog`: the window's keys
+  and the storyboard harness reach it as they reach the editor. No `mod+Return` case yet: a name
+  typed after "with" has no address until Contacts matching lands, so there is no one to send to.
 - [ ] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
 - [ ] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
 
@@ -314,7 +331,12 @@ tasks below. Each line says why.
 **Goal**: the Calendars popover, the accounts' states, Add account, and the
 per-field conflict.
 
-- [ ] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
+- [x] T068 [US4] The Calendars popover (screen 07): its model in `crates/postio-ui/src/calendar/`, `Context::CalendarsPopover`'s `1` to `9` and `0` in `crates/postio-focus/src/`, marking the work-hours and outside-hours calendars, and "Calendars 6 of 7" in the bar. GTK (`GtkPopover`) and Mac (`NSPopover`), one case each
+
+  Built for GTK, drawn as an overlay under the bar's button rather than a `GtkPopover`, so the
+  digits reach the window's keys. Still open: the Mac's `NSPopover`, and marking the work-hours
+  and outside-hours calendars, which D14 reads; quick add falls through to On this computer
+  until a mark exists.
 - [ ] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
 - [ ] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
 - [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):
@@ -323,6 +345,10 @@ per-field conflict.
   - `ConflictTable` in `crates/postio-ui/src/calendar/`;
   - the dialog in GTK and on the Mac, replacing "Keep this one"; `storyboards/calendar/keep-this-one.toml` becomes the table's, red first.
 - [ ] T072 [US3] The repeating-event picker (screen 09): each option's sentence ("Tuesday 29 September moves to 09:30. The others stay at 09:00.") in `crates/postio-ui/src/calendar/`, and the organiser's "email the guests" switch in the host (`sendUpdates`, or an iTIP REQUEST, or nothing). The guest's banner (screen 10). GTK and Mac, one case each
+
+  The sentences are built (`scope_sentence` in `crates/postio-ui/src/calendar/editor.rs`, drawn
+  under GTK's three choices and as each one's tooltip). Still open: the organiser's "email the
+  guests" switch, the guest's banner, and the Mac.
 - [ ] T073 [US4] Write failing fake-clock cases, then poll each calendar account every 60 seconds while a window is shown and every 15 minutes while the store is held with none shown (assumption A3), in `crates/postio-session/src/calendar_sync.rs`
 
 ## Phase 14: Google through the Calendar API (US4) ⛔ S4

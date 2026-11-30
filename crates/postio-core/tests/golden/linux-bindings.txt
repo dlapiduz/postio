@@ -243,17 +243,16 @@ forward_what_3	3
 show_newer	ctrl+shift+Down
 expand_quoted	ctrl+shift+q
 go_to_calendar	g e | ctrl+2
-calendar_agenda	1
 calendar_previous	[
 calendar_next	]
 calendar_today	.
-go_to_mail	
-calendar_day	
-calendar_plan	
-calendar_week	
-calendar_month	
-calendar_previous_day	
-calendar_next_day	
+go_to_mail	ctrl+1
+calendar_day	1
+calendar_plan	2
+calendar_week	3
+calendar_month	4
+calendar_previous_day	h
+calendar_next_day	l
 pop_out	ctrl+shift+o
 pop_in	ctrl+shift+o
 close_window	ctrl+w
@@ -264,4 +263,15 @@ duplicate_event	ctrl+shift+d | alt+D
 tentative_invite	alt+y
 save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
-email_attendees	alt+e
+email_attendees	E
+calendars_popover	C
+toggle_calendar_1	1
+toggle_calendar_2	2
+toggle_calendar_3	3
+toggle_calendar_4	4
+toggle_calendar_5	5
+toggle_calendar_6	6
+toggle_calendar_7	7
+toggle_calendar_8	8
+toggle_calendar_9	9
+show_all_calendars	0

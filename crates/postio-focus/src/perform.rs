@@ -484,6 +484,21 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::DigestWaiting { names, stamp } => Reply::DigestWaiting {
+            stamp,
+            answer: client
+                .digest_waiting(names)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::DeleteDigestRule { name, stamp } => Reply::DigestRuleDeleted {
+            stamp,
+            answer: client
+                .delete_digest_rule(name.clone())
+                .await
+                .map_err(|error| error.to_string()),
+            name,
+        },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
             answer: client
@@ -529,6 +544,36 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map(|_| ())
                 .map_err(|error| error.to_string()),
+        },
+        Request::Calendars { stamp } => Reply::Calendars {
+            stamp,
+            answer: match (client.calendars().await, client.accounts().await) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::SetCalendarShown { calendar, shown } => Reply::Calendars {
+            stamp: 0,
+            answer: match (
+                client.set_calendar_shown(calendar, shown).await,
+                client.accounts().await,
+            ) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::SetCalendarDefault {
+            calendar,
+            default_for,
+        } => Reply::Calendars {
+            stamp: 0,
+            answer: match (
+                client.set_calendar_default(calendar, default_for).await,
+                client.accounts().await,
+            ) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
         },
         Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
             stamp,

@@ -34,7 +34,9 @@ mod history;
 mod keys;
 mod perform;
 mod pickers;
+mod quick_add;
 mod results;
+mod rules;
 mod source;
 mod states;
 mod surface_host;
@@ -78,6 +80,7 @@ pub use results::{
     QuickLookView, RelaxationView, ResultGroup, ResultRow, ResultSplice, ResultsTabView,
     ResultsView, SaveView, TermEdit, file_copies,
 };
+pub use rules::{RuleButton, RulesListView};
 pub use source::{Over, SourceVerb};
 pub use states::{AccountsRead, BannerButton, BannerView};
 pub use surface_host::Window;
@@ -98,6 +101,7 @@ pub struct Capabilities {
     pub contacts_view: bool,
     pub calendar: bool,
     pub calendar_grids: bool,
+    pub rules_list: bool,
 }
 
 impl Policy {
@@ -110,7 +114,8 @@ impl Policy {
                 stacking: linux,
                 contacts_view: true,
                 calendar: linux,
-                calendar_grids: !linux,
+                calendar_grids: true,
+                rules_list: !linux,
             },
         }
     }
@@ -184,6 +189,7 @@ pub enum Input {
     ResultsTab(postio_search::results::ResultsTab),
     ResultsOrder(postio_search::results::ConversationOrder),
     ResultsPoint(u64),
+    ResultsOpen(u64),
     FileCopyDone,
     OpenPlace(u64),
     /// While it is up, changing mail has its places read again so the counts follow (#2153).
@@ -200,6 +206,7 @@ pub enum Input {
     Filtering(bool),
     /// Unset, it is `postio_ui::clock::now()`.
     Clock(Option<jiff::ZonedDateTime>),
+    ClockTick(jiff::ZonedDateTime),
     PickerTyped {
         text: String,
     },
@@ -223,6 +230,7 @@ pub enum Input {
     DigestReference(u32),
     /// A no is nothing: the question is forgotten when the next is asked.
     Confirmed(u64),
+    RulesPoint(usize),
     EditRule {
         name: String,
     },
@@ -252,6 +260,8 @@ pub enum Input {
     CalendarPick(String),
     CalendarPickDay(i32),
     WindowFocused(Window),
+    QuickAddTyped(String),
+    QuickAddNextCalendar,
     EventEditorTyped {
         field: postio_ui::calendar::editor::EditorField,
         text: String,
@@ -263,6 +273,16 @@ pub enum Input {
     ContactCardSwitch(u32),
     ContactsSettingsOpened,
     ContactsSuggestion(u32),
+    CalendarsSettingsOpened,
+    CalendarsSettingsClosed,
+    CalendarShownSet {
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    },
+    CalendarDefaultSet {
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
+    },
     ContactsImported {
         made: Vec<postio_model::ContactId>,
         touched: Vec<postio_model::ContactId>,
@@ -335,6 +355,7 @@ pub fn save_search(
 #[non_exhaustive]
 pub enum Intent {
     Counts(FocusCounts),
+    TimesChanged,
     /// `anchor` is a row position, not a display position. Existing children are replaced. No
     /// animation under reduced motion.
     Splice {
@@ -478,6 +499,7 @@ pub enum Intent {
     Digest(Box<DigestView>),
     Confirm(Confirm),
     OpenRule(Box<RuleView>),
+    RulesList(Option<Box<RulesListView>>),
     Rule(Box<RuleView>),
     OpenCapture(Box<CaptureView>),
     Capture(Box<CaptureView>),
@@ -486,6 +508,7 @@ pub enum Intent {
     Outline(Box<postio_ui::thread_outline::OutlineView>),
     OutlineFocusFilter,
     WriteTo(String),
+    Mailto(Box<postio_model::mailto::Mailto>),
     Contacts(Box<contacts::ContactsView>),
     Calendar(Box<calendar::CalendarView>),
     CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),
@@ -501,6 +524,7 @@ pub enum Intent {
     ContactMerge(Option<Box<postio_ui::contact_merge::MergeSheetView>>),
     ContactEdit(Option<Box<postio_ui::contact_edit::EditView>>),
     ContactsSettings(Box<postio_ui::contacts_settings::SuggestionsView>),
+    CalendarsSettings(Box<postio_ui::calendar::settings::CalendarsSettings>),
     ContactsFocusFilter,
     ForwardChooser(Box<postio_ui::compose::ChooserView>),
     OlderReply(Option<Box<postio_ui::compose::OlderReplyView>>),
@@ -692,6 +716,14 @@ pub enum Request {
         message: MessageId,
         stamp: u64,
     },
+    DigestWaiting {
+        names: Vec<String>,
+        stamp: u64,
+    },
+    DeleteDigestRule {
+        name: String,
+        stamp: u64,
+    },
     SaveDigestRule {
         replacing: Option<String>,
         draft: postio_client::protocol::DigestRuleDraft,
@@ -727,6 +759,17 @@ pub enum Request {
         from: jiff::Timestamp,
         to: jiff::Timestamp,
         stamp: u64,
+    },
+    Calendars {
+        stamp: u64,
+    },
+    SetCalendarShown {
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    },
+    SetCalendarDefault {
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
     },
     EventSearch {
         text: String,
@@ -943,6 +986,15 @@ pub enum Reply {
         stamp: u64,
         answer: Result<Option<Vec<String>>, String>,
     },
+    DigestWaiting {
+        stamp: u64,
+        answer: Result<Vec<u32>, String>,
+    },
+    DigestRuleDeleted {
+        stamp: u64,
+        name: String,
+        answer: Result<u32, String>,
+    },
     RuleSaved {
         stamp: u64,
         answer: Result<(), String>,
@@ -968,6 +1020,16 @@ pub enum Reply {
     CalendarRange {
         stamp: u64,
         answer: Result<Vec<postio_model::calendar::RangeOccurrence>, String>,
+    },
+    Calendars {
+        stamp: u64,
+        answer: Result<
+            (
+                Vec<postio_model::calendar::Calendar>,
+                Vec<postio_model::Account>,
+            ),
+            String,
+        >,
     },
     EventSearch {
         stamp: u64,
@@ -1031,12 +1093,14 @@ pub struct FocusController {
     /// it.
     toast_undo: Option<postio_model::DraftId>,
     shown: Option<MessageId>,
+    time_basis: Option<postio_ui::row::TimeBasis>,
     counts: Option<FocusCounts>,
     states: states::States,
     keys: keys::Keys,
     filtered: Option<filtered::Filtered>,
     digest: Option<digest::DigestWindow>,
     rule: Option<digest::RuleDialog>,
+    rules_list: Option<rules::RulesList>,
     capture: Option<capture::Capture>,
     contact_popover: Option<contact_popover::ContactPopover>,
     contacts: Option<contacts::Contacts>,
@@ -1081,12 +1145,14 @@ impl FocusController {
             pickers: pickers::Pickers::default(),
             toast_undo: None,
             shown: None,
+            time_basis: None,
             counts: None,
             states: states::States::default(),
             keys: keys::Keys::default(),
             filtered: None,
             digest: None,
             rule: None,
+            rules_list: None,
             capture: None,
             contact_popover: None,
             contacts: None,
@@ -1325,6 +1391,8 @@ impl FocusController {
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
                 | Reply::RuleSaved { .. }
+                | Reply::DigestWaiting { .. }
+                | Reply::DigestRuleDeleted { .. }
                 | Reply::Vault { .. }
                 | Reply::Captured { .. }
                 | Reply::ContactGlance { .. }
@@ -1332,6 +1400,7 @@ impl FocusController {
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
+                | Reply::Calendars { .. }
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1448,6 +1517,18 @@ impl FocusController {
                 steps.extend(self.set_config(config));
                 self.effects(steps)
             }
+            Input::ClockTick(now) => {
+                let basis = postio_ui::row::TimeBasis::of(&now);
+                let moved = self
+                    .time_basis
+                    .replace(basis.clone())
+                    .is_some_and(|was| was != basis);
+                if moved {
+                    vec![Effect::Show(Intent::TimesChanged)]
+                } else {
+                    Vec::new()
+                }
+            }
             Input::Clock(clock) => {
                 self.pickers.clock = clock.clone();
                 self.bar.set_clock(clock);
@@ -1517,7 +1598,13 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Confirmed(token) => {
-                let steps = self.confirmed(token);
+                let steps = self
+                    .rules_confirmed(token)
+                    .unwrap_or_else(|| self.confirmed(token));
+                self.effects(steps)
+            }
+            Input::RulesPoint(index) => {
+                let steps = self.rules_point(index);
                 self.effects(steps)
             }
             Input::EditRule { name } => {
@@ -1579,6 +1666,14 @@ impl FocusController {
                 let steps = self.contacts_filter_typed(text);
                 self.effects(steps)
             }
+            Input::QuickAddTyped(text) => {
+                let steps = self.quick_typed(text);
+                self.effects(steps)
+            }
+            Input::QuickAddNextCalendar => {
+                let steps = self.quick_next_calendar();
+                self.effects(steps)
+            }
             Input::EventEditorTyped { field, text } => {
                 let steps = self.editor_typed(field, text);
                 self.effects(steps)
@@ -1631,6 +1726,28 @@ impl FocusController {
                 let steps = self.contact_card_switch(index);
                 self.effects(steps)
             }
+            Input::CalendarsSettingsOpened => {
+                self.grids.calendars.settings_open = true;
+                let steps = self.read_calendars();
+                self.effects(steps)
+            }
+            Input::CalendarsSettingsClosed => {
+                self.grids.calendars.settings_open = false;
+                Vec::new()
+            }
+            Input::CalendarShownSet { calendar, shown } => {
+                self.effects(vec![feed::Step::Ask(Request::SetCalendarShown {
+                    calendar,
+                    shown,
+                })])
+            }
+            Input::CalendarDefaultSet {
+                calendar,
+                default_for,
+            } => self.effects(vec![feed::Step::Ask(Request::SetCalendarDefault {
+                calendar,
+                default_for,
+            })]),
             Input::ContactsSettingsOpened => {
                 let steps = self.contacts_settings_opened();
                 self.effects(steps)
@@ -1678,6 +1795,7 @@ impl FocusController {
             | Input::ResultsTab(_)
             | Input::ResultsOrder(_)
             | Input::ResultsPoint(_)
+            | Input::ResultsOpen(_)
             | Input::FileCopyDone
             | Input::SaveSearchAs { .. }) => {
                 let steps = self.results_input(input);
@@ -1788,6 +1906,9 @@ impl FocusController {
     }
 
     pub fn key_context(&self) -> postio_ui::keymap::KeyContext {
+        if self.grid_popover_open() {
+            return postio_ui::keymap::KeyContext::CalendarsPopover;
+        }
         if self.focused == Window::Calendar && self.calendar_popped() {
             return postio_ui::keymap::KeyContext::CalendarWindow;
         }
@@ -1877,6 +1998,9 @@ impl FocusController {
                 return self.open_capture(postio_ui::capture::Mode::Note, rows);
             }
             CommandId::DigestRule => return self.new_rule(rows),
+            CommandId::GoToDigestRules if self.policy.caps.rules_list => {
+                return self.open_rules();
+            }
             CommandId::ViewSource => {
                 return self
                     .cursor
@@ -1999,6 +2123,9 @@ impl FocusController {
             return Some(steps);
         }
         match self.surfaces.top() {
+            Some(SurfaceKind::Dialog) if self.rules_list.is_some() => {
+                return self.rules_command(id);
+            }
             Some(SurfaceKind::Filtered) if self.filtered.is_some() => {
                 return self.filtered_command(id, rows);
             }
@@ -2169,6 +2296,12 @@ impl FocusController {
         if self.surfaces.top() == Some(SurfaceKind::Composer) {
             return Self::composer_answers(id);
         }
+        if id == CommandId::GoToDigestRules
+            && self.policy.caps.rules_list
+            && self.surfaces.top().is_none()
+        {
+            return true;
+        }
         let own = match self.surfaces.top() {
             Some(SurfaceKind::Filtered) => Self::filtered_answers(id),
             Some(SurfaceKind::Digest) => Self::digest_answers(id),
@@ -2180,6 +2313,7 @@ impl FocusController {
                 Self::thread_surface_answers(id)
             }
             Some(SurfaceKind::Source) => source::Source::owns(id),
+            Some(SurfaceKind::Dialog) if self.rules_list.is_some() => Self::rules_answers(id),
             _ => false,
         };
         if own {
@@ -2439,6 +2573,7 @@ impl FocusController {
         }
         if !self.surfaces.has(SurfaceKind::Dialog) {
             self.rule = None;
+            self.rules_list = None;
         }
         if !self.surfaces.has(SurfaceKind::Capture) {
             self.capture = None;
@@ -2467,6 +2602,9 @@ impl FocusController {
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),
+            reply @ (Reply::DigestWaiting { .. } | Reply::DigestRuleDeleted { .. }) => {
+                self.rules_reply(reply)
+            }
             reply @ (Reply::Vault { .. } | Reply::Captured { .. }) => self.capture_reply(reply),
             Reply::ContactGlance { stamp, glance } => self.contact_popover_reply(stamp, glance),
             reply @ (Reply::ContactsOverview(_)
@@ -2479,6 +2617,7 @@ impl FocusController {
             | Reply::ContactMergeOf(_)
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
             reply @ Reply::CalendarRange { .. } => self.grid_reply(reply),
+            reply @ Reply::Calendars { .. } => self.calendars_read(reply),
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }

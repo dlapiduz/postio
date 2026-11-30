@@ -80,7 +80,6 @@ pub struct FilesGrid {
     cards: Positions,
     grid: gtk::GridView,
     feed: Feed,
-    act: Rc<dyn Fn(CommandId)>,
 }
 
 const PREVIEW_LINES: u32 = 6;
@@ -154,7 +153,7 @@ fn preview(shape: FilePreview, marked: Option<u32>) -> gtk::DrawingArea {
 }
 
 impl FilesGrid {
-    pub fn new(feed: Feed, act: Rc<dyn Fn(CommandId)>) -> Rc<Self> {
+    pub fn new(feed: Feed) -> Rc<Self> {
         let title = gtk::Label::new(None);
         title.add_css_class("focus-files-title");
         title.set_xalign(0.0);
@@ -195,7 +194,6 @@ impl FilesGrid {
             cards,
             grid,
             feed,
-            act,
         });
         let weak = Rc::downgrade(&files);
         factory.connect_bind({
@@ -222,8 +220,7 @@ impl FilesGrid {
         });
         files.grid.connect_activate(move |_, at| {
             if let Some(files) = weak.upgrade() {
-                files.feed.input(Input::ResultsPoint(u64::from(at)));
-                (files.act)(CommandId::OpenMessage);
+                files.feed.input(Input::ResultsOpen(u64::from(at)));
             }
         });
         files
@@ -354,7 +351,7 @@ pub struct PeopleList {
 }
 
 impl PeopleList {
-    pub fn new(feed: Feed, act: Rc<dyn Fn(CommandId)>) -> Rc<Self> {
+    pub fn new(feed: Feed) -> Rc<Self> {
         let people = Positions::default();
         let factory = gtk::SignalListItemFactory::new();
         let list = gtk::ListView::new(
@@ -403,8 +400,7 @@ impl PeopleList {
         });
         pane.list.connect_activate(move |_, at| {
             if let Some(pane) = weak.upgrade() {
-                pane.feed.input(Input::ResultsPoint(u64::from(at)));
-                act(CommandId::OpenMessage);
+                pane.feed.input(Input::ResultsOpen(u64::from(at)));
             }
         });
         pane
@@ -500,7 +496,7 @@ pub struct EventsList {
 }
 
 impl EventsList {
-    pub fn new(feed: Feed, act: Rc<dyn Fn(CommandId)>) -> Rc<Self> {
+    pub fn new(feed: Feed) -> Rc<Self> {
         let events = Positions::default();
         let factory = gtk::SignalListItemFactory::new();
         let list = gtk::ListView::new(
@@ -548,8 +544,7 @@ impl EventsList {
         });
         pane.list.connect_activate(move |_, at| {
             if let Some(pane) = weak.upgrade() {
-                pane.feed.input(Input::ResultsPoint(u64::from(at)));
-                act(CommandId::OpenMessage);
+                pane.feed.input(Input::ResultsOpen(u64::from(at)));
             }
         });
         pane

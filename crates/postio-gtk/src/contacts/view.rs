@@ -716,6 +716,14 @@ impl ContactsView {
         self.merge.borrow().as_ref().and_then(merge::position)
     }
 
+    pub fn merge_names(&self) -> Vec<String> {
+        self.merge
+            .borrow()
+            .as_ref()
+            .map(merge::names)
+            .unwrap_or_default()
+    }
+
     pub fn merge_texts(&self) -> Vec<String> {
         self.merge
             .borrow()

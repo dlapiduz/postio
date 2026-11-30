@@ -21,7 +21,6 @@ add_member                        # crates/postio-storage/src/repository/contact
 advertises_special_use            # crates/postio-account/src/imap/dispatch.rs:215
 as_sent                           # crates/postio-ui/src/reader/header.rs:178 -- the "As sent" line of the reader header (FR-032); the Mac window arrives with the Contacts surface
 backfill_policy_at                # crates/postio-session/src/lib.rs:92
-can_redo                          # crates/postio-body/src/edit.rs:118
 check_budget                      # crates/postio-core/src/perf_budget.rs:65
 closing_after                     # crates/postio-account/src/imap/transport.rs:634
 conformance_cases                 # crates/postio-core/src/aim.rs:346
@@ -108,5 +107,4 @@ with_internal_date                # crates/postio-account/src/backend/message.rs
 with_user_names                   # crates/postio-ui/src/reader/header.rs:162 -- the To and Cc names of the reader header (FR-032); the Mac window reads the sender the list statement already names
 fail_next                         # crates/postio-dav/src/fake.rs -- sync's calendar cases (specs/017-calendar T034) queue faults with it
 sync_account                      # crates/postio-sync/src/caldav.rs -- the host's poll (specs/017-calendar T034, wired with T036's account switch) calls it
-utf16_of                          # crates/postio-body/src/projection.rs -- the Mac's NSTextView surface (specs/015-native-composer T053) converts offsets with it
 acts_on                           # crates/postio-ui/src/format_picker.rs -- the formatting picker draws it as its "acts on" line (specs/015-native-composer T070)

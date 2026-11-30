@@ -36,6 +36,41 @@ pub async fn agenda_page<Z: TimeZone>(
 
 pub const LONGEST_RANGE: jiff::SignedDuration = jiff::SignedDuration::from_hours(92 * 24);
 
+pub async fn calendars(
+    database: &Store,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    CalendarRepository::new(&connection)
+        .list()
+        .await
+        .map_err(failed)
+}
+
+pub async fn set_calendar_shown(
+    database: &Store,
+    calendar: postio_model::ids::CalendarId,
+    shown: bool,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    calendars.set_shown(calendar, shown).await.map_err(failed)?;
+    calendars.list().await.map_err(failed)
+}
+
+pub async fn set_calendar_default(
+    database: &Store,
+    calendar: postio_model::ids::CalendarId,
+    default_for: Option<postio_model::calendar::CalendarDefault>,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    calendars
+        .set_default_for(calendar, default_for)
+        .await
+        .map_err(failed)?;
+    calendars.list().await.map_err(failed)
+}
+
 pub async fn occurrences_in<Z: TimeZone>(
     database: &Store,
     from: jiff::Timestamp,
