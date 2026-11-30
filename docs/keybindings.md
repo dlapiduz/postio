@@ -289,10 +289,16 @@ command from inside a text field.
 | `ctrl+shift+Down` | Show newer messages | Composer (not the terminal) |  | `show_newer` |
 | `ctrl+shift+q` | Expand quoted text | Composer (not the terminal) |  | `expand_quoted` |
 | `g e` or `ctrl+2` | Calendar | List, thread, reader, search, folder list, search results, calendar, calendar window |  | `go_to_calendar` |
-| `1` | Agenda | Calendar, calendar window |  | `calendar_agenda` |
 | `[` | Earlier | Calendar, calendar window |  | `calendar_previous` |
 | `]` | Later | Calendar, calendar window |  | `calendar_next` |
 | `.` | Today | Calendar, calendar window |  | `calendar_today` |
+| `ctrl+1` | Mail | List, thread, reader, search, folder list, search results, calendar, calendar window (not the terminal) |  | `go_to_mail` |
+| `1` | Day | Calendar, calendar window (not the terminal) |  | `calendar_day` |
+| `2` | Plan | Calendar, calendar window (not the terminal) |  | `calendar_plan` |
+| `3` | Week | Calendar, calendar window (not the terminal) |  | `calendar_week` |
+| `4` | Month | Calendar, calendar window (not the terminal) |  | `calendar_month` |
+| `h` | Previous day | Calendar, calendar window (not the terminal) |  | `calendar_previous_day` |
+| `l` | Next day | Calendar, calendar window (not the terminal) |  | `calendar_next_day` |
 | `ctrl+shift+o` | Open in its own window | Calendar (not the terminal) |  | `pop_out` |
 | `ctrl+shift+o` | Back into the main window | Calendar window (not the terminal) |  | `pop_in` |
 | `ctrl+w` | Close window | Everywhere (not the terminal) |  | `close_window` |

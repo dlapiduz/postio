@@ -54,6 +54,7 @@ pub struct Chrome {
     digest_rules_label: gtk::Label,
     digest_rules_key: gtk::Box,
     handler: RefCell<Option<Handler>>,
+    sections: [(CommandId, gtk::Button); 2],
 }
 
 fn caps_for(holder: &gtk::Box, keymap: &Keymap, command: CommandId) {
@@ -135,7 +136,35 @@ impl Chrome {
 
         let top = gtk::CenterBox::new();
         top.add_css_class("focus-top-bar");
-        top.set_start_widget(Some(&compose));
+        let sections = [
+            (CommandId::GoToMail, "Mail", "mail-unread-symbolic"),
+            (
+                CommandId::GoToCalendar,
+                "Calendar",
+                "x-office-calendar-symbolic",
+            ),
+        ]
+        .map(|(command, label, icon)| {
+            let content = adw::ButtonContent::builder()
+                .label(label)
+                .icon_name(icon)
+                .build();
+            let button = gtk::Button::builder().child(&content).build();
+            button.add_css_class("focus-section");
+            button.set_widget_name(label);
+            (command, button)
+        });
+        let switcher = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        switcher.add_css_class("linked");
+        switcher.add_css_class("focus-sections");
+        switcher.set_valign(gtk::Align::Center);
+        for (_, button) in &sections {
+            switcher.append(button);
+        }
+        let start = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        start.append(&compose);
+        start.append(&switcher);
+        top.set_start_widget(Some(&start));
         // A search's query takes the command field's place, at its width, so `/` opens the bar over
         // what it edits.
         let query_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -266,6 +295,7 @@ impl Chrome {
             digest_rules_label,
             digest_rules_key,
             handler: RefCell::default(),
+            sections,
         });
         digest_rules_button.connect_clicked({
             let chrome = Rc::downgrade(&chrome);
@@ -298,6 +328,15 @@ impl Chrome {
                 }
             });
         }
+        for (command, button) in &chrome.sections {
+            let (weak, command) = (Rc::downgrade(&chrome), *command);
+            button.connect_clicked(move |_| {
+                if let Some(chrome) = weak.upgrade() {
+                    chrome.run(command);
+                }
+            });
+        }
+        chrome.show_section(false);
         let weak = Rc::downgrade(&chrome);
         has_action.connect_clicked(move |_| {
             if let Some(chrome) = weak.upgrade() {
@@ -305,6 +344,29 @@ impl Chrome {
             }
         });
         chrome
+    }
+
+    pub fn show_section(&self, calendar: bool) {
+        for ((_, widget), on) in self.sections.iter().zip([!calendar, calendar]) {
+            if on {
+                widget.add_css_class("focus-section-active");
+            } else {
+                widget.remove_css_class("focus-section-active");
+            }
+            widget.update_state(&[gtk::accessible::State::Pressed(if on {
+                gtk::AccessibleTristate::True
+            } else {
+                gtk::AccessibleTristate::False
+            })]);
+        }
+    }
+
+    pub fn section_said(&self) -> String {
+        self.sections
+            .iter()
+            .find(|(_, button)| button.has_css_class("focus-section-active"))
+            .map(|(_, button)| button.widget_name().to_string())
+            .unwrap_or_default()
     }
 
     pub fn field(&self) -> &gtk::Button {
@@ -377,6 +439,17 @@ impl Chrome {
             if let Some(key) = hints::key(keymap, command) {
                 self.field_keys.append(&keyhint::framed_cap(&key));
             }
+        }
+        for ((_, button), tab) in self
+            .sections
+            .iter()
+            .zip(postio_ui::calendar::screen::sections(keymap, false))
+        {
+            let tip = match &tab.key {
+                Some(key) => format!("{} ({})", tab.label, hints::shortcut(key)),
+                None => tab.label.clone(),
+            };
+            button.set_tooltip_text(Some(&tip));
         }
         caps_for(&self.place_key, keymap, CommandId::GoToFolders);
         caps_for(&self.has_action_key, keymap, CommandId::ToggleHasAction);
