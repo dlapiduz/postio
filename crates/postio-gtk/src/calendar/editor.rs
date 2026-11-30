@@ -23,6 +23,7 @@ pub struct EventEditor {
     error: gtk::Label,
     scope_row: gtk::Box,
     scopes: Vec<gtk::ToggleButton>,
+    scope_says: gtk::Label,
     keys: gtk::Box,
     echo: Rc<Cell<bool>>,
     shown: RefCell<Option<EditorView>>,
@@ -141,6 +142,12 @@ impl EventEditor {
             scopes.push(button);
         }
         card.append(&scope_row);
+        let scope_says = gtk::Label::new(None);
+        scope_says.add_css_class("focus-calendar-scope-says");
+        scope_says.set_xalign(0.0);
+        scope_says.set_wrap(true);
+        scope_says.set_visible(false);
+        card.append(&scope_says);
 
         let error = gtk::Label::new(None);
         error.set_xalign(0.0);
@@ -196,6 +203,7 @@ impl EventEditor {
             error,
             scope_row,
             scopes,
+            scope_says,
             keys,
             echo,
             shown: RefCell::new(None),
@@ -216,6 +224,12 @@ impl EventEditor {
 
     pub fn shown(&self) -> Option<EditorView> {
         self.shown.borrow().clone()
+    }
+
+    pub fn scope_said(&self) -> Option<String> {
+        self.scope_says
+            .is_visible()
+            .then(|| self.scope_says.text().to_string())
     }
 
     pub fn show(&self, view: Option<&EditorView>) {
@@ -273,6 +287,18 @@ impl EventEditor {
                 button.set_active(each == scope);
             }
         }
+        let says = |scope| {
+            view.scope_sentences
+                .iter()
+                .find(|(each, _)| *each == scope)
+                .map(|(_, said)| said.as_str())
+        };
+        for (button, each) in self.scopes.iter().zip(SCOPES) {
+            button.set_tooltip_text(says(each));
+        }
+        let said = view.scope.and_then(says);
+        self.scope_says.set_visible(said.is_some());
+        self.scope_says.set_text(said.unwrap_or_default());
         self.error.set_visible(view.error.is_some());
         self.error
             .set_text(view.error.as_deref().unwrap_or_default());

@@ -2977,3 +2977,22 @@ button.focus-open-mark {
   background-color: var(--postio-hover-bg);
   color: var(--postio-ink-secondary);
 }
+
+.focus-grid-calendars-popover {
+  min-width: 300px;
+}
+
+.focus-grid-calendars-heading {
+  margin-top: var(--postio-space-2);
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-calendars-name {
+  font-weight: bold;
+}
+
+.focus-calendar-scope-says {
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}

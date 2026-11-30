@@ -699,3 +699,154 @@ fn return_on_an_empty_line_writes_nothing_and_keeps_the_card() {
     assert!(posted(&saved).is_empty());
     assert!(quick_shown(&saved).flatten().is_some());
 }
+
+fn shown_asked(effects: &[Effect]) -> Vec<(Ticket, CalendarId, bool)> {
+    asks(effects)
+        .into_iter()
+        .filter_map(|(ticket, request)| match request {
+            Request::SetCalendarShown { calendar, shown } => Some((ticket, calendar, shown)),
+            _ => None,
+        })
+        .collect()
+}
+
+fn popover_opened(focus: &mut FocusController) -> Vec<Effect> {
+    let opened = focus.handle_on(Input::Command(CommandId::CalendarsPopover), &NoRows);
+    let (ticket, stamp) = calendars_asked(&opened).expect("the popover reads the calendars");
+    let mut list = calendar_list();
+    list[2].shown = false;
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp,
+                answer: Ok((list, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    opened.into_iter().chain(answered).collect()
+}
+
+#[test]
+fn shift_c_opens_the_calendars_popover_and_its_digits_show_or_hide_a_calendar() {
+    let mut focus = gtk();
+    let opened = popover_opened(&mut focus);
+    let screen = drawn(&opened).expect("the grid is drawn again");
+    let popover = screen.popover.expect("C opens the popover");
+    assert_eq!(popover.title, "Calendars 2 of 3");
+    assert_eq!(screen.calendars.as_deref(), Some("Calendars 2 of 3"));
+    assert_eq!(focus.key_context(), KeyContext::CalendarsPopover);
+
+    let toggled = focus.handle_on(Input::Command(CommandId::ToggleCalendar2), &NoRows);
+    let [(ticket, calendar, shown)] = shown_asked(&toggled)[..] else {
+        panic!("one write, got {:?}", shown_asked(&toggled));
+    };
+    assert_eq!(
+        (calendar, shown),
+        (CalendarId::new(2), false),
+        "2 hides Work"
+    );
+    let mut list = calendar_list();
+    list[1].shown = false;
+    list[2].shown = false;
+    let answered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Calendars {
+                stamp: 0,
+                answer: Ok((list, Vec::new())),
+            },
+        ),
+        &NoRows,
+    );
+    assert!(
+        range_asked(&answered).is_some(),
+        "the grid reads its range again without that calendar"
+    );
+    assert_eq!(
+        drawn(&answered)
+            .and_then(|screen| screen.calendars)
+            .as_deref(),
+        Some("Calendars 1 of 3")
+    );
+
+    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert!(drawn(&closed).is_some_and(|screen| screen.popover.is_none()));
+    assert_eq!(focus.key_context(), KeyContext::Calendar);
+    assert_eq!(
+        focus.section(),
+        Section::Calendar,
+        "Escape closes only the popover"
+    );
+}
+
+#[test]
+fn zero_in_the_popover_shows_every_hidden_calendar() {
+    let mut focus = gtk();
+    let _ = popover_opened(&mut focus);
+    let all = focus.handle_on(Input::Command(CommandId::ShowAllCalendars), &NoRows);
+    assert_eq!(
+        shown_asked(&all)
+            .into_iter()
+            .map(|(_, calendar, shown)| (calendar, shown))
+            .collect::<Vec<_>>(),
+        [(CalendarId::new(3), true)]
+    );
+}
+
+#[test]
+fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::EmailAttendees), &NoRows);
+    let [(ticket, Request::EventDetail { cursor, stamp })] = asks(&asked)[..] else {
+        panic!("the event is read first: {asked:?}");
+    };
+    assert_eq!(cursor.event, EventId::new(2));
+    let address = |text: &str| postio_model::EmailAddress::new(None::<String>, text);
+    let detail = postio_model::calendar::EventDetail {
+        entry: event(2, local(9, 28, 11, 0), 45, "1:1 Ada Moreno").entry,
+        notes: String::new(),
+        organiser: Some(address("ada@example.com")),
+        attendees: vec![
+            (
+                address("ADA@example.com"),
+                postio_model::calendar::Participation::Accepted,
+            ),
+            (
+                address("ben@example.com"),
+                postio_model::calendar::Participation::NeedsAction,
+            ),
+        ],
+        zone: None,
+        repeat: None,
+        minutes_before: Vec::new(),
+        writable: true,
+    };
+    let written = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail))),
+            },
+        ),
+        &NoRows,
+    );
+    let mailto = shown(&written)
+        .into_iter()
+        .find_map(|intent| match intent {
+            Intent::Mailto(mailto) => Some(*mailto),
+            _ => None,
+        })
+        .expect("a message to them");
+    assert_eq!(
+        mailto
+            .to
+            .iter()
+            .map(|to| to.to_string())
+            .collect::<Vec<_>>(),
+        ["ada@example.com", "ben@example.com"]
+    );
+    assert_eq!(mailto.subject.as_deref(), Some("1:1 Ada Moreno"));
+}

@@ -20,7 +20,7 @@ pub struct GridSurface {
     root: gtk::Box,
     title: gtk::Label,
     subtitle: gtk::Label,
-    today: KeycapButton,
+    today: Rc<KeycapButton>,
     tabs: gtk::Box,
     pages: gtk::Stack,
     header: gtk::Fixed,
@@ -35,6 +35,8 @@ pub struct GridSurface {
     footer: gtk::Box,
     summary: gtk::Label,
     empty: gtk::Label,
+    calendars: Rc<KeycapButton>,
+    calendars_popover: gtk::Box,
     screen: Rc<RefCell<Option<CalendarScreen>>>,
     sent_width: Cell<f32>,
     act: Act,
@@ -93,12 +95,13 @@ impl GridSurface {
         }
         let title = label("", "focus-grid-title");
         let subtitle = label("", "dim-label");
-        let today = KeycapButton::new(
+        let today = Rc::new(KeycapButton::new(
             Some(CommandId::CalendarToday),
             "Today",
             "focus-grid-today",
             false,
-        );
+        ));
+        KeycapButton::arm(&today);
         let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         tabs.add_css_class("linked");
         tabs.add_css_class("focus-grid-tabs");
@@ -112,6 +115,15 @@ impl GridSurface {
         bar.append(&subtitle);
         bar.append(&today.widget());
         bar.append(&spacer);
+        let calendars = Rc::new(KeycapButton::new(
+            Some(CommandId::CalendarsPopover),
+            "",
+            "focus-grid-calendars",
+            false,
+        ));
+        KeycapButton::arm(&calendars);
+        calendars.widget().set_visible(false);
+        bar.append(&calendars.widget());
         bar.append(&tabs);
 
         let header = gtk::Fixed::new();
@@ -186,6 +198,16 @@ impl GridSurface {
         let body_and_empty = gtk::Overlay::new();
         body_and_empty.set_child(Some(&body));
         body_and_empty.add_overlay(&empty);
+        let calendars_popover = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        calendars_popover.add_css_class("focus-grid-popover");
+        calendars_popover.add_css_class("focus-grid-calendars-popover");
+        calendars_popover.set_halign(gtk::Align::End);
+        calendars_popover.set_valign(gtk::Align::Start);
+        calendars_popover.set_margin_end(S3 * 4);
+        calendars_popover.set_accessible_role(gtk::AccessibleRole::Dialog);
+        calendars_popover.update_property(&[gtk::accessible::Property::Label("Calendars")]);
+        calendars_popover.set_visible(false);
+        body_and_empty.add_overlay(&calendars_popover);
 
         let footer = gtk::Box::new(gtk::Orientation::Horizontal, S3);
         footer.set_hexpand(true);
@@ -221,6 +243,8 @@ impl GridSurface {
             footer,
             summary,
             empty,
+            calendars,
+            calendars_popover,
             screen: Rc::new(RefCell::new(None)),
             sent_width: Cell::new(0.0),
             act,
@@ -239,6 +263,10 @@ impl GridSurface {
         surface
             .today
             .connect_clicked(move || act(CommandId::CalendarToday));
+        let act = Rc::clone(&surface.act);
+        surface
+            .calendars
+            .connect_clicked(move || act(CommandId::CalendarsPopover));
         let screen = Rc::clone(&surface.screen);
         surface.canvas.set_draw_func(move |_, cairo, width, _| {
             if let Some(screen) = screen.borrow().as_ref() {
@@ -302,6 +330,13 @@ impl GridSurface {
             ));
         }
         self.summary.set_label(&screen.summary);
+        self.calendars
+            .widget()
+            .set_visible(screen.calendars.is_some());
+        self.calendars
+            .set_label(screen.calendars.as_deref().unwrap_or_default());
+        self.calendars.set_key(screen.calendars_key.as_deref());
+        self.show_calendars(screen.popover.as_ref());
         self.empty.set_visible(screen.empty.is_some());
         self.empty
             .set_label(screen.empty.as_deref().unwrap_or_default());
@@ -548,6 +583,114 @@ impl GridSurface {
             popover.set_margin_start(x as i32);
             popover.set_margin_top(bounds.y() as i32);
         });
+    }
+
+    fn show_calendars(&self, popover: Option<&postio_ui::calendar::popover::CalendarsPopover>) {
+        clear(&self.calendars_popover);
+        let Some(popover) = popover else {
+            self.calendars_popover.set_visible(false);
+            return;
+        };
+        self.calendars_popover
+            .append(&label(&popover.title, "focus-grid-popover-title"));
+        let mut at = 0;
+        for group in &popover.groups {
+            self.calendars_popover
+                .append(&label(&group.heading, "focus-grid-calendars-heading"));
+            for row in &group.rows {
+                let line = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+                let dot = gtk::DrawingArea::new();
+                dot.set_content_width(10);
+                dot.set_content_height(10);
+                dot.set_valign(gtk::Align::Center);
+                let (r, g, b) = rgb(&row.colour);
+                dot.set_draw_func(move |_, cairo, width, height| {
+                    cairo.set_source_rgb(r, g, b);
+                    cairo.arc(
+                        f64::from(width) / 2.0,
+                        f64::from(height) / 2.0,
+                        f64::from(width.min(height)) / 2.0,
+                        0.0,
+                        std::f64::consts::TAU,
+                    );
+                    let _ = cairo.fill();
+                });
+                line.append(&dot);
+                let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+                words.set_hexpand(true);
+                words.append(&label(&row.name, "focus-grid-calendars-name"));
+                if !row.note.is_empty() {
+                    words.append(&label(&row.note, "dim-label"));
+                }
+                line.append(&words);
+                if let Some(key) = &row.key {
+                    line.append(&postio_widgets::widgets::keyhint::cap(key));
+                }
+                let switch = gtk::Switch::new();
+                switch.set_active(row.shown);
+                switch.set_valign(gtk::Align::Center);
+                switch.set_can_focus(false);
+                switch.update_property(&[gtk::accessible::Property::Label(&format!(
+                    "Show {}",
+                    row.name
+                ))]);
+                match postio_ui::calendar::popover::TOGGLES.get(at).copied() {
+                    Some(toggle) => {
+                        let (act, shown) = (Rc::clone(&self.act), row.shown);
+                        switch.connect_state_set(move |switch, wanted| {
+                            if wanted != shown {
+                                act(toggle);
+                            }
+                            switch.set_state(shown);
+                            gtk::glib::Propagation::Stop
+                        });
+                    }
+                    None => switch.set_sensitive(false),
+                }
+                line.append(&switch);
+                self.calendars_popover.append(&line);
+                at += 1;
+            }
+        }
+        let keys = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        for hint in &popover.keys {
+            keys.append(&postio_widgets::widgets::keyhint::chip(
+                hint,
+                "focus-grid-footer-key",
+            ));
+        }
+        self.calendars_popover.append(&keys);
+        self.calendars_popover.set_visible(true);
+    }
+
+    pub fn calendars_said(&self) -> Option<String> {
+        self.calendars
+            .widget()
+            .is_visible()
+            .then(|| self.calendars.label())
+    }
+
+    pub fn calendars_key_said(&self) -> String {
+        self.calendars.key()
+    }
+
+    pub fn click_calendars(&self) {
+        if let Ok(button) = self.calendars.widget().downcast::<gtk::Button>() {
+            button.emit_clicked();
+        }
+    }
+
+    pub fn calendars_popover_said(&self) -> Option<Vec<(String, bool)>> {
+        let screen = self.screen.borrow();
+        let popover = screen.as_ref()?.popover.as_ref()?;
+        Some(
+            popover
+                .groups
+                .iter()
+                .flat_map(|group| group.rows.iter())
+                .map(|row| (row.name.clone(), row.shown))
+                .collect(),
+        )
     }
 
     pub fn has_keyboard(&self) -> bool {

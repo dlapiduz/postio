@@ -290,7 +290,7 @@ fn contexts_round_trip_through_strings() {
         assert_eq!(context.as_str().parse::<Context>().unwrap(), *context);
     }
     // A count, so adding a context is a deliberate act.
-    assert_eq!(Context::ALL.len(), 22);
+    assert_eq!(Context::ALL.len(), 23);
 }
 
 #[test]

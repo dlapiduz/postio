@@ -46,6 +46,17 @@ pub async fn calendars(
         .map_err(failed)
 }
 
+pub async fn set_calendar_shown(
+    database: &Store,
+    calendar: postio_model::ids::CalendarId,
+    shown: bool,
+) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+    let connection = database.connect().await.map_err(failed)?;
+    let calendars = CalendarRepository::new(&connection);
+    calendars.set_shown(calendar, shown).await.map_err(failed)?;
+    calendars.list().await.map_err(failed)
+}
+
 pub async fn occurrences_in<Z: TimeZone>(
     database: &Store,
     from: jiff::Timestamp,

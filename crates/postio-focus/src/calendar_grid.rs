@@ -172,6 +172,8 @@ pub(crate) struct Grids {
     state: Option<Grid>,
     width: f32,
     ticking: bool,
+    pub(crate) calendars: crate::quick_add::Calendars,
+    popover: bool,
 }
 
 impl Default for Grids {
@@ -180,6 +182,8 @@ impl Default for Grids {
             state: None,
             width: DESIGN_WIDTH,
             ticking: false,
+            calendars: crate::quick_add::Calendars::default(),
+            popover: false,
         }
     }
 }
@@ -232,6 +236,61 @@ impl FocusController {
         }
     }
 
+    pub(crate) fn grid_popover_open(&self) -> bool {
+        self.grids.popover && self.grid_shown()
+    }
+
+    pub(crate) fn grid_reread(&mut self) -> Vec<Step> {
+        if self.grid_shown() {
+            self.grid_read(true)
+        } else {
+            Vec::new()
+        }
+    }
+
+    fn popover_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
+        use CommandId as C;
+        if !self.grids.popover {
+            return None;
+        }
+        let calendars = &self.grids.calendars;
+        let order = postio_ui::calendar::popover::order(&calendars.list, &calendars.addresses);
+        let shown = |id: postio_model::ids::CalendarId| {
+            calendars
+                .list
+                .iter()
+                .any(|calendar| calendar.id == id && calendar.shown)
+        };
+        let toggled = postio_ui::calendar::popover::TOGGLES
+            .iter()
+            .position(|toggle| *toggle == id);
+        Some(match (id, toggled) {
+            (_, Some(at)) => match order.get(at).copied() {
+                Some(calendar) => vec![Step::Ask(Request::SetCalendarShown {
+                    calendar,
+                    shown: !shown(calendar),
+                })],
+                None => Vec::new(),
+            },
+            (C::ShowAllCalendars, _) => order
+                .into_iter()
+                .filter(|calendar| !shown(*calendar))
+                .map(|calendar| {
+                    Step::Ask(Request::SetCalendarShown {
+                        calendar,
+                        shown: true,
+                    })
+                })
+                .collect(),
+            (C::Back | C::CalendarsPopover, _) => {
+                self.grids.popover = false;
+                self.draw_grid()
+            }
+            (C::CheatSheet, _) => return None,
+            _ => Vec::new(),
+        })
+    }
+
     fn grid_shown(&self) -> bool {
         self.policy.caps.calendar_grids && self.calendar.is_some() && self.grids.state.is_some()
     }
@@ -255,6 +314,9 @@ impl FocusController {
         }
         if !shown {
             steps.push(Step::Show(Intent::Section(Section::Calendar)));
+        }
+        if !self.grids.calendars.read {
+            steps.extend(self.read_calendars());
         }
         steps.extend(self.grid_read(true));
         steps.extend(self.draw_grid());
@@ -410,6 +472,9 @@ impl FocusController {
             }
             return None;
         }
+        if let Some(steps) = self.popover_command(id) {
+            return Some(steps);
+        }
         if let Some(steps) = self.grid_verb(id) {
             return Some(steps);
         }
@@ -527,13 +592,24 @@ impl FocusController {
         if id == C::NewEvent {
             return Some(self.quick_open());
         }
+        if id == C::CalendarsPopover {
+            self.grids.popover = true;
+            let mut steps = self.read_calendars();
+            steps.extend(self.draw_grid());
+            return Some(steps);
+        }
         if calendar.open.is_some() && matches!(id, C::Back | C::OpenMessage) {
             calendar.open = None;
             return Some(self.draw_calendar());
         }
         if !matches!(
             id,
-            C::NewEvent | C::EditEvent | C::Delete | C::MoveEvent | C::DuplicateEvent
+            C::NewEvent
+                | C::EditEvent
+                | C::Delete
+                | C::MoveEvent
+                | C::DuplicateEvent
+                | C::EmailAttendees
         ) {
             return None;
         }
@@ -637,7 +713,18 @@ impl FocusController {
             loaded: grid.loaded,
             day_popover: grid.day_popover,
         };
-        let drawn = screen::screen(&frame, self.bar.keymap());
+        let mut drawn = screen::screen(&frame, self.bar.keymap());
+        let calendars = &self.grids.calendars;
+        if calendars.read {
+            drawn.calendars = Some(postio_ui::calendar::popover::label(&calendars.list));
+        }
+        drawn.popover = self.grids.popover.then(|| {
+            postio_ui::calendar::popover::popover(
+                &calendars.list,
+                &calendars.addresses,
+                self.bar.keymap(),
+            )
+        });
         vec![Step::Show(Intent::CalendarScreen(Box::new(drawn)))]
     }
 }

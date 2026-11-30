@@ -169,6 +169,10 @@ pub enum Req {
         limit: u32,
     },
     Calendars,
+    SetCalendarShown {
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    },
     OccurrencesIn {
         from: jiff::Timestamp,
         to: jiff::Timestamp,

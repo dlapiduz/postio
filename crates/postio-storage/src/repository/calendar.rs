@@ -469,6 +469,15 @@ impl CalendarRepository<'_> {
         .await
     }
 
+    pub async fn set_shown(&self, calendar: CalendarId, shown: bool) -> Result<u64> {
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET shown = ?2 WHERE id = ?1",
+            (calendar.get(), i64::from(shown)),
+        )
+        .await
+    }
+
     pub async fn default_for(&self, account: AccountId) -> Result<Option<CalendarId>> {
         sql::first(
             self.connection,

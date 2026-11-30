@@ -496,3 +496,173 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
         );
     });
 }
+
+pub fn shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .create(&postio_model::calendar::NewCalendar {
+                    account: None,
+                    href: None,
+                    name: "Family".to_owned(),
+                    colour: None,
+                    writable: true,
+                    schedules: false,
+                })
+                .await
+                .expect("a second calendar");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        assert!(
+            crate::settle_until(
+                async || view.grid().calendars_said().as_deref() == Some("Calendars 2 of 2")
+            )
+            .await,
+            "the bar says how many calendars are shown: {:?}",
+            view.grid().calendars_said()
+        );
+
+        support::press(&window, "C", gtk::gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || view.grid().calendars_popover_said().is_some()).await,
+            "C opens the popover"
+        );
+
+        support::keys(&window, &["1"]);
+        assert!(
+            crate::settle_until(async || view.grid().calendars_said().as_deref()
+                == Some("Calendars 1 of 2")
+                && !view.grid().titles_said().contains(&"Next up".to_owned()))
+            .await,
+            "1 hides the first calendar and its events leave the grid: {:?} {:?}",
+            view.grid().calendars_said(),
+            view.grid().titles_said()
+        );
+        assert_eq!(
+            view.grid().view_said(),
+            Some(postio_ui::calendar::screen::GridView::Plan),
+            "the digit went to the popover, not to the view keys"
+        );
+
+        support::keys(&window, &["Escape"]);
+        assert!(crate::settle_until(async || view.grid().calendars_popover_said().is_none()).await);
+        assert!(
+            window.calendar().is_some(),
+            "Escape closes only the popover"
+        );
+
+        assert_eq!(
+            view.grid().calendars_key_said(),
+            "C",
+            "the button teaches its key"
+        );
+        view.grid().click_calendars();
+        assert!(
+            crate::settle_until(async || view.grid().calendars_popover_said().is_some()).await,
+            "clicking the button opens the popover"
+        );
+    });
+}
+
+pub fn deleting_one_of_a_series_says_what_each_choice_does() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let calendars = CalendarRepository::new(&connection);
+            let local = calendars.local().await.expect("local").id;
+            let start = (postio_model::clock::now()).clone().timestamp()
+                + jiff::SignedDuration::from_mins(120);
+            let event = calendars
+                .put_event(&StoredEvent {
+                    calendar: local,
+                    uid: "weekly@example.test".to_owned(),
+                    href: None,
+                    etag: None,
+                    object: format!(
+                        "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\n\
+                         UID:weekly@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\n\
+                         DURATION:PT30M\r\nRRULE:FREQ=WEEKLY\r\nSUMMARY:Weekly sync\r\n\
+                         END:VEVENT\r\nEND:VCALENDAR\r\n",
+                        start.strftime("%Y%m%dT%H%M%SZ")
+                    )
+                    .into_bytes(),
+                    title: "Weekly sync".to_owned(),
+                    location: String::new(),
+                    starts_at: start,
+                    recurs: true,
+                    status: postio_model::calendar::EventStatus::Confirmed,
+                    my_partstat: None,
+                    source_message: None,
+                })
+                .await
+                .expect("a series");
+            calendars
+                .set_occurrences(
+                    event,
+                    &[StoredOccurrence {
+                        start,
+                        end: start + jiff::SignedDuration::from_mins(30),
+                        all_day: false,
+                        floating: false,
+                        recurrence_id: Some(start.strftime("%Y%m%dT%H%M%SZ").to_string()),
+                    }],
+                )
+                .await
+                .expect("its occurrence");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Weekly sync")).await);
+
+        support::keys(&window, &["numbersign"]);
+        assert!(
+            crate::settle_until(async || view
+                .editor()
+                .scope_said()
+                .is_some_and(|said| said.starts_with("Only ")
+                    && said.ends_with(" is deleted. The others stay.")))
+            .await,
+            "the picker says what This event does: {:?}",
+            view.editor().scope_said()
+        );
+    });
+}
+
+pub fn capital_e_writes_to_the_ringed_event_s_people() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let _ = plan_on(&window).await;
+        support::press(&window, "E", gtk::gdk::ModifierType::SHIFT_MASK);
+        assert!(
+            crate::settle_until(async || window.compose_dialog().is_some()).await,
+            "E opens a message to the event's people"
+        );
+        let dialog = window.compose_dialog().expect("the compose dialog");
+        assert!(
+            crate::settle_until(
+                async || crate::compose::field(&dialog, "Subject").as_deref() == Some("Next up")
+            )
+            .await,
+            "its subject is the event's title: {:?}",
+            crate::compose::field(&dialog, "Subject")
+        );
+    });
+}

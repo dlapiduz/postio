@@ -817,6 +817,19 @@ fn hash_deletes_a_single_event_at_once_and_asks_which_for_a_series() {
         .expect("the picker");
     assert_eq!(picker.heading, "Delete event");
     assert_eq!(picker.scope, Some(EditScope::This));
+    assert_eq!(
+        picker
+            .scope_sentences
+            .iter()
+            .map(|(_, said)| said.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Only Tuesday 24 November is deleted. The others stay.",
+            "Tuesday 24 November and the ones after are deleted. Earlier ones stay.",
+            "Every one is deleted.",
+        ],
+        "each option says what it does (screen 09)"
+    );
 
     focus.handle_on(
         Input::EventEditorScope(EditScope::ThisAndFollowing),

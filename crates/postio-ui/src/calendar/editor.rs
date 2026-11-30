@@ -52,6 +52,7 @@ pub struct EditorView {
     pub fields: Vec<(EditorField, String)>,
     pub when: Result<String, String>,
     pub scope: Option<EditScope>,
+    pub scope_sentences: Vec<(EditScope, String)>,
     pub error: Option<String>,
     pub keys: Vec<Hint>,
 }
@@ -61,6 +62,59 @@ pub fn scope_label(scope: EditScope) -> &'static str {
         EditScope::This => "This event",
         EditScope::ThisAndFollowing => "This and following",
         EditScope::All => "All events",
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeChange {
+    Moves {
+        day: jiff::civil::Date,
+        from: jiff::civil::Time,
+        to: jiff::civil::Time,
+    },
+    Goes {
+        day: jiff::civil::Date,
+    },
+    Changes {
+        day: jiff::civil::Date,
+    },
+}
+
+pub fn scope_sentence(change: &ScopeChange, scope: EditScope) -> String {
+    let day = |day: &jiff::civil::Date| day.strftime("%A %-d %B").to_string();
+    let clock = |at: &jiff::civil::Time| at.strftime("%H:%M").to_string();
+    match (change, scope) {
+        (ScopeChange::Moves { day: on, from, to }, EditScope::This) => format!(
+            "{} moves to {}. The others stay at {}.",
+            day(on),
+            clock(to),
+            clock(from)
+        ),
+        (ScopeChange::Moves { day: on, from, to }, EditScope::ThisAndFollowing) => format!(
+            "{} and the ones after move to {}. Earlier ones stay at {}.",
+            day(on),
+            clock(to),
+            clock(from)
+        ),
+        (ScopeChange::Moves { to, .. }, EditScope::All) => {
+            format!("Every one moves to {}.", clock(to))
+        }
+        (ScopeChange::Goes { day: on }, EditScope::This) => {
+            format!("Only {} is deleted. The others stay.", day(on))
+        }
+        (ScopeChange::Goes { day: on }, EditScope::ThisAndFollowing) => format!(
+            "{} and the ones after are deleted. Earlier ones stay.",
+            day(on)
+        ),
+        (ScopeChange::Goes { .. }, EditScope::All) => "Every one is deleted.".to_owned(),
+        (ScopeChange::Changes { day: on }, EditScope::This) => {
+            format!("Only {} changes. The others stay as they are.", day(on))
+        }
+        (ScopeChange::Changes { day: on }, EditScope::ThisAndFollowing) => format!(
+            "{} and the ones after change. Earlier ones stay as they are.",
+            day(on)
+        ),
+        (ScopeChange::Changes { .. }, EditScope::All) => "Every one changes.".to_owned(),
     }
 }
 

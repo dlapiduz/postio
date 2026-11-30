@@ -498,6 +498,7 @@ pub enum Intent {
     Outline(Box<postio_ui::thread_outline::OutlineView>),
     OutlineFocusFilter,
     WriteTo(String),
+    Mailto(Box<postio_model::mailto::Mailto>),
     Contacts(Box<contacts::ContactsView>),
     Calendar(Box<calendar::CalendarView>),
     CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),
@@ -750,6 +751,10 @@ pub enum Request {
     },
     Calendars {
         stamp: u64,
+    },
+    SetCalendarShown {
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
     },
     EventSearch {
         text: String,
@@ -1864,6 +1869,9 @@ impl FocusController {
     }
 
     pub fn key_context(&self) -> postio_ui::keymap::KeyContext {
+        if self.grid_popover_open() {
+            return postio_ui::keymap::KeyContext::CalendarsPopover;
+        }
         if self.focused == Window::Calendar && self.calendar_popped() {
             return postio_ui::keymap::KeyContext::CalendarWindow;
         }
@@ -2572,7 +2580,7 @@ impl FocusController {
             | Reply::ContactMergeOf(_)
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
             reply @ Reply::CalendarRange { .. } => self.grid_reply(reply),
-            reply @ Reply::Calendars { .. } => self.quick_calendars(reply),
+            reply @ Reply::Calendars { .. } => self.calendars_read(reply),
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }

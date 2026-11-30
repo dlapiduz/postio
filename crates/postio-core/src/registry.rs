@@ -2641,8 +2641,96 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::EmailAttendees,
         title: "Email attendees",
-        default_binding: "alt+e",
+        default_binding: "E",
         contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarsPopover,
+        title: "Calendars\u{2026}",
+        default_binding: "C",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar1,
+        title: "Show or hide calendar 1",
+        default_binding: "1",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar2,
+        title: "Show or hide calendar 2",
+        default_binding: "2",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar3,
+        title: "Show or hide calendar 3",
+        default_binding: "3",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar4,
+        title: "Show or hide calendar 4",
+        default_binding: "4",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar5,
+        title: "Show or hide calendar 5",
+        default_binding: "5",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar6,
+        title: "Show or hide calendar 6",
+        default_binding: "6",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar7,
+        title: "Show or hide calendar 7",
+        default_binding: "7",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar8,
+        title: "Show or hide calendar 8",
+        default_binding: "8",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar9,
+        title: "Show or hide calendar 9",
+        default_binding: "9",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ShowAllCalendars,
+        title: "Show all calendars",
+        default_binding: "0",
+        contexts: Context::CalendarsPopover.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
@@ -2806,6 +2894,17 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::SaveEvent
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
+                        | C::CalendarsPopover
+                        | C::ToggleCalendar1
+                        | C::ToggleCalendar2
+                        | C::ToggleCalendar3
+                        | C::ToggleCalendar4
+                        | C::ToggleCalendar5
+                        | C::ToggleCalendar6
+                        | C::ToggleCalendar7
+                        | C::ToggleCalendar8
+                        | C::ToggleCalendar9
+                        | C::ShowAllCalendars
                         | C::ResultsEvents
                 ),
                 Platform::Apple
@@ -2862,7 +2961,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 13] = [
+    const NOT_ON_THE_MAC: [CommandId; 24] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
@@ -2876,6 +2975,17 @@ mod tests {
         CommandId::SaveEvent,
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
+        CommandId::CalendarsPopover,
+        CommandId::ToggleCalendar1,
+        CommandId::ToggleCalendar2,
+        CommandId::ToggleCalendar3,
+        CommandId::ToggleCalendar4,
+        CommandId::ToggleCalendar5,
+        CommandId::ToggleCalendar6,
+        CommandId::ToggleCalendar7,
+        CommandId::ToggleCalendar8,
+        CommandId::ToggleCalendar9,
+        CommandId::ShowAllCalendars,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
