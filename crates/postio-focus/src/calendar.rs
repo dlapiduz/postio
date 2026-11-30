@@ -91,6 +91,9 @@ fn day_start(day: jiff::civil::Date) -> jiff::Timestamp {
 
 impl FocusController {
     pub(crate) fn open_calendar(&mut self) -> Vec<Step> {
+        if self.policy.caps.calendar_grids {
+            return self.open_grid(None);
+        }
         if self.calendar.is_some() {
             return Vec::new();
         }
@@ -100,7 +103,7 @@ impl FocusController {
         steps
     }
 
-    fn calendar_up(&mut self) -> Vec<Step> {
+    pub(crate) fn calendar_up(&mut self) -> Vec<Step> {
         if self.calendar_popped() {
             self.focused = crate::Window::Calendar;
             return vec![Step::Show(Intent::PresentWindow(crate::Window::Calendar))];
@@ -114,6 +117,12 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_show(&mut self, found: &AgendaEntry) -> Vec<Step> {
+        if self.policy.caps.calendar_grids {
+            let zone = jiff::tz::TimeZone::system();
+            let day = postio_ui::calendar::screen::moment(found.start, &zone).date;
+            let key = postio_ui::calendar::screen::occurrence_key(found);
+            return self.open_grid(Some((day, key)));
+        }
         let mut steps = self.calendar_up();
         steps.extend(
             self.calendar_go_to(
@@ -170,6 +179,13 @@ impl FocusController {
                 | CommandId::LastMessage
                 | CommandId::OpenMessage
                 | CommandId::CalendarAgenda
+                | CommandId::GoToMail
+                | CommandId::CalendarDay
+                | CommandId::CalendarPlan
+                | CommandId::CalendarWeek
+                | CommandId::CalendarMonth
+                | CommandId::CalendarPreviousDay
+                | CommandId::CalendarNextDay
                 | CommandId::CalendarPrevious
                 | CommandId::CalendarNext
                 | CommandId::CalendarToday
@@ -187,6 +203,9 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
+        if self.policy.caps.calendar_grids {
+            return self.grid_command(id, rows);
+        }
         if self.calendar.as_ref()?.editor.is_some() {
             return self.editor_command(id);
         }
@@ -318,7 +337,11 @@ impl FocusController {
         }
         self.calendar = None;
         self.surfaces.dismiss(SurfaceKind::Calendar);
-        vec![Step::Show(Intent::CloseSurface(SurfaceKind::Calendar))]
+        let mut steps = vec![Step::Show(Intent::CloseSurface(SurfaceKind::Calendar))];
+        if self.policy.caps.calendar_grids {
+            steps.push(Step::Show(Intent::Section(crate::Section::Mail)));
+        }
+        steps
     }
 
     fn calendar_step(&mut self, by: i64) -> Vec<Step> {
@@ -365,6 +388,9 @@ impl FocusController {
     }
 
     pub(crate) fn calendar_at_root(&self) -> bool {
+        if self.policy.caps.calendar_grids {
+            return self.grid_at_root();
+        }
         self.calendar
             .as_ref()
             .is_none_or(|calendar| calendar.open.is_none())
@@ -484,6 +510,9 @@ impl FocusController {
         if !matches!(event, postio_core::Event::CalendarChanged) {
             return Vec::new();
         }
+        if self.policy.caps.calendar_grids {
+            return self.grid_heard();
+        }
         let Some(calendar) = self.calendar.as_mut() else {
             return Vec::new();
         };
@@ -511,6 +540,9 @@ impl FocusController {
     }
 
     pub(crate) fn draw_calendar(&self) -> Vec<Step> {
+        if self.policy.caps.calendar_grids {
+            return self.draw_grid();
+        }
         let Some(calendar) = self.calendar.as_ref() else {
             return Vec::new();
         };

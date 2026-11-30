@@ -488,7 +488,6 @@ crates/postio-widgets/tests/widgets_suite/composer_focus.rs 1
 crates/postio-widgets/tests/widgets_suite/composer_markdown_source.rs 2
 crates/postio-widgets/tests/widgets_suite/composer_resume.rs 1
 crates/postio-widgets/tests/widgets_suite/drag_out.rs 1
-crates/postio-widgets/tests/widgets_suite/editor_markdown.rs 1
 crates/postio-widgets/tests/widgets_suite/main.rs 2
 crates/postio-widgets/tests/widgets_suite/reader_corpus.rs 4
 crates/postio-workspace-hack/src/lib.rs 1

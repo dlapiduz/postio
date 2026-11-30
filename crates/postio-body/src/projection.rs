@@ -6,7 +6,7 @@ use crate::edit_ops::flat::{self, Atom, MarkSet};
 use crate::position::DocPosition;
 
 /// A list break inside a paragraph, which a text view lays out as a new line of the same paragraph.
-pub const LINE_BREAK: char = '\u{2028}';
+pub const LINE_BREAK: char = '\u{2029}';
 pub const OBJECT: char = '\u{FFFC}';
 
 static SEPARATOR: Run = Run::Separator;
@@ -603,7 +603,6 @@ fn prefix_text(kind: PrefixKind) -> String {
             _ => "\u{25AA} ".to_owned(),
         },
         PrefixKind::Number(n) => format!("{n}. "),
-        PrefixKind::Task(Task::Open) => "\u{2610} ".to_owned(),
-        PrefixKind::Task(Task::Done) => "\u{2611} ".to_owned(),
+        PrefixKind::Task(_) => format!("{OBJECT} "),
     }
 }

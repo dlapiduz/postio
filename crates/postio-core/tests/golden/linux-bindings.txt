@@ -53,10 +53,10 @@ forget_recent	alt+Delete
 exclude_suggestion	alt+Return
 history_back	ctrl+bracketleft
 history_forward	ctrl+bracketright
-results_threads	ctrl+1
-results_files	ctrl+2
-results_people	ctrl+3
-results_events	ctrl+4
+results_threads	ctrl+alt+1
+results_files	ctrl+alt+2
+results_people	ctrl+alt+3
+results_events	ctrl+alt+4
 filter_from	alt+f
 filter_to	alt+t
 filter_date	alt+d
@@ -150,10 +150,16 @@ next_scope	g n
 refresh	F5
 scroll_reader_down	Page_Down | space
 scroll_reader_up	Page_Up | shift+space
+picker_choose_0	0
 picker_choose_1	1
 picker_choose_2	2
 picker_choose_3	3
 picker_choose_4	4
+picker_choose_5	5
+picker_choose_6	6
+picker_choose_7	7
+picker_choose_8	8
+picker_choose_9	9
 picker_type_date	tab
 picker_toggle	space
 picker_confirm	Return
@@ -235,11 +241,18 @@ forward_what_2	2
 forward_what_3	3
 show_newer	ctrl+shift+Down
 expand_quoted	ctrl+shift+q
-go_to_calendar	g e
+go_to_calendar	g e | ctrl+2
 calendar_agenda	1
 calendar_previous	[
 calendar_next	]
-calendar_today	t
+calendar_today	.
+go_to_mail	
+calendar_day	
+calendar_plan	
+calendar_week	
+calendar_month	
+calendar_previous_day	
+calendar_next_day	
 pop_out	ctrl+shift+o
 pop_in	ctrl+shift+o
 close_window	ctrl+w

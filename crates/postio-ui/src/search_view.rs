@@ -1895,10 +1895,10 @@ mod tests {
         let hints = people_hints(&keymap);
         let said: Vec<&str> = hints.iter().map(|hint| hint.label.as_str()).collect();
         assert_eq!(said, ["move", "search their mail", "switch tab"]);
-        assert_eq!(hints[2].key, "cmd+1\u{2013}3");
+        assert_eq!(hints[2].key, "cmd+alt+1\u{2013}3");
         assert_eq!(
             files_hints(&keymap).last().map(|hint| hint.key.as_str()),
-            Some("cmd+1\u{2013}3")
+            Some("cmd+alt+1\u{2013}3")
         );
     }
 

@@ -59,8 +59,7 @@ impl MenuSection {
     }
 }
 
-/// `None` when the command is deliberately not a menu item. Exhaustive: a new command is a compile
-/// error here until placed.
+/// `None` when the command is deliberately not a menu item.
 pub fn section_for(command: CommandId) -> Option<MenuSection> {
     use CommandId as C;
     use MenuSection as M;
@@ -76,8 +75,14 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::SavedSearch1 | C::SavedSearch2 | C::SavedSearch3 | C::SavedSearch4 => Some(M::Go),
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
-        C::OpenContacts | C::GoToCalendar => Some(M::Go),
+        C::OpenContacts | C::GoToCalendar | C::GoToMail => Some(M::Go),
         C::CalendarAgenda
+        | C::CalendarDay
+        | C::CalendarPlan
+        | C::CalendarWeek
+        | C::CalendarMonth
+        | C::CalendarPreviousDay
+        | C::CalendarNextDay
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday
@@ -235,10 +240,16 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::GoToFiltered
         | C::GoToDigestRules
         | C::ToggleHasAction
+        | C::PickerChoose0
         | C::PickerChoose1
         | C::PickerChoose2
         | C::PickerChoose3
         | C::PickerChoose4
+        | C::PickerChoose5
+        | C::PickerChoose6
+        | C::PickerChoose7
+        | C::PickerChoose8
+        | C::PickerChoose9
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm

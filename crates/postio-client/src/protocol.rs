@@ -168,6 +168,11 @@ pub enum Req {
         anchor: postio_model::calendar::AgendaAnchor,
         limit: u32,
     },
+    OccurrencesIn {
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    },
+    Clashes(postio_model::calendar::ClashQuery),
     EventDetail(postio_model::calendar::AgendaCursor),
     CalendarWindow,
     SetCalendarWindow(postio_model::calendar::CalendarWindowState),
@@ -541,6 +546,8 @@ pub enum Resp {
     ContactGlance(Option<Box<postio_model::ContactGlance>>),
     ContactsPage(postio_model::ContactsPageRead),
     AgendaPage(Vec<postio_model::calendar::AgendaEntry>),
+    OccurrencesIn(Vec<postio_model::calendar::RangeOccurrence>),
+    Clashes(Vec<postio_model::calendar::RangeOccurrence>),
     EventDetail(Option<Box<postio_model::calendar::EventDetail>>),
     CalendarWindow(postio_model::calendar::CalendarWindowState),
     EventSearch {

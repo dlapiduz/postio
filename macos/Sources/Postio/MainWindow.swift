@@ -53,6 +53,9 @@ struct MainWindow: View {
             if let contacts = engine.contactsView, contacts.isOpen {
                 ContactsScreen(model: contacts)
             }
+            if let calendar = engine.calendar, calendar.isOpen {
+                CalendarScreen(model: calendar)
+            }
             if let io = engine.contactsIo, let sheet = io.sheet {
                 ContactsIoSheetView(sheet: sheet, model: io)
             }
@@ -60,6 +63,7 @@ struct MainWindow: View {
         .animation(nil, value: engine.filtered?.isOpen)
         .animation(nil, value: engine.results?.isOpen)
         .animation(nil, value: engine.contactsView?.isOpen)
+        .animation(nil, value: engine.calendar?.isOpen)
         .background(HistorySwipeInstaller(engine: engine))
         // A child window rather than an overlay (`CommandBarPanel`).
         .background(MainToolbarInstaller(engine: engine))
@@ -311,13 +315,24 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     static let query = NSToolbarItem.Identifier("postio.results.query")
     static let save = NSToolbarItem.Identifier("postio.results.save")
 
-    static let inboxItems: [NSToolbarItem.Identifier] = [compose, .flexibleSpace, sync, search]
+    static let sections = NSToolbarItem.Identifier("postio.sections")
+
+    static let inboxItems: [NSToolbarItem.Identifier] = [
+        compose, .flexibleSpace, sections, .flexibleSpace, sync, search,
+    ]
     static let resultsItems: [NSToolbarItem.Identifier] = [back, query, save]
 
     private var showingResults = false
     private lazy var queryBox: ResultsQueryBox = makeQueryBox()
     private lazy var backView = NSHostingView(rootView: ResultsBackButton(engine: engine))
     private lazy var saveView = NSHostingView(rootView: SaveSearchButton(engine: engine))
+    private lazy var sectionsView = NSHostingView(rootView: sectionControl())
+
+    private func sectionControl() -> SectionControl {
+        SectionControl(tabs: engine.calendar?.sections ?? []) { [weak engine] command in
+            engine?.run(command)
+        }
+    }
 
     init(engine: Engine) {
         self.engine = engine
@@ -348,6 +363,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         engine.keycapsChanged = { [weak self] in self?.respell() }
         engine.barShown = { [weak self] shown in self?.grow(shown) }
         engine.resultsShown = { [weak self] shown in self?.showResults(shown) }
+        engine.sectionsChanged = { [weak self] in
+            guard let self else { return }
+            self.sectionsView.rootView = self.sectionControl()
+        }
         layoutSearch()
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: .main
@@ -429,7 +448,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.compose, .flexibleSpace, Self.sync, Self.search]
+        Self.inboxItems
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -449,6 +468,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             item.target = self
             item.action = #selector(compose)
             item.toolTip = composeTip()
+            return item
+        case Self.sections:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = sectionsView
+            item.label = "Sections"
             return item
         case Self.sync:
             let item = NSToolbarItem(itemIdentifier: identifier)

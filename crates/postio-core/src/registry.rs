@@ -250,6 +250,18 @@ const GO_SURFACES: &[Context] = &[
 
 const CALENDAR: &[Context] = &[Context::Calendar, Context::CalendarWindow];
 
+const SECTIONED: &[Context] = &[
+    Context::List,
+    Context::Conversation,
+    Context::Reader,
+    Context::Search,
+    Context::Sidebar,
+    Context::Results,
+    Context::Contacts,
+    Context::Calendar,
+    Context::CalendarWindow,
+];
+
 const CONTACTS: &[Context] = &[Context::Contacts];
 
 /// A row states only what differs; `id`, `title`, `default_binding` and `contexts` are always
@@ -811,7 +823,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsConversations,
         title: "Show threads",
-        default_binding: "mod+1",
+        default_binding: "mod+alt+1",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -819,7 +831,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsFiles,
         title: "Show files",
-        default_binding: "mod+2",
+        default_binding: "mod+alt+2",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -827,7 +839,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsPeople,
         title: "Show people",
-        default_binding: "mod+3",
+        default_binding: "mod+alt+3",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -835,7 +847,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsEvents,
         title: "Show events",
-        default_binding: "mod+4",
+        default_binding: "mod+alt+4",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -1654,6 +1666,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::PickerChoose0,
+        title: "Choose option 0",
+        default_binding: "0",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::PickerChoose1,
         title: "Choose option 1",
         default_binding: "1",
@@ -1681,6 +1701,46 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::PickerChoose4,
         title: "Choose option 4",
         default_binding: "4",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose5,
+        title: "Choose option 5",
+        default_binding: "5",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose6,
+        title: "Choose option 6",
+        default_binding: "6",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose7,
+        title: "Choose option 7",
+        default_binding: "7",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose8,
+        title: "Choose option 8",
+        default_binding: "8",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose9,
+        title: "Choose option 9",
+        default_binding: "9",
         contexts: Context::Picker.as_set(),
         requires: FOCUS_MAIL,
         ..BASE
@@ -2393,7 +2453,8 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::GoToCalendar,
         title: "Calendar",
         default_binding: "g e",
-        contexts: ctx(GO_SURFACES),
+        alternate_bindings: &["mod+2"],
+        contexts: ctx(SECTIONED),
         requires: FOCUS_MAIL,
         ..BASE
     },
@@ -2424,9 +2485,65 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::CalendarToday,
         title: "Today",
-        default_binding: "t",
+        default_binding: ".",
         contexts: ctx(CALENDAR),
         requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::GoToMail,
+        title: "Mail",
+        default_binding: "mod+1",
+        contexts: ctx(SECTIONED),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarDay,
+        title: "Day",
+        default_binding: "1",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarPlan,
+        title: "Plan",
+        default_binding: "2",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarWeek,
+        title: "Week",
+        default_binding: "3",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarMonth,
+        title: "Month",
+        default_binding: "4",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarPreviousDay,
+        title: "Previous day",
+        default_binding: "h",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarNextDay,
+        title: "Next day",
+        default_binding: "l",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -2677,15 +2794,24 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // AppKit's own Close takes ⌘W, and the Mac has no Calendar until its PostioKit side.
+            // GTK adopts the grids and the sections when it draws them; until then it has Agenda.
+            | (
+                ActionId::Builtin(
+                    C::GoToMail
+                        | C::CalendarDay
+                        | C::CalendarPlan
+                        | C::CalendarWeek
+                        | C::CalendarMonth
+                        | C::CalendarPreviousDay
+                        | C::CalendarNextDay
+                ),
+                Platform::Freedesktop
+            )
+            // AppKit's own Close takes ⌘W; the Mac's Calendar is the grids, read-only so far.
             | (
                 ActionId::Builtin(
                     C::CloseWindow
-                        | C::GoToCalendar
                         | C::CalendarAgenda
-                        | C::CalendarPrevious
-                        | C::CalendarNext
-                        | C::CalendarToday
                         | C::PopOut
                         | C::PopIn
                         | C::NewEvent
@@ -2752,16 +2878,12 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 20] = [
+    const NOT_ON_THE_MAC: [CommandId; 16] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
         CommandId::NextScope,
-        CommandId::GoToCalendar,
         CommandId::CalendarAgenda,
-        CommandId::CalendarPrevious,
-        CommandId::CalendarNext,
-        CommandId::CalendarToday,
         CommandId::PopOut,
         CommandId::PopIn,
         CommandId::CloseWindow,
@@ -2775,7 +2897,16 @@ mod tests {
         CommandId::EmailAttendees,
     ];
 
-    const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
+    const NOT_ON_LINUX: [CommandId; 8] = [
+        CommandId::ContactsSync,
+        CommandId::GoToMail,
+        CommandId::CalendarDay,
+        CommandId::CalendarPlan,
+        CommandId::CalendarWeek,
+        CommandId::CalendarMonth,
+        CommandId::CalendarPreviousDay,
+        CommandId::CalendarNextDay,
+    ];
 
     #[test]
     fn every_command_is_offered_on_freedesktop() {
@@ -3324,6 +3455,23 @@ mod tests {
     }
 
     #[test]
+    fn the_picker_frame_answers_every_digit() {
+        for (id, digit) in [
+            (CommandId::PickerChoose0, "0"),
+            (CommandId::PickerChoose1, "1"),
+            (CommandId::PickerChoose4, "4"),
+            (CommandId::PickerChoose5, "5"),
+            (CommandId::PickerChoose9, "9"),
+        ] {
+            let spec = get(id);
+            assert_eq!(spec.title, format!("Choose option {digit}"));
+            assert_eq!(spec.default_binding, digit);
+            assert_eq!(spec.contexts, Context::Picker.as_set());
+            assert_eq!(spec.requires, FOCUS_MAIL);
+        }
+    }
+
+    #[test]
     fn no_held_formatting_command_is_registered() {
         // Held for ADR 0039's native composer (spec 014 D8): a row nothing
         // runs is a key that does nothing.
@@ -3334,8 +3482,6 @@ mod tests {
             "paste_markdown",
             "table_row_below",
             "table_delete",
-            "picker_choose_0",
-            "picker_choose_9",
         ] {
             assert!(held.parse::<CommandId>().is_err(), "`{held}` is registered");
         }

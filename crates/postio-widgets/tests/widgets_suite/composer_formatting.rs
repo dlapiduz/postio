@@ -10,7 +10,7 @@ use crate::support_compose::{Window, composer};
 
 fn native(window: &Window) -> Composer {
     window.present();
-    let composer = composer::install_native(window);
+    let composer = composer::install(window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: Some(String::new()),
@@ -124,7 +124,6 @@ pub fn strikethrough_and_inline_code_mark_the_selection() {
         .unwrap();
     let buffer = view.buffer();
     buffer.select_range(&buffer.iter_at_offset(0), &buffer.iter_at_offset(3));
-    drain();
     composer.dispatch(CommandId::Strikethrough);
     drain();
     assert_eq!(

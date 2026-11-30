@@ -6,6 +6,7 @@ mod clipboard;
 mod history;
 mod image;
 mod input;
+mod overlays;
 mod patch;
 mod preedit;
 mod quoted;
@@ -56,6 +57,9 @@ pub(crate) struct Inner {
     pending: RefCell<Vec<input::Pending>>,
     quote_folded: Cell<bool>,
     escapes: RefCell<Escapes>,
+    overlays: RefCell<Vec<gtk::Widget>>,
+    overlays_queued: Cell<bool>,
+    me: std::rc::Weak<Inner>,
 }
 
 impl NativeSurface {
@@ -74,7 +78,7 @@ impl NativeSurface {
         view.set_vexpand(true);
         view.add_css_class("postio-editor-view");
         a11y::name_view(&view);
-        let inner = Rc::new(Inner {
+        let inner = Rc::new_cyclic(|me| Inner {
             view,
             buffer,
             document: RefCell::new(Document::new()),
@@ -92,11 +96,15 @@ impl NativeSurface {
             pending: RefCell::new(Vec::new()),
             escapes: RefCell::default(),
             quote_folded: Cell::new(true),
+            overlays: RefCell::default(),
+            overlays_queued: Cell::new(false),
+            me: me.clone(),
         });
         input::wire(&inner);
         selection::wire(&inner);
         clipboard::wire(&inner);
         quoted::wire(&inner);
+        overlays::wire(&inner);
         NativeSurface { inner }
     }
 
@@ -349,8 +357,6 @@ impl ComposerSurface for NativeSurface {
         self.inner.buffer.place_cursor(&end);
     }
 
-    fn flow_in(&self, _probes: Vec<(&'static str, gtk::Widget)>) {}
-
     fn caret(&self, done: Box<dyn FnOnce(Option<SourcePosition>)>) {
         done(self.test_caret());
     }
@@ -372,12 +378,6 @@ impl ComposerSurface for NativeSurface {
         );
         self.inner.show(document, at);
         self.inner.notify();
-    }
-
-    fn warm(&self) {}
-
-    fn is_warm(&self) -> bool {
-        true
     }
 
     fn test_type(&self, text: &str) {
@@ -412,9 +412,5 @@ impl ComposerSurface for NativeSurface {
                 &buffer.iter_at_offset((start + from) as i32),
             );
         }
-    }
-
-    fn test_eval(&self, _script: &str) -> String {
-        String::new()
     }
 }

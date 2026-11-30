@@ -36,6 +36,7 @@ pub mod focus_row;
 pub mod focus_state;
 pub mod focus_target;
 pub mod format;
+pub mod format_picker;
 pub mod handoff;
 pub mod hints;
 pub mod keymap;

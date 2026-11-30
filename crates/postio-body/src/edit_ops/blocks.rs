@@ -220,7 +220,8 @@ pub(super) fn insert_rule(blocks: &mut Vec<Block>, selection: &Selection) -> Opt
     if text_len(block)? == 0 {
         let siblings = tree::container_mut(blocks, &parent)?;
         siblings[index] = Block::Rule;
-        if !siblings.get(index + 1).is_some_and(tree::is_leaf) {
+        if !matches!(siblings.get(index + 1), Some(Block::Paragraph(inlines)) if inlines.is_empty())
+        {
             siblings.insert(index + 1, Block::Paragraph(Vec::new()));
         }
         let after = tree::join(&parent, index + 1);

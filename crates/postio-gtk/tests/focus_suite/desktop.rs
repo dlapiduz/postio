@@ -148,7 +148,15 @@ async fn shows_the_mailto(window: &postio_gtk::window::FocusWindow) {
         "the link's subject"
     );
     let composer = window.composer().expect("the composer");
-    let body = || composer.test_body_eval("document.body.innerText");
+    use gtk::prelude::*;
+    let body = || {
+        let buffer = composer
+            .test_body_widget()
+            .downcast::<gtk::TextView>()
+            .expect("the body is a text view")
+            .buffer();
+        buffer.text(&buffer.start_iter(), &buffer.end_iter(), false)
+    };
     assert!(
         crate::settle_until(async || body().contains("Noon at the usual place?")).await,
         "the link's body is not in the editor: {:?}",

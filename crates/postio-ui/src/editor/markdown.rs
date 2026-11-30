@@ -227,7 +227,7 @@ pub fn conversion_before(
         .take(caret)
         .map(|c| match c {
             '\u{a0}' => ' ',
-            '\u{2028}' => '\n',
+            '\u{2028}' | '\u{2029}' => '\n',
             other => other,
         })
         .collect();
@@ -500,7 +500,7 @@ fn line_complete(sequence: &Sequence, before: &str) -> Option<Conversion> {
     }
     let lone = above.is_none();
     let kind = match (sequence.commands, lone) {
-        (["heading_1"], false) => ConversionKind::Setext(HeadingLevel::One),
+        (["heading_1"], _) => ConversionKind::Setext(HeadingLevel::One),
         (["heading_2", "divider"], false) => ConversionKind::Setext(HeadingLevel::Two),
         (["heading_2", "divider"] | ["divider"], true) => ConversionKind::Rule,
         (["code_block"], true) => {
@@ -510,7 +510,7 @@ fn line_complete(sequence: &Sequence, before: &str) -> Option<Conversion> {
         _ => return None,
     };
     let trigger_len = match kind {
-        ConversionKind::Setext(_) => chars(line) + 1,
+        ConversionKind::Setext(_) if !lone => chars(line) + 1,
         _ => chars(line),
     };
     Some(Conversion { trigger_len, kind })
@@ -666,6 +666,14 @@ mod tests {
     fn a_line_complete_sequence_waits_for_enter_at_the_end_of_its_line() {
         assert_eq!(kind("---", Typed::Text), None);
         assert_eq!(kind("---", Typed::Enter), Some(ConversionKind::Rule));
+        assert_eq!(
+            conversion_before("===", 3, Typed::Enter, &[]),
+            Some(Conversion {
+                trigger_len: 3,
+                kind: ConversionKind::Setext(HeadingLevel::One)
+            }),
+            "alone in its block, `===` heads the paragraph above"
+        );
         assert_eq!(
             kind("Title\u{2028}---", Typed::Enter),
             Some(ConversionKind::Setext(HeadingLevel::Two))

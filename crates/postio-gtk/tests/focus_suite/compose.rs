@@ -191,14 +191,32 @@ fn heading_toggle(composer: &postio_widgets::composer::Composer) -> gtk::ToggleB
         .expect("the toolbar carries a Heading toggle")
 }
 
-fn block_drawn(composer: &postio_widgets::composer::Composer, nth: usize) -> String {
-    composer.test_body_eval(&format!(
-        "(() => {{ const block = document.body.children[{nth}]; \
-           if (!block) return 'none'; \
-           const size = (el) => parseFloat(getComputedStyle(el).fontSize); \
-           return block.tagName + ' ' + block.textContent + ' ' \
-             + (size(block) > size(document.body) ? 'larger' : 'body-sized'); }})()"
-    ))
+fn body_buffer(composer: &postio_widgets::composer::Composer) -> gtk::TextBuffer {
+    composer
+        .test_body_widget()
+        .downcast::<gtk::TextView>()
+        .expect("the body is a text view")
+        .buffer()
+}
+
+fn block_drawn(composer: &postio_widgets::composer::Composer, nth: i32) -> String {
+    let buffer = body_buffer(composer);
+    let Some(start) = buffer.iter_at_line(nth) else {
+        return "none".to_owned();
+    };
+    let mut end = start;
+    if !end.ends_line() {
+        end.forward_to_line_end();
+    }
+    let larger = start
+        .tags()
+        .iter()
+        .any(|tag| tag.is_scale_set() && tag.scale() > 1.0);
+    format!(
+        "{} {}",
+        buffer.text(&start, &end, false),
+        if larger { "larger" } else { "body-sized" }
+    )
 }
 
 pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
@@ -227,7 +245,7 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
         let heading = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK;
         support::press(&window, "1", heading);
         assert!(
-            crate::settle_until(async || block_drawn(&composer, 0) == "H1 Agenda larger").await,
+            crate::settle_until(async || block_drawn(&composer, 0) == "Agenda larger").await,
             "ctrl+alt+1 made no heading of the line: {}",
             block_drawn(&composer, 0)
         );
@@ -238,7 +256,7 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
         );
         support::press(&window, "1", heading);
         assert!(
-            crate::settle_until(async || block_drawn(&composer, 0) == "P Agenda body-sized").await,
+            crate::settle_until(async || block_drawn(&composer, 0) == "Agenda body-sized").await,
             "a second ctrl+alt+1 left the heading: {}",
             block_drawn(&composer, 0)
         );
@@ -248,19 +266,22 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
             composer.marks_lit()
         );
 
-        composer.test_body_eval(
-            "(() => { const sel = window.getSelection(); \
-               sel.selectAllChildren(document.body); sel.collapseToEnd(); \
-               document.execCommand('insertParagraph'); return 'broke'; })()",
+        assert!(
+            crate::settle_until(async || composer.test_body_widget().is_mapped()).await,
+            "the body never came on screen to be typed in"
         );
+        let buffer = body_buffer(&composer);
+        buffer.place_cursor(&buffer.end_iter());
+        support::press(&window, "Return", gtk::gdk::ModifierType::empty());
         for character in "# Next".chars() {
-            composer.test_body_eval(&format!(
-                "(() => {{ document.execCommand('insertText', false, '{character}'); \
-                   return 'typed'; }})()"
-            ));
+            postio_widgets::storyboard::deliver::type_text(
+                window.upcast_ref(),
+                &character.to_string(),
+                None,
+            );
         }
         assert!(
-            crate::settle_until(async || block_drawn(&composer, 1) == "H1 Next larger").await,
+            crate::settle_until(async || block_drawn(&composer, 1) == "Next larger").await,
             "`# ` made no heading of the line: {}",
             block_drawn(&composer, 1)
         );
@@ -271,12 +292,12 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
         );
         assert_eq!(
             block_drawn(&composer, 0),
-            "P Agenda body-sized",
+            "Agenda body-sized",
             "the line above was touched"
         );
         assert_eq!(
-            composer.test_body_eval("String(document.body.children.length)"),
-            "2",
+            body_buffer(&composer).line_count(),
+            2,
             "the heading left lines behind it"
         );
     });

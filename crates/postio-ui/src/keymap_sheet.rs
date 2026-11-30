@@ -127,10 +127,16 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CancelSend
         | C::DismissMarker
         | C::MoreActions
+        | C::PickerChoose0
         | C::PickerChoose1
         | C::PickerChoose2
         | C::PickerChoose3
         | C::PickerChoose4
+        | C::PickerChoose5
+        | C::PickerChoose6
+        | C::PickerChoose7
+        | C::PickerChoose8
+        | C::PickerChoose9
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm
@@ -164,7 +170,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::EditConfig
         | C::Quit
         | C::CloseWindow
-        | C::GoToCalendar => Some(G::GoAndFind),
+        | C::GoToCalendar
+        | C::GoToMail => Some(G::GoAndFind),
 
         C::SaveSearch
         | C::BackToWords
@@ -220,6 +227,12 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CaptureWrite => Some(G::Obsidian),
 
         C::CalendarAgenda
+        | C::CalendarDay
+        | C::CalendarPlan
+        | C::CalendarWeek
+        | C::CalendarMonth
+        | C::CalendarPreviousDay
+        | C::CalendarNextDay
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday

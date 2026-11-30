@@ -100,10 +100,10 @@ command from inside a text field.
 | `alt+Return` | Exclude suggestion | Search (not the terminal) |  | `exclude_suggestion` |
 | `ctrl+bracketleft` | Back in history | List, search results (not the terminal) |  | `history_back` |
 | `ctrl+bracketright` | Forward in history | List, search results (not the terminal) |  | `history_forward` |
-| `ctrl+1` | Show threads | Search results (not the terminal) |  | `results_threads` |
-| `ctrl+2` | Show files | Search results (not the terminal) |  | `results_files` |
-| `ctrl+3` | Show people | Search results (not the terminal) |  | `results_people` |
-| `ctrl+4` | Show events | Search results (not the terminal) |  | `results_events` |
+| `ctrl+alt+1` | Show threads | Search results (not the terminal) |  | `results_threads` |
+| `ctrl+alt+2` | Show files | Search results (not the terminal) |  | `results_files` |
+| `ctrl+alt+3` | Show people | Search results (not the terminal) |  | `results_people` |
+| `ctrl+alt+4` | Show events | Search results (not the terminal) |  | `results_events` |
 | `alt+f` | Filter by sender | Search results (not the terminal) |  | `filter_from` |
 | `alt+t` | Filter by recipient | Search results (not the terminal) |  | `filter_to` |
 | `alt+d` | Filter by date | Search results (not the terminal) |  | `filter_date` |
@@ -197,10 +197,16 @@ command from inside a text field.
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
 | `Page_Down` or `space` | Scroll reading pane down | List, thread, reader |  | `scroll_reader_down` |
 | `Page_Up` or `shift+space` | Scroll reading pane up | List, thread, reader |  | `scroll_reader_up` |
+| `0` | Choose option 0 | Picker |  | `picker_choose_0` |
 | `1` | Choose option 1 | Picker |  | `picker_choose_1` |
 | `2` | Choose option 2 | Picker |  | `picker_choose_2` |
 | `3` | Choose option 3 | Picker |  | `picker_choose_3` |
 | `4` | Choose option 4 | Picker |  | `picker_choose_4` |
+| `5` | Choose option 5 | Picker |  | `picker_choose_5` |
+| `6` | Choose option 6 | Picker |  | `picker_choose_6` |
+| `7` | Choose option 7 | Picker |  | `picker_choose_7` |
+| `8` | Choose option 8 | Picker |  | `picker_choose_8` |
+| `9` | Choose option 9 | Picker |  | `picker_choose_9` |
 | `tab` | Type a date | Picker |  | `picker_type_date` |
 | `space` | Toggle option | Picker |  | `picker_toggle` |
 | `Return` | Confirm | Picker |  | `picker_confirm` |
@@ -281,11 +287,11 @@ command from inside a text field.
 | `3` | Forward the attachments | Forward chooser (not the terminal) |  | `forward_what_3` |
 | `ctrl+shift+Down` | Show newer messages | Composer (not the terminal) |  | `show_newer` |
 | `ctrl+shift+q` | Expand quoted text | Composer (not the terminal) |  | `expand_quoted` |
-| `g e` | Calendar | List, thread, reader, search, folder list, calendar, calendar window |  | `go_to_calendar` |
+| `g e` or `ctrl+2` | Calendar | List, thread, reader, search, folder list, search results, calendar, calendar window |  | `go_to_calendar` |
 | `1` | Agenda | Calendar, calendar window |  | `calendar_agenda` |
 | `[` | Earlier | Calendar, calendar window |  | `calendar_previous` |
 | `]` | Later | Calendar, calendar window |  | `calendar_next` |
-| `t` | Today | Calendar, calendar window |  | `calendar_today` |
+| `.` | Today | Calendar, calendar window |  | `calendar_today` |
 | `ctrl+shift+o` | Open in its own window | Calendar (not the terminal) |  | `pop_out` |
 | `ctrl+shift+o` | Back into the main window | Calendar window (not the terminal) |  | `pop_in` |
 | `ctrl+w` | Close window | Everywhere (not the terminal) |  | `close_window` |

@@ -271,7 +271,7 @@ verbs, and no confirmation dialogs.**
     event the person organises;
   - who is invited and who is going;
   - **In your mail**: the invitation's message, which `Return` opens in Mail
-    (see "Open for the maintainer", O3);
+    (see "Answered by the maintainer", O3);
   - Accept `y`, Maybe `alt+y`, Decline `Y`, Propose a time `p`. `Esc`
     closes it.
 
@@ -579,39 +579,37 @@ Each is a default the maintainer can overturn.
   mine `1`, Keep theirs `2` and Save the mix `Return`. It builds on
   `edit::merge` and the "Keep this one" of `feature/calendar` (D16).
 - **A6. The default calendar for new events is the handoff's §1 rule** (D14).
-- **A7. Add account opened from Calendar is the one Add account dialog**
-  (`add_account`), showing the calendar rows of the preset table (screen
-  08). An account added there may have its mail off (O4).
+- **A7. Add account opened from Calendar turns on a mail account's
+  calendars** (revised by O4). It leads to turning on the calendars of an
+  existing mail account, or to adding a mail account first (`add_account`),
+  whose preset row's calendar part then applies (screen 08). There are no
+  calendar-only accounts, so screen 08's "your mail settings are separate"
+  does not apply.
 
-### Open for the maintainer
+### Answered by the maintainer (2026-11-29)
 
-Recommendations, not decisions. Each names what it would change.
+These were the open questions; each is now a decision.
 
-- **O1. Where the results tabs go.** `mod+1` to `mod+4` show Threads, Files,
-  People and Events in search results today, and `mod+1` and `mod+2` are now
-  the sections. **Recommended: `mod+alt+1` to `mod+alt+4`.**
-  - It keeps the digit each tab has, one modifier from the section keys, so
-    what was learned carries over.
-  - It is free in the results context, on both platforms. The composer's
-    headings use `ctrl+alt+1` and up, but only in the composer.
-  - The alternatives lose something. Bare `1` to `4` are the looser searches
-    in results. `alt+1` to `alt+4` are the saved searches one keystroke away,
-    in the search box. `mod+shift+3` and `mod+shift+4` are the Mac's
-    screenshot keys. Cycling with `ctrl+Tab` reaches the fourth tab in three
-    presses, and could be an extra later.
-- **O2. A key for the Calendars popover.** The handoff gives it none, and
-  every action has one key. **Recommended: `C`** ("Calendars"). In Mail `C`
-  clears what a list sent; single keys are per section, and `C` is free in
+- **O1. The results tabs move to `mod+alt+1` to `mod+alt+4`.** Confirmed.
+  They were on `mod+1` to `mod+4`, and `mod+1` and `mod+2` are now the
+  sections. The digit each tab had stays, one modifier from the section
+  keys; the combination is free in the results context on both platforms
+  (the composer's headings use `ctrl+alt+1` and up only in the composer).
+  Bare `1` to `4` stay the looser searches in results, `alt+1` to `alt+4`
+  the saved searches, and `mod+shift+3` and `mod+shift+4` the Mac's
+  screenshot keys.
+- **O2. `C` opens the Calendars popover.** Confirmed. In Mail `C` clears
+  what a list sent; single keys are per section, and `C` is free in
   Calendar.
-- **O3. Opening the invitation's mail from its popover.** The handoff's
-  `mod+Return` there is `save_and_send_event` in Calendar. **Recommended:
-  `Return`**, which in the popover opens the message in Mail, as `Return`
-  opens a related thread in Day's panel.
-- **O4. Calendar-only accounts.** Screen 08 says "your mail settings are
-  separate", so an iCloud calendar could be added without iCloud mail.
-  Spec 017 so far turns on an existing mail account's calendars (D11,
-  FR-032). A7 allows an account whose mail is off; whether the account model
-  carries that is the maintainer's call.
+- **O3. Opening the invitation's mail from its popover** was not asked;
+  the recommendation stands. The handoff's `mod+Return` there is
+  `save_and_send_event` in Calendar, so `Return` in the popover opens the
+  message in Mail, as `Return` opens a related thread in Day's panel.
+- **O4. No calendar-only accounts.** Calendars hang off an existing mail
+  account, as FR-032 has it (and D11). From Calendar, "Add account" leads
+  to turning on the calendars of a mail account, or to adding a mail
+  account first. Screen 08's "your mail settings are separate" does not
+  apply. A7 is revised to match.
 
 ## The surface
 
@@ -713,9 +711,12 @@ D17. (Its "Tasks" group comes with tasks.)
 
 ### Add account (screen 08)
 
-`add_account` opened from Calendar (A7): Google (connected, with Manage),
-iCloud (Apple ID, the app-specific password with where to make one, and what
-syncs), and Other CalDAV. `Return` connects. The password goes to the
+Opened from Calendar (A7, O4): it turns on the calendars of an existing
+mail account, or adds a mail account first through `add_account`. Its
+calendar rows are Google (connected, with Manage), iCloud (Apple ID, the
+app-specific password with where to make one, and what syncs), and Other
+CalDAV. `Return` connects. There are no calendar-only accounts, so the
+screen's "your mail settings are separate" is not drawn. The password goes to the
 keyring, never the store. "Reminders sync on the Mac only" comes with tasks.
 
 ### A repeating event (screen 09)

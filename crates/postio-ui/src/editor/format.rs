@@ -27,6 +27,12 @@ pub fn format_state(document: &Document, selection: &Selection) -> FormatState {
     }
 }
 
+pub fn typing_converts(document: &Document, selection: &Selection) -> bool {
+    selection.is_collapsed()
+        && !marks_in_force(document, selection).code
+        && !block_context(document, &selection.head).code
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -97,6 +103,24 @@ mod tests {
     fn a_numbered_list_in_a_quote_lights_both_and_italic() {
         let state = format_state(&draft(), &caret(&[2, 0, 0, 0], 2));
         assert!(state.quote_block && state.numbered_list && state.italic && !state.bullet_list);
+    }
+
+    #[test]
+    fn typing_converts_nowhere_in_code_nor_over_a_range() {
+        let document = Document {
+            blocks: vec![
+                Block::Paragraph(vec![Inline::Text("a ".into()), Inline::Code("f()".into())]),
+                Block::Code {
+                    language: None,
+                    text: "**x".into(),
+                },
+            ],
+        };
+        assert!(typing_converts(&document, &caret(&[0], 1)));
+        assert!(!typing_converts(&document, &caret(&[0], 4)), "inline code");
+        assert!(!typing_converts(&document, &caret(&[1], 3)), "a code block");
+        let range = Selection::range(DocPosition::new([0], 0), DocPosition::new([0], 1));
+        assert!(!typing_converts(&document, &range));
     }
 
     #[test]

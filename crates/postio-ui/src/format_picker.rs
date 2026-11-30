@@ -1,0 +1,353 @@
+use postio_body::HeadingLevel;
+use postio_core::{CommandId, registry};
+
+use crate::editor::markdown::{Marker, SEQUENCES, Trigger};
+
+pub const TITLE: &str = "Formatting";
+pub const IN_THE_QUOTED_MESSAGE: &str = "The quoted message is kept as it was sent";
+pub const NO_TABLE_IN_A_TABLE: &str = "Tables don't go inside tables";
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Caret {
+    Selection { words: usize },
+    Paragraph,
+    Heading(HeadingLevel),
+    ListItem,
+    Task,
+    Quote,
+    CodeBlock { language: Option<String> },
+    Table { row: usize, column: usize },
+    Quoted,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Group {
+    pub title: &'static str,
+    pub rows: Vec<Row>,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Row {
+    pub command: CommandId,
+    pub title: &'static str,
+    pub sequence: Option<String>,
+    pub in_force: bool,
+    pub unavailable: Option<&'static str>,
+}
+
+const GROUPS: [(&str, &[CommandId]); 4] = [
+    (
+        "Text",
+        &[
+            CommandId::Bold,
+            CommandId::Italic,
+            CommandId::Strikethrough,
+            CommandId::InlineCode,
+            CommandId::InsertLink,
+            CommandId::ClearFormatting,
+        ],
+    ),
+    (
+        "Paragraph",
+        &[
+            CommandId::NormalText,
+            CommandId::Heading1,
+            CommandId::Heading2,
+            CommandId::Heading3,
+            CommandId::Heading4,
+            CommandId::Heading5,
+            CommandId::Heading6,
+        ],
+    ),
+    (
+        "Lists",
+        &[
+            CommandId::BulletList,
+            CommandId::NumberedList,
+            CommandId::TaskList,
+            CommandId::Indent,
+            CommandId::Outdent,
+        ],
+    ),
+    (
+        "Blocks",
+        &[
+            CommandId::QuoteBlock,
+            CommandId::CodeBlock,
+            CommandId::Table,
+            CommandId::Divider,
+            CommandId::InsertImage,
+        ],
+    ),
+];
+
+#[derive(Clone, Debug)]
+pub struct FormatPicker {
+    caret: Caret,
+    in_force: Vec<CommandId>,
+}
+
+impl FormatPicker {
+    pub fn new(caret: Caret, in_force: &[CommandId]) -> Self {
+        FormatPicker {
+            caret,
+            in_force: in_force.to_vec(),
+        }
+    }
+
+    pub fn title(&self) -> &'static str {
+        TITLE
+    }
+
+    pub fn acts_on(&self) -> String {
+        match &self.caret {
+            Caret::Selection { words: 1 } => "Selection \u{b7} 1 word".to_owned(),
+            Caret::Selection { words } => format!("Selection \u{b7} {words} words"),
+            Caret::Paragraph => "Paragraph".to_owned(),
+            Caret::Heading(level) => format!("Heading {}", level.digit()),
+            Caret::ListItem => "List item".to_owned(),
+            Caret::Task => "Task".to_owned(),
+            Caret::Quote => "Quote".to_owned(),
+            Caret::CodeBlock { language: None } => "Code block".to_owned(),
+            Caret::CodeBlock {
+                language: Some(language),
+            } => format!("Code block \u{b7} {language}"),
+            Caret::Table { row, column } => format!("Table \u{b7} row {row}, column {column}"),
+            Caret::Quoted => "Quoted message".to_owned(),
+        }
+    }
+
+    pub fn groups(&self, filter: &str) -> Vec<Group> {
+        let filter = filter.trim().to_lowercase();
+        GROUPS
+            .iter()
+            .map(|(title, commands)| Group {
+                title,
+                rows: commands
+                    .iter()
+                    .map(|command| self.row(*command))
+                    .filter(|row| matches(row, &filter))
+                    .collect(),
+            })
+            .filter(|group| !group.rows.is_empty())
+            .collect()
+    }
+
+    pub fn empty(&self, filter: &str) -> Option<String> {
+        self.groups(filter)
+            .is_empty()
+            .then(|| format!("No formatting called \u{201c}{}\u{201d}", filter.trim()))
+    }
+
+    fn row(&self, command: CommandId) -> Row {
+        let unavailable = match (&self.caret, command) {
+            (Caret::Quoted, _) => Some(IN_THE_QUOTED_MESSAGE),
+            (Caret::Table { .. }, CommandId::Table) => Some(NO_TABLE_IN_A_TABLE),
+            _ => None,
+        };
+        Row {
+            command,
+            title: registry::get(command).title,
+            sequence: sequence(command),
+            in_force: self.in_force.contains(&command),
+            unavailable,
+        }
+    }
+}
+
+fn matches(row: &Row, filter: &str) -> bool {
+    filter.is_empty()
+        || row.title.to_lowercase().contains(filter)
+        || row
+            .sequence
+            .as_deref()
+            .is_some_and(|sequence| marker_of(sequence) == filter)
+}
+
+fn marker_of(sequence: &str) -> &str {
+    let typed = sequence.trim();
+    typed
+        .split_once("text")
+        .or_else(|| typed.split_once("code"))
+        .map_or(typed, |(opening, _)| opening)
+}
+
+fn sequence(command: CommandId) -> Option<String> {
+    let id = command.as_str();
+    SEQUENCES
+        .iter()
+        .find(|sequence| {
+            sequence.commands.contains(&id)
+                && (sequence.commands.len() == 1 || sequence.trigger == Trigger::LineComplete)
+        })
+        .and_then(|sequence| match (sequence.marker, sequence.trigger) {
+            (Marker::Literal(marker), Trigger::Wrapping) => Some(format!("{marker}text{marker}")),
+            (Marker::Literal(marker), Trigger::LinePrefix) => Some(format!("{marker} ")),
+            (Marker::Literal(marker), _) => Some(marker.to_owned()),
+            (Marker::Ordered, _) => Some("1. ".to_owned()),
+            (Marker::Fence, _) => Some("```".to_owned()),
+            (Marker::BacktickRun, _) => Some("`code`".to_owned()),
+            (Marker::Link, _) => Some("[text](url)".to_owned()),
+            (Marker::DelimiterRow, _) => Some("| --- |".to_owned()),
+            (Marker::AngleLink | Marker::Autolink, _) => None,
+        })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn titles(groups: &[Group]) -> Vec<(&'static str, Vec<&'static str>)> {
+        groups
+            .iter()
+            .map(|group| {
+                (
+                    group.title,
+                    group.rows.iter().map(|row| row.title).collect(),
+                )
+            })
+            .collect()
+    }
+
+    #[test]
+    fn four_groups_in_the_spec_order_with_the_registry_titles() {
+        let picker = FormatPicker::new(Caret::Paragraph, &[]);
+        assert_eq!(picker.title(), "Formatting");
+        let groups = picker.groups("");
+        assert_eq!(
+            groups.iter().map(|group| group.title).collect::<Vec<_>>(),
+            ["Text", "Paragraph", "Lists", "Blocks"]
+        );
+        for group in &groups {
+            for row in &group.rows {
+                assert_eq!(row.title, registry::get(row.command).title);
+            }
+        }
+        assert_eq!(
+            groups[1]
+                .rows
+                .iter()
+                .map(|row| row.command)
+                .collect::<Vec<_>>(),
+            [
+                CommandId::NormalText,
+                CommandId::Heading1,
+                CommandId::Heading2,
+                CommandId::Heading3,
+                CommandId::Heading4,
+                CommandId::Heading5,
+                CommandId::Heading6,
+            ],
+            "normal text then the six levels, the picker's 0 to 6"
+        );
+    }
+
+    #[test]
+    fn each_row_teaches_the_sequence_that_makes_it() {
+        for (command, typed) in [
+            (CommandId::Bold, Some("**text**")),
+            (CommandId::Strikethrough, Some("~~text~~")),
+            (CommandId::InlineCode, Some("`code`")),
+            (CommandId::Heading2, Some("## ")),
+            (CommandId::TaskList, Some("- [ ] ")),
+            (CommandId::NumberedList, Some("1. ")),
+            (CommandId::QuoteBlock, Some("> ")),
+            (CommandId::CodeBlock, Some("```")),
+            (CommandId::Divider, Some("---")),
+            (CommandId::NormalText, None),
+        ] {
+            assert_eq!(sequence(command).as_deref(), typed, "{command:?}");
+        }
+    }
+
+    #[test]
+    fn it_names_what_it_acts_on() {
+        for (caret, said) in [
+            (Caret::Selection { words: 4 }, "Selection \u{b7} 4 words"),
+            (Caret::Selection { words: 1 }, "Selection \u{b7} 1 word"),
+            (Caret::Paragraph, "Paragraph"),
+            (Caret::Heading(HeadingLevel::Two), "Heading 2"),
+            (Caret::ListItem, "List item"),
+            (Caret::Task, "Task"),
+            (Caret::Quote, "Quote"),
+            (
+                Caret::CodeBlock {
+                    language: Some("rust".into()),
+                },
+                "Code block \u{b7} rust",
+            ),
+            (
+                Caret::Table { row: 2, column: 3 },
+                "Table \u{b7} row 2, column 3",
+            ),
+        ] {
+            assert_eq!(FormatPicker::new(caret, &[]).acts_on(), said);
+        }
+    }
+
+    #[test]
+    fn typing_filters_by_title_and_by_sequence() {
+        let picker = FormatPicker::new(Caret::Paragraph, &[]);
+        for filter in ["str", "through", "STRIKE"] {
+            assert_eq!(
+                titles(&picker.groups(filter)),
+                [("Text", vec!["Strikethrough"])],
+                "{filter:?}"
+            );
+        }
+        assert_eq!(
+            titles(&picker.groups("##")),
+            [("Paragraph", vec!["Heading 2"])],
+            "a heading's hashes find it"
+        );
+        assert_eq!(
+            titles(&picker.groups("~~")),
+            [("Text", vec!["Strikethrough"])],
+            "a wrapping marker finds its row"
+        );
+        assert_eq!(picker.empty("str"), None);
+        assert_eq!(
+            picker.empty("xyz").as_deref(),
+            Some("No formatting called \u{201c}xyz\u{201d}")
+        );
+    }
+
+    #[test]
+    fn what_is_in_force_is_checked() {
+        let picker = FormatPicker::new(
+            Caret::Heading(HeadingLevel::One),
+            &[CommandId::Heading1, CommandId::Bold],
+        );
+        let lit: Vec<CommandId> = picker
+            .groups("")
+            .iter()
+            .flat_map(|group| &group.rows)
+            .filter(|row| row.in_force)
+            .map(|row| row.command)
+            .collect();
+        assert_eq!(lit, [CommandId::Bold, CommandId::Heading1]);
+    }
+
+    #[test]
+    fn a_row_that_cannot_apply_says_why() {
+        let in_a_table = FormatPicker::new(Caret::Table { row: 1, column: 1 }, &[]);
+        let rows: Vec<Row> = in_a_table
+            .groups("")
+            .into_iter()
+            .flat_map(|g| g.rows)
+            .collect();
+        for row in &rows {
+            let expected = (row.command == CommandId::Table).then_some(NO_TABLE_IN_A_TABLE);
+            assert_eq!(row.unavailable, expected, "{:?}", row.command);
+        }
+        let quoted = FormatPicker::new(Caret::Quoted, &[]);
+        assert!(
+            quoted
+                .groups("")
+                .iter()
+                .flat_map(|group| &group.rows)
+                .all(|row| row.unavailable == Some(IN_THE_QUOTED_MESSAGE)),
+            "nothing formats the quoted message"
+        );
+    }
+}

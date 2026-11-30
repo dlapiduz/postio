@@ -47,7 +47,7 @@ pub fn the_body_is_a_named_text_box_with_gtks_accessible_text() {
 pub fn every_formatting_command_on_the_toolbar_has_a_name() {
     let window = Window::default();
     window.present();
-    let composer = composer::install_native(&window);
+    let composer = composer::install(&window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: Some("hello".into()),

@@ -5,10 +5,9 @@
 # it through the same signal a person's Ctrl+V reaches.
 #
 # Kept as a film of the reply it would paste into, so the catalogue
-# shows where it stops; on the native surface by its preset.
+# shows where it stops.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/015-native-composer US3" }
-preset = "native-composer"
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }

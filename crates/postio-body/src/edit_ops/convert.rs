@@ -126,6 +126,14 @@ fn block_conversion(
             Outcome::at(here.head.clone(), Join::New)
         }
         ConversionKind::Quote => blocks::wrap_in(blocks, here, BlockKind::Quote),
+        ConversionKind::Task(task) if boxless_bullet_item(blocks, &path) => {
+            let (list, item) = lists::enclosing_item(blocks, &path)?;
+            let Block::List { items, .. } = tree::block_mut(blocks, &list)? else {
+                return None;
+            };
+            items[item].task = Some(task);
+            Outcome::at(here.head.clone(), Join::New)
+        }
         ConversionKind::List(_) | ConversionKind::Task(_) => {
             let wanted = as_list(kind.clone())?;
             if let Some((list, _)) = lists::enclosing_item(blocks, &path)
@@ -155,6 +163,9 @@ fn block_conversion(
         ConversionKind::Setext(level) => {
             let (parent, index) = tree::split(&path)?;
             let parent = parent.to_vec();
+            if flat::of_block(block_at(blocks, &path)?)?.is_empty() {
+                return heading_above(blocks, &parent, index, level);
+            }
             let block = tree::block_mut(blocks, &path)?;
             let cells = flat::of_block(block)?;
             let mut heading = Block::Heading {
@@ -171,4 +182,41 @@ fn block_conversion(
         }
         ConversionKind::Wrap { .. } | ConversionKind::Link { .. } => None,
     }
+}
+
+fn boxless_bullet_item(blocks: &[Block], path: &[u32]) -> bool {
+    let Some((container, 0)) = tree::split(path) else {
+        return false;
+    };
+    let Some(tree::Owner::Item { list, item }) = tree::owner(blocks, container) else {
+        return false;
+    };
+    matches!(
+        block_at(blocks, &list),
+        Some(Block::List { kind: ListKind::Bullet, items }) if items[item].task.is_none()
+    )
+}
+
+fn heading_above(
+    blocks: &mut Vec<Block>,
+    parent: &[u32],
+    index: usize,
+    level: HeadingLevel,
+) -> Option<Outcome> {
+    let above = tree::join(parent, index.checked_sub(1)?);
+    let block = tree::block_mut(blocks, &above)?;
+    let cells = flat::of_block(block)?;
+    let one_line = matches!(block, Block::Paragraph(_))
+        && !cells.is_empty()
+        && cells.iter().all(|cell| cell.atom != flat::Atom::Break);
+    if !one_line {
+        return None;
+    }
+    let mut heading = Block::Heading {
+        level,
+        inlines: Vec::new(),
+    };
+    flat::set_block(&mut heading, &cells);
+    *block = heading;
+    Outcome::at(DocPosition::new(tree::join(parent, index), 0), Join::New)
 }

@@ -20,12 +20,20 @@ pub use when::{When, WhenPicker};
 
 pub const WIDTH: i32 = 380;
 
-const CHOOSE: [CommandId; 4] = [
+const CHOOSE: [CommandId; 10] = [
+    CommandId::PickerChoose0,
     CommandId::PickerChoose1,
     CommandId::PickerChoose2,
     CommandId::PickerChoose3,
     CommandId::PickerChoose4,
+    CommandId::PickerChoose5,
+    CommandId::PickerChoose6,
+    CommandId::PickerChoose7,
+    CommandId::PickerChoose8,
+    CommandId::PickerChoose9,
 ];
+
+const NUMBERED: std::ops::RangeInclusive<usize> = 1..=4;
 
 #[derive(Debug, Clone)]
 pub enum Mark {
@@ -439,8 +447,12 @@ impl Picker {
     }
 
     pub fn command(&self, command: CommandId) -> bool {
-        if let Some(number) = CHOOSE.iter().position(|choose| *choose == command) {
-            if let Some(index) = self.numbered(number) {
+        if let Some(digit) = CHOOSE.iter().position(|choose| *choose == command) {
+            if let Some(index) = NUMBERED
+                .contains(&digit)
+                .then(|| self.numbered(digit - 1))
+                .flatten()
+            {
                 self.emit(Picked::Choose(index));
             }
             return true;
@@ -558,9 +570,11 @@ impl Picker {
             let key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             key.add_css_class("postio-picker-key");
             if row.numbered {
-                if let Some(cap) = CHOOSE
-                    .get(number)
-                    .and_then(|command| postio_ui::hints::key(&keymap, *command))
+                let digit = number + 1;
+                if let Some(cap) = NUMBERED
+                    .contains(&digit)
+                    .then(|| postio_ui::hints::key(&keymap, CHOOSE[digit]))
+                    .flatten()
                 {
                     key.append(&keyhint::cap(&cap));
                 }

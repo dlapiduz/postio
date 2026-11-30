@@ -123,10 +123,10 @@ is a guard and says so.
 
 **Blocked on**: T045 (every native case green) and the maintainer's go-ahead after trying `POSTIO_NATIVE_COMPOSER=1`. **One commit** (FR-020).
 
-- [ ] T048 [US5] **Red:** `scripts/checks/check-no-browser-engine.py` from T002 is wired into `scripts/check.sh` in this commit and fails until the rest of the task is done. **Green, in one commit:** delete `editor.rs`'s bridge, the three handlers, every `evaluate_javascript` call, `scheme.rs`, `web_process.rs`, `warm()` and `composer_warm.rs`, `editable_dialect.rs`, `editor_bridge.rs`, `editor_profile.rs`, `editor_teardown.rs`, and `webkit6` from `crates/postio-widgets/Cargo.toml` and the flatpak manifest; make the native surface the default and delete the switch. Each deleted test case carries a `scripts/test-removal-check.sh` verdict in the commit body
+- [x] T048 [US5] **Red:** `scripts/checks/check-no-browser-engine.py` from T002 is wired into `scripts/check.sh` in this commit and fails until the rest of the task is done. **Green, in one commit:** delete `editor.rs`'s bridge, the three handlers, every `evaluate_javascript` call, `scheme.rs`, `web_process.rs`, `warm()` and `composer_warm.rs`, `editable_dialect.rs`, `editor_bridge.rs`, `editor_profile.rs`, `editor_teardown.rs`, and `webkit6` from `crates/postio-widgets/Cargo.toml` and the flatpak manifest; make the native surface the default and delete the switch. Each deleted test case carries a `scripts/test-removal-check.sh` verdict in the commit body
 - [x] T049 [US5] **Red:** the dialect contract as a `postio-body` unit test: markup `parse` accepts is what `to_html` writes, in `body_suite/document.rs` (was `editable_dialect.rs`'s job). **Green:** it should already hold; this is a guard, made before T048's deletion lands
-- [ ] T050 [US5] Remove the composer's rows from the egress log's allowlist (#151) and add one case: no composer code path creates a socket or loads a URL
-- [ ] T051 [US5] **Land step 4.** Title `refactor(widgets): one composer surface, no browser engine`. **Q1 = B:** `editor.js` and `EDITOR_SCRIPT` stay for the Mac until Phase 6
+- [x] T050 [US5] Remove the composer's rows from the egress log's allowlist (#151) and add one case: no composer code path creates a socket or loads a URL
+- [x] T051 [US5] **Land step 4.** Title `refactor(widgets): one composer surface, no browser engine`. **Q1 = B:** `editor.js` and `EDITOR_SCRIPT` stay for the Mac until Phase 6
 
 ---
 
@@ -148,14 +148,14 @@ is a guard and says so.
 
 **Blocked on**: Phase 4, and for tasks marked ⛔ 014, spec 014's Part A merged. The mapping to 014's ids is `contracts/spec-014-unblock.md`. Each commit also edits `specs/014-compose-formatting/tasks.md` to tick the task and drop its marker (FR-024).
 
-- [ ] T061 [US6] ⛔ 014 Registry: **Red:** 014's T054 cases for the Held rows and `Context::TablePicker`. **Green:** register them. (014 T054)
-- [ ] T062 [US6] ⛔ 014 Picker frame keys `picker_choose_0` to `9`, with the guard that the four existing pickers ignore them. (014 T055)
+- [ ] T061 [US6] Registry: 014's T054 Held rows and `Context::TablePicker`, each row registered by the task that answers it, so that no key does nothing (014 `data-model.md`, Held): `picker_choose_0`, `5`–`9` in T062; `line_break` in T066, which moves `shift+Return` from the surface's editing keys to the command; `code_language` in T067; `formatting` in T070; `table`'s picker rows and `Context::TablePicker` in T072; `paste_markdown` in T073. Tick it with the last of them. (014 T054)
+- [x] T062 [US6] Picker frame keys `picker_choose_0` to `9`, with the guard that the four existing pickers ignore them. (014 T055)
 - [x] T063 [US6] **Red:** native-composer cases for 014 US1's scenarios 1 to 7 in `composer_formatting.rs` and `storyboards/compose/formatting-inline.toml` red. **Green:** inline typing rows of `contracts/sequences.md`. (014 T057)
 - [x] T064 [US6] Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
-- [ ] T065 [US6] ⛔ 014 **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
-- [ ] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
+- [x] T065 [US6] **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
+- [ ] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060) **Done but** `line_break`: registering it moves `shift+Return` from the surface's editing keys to a command the WebView and the Markdown view must then answer too
 - [ ] T067 [US6] ⛔ 014 The code language picker's words and picker. (014 T061)
-- [ ] T068 [US6] ⛔ 014 `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
+- [x] T068 [US6] `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
 - [ ] T069 [US6] ⛔ 014 `focus_suite/formatting_picker.rs` for US4's scenarios 1 to 6, `formatting-picker.toml` red. (014 T063)
 - [ ] T070 [US6] ⛔ 014 The picker at the caret on the frame, the toolbar's new buttons and their overflow; then the Mac's SwiftUI picker (Mac session); `/ux-review`. (014 T064)
 - [ ] T071 [US6] ⛔ 014 **Red:** US5's scenarios 1 to 5 and `formatting-table.toml`. (014 T065)

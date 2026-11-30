@@ -980,6 +980,38 @@ fn an_answer_for_a_picker_since_closed_changes_nothing() {
 }
 
 #[test]
+fn the_four_pickers_choose_nothing_with_0_or_5_to_9() {
+    let rows = List::of(1);
+    for opens in [
+        CommandId::Snooze,
+        CommandId::RemindIfNoReply,
+        CommandId::AddLabel,
+        CommandId::Move,
+    ] {
+        let mut focus = mac();
+        focus.handle_on(Input::Point(0), &rows);
+        run(&mut focus, opens, &rows);
+        for key in [
+            CommandId::PickerChoose0,
+            CommandId::PickerChoose5,
+            CommandId::PickerChoose6,
+            CommandId::PickerChoose7,
+            CommandId::PickerChoose8,
+            CommandId::PickerChoose9,
+        ] {
+            assert!(focus.answers(key), "{opens:?}: {key:?} is the controller's");
+            let effects = run(&mut focus, key, &rows);
+            assert!(effects.is_empty(), "{opens:?}: {key:?} did {effects:?}");
+            assert_eq!(
+                focus.key_context(),
+                KeyContext::Picker,
+                "{opens:?}: {key:?}"
+            );
+        }
+    }
+}
+
+#[test]
 fn a_picker_with_nothing_to_aim_at_does_not_open() {
     let mut focus = mac();
     let empty = List::of(0);
@@ -995,6 +1027,9 @@ fn the_pickers_keys_are_the_controllers_even_with_no_picker_up() {
         CommandId::PickerChoose2,
         CommandId::PickerChoose3,
         CommandId::PickerChoose4,
+        CommandId::PickerChoose0,
+        CommandId::PickerChoose5,
+        CommandId::PickerChoose9,
         CommandId::PickerTypeDate,
         CommandId::PickerToggle,
         CommandId::PickerConfirm,
