@@ -48,6 +48,7 @@ struct Inner {
     treatments_moved: std::sync::atomic::AtomicBool,
     asked_bodies: Arc<reading::AskedBodies>,
     links: Arc<reading::Links>,
+    calendars: postio_session::calendar_sync::Polling,
     #[cfg(test)]
     searches_in_flight: AtomicU64,
 }
@@ -431,6 +432,14 @@ impl Host {
     fn serving(wiring: Wiring, hub: EventSink, bridge: Option<Bridge>) -> Host {
         let (queue, commands) = async_channel::unbounded::<Queued>();
         let engines = Engines::default();
+        let calendars = postio_session::calendar_sync::spawn(
+            wiring.database.clone(),
+            wiring.calendars.clone(),
+            hub.clone(),
+            false,
+            Arc::new(chrono::Utc::now),
+            &wiring.runtime,
+        );
         let inner = Arc::new(Inner {
             wiring,
             hub,
@@ -448,6 +457,7 @@ impl Host {
             oauth_offers: Mutex::new(HashMap::new()),
             sign_ins: Mutex::new(HashMap::new()),
             links: Arc::default(),
+            calendars,
             #[cfg(test)]
             searches_in_flight: AtomicU64::new(0),
         });
@@ -767,8 +777,16 @@ impl Inner {
                 drafts: compose::DraftWriter::spawn(self.wiring.database.clone(), self.runtime()),
             },
         );
+        self.calendars.shown(self.window().is_some());
         tracing::info!(client = id.0, ?kind, "a frontend connected");
         (id, events)
+    }
+
+    async fn calendar_sync(&self) -> Resp {
+        match calendar::calendar_sync(&self.wiring.database, &self.calendars.troubles()).await {
+            Ok(sync) => Resp::CalendarSync(sync),
+            Err(error) => Resp::Failed(error),
+        }
     }
 
     fn leave(&self, client: ClientId) {
@@ -779,6 +797,7 @@ impl Inner {
             }
             tracing::info!(client = client.0, kind = ?entry.kind, "a frontend left");
         }
+        self.calendars.shown(self.window().is_some());
     }
 
     /// Commands answer in order: two keystrokes must run in order, and spawning each would let the
@@ -1001,6 +1020,11 @@ impl Inner {
                     Ok(list) => Resp::Calendars(list),
                     Err(error) => Resp::Failed(error),
                 }
+            }
+            Req::CalendarSync => self.calendar_sync().await,
+            Req::SyncCalendarsNow => {
+                self.calendars.sync_now();
+                self.calendar_sync().await
             }
             Req::SetCalendarDefault {
                 calendar,

@@ -337,7 +337,8 @@ per-field conflict.
   digits reach the window's keys. Still open: the Mac's `NSPopover`, and marking the work-hours
   and outside-hours calendars, which D14 reads; quick add falls through to On this computer
   until a mark exists.
-- [ ] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
+- [x] T069 [US4] Settings ▸ Calendars drawn as screen 11 (spec D18): healthy with Sync now, waiting with Show listing the queued changes, broken with its reason and `update_credential`; the toolbar's orange line until fixed. The model in `crates/postio-ui/src/calendar/settings.rs`; GTK and the terminal, one case each. The Mac's is T050
+  - The terminal has no Calendars pane (T036), so its case is the toolbar line: a broken account takes the sync label. Sync now syncs every calendar account.
 - [ ] T070 [US4] Add account opened from Calendar (screen 08): it leads to turning on the calendars of a mail account, or to adding a mail account first (`add_account`), whose calendar rows are Google with Manage, iCloud with the app password and where to make one, and Other CalDAV. No calendar-only accounts (O4), so screen 08's "your mail settings are separate" is not drawn. GTK and Mac, one case each
 - [ ] T071 [US3] [US4] The per-field conflict (spec D16, screen 12):
   - failing cases in `crates/postio-calendar/src/edit.rs`, then `merge` reports each field changed on both sides, and `resolve(base, ours, theirs, choices)` writes the mix byte-faithfully;
@@ -349,7 +350,8 @@ per-field conflict.
   The sentences are built (`scope_sentence` in `crates/postio-ui/src/calendar/editor.rs`, drawn
   under GTK's three choices and as each one's tooltip). Still open: the organiser's "email the
   guests" switch, the guest's banner, and the Mac.
-- [ ] T073 [US4] Write failing fake-clock cases, then poll each calendar account every 60 seconds while a window is shown and every 15 minutes while the store is held with none shown (assumption A3), in `crates/postio-session/src/calendar_sync.rs`
+- [x] T073 [US4] Write failing fake-clock cases, then poll each calendar account every 60 seconds while a window is shown and every 15 minutes while the store is held with none shown (assumption A3), in `crates/postio-session/src/calendar_sync.rs`
+  - Done against `postio_sync::caldav::sync_account` through `Wiring::calendars`, a backend per account. No account stores a calendar server's address until T036 turns calendars on, so the host polls none yet. A connected window counts as shown; a hidden one is not yet told apart.
 
 ## Phase 14: Google through the Calendar API (US4) ⛔ S4
 

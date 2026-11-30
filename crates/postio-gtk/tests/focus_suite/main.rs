@@ -217,6 +217,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::settings_calendars_marks_the_calendar_new_events_go_to as fn(),
     ),
     (
+        "calendar::a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix",
+        calendar::a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix as fn(),
+    ),
+    (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
     ),

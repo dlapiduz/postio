@@ -160,6 +160,7 @@ pub struct ContactsHooks {
 #[derive(Clone)]
 pub struct CalendarsHooks {
     pub opened: Rc<dyn Fn()>,
+    pub sync_now: Rc<dyn Fn()>,
     pub shown: Rc<dyn Fn(CalendarId, bool)>,
     pub default_for: Rc<dyn Fn(CalendarId, Option<CalendarDefault>)>,
 }
@@ -1715,6 +1716,17 @@ impl SettingsPanel {
         }
         let hooks = imp.calendars_hooks.borrow().clone();
         let group = SettingsGroup::on(pane);
+        if !view.accounts.is_empty() {
+            group.section(postio_ui::calendar::settings::SYNC_HEADING);
+            for row in &view.accounts {
+                group.control(&self.calendar_sync_row(row, hooks.as_ref()));
+            }
+            let note = gtk::Label::new(Some(postio_ui::calendar::settings::SYNC_NOTE));
+            note.add_css_class("dim-label");
+            note.set_xalign(0.0);
+            note.set_wrap(true);
+            group.note(&note);
+        }
         for heading in &view.groups {
             group.section(&heading.heading);
             for row in &heading.rows {
@@ -1796,6 +1808,107 @@ impl SettingsPanel {
         foot.set_xalign(0.0);
         foot.set_wrap(true);
         group.note(&foot);
+    }
+
+    fn calendar_sync_row(
+        &self,
+        row: &postio_ui::calendar::settings::SyncRow,
+        hooks: Option<&CalendarsHooks>,
+    ) -> gtk::Box {
+        use postio_ui::calendar::settings::{SyncAction, SyncState};
+        let outer = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+        line.add_css_class("postio-settings-switch-row");
+        let words = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+        words.set_hexpand(true);
+        words.set_valign(gtk::Align::Center);
+        let title = gtk::Label::new(Some(&row.title));
+        title.add_css_class("postio-settings-switch-title");
+        title.set_xalign(0.0);
+        words.append(&title);
+        if !row.detail.is_empty() {
+            let detail = gtk::Label::new(Some(&row.detail));
+            detail.add_css_class(if row.state == SyncState::Broken {
+                "postio-settings-account-warning"
+            } else {
+                "dim-label"
+            });
+            detail.set_xalign(0.0);
+            detail.set_wrap(true);
+            words.append(&detail);
+        }
+        line.append(&words);
+        let said = gtk::Label::new(Some(&row.said));
+        said.add_css_class("dim-label");
+        said.set_valign(gtk::Align::Center);
+        line.append(&said);
+        outer.append(&line);
+        let Some(action) = row.action else {
+            return outer;
+        };
+        let button = gtk::Button::with_label(action.label());
+        crate::widgets::button::style(
+            &button,
+            if action == SyncAction::UpdatePassword {
+                crate::widgets::button::Kind::Primary
+            } else {
+                crate::widgets::button::Kind::Secondary
+            },
+            crate::widgets::button::Size::Small,
+        );
+        button.set_valign(gtk::Align::Center);
+        button.set_widget_name(&format!("calendar-sync:{}", action.label()));
+        line.append(&button);
+        match action {
+            SyncAction::SyncNow => {
+                let sync_now = hooks.map(|hooks| Rc::clone(&hooks.sync_now));
+                button.connect_clicked(move |_| {
+                    if let Some(sync_now) = &sync_now {
+                        sync_now();
+                    }
+                });
+            }
+            SyncAction::UpdatePassword => {
+                let account = row.account;
+                button.connect_clicked(glib::clone!(
+                    #[weak(rename_to = panel)]
+                    self,
+                    move |_| panel.request_account_action(account, AccountAction::UpdateCredential)
+                ));
+            }
+            SyncAction::Show => {
+                let changes = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+                for change in &row.changes {
+                    let said = gtk::Label::new(Some(change));
+                    said.add_css_class("dim-label");
+                    said.set_xalign(0.0);
+                    changes.append(&said);
+                }
+                let shown = gtk::Revealer::new();
+                shown.set_child(Some(&changes));
+                outer.append(&shown);
+                button.connect_clicked(move |_| shown.set_reveal_child(!shown.reveals_child()));
+            }
+        }
+        outer
+    }
+
+    pub fn test_press_calendar_sync(&self, label: &str) {
+        let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if let Some(button) = widget.downcast_ref::<gtk::Button>()
+                && button.widget_name() == format!("calendar-sync:{label}")
+            {
+                button.emit_clicked();
+                return;
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        panic!("no {label:?} in the Calendars pane");
     }
 
     pub fn calendars_texts(&self) -> Vec<String> {

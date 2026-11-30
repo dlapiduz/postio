@@ -66,7 +66,10 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut 
         .map_or("keys".to_owned(), |key| format!("{key} keys"));
     let keys_width = cells(&keys_text);
     let label = app.sync_label();
-    let sync = format!("{} {}", sync_mark(label.icon), label.text);
+    let (sync, sync_style) = match app.calendar_trouble() {
+        Some(line) => (format!("\u{25cf} {line}"), theme.style(Role::Warning)),
+        None => (format!("{} {}", sync_mark(label.icon), label.text), dim),
+    };
     let sync_width = cells(&sync);
     let keys_at = (area.x + area.width).saturating_sub(keys_width + 1);
     frame.render_widget(
@@ -117,7 +120,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut 
     let mut with_sync = true;
     let centred = area.x + area.width.saturating_sub(width) / 2;
     let mut at = centred.max(left_end + GAP);
-    if at + width + GAP > right_start(true) {
+    if at + width + GAP > right_start(true) && app.calendar_trouble().is_none() {
         with_sync = false;
     }
     if at + width + 1 > right_start(with_sync) {
@@ -129,7 +132,7 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme, hits: &mut 
     }
     if with_sync {
         frame.render_widget(
-            Line::styled(sync, dim),
+            Line::styled(sync, sync_style),
             Rect::new(right_start(true), area.y, sync_width, 1),
         );
     }

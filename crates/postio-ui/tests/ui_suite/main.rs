@@ -6,6 +6,7 @@ mod calendar_grid;
 mod calendar_popover;
 mod calendar_quick_add;
 mod calendar_screen;
+mod calendar_sync;
 mod hostile_mail;
 mod keybindings_doc;
 mod keymap_api;

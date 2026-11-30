@@ -71,6 +71,43 @@ pub async fn set_calendar_default(
     calendars.list().await.map_err(failed)
 }
 
+pub async fn calendar_sync(
+    database: &Store,
+    troubles: &[(
+        postio_model::ids::AccountId,
+        postio_model::calendar::SyncTrouble,
+    )],
+) -> Result<Vec<postio_model::calendar::CalendarSync>, StoreError> {
+    let connection = database.read().await.map_err(failed)?;
+    let mut accounts = CalendarRepository::new(&connection)
+        .sync_overview()
+        .await
+        .map_err(failed)?;
+    for sync in &mut accounts {
+        sync.trouble = troubles
+            .iter()
+            .find(|(account, _)| *account == sync.account)
+            .map(|(_, trouble)| *trouble);
+    }
+    let refused_before_any_calendar = troubles
+        .iter()
+        .filter(|(account, _)| !accounts.iter().any(|sync| sync.account == *account))
+        .copied()
+        .collect::<Vec<_>>();
+    accounts.extend(
+        refused_before_any_calendar
+            .into_iter()
+            .map(|(account, trouble)| postio_model::calendar::CalendarSync {
+                account,
+                synced_at: None,
+                trouble: Some(trouble),
+                queued: Vec::new(),
+            }),
+    );
+    accounts.sort_by_key(|sync| sync.account.get());
+    Ok(accounts)
+}
+
 pub async fn occurrences_in<Z: TimeZone>(
     database: &Store,
     from: jiff::Timestamp,

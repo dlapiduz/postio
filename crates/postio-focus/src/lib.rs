@@ -275,6 +275,7 @@ pub enum Input {
     ContactsSuggestion(u32),
     CalendarsSettingsOpened,
     CalendarsSettingsClosed,
+    CalendarsSyncNow,
     CalendarShownSet {
         calendar: postio_model::ids::CalendarId,
         shown: bool,
@@ -525,6 +526,7 @@ pub enum Intent {
     ContactEdit(Option<Box<postio_ui::contact_edit::EditView>>),
     ContactsSettings(Box<postio_ui::contacts_settings::SuggestionsView>),
     CalendarsSettings(Box<postio_ui::calendar::settings::CalendarsSettings>),
+    CalendarTrouble(Option<String>),
     ContactsFocusFilter,
     ForwardChooser(Box<postio_ui::compose::ChooserView>),
     OlderReply(Option<Box<postio_ui::compose::OlderReplyView>>),
@@ -771,6 +773,8 @@ pub enum Request {
         calendar: postio_model::ids::CalendarId,
         default_for: Option<postio_model::calendar::CalendarDefault>,
     },
+    CalendarSync,
+    SyncCalendarsNow,
     EventSearch {
         text: String,
         limit: u32,
@@ -1031,6 +1035,7 @@ pub enum Reply {
             String,
         >,
     },
+    CalendarSync(Result<Vec<postio_model::calendar::CalendarSync>, String>),
     EventSearch {
         stamp: u64,
         answer: Result<(Vec<postio_model::calendar::AgendaEntry>, Vec<String>), String>,
@@ -1401,6 +1406,7 @@ impl FocusController {
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
                 | Reply::Calendars { .. }
+                | Reply::CalendarSync(_)
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1452,7 +1458,10 @@ impl FocusController {
             Input::Reply(_, Reply::Opened(opened)) => {
                 self.compose.set_no_account(opened.accounts.is_empty());
                 self.cursor.set_accounts(opened.accounts.clone());
-                let steps = self.feed.opened(opened);
+                let mut steps = self.feed.opened(opened);
+                if !steps.is_empty() {
+                    steps.extend(self.calendar_sync_first_read());
+                }
                 self.effects(steps)
             }
             Input::Reply(
@@ -1507,6 +1516,7 @@ impl FocusController {
                 steps.extend(self.filtered_event(&event));
                 steps.extend(self.contacts_heard(&event));
                 steps.extend(self.calendar_heard(&event));
+                steps.extend(self.calendar_sync_heard(&event));
                 steps.extend(self.contact_popover_heard(&event));
                 steps.extend(self.picker_heard(&event));
                 self.rereading(&steps, rows);
@@ -1734,6 +1744,9 @@ impl FocusController {
             Input::CalendarsSettingsClosed => {
                 self.grids.calendars.settings_open = false;
                 Vec::new()
+            }
+            Input::CalendarsSyncNow => {
+                self.effects(vec![feed::Step::Ask(Request::SyncCalendarsNow)])
             }
             Input::CalendarShownSet { calendar, shown } => {
                 self.effects(vec![feed::Step::Ask(Request::SetCalendarShown {
@@ -2618,6 +2631,7 @@ impl FocusController {
             | Reply::ContactSeen(_)) => self.contacts_reply(reply),
             reply @ Reply::CalendarRange { .. } => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
+            Reply::CalendarSync(answer) => self.calendar_sync_read(answer),
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }

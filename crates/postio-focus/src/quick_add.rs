@@ -1,8 +1,8 @@
 use postio_core::CommandId;
-use postio_model::calendar::Calendar;
+use postio_model::calendar::{Calendar, CalendarSync};
 use postio_model::ids::{AccountId, CalendarId};
 use postio_ui::calendar::quick_add::{self as words, Choice, Marks, Nearby, QuickAddView};
-use postio_ui::calendar::settings::{CalendarsSettings, settings};
+use postio_ui::calendar::settings::{CalendarsSettings, settings, sync_rows, trouble_line};
 
 use crate::feed::Step;
 use crate::{FocusController, Intent, Reply, Request};
@@ -19,6 +19,9 @@ pub(crate) struct Calendars {
     pub(crate) addresses: Vec<(AccountId, String)>,
     pub(crate) read: bool,
     pub(crate) settings_open: bool,
+    sync: Vec<CalendarSync>,
+    sync_read_once: bool,
+    trouble: Option<String>,
     stamp: u64,
 }
 
@@ -26,9 +29,64 @@ impl FocusController {
     pub(crate) fn read_calendars(&mut self) -> Vec<Step> {
         let calendars = &mut self.grids.calendars;
         calendars.stamp += 1;
-        vec![Step::Ask(Request::Calendars {
-            stamp: calendars.stamp,
-        })]
+        vec![
+            Step::Ask(Request::Calendars {
+                stamp: calendars.stamp,
+            }),
+            Step::Ask(Request::CalendarSync),
+        ]
+    }
+
+    pub(crate) fn calendar_sync_first_read(&mut self) -> Vec<Step> {
+        if std::mem::replace(&mut self.grids.calendars.sync_read_once, true) {
+            return Vec::new();
+        }
+        vec![Step::Ask(Request::CalendarSync)]
+    }
+
+    pub(crate) fn calendar_sync_heard(&self, event: &postio_core::Event) -> Vec<Step> {
+        if matches!(event, postio_core::Event::CalendarChanged) {
+            vec![Step::Ask(Request::CalendarSync)]
+        } else {
+            Vec::new()
+        }
+    }
+
+    pub(crate) fn calendar_sync_read(
+        &mut self,
+        answer: Result<Vec<CalendarSync>, String>,
+    ) -> Vec<Step> {
+        let sync = match answer {
+            Ok(sync) => sync,
+            Err(error) => {
+                tracing::warn!(%error, "the calendars' sync was not read");
+                return Vec::new();
+            }
+        };
+        self.grids.calendars.sync = sync;
+        let mut steps = self.trouble_told();
+        if self.grids.calendars.settings_open {
+            steps.push(Step::Show(Intent::CalendarsSettings(Box::new(
+                self.calendars_settings_view(),
+            ))));
+        }
+        steps
+    }
+
+    fn trouble_told(&mut self) -> Vec<Step> {
+        let calendars = &mut self.grids.calendars;
+        if !calendars.read {
+            calendars.stamp += 1;
+            return vec![Step::Ask(Request::Calendars {
+                stamp: calendars.stamp,
+            })];
+        }
+        let trouble = trouble_line(&calendars.sync, &calendars.addresses);
+        if trouble == calendars.trouble {
+            return Vec::new();
+        }
+        calendars.trouble.clone_from(&trouble);
+        vec![Step::Show(Intent::CalendarTrouble(trouble))]
     }
 
     pub(crate) fn calendars_read(&mut self, reply: Reply) -> Vec<Step> {
@@ -62,6 +120,7 @@ impl FocusController {
             Vec::new()
         };
         steps.extend(self.draw_calendar());
+        steps.extend(self.trouble_told());
         if self.grids.calendars.settings_open {
             steps.push(Step::Show(Intent::CalendarsSettings(Box::new(
                 self.calendars_settings_view(),
@@ -72,7 +131,11 @@ impl FocusController {
 
     pub fn calendars_settings_view(&self) -> CalendarsSettings {
         let calendars = &self.grids.calendars;
-        settings(&calendars.list, &calendars.addresses)
+        settings(
+            &calendars.list,
+            &calendars.addresses,
+            sync_rows(&calendars.sync, &calendars.addresses, &self.now()),
+        )
     }
 
     fn choices(&self) -> Vec<Choice> {

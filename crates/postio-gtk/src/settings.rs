@@ -387,6 +387,15 @@ impl crate::window::FocusWindow {
         }
     }
 
+    pub(crate) fn open_settings_at(&self, section: postio_ui::settings::Section) {
+        if !self.settings().is_some_and(|settings| settings.is_open()) {
+            self.open_settings();
+        }
+        if let Some(settings) = self.settings() {
+            settings.panel().show_section(section);
+        }
+    }
+
     fn open_settings(&self) {
         let Some(client) = self.client() else {
             return;
@@ -506,6 +515,10 @@ impl crate::window::FocusWindow {
                     opened: Rc::new({
                         let feed = feed.clone();
                         move || feed(postio_focus::Input::CalendarsSettingsOpened)
+                    }),
+                    sync_now: Rc::new({
+                        let feed = feed.clone();
+                        move || feed(postio_focus::Input::CalendarsSyncNow)
                     }),
                     shown: Rc::new({
                         let feed = feed.clone();

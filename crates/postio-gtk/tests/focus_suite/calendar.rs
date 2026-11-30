@@ -712,3 +712,71 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
         );
     });
 }
+
+pub fn a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix() {
+    use postio_dav::{CalendarBackend, FakeCalendars, Fault};
+    use std::sync::Arc;
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        let fake = Arc::new(FakeCalendars::new());
+        fake.calendar("work", "Work", true);
+        fake.fail_next(Fault::Unauthorized);
+        let backend: Arc<dyn CalendarBackend> = fake;
+        let (window, _client) = fixture
+            .open_wired(move |mut wiring| {
+                wiring.calendars = Arc::new(move |_| Some(Arc::clone(&backend)));
+                wiring
+            })
+            .await;
+        let line = format!(
+            "\u{25cf} {} needs a new password",
+            fixture.account.address.address
+        );
+        let trouble = || window.chrome().and_then(|chrome| chrome.calendar_trouble());
+        assert!(
+            crate::settle_until(async || trouble().as_deref() == Some(line.as_str())).await,
+            "the toolbar names the account: {:?}",
+            trouble()
+        );
+
+        window.chrome().expect("chrome").press_calendar_trouble();
+        let settings = crate::settings::settings_shown(&window).await;
+        assert!(settings.is_some(), "the line opens Settings");
+        let panel = window.settings().expect("settings").panel().clone();
+        assert!(
+            crate::settle_until(async || panel
+                .calendars_texts()
+                .contains(&"Update password".to_owned()))
+            .await,
+            "at Calendars, with the fix: {:?}",
+            panel.calendars_texts()
+        );
+        assert!(
+            panel
+                .calendars_texts()
+                .iter()
+                .any(|text| text.starts_with("The password stopped working")),
+            "{:?}",
+            panel.calendars_texts()
+        );
+
+        let form = || {
+            support::descendants(&window)
+                .into_iter()
+                .find_map(|widget| {
+                    widget
+                        .downcast::<postio_widgets::onboarding::Onboarding>()
+                        .ok()
+                })
+                .filter(|form| form.is_mapped())
+        };
+        panel.test_press_calendar_sync("Update password");
+        assert!(
+            crate::settle_until(async || form().is_some()).await,
+            "Update password opens the account's credential form"
+        );
+    });
+}
