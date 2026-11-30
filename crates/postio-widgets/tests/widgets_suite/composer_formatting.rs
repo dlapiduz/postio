@@ -224,3 +224,91 @@ pub fn shift_return_runs_line_break_in_both_views() {
         "the Markdown view writes the break it reads"
     );
 }
+
+pub fn the_rich_view_runs_its_block_commands() {
+    use postio_body::{HeadingLevel, ListKind, Task};
+    let heading = |level| {
+        Some(Block::Heading {
+            level,
+            inlines: vec![t("words")],
+        })
+    };
+    for (command, wanted) in [
+        (CommandId::Heading2, heading(HeadingLevel::Two)),
+        (CommandId::Heading6, heading(HeadingLevel::Six)),
+        (
+            CommandId::CodeBlock,
+            Some(Block::Code {
+                language: None,
+                text: "words".into(),
+            }),
+        ),
+        (
+            CommandId::TaskList,
+            Some(Block::List {
+                kind: ListKind::Bullet,
+                items: vec![postio_body::ListItem {
+                    task: Some(Task::Open),
+                    blocks: vec![Block::Paragraph(vec![t("words")])],
+                }],
+            }),
+        ),
+        (CommandId::Divider, None),
+    ] {
+        let window = Window::default();
+        let composer = native(&window);
+        typed(&composer, "words");
+        composer.dispatch(command);
+        drain();
+        let blocks = composer.document().blocks;
+        match wanted {
+            Some(block) => assert_eq!(blocks.first(), Some(&block), "{command:?}"),
+            None => assert!(blocks.contains(&Block::Rule), "{command:?}: {blocks:?}"),
+        }
+        assert!(
+            !composer.status().contains("Markdown view"),
+            "{command:?} refused: {:?}",
+            composer.status()
+        );
+    }
+}
+
+pub fn normal_text_and_clear_formatting_undo_a_heading_and_a_mark() {
+    let window = Window::default();
+    let composer = native(&window);
+    typed(&composer, "words");
+    composer.dispatch(CommandId::Heading2);
+    drain();
+    composer.dispatch(CommandId::NormalText);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![t("words")])]
+    );
+    composer.dispatch(CommandId::Bold);
+    drain();
+    let view = composer
+        .test_body_widget()
+        .downcast::<gtk::TextView>()
+        .unwrap();
+    let buffer = view.buffer();
+    buffer.select_range(&buffer.iter_at_offset(0), &buffer.iter_at_offset(5));
+    composer.dispatch(CommandId::Bold);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![Inline::Strong(vec![t("words")])])],
+        "bold before it is cleared"
+    );
+    composer.dispatch(CommandId::ClearFormatting);
+    drain();
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![t("words")])]
+    );
+    assert!(
+        !composer.status().contains("Markdown view"),
+        "{:?}",
+        composer.status()
+    );
+}

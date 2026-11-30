@@ -3459,24 +3459,7 @@ impl Composer {
 
 /// The formatting commands only the Markdown view makes for now: in the rich view each says where
 /// it is, never nothing (FR-029).
-const WAITS_FOR_MARKDOWN: [CommandId; 16] = [
-    CommandId::Heading2,
-    CommandId::Heading3,
-    CommandId::Heading4,
-    CommandId::Heading5,
-    CommandId::Heading6,
-    CommandId::NormalText,
-    CommandId::Strikethrough,
-    CommandId::InlineCode,
-    CommandId::CodeBlock,
-    CommandId::TaskList,
-    CommandId::ToggleTask,
-    CommandId::Indent,
-    CommandId::Outdent,
-    CommandId::Divider,
-    CommandId::Table,
-    CommandId::ClearFormatting,
-];
+const WAITS_FOR_MARKDOWN: [CommandId; 1] = [CommandId::Table];
 
 const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];
 

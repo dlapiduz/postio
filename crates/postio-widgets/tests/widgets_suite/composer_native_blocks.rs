@@ -333,4 +333,9 @@ pub fn a_divider_spans_the_body() {
         "the divider is {} px of a {body} px body",
         rule.width()
     );
+    assert!(
+        rule.margin_top() >= postio_widgets::widgets::space::S3
+            && rule.margin_bottom() >= postio_widgets::widgets::space::S3,
+        "a divider keeps clear of the blocks around it, or it reads as their border"
+    );
 }
