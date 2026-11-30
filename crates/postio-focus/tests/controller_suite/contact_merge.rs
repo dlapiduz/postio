@@ -702,7 +702,7 @@ fn the_list_keeps_its_rows_while_a_change_is_read_again() {
 }
 
 #[test]
-fn a_change_under_the_sheet_reads_the_queue_again_keeping_the_group_shown() {
+fn a_change_that_is_no_undo_reads_the_queue_again_keeping_the_group_shown() {
     let mut focus = mac();
     review(&mut focus);
     let _ = run(&mut focus, CommandId::ContactShowMail);
@@ -736,5 +736,33 @@ fn a_change_under_the_sheet_reads_the_queue_again_keeping_the_group_shown() {
         view.position.as_deref(),
         Some("2 sets left"),
         "the undone merge's group is counted again, as the strip counts it"
+    );
+}
+
+#[test]
+fn z_brings_back_the_group_it_took_and_the_sheet_shows_it() {
+    let mut focus = mac();
+    review(&mut focus);
+    let _ = run(&mut focus, CommandId::ContactShowMail);
+    assert_eq!(posted(&run(&mut focus, CommandId::Undo)), [Command::Undo]);
+    let changed = focus.handle_on(
+        Input::Event(postio_core::Event::ContactsChanged {
+            names_changed: true,
+        }),
+        &NoRows,
+    );
+    let ticket = asks(&changed)
+        .into_iter()
+        .find_map(|(ticket, request)| {
+            matches!(request, Request::ContactReview { .. }).then_some(ticket)
+        })
+        .expect("the queue is read again");
+    let mut back = queue();
+    back.rotate_left(1);
+    let effects = focus.handle_on(Input::Reply(ticket, Reply::ContactReview(back)), &NoRows);
+    let view = sheet(&effects).expect("redrawn");
+    assert_eq!(
+        view.cards[0].name, "Ada Moreno",
+        "the merge z took back is the group shown"
     );
 }

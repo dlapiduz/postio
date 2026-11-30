@@ -75,6 +75,7 @@ pub enum Input {
     Key(KeyEvent),
     FocusReply(postio_focus::Ticket, postio_focus::Reply),
     FocusTimer(u64),
+    ClockTick,
     Host(postio_core::Event),
     Addressed {
         message: postio_model::MessageId,
@@ -1944,6 +1945,9 @@ impl App {
                 ));
             }
             "open_message" if self.focus == Focus::List => {
+                if let Some(effects) = self.result_open() {
+                    return effects;
+                }
                 return self.tell(postio_focus::Input::Command(
                     postio_core::CommandId::OpenMessage,
                 ));
@@ -2640,6 +2644,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
         Input::FocusReply(ticket, reply) => app.tell(postio_focus::Input::Reply(ticket, reply)),
         Input::SearchSaved(saved) => app.tell(postio_focus::Input::SearchSaved(saved)),
         Input::FocusTimer(token) => app.tell(postio_focus::Input::Timer(token)),
+        Input::ClockTick => app.clock_tick(),
         Input::Host(event) => app.hear(&event),
         Input::Answer(answer) => app.rules_answered(answer),
         Input::Places(contents) => {

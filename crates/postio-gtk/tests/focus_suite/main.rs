@@ -104,6 +104,7 @@ mod storyboards;
 mod support;
 mod surfaced;
 mod threads;
+mod times;
 mod treatments;
 mod unsubscribe;
 mod view_source;
@@ -167,12 +168,12 @@ const CASES: &[(&str, fn())] = &[
         calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window as fn(),
     ),
     (
-        "calendar::slash_in_calendar_finds_an_event_and_return_opens_it_there",
-        calendar::slash_in_calendar_finds_an_event_and_return_opens_it_there as fn(),
+        "calendar::slash_in_calendar_finds_an_event_and_return_opens_its_day",
+        calendar::slash_in_calendar_finds_an_event_and_return_opens_its_day as fn(),
     ),
     (
-        "calendar::c_types_a_new_event_and_mod_s_puts_it_in_the_agenda",
-        calendar::c_types_a_new_event_and_mod_s_puts_it_in_the_agenda as fn(),
+        "calendar::c_types_a_new_event_and_mod_s_puts_it_on_the_grid",
+        calendar::c_types_a_new_event_and_mod_s_puts_it_on_the_grid as fn(),
     ),
     (
         "calendar::escape_leaves_the_editor_without_saving",
@@ -183,16 +184,21 @@ const CASES: &[(&str, fn())] = &[
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),
     (
-        "calendar::v_moves_the_ringed_event_to_next_week",
-        calendar::v_moves_the_ringed_event_to_next_week as fn(),
+        "calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it",
+        calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it as fn(),
+    ),
+    (
+        "calendar::the_view_keys_draw_day_week_and_month_and_the_month_s_day_opens_its_popover",
+        calendar::the_view_keys_draw_day_week_and_month_and_the_month_s_day_opens_its_popover
+            as fn(),
     ),
     (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
     ),
     (
-        "calendar::g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home",
-        calendar::g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
+        "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",
+        calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
     ),
     (
         "contacts::g_c_opens_the_people_j_k_walk_them_the_card_follows_and_escape_goes_home",
@@ -481,6 +487,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "results::quick_look_stays_put_while_j_walks",
         results::quick_look_stays_put_while_j_walks as fn(),
+    ),
+    (
+        "results::clicking_a_result_while_another_is_open_opens_the_one_clicked",
+        results::clicking_a_result_while_another_is_open_opens_the_one_clicked as fn(),
     ),
     (
         "bar::a_hit_steps_the_results_and_its_own_thread",
@@ -1271,6 +1281,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "rows::a_selected_digest_row_is_drawn_selected",
         rows::a_selected_digest_row_is_drawn_selected as fn(),
+    ),
+    (
+        "times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone",
+        times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone as fn(),
     ),
     (
         "threads::right_opens_a_thread_in_place",

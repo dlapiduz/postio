@@ -552,7 +552,6 @@ commands! {
     ShowNewer => "show_newer",
     ExpandQuoted => "expand_quoted",
     GoToCalendar => "go_to_calendar",
-    CalendarAgenda => "calendar_agenda",
     CalendarPrevious => "calendar_previous",
     CalendarNext => "calendar_next",
     CalendarToday => "calendar_today",

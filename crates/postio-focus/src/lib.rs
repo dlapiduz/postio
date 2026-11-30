@@ -113,7 +113,7 @@ impl Policy {
                 stacking: linux,
                 contacts_view: true,
                 calendar: linux,
-                calendar_grids: !linux,
+                calendar_grids: true,
                 rules_list: !linux,
             },
         }
@@ -188,6 +188,7 @@ pub enum Input {
     ResultsTab(postio_search::results::ResultsTab),
     ResultsOrder(postio_search::results::ConversationOrder),
     ResultsPoint(u64),
+    ResultsOpen(u64),
     FileCopyDone,
     OpenPlace(u64),
     /// While it is up, changing mail has its places read again so the counts follow (#2153).
@@ -204,6 +205,7 @@ pub enum Input {
     Filtering(bool),
     /// Unset, it is `postio_ui::clock::now()`.
     Clock(Option<jiff::ZonedDateTime>),
+    ClockTick(jiff::ZonedDateTime),
     PickerTyped {
         text: String,
     },
@@ -340,6 +342,7 @@ pub fn save_search(
 #[non_exhaustive]
 pub enum Intent {
     Counts(FocusCounts),
+    TimesChanged,
     /// `anchor` is a row position, not a display position. Existing children are replaced. No
     /// animation under reduced motion.
     Splice {
@@ -1054,6 +1057,7 @@ pub struct FocusController {
     /// it.
     toast_undo: Option<postio_model::DraftId>,
     shown: Option<MessageId>,
+    time_basis: Option<postio_ui::row::TimeBasis>,
     counts: Option<FocusCounts>,
     states: states::States,
     keys: keys::Keys,
@@ -1105,6 +1109,7 @@ impl FocusController {
             pickers: pickers::Pickers::default(),
             toast_undo: None,
             shown: None,
+            time_basis: None,
             counts: None,
             states: states::States::default(),
             keys: keys::Keys::default(),
@@ -1475,6 +1480,18 @@ impl FocusController {
                 steps.extend(self.set_config(config));
                 self.effects(steps)
             }
+            Input::ClockTick(now) => {
+                let basis = postio_ui::row::TimeBasis::of(&now);
+                let moved = self
+                    .time_basis
+                    .replace(basis.clone())
+                    .is_some_and(|was| was != basis);
+                if moved {
+                    vec![Effect::Show(Intent::TimesChanged)]
+                } else {
+                    Vec::new()
+                }
+            }
             Input::Clock(clock) => {
                 self.pickers.clock = clock.clone();
                 self.bar.set_clock(clock);
@@ -1711,6 +1728,7 @@ impl FocusController {
             | Input::ResultsTab(_)
             | Input::ResultsOrder(_)
             | Input::ResultsPoint(_)
+            | Input::ResultsOpen(_)
             | Input::FileCopyDone
             | Input::SaveSearchAs { .. }) => {
                 let steps = self.results_input(input);

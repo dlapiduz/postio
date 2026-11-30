@@ -20,11 +20,17 @@ public enum ComposeCommands {
         "bold", "italic", "heading_1", "bullet_list", "numbered_list", "quote_block",
     ]
 
+    nonisolated static let markdownOnly = [
+        "heading_2", "heading_3", "heading_4", "heading_5", "heading_6", "normal_text",
+        "strikethrough", "inline_code", "code_block", "task_list", "toggle_task", "indent",
+        "outdent", "divider", "table", "clear_formatting",
+    ]
+
     /// Held against the registry by `ComposeCommandsTests`: an id that is not a Composer command is
     /// a menu item that does the wrong thing.
     nonisolated public static var handled: [String] {
-        marks + [
-            "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
+        marks + markdownOnly + [
+            "toggle_markdown_source", "attach_remote_image", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
             "attach_file", "schedule_send", "insert_image", "remind_if_no_reply",
         ]
     }
@@ -37,6 +43,21 @@ public enum ComposeCommands {
         on composer: ComposeModel,
         through session: PostioSession?
     ) -> Bool {
+        if id == "attach_remote_image" {
+            let key = KeyCapSpelling.cap(session?.binding(for: id)) ?? ""
+            composer.attachRemote(nil, key: key, through: session)
+            return true
+        }
+        if id == "toggle_markdown_source" {
+            composer.toggleSource()
+            return true
+        }
+        if composer.formatSource(id) { return true }
+        if markdownOnly.contains(id) {
+            let key = KeyCapSpelling.cap(session?.binding(for: "toggle_markdown_source")) ?? ""
+            composer.sayInMarkdownView(id, key: key)
+            return true
+        }
         if marks.contains(id) {
             composer.applyMark(id)
             return true

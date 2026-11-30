@@ -1,0 +1,742 @@
+use std::cell::{Cell, RefCell};
+use std::rc::Rc;
+
+use gtk::prelude::*;
+use postio_core::CommandId;
+use postio_focus::Input;
+use postio_ui::calendar::card::CardLine;
+use postio_ui::calendar::screen::{CalendarScreen, CardView, DayColumn, GridView, MonthCell};
+use postio_widgets::widgets::keycap::KeycapButton;
+use postio_widgets::widgets::space::{S1, S2, S3, S8};
+
+use crate::list::Feed;
+
+const HEADER_HEIGHT: f64 = 54.0;
+const ALL_DAY_HEIGHT: f64 = 28.0;
+
+type Act = Rc<dyn Fn(CommandId)>;
+
+pub struct GridSurface {
+    root: gtk::Box,
+    title: gtk::Label,
+    subtitle: gtk::Label,
+    today: KeycapButton,
+    tabs: gtk::Box,
+    pages: gtk::Stack,
+    header: gtk::Fixed,
+    timeline: gtk::Fixed,
+    canvas: gtk::DrawingArea,
+    scroller: gtk::ScrolledWindow,
+    month: gtk::Grid,
+    weekdays: gtk::Box,
+    month_page: gtk::Overlay,
+    popover: gtk::Box,
+    panel: gtk::Box,
+    footer: gtk::Box,
+    summary: gtk::Label,
+    empty: gtk::Label,
+    screen: Rc<RefCell<Option<CalendarScreen>>>,
+    sent_width: Cell<f32>,
+    act: Act,
+    feed: Feed,
+    scrolled_for: RefCell<Option<(GridView, i32, u16)>>,
+    ringed_at: Cell<Option<(f64, f64)>>,
+}
+
+fn label(text: &str, class: &str) -> gtk::Label {
+    let label = gtk::Label::new(Some(text));
+    label.add_css_class(class);
+    label.set_xalign(0.0);
+    label.set_ellipsize(gtk::pango::EllipsizeMode::End);
+    label
+}
+
+fn rgb(colour: &str) -> (f64, f64, f64) {
+    let hex = colour.trim_start_matches('#');
+    let channel = |at: usize| {
+        hex.get(at..at + 2)
+            .and_then(|pair| u8::from_str_radix(pair, 16).ok())
+    };
+    match (channel(0), channel(2), channel(4)) {
+        (Some(r), Some(g), Some(b)) => (
+            f64::from(r) / 255.0,
+            f64::from(g) / 255.0,
+            f64::from(b) / 255.0,
+        ),
+        _ => (0.36, 0.55, 0.53),
+    }
+}
+
+fn clear(container: &impl IsA<gtk::Widget>) {
+    let container = container.as_ref();
+    while let Some(child) = container.first_child() {
+        child.unparent();
+    }
+}
+
+fn idle(work: impl FnOnce() + 'static) {
+    let mut work = Some(work);
+    gtk::glib::idle_add_local_once(move || {
+        if let Some(work) = work.take() {
+            work();
+        }
+    });
+}
+
+impl GridSurface {
+    pub fn new(feed: Feed, act: Act) -> Rc<Self> {
+        let previous = gtk::Button::from_icon_name("go-previous-symbolic");
+        let next = gtk::Button::from_icon_name("go-next-symbolic");
+        for (button, name) in [(&previous, "Earlier"), (&next, "Later")] {
+            button.add_css_class("flat");
+            button.update_property(&[gtk::accessible::Property::Label(name)]);
+        }
+        let title = label("", "focus-grid-title");
+        let subtitle = label("", "dim-label");
+        let today = KeycapButton::new(
+            Some(CommandId::CalendarToday),
+            "Today",
+            "focus-grid-today",
+            false,
+        );
+        let tabs = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        tabs.add_css_class("linked");
+        tabs.add_css_class("focus-grid-tabs");
+        let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        spacer.set_hexpand(true);
+        let bar = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        bar.add_css_class("focus-grid-bar");
+        bar.append(&previous);
+        bar.append(&next);
+        bar.append(&title);
+        bar.append(&subtitle);
+        bar.append(&today.widget());
+        bar.append(&spacer);
+        bar.append(&tabs);
+
+        let header = gtk::Fixed::new();
+        let header_room = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        header_room.set_size_request(-1, (HEADER_HEIGHT + ALL_DAY_HEIGHT) as i32);
+        let header_overlaid_so_it_asks_no_width = gtk::Overlay::new();
+        header_overlaid_so_it_asks_no_width.add_css_class("focus-grid-header");
+        header_overlaid_so_it_asks_no_width.set_child(Some(&header_room));
+        header_overlaid_so_it_asks_no_width.add_overlay(&header);
+        header_overlaid_so_it_asks_no_width.set_overflow(gtk::Overflow::Hidden);
+
+        let canvas = gtk::DrawingArea::new();
+        canvas.set_hexpand(true);
+        canvas.set_can_target(false);
+        let timeline = gtk::Fixed::new();
+        let layers = gtk::Overlay::new();
+        layers.set_child(Some(&canvas));
+        layers.add_overlay(&timeline);
+        layers.set_overflow(gtk::Overflow::Hidden);
+        let scroller = gtk::ScrolledWindow::builder()
+            .child(&layers)
+            .hscrollbar_policy(gtk::PolicyType::Never)
+            .vexpand(true)
+            .hexpand(true)
+            .build();
+        let days = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        days.append(&header_overlaid_so_it_asks_no_width);
+        days.append(&scroller);
+
+        let weekdays = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        weekdays.set_homogeneous(true);
+        weekdays.add_css_class("focus-grid-month-weekdays");
+        let month = gtk::Grid::new();
+        month.set_row_homogeneous(true);
+        month.set_column_homogeneous(true);
+        month.set_vexpand(true);
+        month.set_hexpand(true);
+        month.add_css_class("focus-grid-month");
+        let month_box = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        month_box.append(&weekdays);
+        month_box.append(&month);
+        let popover = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        popover.add_css_class("focus-grid-popover");
+        popover.set_halign(gtk::Align::Start);
+        popover.set_valign(gtk::Align::Start);
+        popover.set_accessible_role(gtk::AccessibleRole::Dialog);
+        popover.set_visible(false);
+        let month_page = gtk::Overlay::new();
+        month_page.set_child(Some(&month_box));
+        month_page.add_overlay(&popover);
+
+        let pages = gtk::Stack::new();
+        pages.set_transition_type(gtk::StackTransitionType::None);
+        pages.add_named(&days, Some("days"));
+        pages.add_named(&month_page, Some("month"));
+        pages.set_hexpand(true);
+
+        let panel = gtk::Box::new(gtk::Orientation::Vertical, S2);
+        panel.add_css_class("focus-grid-panel");
+        panel.set_visible(false);
+        let body = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        body.append(&pages);
+        body.append(&panel);
+        body.set_vexpand(true);
+
+        let empty = gtk::Label::new(None);
+        empty.add_css_class("focus-grid-empty");
+        empty.set_halign(gtk::Align::Center);
+        empty.set_valign(gtk::Align::Center);
+        empty.set_can_target(false);
+        empty.set_visible(false);
+        let body_and_empty = gtk::Overlay::new();
+        body_and_empty.set_child(Some(&body));
+        body_and_empty.add_overlay(&empty);
+
+        let footer = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        footer.set_hexpand(true);
+        let summary = label("", "dim-label");
+        summary.set_halign(gtk::Align::End);
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        foot.add_css_class("focus-grid-footer");
+        foot.append(&footer);
+        foot.append(&summary);
+
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.add_css_class("focus-grid");
+        root.append(&bar);
+        root.append(&body_and_empty);
+        root.append(&foot);
+
+        let surface = Rc::new(GridSurface {
+            root,
+            title,
+            subtitle,
+            today,
+            tabs,
+            pages,
+            header,
+            timeline,
+            canvas,
+            scroller,
+            month,
+            weekdays,
+            month_page,
+            popover,
+            panel,
+            footer,
+            summary,
+            empty,
+            screen: Rc::new(RefCell::new(None)),
+            sent_width: Cell::new(0.0),
+            act,
+            feed,
+            scrolled_for: RefCell::new(None),
+            ringed_at: Cell::new(None),
+        });
+        for (button, command) in [
+            (&previous, CommandId::CalendarPrevious),
+            (&next, CommandId::CalendarNext),
+        ] {
+            let act = Rc::clone(&surface.act);
+            button.connect_clicked(move |_| act(command));
+        }
+        let act = Rc::clone(&surface.act);
+        surface
+            .today
+            .connect_clicked(move || act(CommandId::CalendarToday));
+        let screen = Rc::clone(&surface.screen);
+        surface.canvas.set_draw_func(move |_, cairo, width, _| {
+            if let Some(screen) = screen.borrow().as_ref() {
+                paint(cairo, screen, f64::from(width));
+            }
+        });
+        let weak = Rc::downgrade(&surface);
+        surface.canvas.connect_map(move |canvas| {
+            if let Some(surface) = weak.upgrade() {
+                surface.sent_width.set(0.0);
+                surface.report_width(canvas.width() as f32);
+            }
+        });
+        let weak = Rc::downgrade(&surface);
+        surface.canvas.connect_resize(move |_, width, _| {
+            if let Some(surface) = weak.upgrade() {
+                surface.report_width(width as f32);
+            }
+        });
+        surface
+    }
+
+    pub fn widget(&self) -> &gtk::Box {
+        &self.root
+    }
+
+    fn report_width(&self, canvas: f32) {
+        let panel = self
+            .screen
+            .borrow()
+            .as_ref()
+            .map_or(0.0, |screen| screen.panel_width);
+        let width = canvas + panel;
+        if canvas >= 1.0 && (width - self.sent_width.get()).abs() > 0.5 {
+            self.sent_width.set(width);
+            self.feed.input(Input::CalendarWidth(width));
+        }
+    }
+
+    pub fn show(&self, screen: &CalendarScreen) {
+        self.title.set_label(&screen.title);
+        self.subtitle.set_label(&screen.subtitle);
+        self.subtitle.set_visible(!screen.subtitle.is_empty());
+        self.today.set_key(screen.today_key.as_deref());
+        clear(&self.tabs);
+        for tab in &screen.views {
+            let button = KeycapButton::new(Some(tab.command), &tab.label, "focus-grid-tab", false);
+            button.set_key(tab.key.as_deref());
+            if tab.selected {
+                button.widget().add_css_class("focus-grid-tab-active");
+            }
+            let (act, command) = (Rc::clone(&self.act), tab.command);
+            button.connect_clicked(move || act(command));
+            self.tabs.append(&button.widget());
+        }
+        clear(&self.footer);
+        for hint in &screen.footer {
+            self.footer.append(&postio_widgets::widgets::keyhint::chip(
+                hint,
+                "focus-grid-footer-key",
+            ));
+        }
+        self.summary.set_label(&screen.summary);
+        self.empty.set_visible(screen.empty.is_some());
+        self.empty
+            .set_label(screen.empty.as_deref().unwrap_or_default());
+        self.panel
+            .set_visible(screen.panel_width > 0.0 && screen.drawn != GridView::Month);
+        self.panel.set_size_request(screen.panel_width as i32, -1);
+        self.screen.replace(Some(screen.clone()));
+        if screen.drawn == GridView::Month {
+            self.pages.set_visible_child_name("month");
+            self.show_month(screen);
+        } else {
+            self.pages.set_visible_child_name("days");
+            self.popover.set_visible(false);
+            self.place(screen);
+            self.scroll(screen);
+        }
+        self.canvas
+            .set_content_height((screen.day_height.max(1.0)) as i32);
+        self.canvas.queue_draw();
+    }
+
+    fn scroll(&self, screen: &CalendarScreen) {
+        let at = (screen.drawn, screen.anchor, screen.scroll_minute);
+        if self.scrolled_for.borrow().as_ref() != Some(&at) {
+            self.scrolled_for.replace(Some(at));
+            let adjustment = self.scroller.vadjustment();
+            let to = f64::from(screen.scroll_minute)
+                * f64::from(postio_ui::calendar::screen::HOUR_HEIGHT)
+                / 60.0;
+            idle(move || adjustment.set_value(to));
+        }
+        if let Some((top, height)) = self.ringed_at.get() {
+            let adjustment = self.scroller.vadjustment();
+            idle(move || {
+                let page = adjustment.page_size();
+                let value = adjustment.value();
+                if top + height > value + page {
+                    adjustment.set_value(top + height - page + f64::from(S8));
+                } else if top < value {
+                    adjustment.set_value((top - f64::from(S8)).max(0.0));
+                }
+            });
+        }
+    }
+
+    fn place(&self, screen: &CalendarScreen) {
+        self.ringed_at.set(None);
+        clear(&self.header);
+        clear(&self.timeline);
+        for column in &screen.columns {
+            self.place_header(column);
+            for card in &column.cards {
+                self.place_card(column, card);
+            }
+        }
+    }
+
+    fn place_header(&self, column: &DayColumn) {
+        let head = gtk::Box::new(gtk::Orientation::Vertical, S1);
+        head.add_css_class("focus-grid-day");
+        if column.today {
+            head.add_css_class("focus-grid-day-today");
+        }
+        let line = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        line.append(&label(&column.weekday, "focus-grid-weekday"));
+        let date = label(&column.date, "focus-grid-date");
+        if column.today {
+            date.add_css_class("focus-grid-date-today");
+        }
+        line.append(&date);
+        if !column.note.is_empty() {
+            line.append(&label(&column.note, "focus-grid-note"));
+        }
+        head.append(&line);
+        let load = gtk::LevelBar::new();
+        load.set_value(f64::from(column.load.meeting).clamp(0.0, 1.0));
+        load.add_css_class("focus-grid-load");
+        load.set_tooltip_text(Some(&column.load.tooltip));
+        head.append(&load);
+        let chips = gtk::Box::new(gtk::Orientation::Horizontal, S1);
+        chips.set_margin_top(S2);
+        for chip in &column.all_day {
+            let item = label(&chip.title, "focus-grid-all-day");
+            if chip.cursor {
+                item.add_css_class("focus-grid-ringed");
+            }
+            item.update_property(&[gtk::accessible::Property::Label(&chip.accessible)]);
+            let (feed, key) = (self.feed.clone(), chip.id.clone());
+            let click = gtk::GestureClick::new();
+            click.connect_released(move |_, _, _, _| feed.input(Input::CalendarPick(key.clone())));
+            item.add_controller(click);
+            chips.append(&item);
+        }
+        if let Some(more) = &column.all_day_more {
+            chips.append(&label(more, "dim-label"));
+        }
+        head.append(&chips);
+        head.update_property(&[gtk::accessible::Property::Label(&column.accessible)]);
+        head.set_size_request(
+            (column.w as i32 - S2).max(1),
+            (HEADER_HEIGHT + ALL_DAY_HEIGHT) as i32,
+        );
+        self.header
+            .put(&head, f64::from(column.x) + f64::from(S1), 0.0);
+    }
+
+    fn place_card(&self, column: &DayColumn, card: &CardView) {
+        let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        for line in &card.lines {
+            match line {
+                CardLine::Title(text) => words.append(&label(text, "focus-grid-card-title")),
+                CardLine::Time(text) | CardLine::Detail(text) => {
+                    words.append(&label(text, "focus-grid-card-line"));
+                }
+                CardLine::Avatars(names) => {
+                    words.append(&label(&names.join(" "), "focus-grid-card-line"));
+                }
+            }
+        }
+        let button = gtk::Button::new();
+        button.set_child(Some(&words));
+        button.add_css_class("focus-grid-card");
+        if card.cursor {
+            button.add_css_class("focus-grid-ringed");
+            self.ringed_at
+                .set(Some((f64::from(card.y), f64::from(card.h))));
+        }
+        button.update_property(&[gtk::accessible::Property::Label(&card.accessible)]);
+        button.set_size_request((card.w as i32 - 2).max(8), (card.h as i32 - 2).max(14));
+        let (feed, key) = (self.feed.clone(), card.id.clone());
+        button.connect_clicked(move |_| feed.input(Input::CalendarPick(key.clone())));
+        self.timeline.put(
+            &button,
+            f64::from(column.x + card.x) + 1.0,
+            f64::from(card.y) + 1.0,
+        );
+    }
+
+    fn show_month(&self, screen: &CalendarScreen) {
+        clear(&self.month);
+        clear(&self.weekdays);
+        let Some(month) = &screen.month else {
+            return;
+        };
+        for day in &month.weekdays {
+            self.weekdays.append(&label(day, "focus-grid-weekday"));
+        }
+        let mut ringed = None;
+        for (row, week) in month.weeks.iter().enumerate() {
+            for (at, cell) in week.iter().enumerate() {
+                let drawn = self.month_cell(cell);
+                if cell.cursor {
+                    ringed = Some(drawn.clone());
+                }
+                self.month.attach(&drawn, at as i32, row as i32, 1, 1);
+            }
+        }
+        self.show_popover(screen, ringed);
+    }
+
+    fn month_cell(&self, cell: &MonthCell) -> gtk::Box {
+        let drawn = gtk::Box::new(gtk::Orientation::Vertical, S1);
+        drawn.add_css_class("focus-grid-month-cell");
+        for (on, class) in [
+            (cell.weekend, "focus-grid-month-weekend"),
+            (!cell.in_month, "focus-grid-month-outside"),
+            (cell.cursor, "focus-grid-ringed"),
+        ] {
+            if on {
+                drawn.add_css_class(class);
+            }
+        }
+        let number = label(&cell.label, "focus-grid-date");
+        if cell.today {
+            number.add_css_class("focus-grid-date-today");
+        }
+        number.set_halign(gtk::Align::Start);
+        drawn.append(&number);
+        for item in &cell.items {
+            let words = if item.time.is_empty() {
+                item.title.clone()
+            } else {
+                format!("{}  {}", item.time, item.title)
+            };
+            drawn.append(&label(&words, "focus-grid-month-event"));
+        }
+        if let Some(more) = &cell.more {
+            drawn.append(&label(more, "dim-label"));
+        }
+        let load = gtk::LevelBar::new();
+        load.set_value(f64::from(cell.load).clamp(0.0, 1.0));
+        load.add_css_class("focus-grid-load");
+        load.set_valign(gtk::Align::End);
+        load.set_vexpand(true);
+        drawn.append(&load);
+        drawn.update_property(&[gtk::accessible::Property::Label(&cell.accessible)]);
+        let (feed, day) = (self.feed.clone(), cell.day);
+        let click = gtk::GestureClick::new();
+        click.connect_released(move |_, _, _, _| feed.input(Input::CalendarPickDay(day)));
+        drawn.add_controller(click);
+        drawn
+    }
+
+    fn show_popover(&self, screen: &CalendarScreen, ringed: Option<gtk::Box>) {
+        clear(&self.popover);
+        let Some(day) = &screen.day_popover else {
+            self.popover.set_visible(false);
+            return;
+        };
+        self.popover
+            .append(&label(&day.title, "focus-grid-popover-title"));
+        self.popover.append(&label(&day.summary, "dim-label"));
+        for line in &day.lines {
+            let row = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+            row.append(&label(&line.time, "focus-grid-card-line"));
+            let title = label(&line.title, "focus-grid-card-title");
+            title.set_hexpand(true);
+            row.append(&title);
+            row.append(&label(&line.calendar, "dim-label"));
+            self.popover.append(&row);
+        }
+        let keys = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        for hint in &day.keys {
+            keys.append(&postio_widgets::widgets::keyhint::chip(
+                hint,
+                "focus-grid-footer-key",
+            ));
+        }
+        self.popover.append(&keys);
+        self.popover.set_visible(true);
+        let (page, popover) = (self.month_page.clone(), self.popover.clone());
+        idle(move || {
+            let Some(bounds) = ringed.and_then(|cell| cell.compute_bounds(&page)) else {
+                return;
+            };
+            let room = f64::from(page.width());
+            let wide = f64::from(popover.width().max(320));
+            let x = f64::from(bounds.x() + bounds.width()) + f64::from(S2);
+            let x = if x + wide > room {
+                (f64::from(bounds.x()) - wide - f64::from(S2)).max(0.0)
+            } else {
+                x
+            };
+            popover.set_margin_start(x as i32);
+            popover.set_margin_top(bounds.y() as i32);
+        });
+    }
+
+    pub fn has_keyboard(&self) -> bool {
+        self.root
+            .root()
+            .and_then(|root| root.focus())
+            .is_some_and(|focus| {
+                focus == *self.root.upcast_ref::<gtk::Widget>() || focus.is_ancestor(&self.root)
+            })
+    }
+
+    pub fn view_said(&self) -> Option<GridView> {
+        self.screen.borrow().as_ref().map(|screen| screen.drawn)
+    }
+
+    pub fn title_said(&self) -> String {
+        self.title.label().to_string()
+    }
+
+    pub fn ringed_said(&self) -> Option<String> {
+        let screen = self.screen.borrow();
+        let screen = screen.as_ref()?;
+        if let Some(cell) = screen
+            .month
+            .iter()
+            .flat_map(|month| month.weeks.iter().flatten())
+            .find(|cell| cell.cursor)
+        {
+            return Some(cell.accessible.clone());
+        }
+        screen
+            .columns
+            .iter()
+            .flat_map(|column| column.cards.iter())
+            .find(|card| card.cursor)
+            .and_then(|card| {
+                let title = card.lines.iter().find_map(|line| match line {
+                    CardLine::Title(title) => Some(title.clone()),
+                    _ => None,
+                })?;
+                Some(format!(
+                    "{:02}:{:02} {title}",
+                    card.start_minute / 60,
+                    card.start_minute % 60
+                ))
+            })
+            .or_else(|| {
+                screen
+                    .columns
+                    .iter()
+                    .flat_map(|column| column.all_day.iter())
+                    .find(|chip| chip.cursor)
+                    .map(|chip| chip.title.clone())
+            })
+    }
+
+    pub fn anchor_said(&self) -> Option<i32> {
+        self.screen.borrow().as_ref().map(|screen| screen.anchor)
+    }
+
+    pub fn titles_said(&self) -> Vec<String> {
+        let screen = self.screen.borrow();
+        let Some(screen) = screen.as_ref() else {
+            return Vec::new();
+        };
+        screen
+            .columns
+            .iter()
+            .flat_map(|column| column.cards.iter())
+            .filter_map(|card| {
+                card.lines.iter().find_map(|line| match line {
+                    CardLine::Title(title) => Some(title.clone()),
+                    _ => None,
+                })
+            })
+            .collect()
+    }
+
+    pub fn empty_said(&self) -> Option<String> {
+        self.empty
+            .is_visible()
+            .then(|| self.empty.label().to_string())
+    }
+
+    pub fn popover_said(&self) -> Option<String> {
+        self.popover.is_visible().then(|| {
+            self.screen
+                .borrow()
+                .as_ref()
+                .and_then(|screen| screen.day_popover.as_ref())
+                .map(|day| day.title.clone())
+                .unwrap_or_default()
+        })
+    }
+}
+
+fn paint(cairo: &gtk::cairo::Context, screen: &CalendarScreen, width: f64) {
+    let gutter = screen
+        .columns
+        .first()
+        .map_or(44.0, |column| f64::from(column.x));
+    let height = f64::from(screen.day_height);
+    cairo.set_line_width(1.0);
+    let near_now = |y: f64| {
+        screen
+            .now
+            .as_ref()
+            .is_some_and(|now| (f64::from(now.y) - y).abs() < 14.0)
+    };
+    for hour in &screen.hours {
+        let y = f64::from(hour.y).floor() + 0.5;
+        cairo.set_source_rgba(0.5, 0.5, 0.5, 0.18);
+        cairo.move_to(gutter, y);
+        cairo.line_to(width, y);
+        let _ = cairo.stroke();
+        if !near_now(y) {
+            cairo.set_source_rgba(0.45, 0.45, 0.45, 1.0);
+            cairo.move_to(4.0, y + 12.0);
+            let _ = cairo.show_text(&hour.label);
+        }
+    }
+    for column in &screen.columns {
+        let (x, w) = (f64::from(column.x), f64::from(column.w));
+        if column.today || column.weekend {
+            cairo.set_source_rgba(0.5, 0.5, 0.5, if column.today { 0.05 } else { 0.03 });
+            cairo.rectangle(x, 0.0, w, height);
+            let _ = cairo.fill();
+        }
+        cairo.set_source_rgba(0.5, 0.5, 0.5, 0.18);
+        cairo.move_to(x + 0.5, 0.0);
+        cairo.line_to(x + 0.5, height);
+        let _ = cairo.stroke();
+        for card in &column.cards {
+            paint_card(cairo, x, card);
+        }
+    }
+    if let Some(now) = &screen.now
+        && let Some(column) = screen.columns.get(now.column)
+    {
+        let (x, w, y) = (f64::from(column.x), f64::from(column.w), f64::from(now.y));
+        cairo.set_source_rgba(0.88, 0.11, 0.14, 1.0);
+        cairo.set_line_width(2.0);
+        cairo.move_to(x, y);
+        cairo.line_to(x + w, y);
+        let _ = cairo.stroke();
+        cairo.arc(x, y, 3.5, 0.0, std::f64::consts::TAU);
+        let _ = cairo.fill();
+        cairo.move_to(2.0, y + 4.0);
+        let _ = cairo.show_text(&now.label);
+    }
+}
+
+fn paint_card(cairo: &gtk::cairo::Context, column_x: f64, card: &CardView) {
+    let x = column_x + f64::from(card.x) + 1.0;
+    let (y, w, h) = (
+        f64::from(card.y) + 1.0,
+        (f64::from(card.w) - 2.0).max(8.0),
+        (f64::from(card.h) - 2.0).max(14.0),
+    );
+    let (r, g, b) = rgb(&card.colour);
+    rounded(cairo, x, y, w, h, 5.0);
+    cairo.set_source_rgba(r, g, b, 0.14);
+    let _ = cairo.fill();
+    cairo.set_source_rgba(r, g, b, 0.9);
+    cairo.rectangle(x, y, 3.0, h);
+    let _ = cairo.fill();
+    if card.hatched {
+        cairo.save().ok();
+        rounded(cairo, x, y, w, h, 5.0);
+        cairo.clip();
+        cairo.set_source_rgba(r, g, b, 0.25);
+        let mut stripe = -h;
+        while stripe < w {
+            cairo.move_to(x + stripe, y + h);
+            cairo.line_to(x + stripe + h, y);
+            stripe += 8.0;
+        }
+        let _ = cairo.stroke();
+        cairo.restore().ok();
+    }
+}
+
+fn rounded(cairo: &gtk::cairo::Context, x: f64, y: f64, w: f64, h: f64, r: f64) {
+    use std::f64::consts::{FRAC_PI_2, PI};
+    let r = r.min(h / 2.0).min(w / 2.0);
+    cairo.new_sub_path();
+    cairo.arc(x + w - r, y + r, r, -FRAC_PI_2, 0.0);
+    cairo.arc(x + w - r, y + h - r, r, 0.0, FRAC_PI_2);
+    cairo.arc(x + r, y + h - r, r, FRAC_PI_2, PI);
+    cairo.arc(x + r, y + r, r, PI, 3.0 * FRAC_PI_2);
+    cairo.close_path();
+}

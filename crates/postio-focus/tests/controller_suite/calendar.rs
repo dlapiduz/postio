@@ -24,7 +24,9 @@ fn stamp(day: u32, hour: u32) -> jiff::Timestamp {
 }
 
 fn linux() -> FocusController {
-    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let mut policy = Policy::for_platform(Platform::Freedesktop);
+    policy.caps.calendar_grids = false;
+    let mut focus = FocusController::new(policy);
     let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
         &postio_config::KeyBindings::default(),
         Platform::Freedesktop,

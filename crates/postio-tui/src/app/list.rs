@@ -108,6 +108,7 @@ impl App {
                 self.selection_words = summary;
                 vec![Effect::Redraw]
             }
+            Intent::TimesChanged => vec![Effect::Redraw],
             Intent::Counts(counts) => {
                 self.counts = Some(counts);
                 vec![Effect::Redraw]
@@ -121,6 +122,10 @@ impl App {
                 host: postio_focus::Host::Own,
                 ..
             } if self.over_filtered() => self.show_surface_intent(intent).unwrap_or_default(),
+            intent @ Intent::OpenMessage {
+                host: postio_focus::Host::Own,
+                ..
+            } if self.results.is_some() => self.show_bar_intent(&intent).unwrap_or_default(),
             intent @ (Intent::OpenMessage { .. }
             | Intent::CloseSurface(SurfaceKind::Message)
             | Intent::Reader(_)
@@ -255,6 +260,10 @@ impl App {
         self.list.reset(total);
         self.cursor = 0;
         self.top = 0;
+    }
+
+    pub(super) fn clock_tick(&mut self) -> Vec<Effect> {
+        self.tell(Told::ClockTick(postio_ui::clock::now()))
     }
 
     pub(crate) fn clock_for_tests(&mut self, at: jiff::ZonedDateTime) {

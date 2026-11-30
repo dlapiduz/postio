@@ -76,8 +76,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
         C::OpenContacts | C::GoToCalendar | C::GoToMail => Some(M::Go),
-        C::CalendarAgenda
-        | C::CalendarDay
+        C::CalendarDay
         | C::CalendarPlan
         | C::CalendarWeek
         | C::CalendarMonth

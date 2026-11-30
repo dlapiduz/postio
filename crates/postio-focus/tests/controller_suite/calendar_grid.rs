@@ -436,8 +436,10 @@ fn a_click_on_a_card_rings_it() {
 }
 
 #[test]
-fn linux_still_opens_agenda_on_g_e() {
-    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+fn the_terminal_still_opens_agenda_on_g_e() {
+    let mut policy = Policy::for_platform(Platform::Freedesktop);
+    policy.caps.calendar_grids = false;
+    let mut focus = FocusController::new(policy);
     let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
     assert!(range_asked(&asked).is_none());
     assert!(
@@ -457,4 +459,135 @@ fn popped_out_the_main_window_is_on_mail_until_calendar_comes_back() {
     let back = run(&mut focus, CommandId::PopIn);
     assert_eq!(sections(&back), [Section::Calendar]);
     assert_eq!(focus.section(), Section::Calendar);
+}
+
+#[test]
+fn gtk_opens_the_grids_on_g_e() {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let asked = focus.handle_on(Input::Command(CommandId::GoToCalendar), &NoRows);
+    assert!(range_asked(&asked).is_some());
+    assert_eq!(focus.section(), Section::Calendar);
+}
+
+fn gtk() -> FocusController {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
+        &postio_config::KeyBindings::default(),
+        Platform::Freedesktop,
+    )));
+    set_clock(&mut focus, 9, 28, 11, 20, 0);
+    let _ = focus.handle(Input::CalendarWidth(1440.0));
+    let opened = run(&mut focus, CommandId::GoToCalendar);
+    assert_eq!(
+        drawn(&opened).as_ref().and_then(ringed).as_deref(),
+        Some("1:1 Ada Moreno")
+    );
+    focus
+}
+
+fn posted(effects: &[Effect]) -> Vec<postio_core::Command> {
+    asks(effects)
+        .into_iter()
+        .filter_map(|(_, request)| match request {
+            Request::Post(command) => Some(command),
+            _ => None,
+        })
+        .collect()
+}
+
+fn editor_shown(effects: &[Effect]) -> Option<bool> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::Calendar(view) => Some(view.editor.is_some()),
+            _ => None,
+        })
+}
+
+#[test]
+fn hash_on_gtk_s_grid_deletes_the_ringed_event() {
+    let mut focus = gtk();
+    let effects = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let [postio_core::Command::DeleteEvent { event, scope: None }] = &posted(&effects)[..] else {
+        panic!("one delete of the ringed event, got {:?}", posted(&effects));
+    };
+    assert_eq!(event.occurrence.event, EventId::new(2));
+}
+
+#[test]
+fn c_on_gtk_s_grid_opens_the_editor_over_it_and_escape_closes_it() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::NewEvent), &NoRows);
+    assert_eq!(editor_shown(&opened), Some(true));
+    let closed = focus.handle_on(Input::Command(CommandId::Back), &NoRows);
+    assert_eq!(editor_shown(&closed), Some(false));
+    assert_eq!(
+        focus.section(),
+        Section::Calendar,
+        "Escape closes the editor, not Calendar"
+    );
+}
+
+#[test]
+fn v_on_gtk_s_grid_moves_the_ringed_event() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    assert_eq!(editor_shown(&opened), Some(true));
+}
+
+#[test]
+fn a_deleted_ring_moves_to_the_next_event_when_the_range_is_read_again() {
+    let mut focus = gtk();
+    let _ = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let asked = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+    let (ticket, _, _, stamp) = range_asked(&asked).expect("the range is read again");
+    let found = store()
+        .into_iter()
+        .filter(|found| found.entry.event != EventId::new(2))
+        .collect();
+    let drawn_again = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CalendarRange {
+                stamp,
+                answer: Ok(found),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        drawn(&drawn_again).as_ref().and_then(ringed).as_deref(),
+        Some("Harbor API review"),
+        "the ring goes to the event after the deleted one"
+    );
+}
+
+#[test]
+fn a_week_on_rings_that_week_s_first_event_even_when_its_first_day_is_empty() {
+    let mut focus = mac();
+    set_clock(&mut focus, 9, 29, 16, 30, 0);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+    let _ = run(&mut focus, CommandId::CalendarWeek);
+    let later = run(&mut focus, CommandId::CalendarNext);
+    assert_eq!(
+        drawn(&later).as_ref().and_then(ringed).as_deref(),
+        Some("Standup"),
+        "a week on from Tuesday is Tuesday 6 October, which is empty; the week's \
+         first event, Monday's Standup, is rung"
+    );
+}
+
+#[test]
+fn a_week_back_rings_the_week_s_first_event_not_the_first_after_the_weekday() {
+    let mut focus = mac();
+    set_clock(&mut focus, 10, 7, 12, 0, 0);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+    let _ = run(&mut focus, CommandId::CalendarWeek);
+    let earlier = run(&mut focus, CommandId::CalendarPrevious);
+    assert_eq!(
+        drawn(&earlier).as_ref().and_then(ringed).as_deref(),
+        Some("Standup"),
+        "the week of 28 September starts with Monday's Standup, before Wednesday"
+    );
 }

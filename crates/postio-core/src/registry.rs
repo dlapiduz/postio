@@ -2467,14 +2467,6 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
-        id: CommandId::CalendarAgenda,
-        title: "Agenda",
-        default_binding: "1",
-        contexts: ctx(CALENDAR),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
         id: CommandId::CalendarPrevious,
         title: "Earlier",
         default_binding: "[",
@@ -2802,24 +2794,10 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // GTK adopts the grids and the sections when it draws them; until then it has Agenda.
-            | (
-                ActionId::Builtin(
-                    C::GoToMail
-                        | C::CalendarDay
-                        | C::CalendarPlan
-                        | C::CalendarWeek
-                        | C::CalendarMonth
-                        | C::CalendarPreviousDay
-                        | C::CalendarNextDay
-                ),
-                Platform::Freedesktop
-            )
             // AppKit's own Close takes ⌘W; the Mac's Calendar is the grids, read-only so far.
             | (
                 ActionId::Builtin(
                     C::CloseWindow
-                        | C::CalendarAgenda
                         | C::NewEvent
                         | C::EditEvent
                         | C::MoveEvent
@@ -2884,12 +2862,11 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 14] = [
+    const NOT_ON_THE_MAC: [CommandId; 13] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
         CommandId::NextScope,
-        CommandId::CalendarAgenda,
         CommandId::CloseWindow,
         CommandId::NewEvent,
         CommandId::EditEvent,
@@ -2901,16 +2878,7 @@ mod tests {
         CommandId::EmailAttendees,
     ];
 
-    const NOT_ON_LINUX: [CommandId; 8] = [
-        CommandId::ContactsSync,
-        CommandId::GoToMail,
-        CommandId::CalendarDay,
-        CommandId::CalendarPlan,
-        CommandId::CalendarWeek,
-        CommandId::CalendarMonth,
-        CommandId::CalendarPreviousDay,
-        CommandId::CalendarNextDay,
-    ];
+    const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
 
     #[test]
     fn every_command_is_offered_on_freedesktop() {

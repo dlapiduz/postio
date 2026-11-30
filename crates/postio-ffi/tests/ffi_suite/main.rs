@@ -37,6 +37,7 @@ mod foreign_stack;
 mod host;
 mod keys;
 mod mailboxes;
+mod markdown_source;
 mod notice;
 mod palette;
 mod parts;

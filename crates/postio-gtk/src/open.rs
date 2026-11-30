@@ -942,6 +942,14 @@ impl OpenMessage {
         self.handler.replace(Some(Rc::new(handler)));
     }
 
+    pub fn redraw_times(&self) {
+        self.header_card.redraw_date();
+    }
+
+    pub fn date_said(&self) -> String {
+        self.header_card.date_said()
+    }
+
     pub fn mark_shown(&self) -> Option<String> {
         self.header_card.mark_shown()
     }

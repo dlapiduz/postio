@@ -2818,3 +2818,143 @@ button.focus-open-mark {
   color: var(--postio-dim);
   font-family: inherit;
 }
+
+.focus-sections button.focus-section-active {
+  background-color: var(--postio-selected-bg);
+  color: var(--postio-ink);
+  box-shadow: inset 0 0 0 1px var(--postio-hairline-strong);
+}
+
+.focus-grid-bar {
+  padding: var(--postio-space-2) var(--postio-space-4);
+  border-bottom: 1px solid var(--postio-hairline);
+}
+
+.focus-grid-title {
+  font-weight: bold;
+  font-size: var(--postio-text-title);
+}
+
+.focus-grid-tabs button.focus-grid-tab-active {
+  background-color: var(--postio-selected-bg);
+  color: var(--postio-ink);
+  box-shadow: inset 0 0 0 1px var(--postio-hairline-strong);
+}
+
+.focus-grid-header {
+  border-bottom: 1px solid var(--postio-hairline);
+}
+
+.focus-grid-day {
+  padding-top: var(--postio-space-2);
+}
+
+.focus-grid-weekday,
+.focus-grid-note {
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-date {
+  font-weight: bold;
+}
+
+.focus-grid-date-today {
+  color: var(--postio-card);
+  background-color: var(--postio-error);
+  border-radius: 999px;
+  padding: 0 var(--postio-space-1);
+}
+
+.focus-grid-all-day {
+  font-size: var(--postio-text-meta);
+  padding: 0 var(--postio-space-1);
+  border-radius: var(--postio-radius-sm);
+  background-color: var(--postio-hover-bg);
+}
+
+.focus-grid-card {
+  background: none;
+  border: none;
+  box-shadow: none;
+  padding: 2px 6px 2px 8px;
+  min-height: 0;
+  border-radius: 5px;
+}
+
+.focus-grid-card:hover {
+  background-color: var(--postio-hover-bg);
+}
+
+.focus-grid-ringed {
+  box-shadow: inset 0 0 0 2px var(--postio-accent);
+  border-radius: var(--postio-radius-sm);
+}
+
+.focus-grid-card-title {
+  font-weight: bold;
+  font-size: var(--postio-text-label);
+}
+
+.focus-grid-card-line {
+  font-size: var(--postio-text-meta);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-grid-month-weekdays {
+  padding: var(--postio-space-1) var(--postio-space-2);
+  border-bottom: 1px solid var(--postio-hairline);
+}
+
+.focus-grid-month-cell {
+  padding: var(--postio-space-1) var(--postio-space-2);
+  border-right: 1px solid var(--postio-hairline);
+  border-bottom: 1px solid var(--postio-hairline);
+}
+
+.focus-grid-month-weekend {
+  background-color: var(--postio-hover-bg);
+}
+
+.focus-grid-month-outside {
+  opacity: 0.5;
+}
+
+.focus-grid-month-event {
+  font-size: var(--postio-text-meta);
+}
+
+.focus-grid-popover {
+  padding: var(--postio-space-3) var(--postio-space-4);
+  min-width: 320px;
+  border-radius: var(--postio-radius-md);
+  border: 1px solid var(--postio-hairline-strong);
+  background-color: var(--postio-surface);
+  box-shadow: var(--postio-shadow-md);
+}
+
+.focus-grid-popover-title {
+  font-weight: bold;
+}
+
+.focus-grid-panel {
+  border-left: 1px solid var(--postio-hairline);
+  background-color: var(--postio-ground);
+}
+
+.focus-grid-footer {
+  padding: var(--postio-space-1) var(--postio-space-4);
+  border-top: 1px solid var(--postio-hairline);
+  font-size: var(--postio-text-meta);
+}
+
+.focus-grid-empty {
+  padding: var(--postio-space-3) var(--postio-space-4);
+  border-radius: var(--postio-radius-sm);
+  background-color: var(--postio-ground);
+  color: var(--postio-dim);
+}
+
+.focus-grid-load {
+  min-height: 3px;
+}

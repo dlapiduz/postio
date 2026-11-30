@@ -444,6 +444,39 @@ fn j_and_k_move_the_focus_ring_and_return_opens_the_result() {
     assert!(shown(&effects).contains(&Intent::ResultsCursor(2)));
 }
 
+fn opened(effects: &[Effect]) -> Vec<MessageId> {
+    shown(effects)
+        .iter()
+        .filter_map(|intent| match intent {
+            Intent::OpenMessage { message, .. } => Some(*message),
+            _ => None,
+        })
+        .collect()
+}
+
+#[test]
+fn activating_a_result_while_another_is_up_opens_that_result_not_the_inbox_cursor() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let _ = search(&mut focus, "atlas budget", &rows);
+    let effects = focus.handle_on(Input::ResultsOpen(1), &rows);
+    assert_eq!(opened(&effects), [MessageId::new(1002)]);
+    let _ = focus.handle_on(Input::SurfaceOpened(SurfaceKind::Message), &rows);
+    let effects = focus.handle_on(Input::ResultsOpen(2), &rows);
+    assert_eq!(opened(&effects), [MessageId::new(1030)]);
+}
+
+#[test]
+fn activating_a_file_card_while_a_message_is_up_opens_that_cards_message() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let _ = on_the_files_tab(&mut focus, &rows);
+    let _ = focus.handle_on(Input::ResultsOpen(0), &rows);
+    let _ = focus.handle_on(Input::SurfaceOpened(SurfaceKind::Message), &rows);
+    let effects = focus.handle_on(Input::ResultsOpen(1), &rows);
+    assert_eq!(opened(&effects), [MessageId::new(1030)]);
+}
+
 #[test]
 fn esc_closes_the_dropdown_then_clears_the_selection_then_leaves_for_the_inbox() {
     let rows = List::of(3);

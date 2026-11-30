@@ -1,5 +1,5 @@
 # A person presses `c` in Calendar, types a title and "thu 3pm", and saves
-# with `mod+s`; the event is in the agenda at once (spec 017 US3, scenario 1).
+# with `mod+s`; the event is on the grid at once (spec 017 US3, scenario 1).
 # The editor says what the typed time reads as before anything is saved, and
 # Escape on a second one leaves without saving.
 #
@@ -16,13 +16,13 @@ key     = "g"
 
 [[step]]
 key     = "e"
-check   = { view = "calendar", app.focus.calendar.view = "agenda" }
+check   = { view = "calendar", app.focus.calendar.view = "plan" }
 
 [[step]]
 id      = "new"
 key     = "c"
 check   = { app.focus.calendar.editor = "New event", keyboard.typing = true }
-expect  = "A New event card opens over the dimmed agenda with the keyboard in its empty Title. Starts holds the next whole hour and Ends \"1h\", and the line under them says what those read as. Its keys are save and cancel; nothing invites anyone yet."
+expect  = "A New event card opens over the dimmed grid with the keyboard in its empty Title. Starts holds the next whole hour and Ends \"1h\", and the line under them says what those read as. Its keys are save and cancel; nothing invites anyone yet."
 
 [[step]]
 type    = "Dentist"
@@ -41,7 +41,7 @@ expect  = "Starts reads \"thu 3pm\", and the line under it says Thu 4 Jun, 15:00
 id      = "saved"
 key     = "mod+s"
 check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
-expect  = "The card is gone and Dentist is in the agenda under Thursday 4 June, at 15:00, ringed, with the keyboard back on the agenda. A toast says Event added, with Undo."
+expect  = "The card is gone and Dentist is on Plan's Thursday 4 June column at 15:00, ringed, with the keyboard back on the grid. A toast says Event added, with Undo."
 
 [[step]]
 key     = "c"
@@ -54,4 +54,4 @@ type    = "Not kept"
 id      = "cancel"
 key     = "Escape"
 check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
-expect  = "Escape closes the card without saving: no Not kept in the agenda, and the ring still on Dentist."
+expect  = "Escape closes the card without saving: no Not kept on the grid, and the ring still on Dentist."
