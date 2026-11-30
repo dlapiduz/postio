@@ -38,6 +38,7 @@ mod links;
 mod list;
 mod logging;
 mod mailbox;
+mod markdown_source;
 mod notify;
 mod palette;
 mod parts;
@@ -164,6 +165,10 @@ pub use links::{link_gone, link_unknown, message_link, parse_message_link};
 pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi, mailbox_role_name};
+pub use markdown_source::{
+    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, in_markdown_view_for_now,
+    markdown_quote_mark, markdown_source_strip,
+};
 pub use notify::{
     MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, SuppressedFfi,
     decide_notification,
