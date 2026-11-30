@@ -260,7 +260,7 @@ public struct ComposeEditor: NSViewRepresentable {
             case Bridge.edited:
                 // The DOM is a working copy; the record is what the boundary makes of it (ADR 0004
                 // Q3), narrowed at save so typing costs no parse.
-                model.bodyHtml = payload
+                model.richEdited(payload)
             case Bridge.format:
                 model.caretMarks = Set(payload.split(separator: " ").map(String.init))
             default:

@@ -151,7 +151,7 @@ unit cases, `composer_markdown_source.rs`, and
 - [x] T036 [US7] Add the quote chip: a `GtkTextChildAnchor` on the `U+E001` line, atomic deletion with undo, and `U+E001` stripped from typed and pasted text (FR-025)
 - [x] T037 [US7] Add the narrowing notice line with Undo on return (FR-026). Make the view session one undo step in `EditHistory`, and save `body_markdown` from the view and reopen into it (FR-028).
 - [x] T038 [US7] Answer every now-phase formatting command in the rich view with its reason and the view's key (FR-029), from one word in `crates/postio-ui/src/compose.rs`. The registry's coverage sweep and a `composer_formatting.rs` case are red first.
-- [ ] T039 [US7] Mac:
+- [x] T039 [US7] Mac:
   - add the now-phase ids to `ComposeCommands.handled` in `macos/Sources/PostioKit/ComposeCommands.swift`, with `ComposeCommandsTests` red first;
   - expose `from_document_mapped`, `to_document_mapped` and `markdown_edit` through `crates/postio-ffi/src/session.rs`;
   - build the source view as an `NSTextView` with the quote chip as an `NSTextAttachment`, with Swift tests first.

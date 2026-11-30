@@ -286,6 +286,23 @@ pub const INTERCEPTED: &[postio_core::CommandId] = {
         // ⌘H in the composer: the draft's own reminder, which only its window holds until saved. On
         // the list and the open message `h` is the controller's picker.
         C::RemindIfNoReply,
+        C::ToggleMarkdownSource,
+        C::Heading2,
+        C::Heading3,
+        C::Heading4,
+        C::Heading5,
+        C::Heading6,
+        C::NormalText,
+        C::Strikethrough,
+        C::InlineCode,
+        C::CodeBlock,
+        C::TaskList,
+        C::ToggleTask,
+        C::Indent,
+        C::Outdent,
+        C::Divider,
+        C::Table,
+        C::ClearFormatting,
         // The panels for a vCard: a file is read or written only through a
         // panel the user used, which this frontend presents (spec 011 S11).
         C::ContactsImport,

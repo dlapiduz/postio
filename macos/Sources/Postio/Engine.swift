@@ -1470,8 +1470,9 @@ final class Engine {
                 if self.replayClick(key) { continue }
                 if self.replayIntoField(key) { continue }
                 let searching = self.commandBar?.isOpen == true
+                let composing = self.keyWindow.current == .compose
                 if case let .command(id) = session.key(
-                    key, in: searching ? .search : .list, typing: searching)
+                    key, in: composing ? .composer : searching ? .search : .list, typing: searching)
                 {
                     self.run(id)
                 }
@@ -1523,6 +1524,10 @@ final class Engine {
         let kinds: [String: FilterKindFfi] = [
             "@from": .from, "@to": .to, "@date": .date, "@anywhere": .anywhere, "@label": .label,
         ]
+        if word.lowercased() == "@rich", let model = composer?.model, let session {
+            model.switchedToRich(html: session.richHtmlOf(model.plainText))
+            return true
+        }
         if word.lowercased() == "@reply" {
             _ = session?.demoArrive(what: "reply")
             return true

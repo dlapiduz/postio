@@ -59,6 +59,7 @@ public struct ComposeView: View {
         static let rowHeight: CGFloat = 42
         static let labelWidth: CGFloat = 82
         static let inset: CGFloat = 20
+        static let narrowSource: CGFloat = 760
         static let valueSize: CGFloat = 13.5
         static let labelSize: CGFloat = 13
         static let suggestionWidth: CGFloat = 440
@@ -384,13 +385,46 @@ public struct ComposeView: View {
 
     private var bodyEditor: some View {
         GeometryReader { window in
-            bodyEditor(column: ComposeColumn.width(window: window.size.width))
+            VStack(alignment: .leading, spacing: 0) {
+                bodyEditor(column: ComposeColumn.width(window: window.size.width), window: window.size.width)
+                if let notice = model.editorNotice { editorNotice(notice) }
+            }
         }
     }
 
+    private func editorNotice(_ notice: String) -> some View {
+        HStack(spacing: 8) {
+            Text(notice).fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 8)
+            if model.noticeUndoes {
+                Button("Undo") { model.undoNarrowing() }
+            }
+        }
+        .font(.callout)
+        .foregroundStyle(.secondary)
+        .padding(.horizontal, Metrics.inset)
+        .padding(.vertical, 6)
+        .accessibilityElement(children: .contain)
+        .accessibilityAddTraits(.updatesFrequently)
+    }
+
     @ViewBuilder
-    private func bodyEditor(column: CGFloat) -> some View {
-        if model.rich {
+    private func bodyEditor(column: CGFloat, window: CGFloat) -> some View {
+        if model.rich, model.sourceShown {
+            VStack(alignment: .leading, spacing: 0) {
+                Text(markdownSourceStrip(
+                    key: KeyCapSpelling.cap(session.binding(for: "toggle_markdown_source")) ?? "",
+                    narrow: window < Metrics.narrowSource))
+                    .font(.system(size: 12))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, Metrics.inset)
+                    .padding(.top, 8)
+                MarkdownSourceEditor(model: model)
+                    .disabled(model.isHandedOff)
+            }
+            .frame(maxWidth: column + 2 * Metrics.inset)
+            .frame(maxWidth: .infinity, alignment: .leading)
+        } else if model.rich {
             ComposeEditor(
                 session: session, model: model, keyboard: richKeyboard,
                 backtab: { _ = stepBack(from: .body) })

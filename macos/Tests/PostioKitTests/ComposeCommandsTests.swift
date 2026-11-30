@@ -1,3 +1,4 @@
+import Foundation
 import PostioFFI
 import Testing
 
@@ -29,6 +30,82 @@ import Testing
                 "\(mark) did not ask again"
             )
         }
+    }
+
+    final class Source: MarkdownSourceProtocol, @unchecked Sendable {
+        var opened: String
+        var closes: MarkdownClosedFfi
+        var edits: [String] = []
+        init(_ text: String, closes: MarkdownClosedFfi) { opened = text; self.closes = closes }
+        func text() -> String { opened }
+        func edit(command: String, text: String, startUtf16: UInt32, endUtf16: UInt32) -> MarkdownEditFfi? {
+            guard command != "send" else { return nil }
+            edits.append(command)
+            return MarkdownEditFfi(text: "## " + text, startUtf16: startUtf16 + 3, endUtf16: endUtf16 + 3)
+        }
+        func close(text: String) -> MarkdownClosedFfi { closes }
+    }
+
+    private func withSource(closes: MarkdownClosedFfi) -> (ComposeModel, Source) {
+        let composer = model()
+        composer.bodyHtml = "<p>Plan</p>"
+        let source = Source("Plan", closes: closes)
+        composer.makeSource = { html in
+            #expect(html == "<p>Plan</p>")
+            return source
+        }
+        return (composer, source)
+    }
+
+    @Test func theMarkdownViewOpensOnTheDocumentAndFormatsAsMarkdown() {
+        let (composer, source) = withSource(closes: MarkdownClosedFfi(html: "<h2>Plan</h2>", notice: nil))
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        #expect(composer.sourceShown)
+        #expect(composer.sourceText == "Plan")
+        composer.sourceSelection = NSRange(location: 4, length: 0)
+        #expect(ComposeCommands.run("heading_2", on: composer, through: nil))
+        #expect(ComposeCommands.run("bold", on: composer, through: nil))
+        #expect(source.edits == ["heading_2", "bold"], "a mark in the Markdown view is Markdown")
+        #expect(composer.markRequest == nil)
+        #expect(composer.sourceText == "## ## Plan")
+        #expect(composer.sourceSelection == NSRange(location: 10, length: 0))
+        #expect(composer.bodyHtml == "<h2>Plan</h2>", "a save while it is up keeps what it says")
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        #expect(!composer.sourceShown)
+        #expect(composer.editorNotice == nil)
+    }
+
+    @Test func whatTheDocumentCouldNotKeepIsSaidAndUndone() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>a</p>", notice: "1 table became text"))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        composer.sourceChanged("| a |")
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        #expect(composer.editorNotice == "1 table became text")
+        #expect(composer.noticeUndoes)
+        composer.undoNarrowing()
+        #expect(composer.sourceShown)
+        #expect(composer.sourceText == "| a |", "back to what was typed")
+        #expect(composer.bodyHtml == "<p>Plan</p>")
+        #expect(composer.editorNotice == nil)
+    }
+
+    @Test func theNextEditInTheRichViewEndsTheNotice() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>a</p>", notice: "1 table became text"))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        composer.richEdited("<p>ab</p>")
+        #expect(composer.bodyHtml == "<p>ab</p>")
+        #expect(composer.editorNotice == nil)
+        composer.undoNarrowing()
+        #expect(!composer.sourceShown, "an edit since leaves nothing to undo")
+    }
+
+    @Test func aMarkdownOnlyCommandInTheRichViewSaysWhereItIs() {
+        let composer = model()
+        #expect(ComposeCommands.run("heading_3", on: composer, through: nil))
+        #expect(composer.markRequest == nil)
+        #expect(composer.editorNotice == inMarkdownViewForNow(command: "heading_3", key: ""))
+        #expect(composer.noticeUndoes == false)
     }
 
     @Test func aMarkOnAPlainDraftIsStillClaimedAndDoesNothing() {
