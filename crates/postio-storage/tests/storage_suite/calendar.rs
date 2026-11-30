@@ -399,3 +399,131 @@ async fn a_reminder_is_planned_once_fired_once_and_snoozed_forward() {
         .expect("fired");
     assert_eq!(calendars.next_reminder().await.expect("read"), None);
 }
+
+#[tokio::test]
+async fn a_standing_conflict_keeps_the_first_base_and_the_latest_server_copy_until_settled() {
+    use postio_model::calendar::EventStatus;
+    use postio_storage::repository::{ChangeKind, ChangeState, StoredEvent, StoredOccurrence};
+
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars.local().await.expect("local").id;
+    let at = jiff::civil::datetime(2026, 10, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp();
+    let event = calendars
+        .put_event(&StoredEvent {
+            calendar: local,
+            uid: "lunch@example.com".to_owned(),
+            href: None,
+            etag: None,
+            object: b"ours".to_vec(),
+            title: "Lunch".to_owned(),
+            location: String::new(),
+            starts_at: at,
+            recurs: false,
+            status: EventStatus::Confirmed,
+            my_partstat: None,
+            source_message: None,
+        })
+        .await
+        .expect("stored");
+    calendars
+        .set_occurrences(
+            event,
+            &[StoredOccurrence {
+                start: at,
+                end: at + jiff::SignedDuration::from_mins(45),
+                all_day: false,
+                floating: false,
+                recurrence_id: None,
+            }],
+        )
+        .await
+        .expect("its occurrence");
+    let marked = || async {
+        let day = calendars
+            .occurrences_in(at, at + jiff::SignedDuration::from_hours(24))
+            .await
+            .expect("read");
+        day.iter()
+            .map(|found| found.entry.conflict)
+            .collect::<Vec<_>>()
+    };
+    let change = |base: &'static [u8]| {
+        let calendars = &calendars;
+        async move {
+            calendars
+                .record_change(
+                    Some(event),
+                    local,
+                    ChangeKind::Update,
+                    Some((base, Some("\"1\""))),
+                    Some("lunch.ics"),
+                    at,
+                )
+                .await
+                .expect("recorded")
+        }
+    };
+    let first = change(b"base one").await;
+    let second = change(b"base two").await;
+    assert!(!calendars.in_conflict(event).await.expect("read"));
+    assert_eq!(calendars.conflict_of(event).await.expect("read"), None);
+
+    calendars
+        .settle(first, ChangeState::Conflict)
+        .await
+        .expect("first collides");
+    assert!(calendars.in_conflict(event).await.expect("read"));
+    assert_eq!(
+        marked().await,
+        [false],
+        "not marked before the server copy is held"
+    );
+    assert_eq!(
+        calendars.conflict_of(event).await.expect("read"),
+        None,
+        "no server copy held yet"
+    );
+
+    calendars
+        .hold_theirs(first, b"theirs one", "\"2\"")
+        .await
+        .expect("held");
+    calendars
+        .settle(second, ChangeState::Conflict)
+        .await
+        .expect("second collides");
+    calendars
+        .hold_theirs(second, b"theirs two", "\"3\"")
+        .await
+        .expect("held");
+    let standing = calendars
+        .conflict_of(event)
+        .await
+        .expect("read")
+        .expect("a conflict stands");
+    assert_eq!(
+        (
+            standing.base.as_deref(),
+            standing.theirs.as_slice(),
+            standing.theirs_etag.as_str()
+        ),
+        (
+            Some(b"base one".as_slice()),
+            b"theirs two".as_slice(),
+            "\"3\""
+        ),
+        "the base is what the first change replaced; theirs is the newest copy"
+    );
+
+    assert_eq!(marked().await, [true], "the grid marks the event");
+
+    calendars.settle_conflicts(event).await.expect("settled");
+    assert!(!calendars.in_conflict(event).await.expect("read"));
+    assert_eq!(marked().await, [false]);
+    assert_eq!(calendars.conflict_of(event).await.expect("read"), None);
+}
