@@ -10,4 +10,4 @@ preset = "settings/calendars"
 id     = "pane"
 wait   = { ms = 300 }
 check  = { app.focus.settings.section = "Calendars" }
-expect = "Settings is open on Calendars, listed under MAIL after Contacts. The pane lists On this computer, then the demo account's calendars under its address, each with a switch that is on and, beside it, a menu saying Not a default. Below, a line says a new event goes on the calendar for its time unless someone invited shares a domain with an account."
+expect = "Settings is open on Calendars, listed under MAIL after Contacts. Below the Sync section, the pane lists On this computer, then the demo account's calendars under its address, each with a switch that is on and, beside it, a menu saying Not a default. Below, a line says a new event goes on the calendar for its time unless someone invited shares a domain with an account."
