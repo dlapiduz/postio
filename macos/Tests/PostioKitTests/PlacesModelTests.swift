@@ -10,6 +10,7 @@ struct PlacesModelTests {
         var places: [PlaceEntryFfi] = PlacesModelTests.screen10
         var asked: [String] = []
         var opened: [UInt64] = []
+        var shown: [Bool] = []
         var bindings: [String: String] = ["go_to_inbox": "g i", "go_to_drafts": "g d"]
 
         func focusPlaces(_ filter: String) -> [PlaceEntryFfi] {
@@ -18,6 +19,7 @@ struct PlacesModelTests {
             return places.filter { $0.name.localizedCaseInsensitiveContains(filter) }
         }
         func focusOpenPlace(_ token: UInt64) { opened.append(token) }
+        func focusPlacesShown(_ shown: Bool) { self.shown.append(shown) }
         func focusPlacesPlaceholder() -> String { "Go to folder or label" }
         func binding(for command: String) -> String? { bindings[command] }
     }
@@ -54,6 +56,18 @@ struct PlacesModelTests {
         #expect(model.entries.map(\.cap) == ["g i", "g d", nil, nil, nil, nil])
         #expect(model.entries.map(\.heading) == ["Mailboxes", nil, "Folders", nil, "Labels", nil])
         #expect(model.placeholder == "Go to folder or label")
+    }
+
+    @Test func theEngineHearsThePopoverGoUpAndDownSoItsCountsFollowTheMail() {
+        let (model, engine) = Self.model()
+        model.apply(.focusOpenPlaces)
+        #expect(engine.shown == [true])
+        model.close()
+        model.close()
+        #expect(engine.shown == [true, false], "down once, however often it is closed")
+        model.apply(.focusOpenPlaces)
+        model.open(3)
+        #expect(engine.shown == [true, false, true, false], "opening a place takes it down")
     }
 
     @Test func aMailboxShowsItsRolesSymbolAndALabelItsDot() {

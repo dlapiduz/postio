@@ -94,6 +94,26 @@ async fn the_folders_popover_lists_the_places_and_opens_one() {
         .await,
         "and the places are read: {places:?}"
     );
+    let flagged = |places: &[postio_ffi::PlaceEntryFfi]| {
+        places
+            .iter()
+            .find(|place| place.name == "Flagged")
+            .and_then(|place| place.count.clone())
+    };
+    let before = flagged(&places);
+    session.focus_places_shown(true);
+    session.invoke("flag");
+    assert!(
+        heard(&session, 10, |event| {
+            if matches!(event, UiEvent::FocusPlacesChanged) {
+                places = session.focus_places(String::new());
+            }
+            flagged(&places) != before
+        })
+        .await,
+        "with the popover up, Flagged's count follows the mail: {places:?}"
+    );
+    session.focus_places_shown(false);
     let inbox = &places[0];
     assert_eq!(inbox.count.as_deref(), Some("1"), "conversations, counted");
     assert_eq!(inbox.section, "Mailboxes");
