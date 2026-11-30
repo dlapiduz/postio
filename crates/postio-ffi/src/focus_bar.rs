@@ -201,6 +201,11 @@ impl Session {
             .input(postio_focus::Input::OpenPlace(token));
     }
 
+    pub fn focus_places_shown(&self, shown: bool) {
+        self.focus_driver()
+            .input(postio_focus::Input::PlacesShown(shown));
+    }
+
     pub fn focus_places_placeholder(&self) -> String {
         postio_ui::places::FILTER_PLACEHOLDER.to_owned()
     }
