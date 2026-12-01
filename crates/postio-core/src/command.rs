@@ -609,6 +609,11 @@ commands! {
     KeepMine => "keep_mine",
     KeepTheirs => "keep_theirs",
     SaveMix => "save_mix",
+    GoToProposals => "go_to_proposals",
+    AcceptProposal => "accept_proposal",
+    DismissProposal => "dismiss_proposal",
+    NextProposal => "next_proposal",
+    PreviousProposal => "previous_proposal",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.

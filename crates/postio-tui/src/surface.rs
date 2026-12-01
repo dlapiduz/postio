@@ -23,12 +23,15 @@ pub enum Part {
     ThreadChip,
     ForwardCard,
     CalendarRow,
+    ProposalButton,
 }
 
 #[derive(Debug, Default)]
 pub struct Surfaces {
     pub filtered: Option<crate::filtered::Filtered>,
     pub confirm: Option<postio_focus::Confirm>,
+    pub proposal: Option<postio_ui::proposal::ReviewView>,
+    pub proposals_waiting: Option<String>,
     pub digest: Option<crate::digest::Window>,
     pub rules: Option<crate::rules::Rules>,
     pub rule: Option<crate::rule_dialog::Form>,
