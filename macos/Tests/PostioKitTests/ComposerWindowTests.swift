@@ -154,4 +154,17 @@ import Testing
         #expect(!window.isOpen)
         #expect(engine.closed == [.composer])
     }
+
+    @Test func theComposeWindowIsOfferedNoPopOut() throws {
+        let popOut = try #require(
+            PostioRegistry.commands.first { $0.id == "pop_out" },
+            "`pop_out` is in the registry")
+
+        #expect(
+            !popOut.contexts.contains(.composer),
+            "compose is a window here already, so nothing may list a key that does nothing")
+        #expect(
+            popOut.contexts.contains(.calendar),
+            "and Calendar is why the command crosses at all")
+    }
 }
