@@ -49,7 +49,6 @@ fn mac() -> FocusController {
     FocusController::new(Policy::for_platform(Platform::Apple))
 }
 
-/// Keeping the place is `last_place.rs`'s question, not these cases'.
 fn places_asks(effects: &[Effect]) -> Vec<(Ticket, Request)> {
     asks(effects)
         .into_iter()

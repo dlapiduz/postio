@@ -95,7 +95,6 @@ fn saved_searches(focus: &mut FocusController) {
     ]));
 }
 
-/// Starts the controller with nothing remembered and lands Focus's inbox, as a window does.
 fn started(focus: &mut FocusController) {
     let resume = focus.resume();
     let (ticket, request) = asks(&resume)[0].clone();

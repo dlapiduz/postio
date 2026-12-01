@@ -1,5 +1,3 @@
-//! Where Focus's list was at quit (#2424): one settings key, checked against the store on read.
-
 use postio_model::listing::StoreError;
 use postio_model::{FocusScope, LastPlace, ListScope, Resumed};
 use postio_storage::Store;
@@ -15,7 +13,6 @@ fn failed(error: impl std::fmt::Display) -> StoreError {
     StoreError::new("Could not read where Focus was left")
 }
 
-/// `None` when nothing was kept or what was kept is gone: the caller opens the Inbox.
 pub async fn last_place(database: &Store) -> Result<Option<Resumed>, StoreError> {
     let connection = database.read().await.map_err(failed)?;
     let stored = SettingsRepository::new(&connection)

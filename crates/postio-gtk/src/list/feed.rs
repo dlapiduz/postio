@@ -308,7 +308,6 @@ impl Feed {
         Rc::clone(&self.inner).apply(effects);
     }
 
-    /// The window's first list: where the last session left it, else Focus's inbox.
     pub fn resume(&self) {
         let effects = self.inner.focus.borrow_mut().resume();
         Rc::clone(&self.inner).apply(effects);

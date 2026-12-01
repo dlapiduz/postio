@@ -898,7 +898,6 @@ impl Client {
         .await
     }
 
-    /// `None` when nothing was kept or it is gone.
     pub async fn last_place(&self) -> Result<Option<postio_model::Resumed>, StoreError> {
         self.read(Req::LastPlace, "the last place", only!(Resp::LastPlace))
             .await

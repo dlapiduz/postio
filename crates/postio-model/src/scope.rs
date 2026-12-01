@@ -25,7 +25,6 @@ pub enum ListScope {
     Focus(FocusScope),
 }
 
-/// Where Focus's list was, kept across a restart (#2424). A search typed by hand is not a place.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum LastPlace {
     Scope(ListScope),
@@ -33,8 +32,6 @@ pub enum LastPlace {
     SavedSearch(String),
 }
 
-/// A [`LastPlace`] the store still has, with the name the window shows for it. A saved search
-/// is checked by the controller, which holds them.
 #[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub enum Resumed {
     Scope { scope: ListScope, name: String },

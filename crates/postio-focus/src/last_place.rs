@@ -1,5 +1,3 @@
-//! Where the list was at quit, so a start opens there (#2424).
-
 use postio_model::{FocusScope, LastPlace, ListScope, Resumed};
 use postio_ui::finder::Destination;
 
@@ -8,13 +6,10 @@ use crate::feed::Step;
 use crate::{Effect, FocusController, Request, Rows};
 
 impl FocusController {
-    /// A window's first list: no list is opened until the last place is read, so a start in a
-    /// folder never draws the inbox first.
     pub fn resume(&mut self) -> Vec<Effect> {
         vec![Effect::Ask(self.ticket(), Request::LastPlace)]
     }
 
-    /// The start's own opening saves nothing: what it opens is what is kept, or the inbox.
     pub(crate) fn resumed(&mut self, place: Option<Resumed>, rows: &dyn Rows) -> Vec<Step> {
         let inbox = LastPlace::Scope(ListScope::Focus(FocusScope::Inbox));
         let (steps, kept) = match place {
@@ -45,7 +40,6 @@ impl FocusController {
             .collect()
     }
 
-    /// Asked only when the place changed, so walking back and forth writes once per change.
     pub(crate) fn remember(&mut self, place: LastPlace) -> Option<Step> {
         if self.last_place.as_ref() == Some(&place) {
             return None;
@@ -54,14 +48,12 @@ impl FocusController {
         Some(Step::Ask(Request::RememberPlace(place)))
     }
 
-    /// Back on the list from a search: the list's own place is where the window is now.
     pub(crate) fn remember_list(&mut self) -> Option<Step> {
         let scope = self.feed.scope()?;
         remembers(scope).then(|| self.remember(LastPlace::Scope(scope)))?
     }
 }
 
-/// A thread or a filter of the inbox is not somewhere a person goes; only what a place opens is.
 pub(crate) fn remembers(scope: ListScope) -> bool {
     matches!(
         scope,

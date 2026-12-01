@@ -705,7 +705,6 @@ pub enum Request {
         today: jiff::civil::Date,
     },
     RoleFolder(MailboxRole),
-    /// Where the list was at the last quit, checked against the store.
     LastPlace,
     RememberPlace(postio_model::LastPlace),
     Labels {
