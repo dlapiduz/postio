@@ -1154,6 +1154,19 @@ impl Inner {
                 Ok(state) => Resp::CalendarWindow(state),
                 Err(error) => Resp::Failed(error),
             },
+            Req::LastPlace => {
+                match postio_session::last_place::last_place(&self.wiring.database).await {
+                    Ok(place) => Resp::LastPlace(place),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::SetLastPlace(place) => {
+                match postio_session::last_place::set_last_place(&self.wiring.database, place).await
+                {
+                    Ok(()) => Resp::Done,
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::SetCalendarWindow(state) => {
                 match calendar::set_calendar_window(&self.wiring.database, state).await {
                     Ok(()) => Resp::Done,

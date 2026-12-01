@@ -50,6 +50,7 @@ mod invitations;
 mod keyboard_home;
 mod keycaps;
 mod keymap;
+mod last_place;
 mod list_contract;
 mod list_reload;
 mod marked_rows;
@@ -173,6 +174,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in",
         calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in as fn(),
+    ),
+    (
+        "last_place::a_start_opens_the_folder_left_at_quit",
+        last_place::a_start_opens_the_folder_left_at_quit as fn(),
     ),
     (
         "calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window",

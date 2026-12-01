@@ -2765,6 +2765,7 @@ impl FocusController {
         self.results = None;
         steps.push(Step::Show(Intent::LeaveResults));
         steps.extend(self.cursor.redraw(self.feed.total()));
+        steps.extend(self.remember_list());
         steps
     }
 

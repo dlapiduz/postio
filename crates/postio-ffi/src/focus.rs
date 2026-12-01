@@ -65,6 +65,10 @@ impl Session {
         self.focus_driver().open(scope.into());
     }
 
+    pub fn resume_focus(&self) {
+        self.focus_driver().resume();
+    }
+
     pub fn focus_row_count(&self) -> u32 {
         self.focus_driver().row_count()
     }

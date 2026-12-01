@@ -597,6 +597,11 @@ impl FocusDriver {
         self.apply(effects);
     }
 
+    pub(crate) fn resume(self: &Arc<Self>) {
+        let effects = self.focus.lock().expect("focus lock").resume();
+        self.apply(effects);
+    }
+
     /// Run `id` through the controller when it is one of its own, and say whether it was.
     pub(crate) fn command(self: &Arc<Self>, id: postio_core::CommandId) -> bool {
         if !self.focus.lock().expect("focus lock").answers(id) {
