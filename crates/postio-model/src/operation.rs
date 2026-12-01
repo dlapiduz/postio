@@ -185,6 +185,9 @@ pub enum Operation {
         mailbox: MailboxId,
         from: String,
     },
+    DeleteMailbox {
+        mailbox: MailboxId,
+    },
 }
 
 impl Operation {
@@ -204,6 +207,7 @@ impl Operation {
             Self::CrossAccountRemove { .. } => "cross_account_remove",
             Self::CreateMailbox { .. } => "create_mailbox",
             Self::RenameMailbox { .. } => "rename_mailbox",
+            Self::DeleteMailbox { .. } => "delete_mailbox",
         }
     }
 
@@ -238,7 +242,8 @@ impl Operation {
             | Self::CrossAccountCopy { .. }
             | Self::CrossAccountRemove { .. }
             | Self::CreateMailbox { .. }
-            | Self::RenameMailbox { .. } => None,
+            | Self::RenameMailbox { .. }
+            | Self::DeleteMailbox { .. } => None,
         }
     }
 
@@ -257,7 +262,8 @@ impl Operation {
             | Self::SaveDraft { mailbox }
             | Self::DiscardDraft { mailbox, .. }
             | Self::CreateMailbox { mailbox }
-            | Self::RenameMailbox { mailbox, .. } => Some(*mailbox),
+            | Self::RenameMailbox { mailbox, .. }
+            | Self::DeleteMailbox { mailbox } => Some(*mailbox),
             Self::SetFlags { .. }
             | Self::ClearFlags { .. }
             | Self::Send { .. }
@@ -326,6 +332,9 @@ mod tests {
                 mailbox: MailboxId::new(6),
                 from: "Projects".to_owned(),
             },
+            Operation::DeleteMailbox {
+                mailbox: MailboxId::new(6),
+            },
         ]
     }
 
@@ -346,7 +355,8 @@ mod tests {
                 | Operation::CrossAccountCopy { .. }
                 | Operation::CrossAccountRemove { .. }
                 | Operation::CreateMailbox { .. }
-                | Operation::RenameMailbox { .. } => false,
+                | Operation::RenameMailbox { .. }
+                | Operation::DeleteMailbox { .. } => false,
             };
             assert_eq!(
                 operation.is_reversible(),

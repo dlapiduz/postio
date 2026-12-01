@@ -194,6 +194,7 @@ command from inside a text field.
 | `M` | Map mailbox role | Account list | Undoable | `map_mailbox_role` |
 | `F2` | Rename folder | Folder list | Undoable | `rename_folder` |
 | `F7` | New folder | List, folder list | Undoable | `create_folder` |
+| `shift+F7` | Delete folder | Folder list | Undoable | `delete_folder` |
 | `g n` | Next scope | List, folder list |  | `next_scope` |
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
 | `Page_Down` or `space` | Scroll reading pane down | List, thread, reader |  | `scroll_reader_down` |

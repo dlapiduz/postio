@@ -13,6 +13,7 @@ mod classify_report;
 mod correlation;
 mod create_folder;
 mod damaged_body_reading;
+mod delete_folder;
 mod drag_reclaim;
 mod event_fanout;
 mod focus_contacts;

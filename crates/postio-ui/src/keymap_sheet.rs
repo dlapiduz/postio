@@ -141,7 +141,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::PickerToggle
         | C::PickerConfirm
         | C::RenameFolder
-        | C::CreateFolder => Some(G::Act),
+        | C::CreateFolder
+        | C::DeleteFolder => Some(G::Act),
 
         C::AcceptInvite | C::DeclineInvite | C::TentativeInvite => Some(G::Invites),
 

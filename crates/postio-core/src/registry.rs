@@ -1636,6 +1636,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::DeleteFolder,
+        title: "Delete folder",
+        default_binding: "shift+F7",
+        contexts: ctx(&[Context::Sidebar]),
+        recovery: Recovery::Undo,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::NextScope,
         title: "Next scope",
         default_binding: "g n",

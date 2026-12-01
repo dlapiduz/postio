@@ -98,6 +98,7 @@ fn sample_mailbox() -> Mailbox {
         backfill_excluded: false,
         pending_create: false,
         pending_rename: Some("Projects".to_owned()),
+        pending_delete: false,
     }
 }
 

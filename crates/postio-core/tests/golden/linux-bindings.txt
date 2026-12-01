@@ -147,6 +147,7 @@ set_default_account	m
 map_mailbox_role	M
 rename_folder	F2
 create_folder	F7
+delete_folder	shift+F7
 next_scope	g n
 refresh	F5
 scroll_reader_down	Page_Down | space
