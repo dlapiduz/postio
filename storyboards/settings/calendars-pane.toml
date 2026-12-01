@@ -3,7 +3,8 @@
 # on one Postio can write to, which default it is for new events. The demo
 # marks none, so each says "Not a default" and quick add falls through to On
 # this computer. A mail account without calendars would be listed with Turn
-# on; the demo's one account has its calendars.
+# on; the demo's one account has its calendars. Reminders fire only while
+# Postio runs (spec 017 Q2), so the pane says so (T038).
 source = { kind = "spec", ref = "specs/017-calendar D14" }
 apps   = ["focus"]
 preset = "settings/calendars"
@@ -12,4 +13,4 @@ preset = "settings/calendars"
 id     = "pane"
 wait   = { ms = 300 }
 check  = { app.focus.settings.section = "Calendars" }
-expect = "Settings is open on Calendars, listed under MAIL after Contacts. Below the Sync section, the pane lists On this computer, then the demo account's calendars under its address, each with a switch that is on and, beside it, a menu saying No reminder and one saying Not a default (read-only calendars have only the reminder). Below, a line says a new event goes on the calendar for its time unless someone invited shares a domain with an account."
+expect = "Settings is open on Calendars, listed under MAIL after Contacts. Below the Sync section, the pane lists On this computer, then the demo account's calendars under its address, each with a switch that is on and, beside it, a menu saying No reminder and one saying Not a default (read-only calendars have only the reminder). Below, a line says a new event goes on the calendar for its time unless someone invited shares a domain with an account. Under it a second dim line says reminders need Postio running, and one missed while it was closed shows when Postio opens, up to 12 hours late."
