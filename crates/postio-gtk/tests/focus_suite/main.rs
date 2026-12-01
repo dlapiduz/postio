@@ -160,6 +160,11 @@ const CASES: &[(&str, fn())] = &[
         calendar_pop_out::destinations_present_the_window_that_shows_them as fn(),
     ),
     (
+        "calendar_pop_out::a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused",
+        calendar_pop_out::a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused
+            as fn(),
+    ),
+    (
         "calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in",
         calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in as fn(),
     ),

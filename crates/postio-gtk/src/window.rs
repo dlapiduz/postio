@@ -689,7 +689,7 @@ impl FocusWindow {
                     &chord,
                     KeyContext::List,
                     false,
-                    std::time::Instant::now(),
+                    postio_ui::clock::instant(),
                 ) {
                     Outcome::Command(id) => id.parse::<CommandId>().ok(),
                     _ => None,
@@ -736,7 +736,7 @@ impl FocusWindow {
             let Some(resolver) = resolver.as_mut() else {
                 return glib::Propagation::Proceed;
             };
-            resolver.press(&chord, context, typing, std::time::Instant::now())
+            resolver.press(&chord, context, typing, postio_ui::clock::instant())
         };
         let command = match &outcome {
             Outcome::Command(id) => id.parse::<CommandId>().ok(),
@@ -1517,7 +1517,7 @@ impl FocusWindow {
         let mut resolver = self.imp().resolver.borrow_mut();
         match resolver
             .as_mut()?
-            .press(&chord, context, typing, std::time::Instant::now())
+            .press(&chord, context, typing, postio_ui::clock::instant())
         {
             Outcome::Command(id) => id.parse::<CommandId>().ok(),
             _ => None,

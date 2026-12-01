@@ -530,6 +530,44 @@ fn destinations_go_to_the_window_that_shows_them() {
     assert_eq!(focus.key_context(), KeyContext::CalendarWindow);
 }
 
+fn focused(focus: &mut FocusController, window: postio_focus::Window) -> Vec<Effect> {
+    focus.handle_on(Input::WindowFocused(window), &NoRows)
+}
+
+#[test]
+fn a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::PopOut);
+    let _ = focused(&mut focus, postio_focus::Window::Calendar);
+    let _ = run(&mut focus, CommandId::GoToInbox);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+
+    let effects = focused(&mut focus, postio_focus::Window::Main);
+
+    assert_eq!(focus.focused_window(), postio_focus::Window::Calendar);
+    assert_eq!(focus.key_context(), KeyContext::CalendarWindow);
+    assert_eq!(
+        shown(&effects),
+        [Intent::PresentWindow(postio_focus::Window::Calendar)],
+        "the Calendar window comes forward again"
+    );
+}
+
+#[test]
+fn a_person_switching_to_the_main_window_gives_it_the_keyboard() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::PopOut);
+    let _ = run(&mut focus, CommandId::GoToInbox);
+    let _ = focused(&mut focus, postio_focus::Window::Main);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+
+    let effects = focused(&mut focus, postio_focus::Window::Main);
+
+    assert_eq!(focus.focused_window(), postio_focus::Window::Main);
+    assert_eq!(focus.key_context(), KeyContext::List);
+    assert!(shown(&effects).is_empty(), "{effects:?}");
+}
+
 #[test]
 fn close_window_pops_calendar_in_closes_a_detached_composer_and_quits_the_main_window() {
     let (mut focus, _) = opened();
