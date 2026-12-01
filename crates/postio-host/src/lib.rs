@@ -422,8 +422,7 @@ impl Host {
         Ok(host)
     }
 
-    #[cfg(test)]
-    pub(crate) fn read_config_at(&self, path: std::path::PathBuf) {
+    pub fn read_config_at(&self, path: std::path::PathBuf) {
         *self.inner.config_path.lock().expect("never poisoned") = Some(path);
     }
 
