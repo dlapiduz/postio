@@ -198,7 +198,8 @@ scenario 5.
   else a typed https address, else RFC 6764 from the address's domain; a typed password goes to
   the keyring as `<address>#calendar`, else the mail password serves. The terminal's pane reads
   the same model (Enter syncs now). The conflict state is T071's per-field dialog. Applying the
-  default reminder to new events is not built.
+  default reminder to a new event that names no reminder of its own is built in the session's
+  save, so every frontend has it.
 
 ## Phase 9: User Story 5, reminders (P2)
 
