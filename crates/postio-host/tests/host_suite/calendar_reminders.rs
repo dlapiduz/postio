@@ -35,8 +35,8 @@ async fn with_dentist() -> Store {
             my_partstat: None,
             source_message: None,
         },
-        &chrono::Utc,
-        postio_model::chrono_bridge::from_timestamp(at(9, 0)),
+        &jiff::tz::TimeZone::UTC,
+        at(9, 0),
     )
     .await
     .expect("stored");

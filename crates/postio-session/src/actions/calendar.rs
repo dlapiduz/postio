@@ -4,7 +4,6 @@ use postio_core::Command;
 use postio_core::dispatch::CommandError;
 use postio_core::undo::UndoKind;
 use postio_model::calendar::{EditScope, EventFields, EventTarget};
-use postio_model::chrono_bridge::{from_duration, from_timestamp};
 use postio_model::draft::{Draft, DraftKind};
 use postio_model::ids::{CalendarId, EventChangeId, EventId};
 use postio_model::{Account, Identity};
@@ -92,8 +91,8 @@ async fn put(
             my_partstat: like.and_then(|held| held.my_partstat.clone()),
             source_message: like.and_then(|held| held.source_message),
         },
-        &chrono::Local,
-        from_timestamp(now),
+        &jiff::tz::TimeZone::system(),
+        now,
     )
     .await
     .map_err(|error| CommandError::rejected(error.to_string()))
@@ -163,8 +162,8 @@ fn edits(target: &EventTarget, fields: &EventFields) -> Edits {
         notes: Some(fields.notes.clone()),
         start: None,
         end: None,
-        shift: (!shift.is_zero()).then(|| from_duration(shift)),
-        length: Some(from_duration(fields.end.duration_since(fields.start))),
+        shift: (!shift.is_zero()).then_some(shift),
+        length: Some(fields.end.duration_since(fields.start)),
     }
 }
 
@@ -203,8 +202,8 @@ impl Actions {
                     &NewEvent {
                         uid: postio_model::outgoing::unique_at("postio.invalid"),
                         title: fields.title.clone(),
-                        start: from_timestamp(fields.start),
-                        end: from_timestamp(fields.end),
+                        start: fields.start,
+                        end: fields.end,
                         all_day: fields.all_day,
                         location: fields.location.clone(),
                         notes: fields.notes.clone(),
@@ -212,8 +211,8 @@ impl Actions {
                         attendees: fields.attendees.clone(),
                         alarm_minutes: fields.minutes_before,
                     },
-                    from_timestamp(now),
-                    &chrono::Local,
+                    now,
+                    &jiff::tz::TimeZone::system(),
                 );
                 let event = put(&connection, calendar, &ics, None, now).await?;
                 let change = record(
@@ -234,7 +233,7 @@ impl Actions {
                     &before.object,
                     &edits(target, fields),
                     &scope,
-                    &chrono::Local,
+                    &jiff::tz::TimeZone::system(),
                 )
                 .map_err(refused)?;
                 let inverse = self
@@ -463,11 +462,16 @@ impl Actions {
         let before = held(&connection, target.occurrence.event).await?;
         let scope = scope_of(target, scope, before.recurs)?;
         let edits = Edits {
-            shift: Some(from_duration(start.duration_since(target.occurrence.start))),
+            shift: Some(start.duration_since(target.occurrence.start)),
             ..Edits::default()
         };
-        let edited = postio_calendar::patch(&before.object, &edits, &scope, &chrono::Local)
-            .map_err(refused)?;
+        let edited = postio_calendar::patch(
+            &before.object,
+            &edits,
+            &scope,
+            &jiff::tz::TimeZone::system(),
+        )
+        .map_err(refused)?;
         let mut inverse = self
             .replace(
                 &connection,

@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use ical::component::{IcalComponent, IcalComponentKind};
 use ical::ical::Ical;
 use ical::param::IcalParam;
@@ -13,6 +12,9 @@ use ical::value::cal_address::IcalCalAddress;
 use ical::value::datetime::{IcalDate, IcalDateTime};
 use ical::value::text::IcalText;
 use ical::version::IcalVersion;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use postio_model::EmailAddress;
 use postio_model::calendar::{ConflictField, ConflictSide};
 
@@ -23,10 +25,10 @@ pub struct Edits {
     pub title: Option<String>,
     pub location: Option<String>,
     pub notes: Option<String>,
-    pub start: Option<DateTime<Utc>>,
-    pub end: Option<DateTime<Utc>>,
-    pub shift: Option<Duration>,
-    pub length: Option<Duration>,
+    pub start: Option<Timestamp>,
+    pub end: Option<Timestamp>,
+    pub shift: Option<SignedDuration>,
+    pub length: Option<SignedDuration>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -46,8 +48,8 @@ pub struct Edited {
 pub struct NewEvent {
     pub uid: String,
     pub title: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     pub all_day: bool,
     pub location: String,
     pub notes: String,
@@ -123,40 +125,38 @@ fn set_or_add(cst: &mut IcalCst<'static>, name: &'static str, value: &str) {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Civil {
-    Day(NaiveDate),
-    Local(NaiveDateTime),
-    Utc(NaiveDateTime),
+    Day(Date),
+    Local(DateTime),
+    Utc(DateTime),
 }
 
 impl Civil {
     fn read(text: &str) -> Option<Civil> {
         let text = text.trim();
         if let Some(utc) = text.strip_suffix('Z') {
-            return NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S")
+            return DateTime::strptime("%Y%m%dT%H%M%S", utc)
                 .ok()
                 .map(Civil::Utc);
         }
         if text.len() == 8 {
-            return NaiveDate::parse_from_str(text, "%Y%m%d")
-                .ok()
-                .map(Civil::Day);
+            return Date::strptime("%Y%m%d", text).ok().map(Civil::Day);
         }
-        NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%S")
+        DateTime::strptime("%Y%m%dT%H%M%S", text)
             .ok()
             .map(Civil::Local)
     }
 
     fn write(self) -> String {
         match self {
-            Civil::Day(day) => day.format("%Y%m%d").to_string(),
-            Civil::Local(at) => at.format("%Y%m%dT%H%M%S").to_string(),
-            Civil::Utc(at) => at.format("%Y%m%dT%H%M%SZ").to_string(),
+            Civil::Day(day) => day.strftime("%Y%m%d").to_string(),
+            Civil::Local(at) => at.strftime("%Y%m%dT%H%M%S").to_string(),
+            Civil::Utc(at) => at.strftime("%Y%m%dT%H%M%SZ").to_string(),
         }
     }
 
-    fn shifted(self, by: Duration) -> Civil {
+    fn shifted(self, by: SignedDuration) -> Civil {
         match self {
-            Civil::Day(day) => Civil::Day(day + Duration::days(by.num_days())),
+            Civil::Day(day) => Civil::Day(day + by),
             Civil::Local(at) => Civil::Local(at + by),
             Civil::Utc(at) => Civil::Utc(at + by),
         }
@@ -171,19 +171,19 @@ fn tzid(line: &IcalLine<'_>) -> Option<String> {
         .map(|value| value.get().trim_matches('"').to_owned())
 }
 
-fn civil_for<Z: TimeZone>(line: &IcalLine<'_>, at: DateTime<Utc>, reader: &Z) -> Option<Civil> {
+fn civil_for(line: &IcalLine<'_>, at: Timestamp, reader: &TimeZone) -> Option<Civil> {
     let held = Civil::read(&line.raw_value_str())?;
     Some(match held {
-        Civil::Day(_) => Civil::Day(at.with_timezone(reader).date_naive()),
-        Civil::Utc(_) => Civil::Utc(at.naive_utc()),
+        Civil::Day(_) => Civil::Day(reader.to_datetime(at).date()),
+        Civil::Utc(_) => Civil::Utc(TimeZone::UTC.to_datetime(at)),
         Civil::Local(_) => match tzid(line).and_then(|zone| crate::ics::zone_local(&zone, at)) {
             Some(local) => Civil::Local(local),
-            None => Civil::Local(at.with_timezone(reader).naive_local()),
+            None => Civil::Local(reader.to_datetime(at)),
         },
     })
 }
 
-fn apply<Z: TimeZone>(event: &mut IcalCst<'static>, edits: &Edits, reader: &Z) {
+fn apply(event: &mut IcalCst<'static>, edits: &Edits, reader: &TimeZone) {
     if let Some(title) = &edits.title {
         set_or_add(event, "SUMMARY", title);
     }
@@ -252,7 +252,7 @@ fn bump_sequence(event: &mut IcalCst<'static>) {
     set_or_add(event, "SEQUENCE", &next.to_string());
 }
 
-fn shift_exceptions(root: &mut IcalCst<'static>, by: Duration) {
+fn shift_exceptions(root: &mut IcalCst<'static>, by: SignedDuration) {
     for item in &mut root.items {
         let IcalItem::Component(child) = item else {
             continue;
@@ -294,12 +294,12 @@ fn component_mut<'c>(root: &'c mut IcalCst<'static>, index: usize) -> &'c mut Ic
     }
 }
 
-fn length_of(master: &IcalCst<'_>) -> Option<Duration> {
+fn length_of(master: &IcalCst<'_>) -> Option<SignedDuration> {
     let start = Civil::read(&lines(master, "DTSTART").next()?.raw_value_str())?;
     let end = Civil::read(&lines(master, "DTEND").next()?.raw_value_str())?;
     Some(match (start, end) {
-        (Civil::Day(a), Civil::Day(b)) => b - a,
-        (Civil::Local(a), Civil::Local(b)) | (Civil::Utc(a), Civil::Utc(b)) => b - a,
+        (Civil::Day(a), Civil::Day(b)) => a.duration_until(b),
+        (Civil::Local(a), Civil::Local(b)) | (Civil::Utc(a), Civil::Utc(b)) => a.duration_until(b),
         _ => return None,
     })
 }
@@ -322,11 +322,11 @@ fn instance_of(master: &IcalCst<'static>, rid: &str) -> Option<IcalCst<'static>>
     Some(instance)
 }
 
-pub fn patch<Z: TimeZone>(
+pub fn patch(
     ics: &[u8],
     edits: &Edits,
     scope: &Scope,
-    reader: &Z,
+    reader: &TimeZone,
 ) -> Result<Edited, CalendarError> {
     let mut root = parse_owned(ics)?;
     let master = master_index(&root).ok_or(CalendarError::NoEvent)?;
@@ -409,8 +409,8 @@ pub fn patch<Z: TimeZone>(
     }
 }
 
-fn last_instance(ics: &[u8]) -> Option<DateTime<Utc>> {
-    let forever = DateTime::<Utc>::UNIX_EPOCH..DateTime::<Utc>::MAX_UTC;
+fn last_instance(ics: &[u8]) -> Option<Timestamp> {
+    let forever = Timestamp::UNIX_EPOCH..Timestamp::MAX;
     crate::expand(ics, forever)
         .ok()?
         .last()
@@ -427,12 +427,14 @@ fn end_series_before(
         .cloned()
         .ok_or(CalendarError::NoStart)?;
     let until = match Civil::read(rid).ok_or(CalendarError::NoStart)? {
-        Civil::Day(day) => Civil::Day(day - Duration::days(1)),
-        Civil::Utc(at) => Civil::Utc(at - Duration::seconds(1)),
+        Civil::Day(day) => Civil::Day(day - SignedDuration::from_hours(24)),
+        Civil::Utc(at) => Civil::Utc(at - SignedDuration::from_secs(1)),
         Civil::Local(at) => {
             match tzid(&start_line).and_then(|zone| crate::ics::zone_instant(&zone, at)) {
-                Some(instant) => Civil::Utc((instant - Duration::seconds(1)).naive_utc()),
-                None => Civil::Local(at - Duration::seconds(1)),
+                Some(instant) => {
+                    Civil::Utc(TimeZone::UTC.to_datetime(instant - SignedDuration::from_secs(1)))
+                }
+                None => Civil::Local(at - SignedDuration::from_secs(1)),
             }
         }
     };
@@ -538,11 +540,11 @@ fn person(name: &'static str, address: &EmailAddress) -> IcalProp<'static> {
     }
 }
 
-fn utc(at: DateTime<Utc>) -> String {
-    at.format("%Y%m%dT%H%M%SZ").to_string()
+fn utc(at: Timestamp) -> String {
+    at.strftime("%Y%m%dT%H%M%SZ").to_string()
 }
 
-pub fn new_object<Z: TimeZone>(event: &NewEvent, stamp: DateTime<Utc>, reader: &Z) -> Vec<u8> {
+pub fn new_object(event: &NewEvent, stamp: Timestamp, reader: &TimeZone) -> Vec<u8> {
     let mut props = vec![
         text("UID", &event.uid),
         IcalProp {
@@ -551,16 +553,13 @@ pub fn new_object<Z: TimeZone>(event: &NewEvent, stamp: DateTime<Utc>, reader: &
             value: IcalValue::DateTime(IcalDateTime(Cow::Owned(utc(stamp)))),
         },
     ];
-    let time = |name: &'static str, at: DateTime<Utc>| {
+    let time = |name: &'static str, at: Timestamp| {
         if event.all_day {
             IcalProp {
                 name: name.into(),
                 params: vec![IcalParam::Value(Cow::Borrowed("DATE"))],
                 value: IcalValue::Date(IcalDate(Cow::Owned(
-                    at.with_timezone(reader)
-                        .date_naive()
-                        .format("%Y%m%d")
-                        .to_string(),
+                    reader.to_datetime(at).date().strftime("%Y%m%d").to_string(),
                 ))),
             }
         } else {
@@ -874,8 +873,6 @@ pub fn answered(ics: &[u8], me: &str, partstat: &str) -> Result<Vec<u8>, Calenda
 
 #[cfg(test)]
 mod tests {
-    use chrono::{FixedOffset, TimeDelta};
-
     use super::*;
     use crate::test_support::utc as at;
 
@@ -886,12 +883,12 @@ mod tests {
         crate::expand(ics, at("2026-09-01T00:00:00Z")..at("2027-01-01T00:00:00Z"))
             .expect("expands")
             .iter()
-            .map(|occurrence| occurrence.start.format("%m-%d %H:%M").to_string())
+            .map(|occurrence| occurrence.start.strftime("%m-%d %H:%M").to_string())
             .collect()
     }
 
-    fn reader() -> FixedOffset {
-        FixedOffset::west_opt(5 * 3600).expect("offset")
+    fn reader() -> TimeZone {
+        TimeZone::fixed(jiff::tz::offset(-5))
     }
 
     #[test]
@@ -923,7 +920,7 @@ mod tests {
     #[test]
     fn moving_every_occurrence_keeps_each_on_its_own_clock() {
         let edits = Edits {
-            shift: Some(TimeDelta::days(7)),
+            shift: Some(SignedDuration::from_hours(24 * 7)),
             ..Edits::default()
         };
         let edited = patch(DST, &edits, &Scope::All, &reader())
@@ -942,7 +939,7 @@ mod tests {
     fn a_new_length_moves_the_end_and_a_duration_becomes_an_end() {
         let daily = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:d@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20261001T090000Z\r\nDURATION:PT15M\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let edits = Edits {
-            length: Some(TimeDelta::minutes(45)),
+            length: Some(SignedDuration::from_mins(45)),
             ..Edits::default()
         };
         let edited = patch(daily, &edits, &Scope::All, &reader())
@@ -959,7 +956,10 @@ mod tests {
             at("2026-10-01T00:00:00Z")..at("2026-10-02T00:00:00Z"),
         )
         .expect("expands")[0];
-        assert_eq!(occurrence.end - occurrence.start, TimeDelta::minutes(45));
+        assert_eq!(
+            occurrence.end - occurrence.start,
+            SignedDuration::from_mins(45)
+        );
     }
 
     #[test]
@@ -975,7 +975,7 @@ mod tests {
     #[test]
     fn this_occurrence_alone_moves_as_an_exception() {
         let edits = Edits {
-            shift: Some(TimeDelta::hours(1)),
+            shift: Some(SignedDuration::from_hours(1)),
             ..Edits::default()
         };
         let edited = patch(

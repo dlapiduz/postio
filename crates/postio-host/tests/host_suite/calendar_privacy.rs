@@ -28,14 +28,20 @@ async fn a_hostile_event_is_stored_listed_opened_and_found_with_no_connection() 
             my_partstat: None,
             source_message: None,
         },
-        &chrono::Utc,
-        postio_model::chrono_bridge::from_timestamp(now),
+        &jiff::tz::TimeZone::UTC,
+        now,
     )
     .await
     .expect("stored");
-    let page = agenda_page(&database, AgendaAnchor::From(now), 10, &chrono::Utc, now)
-        .await
-        .expect("a page");
+    let page = agenda_page(
+        &database,
+        AgendaAnchor::From(now),
+        10,
+        &jiff::tz::TimeZone::UTC,
+        now,
+    )
+    .await
+    .expect("a page");
     let detail = event_detail(&database, page[0].cursor())
         .await
         .expect("a read")

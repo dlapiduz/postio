@@ -1,4 +1,4 @@
-use chrono::{DateTime, Utc};
+use jiff::Timestamp;
 use postio_model::calendar::{ConflictField, ConflictRow, ConflictSide, FieldValue};
 
 use crate::edit::{Merged, merge};
@@ -18,8 +18,8 @@ fn face(ics: &[u8]) -> Result<Face, CalendarError> {
     let first = expand(ics, earliest()..latest())?.into_iter().next();
     let time = match first {
         Some(first) => FieldValue::Time {
-            start: postio_model::chrono_bridge::to_timestamp(first.start),
-            end: postio_model::chrono_bridge::to_timestamp(first.end),
+            start: first.start,
+            end: first.end,
             all_day: first.all_day,
         },
         None => FieldValue::Text(String::new()),
@@ -41,12 +41,12 @@ fn face(ics: &[u8]) -> Result<Face, CalendarError> {
     })
 }
 
-fn earliest() -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(0, 0).unwrap_or_default()
+fn earliest() -> Timestamp {
+    Timestamp::UNIX_EPOCH
 }
 
-fn latest() -> DateTime<Utc> {
-    DateTime::<Utc>::from_timestamp(7_258_118_400, 0).unwrap_or_default()
+fn latest() -> Timestamp {
+    Timestamp::constant(7_258_118_400, 0)
 }
 
 fn value(face: &Face, field: &ConflictField) -> FieldValue {

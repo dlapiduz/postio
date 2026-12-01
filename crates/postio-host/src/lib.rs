@@ -441,7 +441,7 @@ impl Host {
             wiring.calendars.backends(),
             hub.clone(),
             false,
-            Arc::new(chrono::Utc::now),
+            Arc::new(jiff::Timestamp::now),
             &wiring.runtime,
         );
         let inner = Arc::new(Inner {
@@ -1009,7 +1009,7 @@ impl Inner {
                 &self.wiring.database,
                 anchor,
                 limit,
-                &chrono::Local,
+                &jiff::tz::TimeZone::system(),
                 jiff::Timestamp::now(),
             )
             .await
@@ -1077,7 +1077,7 @@ impl Inner {
                 &self.wiring.database,
                 from,
                 to,
-                &chrono::Local,
+                &jiff::tz::TimeZone::system(),
                 jiff::Timestamp::now(),
             )
             .await
@@ -1095,7 +1095,7 @@ impl Inner {
                 &self.wiring.database,
                 event,
                 &resolution,
-                &chrono::Local,
+                &jiff::tz::TimeZone::system(),
                 jiff::Timestamp::now(),
             )
             .await
@@ -1106,7 +1106,7 @@ impl Inner {
             Req::Clashes(query) => match calendar::clashes(
                 &self.wiring.database,
                 query,
-                &chrono::Local,
+                &jiff::tz::TimeZone::system(),
                 jiff::Timestamp::now(),
             )
             .await

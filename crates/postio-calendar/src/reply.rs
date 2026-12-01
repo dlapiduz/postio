@@ -4,7 +4,7 @@ use calcard::icalendar::{
     ICalendarParameter, ICalendarParticipationStatus, ICalendarProperty, ICalendarValue,
     ICalendarValueType, Uri,
 };
-use chrono::{DateTime, Datelike, NaiveDateTime, Timelike, Utc};
+use jiff::Timestamp;
 use postio_model::EmailAddress;
 
 use crate::invitation::{Answer, EventTime, Invitation};
@@ -17,14 +17,19 @@ const PRODID: &str = "-//Postio//Postio//EN";
 /// decision; when the invitation lists the address, the reply spells it as the invitation does so
 /// the organiser matches it.
 pub fn reply(invitation: &Invitation, attendee: &EmailAddress, answer: Answer) -> Vec<u8> {
-    reply_at(invitation, attendee, answer, Utc::now())
+    reply_at(
+        invitation,
+        attendee,
+        answer,
+        postio_model::clock::now().timestamp(),
+    )
 }
 
 pub(crate) fn reply_at(
     invitation: &Invitation,
     attendee: &EmailAddress,
     answer: Answer,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Vec<u8> {
     let mut root = ICalendarComponent::new(ICalendarComponentType::VCalendar);
     root.add_property(ICalendarProperty::Prodid, PRODID);
@@ -35,7 +40,7 @@ pub(crate) fn reply_at(
     let mut event = ICalendarComponent::new(ICalendarComponentType::VEvent);
     event.add_uid(&invitation.uid);
     event.add_sequence(i64::from(invitation.sequence));
-    event.add_dtstamp(PartialDateTime::from_utc_timestamp(now.timestamp()));
+    event.add_dtstamp(PartialDateTime::from_utc_timestamp(now.as_second()));
     if let Some(organizer) = &invitation.organizer {
         event
             .entries
@@ -100,7 +105,7 @@ fn person(
 fn time(property: ICalendarProperty, time: EventTime) -> ICalendarEntry {
     match time {
         EventTime::At(instant) => ICalendarEntry::new(property)
-            .with_value(PartialDateTime::from_utc_timestamp(instant.timestamp())),
+            .with_value(PartialDateTime::from_utc_timestamp(instant.as_second())),
         EventTime::Floating(local) => ICalendarEntry::new(property).with_value(floating(local)),
         EventTime::Day(day) => ICalendarEntry::new(property)
             .with_param(ICalendarParameter::value(ICalendarValueType::Date))
@@ -113,7 +118,7 @@ fn time(property: ICalendarProperty, time: EventTime) -> ICalendarEntry {
     }
 }
 
-fn floating(local: NaiveDateTime) -> PartialDateTime {
+fn floating(local: jiff::civil::DateTime) -> PartialDateTime {
     PartialDateTime {
         year: u16::try_from(local.year()).ok(),
         month: u8::try_from(local.month()).ok(),
@@ -136,7 +141,7 @@ mod tests {
         EmailAddress::new(Some("Ada Norwood"), "ada.norwood@example.com")
     }
 
-    fn noon() -> DateTime<Utc> {
+    fn noon() -> Timestamp {
         utc("2026-09-28T12:00:00Z")
     }
 
@@ -280,9 +285,9 @@ mod tests {
     #[test]
     fn the_clock_version_stamps_the_reply_now() {
         let invite = invitation("invite-windows-zone");
-        let before = Utc::now() - chrono::Duration::seconds(1);
+        let before = Timestamp::now() - jiff::SignedDuration::from_secs(1);
         let answered = parse(&reply(&invite, &ada(), Answer::Accept)).expect("reads back");
-        let after = Utc::now() + chrono::Duration::seconds(1);
+        let after = Timestamp::now() + jiff::SignedDuration::from_secs(1);
 
         let stamp = answered.stamp.expect("a DTSTAMP");
         assert!(before <= stamp && stamp <= after, "{stamp}");

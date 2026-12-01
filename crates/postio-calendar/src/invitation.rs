@@ -1,13 +1,15 @@
 //! What an invitation says, in Postio's own types; none of calcard's cross the crate edge.
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, NaiveTime, TimeZone, Utc};
+use jiff::Timestamp;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
 use postio_model::EmailAddress;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Invitation {
     pub uid: String,
     pub sequence: u32,
-    pub stamp: Option<DateTime<Utc>>,
+    pub stamp: Option<Timestamp>,
     pub method: Method,
     /// A `CANCEL`, or `STATUS:CANCELLED` on the event itself, which some servers send inside a
     /// `REQUEST`.
@@ -76,35 +78,32 @@ pub enum Answer {
 /// Only `At` is an instant on its own; a floating 10:00 must not be shown as 10:00 UTC.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum EventTime {
-    At(DateTime<Utc>),
+    At(Timestamp),
     /// A local time with no zone, or in a zone nothing could resolve (`Zone::Unknown`).
-    Floating(NaiveDateTime),
-    Day(NaiveDate),
+    Floating(DateTime),
+    Day(Date),
 }
 
 impl EventTime {
     /// A local time `zone` skips is read with the offset before the gap (RFC 5545 §3.3.5); one it
     /// repeats, as the first of the two.
-    pub fn instant_in<Z: TimeZone>(&self, zone: &Z) -> DateTime<Utc> {
+    pub fn instant_in(&self, zone: &TimeZone) -> Timestamp {
         match self {
             EventTime::At(instant) => *instant,
             EventTime::Floating(local) => local_instant(zone, *local),
-            EventTime::Day(day) => local_instant(zone, day.and_time(NaiveTime::MIN)),
+            EventTime::Day(day) => local_instant(zone, day.to_datetime(jiff::civil::Time::MIN)),
         }
     }
 }
 
-/// A skipped time is read three hours earlier, which is always before the gap: no zone's clocks
-/// jump by more.
-pub(crate) fn local_instant<Z: TimeZone>(zone: &Z, local: NaiveDateTime) -> DateTime<Utc> {
-    if let Some(instant) = zone.from_local_datetime(&local).earliest() {
-        return instant.with_timezone(&Utc);
-    }
-    let before = Duration::hours(3);
-    match zone.from_local_datetime(&(local - before)).earliest() {
-        Some(earlier) => (earlier + before).with_timezone(&Utc),
-        None => local.and_utc(),
-    }
+pub(crate) fn local_instant(zone: &TimeZone, local: DateTime) -> Timestamp {
+    zone.to_timestamp(local)
+        .or_else(|_| TimeZone::UTC.to_timestamp(local))
+        .unwrap_or(if local.year() < 0 {
+            Timestamp::MIN
+        } else {
+            Timestamp::MAX
+        })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
@@ -137,11 +136,6 @@ pub fn supersedes(newer: &Invitation, older: &Invitation) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use std::str::FromStr;
-
-    use calcard::common::timezone::Tz;
-    use chrono::FixedOffset;
-
     use super::*;
     use crate::test_support::{at, day, floating, invitation, utc};
 
@@ -208,8 +202,8 @@ mod tests {
         assert!(!supersedes(&occurrence, &series));
     }
 
-    fn zone(name: &str) -> Tz {
-        Tz::from_str(name).expect("a zone the test names")
+    fn zone(name: &str) -> TimeZone {
+        TimeZone::get(name).expect("a zone the test names")
     }
 
     #[test]
@@ -231,7 +225,7 @@ mod tests {
             utc("2026-10-06T14:00:00Z")
         );
         assert_eq!(
-            ten.instant_in(&FixedOffset::east_opt(2 * 3600).expect("an offset")),
+            ten.instant_in(&TimeZone::fixed(jiff::tz::offset(2))),
             utc("2026-10-06T08:00:00Z")
         );
     }

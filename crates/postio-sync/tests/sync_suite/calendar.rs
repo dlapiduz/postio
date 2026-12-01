@@ -1,4 +1,5 @@
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use postio_dav::{FakeCalendars, Fault};
 use postio_model::calendar::{
     ConflictField, ConflictResolution, ConflictSide, EventConflict, FieldValue,
@@ -10,16 +11,16 @@ use postio_storage::repository::{CalendarRepository, ChangeKind, EgressLogReposi
 use postio_storage::test_support;
 use postio_sync::caldav::sync_account;
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap()
+fn now() -> Timestamp {
+    "2026-11-23T09:00:00Z".parse().unwrap()
 }
 
-fn event(uid: &str, title: &str, location: &str, start: DateTime<Utc>) -> Vec<u8> {
+fn event(uid: &str, title: &str, location: &str, start: Timestamp) -> Vec<u8> {
     format!(
         "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:{uid}\r\n\
          DTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDURATION:PT30M\r\nSUMMARY:{title}\r\n\
          LOCATION:{location}\r\nSEQUENCE:0\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
-        start.format("%Y%m%dT%H%M%SZ")
+        start.strftime("%Y%m%dT%H%M%SZ")
     )
     .into_bytes()
 }
@@ -45,11 +46,9 @@ async fn world() -> World {
             "near@example.com",
             "Standup",
             "Room 2",
-            now() + Duration::days(1),
+            now() + SignedDuration::from_hours(24),
         ),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() + Duration::days(1),
-        )),
+        Some(now() + SignedDuration::from_hours(24)),
     );
     fake.store(
         "work",
@@ -58,11 +57,9 @@ async fn world() -> World {
             "far@example.com",
             "Old review",
             "",
-            now() - Duration::days(900),
+            now() - SignedDuration::from_hours(900 * 24),
         ),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() - Duration::days(900),
-        )),
+        Some(now() - SignedDuration::from_hours(900 * 24)),
     );
     World {
         database,
@@ -72,9 +69,15 @@ async fn world() -> World {
 }
 
 async fn sync(world: &World) -> postio_sync::caldav::Synced {
-    sync_account(&world.database, &world.fake, world.account, now(), &Utc)
-        .await
-        .expect("synced")
+    sync_account(
+        &world.database,
+        &world.fake,
+        world.account,
+        now(),
+        &TimeZone::UTC,
+    )
+    .await
+    .expect("synced")
 }
 
 async fn calendar(world: &World, href: &str) -> CalendarId {
@@ -100,9 +103,14 @@ async fn held(world: &World, href: &str) -> Option<HeldEvent> {
 
 async fn change_here(world: &World, href: &str, edits: postio_calendar::Edits) {
     let before = held(world, href).await.expect("held");
-    let after = postio_calendar::patch(&before.object, &edits, &postio_calendar::Scope::All, &Utc)
-        .expect("patched")
-        .object;
+    let after = postio_calendar::patch(
+        &before.object,
+        &edits,
+        &postio_calendar::Scope::All,
+        &TimeZone::UTC,
+    )
+    .expect("patched")
+    .object;
     let connection = world.database.connect().await.expect("checkout");
     postio_sync::calendar::store_object_on(
         &connection,
@@ -114,7 +122,7 @@ async fn change_here(world: &World, href: &str, edits: postio_calendar::Edits) {
             my_partstat: None,
             source_message: None,
         },
-        &Utc,
+        &TimeZone::UTC,
         now(),
     )
     .await
@@ -126,7 +134,7 @@ async fn change_here(world: &World, href: &str, edits: postio_calendar::Edits) {
             ChangeKind::Update,
             Some((&before.object, before.etag.as_deref())),
             before.href.as_deref(),
-            postio_model::chrono_bridge::to_timestamp(now()),
+            now(),
         )
         .await
         .expect("recorded");
@@ -167,11 +175,9 @@ async fn the_next_sync_asks_only_for_changes_since_its_token() {
             "near@example.com",
             "Standup (moved)",
             "Room 3",
-            now() + Duration::days(1),
+            now() + SignedDuration::from_hours(24),
         ),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() + Duration::days(1),
-        )),
+        Some(now() + SignedDuration::from_hours(24)),
     );
     world.fake.remove("work", "far.ics");
     let before = world.fake.requests().len();
@@ -197,11 +203,7 @@ async fn an_expired_token_starts_that_calendar_over() {
     {
         let connection = world.database.connect().await.expect("checkout");
         CalendarRepository::new(&connection)
-            .set_synced(
-                work,
-                Some("a-token-the-server-forgot"),
-                postio_model::chrono_bridge::to_timestamp(now()),
-            )
+            .set_synced(work, Some("a-token-the-server-forgot"), now())
             .await
             .expect("set");
     }
@@ -240,11 +242,9 @@ async fn a_change_the_server_also_changed_merges_when_the_fields_differ() {
             "near@example.com",
             "Standup",
             "Room 9",
-            now() + Duration::days(1),
+            now() + SignedDuration::from_hours(24),
         ),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() + Duration::days(1),
-        )),
+        Some(now() + SignedDuration::from_hours(24)),
     );
 
     let synced = sync(&world).await;
@@ -282,11 +282,9 @@ async fn the_same_field_changed_on_both_sides_is_a_conflict_and_nothing_is_lost(
             "near@example.com",
             "Theirs",
             "Room 2",
-            now() + Duration::days(1),
+            now() + SignedDuration::from_hours(24),
         ),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() + Duration::days(1),
-        )),
+        Some(now() + SignedDuration::from_hours(24)),
     );
 
     let synced = sync(&world).await;
@@ -326,17 +324,15 @@ fn server_title(world: &World, title: &str) {
             "near@example.com",
             title,
             "Room 2",
-            now() + Duration::days(1),
+            now() + SignedDuration::from_hours(24),
         ),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() + Duration::days(1),
-        )),
+        Some(now() + SignedDuration::from_hours(24)),
     );
 }
 
 async fn resolve(world: &World, event: EventId, resolution: ConflictResolution) {
     let connection = world.database.connect().await.expect("checkout");
-    postio_sync::caldav::resolve_conflict(&connection, event, &resolution, now(), &Utc)
+    postio_sync::caldav::resolve_conflict(&connection, event, &resolution, now(), &TimeZone::UTC)
         .await
         .expect("resolved");
 }
@@ -476,10 +472,13 @@ async fn a_refused_change_fails_and_the_calendar_reads_as_read_only() {
     world.fake.store(
         "holidays",
         "new-year.ics",
-        &event("ny@example.com", "New Year", "", now() + Duration::days(40)),
-        Some(postio_model::chrono_bridge::to_timestamp(
-            now() + Duration::days(40),
-        )),
+        &event(
+            "ny@example.com",
+            "New Year",
+            "",
+            now() + SignedDuration::from_hours(40 * 24),
+        ),
+        Some(now() + SignedDuration::from_hours(40 * 24)),
     );
     sync(&world).await;
     let holidays = calendar(&world, "holidays").await;
@@ -500,7 +499,7 @@ async fn a_refused_change_fails_and_the_calendar_reads_as_read_only() {
                 ChangeKind::Update,
                 Some((&before.object, before.etag.as_deref())),
                 before.href.as_deref(),
-                postio_model::chrono_bridge::to_timestamp(now()),
+                now(),
             )
             .await
             .expect("recorded");
@@ -529,7 +528,14 @@ async fn every_connection_is_a_caldav_row_in_the_egress_log() {
     sync(&world).await;
     let unreachable = FakeCalendars::new();
     unreachable.fail_next(Fault::Unreachable);
-    let failed = sync_account(&world.database, &unreachable, world.account, now(), &Utc).await;
+    let failed = sync_account(
+        &world.database,
+        &unreachable,
+        world.account,
+        now(),
+        &TimeZone::UTC,
+    )
+    .await;
     assert!(failed.is_err());
 
     let connection = world.database.connect().await.expect("checkout");
@@ -564,7 +570,12 @@ async fn an_event_made_here_is_created_there_and_one_deleted_here_goes_there() {
     let world = world().await;
     sync(&world).await;
     let work = calendar(&world, "work").await;
-    let ics = event("new@example.com", "Planning", "", now() + Duration::days(3));
+    let ics = event(
+        "new@example.com",
+        "Planning",
+        "",
+        now() + SignedDuration::from_hours(3 * 24),
+    );
     {
         let connection = world.database.connect().await.expect("checkout");
         let made = postio_sync::calendar::store_object_on(
@@ -577,21 +588,14 @@ async fn an_event_made_here_is_created_there_and_one_deleted_here_goes_there() {
                 my_partstat: None,
                 source_message: None,
             },
-            &Utc,
+            &TimeZone::UTC,
             now(),
         )
         .await
         .expect("stored");
         let calendars = CalendarRepository::new(&connection);
         calendars
-            .record_change(
-                Some(made),
-                work,
-                ChangeKind::Create,
-                None,
-                None,
-                postio_model::chrono_bridge::to_timestamp(now()),
-            )
+            .record_change(Some(made), work, ChangeKind::Create, None, None, now())
             .await
             .expect("recorded");
         let near = calendars
@@ -606,7 +610,7 @@ async fn an_event_made_here_is_created_there_and_one_deleted_here_goes_there() {
                 ChangeKind::Delete,
                 Some((&near.object, near.etag.as_deref())),
                 near.href.as_deref(),
-                postio_model::chrono_bridge::to_timestamp(now()),
+                now(),
             )
             .await
             .expect("recorded");

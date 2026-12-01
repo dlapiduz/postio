@@ -2,7 +2,6 @@ use std::collections::HashMap;
 
 use jiff::{SignedDuration, Timestamp};
 use postio_model::calendar::AgendaAnchor;
-use postio_model::chrono_bridge::{from_timestamp, to_timestamp};
 use postio_model::ids::EventId;
 use postio_model::listing::StoreError;
 use postio_storage::Store;
@@ -46,15 +45,13 @@ pub async fn plan_reminders(
                 .unwrap_or_default();
             slot.insert(found);
         }
-        for due in postio_calendar::due_times(
-            &alarms[&occurrence.event],
-            from_timestamp(occurrence.start),
-            from_timestamp(occurrence.end),
-        ) {
+        for due in
+            postio_calendar::due_times(&alarms[&occurrence.event], occurrence.start, occurrence.end)
+        {
             planned.push(PlannedReminder {
                 event: occurrence.event,
                 occurrence: occurrence.start,
-                due: to_timestamp(due),
+                due,
             });
         }
     }

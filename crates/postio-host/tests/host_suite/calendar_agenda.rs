@@ -1,8 +1,6 @@
-use chrono::FixedOffset;
 use jiff::{SignedDuration, Timestamp};
 use postio_host::calendar::{NewObject, agenda_page, store_object};
 use postio_model::calendar::{AgendaAnchor, AgendaEntry};
-use postio_model::chrono_bridge::from_timestamp;
 use postio_model::ids::EventId;
 use postio_storage::Store;
 use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
@@ -37,8 +35,8 @@ async fn store(database: &Store, ics: &[u8]) -> EventId {
             my_partstat: None,
             source_message: None,
         },
-        &chrono::Utc,
-        from_timestamp(now()),
+        &jiff::tz::TimeZone::UTC,
+        now(),
     )
     .await
     .expect("stored")
@@ -54,7 +52,7 @@ async fn local_calendar(database: &Store) -> postio_model::ids::CalendarId {
 }
 
 async fn page(database: &Store, anchor: AgendaAnchor, limit: u32) -> Vec<AgendaEntry> {
-    agenda_page(database, anchor, limit, &chrono::Utc, now())
+    agenda_page(database, anchor, limit, &jiff::tz::TimeZone::UTC, now())
         .await
         .expect("a page")
 }
@@ -179,7 +177,7 @@ async fn an_object_s_occurrences_land_at_their_instants_with_the_moved_one_named
 async fn a_floating_time_is_placed_on_the_local_clock_when_stored() {
     let database = test_support::memory().await;
     let calendar = local_calendar(&database).await;
-    let new_york = FixedOffset::west_opt(5 * 3600).unwrap();
+    let new_york = jiff::tz::TimeZone::fixed(jiff::tz::offset(-5));
     store_object(
         &database,
         NewObject {
@@ -191,7 +189,7 @@ async fn a_floating_time_is_placed_on_the_local_clock_when_stored() {
             source_message: None,
         },
         &new_york,
-        from_timestamp(now()),
+        now(),
     )
     .await
     .expect("stored");

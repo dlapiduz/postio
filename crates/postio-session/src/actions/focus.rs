@@ -325,8 +325,8 @@ impl Actions {
                 my_partstat: Some(partstat.to_owned()),
                 source_message: Some(row.id),
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(now),
+            &jiff::tz::TimeZone::system(),
+            now,
         )
         .await
         .map_err(|error| CommandError::rejected(error.to_string()))?;
@@ -437,8 +437,8 @@ impl Actions {
                 my_partstat: Some(partstat.to_owned()),
                 source_message: Some(message),
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            Timestamp::now(),
         )
         .await;
         if stored.is_err() {

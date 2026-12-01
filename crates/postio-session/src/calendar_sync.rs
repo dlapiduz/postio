@@ -2,7 +2,6 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
-use chrono::{DateTime, Utc};
 use postio_core::Event;
 use postio_core::bridge::EventSink;
 use postio_dav::{CalendarBackend, DavError};
@@ -18,7 +17,7 @@ pub const UNSEEN_EVERY: Duration = Duration::from_secs(15 * 60);
 
 pub type Backends = Arc<dyn Fn(AccountId) -> Option<Arc<dyn CalendarBackend>> + Send + Sync>;
 
-pub type Clock = Arc<dyn Fn() -> DateTime<Utc> + Send + Sync>;
+pub type Clock = Arc<dyn Fn() -> jiff::Timestamp + Send + Sync>;
 
 type Troubles = Arc<Mutex<BTreeMap<AccountId, SyncTrouble>>>;
 
@@ -123,8 +122,14 @@ async fn round_changed_anything(
             continue;
         };
         let now = clock();
-        let outcome =
-            sync_account(database, backend.as_ref(), account.id, now, &chrono::Local).await;
+        let outcome = sync_account(
+            database,
+            backend.as_ref(),
+            account.id,
+            now,
+            &jiff::tz::TimeZone::system(),
+        )
+        .await;
         let mut troubles = troubles.lock().expect("never poisoned");
         match outcome {
             Ok(synced) => {
@@ -137,10 +142,7 @@ async fn round_changed_anything(
                 let since = troubles
                     .get(&account.id)
                     .filter(|was| was.kind == kind)
-                    .map_or_else(
-                        || postio_model::chrono_bridge::to_timestamp(now),
-                        |was| was.since,
-                    );
+                    .map_or_else(|| now, |was| was.since);
                 let trouble = SyncTrouble { kind, since };
                 changed |= troubles.insert(account.id, trouble) != Some(trouble);
             }

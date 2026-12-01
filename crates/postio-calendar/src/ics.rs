@@ -7,6 +7,8 @@ use ical::prop::{IcalProp, IcalPropKind, IcalPropName};
 use ical::tree::cst::IcalCst;
 use ical::tz::IcalTz;
 use ical::value::IcalValue;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 use crate::CalendarError;
 
@@ -103,10 +105,9 @@ pub(crate) fn raw_value(prop: &IcalProp<'_>) -> String {
     }
 }
 
-fn civil(at: chrono::NaiveDateTime) -> ical::recur::IcalRecurDateTime {
-    use chrono::{Datelike, Timelike};
+fn civil(at: jiff::civil::DateTime) -> ical::recur::IcalRecurDateTime {
     ical::recur::IcalRecurDateTime {
-        year: at.year(),
+        year: i32::from(at.year()),
         month: at.month() as u8,
         day: at.day() as u8,
         hour: at.hour() as u8,
@@ -115,27 +116,27 @@ fn civil(at: chrono::NaiveDateTime) -> ical::recur::IcalRecurDateTime {
     }
 }
 
-pub(crate) fn zone_local(
-    tzid: &str,
-    at: chrono::DateTime<chrono::Utc>,
-) -> Option<chrono::NaiveDateTime> {
-    use chrono::Datelike;
-    let zone = ical::tzdb::zone(tzid, at.year() + 1)?;
-    let local = zone.local(at.timestamp());
-    chrono::NaiveDate::from_ymd_opt(local.year, u32::from(local.month), u32::from(local.day))?
-        .and_hms_opt(
-            u32::from(local.hour),
-            u32::from(local.minute),
-            u32::from(local.second),
-        )
+pub(crate) fn utc_year(at: Timestamp) -> i32 {
+    i32::from(TimeZone::UTC.to_datetime(at).year())
 }
 
-pub(crate) fn zone_instant(
-    tzid: &str,
-    at: chrono::NaiveDateTime,
-) -> Option<chrono::DateTime<chrono::Utc>> {
-    use chrono::Datelike;
-    let zone = ical::tzdb::zone(tzid, at.year() + 1)?;
+pub(crate) fn zone_local(tzid: &str, at: Timestamp) -> Option<jiff::civil::DateTime> {
+    let zone = ical::tzdb::zone(tzid, utc_year(at) + 1)?;
+    let local = zone.local(at.as_second());
+    jiff::civil::DateTime::new(
+        i16::try_from(local.year).ok()?,
+        i8::try_from(local.month).ok()?,
+        i8::try_from(local.day).ok()?,
+        i8::try_from(local.hour).ok()?,
+        i8::try_from(local.minute).ok()?,
+        i8::try_from(local.second).ok()?,
+        0,
+    )
+    .ok()
+}
+
+pub(crate) fn zone_instant(tzid: &str, at: jiff::civil::DateTime) -> Option<Timestamp> {
+    let zone = ical::tzdb::zone(tzid, i32::from(at.year()) + 1)?;
     let wanted = civil(at);
-    chrono::DateTime::from_timestamp(zone.resolve(wanted).instant(wanted)?, 0)
+    Timestamp::from_second(zone.resolve(wanted).instant(wanted)?).ok()
 }

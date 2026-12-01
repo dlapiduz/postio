@@ -84,8 +84,8 @@ async fn put(database: &Store, calendar: CalendarId, ics: &[u8], partstat: Optio
             my_partstat: partstat.map(str::to_owned),
             source_message: None,
         },
-        &chrono::Utc,
-        postio_model::chrono_bridge::from_timestamp(now()),
+        &jiff::tz::TimeZone::UTC,
+        now(),
     )
     .await
     .expect("stored");
@@ -97,7 +97,7 @@ async fn store(database: &Store, ics: &[u8]) {
 }
 
 async fn within(database: &Store, from: Timestamp, to: Timestamp) -> Vec<RangeOccurrence> {
-    occurrences_in(database, from, to, &chrono::Utc, now())
+    occurrences_in(database, from, to, &jiff::tz::TimeZone::UTC, now())
         .await
         .expect("a range")
 }
@@ -568,7 +568,7 @@ async fn an_occurrence_clashes_with_timed_events_that_overlap_it_and_not_with_ba
     let found = clashes(
         &database,
         ClashQuery::Occurrence(review),
-        &chrono::Utc,
+        &jiff::tz::TimeZone::UTC,
         now(),
     )
     .await
@@ -585,7 +585,7 @@ async fn clashes_leave_out_all_day_declined_and_cancelled_events_and_the_event_i
     let found = clashes(
         &database,
         ClashQuery::Occurrence(review),
-        &chrono::Utc,
+        &jiff::tz::TimeZone::UTC,
         now(),
     )
     .await
@@ -610,7 +610,7 @@ async fn a_proposed_time_not_yet_stored_clashes_with_what_it_overlaps() {
             end: at(10, 5, 12, 0),
             uid: None,
         },
-        &chrono::Utc,
+        &jiff::tz::TimeZone::UTC,
         now(),
     )
     .await
@@ -630,7 +630,7 @@ async fn an_invitation_s_own_uid_already_stored_on_another_calendar_does_not_cla
             end: at(10, 5, 11, 0),
             uid: Some("over@example.com".to_owned()),
         },
-        &chrono::Utc,
+        &jiff::tz::TimeZone::UTC,
         now(),
     )
     .await
@@ -646,7 +646,7 @@ async fn a_clash_costs_a_fixed_number_of_statements() {
     let _ = clashes(
         &database,
         ClashQuery::Occurrence(review),
-        &chrono::Utc,
+        &jiff::tz::TimeZone::UTC,
         now(),
     )
     .await;
@@ -655,7 +655,7 @@ async fn a_clash_costs_a_fixed_number_of_statements() {
         let _ = clashes(
             &database,
             ClashQuery::Occurrence(review),
-            &chrono::Utc,
+            &jiff::tz::TimeZone::UTC,
             now(),
         )
         .await;

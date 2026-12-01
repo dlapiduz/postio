@@ -3,7 +3,6 @@ use postio_ffi::{
     CalendarCardLineFfi, CalendarScreenFfi, CalendarViewFfi, SectionFfi, Session, SessionOptions,
     SurfaceKindFfi, UiEvent,
 };
-use postio_model::chrono_bridge::{from_timestamp, from_zoned};
 use postio_storage::repository::CalendarRepository;
 use postio_storage::test_support;
 
@@ -47,8 +46,8 @@ async fn seed_tomorrow(database: &postio_storage::Store) {
                 my_partstat: None,
                 source_message: None,
             },
-            &from_zoned(&now).timezone(),
-            from_timestamp(now.timestamp()),
+            now.time_zone(),
+            now.timestamp(),
         )
         .await
         .expect("stored");
