@@ -35,10 +35,11 @@ ignore = [
     # No fix to take; revisit when oo7 0.7 is stable.
     { id = "RUSTSEC-2026-0370", reason = "unmaintained notice for zvariant via oo7; no patched release, no vulnerability" },
     # chrono is unmaintained (chronotope/chrono#1768), not vulnerable, with
-    # no release that fixes it. 29 of the workspace's crates use it
-    # directly and more arrive through dependencies, so leaving it is a
-    # migration (to jiff or time), not a version bump.
-    { id = "RUSTSEC-2026-0543", reason = "unmaintained notice for chrono; no patched release, no vulnerability; leaving it is a migration" },
+    # no release that fixes it. Postio's own code is on jiff (#2145); chrono
+    # still arrives through imap-types and imap-codec (io-imap), calcard
+    # with chrono-tz, and turso_core and turso_ext, and postio-calendar
+    # converts at calcard's edge. Revisit as each of them moves.
+    { id = "RUSTSEC-2026-0543", reason = "unmaintained notice for chrono via imap-types, calcard and turso_core; no patched release, no vulnerability" },
     # rsa (Marvin) and crypto-bigint 0.5 leak *secret* keys through timing.
     # They arrive only through rPGP in postio-signature, which verifies with
     # public keys and holds no secret; check-crate-boundaries.py keeps them
