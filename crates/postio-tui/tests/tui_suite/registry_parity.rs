@@ -24,6 +24,8 @@ const NOT_YET: &[(&str, &str)] = &[
     ("unfold_part", "specs/016-message-authenticity T023"),
     ("accept_key", "specs/016-message-authenticity T042"),
     ("forget_key", "specs/016-message-authenticity T042"),
+    ("rename_folder", "#2368"),
+    ("delete_folder", "#2368"),
 ];
 
 fn key_event(chord: &Chord) -> KeyEvent {
