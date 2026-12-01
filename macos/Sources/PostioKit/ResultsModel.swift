@@ -10,6 +10,7 @@ public protocol ResultsEngine: AnyObject {
     /// The People tab's row at `position`, or `nil` past the last.
     func focusSearchPerson(_ position: UInt64) -> PersonRowFfi?
     func focusSearchPoint(_ position: UInt64)
+    func focusSearchOpen(_ position: UInt64)
     func focusSearchTab(_ tab: ResultsTabFfi)
     func focusSearchOrder(_ order: ConversationOrderFfi)
     func invoke(_ id: String)
@@ -229,8 +230,8 @@ public final class ResultsModel {
     }
 
     public func open(card position: UInt64) {
-        point(card: position)
-        engine.invoke(ResultsCommand.open)
+        guard isFiles, position < results else { return }
+        engine.focusSearchOpen(position)
     }
 
     /// `cursor` moves without a frame, so where the ring is comes from there.
@@ -247,8 +248,8 @@ public final class ResultsModel {
     }
 
     public func open(person position: UInt64) {
-        point(person: position)
-        engine.invoke(ResultsCommand.open)
+        guard isPeople, position < results else { return }
+        engine.focusSearchOpen(position)
     }
 
     /// A header is not a result and a line under one has no click of its own (the keys reach it).
@@ -259,8 +260,7 @@ public final class ResultsModel {
 
     public func open(tableRow: Int) {
         guard case let .row(position) = item(at: tableRow) else { return }
-        engine.focusSearchPoint(position)
-        engine.invoke(ResultsCommand.open)
+        engine.focusSearchOpen(position)
     }
 
     public func pick(_ tab: ResultsTabFfi) { engine.focusSearchTab(tab) }
@@ -333,7 +333,6 @@ public final class ResultsModel {
 }
 
 public enum ResultsCommand {
-    public static let open = "open_message"
     public static let back = "back"
     public static let historyBack = "history_back"
     public static let historyForward = "history_forward"
