@@ -36,7 +36,7 @@ Several are enforced in code.
   | Something the user must answer before anything else | A confirmation; say why in the issue |
   | Something the user wants *alongside* the main window | A real non-modal window, opt-in only |
 
-  A confirmation claims nothing else matters until resolved: almost never true in a mail client, never for an action undo could reverse. If the action can carry `Recovery::Undo`, it needs no confirmation. Detached windows are opt-in: popping the composer out is a command (`pop_out`), not what `c` does.
+  A confirmation claims nothing else matters until resolved: almost never true in a mail client, never for an action undo could reverse. If the action can carry `Recovery::Undo`, it needs no confirmation. Detached windows are opt-in: popping the composer out is `pop_out`, not what `c` does.
 - **The app teaches itself.** A control shows its key inside it, the command bar shows each command's key, `?` opens the key map. Users learn the keyboard by using the app.
 
 ## 2. Say the same word every time

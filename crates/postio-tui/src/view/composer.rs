@@ -38,8 +38,6 @@ pub fn screen(
         );
     };
 
-    // A terminal has no second window, so `pop_out` has no key here (#2241): a click takes the
-    // whole screen.
     let detach = "Detach";
     frame.render_widget(
         Line::styled(detach, dim),

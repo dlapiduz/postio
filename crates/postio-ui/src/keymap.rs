@@ -450,8 +450,6 @@ impl KeyContext {
             Self::CalendarWindow => &[Self::CalendarWindow, Self::Global],
             Self::CalendarsPopover => &[Self::CalendarsPopover, Self::Global],
             Self::CalendarConflict => &[Self::CalendarConflict, Self::Global],
-            // Over `Composer`: every composer verb works in its own window, and `pop_in` wins the
-            // chord `pop_out` has there.
             Self::ComposerWindow => &[Self::ComposerWindow, Self::Composer, Self::Global],
         }
     }

@@ -681,8 +681,6 @@ impl FocusWindow {
     /// The whole keyboard path in one call: a test presses a key through it without synthesizing a
     /// GDK event, which GTK4 gives no supported way to do.
     pub fn handle_key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
-        // As the Calendar window's keys are: the controller's focused window decides, so a key
-        // here before that window's activation is told is still the composition's.
         if self.key_context() == KeyContext::ComposerWindow
             && let Some(compose) = self.compose()
         {
@@ -5791,8 +5789,6 @@ impl FocusWindow {
         });
     }
 
-    // The controller's surfaces are told nothing here: it moved the composer off its stack, or
-    // back on, itself.
     fn composer_window(&self, open: bool) {
         let Some(compose) = self.compose() else {
             return;
@@ -5812,8 +5808,6 @@ impl FocusWindow {
         }
         compose.composer().detach();
         if let Some(host) = compose.composer().detached_window() {
-            // The main window's and the dialog's classes: the composer's type and styles are
-            // scoped to them, so the same composer looks the same in either host.
             host.add_css_class("focus-window");
             host.add_css_class(crate::compose::NAME);
             host.connect_is_active_notify(glib::clone!(
@@ -5840,7 +5834,6 @@ impl FocusWindow {
         });
     }
 
-    // However it closed (Send, Esc, its X), a popped-out composition is the controller's to end.
     pub(crate) fn composer_closed(&self) {
         if self.imp().composer_popped.replace(false)
             && let Some(pane) = self.pane()

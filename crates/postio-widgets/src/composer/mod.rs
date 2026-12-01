@@ -229,8 +229,6 @@ pub trait ComposerHost {
     fn add_action(&self, action: &gio::SimpleAction);
     fn connect_command(&self, handler: Box<dyn Fn(CommandId)>);
     fn keymap(&self) -> Keymap;
-    /// `true` when the host ran `id` itself: moving or closing the window the composer is in is
-    /// the host's, not the composer's.
     fn window_command(&self, _id: CommandId) -> bool {
         false
     }

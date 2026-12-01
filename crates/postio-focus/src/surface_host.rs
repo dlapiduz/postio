@@ -32,13 +32,11 @@ impl FocusController {
         }
     }
 
-    // The Mac's compose is a window of its own already.
     fn pop_composer_out(&mut self) -> Vec<Step> {
         if self.compose.popped || self.policy.platform == Platform::Apple {
             return Vec::new();
         }
         self.compose.popped = true;
-        // Dismissed without `CloseSurface`: the composition is moving, not ending.
         self.surfaces.dismiss(SurfaceKind::Composer);
         self.focused = Window::Composer;
         vec![

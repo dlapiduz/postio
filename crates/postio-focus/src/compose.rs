@@ -225,7 +225,6 @@ impl FocusController {
         message: Option<MessageId>,
         rows: Option<&dyn Rows>,
     ) -> Vec<Step> {
-        // One composition at a time: the one in its own window is not replaced behind its back.
         if self.compose.popped {
             self.focused = Window::Composer;
             return vec![Step::Show(Intent::PresentWindow(Window::Composer))];
