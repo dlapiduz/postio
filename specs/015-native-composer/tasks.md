@@ -162,7 +162,7 @@ is a guard and says so.
 - [ ] T070 [US6] ⛔ 014 The picker at the caret on the frame, the toolbar's new buttons and their overflow; then the Mac's SwiftUI picker (Mac session); `/ux-review`. (014 T064)
 - [ ] T071 [US6] ⛔ 014 **Red:** US5's scenarios 1 to 5 and `formatting-table.toml`. (014 T065)
 - [ ] T072 [US6] ⛔ 014 Delimiter-row sequence, table picker, cell navigation; draw the grid; PNG loop and `/ux-review`. The table `apply` arms (014 T056) land first, here: each pinned linear in its block, cases first. (014 T056, T066)
-- [ ] T073 [US6] ⛔ 014 `paste_markdown` on the native surface. (014 T067)
+- [x] T073 [US6] `paste_markdown` on the native surface. (014 T067) **Done:** `GRAPHICAL_MAIL`, since the terminal's body is Markdown already; the Mac's half is #2438
 - [ ] T074 [US6] ⛔ 014 The remote image chip drawn inline, pressing `attach_remote_image`. (014 T068)
 - [ ] T075 [US6] ⛔ 014 Assert no FR-029 refusal remains. Land it. (014 T069) **Done but** Table, which waits for T072's table edits
 
