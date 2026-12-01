@@ -6,8 +6,7 @@ import SwiftUI
 import os
 
 /// Holds the session or the reason the store would not open. An ad-hoc-signed build has a new
-/// code identity on every rebuild, so the Keychain asks again each time and the app must render
-/// that.
+/// code identity on every rebuild, so the Keychain asks again each time and the app must render that.
 // `@MainActor`: everything it holds is, the table and the views that read it.
 @MainActor
 @Observable
@@ -1195,7 +1194,7 @@ final class Engine {
         case .open:
             placesPopover?.anchor = placesAnchor
             placesPopover?.show()
-        case .entries:
+        case .entries, .renaming:
             placesPopover?.reload()
         case .place:
             break
@@ -1203,8 +1202,7 @@ final class Engine {
     }
 
     /// The popover closed: the keyboard goes back to the list, unless what
-    /// was opened from it is the bar (a label is its search), which holds
-    /// the keyboard now.
+    /// was opened from it is the bar (a label is its search), which holds the keyboard now.
     private func placesClosed() {
         guard commandBar?.isOpen != true else { return }
         guard let table = focusTable?.tableView, let window = table.window else { return }
@@ -1539,8 +1537,7 @@ final class Engine {
         }
     }
 
-    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`,
-    /// `@reply`):
+    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`, `@reply`):
     /// the `POSTIO_DEMO_KEYS` format has no pointer. `false` for any other key.
     private func replayClick(_ key: KeyEvent.Reduced) -> Bool {
         guard key.name == nil, let word = key.character, word.hasPrefix("@"), word.count > 1 else { return false }
@@ -1758,6 +1755,8 @@ final class Engine {
                 return true
             }
         }
+        // The folder verbs are about the highlighted place, for the same reason.
+        if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
             composer?.model?.dismissSuggestions()
@@ -1772,6 +1771,9 @@ final class Engine {
             }
         case Intercepted.clearListMail where keyWindow.current == .message && messageWindow?.displayed != nil:
             messageWindow?.takeUpOffer()
+        case Intercepted.back where places?.renaming != nil:
+            places?.renameCancelled()
+            placesPopover?.reload()
         case Intercepted.back where placesPopover?.isShown == true:
             placesPopover?.close()
         case Intercepted.contactsSync:

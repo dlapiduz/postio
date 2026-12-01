@@ -215,6 +215,16 @@ public final class PostioSession {
 
     public func focusPlacesPlaceholder() -> String { inner.focusPlacesPlaceholder() }
 
+    public func focusPlaceVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPlaceVerb(token: token, verb: verb)
+    }
+
+    public func focusRenameFolderTo(_ token: UInt64, name: String) {
+        inner.focusRenameFolderTo(token: token, name: name)
+    }
+
+    public func focusPlacesRenamingFooter() -> String { inner.focusPlacesRenamingFooter() }
+
     public func focusPickerTyped(_ text: String) { inner.focusPickerTyped(text: text) }
 
     public func focusPickerChoose(_ token: UInt64) { inner.focusPickerChoose(token: token) }
@@ -543,8 +553,7 @@ public final class PostioSession {
         MenuPlan.accelerator(among: bindings(for: command))
     }
 
-    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does
-    /// `⌘R`.
+    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does `⌘R`.
     public func bindings(for command: String) -> [String] {
         inner.bindingsFor(command: command)
     }
@@ -559,8 +568,7 @@ public final class PostioSession {
         inner.richHtmlOf(text: text)
     }
 
-    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers
-    /// agree.
+    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers agree.
     public func narrowPaste(_ html: String) -> PastedFfi {
         inner.narrowPaste(html: html)
     }

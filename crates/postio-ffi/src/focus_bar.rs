@@ -109,8 +109,7 @@ pub enum PlaceMarkFfi {
         role: MailboxRoleFfi,
     },
     Dot {
-        /// Its stored colour, `#rrggbb`; `None` for one the frontend picks
-        /// from the name.
+        /// Its stored colour, `#rrggbb`; `None` for one the frontend picks from the name.
         color: Option<String>,
     },
     /// Filtered's own mark: drawn with Archive's role it read as a second Archive.
@@ -123,8 +122,7 @@ pub struct PlaceEntryFfi {
     /// places are read again (`FocusPlacesChanged`).
     pub token: u64,
     /// The section it is listed under: "Mailboxes", "Folders", "Labels".
-    /// Entries come in section order, so a heading goes wherever this
-    /// changes.
+    /// Entries come in section order, so a heading goes wherever this changes.
     pub section: String,
     pub name: String,
     /// What it says on the right: its conversations, or "186 today".
@@ -134,14 +132,21 @@ pub struct PlaceEntryFfi {
     pub footer: String,
     pub failure: Option<String>,
     pub failure_label: Option<String>,
+    /// Registry ids: rename, and delete only while empty. None for a mailbox or a label.
+    pub verbs: Vec<String>,
 }
 
 impl PlaceEntryFfi {
     fn of(token: u64, entry: postio_ui::places::Entry) -> Self {
         let footer = postio_ui::places::footer(Some(&entry));
         let failure_label = entry.failure.as_ref().map(|_| entry.failure_label());
+        let verbs = postio_ui::places::folder_verbs(&entry)
+            .into_iter()
+            .map(|verb| verb.to_string())
+            .collect();
         PlaceEntryFfi {
             token,
+            verbs,
             section: entry.section.title().to_owned(),
             mark: match entry.mark {
                 _ if entry.command == Some(postio_core::CommandId::GoToFiltered) => {
@@ -208,6 +213,25 @@ impl Session {
 
     pub fn focus_places_placeholder(&self) -> String {
         postio_ui::places::FILTER_PLACEHOLDER.to_owned()
+    }
+
+    /// Rename answers `FocusRenameFolder`; delete acts at once, or is refused out loud. A row
+    /// that takes neither refuses the same way, so the words stay the controller's.
+    pub fn focus_place_verb(&self, token: u64, verb: String) {
+        let Ok(postio_core::ActionId::Builtin(verb)) = verb.parse() else {
+            return;
+        };
+        self.focus_driver()
+            .input(postio_focus::Input::PlaceVerb { token, verb });
+    }
+
+    pub fn focus_rename_folder_to(&self, token: u64, name: String) {
+        self.focus_driver()
+            .input(postio_focus::Input::RenameFolderTo { token, name });
+    }
+
+    pub fn focus_places_renaming_footer(&self) -> String {
+        postio_ui::places::renaming_footer()
     }
 }
 

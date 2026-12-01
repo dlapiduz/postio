@@ -68,8 +68,7 @@ pub enum UiEvent {
         messages: Vec<i64>,
     },
     /// An open thread window or expansion re-reads its `ThreadView`; `members_added` drives the
-    /// new-reply banner.
-    /// Once per thread per pass.
+    /// new-reply banner. Once per thread per pass.
     ThreadChanged {
         account: i64,
         thread: i64,
@@ -135,8 +134,7 @@ pub enum UiEvent {
         /// "3 selected", or nothing with nothing selected.
         summary: Option<String>,
     },
-    /// The list's one heading while `!` narrows it, or back to the day
-    /// headings with none.
+    /// The list's one heading while `!` narrows it, or back to the day headings with none.
     FocusHeading {
         /// "Has action · 7".
         text: Option<String>,
@@ -196,8 +194,7 @@ pub enum UiEvent {
     FocusContactsCursor {
         index: Option<u32>,
     },
-    /// The card beside the Contacts list: draw it whole, or empty while it
-    /// is read.
+    /// The card beside the Contacts list: draw it whole, or empty while it is read.
     FocusContactsCard {
         card: Option<crate::focus_contacts::ContactCardViewFfi>,
     },
@@ -229,8 +226,7 @@ pub enum UiEvent {
     FocusThreadBar {
         view: crate::focus_thread_bar::ThreadBarFfi,
     },
-    /// The line above the subject, "Message 4 of 6 · ] newer · [ older";
-    /// empty for none.
+    /// The line above the subject, "Message 4 of 6 · ] newer · [ older"; empty for none.
     FocusKicker {
         text: String,
     },
@@ -276,6 +272,11 @@ pub enum UiEvent {
     FocusOpenPlaces,
     /// The places were read again: the popover asks `focus_places` anew.
     FocusPlacesChanged,
+    /// The place with `token` becomes a field holding `name`; answer with `focus_rename_folder_to`.
+    FocusRenameFolder {
+        token: u64,
+        name: String,
+    },
     FocusShowFiltered,
     /// Run this registry command as the Mac's own -- a line of the bar the
     /// controller does not answer, such as Compose or Settings -- the way a

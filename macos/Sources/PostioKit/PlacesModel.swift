@@ -8,7 +8,17 @@ public protocol PlacesEngine: AnyObject {
     func focusOpenPlace(_ token: UInt64)
     func focusPlacesShown(_ shown: Bool)
     func focusPlacesPlaceholder() -> String
+    func focusPlaceVerb(_ token: UInt64, _ verb: String)
+    func focusRenameFolderTo(_ token: UInt64, name: String)
+    func focusPlacesRenamingFooter() -> String
     func binding(for command: String) -> String?
+}
+
+/// Which row they act on is the popover's to say; whether the row takes one is the controller's.
+public enum PlaceVerb {
+    public static let rename = "rename_folder"
+    public static let delete = "delete_folder"
+    public static let all = [rename, delete]
 }
 
 extension PostioSession: PlacesEngine {}
@@ -22,6 +32,12 @@ public final class PlacesModel {
         case open
         case entries
         case place
+        case renaming
+    }
+
+    public struct Renaming: Equatable {
+        public let token: UInt64
+        public var name: String
     }
 
     public enum Mark: Equatable {
@@ -39,6 +55,7 @@ public final class PlacesModel {
         public let footer: String
         public let failure: String?
         public let failureLabel: String?
+        public let verbs: [String]
     }
 
     public private(set) var isOpen = false
@@ -47,9 +64,11 @@ public final class PlacesModel {
     public private(set) var highlighted: Int?
     public private(set) var placeholder = ""
     public private(set) var placeName = "Inbox"
+    public private(set) var renaming: Renaming?
 
     public var footer: String {
-        highlighted.map { entries[$0].footer } ?? "Esc close"
+        if renaming != nil { return engine.focusPlacesRenamingFooter() }
+        return highlighted.map { entries[$0].footer } ?? "Esc close"
     }
 
     @ObservationIgnored private let engine: PlacesEngine
@@ -73,8 +92,13 @@ public final class PlacesModel {
             return .open
         case .focusPlacesChanged:
             guard isOpen else { return nil }
+            renaming = nil
             read(keeping: moved ? highlighted.map { entries[$0].name } : nil)
             return .entries
+        case let .focusRenameFolder(token, name):
+            guard isOpen, entries.contains(where: { $0.id == token }) else { return nil }
+            renaming = Renaming(token: token, name: name)
+            return .renaming
         case let .focusPlace(name):
             placeName = name
             return .place
@@ -84,21 +108,53 @@ public final class PlacesModel {
     }
 
     public func filterChanged(_ text: String) {
-        guard isOpen, text != filter else { return }
+        guard isOpen, renaming == nil, text != filter else { return }
         filter = text
         moved = false
         read(keeping: nil)
     }
 
     public func move(by delta: Int) {
-        guard !entries.isEmpty else { return }
+        guard renaming == nil, !entries.isEmpty else { return }
         moved = true
         highlighted = min(max((highlighted ?? 0) + delta, 0), entries.count - 1)
     }
 
+    /// `true` when the popover took `verb`, which acts on the highlighted row.
+    @discardableResult
+    public func verb(_ verb: String) -> Bool {
+        guard isOpen, renaming == nil, PlaceVerb.all.contains(verb) else { return false }
+        guard let highlighted, entries.indices.contains(highlighted) else { return false }
+        engine.focusPlaceVerb(entries[highlighted].id, verb)
+        return true
+    }
+
+    public func renameTyped(_ text: String) {
+        guard renaming != nil else { return }
+        renaming?.name = text
+    }
+
+    /// Return in the renaming field. A name is never emptied: Escape is how a rename is left.
+    @discardableResult
+    public func renameSubmit() -> Bool {
+        guard let renaming else { return false }
+        let name = renaming.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.renaming = nil
+        guard !name.isEmpty else { return true }
+        engine.focusRenameFolderTo(renaming.token, name: name)
+        return true
+    }
+
+    @discardableResult
+    public func renameCancelled() -> Bool {
+        guard renaming != nil else { return false }
+        renaming = nil
+        return true
+    }
+
     @discardableResult
     public func openHighlighted() -> Bool {
-        guard isOpen, let highlighted else { return false }
+        guard isOpen, renaming == nil, let highlighted else { return false }
         open(entries[highlighted].id)
         return true
     }
@@ -118,6 +174,7 @@ public final class PlacesModel {
         filter = ""
         entries = []
         highlighted = nil
+        renaming = nil
         return true
     }
 
@@ -130,7 +187,8 @@ public final class PlacesModel {
                 id: place.token, heading: heading, name: place.name, count: place.count,
                 mark: Self.mark(place.mark, name: place.name),
                 cap: place.command.flatMap { KeyCapSpelling.cap(engine.binding(for: $0)) },
-                footer: place.footer, failure: place.failure, failureLabel: place.failureLabel)
+                footer: place.footer, failure: place.failure, failureLabel: place.failureLabel,
+                verbs: place.verbs)
         }
         if entries.isEmpty {
             highlighted = nil

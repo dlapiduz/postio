@@ -1091,6 +1091,9 @@ impl FocusDriver {
             Intent::Place { name } => self.say(UiEvent::FocusPlace { name }),
             Intent::OpenPlaces => self.say(UiEvent::FocusOpenPlaces),
             Intent::PlacesChanged => self.say(UiEvent::FocusPlacesChanged),
+            Intent::RenameFolder { token, name } => {
+                self.say(UiEvent::FocusRenameFolder { token, name });
+            }
             Intent::ShowFiltered => self.say(UiEvent::FocusShowFiltered),
             Intent::Run(command) => self.say(UiEvent::FocusRun {
                 command: command.to_string(),
