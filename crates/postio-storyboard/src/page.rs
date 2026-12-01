@@ -80,6 +80,7 @@ fn walk(dir: &Path, found: &mut Vec<PathBuf>) -> io::Result<()> {
 #[derive(Debug, Clone)]
 pub enum ReviewState {
     NoReview,
+    NothingToJudge,
     Incomplete(Vec<String>),
     Complete(Review),
 }
@@ -94,7 +95,11 @@ pub struct Reviewed {
 pub fn load_review(bundle: &Path, frame_prefix: &str) -> Result<Reviewed, String> {
     let manifest = crate::prompt::load_manifest(bundle)?;
     let state = if !bundle.join("verdicts.json").exists() {
-        ReviewState::NoReview
+        if manifest.batches.is_empty() && manifest.unchanged > 0 {
+            ReviewState::NothingToJudge
+        } else {
+            ReviewState::NoReview
+        }
     } else {
         match verdicts::check(bundle) {
             Ok(review) => ReviewState::Complete(review),
@@ -134,6 +139,10 @@ pub fn summary(header: &Header, strips: &[Filmstrip], reviewed: &Reviewed) -> St
     let _ = writeln!(out, "# {title}\n");
     let review = match &reviewed.state {
         ReviewState::NoReview => None,
+        ReviewState::NothingToJudge => {
+            let _ = writeln!(out, "{NOTHING_TO_JUDGE}");
+            None
+        }
         ReviewState::Incomplete(problems) => {
             let _ = writeln!(out, "review incomplete: {} problem(s)", problems.len());
             for problem in problems {
@@ -801,8 +810,14 @@ fn needs_you(review: &Review) -> Vec<Ask<'_>> {
     asks
 }
 
+const NOTHING_TO_JUDGE: &str =
+    "review complete: nothing to judge, every run is frame for frame the base's";
+
 fn review_header(body: &mut String, reviewed: &Reviewed) {
     match &reviewed.state {
+        ReviewState::NothingToJudge => {
+            let _ = writeln!(body, "<p class=\"review complete\">{NOTHING_TO_JUDGE}</p>");
+        }
         ReviewState::NoReview => {
             let _ = writeln!(body, "<p class=\"review none\">no review ran</p>");
         }
@@ -1201,6 +1216,14 @@ mod tests {
             verdicts: Option<serde_json::Value>,
             contests: bool,
         ) -> (tempfile::TempDir, Vec<Filmstrip>, Reviewed) {
+            bundled_with(verdicts, contests, false)
+        }
+
+        fn bundled_with(
+            verdicts: Option<serde_json::Value>,
+            contests: bool,
+            all_unchanged: bool,
+        ) -> (tempfile::TempDir, Vec<Filmstrip>, Reviewed) {
             let dir = tempfile::tempdir().expect("temp");
             let runs = dir.path().join("runs");
             fixtures::write(
@@ -1224,7 +1247,7 @@ mod tests {
             std::fs::write(dir.path().join("acc.md"), "acceptance").expect("acc");
             let bundle_dir = dir.path().join("bundle");
             let classify = |strip: &Filmstrip| Classification {
-                class: if strip.run.storyboard.name == "tab-cycles-panes" {
+                class: if all_unchanged || strip.run.storyboard.name == "tab-cycles-panes" {
                     Class::Unchanged
                 } else {
                     Class::New
@@ -1322,6 +1345,21 @@ mod tests {
             assert!(html.contains("no review ran"));
             assert!(!html.contains("review complete"));
             assert!(summary(&Header::default(), &strips, &reviewed).contains("no review ran"));
+        }
+
+        #[test]
+        fn a_bundle_with_every_run_unchanged_is_a_complete_review_with_nothing_to_judge() {
+            let (_dir, strips, reviewed) = bundled_with(None, false, true);
+            let summary = summary(&Header::default(), &strips, &reviewed);
+            assert!(
+                summary.contains(
+                    "review complete: nothing to judge, every run is frame for frame the base's"
+                ),
+                "{summary}"
+            );
+            assert!(!summary.contains("no review ran"), "{summary}");
+            let html = render_reviewed(&Header::default(), &strips, &reviewed);
+            assert!(html.contains("nothing to judge"), "the page says it too");
         }
 
         #[test]
