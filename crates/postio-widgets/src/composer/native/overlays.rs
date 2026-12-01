@@ -25,7 +25,7 @@ pub(super) fn wire(inner: &Inner) {
 }
 
 pub(super) fn queue(inner: &Inner) {
-    let wanted = inner.projection.borrow().lines().any(|line| {
+    let wanted = inner.session.borrow().projection().lines().any(|line| {
         line.style.kind == LineKind::Code
             || line.style.quote_depth > 0 && line.style.list_depth == 0
     });
@@ -87,11 +87,11 @@ impl Overlays<'_> {
 
 fn code_labels(overlays: &mut Overlays) {
     let inner = overlays.inner;
-    let document = inner.document.borrow();
+    let session = inner.session.borrow();
+    let document = session.document();
     let mut last = None;
-    let firsts: Vec<(u32, String)> = inner
-        .projection
-        .borrow()
+    let firsts: Vec<(u32, String)> = session
+        .projection()
         .lines()
         .filter(|line| line.style.kind == LineKind::Code)
         .filter_map(|line| {
@@ -128,7 +128,7 @@ fn empty_code_grounds(overlays: &mut Overlays) {
     let inner = overlays.inner;
     let width = inner.view.visible_rect().width();
     let buffer = &inner.buffer;
-    for line in inner.projection.borrow().lines() {
+    for line in inner.session.borrow().projection().lines() {
         if line.style.kind != LineKind::Code {
             continue;
         }
@@ -166,7 +166,7 @@ fn empty_code_grounds(overlays: &mut Overlays) {
 fn quote_rules(overlays: &mut Overlays) {
     let inner = overlays.inner;
     let mut spans: Vec<(u32, i32, i32)> = Vec::new();
-    for line in inner.projection.borrow().lines() {
+    for line in inner.session.borrow().projection().lines() {
         if line.style.list_depth > 0 {
             continue;
         }

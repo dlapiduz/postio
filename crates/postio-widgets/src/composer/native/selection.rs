@@ -18,13 +18,15 @@ pub(super) fn wire(inner: &Rc<Inner>) {
         if *mark != insert && *mark != bound {
             return;
         }
-        inner.reflect();
         let offset = iter.offset() as u32;
         let landed = {
-            let projection = inner.projection.borrow();
+            let session = inner.session.borrow();
+            let projection = session.projection();
             projection.offset_of(&projection.position_of(offset))
         };
         if landed == offset {
+            inner.select_buffer();
+            inner.reflect();
             return;
         }
         inner.patching.set(true);
@@ -35,5 +37,7 @@ pub(super) fn wire(inner: &Rc<Inner>) {
             buffer.move_mark(mark, &to);
         }
         inner.patching.set(false);
+        inner.select_buffer();
+        inner.reflect();
     });
 }
