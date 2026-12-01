@@ -974,13 +974,21 @@ fn settle_and_capture(
             path: plain,
             hash: settled.hash.clone(),
         });
-    let region = region_name(&window.observe());
+    let observation = window.observe();
+    let region = region_name(&observation);
     let outlined_name = RunWriter::outlined(step);
-    let detached = window
-        .composer()
-        .and_then(|composer| composer.detached_window())
-        .filter(|host| host.is_visible());
-    let outlined = match detached {
+    let second = second_window(
+        window
+            .composer()
+            .and_then(|composer| composer.detached_window())
+            .filter(|host| host.is_visible()),
+        window.calendar_window_host(),
+        observation
+            .app
+            .get("focus.window.focused")
+            .and_then(|focused| focused.as_str()),
+    );
+    let outlined = match second {
         Some(host) => {
             outline::outlined_with_window(window.upcast_ref(), host.upcast_ref(), &region)
         }
@@ -990,6 +998,10 @@ fn settle_and_capture(
     .ok()
     .map(|()| outlined_name);
     (verdict, frame, outlined)
+}
+
+fn second_window<W>(composer: Option<W>, calendar: Option<W>, focused: Option<&str>) -> Option<W> {
+    composer.or(calendar.filter(|_| focused == Some("calendar")))
 }
 
 fn settle_settings(options: &Options, step: Option<&Step>) -> settle::Settings {
@@ -1469,7 +1481,33 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
 
 #[cfg(test)]
 mod tests {
-    use super::chrome_faces;
+    use super::{chrome_faces, second_window};
+
+    #[test]
+    fn the_popped_out_calendar_is_filmed_while_it_has_the_keyboard() {
+        assert_eq!(
+            second_window(None, Some("calendar"), Some("calendar")),
+            Some("calendar")
+        );
+    }
+
+    #[test]
+    fn the_calendar_behind_the_main_window_is_not_filmed() {
+        assert_eq!(second_window(None, Some("calendar"), Some("main")), None);
+        assert_eq!(second_window::<&str>(None, None, Some("calendar")), None);
+    }
+
+    #[test]
+    fn a_detached_composer_is_filmed_whoever_has_the_keyboard() {
+        assert_eq!(
+            second_window(Some("composer"), Some("calendar"), Some("calendar")),
+            Some("composer")
+        );
+        assert_eq!(
+            second_window(Some("composer"), None, Some("main")),
+            Some("composer")
+        );
+    }
 
     #[test]
     fn the_chrome_faces_are_found_under_the_system_font_roots() {

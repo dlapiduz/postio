@@ -1078,6 +1078,21 @@ impl MailBackend for MockBackend {
         Ok(state.mailboxes[index].status(state.condstore(), true))
     }
 
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()> {
+        self.enter("DELETE").await?;
+        let mut state = self.state();
+        state.require_connected("DELETE")?;
+        let Ok(index) = state.index_of(path) else {
+            return Ok(());
+        };
+        assert!(
+            state.mailboxes[index].messages.is_empty(),
+            "delete_mailbox on a folder holding mail, which IMAP would delete with it: count first (ADR 0050)"
+        );
+        state.mailboxes.remove(index);
+        Ok(())
+    }
+
     async fn fetch_headers(
         &self,
         mailbox: &str,

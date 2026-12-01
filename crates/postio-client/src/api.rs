@@ -206,6 +206,11 @@ impl Req {
             Req::StorageCeiling(_) => "StorageCeiling",
             Req::SaveAccount { .. } => "SaveAccount",
             Req::SweepPreview => "SweepPreview",
+            Req::Propose { .. } => "Propose",
+            Req::Proposals => "Proposals",
+            Req::ReviewProposal(_) => "ReviewProposal",
+            Req::AcceptProposal { .. } => "AcceptProposal",
+            Req::DismissProposal(_) => "DismissProposal",
             Req::RawSource(_) => "RawSource",
             Req::SourceView { .. } => "SourceView",
             Req::GnupgKeyring { .. } => "GnupgKeyring",
@@ -1879,6 +1884,68 @@ impl Client {
             backend,
         };
         self.done(request, "a saved account").await
+    }
+
+    pub async fn propose(
+        &self,
+        account: AccountId,
+        query: String,
+    ) -> Result<
+        Result<postio_model::proposal::Proposal, postio_model::proposal::ProposalRefusal>,
+        StoreError,
+    > {
+        self.read(
+            Req::Propose { account, query },
+            "a proposal",
+            only!(Resp::Proposed),
+        )
+        .await
+    }
+
+    pub async fn proposals(&self) -> Result<Vec<postio_model::proposal::Proposal>, StoreError> {
+        self.read(Req::Proposals, "the proposals", only!(Resp::Proposals))
+            .await
+    }
+
+    pub async fn review_proposal(
+        &self,
+        id: postio_model::ProposalId,
+    ) -> Result<
+        Result<postio_model::proposal::ProposalReview, postio_model::proposal::ProposalRefusal>,
+        StoreError,
+    > {
+        self.read(
+            Req::ReviewProposal(id),
+            "a proposal's review",
+            only!(Resp::ProposalReview),
+        )
+        .await
+        .map(|review| review.map(|review| *review))
+    }
+
+    pub async fn accept_proposal(
+        &self,
+        id: postio_model::ProposalId,
+        expect: u64,
+    ) -> Result<Result<InvocationId, postio_model::proposal::ProposalRefusal>, StoreError> {
+        self.read(
+            Req::AcceptProposal { id, expect },
+            "an accepted proposal",
+            only!(Resp::ProposalAccepted),
+        )
+        .await
+    }
+
+    pub async fn dismiss_proposal(
+        &self,
+        id: postio_model::ProposalId,
+    ) -> Result<Result<(), postio_model::proposal::ProposalRefusal>, StoreError> {
+        self.read(
+            Req::DismissProposal(id),
+            "a dismissed proposal",
+            only!(Resp::ProposalDismissed),
+        )
+        .await
     }
 
     pub async fn sweep_preview(&self) -> Result<u32, StoreError> {

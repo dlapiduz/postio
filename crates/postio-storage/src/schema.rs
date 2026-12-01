@@ -735,12 +735,26 @@ ALTER TABLE event_changes ADD COLUMN theirs_etag TEXT;",
     },
     Migration {
         from: stamp(0xbf22_3fd6),
-        to: FINGERPRINT,
+        to: stamp(0x2435_c052),
         statements: "CREATE TABLE calendar_servers (
     account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
     url        TEXT    NOT NULL,
     username   TEXT    NOT NULL
 );",
+    },
+    Migration {
+        from: stamp(0x2435_c052),
+        to: FINGERPRINT,
+        statements: "CREATE TABLE proposals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    query           TEXT    NOT NULL,
+    proposed_count  INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,
+    state           TEXT    NOT NULL DEFAULT 'waiting'
+                            CHECK (state IN ('waiting', 'accepted', 'dismissed'))
+);
+CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
     },
 ];
 
@@ -1691,6 +1705,16 @@ CREATE TABLE operation_queue (
     updated_at           INTEGER NOT NULL
 );
 
+CREATE TABLE proposals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    query           TEXT    NOT NULL,
+    proposed_count  INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,
+    state           TEXT    NOT NULL DEFAULT 'waiting'
+                            CHECK (state IN ('waiting', 'accepted', 'dismissed'))
+);
+
 CREATE TABLE recipients (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     message_id  INTEGER REFERENCES messages(id) ON DELETE CASCADE,
@@ -2010,6 +2034,8 @@ CREATE INDEX idx_operation_queue_target ON operation_queue (target_kind, target_
 -- 'pending' or 'in_flight' among a table that also keeps every settled row
 -- for the undo window. Without this the batch read all of them, per batch.
 CREATE INDEX idx_operation_queue_state ON operation_queue (state, op_type);
+
+CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);
 
 CREATE INDEX idx_recipients_address ON recipients (address_id, kind);
 

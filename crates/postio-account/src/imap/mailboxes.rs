@@ -60,7 +60,6 @@ pub async fn create_mailbox(
         let mailbox = mailbox_argument(&path)?;
 
         if let Err(error) = session.create(mailbox.clone()).await {
-            // "Already exists" has no standard spelling; `LIST`ing the one name is cheap.
             let existing = session
                 .list(mailbox_argument("")?, list_pattern(&path)?)
                 .await
@@ -114,6 +113,43 @@ pub async fn rename_mailbox(
     .await
     .inspect(|()| tracing::info!("renamed a folder"))
     .inspect_err(|error| tracing::warn!(%error, "cannot rename a folder"))
+}
+
+pub async fn delete_mailbox(
+    pool: &ConnectionPool,
+    path: &str,
+    priority: Priority,
+) -> BackendResult<()> {
+    let path = path.to_owned();
+
+    pool.execute(priority, async |session| {
+        let mailbox = mailbox_argument(&path)?;
+
+        if let Err(error) = session.delete(mailbox.clone()).await {
+            let existing = session
+                .list(mailbox_argument("")?, list_pattern(&path)?)
+                .await
+                .map_err(|error| BackendError::Rejected {
+                    command: "LIST".to_owned(),
+                    reason: error.to_string(),
+                })?
+                .data;
+            if !existing.is_empty() {
+                return Err(BackendError::Rejected {
+                    command: "DELETE".to_owned(),
+                    reason: error.to_string(),
+                });
+            }
+        }
+
+        if let Err(error) = session.unsubscribe(mailbox).await {
+            tracing::warn!(%error, "deleted the folder but could not unsubscribe from it");
+        }
+        Ok(())
+    })
+    .await
+    .inspect(|()| tracing::info!("deleted a folder"))
+    .inspect_err(|error| tracing::warn!(%error, "cannot delete a folder"))
 }
 
 async fn list_with(

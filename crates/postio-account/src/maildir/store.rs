@@ -163,6 +163,12 @@ impl LocalStore {
         Ok(())
     }
 
+    pub fn delete_folder(&self, path: &str) -> Result<(), BackendError> {
+        self.client()
+            .delete_maildir(path)
+            .map_err(|error| unreadable("deleting a maildir folder", error))
+    }
+
     /// Maildir++ nests with dots in one flat name; the fs layout nests directories. Wrong way round
     /// makes a folder the next `LIST` cannot see. A component that is `.`, `..` or empty is
     /// refused, not normalised, so nothing is made outside the user's tree.

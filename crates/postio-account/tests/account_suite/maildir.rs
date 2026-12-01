@@ -568,6 +568,85 @@ async fn listed(backend: &MaildirBackend) -> Vec<String> {
         .collect()
 }
 
+#[tokio::test]
+async fn a_folder_counts_its_mail_in_cur_and_in_new() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+    backend.create_mailbox("Receipts").await.expect("create");
+    std::fs::write(
+        tree.path()
+            .join("Receipts")
+            .join("new")
+            .join("1770000009.M9.host"),
+        "Subject: unread\r\n\r\nnot seen yet\r\n",
+    )
+    .expect("deliver into new");
+
+    assert_eq!(
+        backend
+            .mailbox_message_count("Archive")
+            .await
+            .expect("count"),
+        0
+    );
+    assert_eq!(
+        backend
+            .mailbox_message_count("Receipts")
+            .await
+            .expect("count"),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_empty_folder_is_deleted_and_no_longer_listed() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+
+    backend.delete_mailbox("Archive").await.expect("delete");
+
+    assert_eq!(listed(&backend).await, ["INBOX"]);
+    assert!(!tree.path().join("Archive").exists());
+    backend
+        .delete_mailbox("Archive")
+        .await
+        .expect("a folder already gone is what the caller asked for");
+}
+
+#[tokio::test]
+async fn a_folder_holding_mail_is_not_deleted_with_it() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+
+    deliver(
+        &tree.path().join("Archive"),
+        "1770000010.M10.host",
+        "S",
+        "ada@example.com",
+        "Ada Lovelace",
+        "Kept",
+        "<kept@example.com>",
+    );
+    backend.create_mailbox("Lists").await.expect("create");
+    backend.create_mailbox("Lists/rust").await.expect("create");
+
+    for path in ["INBOX", "Archive", "Lists"] {
+        let outcome = backend.delete_mailbox(path).await;
+        assert!(
+            matches!(
+                outcome,
+                Err(postio_account::backend::BackendError::Rejected { .. })
+            ),
+            "{path}: mail or a subfolder would go with the folder: {outcome:?}"
+        );
+    }
+    assert_eq!(
+        listed(&backend).await,
+        ["INBOX", "Archive", "Lists", "Lists/rust"]
+    );
+    assert_eq!(all_of(&backend, "INBOX").await.len(), 3);
+}
+
 async fn listed_with_counts(backend: &MaildirBackend) -> Vec<(String, u32)> {
     let mut counted = Vec::new();
     for path in listed(backend).await {

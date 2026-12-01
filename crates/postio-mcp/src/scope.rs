@@ -5,7 +5,7 @@ use std::path::Path;
 
 use postio_config::McpConfig;
 
-pub const EVERY_FOLDER: &str = "*";
+use postio_config::mcp::{EVERY_FOLDER, same_folder};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Scope {
@@ -82,14 +82,10 @@ pub enum Folders {
 }
 
 impl Folders {
-    /// Paths are compared as written, except `INBOX`, which IMAP names case-insensitively.
     pub fn allows(&self, path: &str) -> bool {
         match self {
             Folders::Every => true,
-            Folders::Only(paths) => paths.iter().any(|shared| {
-                shared == path
-                    || (shared.eq_ignore_ascii_case("INBOX") && path.eq_ignore_ascii_case("INBOX"))
-            }),
+            Folders::Only(paths) => paths.iter().any(|shared| same_folder(shared, path)),
         }
     }
 }

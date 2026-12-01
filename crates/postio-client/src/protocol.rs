@@ -424,6 +424,17 @@ pub enum Req {
         mime_type: String,
     },
     SweepPreview,
+    Propose {
+        account: AccountId,
+        query: String,
+    },
+    Proposals,
+    ReviewProposal(postio_model::ProposalId),
+    AcceptProposal {
+        id: postio_model::ProposalId,
+        expect: u64,
+    },
+    DismissProposal(postio_model::ProposalId),
     /// Fetched from the server on this request when never downloaded.
     RawSource(MessageId),
     SourceView {
@@ -661,6 +672,16 @@ pub enum Resp {
     Imported(postio_ui::source::Imported),
     Vault(VaultPicture),
     Captured(postio_vault::Captured),
+    Proposed(Result<postio_model::proposal::Proposal, postio_model::proposal::ProposalRefusal>),
+    Proposals(Vec<postio_model::proposal::Proposal>),
+    ProposalReview(
+        Result<
+            Box<postio_model::proposal::ProposalReview>,
+            postio_model::proposal::ProposalRefusal,
+        >,
+    ),
+    ProposalAccepted(Result<InvocationId, postio_model::proposal::ProposalRefusal>),
+    ProposalDismissed(Result<(), postio_model::proposal::ProposalRefusal>),
     /// The sentence is for the user.
     Failed(StoreError),
 }

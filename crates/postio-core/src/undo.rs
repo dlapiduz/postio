@@ -178,6 +178,8 @@ pub struct UndoEntry {
     /// one row.
     #[serde(default)]
     rows: Option<Rows>,
+    #[serde(default)]
+    folder: Option<String>,
     inverse: Vec<Command>,
 }
 
@@ -188,6 +190,7 @@ impl UndoEntry {
             window: None,
             count: messages.len(),
             rows: None,
+            folder: None,
             messages,
             inverse,
         }
@@ -202,6 +205,7 @@ impl UndoEntry {
             messages: Vec::new(),
             count,
             rows: None,
+            folder: None,
             inverse,
         }
     }
@@ -214,6 +218,12 @@ impl UndoEntry {
             chosen: rows,
             holding,
         });
+        self
+    }
+
+    #[must_use]
+    pub fn into_folder(mut self, name: impl Into<String>) -> Self {
+        self.folder = Some(name.into());
         self
     }
 
@@ -251,7 +261,11 @@ impl UndoEntry {
     /// Derived, not stored, so a coalesced unit describes itself correctly.
     pub fn description(&self) -> String {
         let shown = self.shown();
-        self.kind.describe(shown.chosen, shown.holding)
+        let said = self.kind.describe(shown.chosen, shown.holding);
+        match &self.folder {
+            Some(folder) => format!("{said} to {folder}"),
+            None => said,
+        }
     }
 
     pub fn undone_description(&self) -> String {
@@ -364,6 +378,7 @@ impl UndoStack {
 
         if let Some(last) = self.entries.back_mut()
             && last.entry.kind == entry.kind
+            && last.entry.folder == entry.folder
             && last.entry.window.is_none()
             && entry.window.is_none()
             && now.duration_since(last.at) <= self.coalesce_within
@@ -436,6 +451,19 @@ mod tests {
         let merged = stack.record_at(entry(UndoKind::Flag, 2), now);
 
         assert_eq!(merged.description(), "Flagged 2 messages");
+    }
+
+    #[test]
+    fn moves_to_two_folders_stay_two_toasts() {
+        let mut stack = UndoStack::new();
+        let now = Instant::now();
+        stack.record_at(entry(UndoKind::Move, 1).into_folder("Receipts"), now);
+        let next = stack.record_at(entry(UndoKind::Move, 2).into_folder("Travel"), now);
+
+        assert_eq!(next.description(), "Moved 1 message to Travel");
+        assert_eq!(stack.depth(), 2, "one toast cannot name two folders");
+        let again = stack.record_at(entry(UndoKind::Move, 3).into_folder("Travel"), now);
+        assert_eq!(again.description(), "Moved 2 messages to Travel");
     }
 
     #[test]

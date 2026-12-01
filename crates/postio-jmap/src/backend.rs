@@ -317,6 +317,31 @@ impl MailBackend for JmapBackend {
         })
     }
 
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()> {
+        let id = match self.mailbox_id(path).await {
+            Err(BackendError::NoSuchMailbox { .. }) => return Ok(()),
+            other => other?,
+        };
+        self.connection
+            .run(&CancelToken::new(), move |client| {
+                let out = client
+                    .mailbox_set(JmapMailboxSetArgs {
+                        destroy: Some(vec![id]),
+                        on_destroy_remove_emails: Some(false),
+                        ..JmapMailboxSetArgs::default()
+                    })
+                    .map_err(|error| backend_error("Mailbox/set", error))?;
+                match out.not_destroyed.into_values().next() {
+                    None => Ok(()),
+                    Some(error) => Err(BackendError::Rejected {
+                        command: "Mailbox/set".to_owned(),
+                        reason: error.to_string(),
+                    }),
+                }
+            })
+            .await
+    }
+
     async fn fetch_headers(
         &self,
         mailbox: &str,

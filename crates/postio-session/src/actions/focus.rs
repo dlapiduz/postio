@@ -95,6 +95,7 @@ impl Actions {
 
         let anchors: Vec<MessageId> = conversations.into_values().collect();
         Ok(Applied {
+            folder: None,
             contacts_changed: None,
             rows: None,
             lasts: None,
@@ -282,6 +283,7 @@ impl Actions {
         self.put_answered(&account, row.id, &object, answer).await;
 
         Ok(Applied {
+            folder: None,
             contacts_changed: None,
             rows: None,
             lasts: Some(RSVP_WINDOW),
@@ -367,6 +369,7 @@ impl Actions {
             .await
             .map_err(store_failure)?;
         Ok(Applied {
+            folder: None,
             contacts_changed: None,
             rows: None,
             lasts: None,
@@ -559,6 +562,7 @@ impl Actions {
         }
 
         Ok(Applied {
+            folder: None,
             contacts_changed: None,
             rows: None,
             lasts: None,
@@ -686,6 +690,7 @@ impl Actions {
                 continue;
             }
             applied.push(Applied {
+                folder: None,
                 contacts_changed: None,
                 rows: None,
                 lasts: None,
@@ -789,6 +794,7 @@ impl Actions {
                 continue;
             };
             applied.push(Applied {
+                folder: None,
                 contacts_changed: None,
                 rows: None,
                 lasts: None,
@@ -871,6 +877,7 @@ impl Actions {
             transaction.commit().await.map_err(store_failure)?;
             let ids: Vec<MessageId> = rows.iter().map(|row| row.id).collect();
             applied.push(Applied {
+                folder: None,
                 contacts_changed: None,
                 rows: None,
                 lasts: None,
@@ -1014,6 +1021,7 @@ impl Actions {
                     .map_err(store_failure)?;
             }
             return Ok(Applied {
+                folder: None,
                 contacts_changed: None,
                 rows: None,
                 lasts: None,
@@ -1086,6 +1094,7 @@ impl Actions {
             released
         };
         Ok(Applied {
+            folder: None,
             contacts_changed: None,
             rows: None,
             lasts: None,
@@ -1348,6 +1357,7 @@ fn thread_applied(
     inverse: Vec<Command>,
 ) -> Applied {
     Applied {
+        folder: None,
         kind,
         account,
         count: messages.len(),

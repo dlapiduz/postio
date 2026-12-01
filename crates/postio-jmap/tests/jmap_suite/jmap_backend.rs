@@ -549,6 +549,124 @@ async fn a_create_the_server_refuses_is_a_rejection() {
     );
 }
 
+const COUNTED: &str = r#"["Mailbox/get", {"state": "s1", "list": [
+    {"id": "mb-inbox", "name": "Inbox", "role": "inbox"},
+    {"id": "mb-projects", "name": "Projects", "totalEmails": 0},
+    {"id": "mb-receipts", "name": "Receipts", "totalEmails": 1}
+  ], "notFound": []}, "c0"]"#;
+
+#[tokio::test]
+async fn a_folder_counts_the_servers_total_emails() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(COUNTED));
+    server.on("Mailbox/get", &wrap(COUNTED));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    assert_eq!(
+        backend
+            .mailbox_message_count("Projects")
+            .await
+            .expect("count"),
+        0
+    );
+    assert_eq!(
+        backend
+            .mailbox_message_count("Receipts")
+            .await
+            .expect("count"),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_empty_folder_is_destroyed_without_taking_mail_and_leaves_the_listing() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "destroyed": ["mb-postio"]}, "c0"]"#),
+    );
+    server.on(
+        "Mailbox/get",
+        &wrap(
+            r#"["Mailbox/get", {"state": "s2", "list": [
+            {"id": "mb-inbox", "name": "Inbox", "role": "inbox"},
+            {"id": "mb-projects", "name": "Projects"}], "notFound": []}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .delete_mailbox("Projects/Postio")
+        .await
+        .expect("delete");
+
+    let request = set_request(&server).expect("a Mailbox/set request");
+    let body: serde_json::Value =
+        serde_json::from_str(request.split_once('\n').expect("a body").1).expect("json");
+    let arguments = &body["methodCalls"][0][1];
+    assert_eq!(arguments["destroy"], serde_json::json!(["mb-postio"]));
+    assert_eq!(
+        arguments["onDestroyRemoveEmails"],
+        serde_json::json!(false),
+        "the server must refuse rather than take mail with the folder: {arguments}"
+    );
+    let paths: Vec<String> = backend
+        .list_mailboxes(&MailboxFilter::default())
+        .await
+        .expect("list")
+        .into_iter()
+        .map(|mailbox| mailbox.path)
+        .collect();
+    assert!(!paths.contains(&"Projects/Postio".to_owned()), "{paths:?}");
+}
+
+#[tokio::test]
+async fn deleting_a_folder_the_server_no_longer_has_succeeds_without_asking() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .delete_mailbox("Receipts")
+        .await
+        .expect("already gone is what the caller asked for");
+
+    assert_eq!(set_request(&server), None);
+}
+
+#[tokio::test]
+async fn a_folder_the_server_will_not_destroy_is_a_rejection() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "destroyed": [],
+            "notDestroyed": {"mb-projects": {"type": "mailboxHasEmail"}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    let error = backend
+        .delete_mailbox("Projects")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("mailboxHasEmail")
+        ),
+        "{error:?}"
+    );
+}
+
 fn set_update(server: &ScriptedServer) -> serde_json::Value {
     let request = set_request(server).expect("a Mailbox/set request");
     let body: serde_json::Value =

@@ -61,6 +61,7 @@ mod migrations;
 mod operations;
 mod paging_scale;
 mod promoted_headers;
+mod proposals;
 mod read_receipt_requested;
 mod reclaim_pages;
 mod refuses_a_foreign_store;
