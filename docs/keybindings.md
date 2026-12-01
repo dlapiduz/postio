@@ -128,7 +128,6 @@ command from inside a text field.
 | `ctrl+shift+y` or `alt+r` | Retry send | List, composer |  | `retry_send` |
 | `ctrl+shift+x` or `alt+x` | Cancel send | List, composer |  | `cancel_send` |
 | `ctrl+shift+a` or `alt+a` | Attach file… | Composer |  | `attach_file` |
-| `ctrl+shift+o` or `alt+o` | Detach composer | Composer |  | `detach_composer` |
 | `ctrl+shift+c` or `alt+c` | Cc and Bcc | Composer |  | `copy_fields` |
 | `ctrl+shift+g` or `alt+g` | Insert image… | Composer |  | `insert_image` |
 | `ctrl+shift+e` or `alt+shift+e` | Edit in external editor | Composer (terminal) |  | `edit_externally` |
@@ -193,6 +192,7 @@ command from inside a text field.
 | `r` | Rebuild search index | Account list |  | `rebuild_account_index` |
 | `m` | Set as default account | Account list |  | `set_default_account` |
 | `M` | Map mailbox role | Account list | Undoable | `map_mailbox_role` |
+| `F2` | Rename folder | Folder list | Undoable | `rename_folder` |
 | `F7` | New folder | List, folder list | Undoable | `create_folder` |
 | `g n` | Next scope | List, folder list |  | `next_scope` |
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
@@ -299,8 +299,8 @@ command from inside a text field.
 | `4` | Month | Calendar, calendar window (not the terminal) |  | `calendar_month` |
 | `h` | Previous day | Calendar, calendar window (not the terminal) |  | `calendar_previous_day` |
 | `l` | Next day | Calendar, calendar window (not the terminal) |  | `calendar_next_day` |
-| `ctrl+shift+o` | Open in its own window | Calendar (not the terminal) |  | `pop_out` |
-| `ctrl+shift+o` | Back into the main window | Calendar window (not the terminal) |  | `pop_in` |
+| `ctrl+shift+o` | Open in its own window | Composer, calendar (not the terminal) |  | `pop_out` |
+| `ctrl+shift+o` | Back into the main window | Calendar window, composer window (not the terminal) |  | `pop_in` |
 | `ctrl+w` | Close window | Everywhere (not the terminal) |  | `close_window` |
 | `c` | New event | Calendar, calendar window | Undoable | `new_event` |
 | `ctrl+e` | Edit event | Calendar, calendar window | Undoable | `edit_event` |

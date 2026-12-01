@@ -90,8 +90,8 @@ unscheduled.
 **Every command reaches something, and that is a test.** `postio-ffi`'s
 `command_coverage.rs` fails when a registry command reaches nothing and is not
 listed as debt with an issue. `focus_suite`'s `every_command` does the same on
-the desktop (gaps in `storyboards/gaps/focus.toml`). `detach_composer`,
-`next_scope` and `darken_message` are scoped away on the Mac by design
+the desktop (gaps in `storyboards/gaps/focus.toml`). `next_scope` and
+`darken_message` are scoped away on the Mac by design
 (`postio_core::registry::offered_on`).
 
 ---
@@ -314,8 +314,8 @@ nothing in an event is fetched. The terminal shows Agenda.
   when reading beside the list (spec 007 FR-050). It is not a separate window.
   The list keeps its scroll and cursor; `Esc` closes it, keeps the draft and
   returns you to the same place. There is one composer, `postio-widgets`'.
-- A composition can be **detached** into its own window (`detach_composer`)
-  only when the user asks; nothing opens detached. It is the same widget
+- A composition can be **popped out** into its own window (`pop_out`, and
+  `pop_in` back) only when the user asks; nothing opens detached. It is the same widget
   moved, never a second composer.
 - Recipients autocomplete from the address book, one name per person with the
   preferred address first, whether the user or the mail made them

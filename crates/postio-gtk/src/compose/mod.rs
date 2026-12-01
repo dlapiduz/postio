@@ -148,6 +148,18 @@ impl Compose {
             remind,
             thread,
         });
+        let popping = window.downgrade();
+        compose.frame.detach.connect_clicked(move |_| {
+            if let Some(window) = popping.upgrade() {
+                window.toggle_composer_window();
+            }
+        });
+        let telling = window.downgrade();
+        compose.composer.connect_closed(move |_| {
+            if let Some(window) = telling.upgrade() {
+                window.composer_closed();
+            }
+        });
         let weak = Rc::downgrade(&compose);
         compose.frame.remind.connect_clicked(move |_| {
             if let Some(compose) = weak.upgrade() {

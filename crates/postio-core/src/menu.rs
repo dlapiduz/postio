@@ -124,9 +124,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
 
         C::Compose | C::Send | C::ScheduleSend | C::SaveDraft | C::DiscardDraft => Some(M::File),
         // All three are about a message that left the composer and has not arrived.
-        C::AttachFile | C::DetachComposer | C::MarkSent | C::RetrySend | C::CancelSend => {
-            Some(M::File)
-        }
+        C::AttachFile | C::MarkSent | C::RetrySend | C::CancelSend => Some(M::File),
         C::Refresh => Some(M::File),
         C::ContactsImport | C::ContactsExport | C::ContactsSync => Some(M::File),
 
@@ -166,6 +164,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
 
         C::Reply | C::ReplyAll | C::Forward => Some(M::Message),
         C::Archive | C::Delete | C::Move => Some(M::Message),
+        C::RenameFolder => Some(M::Go),
         C::CreateFolder => Some(M::Go),
         C::Flag | C::ToggleRead | C::AddLabel => Some(M::Message),
         C::Snooze | C::Unsnooze => Some(M::Message),
@@ -328,7 +327,7 @@ mod tests {
     #[test]
     fn a_command_a_platform_does_not_offer_is_no_menu_item_there() {
         for platform in [Platform::Freedesktop, Platform::Apple] {
-            for command in [CommandId::DetachComposer, CommandId::NextScope] {
+            for command in [CommandId::DarkenMessage, CommandId::NextScope] {
                 let offered =
                     crate::registry::offered_on(crate::ActionId::Builtin(command), platform);
                 assert_eq!(
@@ -338,7 +337,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(section_on(CommandId::DetachComposer, Platform::Apple), None);
+        assert_eq!(section_on(CommandId::NextScope, Platform::Apple), None);
     }
 
     #[test]

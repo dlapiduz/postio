@@ -560,6 +560,7 @@ fn a_renamed_command_keeps_no_old_name() {
         "open_part_externally",
         "render_part_once",
         "archive_thread",
+        "detach_composer",
     ] {
         assert!(
             retired.parse::<CommandId>().is_err(),

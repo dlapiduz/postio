@@ -19,7 +19,7 @@ use postio_model::ids::DraftId;
 use postio_model::mailbox::MailboxRole;
 use postio_model::{
     AccountId, AddressId, ContactGroupId, ContactId, ContactState, DraftState, Flag, FlagSet,
-    LabelId, MailboxId, Message, MessageId, Operation, OperationTarget, ThreadId,
+    LabelId, MailboxId, Message, MessageId, Operation, OperationState, OperationTarget, ThreadId,
 };
 use postio_storage::repository::{
     ColumnFlag, ContactGroupRepository, ContactRepository, DraftRepository, FlagSource,
@@ -61,6 +61,7 @@ pub const WIRED: &[CommandId] = &[
     CommandId::CancelSend,
     CommandId::Undo,
     CommandId::MapMailboxRole,
+    CommandId::RenameFolder,
     CommandId::CreateFolder,
     CommandId::RestoreFiltered,
     CommandId::AcceptKey,
@@ -410,6 +411,9 @@ impl Actions {
                     .await?,
             ],
             Command::DiscardFolder { mailbox } => vec![self.discard_folder(*mailbox).await?],
+            Command::RenameFolder { mailbox, name } => {
+                vec![self.rename_folder(*mailbox, name.as_deref()).await?]
+            }
             Command::MapMailboxRole {
                 account,
                 role,
@@ -2035,6 +2039,151 @@ impl Actions {
             mailboxes_changed: true,
             contacts_changed: None,
             inverse: vec![Command::DiscardFolder { mailbox: id }],
+        })
+    }
+
+    async fn rename_folder(
+        &self,
+        mailbox: Option<MailboxId>,
+        name: Option<&str>,
+    ) -> Result<Applied, CommandError> {
+        let Some(mailbox) = mailbox else {
+            return Err(CommandError::rejected("Pick a folder first"));
+        };
+        let Some(name) = name.map(str::trim).filter(|name| !name.is_empty()) else {
+            return Err(CommandError::rejected("A folder needs a name"));
+        };
+        let (mut connection, _permit) = self.connect().await?;
+        let transaction = connection.transaction().await.map_err(store_failure)?;
+        let mailboxes = MailboxRepository::new(&transaction);
+        let folder = mailboxes
+            .get(mailbox)
+            .await
+            .map_err(store_failure)?
+            .ok_or_else(|| CommandError::rejected("That folder is gone already"))?;
+        let existing = mailboxes
+            .list_for_account(folder.account_id)
+            .await
+            .map_err(store_failure)?;
+        if folder.role != MailboxRole::Regular {
+            return Err(CommandError::rejected("A special folder keeps its name"));
+        }
+        let mut ancestor = folder.parent_id;
+        while let Some(parent) = ancestor.and_then(|id| existing.iter().find(|row| row.id == id)) {
+            if matches!(parent.role, MailboxRole::Trash | MailboxRole::Junk) {
+                return Err(CommandError::rejected(
+                    "A folder in Trash or Junk keeps its name",
+                ));
+            }
+            ancestor = parent.parent_id;
+        }
+        let delimiter = folder.delimiter.unwrap_or('/');
+        if name.contains(delimiter) {
+            return Err(CommandError::rejected(format!(
+                "A folder's name cannot hold \"{delimiter}\""
+            )));
+        }
+        let parent_path = folder
+            .path
+            .rsplit_once(delimiter)
+            .map(|(parent, _)| parent.to_owned());
+        if parent_path.is_none() && MailboxRole::guess_from_name(name).is_special() {
+            return Err(CommandError::rejected("That name is a special folder's"));
+        }
+        let path = match &parent_path {
+            Some(parent) => format!("{parent}{delimiter}{name}"),
+            None => name.to_owned(),
+        };
+        if path == folder.path {
+            return Err(CommandError::rejected("That is its name already"));
+        }
+        if existing
+            .iter()
+            .any(|row| row.id != folder.id && row.path.eq_ignore_ascii_case(&path))
+        {
+            return Err(CommandError::rejected("There is a folder by that name"));
+        }
+
+        let queue = OperationQueueRepository::new(&transaction);
+        let queued = match &folder.pending_rename {
+            Some(_) => match queue
+                .pending_for(OperationTarget::Mailbox(mailbox))
+                .await
+                .map_err(store_failure)?
+            {
+                Some(row)
+                    if row.state == OperationState::Pending
+                        && matches!(row.operation, Operation::RenameMailbox { .. }) =>
+                {
+                    Some(row.id)
+                }
+                _ => {
+                    return Err(CommandError::rejected(
+                        "The server is renaming it now; try again in a moment",
+                    ));
+                }
+            },
+            None => None,
+        };
+        let inside = format!("{}{delimiter}", folder.path);
+        for row in existing
+            .iter()
+            .filter(|row| row.id == folder.id || row.path.starts_with(&inside))
+        {
+            let mut renamed = row.clone();
+            renamed.path = format!("{path}{}", &row.path[folder.path.len()..]);
+            if row.id == folder.id {
+                renamed.name = name.to_owned();
+            }
+            renamed.pending_rename = match (&row.pending_rename, row.pending_create) {
+                (_, true) => None,
+                (Some(server), false) => Some(server.clone()),
+                (None, false) => Some(row.path.clone()),
+            }
+            .filter(|server| *server != renamed.path);
+            mailboxes.update(&renamed).await.map_err(store_failure)?;
+        }
+        match queued {
+            Some(id) if folder.pending_rename.as_deref() == Some(path.as_str()) => {
+                queue.delete(id).await.map_err(store_failure)?;
+            }
+            Some(_) => {}
+            None if folder.pending_create => {}
+            None => {
+                queue
+                    .enqueue(
+                        folder.account_id,
+                        OperationTarget::Mailbox(mailbox),
+                        &Operation::RenameMailbox {
+                            mailbox,
+                            from: folder.path.clone(),
+                        },
+                        now(),
+                    )
+                    .await
+                    .map_err(store_failure)?;
+            }
+        }
+        transaction.commit().await.map_err(store_failure)?;
+        Ok(Applied {
+            folder: None,
+            rows: None,
+            lasts: None,
+            surfaced: false,
+            account: folder.account_id,
+            kind: UndoKind::RenameFolder,
+            count: 1,
+            messages: Vec::new(),
+            removed: Vec::new(),
+            arrived: None,
+            reloaded: Vec::new(),
+            changed: Vec::new(),
+            mailboxes_changed: true,
+            contacts_changed: None,
+            inverse: vec![Command::RenameFolder {
+                mailbox: Some(mailbox),
+                name: Some(folder.name),
+            }],
         })
     }
 

@@ -75,8 +75,16 @@ const CONTRACT: &[Row] = &[
     row("last_message", "G", CALENDAR),
     row("open_message", "Return", CALENDAR),
     row("search", "/", CALENDAR),
-    windowed("pop_out", "mod+shift+o", &[Context::Calendar]),
-    windowed("pop_in", "mod+shift+o", &[Context::CalendarWindow]),
+    windowed(
+        "pop_out",
+        "mod+shift+o",
+        &[Context::Calendar, Context::Composer],
+    ),
+    windowed(
+        "pop_in",
+        "mod+shift+o",
+        &[Context::CalendarWindow, Context::ComposerWindow],
+    ),
     row("new_event", "c", CALENDAR),
     row("edit_event", "mod+e", CALENDAR),
     row("delete", "#", CALENDAR),
@@ -192,15 +200,16 @@ fn no_key_means_two_commands_in_a_calendar_context() {
 }
 
 #[test]
-fn one_chord_pops_calendar_out_and_back_in() {
-    let out = registry::lookup_binding_on(Context::Calendar, "ctrl+shift+o", Platform::Freedesktop);
-    let back = registry::lookup_binding_on(
-        Context::CalendarWindow,
-        "ctrl+shift+o",
-        Platform::Freedesktop,
-    );
-    assert_eq!(out.map(|spec| spec.id.as_str()), Some("pop_out"));
-    assert_eq!(back.map(|spec| spec.id.as_str()), Some("pop_in"));
+fn one_chord_pops_calendar_and_the_composer_out_and_back_in() {
+    for (main, own) in [
+        (Context::Calendar, Context::CalendarWindow),
+        (Context::Composer, Context::ComposerWindow),
+    ] {
+        let out = registry::lookup_binding_on(main, "ctrl+shift+o", Platform::Freedesktop);
+        let back = registry::lookup_binding_on(own, "ctrl+shift+o", Platform::Freedesktop);
+        assert_eq!(out.map(|spec| spec.id.as_str()), Some("pop_out"), "{main}");
+        assert_eq!(back.map(|spec| spec.id.as_str()), Some("pop_in"), "{own}");
+    }
 }
 
 #[test]

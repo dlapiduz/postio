@@ -1519,7 +1519,7 @@ impl App {
                 Ok(command) => self.tell(postio_focus::Input::Command(command)),
                 Err(_) => Vec::new(),
             },
-            "detach_composer" => {
+            "pop_out" => {
                 self.detached = !self.detached;
                 vec![Effect::Redraw]
             }

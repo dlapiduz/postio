@@ -97,6 +97,7 @@ fn sample_mailbox() -> Mailbox {
         signature_id: Some(SignatureId::new(5)),
         backfill_excluded: false,
         pending_create: false,
+        pending_rename: Some("Projects".to_owned()),
     }
 }
 

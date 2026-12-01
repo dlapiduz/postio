@@ -425,8 +425,16 @@ const CASES: &[(&str, fn())] = &[
         compose_detach::a_key_typed_in_a_detached_composition_lands_in_it as fn(),
     ),
     (
-        "compose_detach::the_detach_command_moves_the_open_composer_to_a_window_and_back",
-        compose_detach::the_detach_command_moves_the_open_composer_to_a_window_and_back as fn(),
+        "compose_detach::mod_shift_o_pops_the_composer_out_and_back_in",
+        compose_detach::mod_shift_o_pops_the_composer_out_and_back_in as fn(),
+    ),
+    (
+        "compose_detach::the_detach_button_pops_the_composer_out_and_back_in",
+        compose_detach::the_detach_button_pops_the_composer_out_and_back_in as fn(),
+    ),
+    (
+        "compose_detach::mod_w_closes_a_detached_composer_as_its_x_does",
+        compose_detach::mod_w_closes_a_detached_composer_as_its_x_does as fn(),
     ),
     (
         "compose_detach::a_detached_composer_window_holds_the_keyboard",
