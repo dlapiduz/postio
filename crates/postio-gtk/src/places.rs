@@ -10,10 +10,11 @@ use gtk::glib;
 use gtk::prelude::*;
 use postio_core::{CommandId, Keymap};
 use postio_model::MailboxRole;
+use postio_ui::keymap::Binding;
 use postio_ui::label_colour::{Rgb, label_colour};
 use postio_ui::places as rules;
-use postio_widgets::widgets::keyhint;
 use postio_widgets::widgets::space::S2;
+use postio_widgets::widgets::{button, keyhint};
 
 const WIDTH: i32 = 400;
 
@@ -28,11 +29,17 @@ type Source = Rc<dyn Fn(&str) -> Vec<(u64, Entry)>>;
 
 type Handler = Rc<dyn Fn(u64)>;
 
+type Verb = Rc<dyn Fn(u64, CommandId)>;
+
+type Renamed = Rc<dyn Fn(u64, String)>;
+
 pub struct Places {
     popover: gtk::Popover,
     entry: gtk::SearchEntry,
     list: gtk::ListBox,
     footer: gtk::Label,
+    rename: gtk::Button,
+    delete: gtk::Button,
     source: RefCell<Option<Source>>,
     shown: RefCell<Vec<Entry>>,
     tokens: RefCell<Vec<u64>>,
@@ -41,12 +48,16 @@ pub struct Places {
     counts: RefCell<Vec<gtk::Label>>,
     keymap: RefCell<Keymap>,
     handler: RefCell<Option<Handler>>,
+    verb: RefCell<Option<Verb>>,
+    renamed: RefCell<Option<Renamed>>,
     me: RefCell<std::rc::Weak<Places>>,
 }
 
 impl Places {
     pub fn controls() -> Vec<CommandId> {
-        rules::direct_commands()
+        let mut controls = rules::direct_commands();
+        controls.extend([CommandId::RenameFolder, CommandId::DeleteFolder]);
+        controls
     }
 
     pub fn new(keymap: &Keymap, anchor: &impl IsA<gtk::Widget>) -> Rc<Self> {
@@ -65,12 +76,20 @@ impl Places {
         footer.add_css_class("dim-label");
         footer.add_css_class("focus-places-footer");
         footer.set_xalign(0.0);
+        footer.set_hexpand(true);
+        footer.set_wrap(true);
+        let rename = button::button("", button::Kind::Ghost, button::Size::Small);
+        let delete = button::button("", button::Kind::Ghost, button::Size::Small);
+        let foot = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        foot.append(&footer);
+        foot.append(&rename);
+        foot.append(&delete);
         let content = gtk::Box::new(gtk::Orientation::Vertical, S2);
         content.add_css_class("focus-places");
         content.set_width_request(WIDTH);
         content.append(&entry);
         content.append(&scrolled);
-        content.append(&footer);
+        content.append(&foot);
         let popover = gtk::Popover::builder()
             .child(&content)
             .has_arrow(false)
@@ -94,6 +113,8 @@ impl Places {
             entry,
             list,
             footer,
+            rename,
+            delete,
             source: RefCell::default(),
             shown: RefCell::default(),
             tokens: RefCell::default(),
@@ -101,8 +122,24 @@ impl Places {
             counts: RefCell::default(),
             keymap: RefCell::new(keymap.clone()),
             handler: RefCell::default(),
+            verb: RefCell::default(),
+            renamed: RefCell::default(),
             me: RefCell::default(),
         });
+        places.dress_verbs();
+        for (button, verb) in [
+            (&places.rename, CommandId::RenameFolder),
+            (&places.delete, CommandId::DeleteFolder),
+        ] {
+            button.connect_clicked({
+                let weak = Rc::downgrade(&places);
+                move |_| {
+                    if let Some(places) = weak.upgrade() {
+                        places.run_verb(verb);
+                    }
+                }
+            });
+        }
         places.me.replace(Rc::downgrade(&places));
         let weak = Rc::downgrade(&places);
         places.entry.connect_search_changed({
@@ -124,15 +161,22 @@ impl Places {
         let keys = gtk::EventControllerKey::new();
         keys.connect_key_pressed({
             let weak = weak.clone();
-            move |_, key, _, _| {
+            move |_, key, _, state| {
+                let Some(places) = weak.upgrade() else {
+                    return glib::Propagation::Proceed;
+                };
                 let by = match key {
                     gtk::gdk::Key::Down => 1,
                     gtk::gdk::Key::Up => -1,
-                    _ => return glib::Propagation::Proceed,
+                    _ => match places.verb_of(key, state) {
+                        Some(verb) => {
+                            places.run_verb(verb);
+                            return glib::Propagation::Stop;
+                        }
+                        None => return glib::Propagation::Proceed,
+                    },
                 };
-                if let Some(places) = weak.upgrade() {
-                    places.step(by);
-                }
+                places.step(by);
                 glib::Propagation::Stop
             }
         });
@@ -166,6 +210,133 @@ impl Places {
         self.handler.replace(Some(Rc::new(handler)));
     }
 
+    pub fn connect_verb(&self, handler: impl Fn(u64, CommandId) + 'static) {
+        self.verb.replace(Some(Rc::new(handler)));
+    }
+
+    pub fn connect_renamed(&self, handler: impl Fn(u64, String) + 'static) {
+        self.renamed.replace(Some(Rc::new(handler)));
+    }
+
+    fn dress_verbs(&self) {
+        let keymap = self.keymap.borrow();
+        for (button, verb, words) in [
+            (&self.rename, CommandId::RenameFolder, "Rename"),
+            (&self.delete, CommandId::DeleteFolder, "Delete"),
+        ] {
+            keyhint::dress(
+                button,
+                words,
+                postio_ui::hints::key(&keymap, verb).as_deref(),
+            );
+        }
+    }
+
+    fn verb_of(&self, key: gtk::gdk::Key, state: gtk::gdk::ModifierType) -> Option<CommandId> {
+        let pressed = postio_widgets::keys::chord(key, state)?;
+        let keymap = self.keymap.borrow();
+        [CommandId::RenameFolder, CommandId::DeleteFolder]
+            .into_iter()
+            .find(|verb| {
+                keymap
+                    .binding(*verb)
+                    .and_then(|binding| binding.parse::<Binding>().ok())
+                    .is_some_and(|binding| binding.chords() == [pressed.clone()])
+            })
+    }
+
+    pub fn run_verb(&self, verb: CommandId) {
+        let token = self
+            .list
+            .selected_row()
+            .and_then(|row| self.place_at(&row))
+            .and_then(|index| self.tokens.borrow().get(index).copied());
+        let handler = self.verb.borrow().clone();
+        if let (Some(token), Some(handler)) = (token, handler) {
+            handler(token, verb);
+        }
+    }
+
+    /// The row becomes a field holding `name`: Return renames, Escape keeps the name.
+    pub fn rename(&self, token: u64, name: &str) {
+        let Some(index) = self.tokens.borrow().iter().position(|each| *each == token) else {
+            return;
+        };
+        let Some(at) = self
+            .rows
+            .borrow()
+            .iter()
+            .position(|row| *row == Some(index))
+        else {
+            return;
+        };
+        let Some(item) = self
+            .list
+            .row_at_index(i32::try_from(at).unwrap_or(i32::MAX))
+        else {
+            return;
+        };
+        self.list.select_row(Some(&item));
+        let field = gtk::Entry::new();
+        field.add_css_class("focus-places-rename");
+        field.set_text(name);
+        field.update_property(&[gtk::accessible::Property::Label(&format!("Rename {name}"))]);
+        let weak = self.me.borrow().clone();
+        field.connect_activate({
+            let weak = weak.clone();
+            move |field| {
+                if let Some(places) = weak.upgrade() {
+                    let name = field.text().to_string();
+                    // The filter would hide the row under its new name.
+                    places.entry.set_text(name.trim());
+                    places.end_rename();
+                    let handler = places.renamed.borrow().clone();
+                    if let Some(handler) = handler {
+                        handler(token, name);
+                    }
+                }
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        // Before the popover's own Escape, which would close it: Escape here only keeps the name.
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gtk::gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            if let Some(places) = weak.upgrade() {
+                places.end_rename();
+            }
+            glib::Propagation::Stop
+        });
+        field.add_controller(keys);
+        item.set_child(Some(&field));
+        field.grab_focus();
+        field.select_region(0, -1);
+    }
+
+    pub fn renaming(&self) -> Option<String> {
+        let row = self.list.selected_row()?;
+        let field = row.child()?.downcast::<gtk::Entry>().ok()?;
+        Some(field.text().to_string())
+    }
+
+    pub fn set_renaming(&self, text: &str) {
+        if let Some(field) = self
+            .list
+            .selected_row()
+            .and_then(|row| row.child())
+            .and_then(|child| child.downcast::<gtk::Entry>().ok())
+        {
+            field.set_text(text);
+        }
+    }
+
+    fn end_rename(&self) {
+        self.draw(true);
+        self.entry.grab_focus();
+    }
+
     pub fn redraw(&self) {
         if self.is_open() {
             self.show();
@@ -174,6 +345,7 @@ impl Places {
 
     pub fn set_keymap(&self, keymap: &Keymap) {
         self.keymap.replace(keymap.clone());
+        self.dress_verbs();
         // The keys are drawn on the rows but are not part of what is listed,
         // so a new keymap redraws even when the places are the same.
         self.draw(true);
@@ -228,6 +400,22 @@ impl Places {
             .and_then(|row| self.place_at(row))
             .and_then(|index| shown.get(index));
         self.footer.set_text(&rules::footer(entry));
+        let verbs = entry.map(rules::folder_verbs).unwrap_or_default();
+        self.rename
+            .set_visible(verbs.contains(&CommandId::RenameFolder));
+        self.delete
+            .set_visible(verbs.contains(&CommandId::DeleteFolder));
+    }
+
+    pub fn verbs_shown(&self) -> Vec<CommandId> {
+        [
+            (&self.rename, CommandId::RenameFolder),
+            (&self.delete, CommandId::DeleteFolder),
+        ]
+        .into_iter()
+        .filter(|(button, _)| button.is_visible())
+        .map(|(_, verb)| verb)
+        .collect()
     }
 
     pub fn warnings(&self) -> Vec<(String, String)> {

@@ -123,6 +123,26 @@ pub fn draw(
                 .set_style(row, theme.style(Role::Surface));
         }
         hits.add(row, Target::PlaceRow(*index));
+        if let Some((_, typed, caret)) = folders
+            .renaming()
+            .filter(|(token, ..)| *token == entries[*index].0)
+        {
+            let room = usize::from(row.width).saturating_sub(4);
+            frame.render_widget(
+                Text::from(vec![
+                    Span::styled("▌", theme.style(Role::Focus)),
+                    Span::styled(" ✎ ", accent),
+                    Span::styled(fit(typed, room), text.add_modifier(Modifier::BOLD)),
+                ]),
+                row,
+            );
+            let before: String = typed.chars().take(caret).collect();
+            frame.set_cursor_position(Position::new(
+                (row.x + 4 + u16::try_from(before.width()).unwrap_or(0)).min(row.x + row.width - 1),
+                row.y,
+            ));
+            continue;
+        }
         let key = entry.go.and_then(hint).unwrap_or_default();
         let count = entry.count.clone().unwrap_or_default();
         let tail = format!("{count:>9}  {key:<3}");
@@ -180,6 +200,7 @@ mod tests {
             folder(2, "Archive", MailboxRole::Archive, 0),
             folder(3, "Sent", MailboxRole::Sent, 0),
             folder(6, "Projects", MailboxRole::Regular, 2),
+            folder(9, "Spare", MailboxRole::Regular, 0),
         ];
         folders[0].counts.total = 312;
         folders[3].counts.total = 40;
@@ -339,5 +360,79 @@ mod tests {
             crate::test_support::opens(&effects, ListScope::Mailbox(MailboxId::new(2))),
             "{effects:?}"
         );
+    }
+
+    fn posted(effects: &[Effect]) -> Vec<postio_core::Command> {
+        asked(effects)
+            .into_iter()
+            .filter_map(|(_, request)| match request {
+                postio_focus::Request::Post(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f2_turns_a_folder_into_its_name_and_return_renames_it() {
+        let mut app = opened(true);
+        box_opened(&mut app, 0);
+        type_text(&mut app, "proj");
+        update(
+            &mut app,
+            crate::test_support::key(KeyCode::F(2), KeyModifiers::NONE),
+        );
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("✎ Projects"), "{drawn}");
+        for _ in 0.."Projects".len() {
+            update(
+                &mut app,
+                crate::test_support::key(KeyCode::Backspace, KeyModifiers::NONE),
+            );
+        }
+        type_text(&mut app, "Plans");
+        let effects = update(
+            &mut app,
+            crate::test_support::key(KeyCode::Enter, KeyModifiers::NONE),
+        );
+        assert_eq!(
+            posted(&effects),
+            vec![postio_core::Command::RenameFolder {
+                mailbox: Some(MailboxId::new(6)),
+                name: Some("Plans".to_owned()),
+            }]
+        );
+        let drawn = screen(120, 36, &app);
+        assert!(
+            !drawn.contains('✎') && drawn.contains("Folders"),
+            "the box stays, the field goes:\n{drawn}"
+        );
+    }
+
+    #[test]
+    fn shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_one_with_mail() {
+        let mut app = opened(true);
+        box_opened(&mut app, 0);
+        type_text(&mut app, "spare");
+        let effects = update(
+            &mut app,
+            crate::test_support::key(KeyCode::F(7), KeyModifiers::SHIFT),
+        );
+        assert_eq!(
+            posted(&effects),
+            vec![postio_core::Command::DeleteFolder {
+                mailbox: Some(MailboxId::new(9)),
+            }]
+        );
+
+        let mut app = opened(true);
+        box_opened(&mut app, 0);
+        type_text(&mut app, "proj");
+        let effects = update(
+            &mut app,
+            crate::test_support::key(KeyCode::F(7), KeyModifiers::SHIFT),
+        );
+        assert!(posted(&effects).is_empty(), "{effects:?}");
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains(postio_ui::places::NOT_EMPTY), "{drawn}");
     }
 }

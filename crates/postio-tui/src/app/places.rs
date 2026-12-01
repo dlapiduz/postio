@@ -25,6 +25,12 @@ impl App {
                 self.relist_places();
                 Some(vec![Effect::Redraw])
             }
+            Intent::RenameFolder { token, name } => {
+                if let Some(open) = self.places_box.as_mut() {
+                    open.rename(*token, name);
+                }
+                Some(vec![Effect::Redraw])
+            }
             _ => None,
         }
     }
@@ -75,6 +81,17 @@ impl App {
             Step::Go(token) => {
                 let mut effects = self.close_folders();
                 effects.extend(self.tell(Told::OpenPlace(token)));
+                effects
+            }
+            Step::Verb { token, verb } => {
+                let mut effects = self.tell(Told::PlaceVerb { token, verb });
+                effects.push(Effect::Redraw);
+                effects
+            }
+            Step::Rename { token, name } => {
+                self.relist_places();
+                let mut effects = self.tell(Told::RenameFolderTo { token, name });
+                effects.push(Effect::Redraw);
                 effects
             }
             Step::Run(command) => {

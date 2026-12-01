@@ -549,6 +549,10 @@ impl Bar {
         self.places_asked = false;
     }
 
+    pub(crate) fn has_places(&self) -> bool {
+        !self.places.entries.is_empty()
+    }
+
     pub(crate) fn places_shown(&self) -> bool {
         self.places_shown
     }
@@ -823,7 +827,7 @@ impl FocusController {
         steps
     }
 
-    fn go_inbox(&mut self) -> Vec<Step> {
+    pub(crate) fn go_inbox(&mut self) -> Vec<Step> {
         let mut steps = self.leave_for("Inbox");
         steps.push(Step::Open(ListScope::Focus(FocusScope::Inbox)));
         steps
@@ -1043,6 +1047,7 @@ impl FocusController {
         match reply {
             Reply::Places(read) => {
                 let mut steps = self.bar.places_landed(read);
+                steps.extend(self.folder_places_landed());
                 steps.extend(self.relabel());
                 steps
             }
@@ -1074,6 +1079,8 @@ impl FocusController {
             Input::SearchForget(token) => self.bar.forget(token),
             Input::SearchExclude(token) => self.bar.exclude(token),
             Input::OpenPlace(token) => self.open_place(token, rows),
+            Input::PlaceVerb { token, verb } => self.place_verb(token, verb),
+            Input::RenameFolderTo { token, name } => self.rename_folder_to(token, &name),
             Input::PlacesShown(shown) => {
                 self.bar.set_places_shown(shown);
                 Vec::new()

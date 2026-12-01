@@ -1,0 +1,109 @@
+# Rename a folder and delete an empty one from the folders popover, and take
+# each back with Undo (#2368, ADR 0050).
+#
+# F2 on a folder's row turns the row into a field holding its name; Return
+# renames, Escape keeps it. Shift+F7 deletes the folder only when it is
+# empty: on one with mail the key says why and nothing goes. Both toast with
+# Undo, and `z` on the list takes either back. The demo has no folder of the
+# person's own, so the storyboard makes an empty one with F7 and fills
+# another by moving a message into it.
+apps   = ["focus"]
+proof  = "pinned"
+source = { kind = "issue", ref = "#2368" }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list", overlay.kind = "none" }
+
+[[step]]
+command = "create_folder"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Field notes"
+
+[[step]]
+key     = "Return"
+settle  = { until = { overlay.kind = "none" } }
+check   = { overlay.kind = "none", keyboard.region = "list" }
+
+[[step]]
+command = "go_to_folders"
+check   = { overlay.kind = "picker", keyboard.region = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Field"
+expect  = "The popover lists the one folder \"Field notes\", highlighted. Its footer offers Rename with F2 and Delete with ⇧F7: the folder is empty."
+
+[[step]]
+command = "rename_folder"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+expect  = "The row becomes a field holding \"Field notes\", all of it selected, with the keyboard in it. The popover stays."
+
+[[step]]
+type    = "Trips"
+expect  = "The field holds \"Trips\" in place of the old name."
+
+[[step]]
+key     = "Return"
+settle  = { until = { notice.text = "Renamed a folder" } }
+check   = { overlay.kind = "picker", notice.undo = true }
+expect  = "The field is a row again, reading \"Trips\"; the filter follows the new name so the row stays in view. The toast says the folder was renamed and offers Undo."
+
+[[step]]
+command = "delete_folder"
+settle  = { until = { notice.text = "Deleted a folder" } }
+check   = { overlay.kind = "picker", notice.undo = true }
+expect  = "The empty folder goes from the popover at once; the toast says it was deleted and offers Undo."
+
+[[step]]
+key     = "Escape"
+check   = { overlay.kind = "none", keyboard.region = "list" }
+
+[[step]]
+command = "undo"
+settle  = { until = { notice.text = "Deleted a folder, undone" } }
+expect  = "The toast says the delete was undone."
+
+[[step]]
+command = "go_to_folders"
+check   = { overlay.kind = "picker" }
+
+[[step]]
+type    = "Trips"
+expect  = "\"Trips\" is back in the popover."
+
+[[step]]
+key     = "Escape"
+check   = { overlay.kind = "none", keyboard.region = "list" }
+
+[[step]]
+command = "next_message"
+
+[[step]]
+command = "next_message"
+
+[[step]]
+command = "move"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Taxes"
+
+[[step]]
+key     = "Return"
+settle  = { until = { overlay.kind = "none" } }
+
+[[step]]
+command = "go_to_folders"
+check   = { overlay.kind = "picker" }
+
+[[step]]
+type    = "Taxes"
+expect  = "\"Taxes\" holds the message moved into it, so its footer offers Rename alone: Delete is not offered on a folder with mail."
+
+[[step]]
+command = "delete_folder"
+settle  = { until = { notice.text = "Folder isn't empty" } }
+check   = { overlay.kind = "picker" }
+expect  = "⇧F7 still answers: the toast says the folder isn't empty, and \"Taxes\" stays listed."

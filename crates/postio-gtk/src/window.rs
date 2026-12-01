@@ -1973,6 +1973,12 @@ impl FocusWindow {
             CommandId::RemindIfNoReply => self.open_when(When::Remind),
             CommandId::AddLabel => self.open_labels(),
             CommandId::Move | CommandId::CreateFolder => self.run_in_controller(id),
+            CommandId::RenameFolder | CommandId::DeleteFolder => {
+                match self.places().filter(|places| places.is_open()) {
+                    Some(places) => places.run_verb(id),
+                    None => self.run_in_controller(id),
+                }
+            }
             CommandId::AcceptInvite | CommandId::DeclineInvite | CommandId::TentativeInvite => {
                 if let Some(message) = self.aimed_message() {
                     self.answer(message, id);
@@ -2464,6 +2470,11 @@ impl FocusWindow {
             }
             Intent::Place { name } => self.show_place(name),
             Intent::OpenPlaces => self.open_places(),
+            Intent::RenameFolder { token, name } => {
+                if let Some(places) = self.places() {
+                    places.rename(*token, name);
+                }
+            }
             Intent::PlacesChanged => {
                 if let Some(bar) = self.bar() {
                     bar.places_read();
@@ -5638,6 +5649,16 @@ impl FocusWindow {
                 places.connect_go({
                     let feed = pane.feed().clone();
                     move |token| feed.input(postio_focus::Input::OpenPlace(token))
+                });
+                places.connect_verb({
+                    let feed = pane.feed().clone();
+                    move |token, verb| feed.input(postio_focus::Input::PlaceVerb { token, verb })
+                });
+                places.connect_renamed({
+                    let feed = pane.feed().clone();
+                    move |token, name| {
+                        feed.input(postio_focus::Input::RenameFolderTo { token, name });
+                    }
                 });
                 // Chosen from or dismissed, the keyboard goes back to the list, not to the button
                 // the popover hangs from.

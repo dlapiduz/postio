@@ -2241,7 +2241,7 @@ impl Actions {
                 .await
                 .map_err(store_failure)?
         {
-            return Err(CommandError::rejected("Folder isn't empty"));
+            return Err(CommandError::rejected(postio_ui::places::NOT_EMPTY));
         }
         let inverse = Command::RestoreFolder {
             mailbox,

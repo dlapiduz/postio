@@ -211,6 +211,8 @@ impl App {
                 | C::AddLabel
                 | C::Snooze
                 | C::RemindIfNoReply
+                | C::RenameFolder
+                | C::DeleteFolder
         ) || postio_ui::focus_target::dispatch(command).is_some()
     }
 

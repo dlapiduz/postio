@@ -152,6 +152,10 @@ impl FocusController {
         steps
     }
 
+    pub(crate) fn place_shown(&self) -> &str {
+        &self.states.place
+    }
+
     pub fn note_place(&mut self, name: &str) {
         name.clone_into(&mut self.states.place);
     }

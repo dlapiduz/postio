@@ -24,6 +24,7 @@ mod digest;
 mod edge_cases;
 mod feed;
 mod filtered;
+mod folder_verbs;
 mod footers;
 mod history;
 mod keymap;

@@ -11,6 +11,41 @@ pub const OUTBOX: &str = "Outbox";
 
 pub const FILTER_PLACEHOLDER: &str = "Go to folder or label";
 
+/// The session refuses in the same words: a folder goes only once the server's copy is empty too
+/// (ADR 0050).
+pub const NOT_EMPTY: &str = "Folder isn't empty";
+
+pub fn only_folders(verb: CommandId) -> &'static str {
+    match verb {
+        CommandId::DeleteFolder => "Only your own folders can be deleted",
+        _ => "Only your own folders can be renamed",
+    }
+}
+
+/// `None` for a mailbox with a role, a view or a label: `F2` and `shift+F7` take only these.
+pub fn folder_of(entry: &Entry) -> Option<MailboxId> {
+    match entry.destination {
+        Destination::Mailbox(mailbox) if entry.section == Section::Folders => Some(mailbox),
+        _ => None,
+    }
+}
+
+pub fn holds_mail(entry: &Entry) -> bool {
+    entry.count.as_deref().is_some_and(|count| count != "0")
+}
+
+/// Delete is offered only on an empty folder; its key on a full one says why instead.
+pub fn folder_verbs(entry: &Entry) -> Vec<CommandId> {
+    if folder_of(entry).is_none() {
+        return Vec::new();
+    }
+    let mut verbs = vec![CommandId::RenameFolder];
+    if !holds_mail(entry) {
+        verbs.push(CommandId::DeleteFolder);
+    }
+    verbs
+}
+
 pub fn footer(highlighted: Option<&Entry>) -> String {
     let Some(entry) = highlighted else {
         return "Esc close".to_owned();
