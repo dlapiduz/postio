@@ -397,6 +397,60 @@ fn a_new_event_is_stored_and_logged_with_no_connection_and_undo_removes_it() {
     assert_eq!(changes(&world), ["create", "delete"]);
 }
 
+fn stored_object(world: &World, event: postio_model::ids::EventId) -> String {
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let (object, _) = postio_storage::repository::CalendarRepository::new(&connection)
+            .object(event)
+            .await
+            .expect("a read")
+            .expect("the event");
+        String::from_utf8(object).expect("utf-8")
+    })
+}
+
+#[test]
+fn a_new_event_takes_its_calendar_s_default_reminder_unless_it_names_its_own() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendars = postio_storage::repository::CalendarRepository::new(&connection);
+        let local = calendars.local().await.expect("local").id;
+        calendars
+            .set_default_alarm(local, Some(10))
+            .await
+            .expect("a default reminder");
+    });
+    let start = ahead();
+    let mut own = fields("Flight", start + jiff::SignedDuration::from_hours(3), 60);
+    own.minutes_before = Some(90);
+    for fields in [fields("Dentist", start, 30), own] {
+        answer(
+            &world,
+            &client,
+            &events,
+            Command::SaveEvent {
+                event: None,
+                calendar: None,
+                fields: Some(fields),
+                scope: None,
+            },
+        );
+    }
+
+    let shown = agenda(&world);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    let dentist = stored_object(&world, shown[0].event);
+    assert!(
+        dentist.contains("TRIGGER:-PT10M"),
+        "the calendar's 10 minutes: {dentist}"
+    );
+    let flight = stored_object(&world, shown[1].event);
+    assert!(flight.contains("TRIGGER:-PT90M"), "its own 90: {flight}");
+    assert!(!flight.contains("-PT10M"), "and only its own: {flight}");
+}
+
 #[test]
 fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
     let world = World::new();
