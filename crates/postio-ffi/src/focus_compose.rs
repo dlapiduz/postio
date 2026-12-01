@@ -205,11 +205,12 @@ impl Session {
                     who: message
                         .primary_from()
                         .map_or_else(|| "Someone".to_owned(), |from| from.display().to_owned()),
-                    when: message
-                        .best_date()
-                        .to_zoned_datetime(jiff::tz::TimeZone::system())
-                        .strftime("%a %-d %b %H:%M")
-                        .to_string(),
+                    when: postio_ui::times::day_time(
+                        message
+                            .best_date()
+                            .to_zoned_datetime(jiff::tz::TimeZone::system())
+                            .datetime(),
+                    ),
                     text,
                 });
             }

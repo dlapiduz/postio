@@ -312,7 +312,7 @@ pub fn intro_view(
         format!(
             "{} {}",
             last_word(Some(at), now.clone()),
-            local.strftime("%H:%M")
+            crate::times::time(local.time())
         )
     });
     let sent = match (stats.messages, when) {
