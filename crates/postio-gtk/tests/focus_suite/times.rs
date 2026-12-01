@@ -56,8 +56,6 @@ pub fn a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone() {
     });
 }
 
-/// `org.gnome.desktop.interface clock-format` reaches the controller, and what is drawn already
-/// follows it without a restart (#2421).
 pub fn the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message() {
     crate::gtk_case(async {
         postio_ui::clock::freeze(at(2));

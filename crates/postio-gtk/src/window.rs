@@ -6347,7 +6347,6 @@ impl FocusWindow {
         }
     }
 
-    /// GNOME's `clock-format` value, `12h` or `24h`.
     pub fn desktop_clock_format(&self, format: &str) {
         let cycle = crate::desktop_clock::hour_cycle(format);
         match self.pane() {

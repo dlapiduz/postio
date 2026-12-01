@@ -59,8 +59,6 @@ impl From<&postio_config::SyncConfig> for NoticesFfi {
     }
 }
 
-/// The platform's hour cycle; on the Mac, `DateFormatter.dateFormat(fromTemplate: "j", ...)`
-/// containing `a` is `Twelve`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
 pub enum HourCycleFfi {
     TwentyFour,
@@ -78,8 +76,6 @@ impl From<HourCycleFfi> for postio_ui::times::HourCycle {
 
 #[uniffi::export]
 impl Session {
-    /// At launch and on every change (`NSLocale.currentLocaleDidChangeNotification`); a change
-    /// answers `FocusTimesChanged`.
     pub fn set_hour_cycle(&self, cycle: HourCycleFfi) {
         self.focus_driver()
             .input(postio_focus::Input::HourCycle(cycle.into()));

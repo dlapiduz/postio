@@ -85,8 +85,7 @@ pub fn run() -> glib::ExitCode {
     }
     timeline.mark(postio_widgets::startup::Phase::Init);
 
-    // Before the first window, so its first rows are drawn in the desktop's clock.
-    let desktop_clock = crate::desktop_clock::settings();
+    let desktop_clock = crate::desktop_clock::settings_if_installed();
     if let Some(settings) = &desktop_clock {
         postio_ui::times::set_hour_cycle(crate::desktop_clock::current(settings));
     }

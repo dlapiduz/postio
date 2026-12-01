@@ -14,7 +14,7 @@ pattern to assert against.
 Fix: call `postio_ui::times::time` or one of its shapes (`weekday_time`,
 `day_time`, `span`, ...). A time a person types, or one written into mail sent
 to someone else, is not shown on their clock: keep that out of these crates or
-use `times::typed`.
+use `times::typed_hh_mm`.
 """
 
 import re

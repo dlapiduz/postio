@@ -2708,7 +2708,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
         Input::SearchSaved(saved) => app.tell(postio_focus::Input::SearchSaved(saved)),
         Input::FocusTimer(token) => app.tell(postio_focus::Input::Timer(token)),
         Input::ClockTick => app.clock_tick(),
-        Input::HourCycle(cycle) => app.tell(postio_focus::Input::HourCycle(cycle)),
+        Input::HourCycle(cycle) => app.hour_cycle(cycle),
         Input::Host(event) => app.hear(&event),
         Input::Answer(answer) => app.rules_answered(answer),
         Input::Places(contents) => {

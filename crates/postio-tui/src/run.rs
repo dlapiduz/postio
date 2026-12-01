@@ -1398,7 +1398,6 @@ mod waits {
     }
 }
 
-/// GNOME's `clock-format`, asked each minute so a change shows without a restart; `None` off GNOME.
 async fn desktop_hour_cycle() -> Option<postio_ui::times::HourCycle> {
     let asked = tokio::task::spawn_blocking(|| {
         std::process::Command::new("gsettings")

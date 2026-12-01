@@ -1,5 +1,3 @@
-//! The desktop's 12- or 24-hour clock, followed while Postio runs (#2421).
-
 use gtk::gio;
 use gtk::prelude::*;
 use postio_ui::times::HourCycle;
@@ -16,8 +14,7 @@ pub fn hour_cycle(format: &str) -> HourCycle {
     }
 }
 
-/// `None` off GNOME: `gio::Settings::new` aborts on a schema that is not installed.
-pub fn settings() -> Option<gio::Settings> {
+pub fn settings_if_installed() -> Option<gio::Settings> {
     let schema = gio::SettingsSchemaSource::default()?.lookup(SCHEMA, true)?;
     schema.has_key(KEY).then(|| gio::Settings::new(SCHEMA))
 }
@@ -26,7 +23,6 @@ pub fn current(settings: &gio::Settings) -> HourCycle {
     hour_cycle(&settings.string(KEY))
 }
 
-/// Follows for as long as `settings` is held.
 pub fn follow(settings: &gio::Settings, window: &FocusWindow) {
     let window = window.downgrade();
     settings.connect_changed(Some(KEY), move |settings, key| {

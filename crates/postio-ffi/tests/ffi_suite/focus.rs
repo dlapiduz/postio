@@ -434,7 +434,6 @@ async fn clicks_reach_the_controller() {
     session.shutdown();
 }
 
-/// What the Mac reads from `DateFormatter.dateFormat(fromTemplate: "j", ...)` (#2421).
 #[tokio::test(flavor = "multi_thread")]
 async fn the_platform_clock_reaches_the_controller_and_asks_for_a_redraw() {
     use postio_ffi::{HourCycleFfi, UiEvent};

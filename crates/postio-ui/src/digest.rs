@@ -396,17 +396,17 @@ impl Schedule {
         match due {
             Due::Daily { at } => {
                 shown.cadence = 0;
-                shown.at = crate::times::typed(*at);
+                shown.at = crate::times::typed_hh_mm(*at);
             }
             Due::Weekly { day, at } => {
                 shown.cadence = 1;
                 shown.weekday = WEEKDAYS.iter().position(|each| *each == *day).unwrap_or(6);
-                shown.at = crate::times::typed(*at);
+                shown.at = crate::times::typed_hh_mm(*at);
             }
             Due::Monthly { day, at } => {
                 shown.cadence = 2;
                 shown.month_day = day.saturating_sub(1) as usize;
-                shown.at = crate::times::typed(*at);
+                shown.at = crate::times::typed_hh_mm(*at);
             }
         }
         shown
@@ -423,7 +423,7 @@ impl Schedule {
 
     pub fn due(&self) -> Result<postio_config::Due, String> {
         use postio_config::Due;
-        let at = crate::times::parse_typed(&self.at).ok_or_else(|| TIME_ERROR.to_owned())?;
+        let at = crate::times::parse_typed_hh_mm(&self.at).ok_or_else(|| TIME_ERROR.to_owned())?;
         Ok(match self.cadence_kind() {
             postio_model::listing::Cadence::Daily => Due::Daily { at },
             postio_model::listing::Cadence::Weekly => Due::Weekly {

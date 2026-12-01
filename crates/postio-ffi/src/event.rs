@@ -267,8 +267,6 @@ pub enum UiEvent {
         text: Option<String>,
     },
     FocusKeyboardHome,
-    /// Every time on screen is stale (the hour cycle, the zone or the day changed): re-read the
-    /// visible rows and the open message.
     FocusTimesChanged,
     /// Show the command bar, opened `mode`'s way, its field holding `text` with `select` selected,
     /// or the caret at the end. Said again while up, it is only new words. Say

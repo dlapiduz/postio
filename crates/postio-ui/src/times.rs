@@ -1,6 +1,3 @@
-//! Every time of day Postio shows, in the person's 12- or 24-hour clock. Call sites ask for a shape;
-//! only this module writes an hour pattern (`scripts/checks/check-times-have-one-home.py`).
-
 use std::sync::atomic::{AtomicBool, Ordering};
 
 use jiff::civil::{DateTime, Time};
@@ -12,49 +9,40 @@ pub enum HourCycle {
     Twelve,
 }
 
-// Process-wide: the platform has one clock setting, and formatting runs on any thread (ADR 0019).
-static TWELVE: AtomicBool = AtomicBool::new(false);
+static PLATFORM_CLOCK_IS_TWELVE_HOUR: AtomicBool = AtomicBool::new(false);
 
-/// Takes effect at the next format; a frontend asks for a redraw through
-/// `postio_focus::Input::HourCycle`, which calls this.
 pub fn set_hour_cycle(cycle: HourCycle) {
-    TWELVE.store(cycle == HourCycle::Twelve, Ordering::Relaxed);
+    PLATFORM_CLOCK_IS_TWELVE_HOUR.store(cycle == HourCycle::Twelve, Ordering::Relaxed);
 }
 
 pub fn hour_cycle() -> HourCycle {
-    if TWELVE.load(Ordering::Relaxed) {
+    if PLATFORM_CLOCK_IS_TWELVE_HOUR.load(Ordering::Relaxed) {
         HourCycle::Twelve
     } else {
         HourCycle::TwentyFour
     }
 }
 
-/// "21:41", or "9:41 PM".
 pub fn time(at: Time) -> String {
     time_in(at, hour_cycle())
 }
 
-/// "Mon 21:41".
 pub fn weekday_time(at: DateTime) -> String {
     format!("{} {}", at.strftime("%a"), time(at.time()))
 }
 
-/// "Monday 21:41".
 pub fn long_weekday_time(at: DateTime) -> String {
     format!("{} {}", at.strftime("%A"), time(at.time()))
 }
 
-/// "Mon 3 Mar, 21:41".
 pub fn day_time(at: DateTime) -> String {
     format!("{}, {}", at.strftime("%a %-d %b"), time(at.time()))
 }
 
-/// "Mon 3 Mar 2026, 21:41".
 pub fn day_time_year(at: DateTime) -> String {
     format!("{}, {}", at.strftime("%a %-d %b %Y"), time(at.time()))
 }
 
-/// "21:41–22:30", or "9:41–10:30 PM" when both halves share a half of the day.
 pub fn span(start: Time, end: Time) -> String {
     span_in(start, end, hour_cycle())
 }
@@ -75,13 +63,11 @@ fn span_in(start: Time, end: Time, cycle: HourCycle) -> String {
     }
 }
 
-/// The `HH:MM` a person types into a time field, whatever their clock: what they type is out of
-/// this module's hands (#2421).
-pub fn typed(at: Time) -> String {
+pub fn typed_hh_mm(at: Time) -> String {
     at.strftime("%H:%M").to_string()
 }
 
-pub fn parse_typed(text: &str) -> Option<Time> {
+pub fn parse_typed_hh_mm(text: &str) -> Option<Time> {
     Time::strptime("%H:%M", text.trim()).ok()
 }
 
