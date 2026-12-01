@@ -221,3 +221,45 @@ pub fn a_key_typed_in_a_detached_composition_lands_in_it() {
         );
     });
 }
+
+pub fn a_detached_composer_is_the_dialogs_width_and_column() {
+    use postio_ui::focus_dialog;
+
+    crate::gtk_case(async {
+        let (_fixture, window) = support::three_in_the_inbox().await;
+        let wide = focus_dialog::dialog_width(window.width());
+        let composer = composing_popped_out(&window).await;
+        let host = composer.detached_window().expect("its own window");
+        assert!(
+            crate::settle_until(async || host.width() == wide).await,
+            "the detached window is {}px, the dialog it left is {wide}px",
+            host.width()
+        );
+        let column =
+            focus_dialog::column_width(wide, postio_body::treatment::Treatment::AppColours) as f32;
+        let left = (wide as f32 - column) / 2.0;
+        let rows = support::with_class(&host, "postio-compose-row")
+            .into_iter()
+            .filter(gtk::Widget::is_mapped);
+        let toolbar = support::only(&host, "postio-compose-toolbar");
+        let keys = support::with_class(&toolbar, "postio-keyhint")
+            .into_iter()
+            .chain(support::with_class(&toolbar, "postio-key"))
+            .filter(gtk::Widget::is_mapped)
+            .count();
+        assert!(keys > 0, "the formatting toolbar dropped its keys");
+        for widget in rows.chain([toolbar]) {
+            let at = widget
+                .compute_bounds(&host)
+                .expect("laid out in the window");
+            assert!(
+                (at.x() - left).abs() <= 1.0 && (at.width() - column).abs() <= 1.0,
+                "{:?} runs {}..{}, not the dialog's column {left}..{}",
+                support::texts(&widget),
+                at.x(),
+                at.x() + at.width(),
+                left + column
+            );
+        }
+    });
+}

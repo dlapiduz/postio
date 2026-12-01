@@ -12,7 +12,7 @@ check   = { composer.open = true, composer.detached = false }
 [[step]]
 command = "pop_out"
 check   = { composer.open = true, composer.detached = true, view = "list", keyboard.region = "composer", keyboard.field = "to", keyboard.typing = true, app.focus.composer.holds_keyboard = true, app.focus.window.focused = "composer" }
-expect  = "The composition is in a window of its own and still open, and the keyboard went with it: what is typed next lands in the message, not in the list behind."
+expect  = "The composition is in a window of its own and still open, and the keyboard went with it: what is typed next lands in the message, not in the list behind. The window is as wide as the dialog it left: the field captions keep the dialog's inset from its edge, and every formatting button is whole and shows its key, as in the step before."
 
 [[step]]
 command = "pop_in"
