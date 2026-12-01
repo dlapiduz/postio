@@ -2979,8 +2979,7 @@ pub fn reachable(context: Context) -> impl Iterator<Item = ActionSpec> {
 }
 
 /// For a command whose surface a platform's design does not have, so a menu item would be a key
-/// that
-/// does nothing (#1571, #1573). Every surface asks this, so a platform answers once.
+/// that does nothing (#1571, #1573). Every surface asks this, so a platform answers once.
 pub fn offered_on(action: ActionId, platform: Platform) -> bool {
     use CommandId as C;
     !matches!(
@@ -3037,6 +3036,26 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                 Platform::Apple
             )
     )
+}
+
+/// `offered_on` for a command a platform withholds in one surface and keeps in another.
+pub fn contexts_on(action: ActionId, platform: Platform) -> ContextSet {
+    if !offered_on(action, platform) {
+        return ContextSet::EMPTY;
+    }
+    let contexts = spec(action).map_or(ContextSet::ANY, |spec| spec.contexts);
+    match (action, platform) {
+        // The Mac's compose is a window already and M4 keeps one over the list, so there is
+        // nothing to pop out; Calendar is why the command is still offered (#2410).
+        (ActionId::Builtin(CommandId::PopOut), Platform::Apple) => {
+            contexts.without(Context::Composer)
+        }
+        _ => contexts,
+    }
+}
+
+pub fn offered_in(action: ActionId, context: Context, platform: Platform) -> bool {
+    contexts_on(action, platform).contains(context)
 }
 
 /// `alt+BackSpace` is the Mac's `forget_recent` alone: the terminal reads it as back to words, so
@@ -3158,6 +3177,43 @@ mod tests {
     }
 
     #[test]
+    fn the_mac_is_offered_pop_out_in_calendar_and_not_in_the_composer() {
+        let pop_out = ActionId::Builtin(CommandId::PopOut);
+        assert!(
+            !offered_in(pop_out, Context::Composer, Platform::Apple),
+            "compose is a window here already, so the key would do nothing"
+        );
+        assert!(
+            offered_in(pop_out, Context::Calendar, Platform::Apple),
+            "and Calendar is why the command cannot be withheld outright"
+        );
+        for context in [Context::Composer, Context::Calendar] {
+            assert!(
+                offered_in(pop_out, context, Platform::Freedesktop),
+                "{context:?} on Linux"
+            );
+        }
+    }
+
+    #[test]
+    fn no_other_command_is_withheld_in_one_surface_alone() {
+        let narrowed: Vec<(CommandId, Platform)> = CommandId::ALL
+            .iter()
+            .copied()
+            .flat_map(|id| [(id, Platform::Freedesktop), (id, Platform::Apple)])
+            .filter(|(id, platform)| {
+                let action = ActionId::Builtin(*id);
+                offered_on(action, *platform) && contexts_on(action, *platform) != get(*id).contexts
+            })
+            .collect();
+        assert_eq!(
+            narrowed,
+            vec![(CommandId::PopOut, Platform::Apple)],
+            "a command lost a surface on one platform without anyone deciding it"
+        );
+    }
+
+    #[test]
     fn the_table_is_ordered_like_command_id_all() {
         // `get` indexes the table by discriminant; this is what makes that safe.
         assert_eq!(SPECS.len(), CommandId::ALL.len());
@@ -3166,7 +3222,6 @@ mod tests {
         }
     }
 
-    /// `space` pages and `Z` folds in a conversation (#1402).
     #[test]
     fn space_pages_in_a_conversation_and_shift_z_folds() {
         let keymap = crate::config::Keymap::defaults();
