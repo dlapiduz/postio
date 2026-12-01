@@ -422,6 +422,11 @@ impl Host {
         Ok(host)
     }
 
+    #[cfg(test)]
+    pub(crate) fn read_config_at(&self, path: std::path::PathBuf) {
+        *self.inner.config_path.lock().expect("never poisoned") = Some(path);
+    }
+
     /// A wiring whose events go to a single reader rather than a hub still has its store served;
     /// its clients hear only what their own commands say about themselves.
     pub fn over(wiring: Wiring) -> Host {
@@ -1949,6 +1954,68 @@ impl Inner {
                     "Filtering the inbox needs Postio Focus",
                 )),
             },
+            Req::Propose { account, query } => {
+                let config = self.config_path.lock().expect("never poisoned").clone();
+                let proposed =
+                    proposals::propose(&self.wiring.database, config.as_deref(), account, &query)
+                        .await;
+                if proposed.is_ok() {
+                    self.hub.emit(Event::ProposalsChanged);
+                }
+                Resp::Proposed(proposed)
+            }
+            Req::Proposals => Resp::Proposals(proposals::list(&self.wiring.database).await),
+            Req::ReviewProposal(id) => {
+                let config = self.config_path.lock().expect("never poisoned").clone();
+                Resp::ProposalReview(
+                    proposals::review(&self.wiring.database, config.as_deref(), id)
+                        .await
+                        .map(Box::new),
+                )
+            }
+            Req::AcceptProposal { id, expect } => {
+                Resp::ProposalAccepted(self.accept_proposal(client, id, expect).await)
+            }
+            Req::DismissProposal(id) => {
+                let dismissed = proposals::settle(
+                    &self.wiring.database,
+                    id,
+                    postio_model::proposal::ProposalState::Dismissed,
+                )
+                .await;
+                if dismissed.is_ok() {
+                    self.hub.emit(Event::ProposalsChanged);
+                }
+                Resp::ProposalDismissed(dismissed)
+            }
+        }
+    }
+
+    async fn accept_proposal(
+        &self,
+        client: ClientId,
+        id: postio_model::ProposalId,
+        expect: u64,
+    ) -> Result<InvocationId, postio_model::proposal::ProposalRefusal> {
+        let config = self.config_path.lock().expect("never poisoned").clone();
+        let messages =
+            proposals::to_accept(&self.wiring.database, config.as_deref(), id, expect).await?;
+        proposals::settle(
+            &self.wiring.database,
+            id,
+            postio_model::proposal::ProposalState::Accepted,
+        )
+        .await?;
+        self.hub.emit(Event::ProposalsChanged);
+        let invocation = InvocationId::next();
+        let delete = Command::Delete {
+            target: postio_core::MessageTarget::Messages(messages),
+        };
+        match self.enqueue(client, delete, StateSnapshot::default(), Some(invocation)) {
+            Resp::Done => Ok(invocation),
+            _ => Err(postio_model::proposal::ProposalRefusal::Store(
+                "Postio is shutting down and did not take that.".to_owned(),
+            )),
         }
     }
 
@@ -2767,6 +2834,7 @@ pub mod gnupg;
 pub mod maintenance;
 pub mod notify;
 pub mod parts;
+pub mod proposals;
 pub mod reading;
 pub mod search;
 pub mod settings;
@@ -2778,6 +2846,8 @@ pub mod threads;
 mod calendar_tests;
 #[cfg(test)]
 mod model_tests;
+#[cfg(test)]
+mod proposals_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]
