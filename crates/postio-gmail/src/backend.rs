@@ -275,6 +275,27 @@ impl MailBackend for GmailBackend {
         })
     }
 
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()> {
+        let labels = self.labels().await?;
+        let Some(id) = convert::label_id(path, &labels) else {
+            return Ok(());
+        };
+        self.connection
+            .run(&CancelToken::new(), move |client| {
+                match client.label_delete(&id) {
+                    Ok(_) => Ok(()),
+                    Err(GmailClientStdError::Send(send)) if send.status() == Some(400) => {
+                        Err(BackendError::Rejected {
+                            command: "labels.delete".to_owned(),
+                            reason: send.to_string(),
+                        })
+                    }
+                    Err(error) => Err(gmail_error("labels.delete", error)),
+                }
+            })
+            .await
+    }
+
     async fn fetch_headers(
         &self,
         mailbox: &str,

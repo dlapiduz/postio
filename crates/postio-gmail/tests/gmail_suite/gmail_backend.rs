@@ -575,3 +575,94 @@ async fn a_name_gmail_refuses_is_a_rejection_not_a_retry() {
         "{error:?}"
     );
 }
+
+#[tokio::test]
+async fn a_label_counts_the_servers_messages_total() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    server.on(
+        "GET",
+        "/gmail/v1/users/me/labels/Label_7",
+        r#"{"id": "Label_7", "name": "Receipts", "type": "user", "messagesTotal": 1}"#,
+    );
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    server.on(
+        "GET",
+        "/gmail/v1/users/me/labels/Label_7",
+        r#"{"id": "Label_7", "name": "Receipts", "type": "user", "messagesTotal": 0}"#,
+    );
+    let backend = server.backend();
+
+    assert_eq!(
+        backend
+            .mailbox_message_count("Receipts")
+            .await
+            .expect("count"),
+        1
+    );
+    assert_eq!(
+        backend
+            .mailbox_message_count("Receipts")
+            .await
+            .expect("count"),
+        0
+    );
+}
+
+#[tokio::test]
+async fn deleting_a_label_removes_it_from_the_listing() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    server.answer(
+        "DELETE",
+        "/gmail/v1/users/me/labels/Label_7",
+        "204 No Content",
+        "",
+    );
+    server.on(
+        "GET",
+        "/gmail/v1/users/me/labels",
+        r#"{"labels": [{"id": "INBOX", "name": "INBOX", "type": "system"}]}"#,
+    );
+    let backend = server.backend();
+
+    backend.delete_mailbox("Receipts").await.expect("delete");
+
+    assert!(
+        server
+            .requests()
+            .iter()
+            .any(|request| request.starts_with("DELETE /gmail/v1/users/me/labels/Label_7")),
+        "{:?}",
+        server.requests()
+    );
+    let paths: Vec<String> = backend
+        .list_mailboxes(&MailboxFilter::default())
+        .await
+        .expect("list")
+        .into_iter()
+        .map(|mailbox| mailbox.path)
+        .collect();
+    assert!(!paths.contains(&"Receipts".to_owned()), "{paths:?}");
+}
+
+#[tokio::test]
+async fn deleting_a_label_that_is_gone_succeeds_without_asking() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", LABELS);
+    let backend = server.backend();
+
+    backend
+        .delete_mailbox("Projects")
+        .await
+        .expect("already gone is what the caller asked for");
+
+    assert!(
+        !server
+            .requests()
+            .iter()
+            .any(|request| request.starts_with("DELETE")),
+        "{:?}",
+        server.requests()
+    );
+}
