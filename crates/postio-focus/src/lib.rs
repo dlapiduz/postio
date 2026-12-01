@@ -195,12 +195,10 @@ pub enum Input {
     ResultsOpen(u64),
     FileCopyDone,
     OpenPlace(u64),
-    /// `F2` or `shift+F7` on a place's row; `verb` is `RenameFolder` or `DeleteFolder`.
     PlaceVerb {
         token: u64,
         verb: CommandId,
     },
-    /// Return in the field `Intent::RenameFolder` opened; Escape says nothing.
     RenameFolderTo {
         token: u64,
         name: String,
@@ -494,7 +492,6 @@ pub enum Intent {
     },
     OpenPlaces,
     PlacesChanged,
-    /// The place's row becomes a field holding `name`.
     RenameFolder {
         token: u64,
         name: String,

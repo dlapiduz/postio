@@ -1,6 +1,3 @@
-//! Renaming and deleting a folder: the place's row in the popover, or from the list the folder in
-//! view (ADR 0050). The session holds the rules; a folder with mail is refused here too.
-
 use postio_core::{Command, CommandId, Event};
 use postio_model::{ListScope, MailboxId};
 use postio_ui::places::{self as rules, Entry};

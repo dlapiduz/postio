@@ -261,7 +261,6 @@ impl Places {
         }
     }
 
-    /// The row becomes a field holding `name`: Return renames, Escape keeps the name.
     pub fn rename(&self, token: u64, name: &str) {
         let Some(index) = self.tokens.borrow().iter().position(|each| *each == token) else {
             return;
@@ -291,7 +290,6 @@ impl Places {
             move |field| {
                 if let Some(places) = weak.upgrade() {
                     let name = field.text().to_string();
-                    // The filter would hide the row under its new name.
                     places.entry.set_text(name.trim());
                     places.end_rename();
                     let handler = places.renamed.borrow().clone();
@@ -302,7 +300,6 @@ impl Places {
             }
         });
         let keys = gtk::EventControllerKey::new();
-        // Before the popover's own Escape, which would close it: Escape here only keeps the name.
         keys.set_propagation_phase(gtk::PropagationPhase::Capture);
         keys.connect_key_pressed(move |_, key, _, _| {
             if key != gtk::gdk::Key::Escape {
@@ -522,7 +519,6 @@ impl Places {
                 return;
             }
         }
-        // Not `first_child`: the placeholder is a child too, and removing it unsets it for good.
         while let Some(row) = self.list.row_at_index(0) {
             self.list.remove(&row);
         }

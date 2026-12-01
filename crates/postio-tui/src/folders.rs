@@ -88,7 +88,6 @@ impl Folders {
         }
     }
 
-    /// The row being renamed, its field's text and caret.
     pub fn renaming(&self) -> Option<(u64, &str, usize)> {
         let (token, field) = self.renaming.as_ref()?;
         Some((*token, field.value(), field.cursor()))
@@ -116,7 +115,6 @@ impl Folders {
                 KeyCode::Enter => {
                     let name = field.value().to_owned();
                     self.renaming = None;
-                    // The filter would hide the row under its new name.
                     self.filter = tui_input::Input::new(name.trim().to_owned());
                     Step::Rename { token, name }
                 }
@@ -126,7 +124,6 @@ impl Folders {
                 }
             };
         }
-        // A function key types nothing, so asking the folder list's keys first takes no letter.
         if matches!(key.code, KeyCode::F(_))
             && let Outcome::Command(id) = keys.press(key, KeyContext::Sidebar, false)
             && let Ok(verb @ (CommandId::RenameFolder | CommandId::DeleteFolder)) = id.parse()
