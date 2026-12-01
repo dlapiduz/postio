@@ -211,6 +211,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),
     (
+        "calendar::a_reminder_s_open_shows_its_event_on_its_day",
+        calendar::a_reminder_s_open_shows_its_event_on_its_day as fn(),
+    ),
+    (
         "calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it",
         calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it as fn(),
     ),

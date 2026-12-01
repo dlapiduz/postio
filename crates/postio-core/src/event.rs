@@ -94,6 +94,8 @@ pub enum Event {
         event: postio_model::ids::EventId,
         title: String,
         starts: jiff::Timestamp,
+        /// Which of the occurrence's alarms this is: Snooze names it.
+        due: jiff::Timestamp,
         missed: bool,
     },
 

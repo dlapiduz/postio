@@ -300,6 +300,17 @@ pub enum Input {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
     },
+    /// A reminder notification's Open, from outside any window's keys.
+    ReminderOpened {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+    },
+    /// `due` names which of the occurrence's alarms is snoozed.
+    ReminderSnoozed {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    },
     CalendarAccountsOpened(Option<postio_model::ids::AccountId>),
     CalendarAccountsClosed,
     CalendarAccountPicked(usize),
@@ -811,6 +822,11 @@ pub enum Request {
     SetCalendarReminder {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
+    },
+    SnoozeReminder {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
     },
     CalendarSync,
     SyncCalendarsNow,
@@ -1847,6 +1863,17 @@ impl FocusController {
                 let mut steps = self.read_calendars();
                 steps.push(feed::Step::Ask(Request::CalendarOffers));
                 self.effects(steps)
+            }
+            Input::ReminderOpened { event, starts } => {
+                let steps = self.reminder_opened(event, starts);
+                self.effects(steps)
+            }
+            Input::ReminderSnoozed { event, starts, due } => {
+                self.effects(vec![feed::Step::Ask(Request::SnoozeReminder {
+                    event,
+                    starts,
+                    due,
+                })])
             }
             Input::CalendarReminderSet { calendar, minutes } => {
                 self.effects(vec![feed::Step::Ask(Request::SetCalendarReminder {

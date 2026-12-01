@@ -214,7 +214,13 @@ once.
   - nothing over 12 hours.
 
   Then implement the reminder timer and the `reminders` maintenance in `crates/postio-host/src/calendar/`.
-- [ ] T038 [US5] Deliver through the existing notifier (`crates/postio-host/src/notify.rs` and each frontend's delivery), with Open and Snooze as `open_reminder` and `snooze_reminder`, and one frontend case each. Settings states that reminders need Postio running. GTK and the terminal here; the Mac is T049
+- [x] T038 [US5] Deliver through the existing notifier (`crates/postio-host/src/notify.rs` and each frontend's delivery), with Open and Snooze as `open_reminder` and `snooze_reminder`, and one frontend case each. Settings states that reminders need Postio running. GTK and the terminal here; the Mac is T049
+
+  Open and Snooze are the controller's `ReminderOpened` and `ReminderSnoozed`: Open shows the
+  event in Day, Snooze queues `SnoozeReminder` to the host. GTK's notification carries both
+  buttons; the terminal cannot carry buttons, so it says the reminder on the status line and to
+  the desktop. The FFI gives Swift `UiEvent::ReminderDue` and `focus_reminder_open` and
+  `focus_reminder_snooze` for T049.
 - [ ] T049 [P] [US5] Mac: reminders through `UNUserNotificationCenter` with Open and Snooze, with a `macos/Tests/PostioKitTests/` case
 - [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
 

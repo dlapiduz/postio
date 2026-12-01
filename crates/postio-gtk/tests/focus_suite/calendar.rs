@@ -491,6 +491,7 @@ pub fn a_due_reminder_becomes_a_notification_that_says_what_and_when() {
             event: postio_model::ids::EventId::new(7),
             title: "Standup".to_owned(),
             starts,
+            due: starts - jiff::SignedDuration::from_mins(10),
             missed: true,
         }));
 
@@ -700,8 +701,15 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
             panel.calendars_texts()
         );
 
+        assert!(
+            panel
+                .calendars_texts()
+                .contains(&postio_ui::calendar::settings::REMINDERS_NOTE.to_owned()),
+            "the pane says reminders need Postio running: {:?}",
+            panel.calendars_texts()
+        );
+
         panel.test_choose_calendar("default", "On this computer", "Default outside work hours");
-        panel.test_choose_calendar("reminder", "On this computer", "10 minutes before");
         assert!(
             crate::settle_until(async || panel
                 .calendars_texts()
@@ -710,6 +718,8 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
             "the row says which default it is: {:?}",
             panel.calendars_texts()
         );
+        // Chosen together, the two replies race and the older list can be drawn last.
+        panel.test_choose_calendar("reminder", "On this computer", "10 minutes before");
         let connection = fixture.database.connect().await.expect("a connection");
         let local = CalendarRepository::new(&connection)
             .local()
@@ -1176,5 +1186,45 @@ pub fn add_account_in_calendar_turns_on_a_mail_account_s_calendars() {
             view.grid().calendars_said()
         );
         assert_eq!(secrets.len(), 1, "the password went to the keyring");
+    });
+}
+
+pub fn a_reminder_s_open_shows_its_event_on_its_day() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let tomorrow = {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let now = (postio_model::clock::now()).clone().timestamp();
+            CalendarRepository::new(&connection)
+                .agenda(postio_model::calendar::AgendaAnchor::From(now), 10)
+                .await
+                .expect("the agenda")
+                .into_iter()
+                .find(|entry| entry.title == "Tomorrow's")
+                .expect("tomorrow's event")
+        };
+        let (window, _client) = fixture.open().await;
+        assert!(window.calendar().is_none(), "the window opens on mail");
+
+        window.reminder_pressed(
+            postio_ui::notify::ReminderAction::Open,
+            tomorrow.event,
+            tomorrow.start,
+            tomorrow.start - jiff::SignedDuration::from_mins(10),
+        );
+
+        assert!(
+            crate::settle_until(async || rings(&window, "Tomorrow's")).await,
+            "Open rings the reminder's event: {:?}",
+            ringed(&window)
+        );
+        assert_eq!(
+            window.calendar().expect("Calendar").grid().view_said(),
+            Some(postio_ui::calendar::screen::GridView::Day)
+        );
     });
 }
