@@ -210,11 +210,14 @@ impl From<&'static postio_core::registry::CommandSpec> for CommandSpecFfi {
                 .iter()
                 .map(|binding| (*binding).to_string())
                 .collect(),
-            contexts: postio_core::Context::ALL
-                .iter()
-                .filter(|context| spec.available_in(**context))
-                .map(|context| UiContext::from(*context))
-                .collect(),
+            // This platform's surfaces, not the row's: one that withholds it lists nothing (#2410).
+            contexts: postio_core::registry::contexts_on(
+                postio_core::ActionId::Builtin(spec.id),
+                crate::PLATFORM,
+            )
+            .iter()
+            .map(UiContext::from)
+            .collect(),
             destructive: spec.destructive,
             recovery: spec.recovery.into(),
             menu: postio_core::menu::section_on(spec.id, crate::PLATFORM).map(MenuSectionFfi::from),
