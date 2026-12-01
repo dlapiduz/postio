@@ -57,6 +57,7 @@ impl FailedOperation {
             "cross_account_copy" | "cross_account_remove" => "Not moved across accounts",
             "create_mailbox" => "Folder not created",
             "rename_mailbox" => "Folder not renamed",
+            "delete_mailbox" => "Folder not deleted",
             other => return format!("{other} failed \u{2014} {}", self.reason),
         };
         format!("{what} \u{2014} {}", self.reason)
@@ -237,8 +238,16 @@ impl<'a> Drainer<'a> {
             let _entered = span.enter();
             tracing::debug!(outcome = ?outcome, "operation settled");
             drop(_entered);
+            let applied = matches!(outcome, Outcome::Applied);
+            let failed_before = report.failed.len();
             self.settle(connection, step, outcome, now, &mut report)
                 .await?;
+            if let Operation::DeleteMailbox { mailbox } = step.operation
+                && (applied || report.failed.len() > failed_before)
+            {
+                settle_delete(connection, mailbox, applied).await?;
+                report.mailboxes_changed = true;
+            }
         }
 
         report.needs_resync = resync.into_iter().map(MailboxId::new).collect();
@@ -341,6 +350,7 @@ impl<'a> Drainer<'a> {
                     .await
                     .map(|()| Outcome::Applied)
             }
+            Operation::DeleteMailbox { .. } => self.delete_if_empty(&context.path).await,
             Operation::Expunge { .. } => self
                 .backend
                 .expunge(&context.path, None)
@@ -402,6 +412,21 @@ impl<'a> Drainer<'a> {
                 }
                 Outcome::from_error(error)
             }
+        }
+    }
+
+    async fn delete_if_empty(&self, path: &str) -> std::result::Result<Outcome, BackendError> {
+        match self.backend.mailbox_message_count(path).await {
+            Err(BackendError::NoSuchMailbox { .. }) => Ok(Outcome::Applied),
+            Err(error) => Err(error),
+            Ok(0) => self
+                .backend
+                .delete_mailbox(path)
+                .await
+                .map(|()| Outcome::Applied),
+            Ok(_) => Ok(Outcome::Failed {
+                reason: "it has mail on the server".to_owned(),
+            }),
         }
     }
 
@@ -536,6 +561,26 @@ impl<'a> Drainer<'a> {
                 draft: None,
             }));
         }
+        if let Operation::DeleteMailbox { mailbox } = &step.operation {
+            return Ok(
+                match MailboxRepository::new(connection).get(*mailbox).await? {
+                    Some(folder) if folder.pending_delete => Resolved::Ready(Context {
+                        operation: step.operation.clone(),
+                        path: folder.path,
+                        destination: None,
+                        ids: Vec::new(),
+                        mailbox: *mailbox,
+                        message: None,
+                        send: None,
+                        draft: None,
+                    }),
+                    _ => Resolved::Obsolete {
+                        reason: "the folder was kept".to_owned(),
+                        mailbox: None,
+                    },
+                },
+            );
+        }
         if let Operation::CreateMailbox { mailbox } = &step.operation {
             return Ok(
                 match MailboxRepository::new(connection).get(*mailbox).await? {
@@ -647,7 +692,8 @@ impl<'a> Drainer<'a> {
             | Operation::CrossAccountCopy { .. }
             | Operation::CrossAccountRemove { .. }
             | Operation::CreateMailbox { .. }
-            | Operation::RenameMailbox { .. } => unreachable!("handled above"),
+            | Operation::RenameMailbox { .. }
+            | Operation::DeleteMailbox { .. } => unreachable!("handled above"),
         };
 
         let ids = match step.target {
@@ -965,6 +1011,17 @@ async fn created(connection: &Connection, folder: MailboxId) -> Result<()> {
     let mailboxes = MailboxRepository::new(connection);
     if let Some(mut mailbox) = mailboxes.get(folder).await? {
         mailbox.pending_create = false;
+        mailboxes.update(&mailbox).await?;
+    }
+    Ok(())
+}
+
+async fn settle_delete(connection: &Connection, folder: MailboxId, gone: bool) -> Result<()> {
+    let mailboxes = MailboxRepository::new(connection);
+    if gone {
+        mailboxes.delete(folder).await?;
+    } else if let Some(mut mailbox) = mailboxes.get(folder).await? {
+        mailbox.pending_delete = false;
         mailboxes.update(&mailbox).await?;
     }
     Ok(())

@@ -758,8 +758,13 @@ CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
     },
     Migration {
         from: stamp(0x7764_bbb9),
-        to: FINGERPRINT,
+        to: stamp(0xcf19_f2d9),
         statements: "ALTER TABLE mailboxes ADD COLUMN pending_rename TEXT;",
+    },
+    Migration {
+        from: stamp(0xcf19_f2d9),
+        to: FINGERPRINT,
+        statements: "ALTER TABLE mailboxes ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
     },
 ];
 
@@ -1430,7 +1435,9 @@ CREATE TABLE mailboxes (
     pending_create     INTEGER NOT NULL DEFAULT 0,
     -- The path the server still has while a rename is queued (ADR 0050):
     -- discovery matches the folder by it until the rename lands.
-    pending_rename     TEXT
+    pending_rename     TEXT,
+    -- Hidden until the server agrees it is gone (ADR 0050).
+    pending_delete     INTEGER NOT NULL DEFAULT 0
 );
 
 -- Focus's markers (spec 007): what a conversation's row calls out, at most

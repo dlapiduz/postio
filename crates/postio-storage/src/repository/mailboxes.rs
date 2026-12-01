@@ -21,7 +21,7 @@ const MAILBOX_COLUMNS: &str = "\
 m.id, m.account_id, m.parent_id, m.name, m.path, m.delimiter, m.role, m.selectable,
 m.subscribed, m.total_count, m.unread_count, m.flagged_count, m.last_synced_at,
 s.uid_validity, s.uid_next, s.highest_mod_seq, m.signature_id, m.backfill_excluded,
-m.snoozed_count, m.pending_create, m.pending_rename";
+m.snoozed_count, m.pending_create, m.pending_rename, m.pending_delete";
 
 const FROM_MAILBOXES: &str = "\
 FROM mailboxes m LEFT JOIN sync_state s ON s.mailbox_id = m.id";
@@ -50,6 +50,15 @@ impl<'a> MailboxRepository<'a> {
     }
 
     pub async fn create(&self, mailbox: &mut Mailbox) -> Result<MailboxId> {
+        self.insert(mailbox, None).await
+    }
+
+    pub async fn recreate(&self, mailbox: &mut Mailbox) -> Result<MailboxId> {
+        let id = require_persisted(mailbox.id.get(), "mailbox")?;
+        self.insert(mailbox, Some(id)).await
+    }
+
+    async fn insert(&self, mailbox: &mut Mailbox, id: Option<i64>) -> Result<MailboxId> {
         refuse_a_view(mailbox.role)?;
         let account_id = require_persisted(mailbox.account_id.get(), "account")?;
         sql::in_scope(self.connection, |transaction| async move {
@@ -58,8 +67,10 @@ impl<'a> MailboxRepository<'a> {
                 "INSERT INTO mailboxes (account_id, parent_id, name, path, delimiter, role,
                                     selectable, subscribed, total_count, unread_count,
                                     flagged_count, last_synced_at, signature_id,
-                                    backfill_excluded, pending_create, pending_rename)
-             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16)",
+                                    backfill_excluded, pending_create, pending_rename,
+                                    pending_delete, id)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17,
+                     ?18)",
                 bind![
                     account_id,
                     optional_id(mailbox.parent_id),
@@ -77,6 +88,8 @@ impl<'a> MailboxRepository<'a> {
                     mailbox.backfill_excluded,
                     mailbox.pending_create,
                     mailbox.pending_rename,
+                    mailbox.pending_delete,
+                    id,
                 ],
             )
             .await?;
@@ -104,7 +117,7 @@ impl<'a> MailboxRepository<'a> {
                     role = ?7, selectable = ?8, subscribed = ?9, total_count = ?10,
                     unread_count = ?11, flagged_count = ?12, last_synced_at = ?13,
                     signature_id = ?14, backfill_excluded = ?15, snoozed_count = ?16,
-                    pending_create = ?17, pending_rename = ?18
+                    pending_create = ?17, pending_rename = ?18, pending_delete = ?19
               WHERE id = ?1",
                 bind![
                     id,
@@ -125,6 +138,7 @@ impl<'a> MailboxRepository<'a> {
                     mailbox.counts.snoozed,
                     mailbox.pending_create,
                     mailbox.pending_rename,
+                    mailbox.pending_delete,
                 ],
             )
             .await?;
@@ -208,12 +222,13 @@ impl<'a> MailboxRepository<'a> {
     }
 
     /// Path order is hierarchy order for the sidebar: a folder sorts immediately before its
-    /// children.
+    /// children. A folder being deleted is left out (ADR 0050).
     pub async fn list_for_account(&self, account_id: AccountId) -> Result<Vec<Mailbox>> {
         sql::all(
             self.connection,
             &format!(
-                "SELECT {MAILBOX_COLUMNS} {FROM_MAILBOXES} WHERE m.account_id = ?1 ORDER BY m.path"
+                "SELECT {MAILBOX_COLUMNS} {FROM_MAILBOXES}
+                  WHERE m.account_id = ?1 AND m.pending_delete = 0 ORDER BY m.path"
             ),
             [account_id.get()],
             read_mailbox,
@@ -229,6 +244,17 @@ impl<'a> MailboxRepository<'a> {
         )
         .await?;
         Ok(deleted > 0)
+    }
+
+    pub async fn holds_messages(&self, id: MailboxId) -> Result<bool> {
+        let found: Option<i64> = sql::first(
+            self.connection,
+            "SELECT 1 FROM messages WHERE mailbox_id = ?1 LIMIT 1",
+            [id.get()],
+            |row| row.col(0),
+        )
+        .await?;
+        Ok(found.is_some())
     }
 
     pub async fn counts(&self, id: MailboxId) -> Result<Option<MailboxCounts>> {
@@ -491,6 +517,7 @@ fn read_mailbox(row: &Row) -> Result<Mailbox> {
         backfill_excluded: row.col(17)?,
         pending_create: row.col(19)?,
         pending_rename: row.col(20)?,
+        pending_delete: row.col(21)?,
     })
 }
 

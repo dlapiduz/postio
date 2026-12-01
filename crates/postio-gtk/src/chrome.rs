@@ -54,6 +54,9 @@ pub struct Chrome {
     digest_rules: gtk::Box,
     digest_rules_label: gtk::Label,
     digest_rules_key: gtk::Box,
+    proposals: gtk::Box,
+    proposals_label: gtk::Label,
+    proposals_key: gtk::Box,
     handler: RefCell<Option<Handler>>,
     sections: [(CommandId, gtk::Button); 2],
 }
@@ -261,6 +264,19 @@ impl Chrome {
         digest_rules_button.add_css_class("focus-filtered-today-button");
         digest_rules_button.set_child(Some(&digest_rules_words));
         digest_rules.append(&digest_rules_button);
+        let proposals = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        proposals.add_css_class("focus-proposals-waiting");
+        proposals.set_visible(false);
+        let proposals_label = gtk::Label::new(None);
+        let proposals_key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let proposals_words = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        proposals_words.append(&proposals_label);
+        proposals_words.append(&proposals_key);
+        let proposals_button = gtk::Button::new();
+        proposals_button.add_css_class("flat");
+        proposals_button.add_css_class("focus-filtered-today-button");
+        proposals_button.set_child(Some(&proposals_words));
+        proposals.append(&proposals_button);
 
         let strip = gtk::Box::new(gtk::Orientation::Horizontal, S3);
         strip.add_css_class("focus-header-strip");
@@ -272,6 +288,7 @@ impl Chrome {
         strip.append(&spacer);
         strip.append(&filtered_today);
         strip.append(&digest_rules);
+        strip.append(&proposals);
 
         let chrome = Rc::new(Chrome {
             top,
@@ -302,6 +319,9 @@ impl Chrome {
             digest_rules,
             digest_rules_label,
             digest_rules_key,
+            proposals,
+            proposals_label,
+            proposals_key,
             handler: RefCell::default(),
             sections,
         });
@@ -310,6 +330,14 @@ impl Chrome {
             move |_| {
                 if let Some(chrome) = chrome.upgrade() {
                     chrome.run(CommandId::GoToDigestRules);
+                }
+            }
+        });
+        proposals_button.connect_clicked({
+            let chrome = Rc::downgrade(&chrome);
+            move |_| {
+                if let Some(chrome) = chrome.upgrade() {
+                    chrome.run(CommandId::GoToProposals);
                 }
             }
         });
@@ -463,6 +491,18 @@ impl Chrome {
         caps_for(&self.has_action_key, keymap, CommandId::ToggleHasAction);
         caps_for(&self.filtered_today_key, keymap, CommandId::GoToFiltered);
         caps_for(&self.digest_rules_key, keymap, CommandId::GoToDigestRules);
+        caps_for(&self.proposals_key, keymap, CommandId::GoToProposals);
+    }
+
+    pub fn set_proposals(&self, line: Option<&str>) {
+        self.proposals_label.set_text(line.unwrap_or_default());
+        self.proposals.set_visible(line.is_some());
+    }
+
+    pub fn proposals_said(&self) -> Option<String> {
+        self.proposals
+            .is_visible()
+            .then(|| self.proposals_label.text().to_string())
     }
 
     pub fn set_digest_rules(&self, count: usize) {

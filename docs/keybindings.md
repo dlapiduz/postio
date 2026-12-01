@@ -194,6 +194,7 @@ command from inside a text field.
 | `M` | Map mailbox role | Account list | Undoable | `map_mailbox_role` |
 | `F2` | Rename folder | Folder list | Undoable | `rename_folder` |
 | `F7` | New folder | List, folder list | Undoable | `create_folder` |
+| `shift+F7` | Delete folder | Folder list | Undoable | `delete_folder` |
 | `g n` | Next scope | List, folder list |  | `next_scope` |
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
 | `Page_Down` or `space` | Scroll reading pane down | List, thread, reader |  | `scroll_reader_down` |
@@ -328,6 +329,11 @@ command from inside a text field.
 | `1` | Keep mine | The conflict dialog (not the terminal) |  | `keep_mine` |
 | `2` | Keep theirs | The conflict dialog (not the terminal) |  | `keep_theirs` |
 | `Return` | Save the mix | The conflict dialog (not the terminal) |  | `save_mix` |
+| `g p` | Go to cleanup proposals | List, thread, reader, search, folder list, calendar, calendar window |  | `go_to_proposals` |
+| `#` or `Delete` | Accept the cleanup | A cleanup proposal | Undoable | `accept_proposal` |
+| `-` | Dismiss the cleanup | A cleanup proposal |  | `dismiss_proposal` |
+| `j` or `Down` | Next proposal | A cleanup proposal |  | `next_proposal` |
+| `k` or `Up` | Previous proposal | A cleanup proposal |  | `previous_proposal` |
 
 ## The one box
 

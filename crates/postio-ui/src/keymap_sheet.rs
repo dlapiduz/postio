@@ -140,7 +140,6 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm
-        | C::RenameFolder
         | C::CreateFolder => Some(G::Act),
 
         C::AcceptInvite | C::DeclineInvite | C::TentativeInvite => Some(G::Invites),
@@ -172,7 +171,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Quit
         | C::CloseWindow
         | C::GoToCalendar
-        | C::GoToMail => Some(G::GoAndFind),
+        | C::GoToMail
+        | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch
         | C::BackToWords
@@ -261,7 +261,11 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ConflictChooseTheirs
         | C::KeepMine
         | C::KeepTheirs
-        | C::SaveMix => None,
+        | C::SaveMix
+        | C::AcceptProposal
+        | C::DismissProposal
+        | C::NextProposal
+        | C::PreviousProposal => None,
 
         // Contacts has a surface of its own still to be drawn; `OpenContacts` is in Go and find
         // above.
@@ -334,7 +338,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::OutlineFirstUnread
         | C::ForwardWhat1
         | C::ForwardWhat2
-        | C::ForwardWhat3 => None,
+        | C::ForwardWhat3
+        | C::RenameFolder
+        | C::DeleteFolder => None,
         C::EditExternally | C::TogglePreview => None,
         C::ToggleFold | C::ExpandAll => None,
         C::SourceTabVerification

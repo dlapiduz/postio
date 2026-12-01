@@ -31,6 +31,19 @@ pub fn perform_now(client: &Client, request: Request) -> Result<Reply, Request> 
     }
 }
 
+fn refused<T>(
+    answer: Result<
+        Result<T, postio_model::proposal::ProposalRefusal>,
+        postio_model::listing::StoreError,
+    >,
+) -> Result<T, postio_model::proposal::ProposalRefusal> {
+    answer.unwrap_or_else(|error| {
+        Err(postio_model::proposal::ProposalRefusal::Store(
+            error.to_string(),
+        ))
+    })
+}
+
 pub async fn perform(client: &Client, request: Request) -> Reply {
     let first_line = request.first_line().unwrap_or_default();
     match request {
@@ -483,6 +496,21 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .digest_preview(queries, since)
                 .await
                 .map_err(|error| error.to_string()),
+        },
+        Request::Proposals => {
+            Reply::Proposals(client.proposals().await.map_err(|error| error.to_string()))
+        }
+        Request::ReviewProposal(id) => Reply::ProposalReview {
+            id,
+            answer: refused(client.review_proposal(id).await).map(Box::new),
+        },
+        Request::AcceptProposal { id, expect } => Reply::ProposalAccepted {
+            id,
+            answer: refused(client.accept_proposal(id, expect).await).map(|_| ()),
+        },
+        Request::DismissProposal(id) => Reply::ProposalDismissed {
+            id,
+            answer: refused(client.dismiss_proposal(id).await),
         },
         Request::DigestWaiting { names, stamp } => Reply::DigestWaiting {
             stamp,

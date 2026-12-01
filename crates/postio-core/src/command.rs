@@ -379,6 +379,9 @@ commands! {
         parent: Option<MailboxId> = None,
         name: Option<String> = None,
     } => "create_folder",
+    DeleteFolder {
+        mailbox: Option<MailboxId> = None,
+    } => "delete_folder",
     /// Cycling because a keystroke has no argument to carry a scope; the sidebar's rows name one
     /// directly.
     NextScope => "next_scope",
@@ -606,6 +609,11 @@ commands! {
     KeepMine => "keep_mine",
     KeepTheirs => "keep_theirs",
     SaveMix => "save_mix",
+    GoToProposals => "go_to_proposals",
+    AcceptProposal => "accept_proposal",
+    DismissProposal => "dismiss_proposal",
+    NextProposal => "next_proposal",
+    PreviousProposal => "previous_proposal",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.
@@ -625,9 +633,13 @@ commands! {
     UnsweepInbox {
         target: MessageTarget,
     } => SweepInbox,
-    DiscardFolder {
+    RestoreFolder {
         mailbox: MailboxId,
-    } => CreateFolder,
+        account: AccountId,
+        path: String,
+        delimiter: Option<char>,
+        parent: Option<MailboxId>,
+    } => DeleteFolder,
     DeleteEvent {
         event: EventTarget,
         scope: Option<EditScope>,

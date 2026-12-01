@@ -117,6 +117,7 @@ pub fn start(
     let window = FocusWindow::new(None);
     window.set_default_size(size.0, size.1);
     window.present();
+    host.read_config_at(config_path.to_path_buf());
     let session = crate::startup::adopt_at(&window, host, &config, Some(config_path));
     Ok(Started {
         window,

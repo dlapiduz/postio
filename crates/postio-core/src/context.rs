@@ -55,6 +55,7 @@ pub enum Context {
     CalendarConflict,
     /// Its own, so the chord that popped the composer out (`pop_out`) brings it back in here.
     ComposerWindow,
+    Proposal,
 }
 
 impl Context {
@@ -87,6 +88,7 @@ impl Context {
         Context::CalendarsPopover,
         Context::CalendarConflict,
         Context::ComposerWindow,
+        Context::Proposal,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -116,6 +118,7 @@ impl Context {
             Context::CalendarsPopover => "calendars_popover",
             Context::CalendarConflict => "calendar_conflict",
             Context::ComposerWindow => "composer_window",
+            Context::Proposal => "proposal",
         }
     }
 
