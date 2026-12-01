@@ -110,6 +110,25 @@ pub fn destinations_present_the_window_that_shows_them() {
     });
 }
 
+pub fn a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused() {
+    crate::gtk_case(async {
+        let (_fixture, window) = agenda_open().await;
+        pop(&window);
+        assert!(crate::settle_until(async || window.calendar_window_open()).await);
+        support::keys(&window, &["g", "i"]);
+        support::keys(&window, &["g", "e"]);
+
+        window.focus_changed(true);
+        crate::settle();
+
+        assert_eq!(
+            window.pane().map(|pane| pane.feed().focused_window()),
+            Some(postio_focus::Window::Calendar),
+            "the main window's activation from g i came after g e"
+        );
+    });
+}
+
 pub fn closing_the_calendar_window_or_mod_w_pops_calendar_back_in() {
     crate::gtk_case(async {
         let (_fixture, window) = agenda_open().await;

@@ -78,6 +78,31 @@ impl FocusController {
         }
     }
 
+    pub(crate) fn presenting(&mut self, window: Window) {
+        self.awaiting_activation
+            .retain(|&earlier| earlier != window);
+        self.awaiting_activation.push(window);
+    }
+
+    pub(crate) fn window_focused(&mut self, window: Window) -> Vec<Step> {
+        match self
+            .awaiting_activation
+            .iter()
+            .position(|&asked| asked == window)
+        {
+            Some(at) if at + 1 < self.awaiting_activation.len() => {
+                self.awaiting_activation.drain(..=at);
+                let latest = self.focused;
+                vec![Step::Show(Intent::PresentWindow(latest))]
+            }
+            _ => {
+                self.awaiting_activation.clear();
+                self.focused = window;
+                Vec::new()
+            }
+        }
+    }
+
     pub(crate) fn close_window(&mut self, rows: &dyn Rows) -> Vec<Step> {
         match self.focused {
             Window::Calendar if self.calendar_popped() => self.pop_in(),

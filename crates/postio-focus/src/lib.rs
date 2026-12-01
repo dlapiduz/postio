@@ -1146,6 +1146,7 @@ pub struct FocusController {
     calendar: Option<calendar::Calendar>,
     grids: calendar_grid::Grids,
     focused: Window,
+    awaiting_activation: Vec<Window>,
     contacts_settings: Option<contacts_settings::Settings>,
     import_found: Vec<postio_model::ContactId>,
     import_cursor: Option<postio_model::ContactId>,
@@ -1198,6 +1199,7 @@ impl FocusController {
             calendar: None,
             grids: calendar_grid::Grids::default(),
             focused: Window::Main,
+            awaiting_activation: Vec::new(),
             contacts_settings: None,
             import_found: Vec::new(),
             import_cursor: None,
@@ -1308,7 +1310,9 @@ impl FocusController {
             }
             Input::Command(CommandId::GoToCalendar) if self.calendar_popped() => {
                 self.focused = Window::Calendar;
-                vec![Effect::Show(Intent::PresentWindow(Window::Calendar))]
+                self.effects(vec![feed::Step::Show(Intent::PresentWindow(
+                    Window::Calendar,
+                ))])
             }
             Input::Command(CommandId::PopOut)
                 if self.surfaces.top() == Some(SurfaceKind::Calendar) =>
@@ -1734,8 +1738,8 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::WindowFocused(window) => {
-                self.focused = window;
-                Vec::new()
+                let steps = self.window_focused(window);
+                self.effects(steps)
             }
             Input::CalendarPoint(row) => {
                 let steps = self.calendar_point(row);
@@ -2560,6 +2564,9 @@ impl FocusController {
                     }
                     if let Intent::Place { name } = &intent {
                         self.note_place(name);
+                    }
+                    if let Intent::PresentWindow(window) = intent {
+                        self.presenting(window);
                     }
                     Effect::Show(intent)
                 }
