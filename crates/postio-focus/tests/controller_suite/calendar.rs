@@ -802,6 +802,23 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
     );
 }
 
+#[test]
+fn an_empty_move_card_says_where_the_event_is_and_return_moves_nothing() {
+    let (mut focus, _) = opened();
+    let view = frame(&run(&mut focus, CommandId::MoveEvent)).expect("redrawn");
+    assert_eq!(
+        view.editor.expect("the move prompt").when.as_deref(),
+        Ok("Now Tue 24 Nov, 14:00 \u{2013} 14:30")
+    );
+
+    let effects = run(&mut focus, CommandId::OpenMessage);
+    assert!(posted(&effects).is_empty(), "nothing typed, nothing moved");
+    let editor = frame(&effects)
+        .and_then(|view| view.editor)
+        .expect("still open");
+    assert_eq!(editor.error.as_deref(), Some("Type when to move it to"));
+}
+
 fn deleted_alone(focus: &mut FocusController) -> Vec<Effect> {
     let asked = run(focus, CommandId::Delete);
     let [(ticket, Request::EventDetail { stamp, .. })] = asks(&asked)[..] else {

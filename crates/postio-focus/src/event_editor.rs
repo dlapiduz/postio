@@ -180,6 +180,9 @@ impl Editor {
             return self.when(now);
         };
         let typed = self.text(EditorField::Starts);
+        if typed.trim().is_empty() {
+            return Err(words::NO_MOVE_TIME.to_owned());
+        }
         let start = postio_search::date::parse_move(typed, now, keep)
             .map(|at| at.clone().timestamp())
             .ok_or_else(|| words::unread_start(typed))?;
@@ -265,9 +268,21 @@ impl FocusController {
                 .iter()
                 .map(|field| (*field, editor.text(*field).to_owned()))
                 .collect(),
-            when: editor
-                .moved_to(now.clone())
-                .map(|(start, end)| words::when_line(start, end, &jiff::tz::TimeZone::system())),
+            when: match (&editor.mode, &editor.target) {
+                (Mode::Move { length, .. }, Some(target))
+                    if editor.text(EditorField::Starts).trim().is_empty() =>
+                {
+                    let start = target.occurrence.start;
+                    Ok(words::where_now(
+                        start,
+                        start + *length,
+                        &jiff::tz::TimeZone::system(),
+                    ))
+                }
+                _ => editor.moved_to(now.clone()).map(|(start, end)| {
+                    words::when_line(start, end, &jiff::tz::TimeZone::system())
+                }),
+            },
             scope: editor.recurs.then_some(editor.scope),
             scope_sentences: if editor.recurs {
                 editor.scope_sentences(now)
