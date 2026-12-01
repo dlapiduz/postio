@@ -1,6 +1,7 @@
 mod auth;
 mod backend;
 mod backend_parity;
+mod caldav_discovery;
 mod discovery;
 mod egress;
 mod imap_body;

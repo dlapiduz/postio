@@ -1,3 +1,4 @@
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use async_trait::async_trait;
@@ -10,11 +11,22 @@ use postio_dav::{CalendarBackend, FakeCalendars, Fault};
 use postio_model::calendar::{CalendarServer, OfferKind, TurnOn, TurnOnRefusal};
 use postio_model::{Account, AuthMethod, EmailAddress};
 use postio_session::calendar_servers::{self, CalendarServers};
+use postio_session::calendar_sync;
 use postio_storage::Store;
 use postio_storage::repository::{AccountRepository, CalendarRepository};
 use postio_storage::test_support;
 
-struct Finds(Option<&'static str>);
+struct Finds {
+    url: Option<&'static str>,
+    asked: AtomicUsize,
+}
+
+fn finds(url: Option<&'static str>) -> Finds {
+    Finds {
+        url,
+        asked: AtomicUsize::new(0),
+    }
+}
 
 #[async_trait]
 impl DiscoveryTransport for Finds {
@@ -35,7 +47,8 @@ impl DiscoveryTransport for Finds {
     }
 
     async fn caldav(&self, _: &str, _: &CancelToken) -> Result<Option<url::Url>, TransportError> {
-        Ok(self.0.map(|url| url::Url::parse(url).expect("a url")))
+        self.asked.fetch_add(1, Ordering::SeqCst);
+        Ok(self.url.map(|url| url::Url::parse(url).expect("a url")))
     }
 }
 
@@ -128,7 +141,7 @@ async fn an_icloud_account_turns_on_with_its_preset_server_and_its_mail_app_pass
         .turn_on(
             &world.database,
             &world.secrets,
-            &Finds(None),
+            &finds(None),
             turn_on(&account),
         )
         .await;
@@ -178,7 +191,7 @@ async fn a_refused_password_keeps_nothing_and_a_typed_one_goes_only_to_the_keyri
 
     let refused = world
         .servers
-        .turn_on(&world.database, &world.secrets, &Finds(None), typed.clone())
+        .turn_on(&world.database, &world.secrets, &finds(None), typed.clone())
         .await;
 
     assert_eq!(refused, Err(TurnOnRefusal::Password));
@@ -187,7 +200,7 @@ async fn a_refused_password_keeps_nothing_and_a_typed_one_goes_only_to_the_keyri
 
     world
         .servers
-        .turn_on(&world.database, &world.secrets, &Finds(None), typed)
+        .turn_on(&world.database, &world.secrets, &finds(None), typed)
         .await
         .expect("turned on");
     assert_eq!(
@@ -225,7 +238,7 @@ async fn an_unknown_provider_is_found_by_discovery_and_a_plain_http_address_is_r
     assert_eq!(
         world
             .servers
-            .turn_on(&world.database, &world.secrets, &Finds(None), plain)
+            .turn_on(&world.database, &world.secrets, &finds(None), plain)
             .await,
         Err(TurnOnRefusal::NotHttps)
     );
@@ -235,7 +248,7 @@ async fn an_unknown_provider_is_found_by_discovery_and_a_plain_http_address_is_r
             .turn_on(
                 &world.database,
                 &world.secrets,
-                &Finds(None),
+                &finds(None),
                 turn_on(&account)
             )
             .await,
@@ -246,7 +259,7 @@ async fn an_unknown_provider_is_found_by_discovery_and_a_plain_http_address_is_r
         .turn_on(
             &world.database,
             &world.secrets,
-            &Finds(Some("https://dav.example.org/caldav/")),
+            &finds(Some("https://dav.example.org/caldav/")),
             turn_on(&account),
         )
         .await
@@ -254,5 +267,82 @@ async fn an_unknown_provider_is_found_by_discovery_and_a_plain_http_address_is_r
     assert_eq!(
         servers(&world.database).await[0].url,
         "https://dav.example.org/caldav/"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_account_with_no_preset_and_no_typed_address_syncs_from_discovery() {
+    let world = world().await;
+    let account = mail_account(&world.database, "ada@example.org", "mail.example.org").await;
+    world
+        .secrets
+        .store(
+            &AccountKey::new("ada@example.org"),
+            &Password::new("secret"),
+        )
+        .await
+        .expect("the mail password");
+    let discovery = finds(Some("https://dav.example.org/caldav/"));
+
+    world
+        .servers
+        .turn_on(
+            &world.database,
+            &world.secrets,
+            &discovery,
+            turn_on(&account),
+        )
+        .await
+        .expect("found");
+    let (sink, _events) = postio_core::bridge::event_channel();
+    let _polling = calendar_sync::spawn(
+        world.database.clone(),
+        Arc::new(world.servers).backends(),
+        sink,
+        true,
+        Arc::new(|| chrono::DateTime::UNIX_EPOCH),
+        &tokio::runtime::Handle::current(),
+    );
+    tokio::time::sleep(std::time::Duration::from_secs(1)).await;
+
+    assert_eq!(discovery.asked.load(Ordering::SeqCst), 1);
+    let connection = world.database.connect().await.expect("checkout");
+    let mut synced: Vec<String> = CalendarRepository::new(&connection)
+        .list()
+        .await
+        .expect("calendars")
+        .into_iter()
+        .filter(|calendar| calendar.account == Some(account.id))
+        .map(|calendar| calendar.name)
+        .collect();
+    synced.sort();
+    assert_eq!(synced, ["Home", "Work"], "the first round synced them");
+}
+
+#[tokio::test]
+async fn a_typed_address_wins_over_discovery_which_is_not_asked() {
+    let world = world().await;
+    let account = mail_account(&world.database, "ada@example.org", "mail.example.org").await;
+    let discovery = finds(Some("https://found.example.org/"));
+    let typed = TurnOn {
+        address: Some("https://typed.example.org/dav/".to_owned()),
+        password: Some("secret".to_owned()),
+        ..turn_on(&account)
+    };
+
+    world
+        .servers
+        .turn_on(&world.database, &world.secrets, &discovery, typed)
+        .await
+        .expect("turned on");
+
+    assert_eq!(
+        servers(&world.database).await[0].url,
+        "https://typed.example.org/dav/"
+    );
+    assert_eq!(
+        discovery.asked.load(Ordering::SeqCst),
+        0,
+        "nothing leaves the machine for an address the person gave"
     );
 }
