@@ -1,7 +1,6 @@
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use jiff::{SignedDuration, Timestamp};
 use postio_host::calendar::{NewObject, clashes, occurrences_in, store_object};
 use postio_model::calendar::{ClashQuery, NewCalendar, RangeOccurrence};
-use postio_model::chrono_bridge::to_timestamp;
 use postio_model::ids::CalendarId;
 use postio_storage::Store;
 use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
@@ -10,17 +9,16 @@ use postio_storage::test_support::{self, counting::counted_async};
 const DST: &[u8] =
     include_bytes!("../../../postio-calendar/tests/fixtures/weekly-dst-exception.ics");
 
-fn now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 10, 1, 8, 0, 0).unwrap()
+fn now() -> Timestamp {
+    at(10, 1, 8, 0)
 }
 
-fn instant(month: u32, day: u32, hour: u32, minute: u32) -> jiff::Timestamp {
-    to_timestamp(at(month, day, hour, minute))
-}
-
-fn at(month: u32, day: u32, hour: u32, minute: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, month, day, hour, minute, 0)
+fn at(month: i8, day: i8, hour: i8, minute: i8) -> Timestamp {
+    jiff::civil::date(2026, month, day)
+        .at(hour, minute, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
         .unwrap()
+        .timestamp()
 }
 
 fn timed(uid: &str, title: &str, start: &str, end: &str, extra: &str) -> Vec<u8> {
@@ -86,8 +84,8 @@ async fn put(database: &Store, calendar: CalendarId, ics: &[u8], partstat: Optio
             my_partstat: partstat.map(str::to_owned),
             source_message: None,
         },
-        &Utc,
-        now(),
+        &chrono::Utc,
+        postio_model::chrono_bridge::from_timestamp(now()),
     )
     .await
     .expect("stored");
@@ -98,8 +96,8 @@ async fn store(database: &Store, ics: &[u8]) {
     put(database, local, ics, None).await;
 }
 
-async fn within(database: &Store, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<RangeOccurrence> {
-    occurrences_in(database, to_timestamp(from), to_timestamp(to), &Utc, now())
+async fn within(database: &Store, from: Timestamp, to: Timestamp) -> Vec<RangeOccurrence> {
+    occurrences_in(database, from, to, &chrono::Utc, now())
         .await
         .expect("a range")
 }
@@ -206,7 +204,7 @@ async fn a_recurring_event_s_exception_replaces_its_day_and_an_excluded_week_is_
 
     let moved = within(&database, at(10, 27, 4, 0), at(10, 28, 4, 0)).await;
     assert_eq!(moved.len(), 1, "{moved:?}");
-    assert_eq!(moved[0].entry.start, instant(10, 27, 18, 0));
+    assert_eq!(moved[0].entry.start, at(10, 27, 18, 0));
     assert_eq!(
         moved[0].entry.recurrence_id.as_deref(),
         Some("20261027T093000")
@@ -227,7 +225,7 @@ async fn the_day_the_clocks_go_back_is_twenty_five_hours_and_the_next_tuesday_ke
 
     let tuesday = within(&database, at(11, 3, 5, 0), at(11, 4, 5, 0)).await;
     assert_eq!(tuesday.len(), 1);
-    assert_eq!(tuesday[0].entry.start, instant(11, 3, 14, 30));
+    assert_eq!(tuesday[0].entry.start, at(11, 3, 14, 30));
 }
 
 #[tokio::test]
@@ -309,7 +307,7 @@ async fn two_occurrences_of_one_uid_are_two_results_not_a_duplicate() {
     let starts: Vec<jiff::Timestamp> = rows.iter().map(|row| row.entry.start).collect();
     assert_eq!(
         starts,
-        [instant(10, 5, 9, 0), instant(10, 6, 9, 0)],
+        [at(10, 5, 9, 0), at(10, 6, 9, 0)],
         "one result per day, in order: a grid keys each occurrence by its start"
     );
 }
@@ -358,13 +356,13 @@ async fn a_range_past_the_expanded_horizon_expands_the_rule_to_reach_it() {
         .unwrap()
         .replace("20260101", "20200101");
     store(&database, old.as_bytes()).await;
-    let later = now() + Duration::days(4 * 365);
+    let later = now() + SignedDuration::from_hours(4 * 365 * 24);
 
-    let rows = within(&database, later, later + Duration::days(2)).await;
+    let rows = within(&database, later, later + SignedDuration::from_hours(2 * 24)).await;
     let before = within(
         &database,
-        now() - Duration::days(3 * 365),
-        now() - Duration::days(3 * 365) + Duration::days(2),
+        now() - SignedDuration::from_hours(3 * 365 * 24),
+        now() - SignedDuration::from_hours(3 * 365 * 24) + SignedDuration::from_hours(2 * 24),
     )
     .await;
 
@@ -377,8 +375,8 @@ async fn a_range_past_the_expanded_horizon_expands_the_rule_to_reach_it() {
     );
     assert_eq!(titles(&before), ["Standup"; 2], "{before:?}");
     assert!(before.iter().all(|row| row.uid == "old@example.com"));
-    assert!(rows.iter().all(|row| row.entry.start >= to_timestamp(later)
-        && row.entry.start < to_timestamp(later + Duration::days(2))));
+    assert!(rows.iter().all(|row| row.entry.start >= later
+        && row.entry.start < later + SignedDuration::from_hours(2 * 24)));
 }
 
 #[tokio::test]
@@ -389,18 +387,18 @@ async fn a_range_wider_than_a_quarter_is_cut_to_a_quarter() {
     let rows = within(
         &database,
         at(10, 1, 0, 0),
-        at(10, 1, 0, 0) + Duration::days(400),
+        at(10, 1, 0, 0) + SignedDuration::from_hours(400 * 24),
     )
     .await;
 
     assert_eq!(rows.len(), 92);
     assert_eq!(
         rows.first().map(|row| row.entry.start),
-        Some(instant(10, 1, 9, 0))
+        Some(at(10, 1, 9, 0))
     );
     assert_eq!(
         rows.last().map(|row| row.entry.start),
-        Some(instant(12, 31, 9, 0)),
+        Some(at(12, 31, 9, 0)),
         "the cut keeps the first 92 days, not any 92 rows"
     );
 }
@@ -419,7 +417,7 @@ async fn with_occurrences(count: usize) -> Store {
             object: daily("many@example.com"),
             title: "Many".to_owned(),
             location: String::new(),
-            starts_at: to_timestamp(now()),
+            starts_at: now(),
             recurs: false,
             status: postio_model::calendar::EventStatus::Confirmed,
             my_partstat: None,
@@ -429,8 +427,8 @@ async fn with_occurrences(count: usize) -> Store {
         .expect("event");
     let rows: Vec<StoredOccurrence> = (0..count)
         .map(|n| StoredOccurrence {
-            start: to_timestamp(now() + Duration::minutes(n as i64)),
-            end: to_timestamp(now() + Duration::minutes(n as i64 + 1)),
+            start: now() + SignedDuration::from_mins(n as i64),
+            end: now() + SignedDuration::from_mins(n as i64 + 1),
             all_day: false,
             floating: false,
             recurrence_id: None,
@@ -444,7 +442,7 @@ async fn with_occurrences(count: usize) -> Store {
 async fn a_range_costs_the_same_statements_and_rows_at_fifty_thousand_occurrences() {
     let few = with_occurrences(60).await;
     let many = with_occurrences(50_000).await;
-    let to = now() + Duration::minutes(60);
+    let to = now() + SignedDuration::from_mins(60);
     let _ = within(&few, now(), to).await;
     let _ = within(&many, now(), to).await;
 
@@ -567,9 +565,14 @@ async fn an_occurrence_clashes_with_timed_events_that_overlap_it_and_not_with_ba
     let database = clash_world().await;
     let review = first_of(&database, "Review").await;
 
-    let found = clashes(&database, ClashQuery::Occurrence(review), &Utc, now())
-        .await
-        .expect("clashes");
+    let found = clashes(
+        &database,
+        ClashQuery::Occurrence(review),
+        &chrono::Utc,
+        now(),
+    )
+    .await
+    .expect("clashes");
 
     assert_eq!(titles(&found), ["Early and long", "Overlaps"]);
 }
@@ -579,9 +582,14 @@ async fn clashes_leave_out_all_day_declined_and_cancelled_events_and_the_event_i
     let database = clash_world().await;
     let review = first_of(&database, "Review").await;
 
-    let found = clashes(&database, ClashQuery::Occurrence(review), &Utc, now())
-        .await
-        .expect("clashes");
+    let found = clashes(
+        &database,
+        ClashQuery::Occurrence(review),
+        &chrono::Utc,
+        now(),
+    )
+    .await
+    .expect("clashes");
 
     for left_out in ["Holiday", "Declined", "Cancelled", "Review", "Back to back"] {
         assert!(
@@ -598,11 +606,11 @@ async fn a_proposed_time_not_yet_stored_clashes_with_what_it_overlaps() {
     let found = clashes(
         &database,
         ClashQuery::Proposed {
-            start: instant(10, 5, 11, 0),
-            end: instant(10, 5, 12, 0),
+            start: at(10, 5, 11, 0),
+            end: at(10, 5, 12, 0),
             uid: None,
         },
-        &Utc,
+        &chrono::Utc,
         now(),
     )
     .await
@@ -618,11 +626,11 @@ async fn an_invitation_s_own_uid_already_stored_on_another_calendar_does_not_cla
     let found = clashes(
         &database,
         ClashQuery::Proposed {
-            start: instant(10, 5, 10, 30),
-            end: instant(10, 5, 11, 0),
+            start: at(10, 5, 10, 30),
+            end: at(10, 5, 11, 0),
             uid: Some("over@example.com".to_owned()),
         },
-        &Utc,
+        &chrono::Utc,
         now(),
     )
     .await
@@ -635,10 +643,22 @@ async fn an_invitation_s_own_uid_already_stored_on_another_calendar_does_not_cla
 async fn a_clash_costs_a_fixed_number_of_statements() {
     let database = clash_world().await;
     let review = first_of(&database, "Review").await;
-    let _ = clashes(&database, ClashQuery::Occurrence(review), &Utc, now()).await;
+    let _ = clashes(
+        &database,
+        ClashQuery::Occurrence(review),
+        &chrono::Utc,
+        now(),
+    )
+    .await;
 
     let counts = counted_async(|| async {
-        let _ = clashes(&database, ClashQuery::Occurrence(review), &Utc, now()).await;
+        let _ = clashes(
+            &database,
+            ClashQuery::Occurrence(review),
+            &chrono::Utc,
+            now(),
+        )
+        .await;
     })
     .await;
 

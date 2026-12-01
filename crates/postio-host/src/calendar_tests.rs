@@ -15,7 +15,7 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
             AgendaAnchor::From(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24)),
             50,
             &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("a page")
