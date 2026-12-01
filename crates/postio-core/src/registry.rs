@@ -1630,6 +1630,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::RenameFolder,
+        title: "Rename folder",
+        default_binding: "F2",
+        contexts: ctx(&[Context::Sidebar]),
+        recovery: Recovery::Undo,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::CreateFolder,
         title: "New folder",
         default_binding: "F7",

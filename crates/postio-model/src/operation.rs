@@ -181,6 +181,10 @@ pub enum Operation {
     CreateMailbox {
         mailbox: MailboxId,
     },
+    RenameMailbox {
+        mailbox: MailboxId,
+        from: String,
+    },
 }
 
 impl Operation {
@@ -199,6 +203,7 @@ impl Operation {
             Self::CrossAccountCopy { .. } => "cross_account_copy",
             Self::CrossAccountRemove { .. } => "cross_account_remove",
             Self::CreateMailbox { .. } => "create_mailbox",
+            Self::RenameMailbox { .. } => "rename_mailbox",
         }
     }
 
@@ -232,7 +237,8 @@ impl Operation {
             | Self::DiscardDraft { .. }
             | Self::CrossAccountCopy { .. }
             | Self::CrossAccountRemove { .. }
-            | Self::CreateMailbox { .. } => None,
+            | Self::CreateMailbox { .. }
+            | Self::RenameMailbox { .. } => None,
         }
     }
 
@@ -250,7 +256,8 @@ impl Operation {
             | Self::Append { mailbox, .. }
             | Self::SaveDraft { mailbox }
             | Self::DiscardDraft { mailbox, .. }
-            | Self::CreateMailbox { mailbox } => Some(*mailbox),
+            | Self::CreateMailbox { mailbox }
+            | Self::RenameMailbox { mailbox, .. } => Some(*mailbox),
             Self::SetFlags { .. }
             | Self::ClearFlags { .. }
             | Self::Send { .. }
@@ -315,6 +322,10 @@ mod tests {
             Operation::CreateMailbox {
                 mailbox: MailboxId::new(6),
             },
+            Operation::RenameMailbox {
+                mailbox: MailboxId::new(6),
+                from: "Projects".to_owned(),
+            },
         ]
     }
 
@@ -334,7 +345,8 @@ mod tests {
                 | Operation::DiscardDraft { .. }
                 | Operation::CrossAccountCopy { .. }
                 | Operation::CrossAccountRemove { .. }
-                | Operation::CreateMailbox { .. } => false,
+                | Operation::CreateMailbox { .. }
+                | Operation::RenameMailbox { .. } => false,
             };
             assert_eq!(
                 operation.is_reversible(),

@@ -372,6 +372,10 @@ commands! {
         role: Option<MailboxRole> = None,
         path: Option<String> = None,
     } => "map_mailbox_role",
+    RenameFolder {
+        mailbox: Option<MailboxId> = None,
+        name: Option<String> = None,
+    } => "rename_folder",
     CreateFolder {
         account: Option<AccountId> = None,
         parent: Option<MailboxId> = None,
