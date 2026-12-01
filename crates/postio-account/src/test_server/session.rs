@@ -140,6 +140,8 @@ impl Session {
             "ENABLE" => self.enable(command).await?,
             "LIST" | "LSUB" => self.list(command).await?,
             "STATUS" => self.status(command).await?,
+            "DELETE" => self.delete(command).await?,
+            "UNSUBSCRIBE" => self.unsubscribe(command).await?,
             "SELECT" | "EXAMINE" => self.select(command).await?,
             "CLOSE" | "UNSELECT" => {
                 self.selected = None;
@@ -398,6 +400,40 @@ impl Session {
         };
         self.conn.write_line(&row).await?;
         self.ok(&command.tag, "STATUS completed").await
+    }
+
+    async fn delete(&mut self, command: &Command) -> io::Result<()> {
+        let path = command.tokens().first().map(|token| command.text(token));
+        let deleted = {
+            let mut state = self.shared.lock();
+            match path.as_deref() {
+                Some(path) if path.eq_ignore_ascii_case("INBOX") => false,
+                Some(path) => state
+                    .index_of(path)
+                    .map(|index| state.mailboxes.remove(index))
+                    .is_some(),
+                None => false,
+            }
+        };
+        if deleted {
+            self.ok(&command.tag, "DELETE completed").await
+        } else {
+            self.no(
+                &command.tag,
+                "INBOX and missing mailboxes cannot be deleted",
+            )
+            .await
+        }
+    }
+
+    async fn unsubscribe(&mut self, command: &Command) -> io::Result<()> {
+        let path = command.tokens().first().map(|token| command.text(token));
+        if let Some(path) = path
+            && let Some(mailbox) = self.shared.lock().mailbox_mut(&path)
+        {
+            mailbox.subscribed = false;
+        }
+        self.ok(&command.tag, "UNSUBSCRIBE completed").await
     }
 
     async fn select(&mut self, command: &Command) -> io::Result<()> {

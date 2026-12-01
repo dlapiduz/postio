@@ -73,6 +73,14 @@ pub trait MailBackend: Send + Sync + fmt::Debug {
 
     async fn status(&self, path: &str) -> BackendResult<MailboxStatus>;
 
+    async fn mailbox_message_count(&self, path: &str) -> BackendResult<u32> {
+        Ok(self.status(path).await?.exists)
+    }
+
+    /// IMAP `DELETE` takes the folder's mail with it, so a caller asks `mailbox_message_count`
+    /// first. A folder already gone is success; a refusal is `Rejected`.
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()>;
+
     /// With `changed_since`, only messages whose modification sequence is greater than it are
     /// returned. Callers split large sets with `UidSet::chunks`: everything is returned at once.
     async fn fetch_headers(

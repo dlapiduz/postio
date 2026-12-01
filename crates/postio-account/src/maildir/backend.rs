@@ -274,6 +274,27 @@ impl MailBackend for MaildirBackend {
         self.status_of(path, false)
     }
 
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()> {
+        self.require_session("DELETE")?;
+        let folders = self.store.folders()?;
+        if !folders.iter().any(|folder| folder.path == path) {
+            return Ok(());
+        }
+        let prefix = format!("{path}/");
+        let holds_mail = path == "INBOX"
+            || folders
+                .iter()
+                .any(|folder| folder.path.starts_with(&prefix))
+            || self.status_of(path, false)?.exists > 0;
+        if holds_mail {
+            return Err(BackendError::Rejected {
+                command: "DELETE".to_owned(),
+                reason: "the folder holds mail or other folders, which would go with it".to_owned(),
+            });
+        }
+        self.store.delete_folder(path)
+    }
+
     async fn fetch_headers(
         &self,
         mailbox: &str,

@@ -1025,7 +1025,6 @@ impl MailBackend for MockBackend {
                 reason,
             });
         }
-        // Already there is success: the caller wants the folder to exist.
         if state.index_of(path).is_ok() {
             return Ok(());
         }
@@ -1055,6 +1054,21 @@ impl MailBackend for MockBackend {
         state.require_connected("STATUS")?;
         let index = state.index_of(path)?;
         Ok(state.mailboxes[index].status(state.condstore(), true))
+    }
+
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()> {
+        self.enter("DELETE").await?;
+        let mut state = self.state();
+        state.require_connected("DELETE")?;
+        let Ok(index) = state.index_of(path) else {
+            return Ok(());
+        };
+        assert!(
+            state.mailboxes[index].messages.is_empty(),
+            "delete_mailbox on a folder holding mail, which IMAP would delete with it: count first (ADR 0050)"
+        );
+        state.mailboxes.remove(index);
+        Ok(())
     }
 
     async fn fetch_headers(
