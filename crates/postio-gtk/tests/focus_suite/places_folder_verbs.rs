@@ -47,6 +47,12 @@ pub fn f2_turns_a_folders_row_into_its_name_and_return_renames_it() {
             crate::settle_until(async || places.renaming().as_deref() == Some("Receipts")).await,
             "F2 did not turn the row into its name"
         );
+        assert_eq!(places.footer(), postio_ui::places::renaming_footer());
+        assert!(
+            places.verbs_shown().is_empty(),
+            "{:?}",
+            places.verbs_shown()
+        );
         places.set_renaming("Invoices");
         support::press(&window, "Return", none());
         assert!(

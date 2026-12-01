@@ -88,7 +88,7 @@ pub fn draw(
     );
     if entries.is_empty() {
         frame.render_widget(
-            Text::styled("No place matches", dim),
+            Text::styled(postio_ui::places::NO_MATCH, dim),
             Rect::new(inner.x + 1, inner.y + 2, inner.width - 1, 1),
         );
     }

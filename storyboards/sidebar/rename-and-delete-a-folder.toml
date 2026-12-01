@@ -38,7 +38,7 @@ expect  = "The popover lists the one folder \"Field notes\", highlighted. Its fo
 [[step]]
 command = "rename_folder"
 check   = { overlay.kind = "picker", keyboard.typing = true }
-expect  = "The row becomes a field holding \"Field notes\", all of it selected, with the keyboard in it. The popover stays."
+expect  = "The row becomes a field holding \"Field notes\", all of it selected, with the keyboard in it. The popover stays; its footer now says Return renames and Escape keeps the name, and offers no other verb."
 
 [[step]]
 type    = "Trips"
@@ -54,7 +54,7 @@ expect  = "The field is a row again, reading \"Trips\"; the filter follows the n
 command = "delete_folder"
 settle  = { until = { notice.text = "Deleted a folder" } }
 check   = { overlay.kind = "picker", notice.undo = true }
-expect  = "The empty folder goes from the popover at once; the toast says it was deleted and offers Undo."
+expect  = "The empty folder goes from the popover at once, which now says no place matches the filter; the toast says it was deleted and offers Undo."
 
 [[step]]
 key     = "Escape"

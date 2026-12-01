@@ -15,6 +15,12 @@ pub const FILTER_PLACEHOLDER: &str = "Go to folder or label";
 /// (ADR 0050).
 pub const NOT_EMPTY: &str = "Folder isn't empty";
 
+pub const NO_MATCH: &str = "No place matches";
+
+pub fn renaming_footer() -> String {
+    "\u{21b5} rename \u{b7} Esc keep the name".to_owned()
+}
+
 pub fn only_folders(verb: CommandId) -> &'static str {
     match verb {
         CommandId::DeleteFolder => "Only your own folders can be deleted",

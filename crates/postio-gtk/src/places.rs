@@ -66,6 +66,9 @@ impl Places {
         let list = gtk::ListBox::new();
         list.add_css_class("focus-places-list");
         list.set_selection_mode(gtk::SelectionMode::Single);
+        let nothing = gtk::Label::new(Some(rules::NO_MATCH));
+        nothing.add_css_class("dim-label");
+        list.set_placeholder(Some(&nothing));
         let scrolled = gtk::ScrolledWindow::builder()
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
@@ -311,6 +314,9 @@ impl Places {
         });
         field.add_controller(keys);
         item.set_child(Some(&field));
+        self.footer.set_text(&rules::renaming_footer());
+        self.rename.set_visible(false);
+        self.delete.set_visible(false);
         field.grab_focus();
         field.select_region(0, -1);
     }
