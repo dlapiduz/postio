@@ -2359,6 +2359,11 @@ mod tests {
     #[tokio::test]
     async fn the_search_seed_is_two_years_of_invented_mail() {
         use postio_storage::sql::{all, scalar};
+        postio_model::clock::freeze(
+            jiff::civil::datetime(2026, 11, 15, 16, 9, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap(),
+        );
 
         assert_eq!(Seed::from_id("search"), Some(Seed::Search));
         assert_eq!(Seed::Search.id(), "search");
