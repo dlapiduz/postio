@@ -62,8 +62,6 @@ impl MockMessage {
         self
     }
 
-    /// Part bytes are stated, not parsed: the mock has no MIME parser, or parser tests would test
-    /// themselves.
     /// `bytes` are what the wire carries: still encoded, no headers.
     pub fn with_part(mut self, section: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
         self.parts.insert(section.into(), bytes.into());
