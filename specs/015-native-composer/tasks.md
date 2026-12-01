@@ -45,7 +45,7 @@ is a guard and says so.
 
 ## Phase 1: Setup
 
-- [ ] T001 [P] Write `storyboards/compose/native-list-keys.toml`, `native-undo-runs.toml` and `native-paste.toml` from US3's scenarios. **Guards:** green on the WebView on `main`; say so in their headers, and run with `scripts/storyboards.sh`
+- [x] T001 [P] Write `storyboards/compose/native-list-keys.toml`, `native-undo-runs.toml` and `native-paste.toml` from US3's scenarios. **Guards:** green on the WebView on `main`; say so in their headers, and run with `scripts/storyboards.sh` **Done in** #2266, on the native surface: the WebView could not take synthesised keys. `native-list-keys` and `native-undo-runs` guard their keys; `native-paste` films the reply only, since a film has no clipboard step (`composer_native_clipboard` holds the claim)
 - [x] T002 [P] Write `scripts/checks/check-no-browser-engine.py` and its self-test in `scripts/tests/`. It fails if `Cargo.toml`, `Cargo.lock` or `flatpak/*.json` name `webkit6`, `webkit2gtk` or `WebKitGTK`, except the reader allowlist if any. **Red:** the self-test names `webkit6` in `crates/postio-widgets/Cargo.toml` on `main`. **Do not wire it into `scripts/check.sh` yet** (T040 does)
 - [x] T003 [P] Comment on #2215 with the spec's path, the order of the phases and Q1 to Q3, so the maintainer can answer there
 
@@ -78,18 +78,20 @@ is a guard and says so.
 
 ## Phase 3: Step 2 — route the WebView composer through `apply` (US2, P1)
 
+**Dropped (2026-12-01)**, but T025, which Phase 6 built on: Phase 4 went native beside the WebView, and Phases 5 and 6 deleted both WebViews, so nothing is left to route.
+
 **Independent test**: the existing `widgets_suite` composer and editor cases, unchanged in what they assert, plus the new routing cases. **Mac host work is in this phase** because the Mac injects the same `editor.js` (spec Context).
 
-- [ ] T019 [US2] **Red:** in `crates/postio-ui/src/editor/input.rs`, cases for `intent_of(beforeinput: InputEvent, selection) -> Routed`, where `Routed` is `Intent(EditIntent)`, `Native` (composition and plain insertion: leave to the DOM, research R5) or `Ignore`. **Green:** implement it. The payload's JSON shape is in `plan.md`
-- [ ] T020 [US2] **Red:** a `widgets_suite` case, `editor_intents.rs`, with a counting hook on `parse`: Enter in a list item leaves the document equal to `apply`'s result and `parse` called zero times for it. **Green:** the `postioIntent` handler in `crates/postio-widgets/src/composer/editor.rs`, and in `crates/postio-ui/data/editor.js` a `beforeinput` forwarder and `applyPatch(blockRange, html, selection)`. Structural keys first: Enter, Backspace, Delete, Tab. **One commit**
-- [ ] T021 [US2] **Red:** a case per command that bold, italic, headings, lists, quote, link and image are applied by `apply` and reflected in `FormatState`. **Green:** route them; delete their `execCommand` strings from `compose.rs`'s `mark_script` and friends. **One commit**
-- [ ] T022 [US2] **Red:** the Markdown cases of `editor_markdown.rs` stay green, plus one: a conversion is one `Join::New` step. **Green:** route conversion through `Convert`; delete `markdown_table_js` and the `postioConverted` handler. **One commit** (FR-010)
-- [ ] T023 [US2] **Red:** a paste case: hostile HTML arrives as `Paste(parse(..))` and not as DOM. **Green:** route `insertFromPaste`. **One commit**
-- [ ] T024 [US2] **Red:** a case that undo and redo repaint through `applyPatch`: two undos after a run then a toggle; the run's coalescing timer uses `start_paused = true`. **Green:** `EditHistory` driven by `Edited.join`; the bridge no longer reports edits it already made
+- [x] T019 [US2] **Red:** in `crates/postio-ui/src/editor/input.rs`, cases for `intent_of(beforeinput: InputEvent, selection) -> Routed`, where `Routed` is `Intent(EditIntent)`, `Native` (composition and plain insertion: leave to the DOM, research R5) or `Ignore`. **Green:** implement it. The payload's JSON shape is in `plan.md` **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T020 [US2] **Red:** a `widgets_suite` case, `editor_intents.rs`, with a counting hook on `parse`: Enter in a list item leaves the document equal to `apply`'s result and `parse` called zero times for it. **Green:** the `postioIntent` handler in `crates/postio-widgets/src/composer/editor.rs`, and in `crates/postio-ui/data/editor.js` a `beforeinput` forwarder and `applyPatch(blockRange, html, selection)`. Structural keys first: Enter, Backspace, Delete, Tab. **One commit** **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T021 [US2] **Red:** a case per command that bold, italic, headings, lists, quote, link and image are applied by `apply` and reflected in `FormatState`. **Green:** route them; delete their `execCommand` strings from `compose.rs`'s `mark_script` and friends. **One commit** **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T022 [US2] **Red:** the Markdown cases of `editor_markdown.rs` stay green, plus one: a conversion is one `Join::New` step. **Green:** route conversion through `Convert`; delete `markdown_table_js` and the `postioConverted` handler. **One commit** (FR-010) **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T023 [US2] **Red:** a paste case: hostile HTML arrives as `Paste(parse(..))` and not as DOM. **Green:** route `insertFromPaste`. **One commit** **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T024 [US2] **Red:** a case that undo and redo repaint through `applyPatch`: two undos after a run then a toggle; the run's coalescing timer uses `start_paused = true`. **Green:** `EditHistory` driven by `Edited.join`; the bridge no longer reports edits it already made **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
 - [x] T025 [P] [US2] **Red:** an `ffi_suite` case in `crates/postio-ffi/tests/` for a new `EditorDoc` object (holds a `Document`; `apply(intent) -> EditedFfi`; `project()`; `html()`): the table of T006 to T011 over the FFI, equal to the Rust result. **Green:** `crates/postio-ffi/src/editor_doc.rs` and the UniFFI records. Mac session
-- [ ] T026 [P] [US2] **Red:** Swift cases in `macos/Tests/PostioKitTests/` for the host half: the coordinator answers a `postioIntent` message with `EditedFfi` and the block patch, using a fake `EditorDoc`. **Green:** `macos/Sources/PostioAppKit/ComposeEditor.swift`. The Mac stays on `WKWebView` until Phase 6. Mac session
-- [ ] T027 [US2] Run T001's storyboards on both frontends and `/ux-review`: no behaviour change
-- [ ] T028 [US2] **Land step 2.** Title `refactor(widgets,ui): composer edits go through apply`. Per-family commits (T020 to T023) mean a revert takes one family
+- [x] T026 [P] [US2] **Red:** Swift cases in `macos/Tests/PostioKitTests/` for the host half: the coordinator answers a `postioIntent` message with `EditedFfi` and the block patch, using a fake `EditorDoc`. **Green:** `macos/Sources/PostioAppKit/ComposeEditor.swift`. The Mac stays on `WKWebView` until Phase 6. Mac session **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T027 [US2] Run T001's storyboards on both frontends and `/ux-review`: no behaviour change **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
+- [x] T028 [US2] **Land step 2.** Title `refactor(widgets,ui): composer edits go through apply`. Per-family commits (T020 to T023) mean a revert takes one family **Dropped:** both WebView composers were deleted (T048, T059) before this routing was needed; the native surfaces call `apply` directly
 
 ---
 
@@ -140,7 +142,7 @@ is a guard and says so.
 - [x] T057 [US4] Draw the blocks, `NSTextAttachment` images and the reply quote per Q2, with the system spell-check and VoiceOver defaults. Tests first for what the model decides; screens with `scripts/macos-shot.sh`
 - [x] T058 [US4] **Red:** `ComposeCommandsTests` for the surface answering every composer registry id it claims. **Green:** wire `ComposeCommands.handled` to the intents
 - [x] T059 [US4] **Delete, one commit:** `WKWebView` and `WebKit` from `ComposeEditor.swift`, `editorScript()` from `crates/postio-ffi/src/session.rs`, `crates/postio-ui/data/editor.js`, `EDITOR_SCRIPT`, `editor_script()`, `editor/document.rs`'s CSP and the old handler, `postioEdited` and `postioIntent` from the host. `check-no-browser-engine.py` extends to `macos/` (`import WebKit` in the composer is a failure). The reader's own `WebKit` use, if any, is out of this check (it is Blitz on Linux and `MessageBodyView` on the Mac; the check names its allowlist)
-- [ ] T060 [US4] **Land step 6.** Title `feat(macos): the Mac composes on NSTextView`
+- [x] T060 [US4] **Land step 6.** Title `feat(macos): the Mac composes on NSTextView` **Done in** #2385
 
 ---
 
