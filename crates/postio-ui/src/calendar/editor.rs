@@ -37,7 +37,7 @@ impl EditorField {
     pub fn placeholder(self) -> &'static str {
         match self {
             EditorField::Title => "What is it?",
-            EditorField::Starts => "thu 3pm, 24 nov 09:30",
+            EditorField::Starts => "thu 3pm or 24 nov 09:30",
             EditorField::Ends => "1h, 90m, until 4",
             EditorField::Location => "A room or an address",
             EditorField::People => "Names or addresses, separated by commas",
@@ -191,6 +191,16 @@ pub fn unread_end(typed: &str) -> String {
 }
 
 pub const NO_TITLE: &str = "Give the event a title";
+
+pub const NO_MOVE_TIME: &str = "Type when to move it to";
+
+pub fn where_now(
+    start: jiff::Timestamp,
+    end: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
+) -> String {
+    format!("Now {}", when_line(start, end, zone))
+}
 
 pub fn verb_keys(keymap: &Keymap, confirm: CommandId, verb: &str) -> Vec<Hint> {
     hint(keymap, confirm, verb)
