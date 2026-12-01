@@ -1,0 +1,40 @@
+# A reply opens at the dialog's frame whether or not the header strip shows
+# the Has action toggle (#2352). Once it opened 67 px low with its bottom cut
+# off when the toggle had come back as the reply opened, and moved up only on
+# the next key; the runner saw nothing move, so nothing was flagged.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2352" }
+proof  = "pinned"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { app.focus.strip.has_action_shown = true }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.frame = "framed" }
+expect  = "The reply sits 40 px from the top and the bottom of the window, centred, with the Has action toggle in the strip behind it."
+
+[[step]]
+type    = "ok"
+check   = { keyboard.field = "body", app.focus.composer.frame = "framed" }
+expect  = "Typing moves nothing: the dialog is where it opened."
+
+[[step]]
+key     = "Escape"
+check   = { composer.open = false }
+
+[[step]]
+command = "go_to_flagged"
+settle  = { until = { rows.count = 8 } }
+check   = { scope = "Flagged", app.focus.strip.has_action_shown = false }
+expect  = "Flagged: the strip has no Has action toggle."
+
+[[step]]
+command = "go_to_inbox"
+check   = { scope = "Inbox" }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", app.focus.strip.has_action_shown = true, app.focus.composer.frame = "framed" }
+expect  = "The toggle is back in the strip, and the reply opens at the same frame as the first one, fully inside the window."

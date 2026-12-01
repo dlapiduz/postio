@@ -6770,6 +6770,19 @@ impl FocusWindow {
                 "focus.composer.not_attached".to_owned(),
                 serde_json::json!(composer.not_attached()),
             );
+            if let Some(drawn) = self
+                .compose_dialog()
+                .and_then(|dialog| dialog.child())
+                .and_then(|content| content.compute_bounds(self))
+            {
+                app.insert(
+                    "focus.composer.frame".to_owned(),
+                    serde_json::json!(postio_ui::focus_dialog::frame_said(
+                        (self.width(), self.height()),
+                        (drawn.x(), drawn.y(), drawn.width(), drawn.height()),
+                    )),
+                );
+            }
         }
         app.insert(
             "focus.bulk".to_owned(),

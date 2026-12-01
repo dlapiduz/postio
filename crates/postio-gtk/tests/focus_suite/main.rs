@@ -432,6 +432,10 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
+        "compose_layout::a_reply_keeps_its_frame_as_the_has_action_toggle_comes_and_goes",
+        compose_layout::a_reply_keeps_its_frame_as_the_has_action_toggle_comes_and_goes as fn(),
+    ),
+    (
         "compose_layout::the_header_is_detach_title_close_and_the_verbs_have_a_row_of_their_own",
         compose_layout::the_header_is_detach_title_close_and_the_verbs_have_a_row_of_their_own
             as fn(),
