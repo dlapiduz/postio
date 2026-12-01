@@ -62,8 +62,6 @@ impl MockMessage {
         self
     }
 
-    /// Part bytes are stated, not parsed: the mock has no MIME parser, or parser tests would test
-    /// themselves.
     /// `bytes` are what the wire carries: still encoded, no headers.
     pub fn with_part(mut self, section: impl Into<String>, bytes: impl Into<Vec<u8>>) -> Self {
         self.parts.insert(section.into(), bytes.into());
@@ -1031,6 +1029,28 @@ impl MailBackend for MockBackend {
         state
             .mailboxes
             .push(MailboxState::seed(MockMailbox::new(path.to_owned())));
+        Ok(())
+    }
+
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()> {
+        self.enter("RENAME").await?;
+        let mut state = self.state();
+        state.require_connected("RENAME")?;
+        let index = state.index_of(from)?;
+        if state.index_of(to).is_ok() {
+            return Err(BackendError::Rejected {
+                command: "RENAME".to_owned(),
+                reason: "a folder by that name already exists".to_owned(),
+            });
+        }
+        let delimiter = state.mailboxes[index].summary.delimiter.unwrap_or('/');
+        let inferior = format!("{from}{delimiter}");
+        for mailbox in &mut state.mailboxes {
+            let path = &mailbox.summary.path;
+            if path == from || path.starts_with(&inferior) {
+                mailbox.summary.path = format!("{to}{}", &path[from.len()..]);
+            }
+        }
         Ok(())
     }
 

@@ -15,7 +15,7 @@ use io_jmap::rfc8621::email::query::{JmapEmailComparator, JmapEmailFilter, JmapE
 use io_jmap::rfc8621::email::set::{JmapEmailPatch, JmapEmailSetArgs};
 use io_jmap::rfc8621::mailbox::JmapMailbox;
 use io_jmap::rfc8621::mailbox::get::JmapMailboxGetOptions;
-use io_jmap::rfc8621::mailbox::set::{JmapMailboxCreate, JmapMailboxSetArgs};
+use io_jmap::rfc8621::mailbox::set::{JmapMailboxCreate, JmapMailboxSetArgs, JmapMailboxUpdate};
 use postio_account::backend::{
     AppendMessage, BackendError, BackendResult, BodyPart, BodySink, Capabilities, FetchedBody,
     FetchedMessage, FlagChange, FlagUpdate, MailBackend, MailboxEvent, MailboxFilter,
@@ -105,6 +105,20 @@ impl JmapBackend {
             .await
     }
 
+    async fn id_by_path(&self) -> BackendResult<BTreeMap<String, String>> {
+        let mailboxes = self.mailboxes().await?;
+        let by_id: BTreeMap<String, JmapMailbox> = mailboxes
+            .iter()
+            .filter_map(|mailbox| Some((mailbox.id.clone()?, mailbox.clone())))
+            .collect();
+        Ok(mailboxes
+            .iter()
+            .filter_map(|mailbox| {
+                Some((convert::summary(mailbox, &by_id).path, mailbox.id.clone()?))
+            })
+            .collect())
+    }
+
     async fn flags_of(&self, ids: Vec<String>) -> BackendResult<Vec<FlagUpdate>> {
         self.connection
             .run(&CancelToken::new(), move |client| {
@@ -124,6 +138,13 @@ impl JmapBackend {
                     .collect())
             })
             .await
+    }
+}
+
+fn name_taken(command: &str) -> BackendError {
+    BackendError::Rejected {
+        command: command.to_owned(),
+        reason: "a folder by that name already exists".to_owned(),
     }
 }
 
@@ -209,17 +230,7 @@ impl MailBackend for JmapBackend {
     }
 
     async fn create_mailbox(&self, path: &str) -> BackendResult<()> {
-        let mailboxes = self.mailboxes().await?;
-        let by_id: BTreeMap<String, JmapMailbox> = mailboxes
-            .iter()
-            .filter_map(|mailbox| Some((mailbox.id.clone()?, mailbox.clone())))
-            .collect();
-        let id_by_path: BTreeMap<String, String> = mailboxes
-            .iter()
-            .filter_map(|mailbox| {
-                Some((convert::summary(mailbox, &by_id).path, mailbox.id.clone()?))
-            })
-            .collect();
+        let id_by_path = self.id_by_path().await?;
         let Some(create) = missing_levels(path, &id_by_path) else {
             return Ok(());
         };
@@ -232,6 +243,51 @@ impl MailBackend for JmapBackend {
                     })
                     .map_err(|error| backend_error("Mailbox/set", error))?;
                 match out.not_created.into_values().next() {
+                    None => Ok(()),
+                    Some(error) => Err(BackendError::Rejected {
+                        command: "Mailbox/set".to_owned(),
+                        reason: error.to_string(),
+                    }),
+                }
+            })
+            .await
+    }
+
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()> {
+        let id_by_path = self.id_by_path().await?;
+        let Some(id) = id_by_path.get(from).cloned() else {
+            return Err(BackendError::NoSuchMailbox {
+                path: from.to_owned(),
+            });
+        };
+        if id_by_path.contains_key(to) {
+            return Err(name_taken("Mailbox/set"));
+        }
+        let (old_parent, _) = from.rsplit_once('/').unwrap_or(("", from));
+        let (new_parent, name) = to.rsplit_once('/').unwrap_or(("", to));
+        let mut patch = JmapMailboxUpdate {
+            name: Some(name.to_owned()),
+            ..JmapMailboxUpdate::default()
+        };
+        if new_parent != old_parent {
+            patch.parent_id = Some(match new_parent {
+                "" => None,
+                parent => Some(id_by_path.get(parent).cloned().ok_or_else(|| {
+                    BackendError::NoSuchMailbox {
+                        path: parent.to_owned(),
+                    }
+                })?),
+            });
+        }
+        self.connection
+            .run(&CancelToken::new(), move |client| {
+                let out = client
+                    .mailbox_set(JmapMailboxSetArgs {
+                        update: Some(BTreeMap::from([(id, patch)])),
+                        ..JmapMailboxSetArgs::default()
+                    })
+                    .map_err(|error| backend_error("Mailbox/set", error))?;
+                match out.not_updated.into_values().next() {
                     None => Ok(()),
                     Some(error) => Err(BackendError::Rejected {
                         command: "Mailbox/set".to_owned(),

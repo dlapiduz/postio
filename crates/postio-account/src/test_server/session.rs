@@ -140,6 +140,7 @@ impl Session {
             "ENABLE" => self.enable(command).await?,
             "LIST" | "LSUB" => self.list(command).await?,
             "STATUS" => self.status(command).await?,
+            "RENAME" => self.rename(command).await?,
             "DELETE" => self.delete(command).await?,
             "UNSUBSCRIBE" => self.unsubscribe(command).await?,
             "SELECT" | "EXAMINE" => self.select(command).await?,
@@ -363,6 +364,43 @@ impl Session {
         }
         self.ok(&command.tag, &format!("{} completed", command.name))
             .await
+    }
+
+    async fn rename(&mut self, command: &Command) -> io::Result<()> {
+        let tokens = command.tokens();
+        let (Some(from), Some(to)) = (
+            tokens.first().map(|token| command.text(token)),
+            tokens.get(1).map(|token| command.text(token)),
+        ) else {
+            return self.bad(&command.tag, "RENAME needs two mailboxes").await;
+        };
+
+        let refusal = {
+            let mut state = self.shared.lock();
+            match (state.index_of(&from), state.index_of(&to)) {
+                (None, _) => Some("[NONEXISTENT] no such mailbox"),
+                (Some(_), Some(_)) => Some("[ALREADYEXISTS] mailbox already exists"),
+                (Some(index), None) => {
+                    let inferior = format!(
+                        "{}{}",
+                        state.mailboxes[index].path, state.mailboxes[index].delimiter
+                    );
+                    for mailbox in &mut state.mailboxes {
+                        if mailbox.path.eq_ignore_ascii_case(&from)
+                            || mailbox.path.starts_with(&inferior)
+                        {
+                            mailbox.path = format!("{to}{}", &mailbox.path[from.len()..]);
+                        }
+                    }
+                    None
+                }
+            }
+        };
+
+        match refusal {
+            Some(text) => self.no(&command.tag, text).await,
+            None => self.ok(&command.tag, "RENAME completed").await,
+        }
     }
 
     async fn status(&mut self, command: &Command) -> io::Result<()> {

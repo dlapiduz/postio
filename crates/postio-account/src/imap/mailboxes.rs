@@ -87,6 +87,34 @@ pub async fn create_mailbox(
     .inspect_err(|error| tracing::warn!(%error, "cannot create a folder"))
 }
 
+pub async fn rename_mailbox(
+    pool: &ConnectionPool,
+    from: &str,
+    to: &str,
+    priority: Priority,
+) -> BackendResult<()> {
+    let (from, to) = (from.to_owned(), to.to_owned());
+
+    pool.execute(priority, async |session| {
+        let (old, new) = (mailbox_argument(&from)?, mailbox_argument(&to)?);
+        session
+            .rename(old.clone(), new.clone())
+            .await
+            .map_err(|error| BackendError::Rejected {
+                command: "RENAME".to_owned(),
+                reason: error.to_string(),
+            })?;
+        if let Err(error) = session.subscribe(new).await {
+            tracing::warn!(%error, "renamed the folder but could not subscribe to it");
+        }
+        let _ = session.unsubscribe(old).await;
+        Ok(())
+    })
+    .await
+    .inspect(|()| tracing::info!("renamed a folder"))
+    .inspect_err(|error| tracing::warn!(%error, "cannot rename a folder"))
+}
+
 pub async fn delete_mailbox(
     pool: &ConnectionPool,
     path: &str,
