@@ -69,6 +69,7 @@ mod open_reading;
 mod pickers;
 mod place_strip;
 mod places;
+mod places_folder_verbs;
 mod pointer_pairs;
 mod proposals;
 mod read_on_dwell;
@@ -747,6 +748,15 @@ const CASES: &[(&str, fn())] = &[
     (
         "places::every_place_shows_its_count",
         places::every_place_shows_its_count as fn(),
+    ),
+    (
+        "places_folder_verbs::f2_turns_a_folders_row_into_its_name_and_return_renames_it",
+        places_folder_verbs::f2_turns_a_folders_row_into_its_name_and_return_renames_it as fn(),
+    ),
+    (
+        "places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one",
+        places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one
+            as fn(),
     ),
     (
         "keycaps::the_undo_toast_names_the_key_that_undoes",

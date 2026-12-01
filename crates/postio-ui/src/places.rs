@@ -11,6 +11,43 @@ pub const OUTBOX: &str = "Outbox";
 
 pub const FILTER_PLACEHOLDER: &str = "Go to folder or label";
 
+pub const NOT_EMPTY: &str = "Folder isn't empty";
+
+pub const NO_MATCH: &str = "No place matches";
+
+pub fn renaming_footer() -> String {
+    "\u{21b5} rename \u{b7} Esc keep the name".to_owned()
+}
+
+pub fn only_folders(verb: CommandId) -> &'static str {
+    match verb {
+        CommandId::DeleteFolder => "Only your own folders can be deleted",
+        _ => "Only your own folders can be renamed",
+    }
+}
+
+pub fn folder_of(entry: &Entry) -> Option<MailboxId> {
+    match entry.destination {
+        Destination::Mailbox(mailbox) if entry.section == Section::Folders => Some(mailbox),
+        _ => None,
+    }
+}
+
+pub fn holds_mail(entry: &Entry) -> bool {
+    entry.count.as_deref().is_some_and(|count| count != "0")
+}
+
+pub fn folder_verbs(entry: &Entry) -> Vec<CommandId> {
+    if folder_of(entry).is_none() {
+        return Vec::new();
+    }
+    let mut verbs = vec![CommandId::RenameFolder];
+    if !holds_mail(entry) {
+        verbs.push(CommandId::DeleteFolder);
+    }
+    verbs
+}
+
 pub fn footer(highlighted: Option<&Entry>) -> String {
     let Some(entry) = highlighted else {
         return "Esc close".to_owned();

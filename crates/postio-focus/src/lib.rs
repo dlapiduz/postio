@@ -30,6 +30,7 @@ mod dropdown;
 mod event_editor;
 mod feed;
 mod filtered;
+mod folder_verbs;
 mod footer;
 mod history;
 mod keys;
@@ -194,6 +195,14 @@ pub enum Input {
     ResultsOpen(u64),
     FileCopyDone,
     OpenPlace(u64),
+    PlaceVerb {
+        token: u64,
+        verb: CommandId,
+    },
+    RenameFolderTo {
+        token: u64,
+        name: String,
+    },
     /// While it is up, changing mail has its places read again so the counts follow (#2153).
     PlacesShown(bool),
     SavedSearches(Vec<postio_ui::saved_search::SavedSearch>),
@@ -483,6 +492,10 @@ pub enum Intent {
     },
     OpenPlaces,
     PlacesChanged,
+    RenameFolder {
+        token: u64,
+        name: String,
+    },
     ShowFiltered,
     SaveSearch(SaveSearch),
     SavePopover(Option<Box<SaveView>>),
@@ -1154,6 +1167,7 @@ pub struct FocusController {
     surfaces: surfaces::Surfaces,
     bar: bar::Bar,
     pickers: pickers::Pickers,
+    folder_verbs: folder_verbs::FolderVerbs,
     /// A queued send's own Undo, which Undo runs before the stack's, until a newer toast replaces
     /// it.
     toast_undo: Option<postio_model::DraftId>,
@@ -1210,6 +1224,7 @@ impl FocusController {
             surfaces: surfaces::Surfaces::default(),
             bar: bar::Bar::new(policy.platform, policy.caps.calendar),
             pickers: pickers::Pickers::default(),
+            folder_verbs: folder_verbs::FolderVerbs::default(),
             toast_undo: None,
             shown: None,
             time_basis: None,
@@ -1595,6 +1610,7 @@ impl FocusController {
                 steps.extend(self.results_heard(&event));
                 steps.extend(self.bar.heard(&event));
                 steps.extend(self.bar.places_heard(&event));
+                steps.extend(self.folder_heard(&event));
                 steps.extend(self.feed.event(&event));
                 steps.extend(self.walk_heard(&event));
                 steps.extend(self.hear_sync(&event));
@@ -1942,6 +1958,8 @@ impl FocusController {
             | Input::SearchForget(_)
             | Input::SearchExclude(_)
             | Input::OpenPlace(_)
+            | Input::PlaceVerb { .. }
+            | Input::RenameFolderTo { .. }
             | Input::PlacesShown(_)
             | Input::SavedSearches(_)
             | Input::SearchSaved(_)
@@ -2155,6 +2173,9 @@ impl FocusController {
             CommandId::ContactPopover => return self.open_contact_popover(None, rows),
             CommandId::GoToCalendar => return self.open_calendar(),
             CommandId::GoToMail => return Vec::new(),
+            CommandId::RenameFolder | CommandId::DeleteFolder => {
+                return self.folder_verb_in_view(id);
+            }
             CommandId::OpenContacts => {
                 let mut steps = self.open_contacts();
                 steps.extend(self.contacts_go_to_import());
@@ -2499,6 +2520,8 @@ impl FocusController {
                 | CommandId::SplitThread
                 | CommandId::MoveThisMessage
                 | CommandId::CreateFolder
+                | CommandId::RenameFolder
+                | CommandId::DeleteFolder
                 | CommandId::DeleteThisMessage
                 | CommandId::OpenContacts
                 | CommandId::GoToCalendar

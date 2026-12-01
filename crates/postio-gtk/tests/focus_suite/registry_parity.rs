@@ -26,8 +26,6 @@ const NOT_YET: &[&str] = &[
     "calendar_next_day",
     "pop_out",
     "pop_in",
-    "rename_folder",
-    "delete_folder",
     "new_event",
     "edit_event",
     "move_event",
