@@ -403,8 +403,8 @@ mod tests {
         );
         let drawn = screen(120, 36, &app);
         assert!(
-            !drawn.contains('✎') && drawn.contains("Folders"),
-            "the box stays, the field goes:\n{drawn}"
+            !drawn.contains('✎') && drawn.contains("⌕ Plans"),
+            "the box stays, the field goes and the filter follows the new name:\n{drawn}"
         );
     }
 
