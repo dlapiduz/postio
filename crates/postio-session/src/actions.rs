@@ -2073,8 +2073,7 @@ impl Actions {
             .map_err(store_failure)?
             .iter()
             .any(|other| other.parent_id == Some(mailbox) || other.path.starts_with(&under));
-        let far = postio_model::chrono_bridge::to_timestamp(now())
-            + jiff::SignedDuration::from_hours(24 * 365);
+        let far = now() + jiff::SignedDuration::from_hours(24 * 365);
         let queued_into = queue
             .pending(folder.account_id, far)
             .await
@@ -2107,7 +2106,7 @@ impl Actions {
                     folder.account_id,
                     OperationTarget::Mailbox(mailbox),
                     &Operation::DeleteMailbox { mailbox },
-                    postio_model::chrono_bridge::to_timestamp(now()),
+                    now(),
                 )
                 .await
                 .map_err(store_failure)?;
@@ -2168,7 +2167,7 @@ impl Actions {
                         account,
                         OperationTarget::Mailbox(mailbox),
                         &Operation::CreateMailbox { mailbox },
-                        postio_model::chrono_bridge::to_timestamp(now()),
+                        now(),
                     )
                     .await
                     .map_err(store_failure)?;
