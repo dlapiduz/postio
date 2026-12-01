@@ -232,8 +232,6 @@ pub trait ComposerHost {
     fn window_command(&self, _id: CommandId) -> bool {
         false
     }
-    /// Called before the detached window is first presented, holding the frame: a host may size it
-    /// from its own measure and keep that measure fitted as the window resizes.
     fn fit_detached(&self, _window: &adw::Window) {}
 }
 

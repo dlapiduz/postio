@@ -152,7 +152,6 @@ impl DialogHost {
         let parked = Rc::clone(&self.parked);
         let window = window.downgrade();
         surface.connect_layout(move |_, _, _| {
-            // A detached column follows its own window (`fit_detached`), not this one.
             if parked.get() {
                 return;
             }
