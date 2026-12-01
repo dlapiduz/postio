@@ -191,6 +191,8 @@ public final class PostioSession {
 
     public func focusSearchPoint(_ position: UInt64) { inner.focusSearchPoint(position: position) }
 
+    public func focusSearchOpen(_ position: UInt64) { inner.focusSearchOpen(position: position) }
+
     public func focusSearchSave(_ name: String, pin: Bool, notify: Bool, rolling: Bool) {
         inner.focusSearchSave(name: name, pin: pin, notify: notify, rolling: rolling)
     }
