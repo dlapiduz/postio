@@ -184,6 +184,10 @@ impl App {
 }
 
 impl App {
+    pub(super) fn clock_tick(&mut self) -> Vec<Effect> {
+        self.tell(Told::ClockTick(postio_ui::clock::now()))
+    }
+
     pub(super) fn the_controllers(command: postio_core::CommandId) -> bool {
         use postio_core::CommandId as C;
         matches!(
@@ -269,10 +273,6 @@ impl App {
         self.list.reset(total);
         self.cursor = 0;
         self.top = 0;
-    }
-
-    pub(super) fn clock_tick(&mut self) -> Vec<Effect> {
-        self.tell(Told::ClockTick(postio_ui::clock::now()))
     }
 
     pub(crate) fn clock_for_tests(&mut self, at: jiff::ZonedDateTime) {
