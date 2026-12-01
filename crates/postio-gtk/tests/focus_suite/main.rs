@@ -66,6 +66,7 @@ mod open_layout;
 mod open_measure;
 mod open_message;
 mod open_reading;
+mod picker_folder_verbs;
 mod pickers;
 mod place_strip;
 mod places;
@@ -756,6 +757,16 @@ const CASES: &[(&str, fn())] = &[
     (
         "places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one",
         places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it",
+        picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one",
+        picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one
             as fn(),
     ),
     (

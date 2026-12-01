@@ -2475,6 +2475,11 @@ impl FocusWindow {
                     places.rename(*token, name);
                 }
             }
+            Intent::RenamePickerRow { token, name } => {
+                if let Some(driven) = self.imp().driven_picker.borrow().as_ref() {
+                    driven.rename(*token, name);
+                }
+            }
             Intent::PlacesChanged => {
                 if let Some(bar) = self.bar() {
                     bar.places_read();

@@ -829,7 +829,6 @@ impl FocusController {
             return Vec::new();
         }
         open.typed = text;
-        open.renamed = None;
         self.redraw_picker()
     }
 
