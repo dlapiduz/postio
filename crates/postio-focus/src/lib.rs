@@ -510,6 +510,7 @@ pub enum Intent {
     Banner(Option<BannerView>),
     SyncLabel(postio_ui::focus_state::SyncLabel),
     Empty(Option<postio_ui::focus_state::EmptyInbox>),
+    Skeleton(bool),
     /// Closes with `Intent::CloseSurface(KeyMap)`, which takes it off again (no
     /// `Input::SurfaceClosed` follows).
     OpenKeyMap,

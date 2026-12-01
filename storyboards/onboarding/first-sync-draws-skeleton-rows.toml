@@ -1,0 +1,25 @@
+# An account just added, before its first page of mail has come down (#2429).
+#
+# The list is drawn as the rows it is about to hold: grey bars in the real
+# row layout, under the First sync banner, still, with no accent and no
+# cursor ring. When the first message lands it takes the first row's exact
+# place; nothing above or around it moves. An ordinary start never shows
+# this (#1114): only a store no pass has ever filled reaches it.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2429" }
+proof  = "pinned"
+seed   = "first-sync"
+
+[[step]]
+id     = "started"
+event  = "first_sync_progress"
+settle = { watch_ms = 400 }
+check  = { rows.count = 0 }
+expect = "The First sync banner is up, and the list below it is skeleton rows: two quiet greys per row, at the real row height, under a day heading's room. Nothing is accented, nothing looks selected, nothing moves. No empty-inbox page."
+
+[[step]]
+id     = "landed"
+event  = "new_mail"
+settle = { until = { rows.count = { changed = true } } }
+check  = { rows.count = 1, view = "list" }
+expect = "The first conversation is in the list, in the first skeleton row's exact place, and the skeleton is gone. The banner is unchanged."

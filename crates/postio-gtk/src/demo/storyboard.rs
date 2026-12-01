@@ -836,6 +836,16 @@ fn deliver_input(
                     account,
                     state: ConnectionState::Online,
                 }),
+                EnvEvent::FirstSyncProgress => {
+                    acting.sink.emit(Event::ConnectionChanged {
+                        account,
+                        state: ConnectionState::Online,
+                    }) && acting.sink.emit(Event::SyncProgress {
+                        account,
+                        done: 0,
+                        total: 8_400,
+                    })
+                }
                 EnvEvent::BackfillProgress => acting.sink.emit(Event::BackfillProgress {
                     account,
                     done: 12_400,

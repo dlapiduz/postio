@@ -28,10 +28,11 @@ pub enum Seed {
     Source,
     Signed,
     Proposal,
+    FirstSync,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 15] = [
+    pub const ALL: [Seed; 16] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -47,6 +48,7 @@ impl Seed {
         Seed::Source,
         Seed::Signed,
         Seed::Proposal,
+        Seed::FirstSync,
     ];
 
     pub fn id(self) -> &'static str {
@@ -66,6 +68,7 @@ impl Seed {
             Seed::Source => "source",
             Seed::Signed => "signed",
             Seed::Proposal => "proposal",
+            Seed::FirstSync => "first-sync",
         }
     }
 
@@ -79,6 +82,7 @@ impl Seed {
 pub async fn seeded(seed: Seed) -> (Store, AccountId) {
     match seed {
         Seed::Empty => empty_demo().await,
+        Seed::FirstSync => first_sync_demo().await,
         Seed::Search => search_demo().await,
         Seed::Threads => threads_demo().await,
         Seed::LongThread | Seed::ThirtyThreads => {
@@ -1013,6 +1017,17 @@ pub async fn synced(
             .await
             .expect("the inbox's sync time");
     }
+}
+
+pub async fn first_sync_demo() -> (Store, AccountId) {
+    let database = postio_storage::test_support::memory().await;
+    let connection = database.connect().await.expect("a connection");
+    let (account, _) = postio_storage::test_support::account_with_inbox(&connection).await;
+    for folder in ["Archive", "Sent", "Drafts", "Trash"] {
+        postio_storage::test_support::mailbox(&connection, &account, folder).await;
+    }
+    drop(connection);
+    (database, account.id)
 }
 
 pub async fn empty_demo() -> (Store, AccountId) {
