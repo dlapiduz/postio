@@ -3835,6 +3835,7 @@ impl FocusWindow {
         if fresh {
             open.dialog().present(Some(self));
         }
+        open.focus_later();
     }
 
     pub fn proposal_said(&self) -> Option<Vec<String>> {

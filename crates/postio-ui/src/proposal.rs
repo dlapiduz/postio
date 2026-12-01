@@ -112,7 +112,7 @@ pub fn warnings(review: &ProposalReview) -> Vec<String> {
     }
     match review.attachments {
         0 => {}
-        1 => said.push("1 has attachments".to_owned()),
+        1 => said.push("1 has an attachment".to_owned()),
         many => said.push(format!("{many} have attachments")),
     }
     said

@@ -17,6 +17,7 @@ const WIDTH: i32 = 560;
 pub struct ProposalDialog {
     dialog: adw::Dialog,
     headline: std::cell::RefCell<String>,
+    later: std::cell::RefCell<Option<gtk::Button>>,
     body: gtk::Box,
     run: Rc<dyn Fn(CommandId)>,
 }
@@ -47,6 +48,7 @@ impl ProposalDialog {
         ProposalDialog {
             dialog,
             headline: std::cell::RefCell::default(),
+            later: std::cell::RefCell::default(),
             body,
             run: Rc::new(run),
         }
@@ -140,11 +142,21 @@ impl ProposalDialog {
             let (run, command) = (Rc::clone(&self.run), choice.command);
             control.connect_clicked(move |_| run(command));
             buttons.append(&control);
+            if command == CommandId::Back {
+                self.later.replace(Some(control.clone()));
+            }
         }
         self.body.append(&buttons);
         let footer = KeyLine::new("focus-proposal-footer");
         footer.set(&view.footer);
         self.body.append(footer.widget());
+    }
+
+    /// Return presses the focused button, and it must never be the delete.
+    pub fn focus_later(&self) {
+        if let Some(later) = self.later.borrow().as_ref() {
+            self.dialog.set_focus(Some(later));
+        }
     }
 
     /// The count, or the line said in its place.
