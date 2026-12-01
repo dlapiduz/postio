@@ -377,6 +377,9 @@ commands! {
         parent: Option<MailboxId> = None,
         name: Option<String> = None,
     } => "create_folder",
+    DeleteFolder {
+        mailbox: Option<MailboxId> = None,
+    } => "delete_folder",
     /// Cycling because a keystroke has no argument to carry a scope; the sidebar's rows name one
     /// directly.
     NextScope => "next_scope",
@@ -623,9 +626,13 @@ commands! {
     UnsweepInbox {
         target: MessageTarget,
     } => SweepInbox,
-    DiscardFolder {
+    RestoreFolder {
         mailbox: MailboxId,
-    } => CreateFolder,
+        account: AccountId,
+        path: String,
+        delimiter: Option<char>,
+        parent: Option<MailboxId>,
+    } => DeleteFolder,
     DeleteEvent {
         event: EventTarget,
         scope: Option<EditScope>,

@@ -130,12 +130,14 @@ async fn names_that_cannot_be_a_new_folder_are_refused() {
 }
 
 #[tokio::test]
-async fn discarding_a_pending_folder_takes_its_create_away() {
+async fn deleting_a_pending_folder_takes_its_create_away() {
     let world = world().await;
     world.create(None, "Receipts").await.expect("created");
     let folder = world.folder("Receipts").await.expect("the folder").id;
     world
-        .run(Command::DiscardFolder { mailbox: folder })
+        .run(Command::DeleteFolder {
+            mailbox: Some(folder),
+        })
         .await
         .expect("undone");
     assert!(world.folder("Receipts").await.is_none());

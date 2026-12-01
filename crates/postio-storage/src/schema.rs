@@ -744,7 +744,7 @@ ALTER TABLE event_changes ADD COLUMN theirs_etag TEXT;",
     },
     Migration {
         from: stamp(0x2435_c052),
-        to: FINGERPRINT,
+        to: stamp(0x7764_bbb9),
         statements: "CREATE TABLE proposals (
     id              INTEGER PRIMARY KEY AUTOINCREMENT,
     account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
@@ -755,6 +755,11 @@ ALTER TABLE event_changes ADD COLUMN theirs_etag TEXT;",
                             CHECK (state IN ('waiting', 'accepted', 'dismissed'))
 );
 CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
+    },
+    Migration {
+        from: stamp(0x7764_bbb9),
+        to: FINGERPRINT,
+        statements: "ALTER TABLE mailboxes ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
     },
 ];
 
@@ -1422,7 +1427,9 @@ CREATE TABLE mailboxes (
     last_synced_at     INTEGER,
     -- Created here and not yet on the server (ADR 0050): discovery must not
     -- retire it, and a move into it waits for its create.
-    pending_create     INTEGER NOT NULL DEFAULT 0
+    pending_create     INTEGER NOT NULL DEFAULT 0,
+    -- Hidden until the server agrees it is gone (ADR 0050).
+    pending_delete     INTEGER NOT NULL DEFAULT 0
 );
 
 -- Focus's markers (spec 007): what a conversation's row calls out, at most

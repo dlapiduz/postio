@@ -62,6 +62,7 @@ pub const WIRED: &[CommandId] = &[
     CommandId::Undo,
     CommandId::MapMailboxRole,
     CommandId::CreateFolder,
+    CommandId::DeleteFolder,
     CommandId::RestoreFiltered,
     CommandId::AcceptKey,
     CommandId::ForgetKey,
@@ -409,7 +410,17 @@ impl Actions {
                 self.create_folder(*account, *parent, name.as_deref())
                     .await?,
             ],
-            Command::DiscardFolder { mailbox } => vec![self.discard_folder(*mailbox).await?],
+            Command::DeleteFolder { mailbox } => vec![self.delete_folder(*mailbox).await?],
+            Command::RestoreFolder {
+                mailbox,
+                account,
+                path,
+                delimiter,
+                parent,
+            } => vec![
+                self.restore_folder(*mailbox, *account, path, *delimiter, *parent)
+                    .await?,
+            ],
             Command::MapMailboxRole {
                 account,
                 role,
@@ -2034,44 +2045,143 @@ impl Actions {
             changed: Vec::new(),
             mailboxes_changed: true,
             contacts_changed: None,
-            inverse: vec![Command::DiscardFolder { mailbox: id }],
+            inverse: vec![Command::DeleteFolder { mailbox: Some(id) }],
         })
     }
 
-    async fn discard_folder(&self, mailbox: MailboxId) -> Result<Applied, CommandError> {
-        let (connection, _permit) = self.connect().await?;
-        let mailboxes = MailboxRepository::new(&connection);
-        let folder = mailboxes
+    async fn delete_folder(&self, mailbox: Option<MailboxId>) -> Result<Applied, CommandError> {
+        let Some(mailbox) = mailbox else {
+            return Err(CommandError::rejected("Pick a folder first"));
+        };
+        let (mut connection, _permit) = self.connect().await?;
+        let transaction = connection.transaction().await.map_err(store_failure)?;
+        let mailboxes = MailboxRepository::new(&transaction);
+        let mut folder = mailboxes
             .get(mailbox)
             .await
             .map_err(store_failure)?
+            .filter(|folder| !folder.pending_delete)
             .ok_or_else(|| CommandError::rejected("That folder is gone already"))?;
-        if !folder.pending_create {
-            return Err(CommandError::rejected(
-                "The server has that folder now, so undo cannot take it away",
-            ));
+        if folder.role.is_special() {
+            return Err(CommandError::rejected("A special folder stays"));
         }
-        if folder.counts.total > 0 {
-            return Err(CommandError::rejected("Move its mail out first"));
+        let queue = OperationQueueRepository::new(&transaction);
+        let under = format!("{}{}", folder.path, folder.delimiter.unwrap_or('/'));
+        let has_subfolders = mailboxes
+            .list_for_account(folder.account_id)
+            .await
+            .map_err(store_failure)?
+            .iter()
+            .any(|other| other.parent_id == Some(mailbox) || other.path.starts_with(&under));
+        let far = postio_model::chrono_bridge::to_timestamp(now())
+            + jiff::SignedDuration::from_hours(24 * 365);
+        let queued_into = queue
+            .pending(folder.account_id, far)
+            .await
+            .map_err(store_failure)?
+            .iter()
+            .any(|row| lands_in(&row.operation, mailbox));
+        if has_subfolders
+            || queued_into
+            || mailboxes
+                .holds_messages(mailbox)
+                .await
+                .map_err(store_failure)?
+        {
+            return Err(CommandError::rejected("Folder isn't empty"));
         }
-        mailboxes.delete(mailbox).await.map_err(store_failure)?;
-        Ok(Applied {
-            folder: None,
-            rows: None,
-            lasts: None,
-            surfaced: false,
+        let inverse = Command::RestoreFolder {
+            mailbox,
             account: folder.account_id,
-            kind: UndoKind::CreateFolder,
-            count: 1,
-            messages: Vec::new(),
-            removed: Vec::new(),
-            arrived: None,
-            reloaded: Vec::new(),
-            changed: Vec::new(),
-            mailboxes_changed: true,
-            contacts_changed: None,
-            inverse: Vec::new(),
-        })
+            path: folder.path.clone(),
+            delimiter: folder.delimiter,
+            parent: folder.parent_id,
+        };
+        if folder.pending_create {
+            mailboxes.delete(mailbox).await.map_err(store_failure)?;
+        } else {
+            folder.pending_delete = true;
+            mailboxes.update(&folder).await.map_err(store_failure)?;
+            queue
+                .enqueue(
+                    folder.account_id,
+                    OperationTarget::Mailbox(mailbox),
+                    &Operation::DeleteMailbox { mailbox },
+                    postio_model::chrono_bridge::to_timestamp(now()),
+                )
+                .await
+                .map_err(store_failure)?;
+        }
+        transaction.commit().await.map_err(store_failure)?;
+        Ok(folder_changed(
+            folder.account_id,
+            UndoKind::DeleteFolder,
+            vec![inverse],
+        ))
+    }
+
+    async fn restore_folder(
+        &self,
+        mailbox: MailboxId,
+        account: AccountId,
+        path: &str,
+        delimiter: Option<char>,
+        parent: Option<MailboxId>,
+    ) -> Result<Applied, CommandError> {
+        let (mut connection, _permit) = self.connect().await?;
+        let transaction = connection.transaction().await.map_err(store_failure)?;
+        let mailboxes = MailboxRepository::new(&transaction);
+        let queue = OperationQueueRepository::new(&transaction);
+        match mailboxes.get(mailbox).await.map_err(store_failure)? {
+            Some(mut folder) => {
+                if let Some(queued) = queue
+                    .pending_for(OperationTarget::Mailbox(mailbox))
+                    .await
+                    .map_err(store_failure)?
+                    .filter(|queued| matches!(queued.operation, Operation::DeleteMailbox { .. }))
+                {
+                    queue.delete(queued.id).await.map_err(store_failure)?;
+                }
+                folder.pending_delete = false;
+                mailboxes.update(&folder).await.map_err(store_failure)?;
+            }
+            None => {
+                if mailboxes
+                    .by_path(account, path)
+                    .await
+                    .map_err(store_failure)?
+                    .is_some()
+                {
+                    return Err(CommandError::rejected("There is a folder by that name"));
+                }
+                let mut folder = postio_model::Mailbox::new(account, path, delimiter);
+                folder.id = mailbox;
+                folder.role = MailboxRole::Regular;
+                folder.parent_id = parent;
+                folder.pending_create = true;
+                mailboxes
+                    .recreate(&mut folder)
+                    .await
+                    .map_err(store_failure)?;
+                queue
+                    .enqueue(
+                        account,
+                        OperationTarget::Mailbox(mailbox),
+                        &Operation::CreateMailbox { mailbox },
+                        postio_model::chrono_bridge::to_timestamp(now()),
+                    )
+                    .await
+                    .map_err(store_failure)?;
+            }
+        }
+        transaction.commit().await.map_err(store_failure)?;
+        Ok(folder_changed(
+            account,
+            UndoKind::DeleteFolder,
+            vec![Command::DeleteFolder {
+                mailbox: Some(mailbox),
+            }],
+        ))
     }
 
     /// A join, split, deletion or new person changes which addresses people own: tell the filing
@@ -3008,6 +3118,35 @@ async fn account_of(connection: &Checkout, mailbox: MailboxId) -> Result<Account
         .map_err(store_failure)?
         .ok_or_else(|| CommandError::rejected("That folder is no longer here"))?
         .account_id)
+}
+
+fn lands_in(operation: &Operation, folder: MailboxId) -> bool {
+    match operation {
+        Operation::Move { to, .. } => *to == folder,
+        Operation::Delete { trash, .. } => *trash == folder,
+        Operation::Append { mailbox, .. } | Operation::SaveDraft { mailbox } => *mailbox == folder,
+        _ => false,
+    }
+}
+
+fn folder_changed(account: AccountId, kind: UndoKind, inverse: Vec<Command>) -> Applied {
+    Applied {
+        folder: None,
+        rows: None,
+        lasts: None,
+        surfaced: false,
+        account,
+        kind,
+        count: 1,
+        messages: Vec::new(),
+        removed: Vec::new(),
+        arrived: None,
+        reloaded: Vec::new(),
+        changed: Vec::new(),
+        mailboxes_changed: true,
+        contacts_changed: None,
+        inverse,
+    }
 }
 
 #[cfg(test)]

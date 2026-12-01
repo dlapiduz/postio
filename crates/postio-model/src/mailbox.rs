@@ -292,6 +292,8 @@ pub struct Mailbox {
     pub backfill_excluded: bool,
     #[serde(default)]
     pub pending_create: bool,
+    #[serde(default)]
+    pub pending_delete: bool,
     pub counts: MailboxCounts,
     /// Generation of the mailbox's UID space; a change invalidates every UID.
     pub generation: Option<Generation>,
@@ -321,6 +323,7 @@ impl Mailbox {
             signature_id: None,
             backfill_excluded: false,
             pending_create: false,
+            pending_delete: false,
             counts: MailboxCounts::default(),
             generation: None,
             uid_next: None,

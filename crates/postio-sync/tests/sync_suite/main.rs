@@ -7,6 +7,7 @@ mod connect;
 mod correspondents;
 mod create_folder;
 mod cross_account_move;
+mod delete_folder;
 mod discover;
 mod drafts;
 mod drain;
