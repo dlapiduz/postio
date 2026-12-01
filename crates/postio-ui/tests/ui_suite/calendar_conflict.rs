@@ -118,7 +118,7 @@ fn the_table_says_each_field_both_sides_and_rings_what_each_one_keeps() {
     assert_eq!(drawn.mine_heading, "On this computer");
     assert_eq!(
         drawn.theirs_heading,
-        "iCloud, changed on another device Mon 28 Sep 10:41"
+        "iCloud, changed on another device Mon 28 Sep, 10:41"
     );
     let words = |side: Option<ConflictSide>| side.map(|_| ());
     let rows: Vec<(String, String, String, bool, Option<()>)> = said(&Choosing::new(&lunch()))

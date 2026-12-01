@@ -188,6 +188,10 @@ impl App {
         self.tell(Told::ClockTick(postio_ui::clock::now()))
     }
 
+    pub(super) fn hour_cycle(&mut self, cycle: postio_ui::times::HourCycle) -> Vec<Effect> {
+        self.tell(Told::HourCycle(cycle))
+    }
+
     pub(super) fn the_controllers(command: postio_core::CommandId) -> bool {
         use postio_core::CommandId as C;
         matches!(

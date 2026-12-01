@@ -187,16 +187,26 @@ impl Actions {
         let (connection, _permit) = self.connect().await?;
         let (event, calendar, mut inverse, kind) = match save.event {
             None => {
-                let calendar = match save.calendar {
-                    Some(calendar) => calendar,
-                    None => {
-                        CalendarRepository::new(&connection)
-                            .local()
+                let calendars = CalendarRepository::new(&connection);
+                let (calendar, default_alarm) = match save.calendar {
+                    Some(calendar) => (
+                        calendar,
+                        calendars
+                            .list()
                             .await
                             .map_err(store_failure)?
-                            .id
+                            .into_iter()
+                            .find(|listed| listed.id == calendar)
+                            .and_then(|listed| listed.default_alarm_minutes),
+                    ),
+                    None => {
+                        let local = calendars.local().await.map_err(store_failure)?;
+                        (local.id, local.default_alarm_minutes)
                     }
                 };
+                let alarm_minutes = fields
+                    .minutes_before
+                    .or_else(|| default_alarm.map(i64::from));
                 let from = organiser(&connection, calendar).await?;
                 let ics = postio_calendar::new_object(
                     &NewEvent {
@@ -209,7 +219,7 @@ impl Actions {
                         notes: fields.notes.clone(),
                         organiser: from.map(|(_, identity)| identity.address),
                         attendees: fields.attendees.clone(),
-                        alarm_minutes: fields.minutes_before,
+                        alarm_minutes,
                     },
                     now,
                     &jiff::tz::TimeZone::system(),

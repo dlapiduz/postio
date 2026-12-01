@@ -155,6 +155,27 @@ impl FocusController {
         steps
     }
 
+    pub(crate) fn reminder_opened(
+        &mut self,
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+    ) -> Vec<Step> {
+        let zone = jiff::tz::TimeZone::system();
+        if self.policy.caps.calendar_grids {
+            let day = postio_ui::calendar::screen::moment(starts, &zone).date;
+            return self.open_grid(Some((
+                day,
+                postio_ui::calendar::screen::key_of(event, starts),
+            )));
+        }
+        let mut steps = self.calendar_up();
+        steps.extend(self.calendar_go_to(starts.to_zoned_datetime(zone).date()));
+        if let Some(calendar) = self.calendar.as_mut() {
+            calendar.pending_cursor = Some(starts);
+        }
+        steps
+    }
+
     fn calendar_go_to(&mut self, day: jiff::civil::Date) -> Vec<Step> {
         let now = self.now().timestamp();
         let Some(calendar) = self.calendar.as_mut() else {

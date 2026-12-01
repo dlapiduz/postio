@@ -156,6 +156,7 @@ command from inside a text field.
 | `shift+Return` | Line break | Composer (not the terminal) |  | `line_break` |
 | `ctrl+shift+t` or `alt+bar` | Table | Composer |  | `table` |
 | `ctrl+backslash` or `alt+backslash` | Clear formatting | Composer |  | `clear_formatting` |
+| `ctrl+alt+v` or `alt+V` | Paste as Markdown | Composer (not the terminal) |  | `paste_markdown` |
 | `ctrl+alt+s` | Edit as Markdown or rich text | Composer (not the terminal) |  | `toggle_markdown_source` |
 | `ctrl+alt+i` or `alt+I` | Download and attach image | Composer |  | `attach_remote_image` |
 | `z` or `ctrl+z` | Undo | List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window |  | `undo` |

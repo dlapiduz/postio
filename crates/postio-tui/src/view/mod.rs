@@ -908,6 +908,32 @@ mod tests {
     }
 
     #[test]
+    fn a_due_reminder_is_said_on_the_status_line_and_to_the_desktop() {
+        let mut app = with_places((160, 16));
+        let starts = jiff::Timestamp::now() + jiff::SignedDuration::from_mins(30);
+        let effects = update(
+            &mut app,
+            Input::Host(postio_core::Event::ReminderDue {
+                event: postio_model::ids::EventId::new(7),
+                title: "Standup".into(),
+                starts,
+                due: starts - jiff::SignedDuration::from_mins(10),
+                missed: false,
+            }),
+        );
+        let (text, _, _) = status_of(&app, Colour::TrueColor);
+        assert!(text.starts_with(" Reminder — Standup · "), "{text}");
+        assert!(
+            effects.iter().any(|effect| matches!(
+                effect,
+                crate::app::Effect::DesktopNotify { title, body }
+                    if title == "Reminder" && body.starts_with("Standup · ")
+            )),
+            "the desktop hears it too"
+        );
+    }
+
+    #[test]
     fn the_status_line_marks_what_failed_and_what_worked_and_the_undo_key() {
         let mut app = with_places((160, 16));
         update(

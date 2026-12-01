@@ -271,3 +271,31 @@ fn an_intent_edits_at_the_selection_and_names_the_blocks_it_touched() {
     );
     assert_eq!(session.text(), "one\n\ntwo");
 }
+
+#[test]
+fn markdown_pastes_as_its_constructs() {
+    let (mut session, mut buffer) = opened("<p></p>");
+    session.paste_markdown(
+        "| Item | Qty |\n|---|--:|\n| tea | 2 |\n\n- [ ] call Ada\n\n```rust\nlet x = 1;\n```\n",
+        0,
+    );
+    buffer.take(&mut session);
+    let blocks = &session.document().blocks;
+    assert!(
+        blocks.iter().any(|b| matches!(b, Block::Table(_))),
+        "{blocks:?}"
+    );
+    assert!(
+        blocks
+            .iter()
+            .any(|b| matches!(b, Block::List { items, .. } if items[0].task.is_some())),
+        "{blocks:?}"
+    );
+    assert!(
+        blocks
+            .iter()
+            .any(|b| matches!(b, Block::Code { language: Some(_), text } if text.trim_end() == "let x = 1;")),
+        "{blocks:?}"
+    );
+    assert_eq!(buffer.string(), session.text());
+}

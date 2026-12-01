@@ -109,6 +109,7 @@ divider	ctrl+alt+minus | alt+minus
 line_break	shift+Return
 table	ctrl+shift+t | alt+bar
 clear_formatting	ctrl+backslash | alt+backslash
+paste_markdown	ctrl+alt+v | alt+V
 toggle_markdown_source	ctrl+alt+s
 attach_remote_image	ctrl+alt+i | alt+I
 undo	z | ctrl+z

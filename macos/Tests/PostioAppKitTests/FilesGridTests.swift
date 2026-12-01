@@ -9,6 +9,7 @@ import Testing
 struct FilesGridTests {
     final class Engine: ResultsEngine {
         var pointed: [UInt64] = []
+        var opened: [UInt64] = []
         var invoked: [String] = []
         var reads: [UInt64] = []
 
@@ -19,6 +20,7 @@ struct FilesGridTests {
         }
         func focusSearchPerson(_ position: UInt64) -> PersonRowFfi? { nil }
         func focusSearchPoint(_ position: UInt64) { pointed.append(position) }
+        func focusSearchOpen(_ position: UInt64) { opened.append(position) }
         func focusSearchTab(_ tab: ResultsTabFfi) {}
         func focusSearchOrder(_ order: ConversationOrderFfi) {}
         func invoke(_ id: String) { invoked.append(id) }

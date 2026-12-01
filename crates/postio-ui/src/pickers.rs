@@ -12,9 +12,9 @@ pub const DATE_PLACEHOLDER: &str = "Or type a date: \u{201c}tue 9am\u{201d}";
 
 pub fn when_label(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
     if at.date() == now.date() {
-        at.strftime("%H:%M").to_string()
+        crate::times::time(at.time())
     } else {
-        at.strftime("%a %-d %b, %H:%M").to_string()
+        crate::times::day_time(at.datetime())
     }
 }
 

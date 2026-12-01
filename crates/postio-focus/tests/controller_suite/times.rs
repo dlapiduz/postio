@@ -61,3 +61,27 @@ fn a_tick_inside_the_same_day_and_zone_does_nothing() {
         .collect();
     assert!(effects.is_empty(), "{effects:?}");
 }
+
+#[test]
+fn the_platform_clock_changing_redraws_the_times_in_it_once() {
+    use postio_ui::times::HourCycle;
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
+    let now = at(23, 0, plus(0));
+    let sent = at(21, 41, plus(0)).timestamp();
+    assert_eq!(postio_ui::row::timestamp(sent, now.clone()), "21:41");
+
+    let effects = focus.handle(Input::HourCycle(HourCycle::Twelve));
+    assert_eq!(times_changed(&effects), 1);
+    assert_eq!(postio_ui::row::timestamp(sent, now.clone()), "9:41 PM");
+    assert_eq!(
+        times_changed(&focus.handle(Input::HourCycle(HourCycle::Twelve))),
+        0,
+        "drawn in that clock already"
+    );
+
+    assert_eq!(
+        times_changed(&focus.handle(Input::HourCycle(HourCycle::TwentyFour))),
+        1
+    );
+    assert_eq!(postio_ui::row::timestamp(sent, now), "21:41");
+}

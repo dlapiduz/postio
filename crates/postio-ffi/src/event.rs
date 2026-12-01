@@ -112,6 +112,14 @@ pub enum UiEvent {
     Other {
         kind: String,
     },
+    ReminderDue {
+        event: i64,
+        starts_ms: i64,
+        due_ms: i64,
+        title: String,
+        body: String,
+        identifier: String,
+    },
     /// `[keys]` changed while the app ran: every key, menu item and keycap may mean something else.
     KeymapChanged,
     /// The surfaced rows (digests, reminders) changed, so the list re-reads them.
@@ -254,6 +262,7 @@ pub enum UiEvent {
         text: Option<String>,
     },
     FocusKeyboardHome,
+    FocusTimesChanged,
     /// Show the command bar, opened `mode`'s way, its field holding `text` with `select` selected,
     /// or the caret at the end. Said again while up, it is only new words. Say
     /// `focus_surface_opened(Bar)` once it shows.
@@ -682,6 +691,30 @@ impl From<postio_core::Event> for UiEvent {
                 account: account.into(),
                 message: message.into(),
             },
+            Event::ReminderDue {
+                event,
+                title,
+                starts,
+                due,
+                missed,
+            } => {
+                let notice = postio_ui::notify::reminder(
+                    event.get(),
+                    &title,
+                    starts,
+                    postio_ui::clock::now().timestamp(),
+                    missed,
+                    &jiff::tz::TimeZone::system(),
+                );
+                UiEvent::ReminderDue {
+                    event: event.get(),
+                    starts_ms: starts.as_millisecond(),
+                    due_ms: due.as_millisecond(),
+                    title: notice.title,
+                    body: notice.body,
+                    identifier: notice.identifier,
+                }
+            }
             other => UiEvent::Other {
                 kind: variant_name(&other).to_string(),
             },
@@ -719,6 +752,39 @@ mod tests {
                 messages: vec![11, 12],
             }
         );
+    }
+
+    #[test]
+    fn a_due_reminder_crosses_with_its_sentence_and_what_snooze_names() {
+        let starts = jiff::Timestamp::from_second(1_800_000_000).unwrap();
+        let due = starts - jiff::SignedDuration::from_mins(10);
+        let UiEvent::ReminderDue {
+            event,
+            starts_ms,
+            due_ms,
+            title,
+            body,
+            identifier,
+        } = UiEvent::from(postio_core::Event::ReminderDue {
+            event: postio_model::ids::EventId::new(7),
+            title: "Standup".to_owned(),
+            starts,
+            due,
+            missed: true,
+        })
+        else {
+            panic!("a reminder crosses as itself, not as Other");
+        };
+        assert_eq!(
+            (event, starts_ms, due_ms),
+            (7, starts.as_millisecond(), due.as_millisecond())
+        );
+        assert_eq!(title, "Missed reminder");
+        assert!(
+            body.starts_with("While Postio was closed: Standup at "),
+            "{body}"
+        );
+        assert!(!identifier.is_empty());
     }
 
     #[test]

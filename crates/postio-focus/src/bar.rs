@@ -3,7 +3,9 @@
 
 use postio_client::protocol::SavedCount;
 use postio_core::{ActionId, CommandId, Context, Frontend, Keymap};
-use postio_model::{Contact, FocusScope, ListScope, MailboxId, MailboxRole, MessageId, ThreadId};
+use postio_model::{
+    Contact, FocusScope, LastPlace, ListScope, MailboxId, MailboxRole, MessageId, ThreadId,
+};
 use postio_ui::command_bar::{self as rules, BarAction, Line, Row, Run};
 use postio_ui::finder::{self, Destination, Place};
 use postio_ui::places::Entry;
@@ -745,6 +747,7 @@ impl FocusController {
                     // Viewing a search that notifies is seeing it: its badge counts from now.
                     Some(search) => {
                         let mut steps = self.open_bar(BarMode::Search, &search.query, rows);
+                        steps.extend(self.remember(LastPlace::SavedSearch(search.key.clone())));
                         if search.notify {
                             steps.push(Step::Ask(Request::MarkSeen { key: search.key }));
                         }
@@ -828,35 +831,39 @@ impl FocusController {
     }
 
     pub(crate) fn go_inbox(&mut self) -> Vec<Step> {
-        let mut steps = self.leave_for("Inbox");
-        steps.push(Step::Open(ListScope::Focus(FocusScope::Inbox)));
-        steps
+        self.go_to_scope(ListScope::Focus(FocusScope::Inbox), "Inbox")
     }
 
     fn go_view(&mut self, scope: FocusScope, name: &str) -> Vec<Step> {
+        self.go_to_scope(ListScope::Focus(scope), name)
+    }
+
+    pub(crate) fn go_to_scope(&mut self, scope: ListScope, name: &str) -> Vec<Step> {
         let mut steps = self.leave_for(name);
-        steps.push(Step::Open(ListScope::Focus(scope)));
+        steps.push(Step::Open(scope));
+        if crate::last_place::remembers(scope) {
+            steps.extend(self.remember(LastPlace::Scope(scope)));
+        }
         steps
     }
 
     /// A folder that is an inbox is Focus's; a label is its search, since Focus lists no label.
-    fn go_to(&mut self, destination: Destination, name: &str, rows: &dyn Rows) -> Vec<Step> {
+    pub(crate) fn go_to(
+        &mut self,
+        destination: Destination,
+        name: &str,
+        rows: &dyn Rows,
+    ) -> Vec<Step> {
         match destination {
             Destination::Mailbox(mailbox) if self.feed.is_inbox(mailbox) => self.go_inbox(),
-            Destination::Mailbox(mailbox) => {
-                let mut steps = self.leave_for(name);
-                steps.push(Step::Open(ListScope::Mailbox(mailbox)));
+            Destination::Mailbox(mailbox) => self.go_to_scope(ListScope::Mailbox(mailbox), name),
+            Destination::Label(label) => {
+                let mut steps = self.open_bar(BarMode::Search, &format!("label:\"{name}\""), rows);
+                steps.extend(self.remember(LastPlace::Label(label)));
                 steps
-            }
-            Destination::Label(_) => {
-                self.open_bar(BarMode::Search, &format!("label:\"{name}\""), rows)
             }
             Destination::Search(query) => self.open_bar(BarMode::Search, &query, rows),
-            Destination::Outbox(account) => {
-                let mut steps = self.leave_for(name);
-                steps.push(Step::Open(ListScope::Outbox(account)));
-                steps
-            }
+            Destination::Outbox(account) => self.go_to_scope(ListScope::Outbox(account), name),
         }
     }
 
@@ -1140,6 +1147,13 @@ impl Bar {
             rules::Route::Plain => typed.is_empty() && self.mode == Some(BarMode::Search),
             rules::Route::Correspondent(_) => false,
         }
+    }
+
+    pub(crate) fn saved_query(&self, key: &str) -> Option<String> {
+        self.saved
+            .iter()
+            .find(|search| search.key == key)
+            .map(|search| search.query.clone())
     }
 
     fn set_saved(&mut self, saved: Vec<SavedSearch>) {

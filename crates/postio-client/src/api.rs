@@ -118,6 +118,7 @@ impl Req {
             Req::CalendarSync => "CalendarSync",
             Req::SyncCalendarsNow => "SyncCalendarsNow",
             Req::SetCalendarReminder { .. } => "SetCalendarReminder",
+            Req::SnoozeReminder { .. } => "SnoozeReminder",
             Req::CalendarOffers => "CalendarOffers",
             Req::TurnOnCalendars(_) => "TurnOnCalendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
@@ -127,6 +128,8 @@ impl Req {
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
             Req::SetCalendarWindow(_) => "SetCalendarWindow",
+            Req::LastPlace => "LastPlace",
+            Req::SetLastPlace(_) => "SetLastPlace",
             Req::EventSearch { .. } => "EventSearch",
             Req::ContactGroups => "ContactGroups",
             Req::ContactsSyncBringIn { .. } => "ContactsSyncBringIn",
@@ -750,6 +753,23 @@ impl Client {
         .await
     }
 
+    pub async fn snooze_reminder(
+        &self,
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::SnoozeReminder { event, starts, due },
+            "snoozing a reminder",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
     pub async fn calendar_offers(
         &self,
     ) -> Result<Vec<postio_model::calendar::CalendarOffer>, StoreError> {
@@ -893,6 +913,18 @@ impl Client {
             "the calendar window",
             |resp| matches!(resp, Resp::Done).then_some(()),
         )
+        .await
+    }
+
+    pub async fn last_place(&self) -> Result<Option<postio_model::Resumed>, StoreError> {
+        self.read(Req::LastPlace, "the last place", only!(Resp::LastPlace))
+            .await
+    }
+
+    pub async fn set_last_place(&self, place: postio_model::LastPlace) -> Result<(), StoreError> {
+        self.read(Req::SetLastPlace(place), "the last place", |resp| {
+            matches!(resp, Resp::Done).then_some(())
+        })
         .await
     }
 

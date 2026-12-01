@@ -95,12 +95,7 @@ fn time_label(entry: &AgendaEntry, zone: &jiff::tz::TimeZone) -> String {
     if entry.all_day {
         return "All day".to_owned();
     }
-    entry
-        .start
-        .to_zoned_datetime(zone.clone())
-        .datetime()
-        .strftime("%H:%M")
-        .to_string()
+    crate::times::time(entry.start.to_zoned_datetime(zone.clone()).time())
 }
 
 fn local_day(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> jiff::civil::Date {
@@ -286,17 +281,11 @@ pub fn event_view(
         format!("{day_words} \u{b7} All day")
     } else {
         format!(
-            "{day_words} \u{b7} {}\u{2013}{}",
-            entry
-                .start
-                .to_zoned_datetime(zone.clone())
-                .datetime()
-                .strftime("%H:%M"),
-            entry
-                .end
-                .to_zoned_datetime(zone.clone())
-                .datetime()
-                .strftime("%H:%M")
+            "{day_words} \u{b7} {}",
+            crate::times::span(
+                entry.start.to_zoned_datetime(zone.clone()).time(),
+                entry.end.to_zoned_datetime(zone.clone()).time()
+            )
         )
     };
     let mut people = Vec::new();

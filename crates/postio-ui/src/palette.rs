@@ -105,7 +105,7 @@ const ID_PENALTY: i32 = 40;
 pub fn entries(keymap: &Keymap, context: Context, state: Availability, query: &str) -> Vec<Entry> {
     let query = query.trim();
     let mut found: Vec<Entry> = registry::reachable_in(context, state)
-        .filter(|spec| keymap.offers(spec.id))
+        .filter(|spec| keymap.offers_in(spec.id, context))
         .filter_map(|spec| {
             let by_title = score(query, spec.title);
             let by_id = score(query, spec.id.as_str());

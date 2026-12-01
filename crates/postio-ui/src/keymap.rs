@@ -572,11 +572,12 @@ impl Keymap {
             if frontend.is_some_and(|app| !spec.requires.offered_by(app)) {
                 continue;
             }
+            let offered = commands.contexts_offered(spec.id);
             for binding in commands.bindings(spec.id) {
-                let contexts: Vec<KeyContext> = if spec.contexts == ContextSet::ANY {
+                let contexts: Vec<KeyContext> = if offered == ContextSet::ANY {
                     vec![KeyContext::Global]
                 } else {
-                    spec.contexts.iter().map(KeyContext::from).collect()
+                    offered.iter().map(KeyContext::from).collect()
                 };
                 for context in contexts {
                     if let Err(error) = keymap.bind(context, binding, spec.id.as_str()) {

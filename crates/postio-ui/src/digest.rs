@@ -38,15 +38,15 @@ pub fn unreadable_queries(rule: &DigestRule, today: jiff::civil::Date) -> Vec<St
 pub fn rule_when(rule: &DigestRule) -> Option<String> {
     use postio_config::Due;
     Some(match rule.due().ok()? {
-        Due::Daily { at } => format!("Daily, {}", at.strftime("%H:%M")),
+        Due::Daily { at } => format!("Daily, {}", crate::times::time(at)),
         Due::Weekly { day, at } => {
             let day = jiff::civil::date(2025, 12, 29)
                 .checked_add(jiff::Span::new().days(i64::from(day.to_monday_zero_offset())))
                 .ok()?
                 .strftime("%A");
-            format!("Weekly, {day} {}", at.strftime("%H:%M"))
+            format!("Weekly, {day} {}", crate::times::time(at))
         }
-        Due::Monthly { day, at } => format!("Monthly, day {day} {}", at.strftime("%H:%M")),
+        Due::Monthly { day, at } => format!("Monthly, day {day} {}", crate::times::time(at)),
     })
 }
 
@@ -59,9 +59,9 @@ pub fn window_subtitle(
     let messages = if count == 1 { "message" } else { "messages" };
     let people = if senders == 1 { "sender" } else { "senders" };
     let when = if at.date() == now.date() {
-        format!("today {}", at.strftime("%H:%M"))
+        format!("today {}", crate::times::time(at.time()))
     } else {
-        at.strftime("%a %-d %b %H:%M").to_string()
+        crate::times::day_time(at.datetime())
     };
     format!("{count} {messages} from {senders} {people} \u{b7} came due {when}")
 }
@@ -134,7 +134,7 @@ pub fn holds(count: u32) -> String {
 }
 
 pub fn next_delivery(at: jiff::ZonedDateTime) -> String {
-    format!("next {}", at.strftime("%a %-d %b %H:%M"))
+    format!("next {}", crate::times::day_time(at.datetime()))
 }
 
 pub fn rules_footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
@@ -396,17 +396,17 @@ impl Schedule {
         match due {
             Due::Daily { at } => {
                 shown.cadence = 0;
-                shown.at = at.strftime("%H:%M").to_string();
+                shown.at = crate::times::typed_hh_mm(*at);
             }
             Due::Weekly { day, at } => {
                 shown.cadence = 1;
                 shown.weekday = WEEKDAYS.iter().position(|each| *each == *day).unwrap_or(6);
-                shown.at = at.strftime("%H:%M").to_string();
+                shown.at = crate::times::typed_hh_mm(*at);
             }
             Due::Monthly { day, at } => {
                 shown.cadence = 2;
                 shown.month_day = day.saturating_sub(1) as usize;
-                shown.at = at.strftime("%H:%M").to_string();
+                shown.at = crate::times::typed_hh_mm(*at);
             }
         }
         shown
@@ -423,8 +423,7 @@ impl Schedule {
 
     pub fn due(&self) -> Result<postio_config::Due, String> {
         use postio_config::Due;
-        let at = jiff::civil::Time::strptime("%H:%M", self.at.trim())
-            .map_err(|_| TIME_ERROR.to_owned())?;
+        let at = crate::times::parse_typed_hh_mm(&self.at).ok_or_else(|| TIME_ERROR.to_owned())?;
         Ok(match self.cadence_kind() {
             postio_model::listing::Cadence::Daily => Due::Daily { at },
             postio_model::listing::Cadence::Weekly => Due::Weekly {
@@ -649,7 +648,7 @@ mod tests {
                 at.clone() - jiff::SignedDuration::from_hours(24),
                 now.clone()
             ),
-            "1 message from 1 sender \u{b7} came due Fri 25 Sep 16:00"
+            "1 message from 1 sender \u{b7} came due Fri 25 Sep, 16:00"
         );
     }
 
@@ -849,7 +848,7 @@ mod tests {
         assert_eq!(rows[0].name, "Newsletters");
         assert_eq!(rows[0].matches, "from:news@example.com, list:weekly");
         assert_eq!(rows[0].when.as_deref(), Some("Daily, 09:00"));
-        assert_eq!(rows[0].next.as_deref(), Some("next Sun 27 Sep 09:00"));
+        assert_eq!(rows[0].next.as_deref(), Some("next Sun 27 Sep, 09:00"));
         assert_eq!((rows[0].holds.as_str(), rows[0].held), ("holds 3", 3));
         assert_eq!(
             (rows[1].when.clone(), rows[1].held),
