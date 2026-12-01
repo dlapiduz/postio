@@ -69,6 +69,9 @@ pub trait MailBackend: Send + Sync + fmt::Debug {
     /// a backend forget to answer.
     async fn create_mailbox(&self, path: &str) -> BackendResult<()>;
 
+    /// Subfolders move with it; a taken name or a server's refusal is `Rejected`, never retried.
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()>;
+
     async fn select(&self, path: &str, mode: SelectMode) -> BackendResult<MailboxStatus>;
 
     async fn status(&self, path: &str) -> BackendResult<MailboxStatus>;

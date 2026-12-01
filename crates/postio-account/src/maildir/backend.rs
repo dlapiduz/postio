@@ -264,6 +264,11 @@ impl MailBackend for MaildirBackend {
         Ok(())
     }
 
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()> {
+        self.require_session("RENAME")?;
+        self.store.rename(from, to)
+    }
+
     async fn select(&self, path: &str, mode: SelectMode) -> BackendResult<MailboxStatus> {
         self.require_session("SELECT")?;
         self.status_of(path, matches!(mode, SelectMode::ReadOnly))

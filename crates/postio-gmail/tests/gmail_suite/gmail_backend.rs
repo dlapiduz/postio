@@ -575,3 +575,109 @@ async fn a_name_gmail_refuses_is_a_rejection_not_a_retry() {
         "{error:?}"
     );
 }
+
+const NESTED_LABELS: &str = r#"{"labels": [
+    {"id": "INBOX", "name": "INBOX", "type": "system"},
+    {"id": "Label_7", "name": "Receipts", "type": "user"},
+    {"id": "Label_8", "name": "Receipts/2025", "type": "user"},
+    {"id": "Label_9", "name": "Receipts 2024", "type": "user"},
+    {"id": "Label_10", "name": "Bills", "type": "user"}
+]}"#;
+
+fn label_patches(server: &ScriptedServer) -> Vec<(String, serde_json::Value)> {
+    server
+        .requests()
+        .iter()
+        .filter(|request| request.starts_with("PATCH /gmail/v1/users/me/labels/"))
+        .map(|request| {
+            let (line, body) = request.split_once('\n').expect("a body");
+            let id = line
+                .split_whitespace()
+                .nth(1)
+                .and_then(|path| path.rsplit('/').next())
+                .expect("a label id");
+            let body: serde_json::Value = serde_json::from_str(body).expect("json");
+            (id.to_owned(), body["name"].clone())
+        })
+        .collect()
+}
+
+#[tokio::test]
+async fn a_renamed_label_takes_its_nested_labels_along() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", NESTED_LABELS);
+    server.on(
+        "PATCH",
+        "/gmail/v1/users/me/labels/Label_7",
+        r#"{"id": "Label_7", "name": "Expenses", "type": "user"}"#,
+    );
+    server.on(
+        "PATCH",
+        "/gmail/v1/users/me/labels/Label_8",
+        r#"{"id": "Label_8", "name": "Expenses/2025", "type": "user"}"#,
+    );
+    let backend = server.backend();
+
+    backend
+        .rename_mailbox("Receipts", "Expenses")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        label_patches(&server),
+        [
+            ("Label_7".to_owned(), serde_json::json!("Expenses")),
+            ("Label_8".to_owned(), serde_json::json!("Expenses/2025")),
+        ],
+        "Gmail's API renames one label at a time, so each nested label is renamed too; \
+         a label that only shares the prefix is not"
+    );
+}
+
+#[tokio::test]
+async fn a_rename_onto_a_listed_label_is_refused_without_asking_gmail() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", NESTED_LABELS);
+    let backend = server.backend();
+
+    let error = backend
+        .rename_mailbox("Receipts", "Bills")
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. } if reason.contains("exists")
+        ),
+        "{error:?}"
+    );
+    assert!(label_patches(&server).is_empty());
+}
+
+#[tokio::test]
+async fn a_rename_gmail_refuses_is_a_rejection_not_a_retry() {
+    let server = ScriptedServer::start();
+    server.on("GET", "/gmail/v1/users/me/labels", NESTED_LABELS);
+    server.answer(
+        "PATCH",
+        "/gmail/v1/users/me/labels/Label_7",
+        "409 Conflict",
+        r#"{"error": {"code": 409, "message": "Label name exists or conflicts", "status": "ALREADY_EXISTS"}}"#,
+    );
+    let backend = server.backend();
+
+    let error = backend
+        .rename_mailbox("Receipts", "Expenses")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("Label name exists")
+        ),
+        "{error:?}"
+    );
+}

@@ -133,6 +133,36 @@ impl LocalStore {
         })
     }
 
+    pub fn rename(&self, from: &str, to: &str) -> Result<(), BackendError> {
+        let folders = self.folders()?;
+        if !folders.iter().any(|folder| folder.path == from) {
+            return Err(BackendError::NoSuchMailbox {
+                path: from.to_owned(),
+            });
+        }
+        if folders.iter().any(|folder| folder.path == to) {
+            return Err(BackendError::Rejected {
+                command: "RENAME".to_owned(),
+                reason: "a folder by that name already exists".to_owned(),
+            });
+        }
+        let inferior = format!("{from}/");
+        for folder in folders.iter().filter(|folder| {
+            folder.path == from || (self.maildirpp && folder.path.starts_with(&inferior))
+        }) {
+            let target = self.directory_for(&format!("{to}{}", &folder.path[from.len()..]))?;
+            let moved = target
+                .parent()
+                .map_or(Ok(()), std::fs::create_dir_all)
+                .and_then(|()| std::fs::rename(&folder.directory, &target));
+            moved.map_err(|error| BackendError::Io {
+                context: format!("renaming the maildir folder {}", folder.directory.display()),
+                reason: error.to_string(),
+            })?;
+        }
+        Ok(())
+    }
+
     /// Maildir++ nests with dots in one flat name; the fs layout nests directories. Wrong way round
     /// makes a folder the next `LIST` cannot see. A component that is `.`, `..` or empty is
     /// refused, not normalised, so nothing is made outside the user's tree.

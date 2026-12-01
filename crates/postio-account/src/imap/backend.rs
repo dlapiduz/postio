@@ -20,7 +20,7 @@ use crate::secret::{AccountKey, SecretStore};
 use super::{
     ConnectionPool, ConnectionSettings, ImapConnector, PoolConfig, Priority, append, copy_messages,
     create_mailbox, expunge, fetch_headers, fetch_headers_for_filing, fetch_part, fetch_sections,
-    idle, list_mailboxes, move_messages, select, status, store_flags,
+    idle, list_mailboxes, move_messages, rename_mailbox, select, status, store_flags,
 };
 
 #[derive(Debug)]
@@ -104,6 +104,10 @@ impl MailBackend for ImapBackend {
 
     async fn create_mailbox(&self, path: &str) -> BackendResult<()> {
         create_mailbox(&self.pool, path, self.priority).await
+    }
+
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()> {
+        rename_mailbox(&self.pool, from, to, self.priority).await
     }
 
     async fn select(&self, path: &str, mode: SelectMode) -> BackendResult<MailboxStatus> {

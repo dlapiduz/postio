@@ -567,3 +567,109 @@ async fn listed(backend: &MaildirBackend) -> Vec<String> {
         .map(|summary| summary.path)
         .collect()
 }
+
+async fn listed_with_counts(backend: &MaildirBackend) -> Vec<(String, u32)> {
+    let mut counted = Vec::new();
+    for path in listed(backend).await {
+        let exists = backend.status(&path).await.expect("status").exists;
+        counted.push((path, exists));
+    }
+    counted.sort();
+    counted
+}
+
+fn projects_with_a_subfolder(root: &Path, projects: &Path, postio: &Path) {
+    make_maildir(root);
+    make_maildir(projects);
+    make_maildir(postio);
+    deliver(
+        projects,
+        "1770000004.M4.host",
+        "S",
+        "ada@example.com",
+        "Ada Lovelace",
+        "Plans",
+        "<plans@example.com>",
+    );
+    deliver(
+        postio,
+        "1770000005.M5.host",
+        "",
+        "grace@example.net",
+        "Grace Hopper",
+        "Design",
+        "<design@example.net>",
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_nested_folder_lists_under_its_new_path_with_its_mail_and_subfolders() {
+    let tree = tempfile::tempdir().expect("a temporary directory");
+    let root = tree.path();
+    projects_with_a_subfolder(
+        root,
+        &root.join("Projects"),
+        &root.join("Projects").join("Postio"),
+    );
+    let backend = opened(root).await;
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        listed_with_counts(&backend).await,
+        [
+            ("INBOX".to_owned(), 0),
+            ("Work".to_owned(), 1),
+            ("Work/Postio".to_owned(), 1),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_maildirpp_folder_takes_its_dotted_subfolders_along() {
+    let tree = tempfile::tempdir().expect("a temporary directory");
+    let root = tree.path();
+    projects_with_a_subfolder(
+        root,
+        &root.join(".Projects"),
+        &root.join(".Projects.Postio"),
+    );
+    let backend = opened(root).await;
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        listed_with_counts(&backend).await,
+        [
+            ("INBOX".to_owned(), 0),
+            ("Work".to_owned(), 1),
+            ("Work/Postio".to_owned(), 1),
+        ]
+    );
+    assert!(root.join(".Work.Postio").join("cur").is_dir());
+}
+
+#[tokio::test]
+async fn a_maildir_rename_onto_a_taken_name_is_refused_and_moves_nothing() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+    backend.create_mailbox("Projects").await.expect("create");
+
+    let error = backend
+        .rename_mailbox("Projects", "Archive")
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(&error, BackendError::Rejected { command, reason } if command == "RENAME" && reason.contains("exists")),
+        "{error:?}"
+    );
+    assert_eq!(all_of(&backend, "Archive").await.len(), 0);
+    assert!(listed(&backend).await.contains(&"Projects".to_owned()));
+}

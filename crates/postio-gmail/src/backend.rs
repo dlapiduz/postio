@@ -55,6 +55,13 @@ fn gmail_error(context: &str, error: GmailClientStdError) -> BackendError {
     }
 }
 
+fn name_taken(command: &str) -> BackendError {
+    BackendError::Rejected {
+        command: command.to_owned(),
+        reason: "a folder by that name already exists".to_owned(),
+    }
+}
+
 fn ancestors_and_self(path: &str) -> impl Iterator<Item = &str> {
     path.match_indices('/')
         .map(|(at, _)| &path[..at])
@@ -226,6 +233,47 @@ impl MailBackend for GmailBackend {
                             });
                         }
                         Err(error) => return Err(gmail_error("labels.create", error)),
+                    }
+                }
+                Ok(())
+            })
+            .await
+    }
+
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()> {
+        let labels = self.labels().await?;
+        if convert::label_id(from, &labels).is_none() {
+            return Err(BackendError::NoSuchMailbox {
+                path: from.to_owned(),
+            });
+        }
+        if convert::label_id(to, &labels).is_some() {
+            return Err(name_taken("labels.patch"));
+        }
+        let inferior = format!("{from}/");
+        let renamed: Vec<GmailLabel> = labels
+            .into_iter()
+            .filter(|label| label.name == from || label.name.starts_with(&inferior))
+            .map(|label| GmailLabel {
+                name: format!("{to}{}", &label.name[from.len()..]),
+                id: label.id,
+                ..GmailLabel::default()
+            })
+            .collect();
+        self.connection
+            .run(&CancelToken::new(), move |client| {
+                for label in &renamed {
+                    match client.label_patch(label) {
+                        Ok(_) => {}
+                        Err(GmailClientStdError::Send(send))
+                            if matches!(send.status(), Some(400 | 409)) =>
+                        {
+                            return Err(BackendError::Rejected {
+                                command: "labels.patch".to_owned(),
+                                reason: send.to_string(),
+                            });
+                        }
+                        Err(error) => return Err(gmail_error("labels.patch", error)),
                     }
                 }
                 Ok(())
