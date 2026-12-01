@@ -1,6 +1,6 @@
 use std::collections::HashMap;
 
-use chrono::{DateTime, Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use postio_model::calendar::AgendaAnchor;
 use postio_model::ids::EventId;
 use postio_model::listing::StoreError;
@@ -9,8 +9,8 @@ use postio_storage::repository::{CalendarRepository, DueReminder, PlannedReminde
 
 use postio_sync::calendar::failed;
 
-pub const MISSED_WINDOW: Duration = Duration::hours(12);
-pub const SNOOZE: Duration = Duration::minutes(5);
+pub const MISSED_WINDOW: SignedDuration = SignedDuration::from_hours(12);
+pub const SNOOZE: SignedDuration = SignedDuration::from_mins(5);
 const PLANNED_AT_ONCE: u32 = 500;
 const DUE_AT_ONCE: u32 = 50;
 
@@ -22,24 +22,18 @@ pub struct Notice {
 
 pub async fn plan_reminders(
     database: &Store,
-    from: DateTime<Utc>,
-    until: DateTime<Utc>,
+    from: Timestamp,
+    until: Timestamp,
 ) -> Result<usize, StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     let calendars = CalendarRepository::new(&connection);
     let occurrences = calendars
-        .agenda(
-            AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(from)),
-            PLANNED_AT_ONCE,
-        )
+        .agenda(AgendaAnchor::From(from), PLANNED_AT_ONCE)
         .await
         .map_err(failed)?;
     let mut alarms: HashMap<EventId, Vec<postio_calendar::Alarm>> = HashMap::new();
     let mut planned = Vec::new();
-    for occurrence in occurrences
-        .iter()
-        .filter(|entry| postio_model::chrono_bridge::from_timestamp(entry.start) < until)
-    {
+    for occurrence in occurrences.iter().filter(|entry| entry.start < until) {
         if let std::collections::hash_map::Entry::Vacant(slot) = alarms.entry(occurrence.event) {
             let found = calendars
                 .object(occurrence.event)
@@ -67,18 +61,18 @@ pub async fn plan_reminders(
 
 pub async fn due_notices(
     database: &Store,
-    now: DateTime<Utc>,
-    started: DateTime<Utc>,
+    now: Timestamp,
+    started: Timestamp,
 ) -> Result<Vec<Notice>, StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     let calendars = CalendarRepository::new(&connection);
     let mut notices = Vec::new();
     for reminder in calendars
-        .pending_by(postio_model::chrono_bridge::to_timestamp(now), DUE_AT_ONCE)
+        .pending_by(now, DUE_AT_ONCE)
         .await
         .map_err(failed)?
     {
-        if now - postio_model::chrono_bridge::from_timestamp(reminder.due) > MISSED_WINDOW {
+        if now.duration_since(reminder.due) > MISSED_WINDOW {
             calendars
                 .settle_reminder(&reminder, ReminderState::Missed)
                 .await
@@ -90,7 +84,7 @@ pub async fn due_notices(
             .await
             .map_err(failed)?;
         notices.push(Notice {
-            missed: reminder.due < postio_model::chrono_bridge::to_timestamp(started),
+            missed: reminder.due < started,
             reminder,
         });
     }
@@ -101,23 +95,19 @@ pub async fn due_notices(
 pub async fn snooze(
     database: &Store,
     reminder: &DueReminder,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<(), StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     CalendarRepository::new(&connection)
-        .snooze_reminder(
-            reminder,
-            postio_model::chrono_bridge::to_timestamp(now + SNOOZE),
-        )
+        .snooze_reminder(reminder, now + SNOOZE)
         .await
         .map_err(failed)
 }
 
-pub async fn next_due(database: &Store) -> Result<Option<DateTime<Utc>>, StoreError> {
+pub async fn next_due(database: &Store) -> Result<Option<Timestamp>, StoreError> {
     let connection = database.read().await.map_err(failed)?;
     CalendarRepository::new(&connection)
         .next_reminder()
         .await
-        .map(|due| due.map(postio_model::chrono_bridge::from_timestamp))
         .map_err(failed)
 }

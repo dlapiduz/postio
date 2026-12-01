@@ -56,22 +56,12 @@ pub fn remind(wiring: &Wiring) {
         let started = jiff::Timestamp::now();
         loop {
             let now = jiff::Timestamp::now();
-            if let Err(error) = postio_session::reminders::plan_reminders(
-                &database,
-                postio_model::chrono_bridge::from_timestamp(now),
-                postio_model::chrono_bridge::from_timestamp(now + PLAN_AHEAD),
-            )
-            .await
+            if let Err(error) =
+                postio_session::reminders::plan_reminders(&database, now, now + PLAN_AHEAD).await
             {
                 tracing::warn!(%error, "could not plan reminders");
             }
-            match postio_session::reminders::due_notices(
-                &database,
-                postio_model::chrono_bridge::from_timestamp(now),
-                postio_model::chrono_bridge::from_timestamp(started),
-            )
-            .await
-            {
+            match postio_session::reminders::due_notices(&database, now, started).await {
                 Ok(notices) => {
                     for notice in notices {
                         events.emit(postio_core::Event::ReminderDue {
@@ -88,12 +78,7 @@ pub fn remind(wiring: &Wiring) {
                 .await
                 .ok()
                 .flatten()
-                .and_then(|at| {
-                    std::time::Duration::try_from(
-                        postio_model::chrono_bridge::to_timestamp(at) - jiff::Timestamp::now(),
-                    )
-                    .ok()
-                })
+                .and_then(|at| std::time::Duration::try_from(at - jiff::Timestamp::now()).ok())
                 .map_or(WAKE_AT_LEAST_EVERY, |wait| wait.min(WAKE_AT_LEAST_EVERY));
             tokio::select! {
                 () = tokio::time::sleep(next) => {}

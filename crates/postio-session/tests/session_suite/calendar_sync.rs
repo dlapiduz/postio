@@ -1,7 +1,6 @@
 use std::sync::Arc;
 use std::time::Duration;
 
-use chrono::{DateTime, TimeZone, Utc};
 use postio_core::Event;
 use postio_dav::{CalendarBackend, FakeCalendars, Fault};
 use postio_model::calendar::TroubleKind;
@@ -9,12 +8,12 @@ use postio_model::ids::AccountId;
 use postio_session::calendar_sync::{self, Polling};
 use postio_storage::test_support;
 
-fn start() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 23, 9, 0, 0).unwrap()
+fn start() -> jiff::Timestamp {
+    "2026-11-23T09:00:00Z".parse().unwrap()
 }
 
 fn after(seconds: i64) -> jiff::Timestamp {
-    postio_model::chrono_bridge::to_timestamp(start() + chrono::Duration::seconds(seconds))
+    start() + jiff::SignedDuration::from_secs(seconds)
 }
 
 struct World {
@@ -50,7 +49,7 @@ async fn world(shown: bool) -> World {
         shown,
         Arc::new({
             let started = tokio::time::Instant::now();
-            move || start() + chrono::Duration::from_std(started.elapsed()).expect("short")
+            move || start() + jiff::SignedDuration::try_from(started.elapsed()).expect("short")
         }),
         &tokio::runtime::Handle::current(),
     );

@@ -1,4 +1,4 @@
-use chrono::{DateTime, Duration, Utc};
+use jiff::Timestamp;
 use postio_calendar::{Edits, Method, NewEvent, Scope};
 use postio_core::Command;
 use postio_core::dispatch::CommandError;
@@ -79,7 +79,7 @@ async fn put(
     calendar: CalendarId,
     ics: &[u8],
     like: Option<&HeldEvent>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<EventId, CommandError> {
     store_object_on(
         connection,
@@ -92,7 +92,7 @@ async fn put(
             source_message: like.and_then(|held| held.source_message),
         },
         &jiff::tz::TimeZone::system(),
-        postio_model::chrono_bridge::to_timestamp(now),
+        now,
     )
     .await
     .map_err(|error| CommandError::rejected(error.to_string()))
@@ -114,7 +114,7 @@ async fn record(
     calendar: CalendarId,
     kind: ChangeKind,
     base: Option<&HeldEvent>,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<EventChangeId, CommandError> {
     CalendarRepository::new(connection)
         .record_change(
@@ -123,7 +123,7 @@ async fn record(
             kind,
             base.map(|held| (held.object.as_slice(), held.etag.as_deref())),
             base.and_then(|held| held.href.as_deref()),
-            postio_model::chrono_bridge::to_timestamp(now),
+            now,
         )
         .await
         .map_err(store_failure)
@@ -211,7 +211,7 @@ impl Actions {
                         attendees: fields.attendees.clone(),
                         alarm_minutes: fields.minutes_before,
                     },
-                    postio_model::chrono_bridge::to_timestamp(now),
+                    now,
                     &jiff::tz::TimeZone::system(),
                 );
                 let event = put(&connection, calendar, &ics, None, now).await?;
@@ -273,7 +273,7 @@ impl Actions {
         before: &HeldEvent,
         object: &[u8],
         split: Option<&[u8]>,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Vec<Command>, CommandError> {
         put(connection, before.calendar, object, Some(before), now).await?;
         let change = record(
@@ -308,7 +308,7 @@ impl Actions {
         event: EventId,
         calendar: CalendarId,
         fields: &EventFields,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<postio_model::DraftId, CommandError> {
         let (account, identity) = organiser(connection, calendar)
             .await?
@@ -336,7 +336,7 @@ impl Actions {
         before: &HeldEvent,
         announce: (&[u8], Method),
         did: &str,
-        now: DateTime<Utc>,
+        now: Timestamp,
     ) -> Result<Option<postio_model::DraftId>, CommandError> {
         let schedules = CalendarRepository::new(connection)
             .list()
@@ -453,7 +453,7 @@ impl Actions {
     pub(super) async fn move_event(
         &self,
         target: &EventTarget,
-        start: DateTime<Utc>,
+        start: Timestamp,
         scope: Option<EditScope>,
         tell_guests: bool,
     ) -> Result<Changed, CommandError> {
@@ -462,10 +462,7 @@ impl Actions {
         let before = held(&connection, target.occurrence.event).await?;
         let scope = scope_of(target, scope, before.recurs)?;
         let edits = Edits {
-            shift: Some(
-                postio_model::chrono_bridge::to_timestamp(start)
-                    .duration_since(target.occurrence.start),
-            ),
+            shift: Some(start.duration_since(target.occurrence.start)),
             ..Edits::default()
         };
         let edited = postio_calendar::patch(
@@ -612,7 +609,7 @@ async fn queue_notice(
     account: &Account,
     identity: &Identity,
     notice: Notice,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<postio_model::DraftId, CommandError> {
     let mut draft = Draft::new(account.id);
     draft.use_identity(identity);
@@ -622,14 +619,10 @@ async fn queue_notice(
     draft.body.text = Some(notice.text);
     draft.calendar_reply = Some(String::from_utf8_lossy(&notice.ics).into_owned());
     let until = now
-        + Duration::from_std(RSVP_WINDOW)
-            .map_err(|_| CommandError::rejected("That window is longer than Postio can hold"))?;
+        .checked_add(RSVP_WINDOW)
+        .map_err(|_| CommandError::rejected("That window is longer than Postio can hold"))?;
     DraftRepository::new(connection)
-        .queue_send_at(
-            &mut draft,
-            postio_model::chrono_bridge::to_timestamp(now),
-            postio_model::chrono_bridge::to_timestamp(until),
-        )
+        .queue_send_at(&mut draft, now, until)
         .await
         .map_err(store_failure)?;
     Ok(draft.id)
@@ -661,9 +654,10 @@ fn sender_name(from: &Identity) -> String {
 
 fn invitation_text(fields: &EventFields, from: &Identity) -> String {
     let who = sender_name(from);
-    let at = postio_model::chrono_bridge::from_timestamp(fields.start)
-        .with_timezone(&chrono::Local)
-        .format("%a %-d %b %Y, %H:%M");
+    let at = fields
+        .start
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .strftime("%a %-d %b %Y, %H:%M");
     let place = if fields.location.trim().is_empty() {
         String::new()
     } else {

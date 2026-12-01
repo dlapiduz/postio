@@ -1,4 +1,4 @@
-use chrono::{DateTime, Duration, TimeZone, Utc};
+use jiff::{SignedDuration, Timestamp};
 use postio_host::calendar::{NewObject, store_object};
 use postio_session::reminders::{due_notices, next_due, plan_reminders, snooze};
 use postio_storage::Store;
@@ -7,8 +7,12 @@ use postio_storage::test_support;
 
 const ALARMS: &[u8] = include_bytes!("../../../postio-calendar/tests/fixtures/email-alarm.ics");
 
-fn at(hour: u32, minute: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 11, 12, hour, minute, 0).unwrap()
+fn at(hour: i8, minute: i8) -> Timestamp {
+    jiff::civil::date(2026, 11, 12)
+        .at(hour, minute, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 async fn with_dentist() -> Store {
@@ -32,13 +36,17 @@ async fn with_dentist() -> Store {
             source_message: None,
         },
         &jiff::tz::TimeZone::UTC,
-        postio_model::chrono_bridge::to_timestamp(at(9, 0)),
+        at(9, 0),
     )
     .await
     .expect("stored");
-    plan_reminders(&database, at(9, 0), at(9, 0) + Duration::days(2))
-        .await
-        .expect("planned");
+    plan_reminders(
+        &database,
+        at(9, 0),
+        at(9, 0) + SignedDuration::from_hours(2 * 24),
+    )
+    .await
+    .expect("planned");
     database
 }
 
@@ -119,7 +127,7 @@ async fn a_reminder_missed_while_closed_shows_once_and_one_too_old_never_does() 
     );
 
     let stale = with_dentist().await;
-    let a_day_later = at(14, 50) + Duration::hours(13);
+    let a_day_later = at(14, 50) + SignedDuration::from_hours(13);
     assert!(
         due_notices(&stale, a_day_later, a_day_later)
             .await

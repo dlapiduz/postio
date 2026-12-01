@@ -5812,7 +5812,6 @@ dependencies = [
  "async-channel",
  "async-trait",
  "base64 0.23.1",
- "chrono",
  "jiff 1.0.2",
  "postio-account",
  "postio-ai",
@@ -6000,7 +5999,6 @@ version = "0.6.2"
 dependencies = [
  "async-trait",
  "blake3",
- "chrono",
  "jiff 1.0.2",
  "mimalloc",
  "postio-account",

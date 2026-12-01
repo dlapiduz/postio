@@ -31,6 +31,7 @@ failing_tls                       # crates/postio-account/src/imap/transport.rs:
 from_duration                     # crates/postio-model/src/chrono_bridge.rs:80 -- the chrono↔jiff bridge (#2145): uncalled since the calendar slice; the last slice deletes it
 from_datetime                     # crates/postio-model/src/chrono_bridge.rs:72 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
 from_weekday                      # crates/postio-model/src/chrono_bridge.rs:103 -- the chrono↔jiff bridge (#2145): later slices call it, the last deletes it
+from_zoned                        # crates/postio-model/src/chrono_bridge.rs:94 -- the chrono↔jiff bridge (#2145): the ffi calendar suite calls it, the last slice deletes it
 granting                          # crates/postio-contact-sync/src/lib.rs:738 -- the fake address book's answer to the permission prompt, for the gate's tests and the Swift fakes' Rust twin
 group_mail_query                  # crates/postio-ui/src/contacts.rs:27 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 group_rows                        # crates/postio-storage/src/repository/contacts.rs:1059 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller

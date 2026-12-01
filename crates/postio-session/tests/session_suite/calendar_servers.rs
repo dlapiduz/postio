@@ -300,7 +300,7 @@ async fn an_account_with_no_preset_and_no_typed_address_syncs_from_discovery() {
         Arc::new(world.servers).backends(),
         sink,
         true,
-        Arc::new(|| chrono::DateTime::UNIX_EPOCH),
+        Arc::new(|| jiff::Timestamp::UNIX_EPOCH),
         &tokio::runtime::Handle::current(),
     );
     tokio::time::sleep(std::time::Duration::from_secs(1)).await;
