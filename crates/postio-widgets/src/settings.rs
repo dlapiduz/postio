@@ -1875,11 +1875,16 @@ impl SettingsPanel {
                 group.control(&line);
             }
         }
-        let foot = gtk::Label::new(Some(&view.footer));
-        foot.add_css_class("dim-label");
-        foot.set_xalign(0.0);
-        foot.set_wrap(true);
-        group.note(&foot);
+        for said in [
+            view.footer.as_str(),
+            postio_ui::calendar::settings::REMINDERS_NOTE,
+        ] {
+            let foot = gtk::Label::new(Some(said));
+            foot.add_css_class("dim-label");
+            foot.set_xalign(0.0);
+            foot.set_wrap(true);
+            group.note(&foot);
+        }
     }
 
     fn calendar_sync_row(

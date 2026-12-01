@@ -183,6 +183,11 @@ pub enum Req {
     },
     CalendarSync,
     SyncCalendarsNow,
+    SnoozeReminder {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    },
     CalendarOffers,
     TurnOnCalendars(postio_model::calendar::TurnOn),
     OccurrencesIn {

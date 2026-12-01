@@ -1060,6 +1060,27 @@ impl Inner {
                 Resp::TurnedOn(turned)
             }
             Req::CalendarSync => self.calendar_sync().await,
+            Req::SnoozeReminder { event, starts, due } => {
+                let reminder = postio_storage::repository::DueReminder {
+                    event,
+                    occurrence: starts,
+                    due,
+                    title: String::new(),
+                };
+                match postio_session::reminders::snooze(
+                    &self.wiring.database,
+                    &reminder,
+                    jiff::Timestamp::now(),
+                )
+                .await
+                {
+                    Ok(()) => {
+                        self.wiring.events.emit(postio_core::Event::CalendarChanged);
+                        Resp::Done
+                    }
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::SyncCalendarsNow => {
                 self.calendars.sync_now();
                 self.calendar_sync().await

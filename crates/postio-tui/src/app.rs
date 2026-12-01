@@ -2621,6 +2621,27 @@ impl App {
         }
         match event {
             Event::Error { message, .. } => return self.say_as(Tone::Failed, message, None),
+            Event::ReminderDue {
+                event,
+                title,
+                starts,
+                missed,
+                ..
+            } => {
+                let notice = postio_ui::notify::reminder(
+                    event.get(),
+                    title,
+                    *starts,
+                    jiff::Timestamp::now(),
+                    *missed,
+                    &jiff::tz::TimeZone::system(),
+                );
+                let safe = |text: &str| postio_ui::terminal::SafeText::new(text).to_string();
+                let (title, body) = (safe(&notice.title), safe(&notice.body));
+                let mut effects = self.say(&format!("{title} — {body}"));
+                effects.push(Effect::DesktopNotify { title, body });
+                return effects;
+            }
             // Only a message already drawn is read again: a read still on its way will see the
             // words, and the list is never re-read (#1788).
             Event::BodyLoaded { message, .. }

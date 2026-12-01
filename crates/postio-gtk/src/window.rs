@@ -3388,15 +3388,19 @@ impl FocusWindow {
                 event,
                 title,
                 starts,
+                due,
                 missed,
-            } => self.remind(&postio_ui::notify::reminder(
-                event.get(),
-                title,
-                *starts,
-                (postio_ui::clock::now()).clone().timestamp(),
-                *missed,
-                &jiff::tz::TimeZone::system(),
-            )),
+            } => self.remind(
+                &postio_ui::notify::reminder(
+                    event.get(),
+                    title,
+                    *starts,
+                    (postio_ui::clock::now()).clone().timestamp(),
+                    *missed,
+                    &jiff::tz::TimeZone::system(),
+                ),
+                (event.get(), starts.as_millisecond(), due.as_millisecond()),
+            ),
             _ => {}
         }
         self.hear_sync(event);
@@ -3421,7 +3425,30 @@ impl FocusWindow {
         self.imp().reminder_sink.replace(Some(Rc::new(sink)));
     }
 
-    fn remind(&self, notice: &postio_ui::notify::ReminderNotice) {
+    pub fn reminder_pressed(
+        &self,
+        action: postio_ui::notify::ReminderAction,
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    ) {
+        let Some(pane) = self.pane() else {
+            return;
+        };
+        match action {
+            postio_ui::notify::ReminderAction::Open => {
+                self.present();
+                pane.feed()
+                    .input(postio_focus::Input::ReminderOpened { event, starts });
+            }
+            postio_ui::notify::ReminderAction::Snooze => {
+                pane.feed()
+                    .input(postio_focus::Input::ReminderSnoozed { event, starts, due });
+            }
+        }
+    }
+
+    fn remind(&self, notice: &postio_ui::notify::ReminderNotice, which: (i64, i64, i64)) {
         let sink = self.imp().reminder_sink.borrow().clone();
         if let Some(sink) = sink {
             sink(notice);
@@ -3430,21 +3457,48 @@ impl FocusWindow {
         let Some(application) = gtk::prelude::GtkWindowExt::application(self) else {
             return;
         };
-        if application.lookup_action("open-calendar").is_none() {
-            let open = gio::SimpleAction::new("open-calendar", None);
-            open.connect_activate(glib::clone!(
+        if application.lookup_action("reminder").is_none() {
+            let pressed = gio::SimpleAction::new(
+                "reminder",
+                Some(&<(u8, i64, i64, i64)>::static_variant_type()),
+            );
+            pressed.connect_activate(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
-                move |_, _| {
-                    window.present();
-                    window.act(CommandId::GoToCalendar);
+                move |_, target| {
+                    let Some((action, event, starts, due)) =
+                        target.and_then(|target| target.get::<(u8, i64, i64, i64)>())
+                    else {
+                        return;
+                    };
+                    let (Some((_, action)), Ok(starts), Ok(due)) = (
+                        postio_ui::notify::REMINDER_ACTIONS.get(usize::from(action)),
+                        jiff::Timestamp::from_millisecond(starts),
+                        jiff::Timestamp::from_millisecond(due),
+                    ) else {
+                        return;
+                    };
+                    window.reminder_pressed(
+                        *action,
+                        postio_model::ids::EventId::new(event),
+                        starts,
+                        due,
+                    );
                 }
             ));
-            application.add_action(&open);
+            application.add_action(&pressed);
         }
         let built = gio::Notification::new(&notice.title);
         built.set_body(Some(&notice.body));
-        built.add_button("Open", "app.open-calendar");
+        let (event, starts, due) = which;
+        for (index, (label, _)) in postio_ui::notify::REMINDER_ACTIONS.iter().enumerate() {
+            let index = u8::try_from(index).unwrap_or(u8::MAX);
+            built.add_button_with_target_value(
+                label,
+                "app.reminder",
+                Some(&(index, event, starts, due).to_variant()),
+            );
+        }
         application.send_notification(Some(&notice.identifier), &built);
     }
 

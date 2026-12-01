@@ -292,7 +292,11 @@ fn reply_of(partstat: Option<&str>) -> Reply {
 }
 
 pub fn occurrence_key(entry: &AgendaEntry) -> String {
-    format!("{}@{}", entry.event.get(), entry.start.as_second())
+    key_of(entry.event, entry.start)
+}
+
+pub fn key_of(event: postio_model::ids::EventId, start: jiff::Timestamp) -> String {
+    format!("{}@{}", event.get(), start.as_second())
 }
 
 pub fn occurrences(found: &[RangeOccurrence], zone: &TimeZone) -> Vec<Occurrence> {
