@@ -6,7 +6,7 @@
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
 
-use chrono::{Duration, Utc};
+use jiff::{SignedDuration, Timestamp};
 use postio_core::bridge::EventSink;
 use postio_core::dispatch::{CommandError, DispatcherBuilder};
 use postio_core::state::{Resolved, SharedState, ViewScope};
@@ -33,8 +33,8 @@ mod focus;
 mod keys;
 pub use focus::invitation_of;
 
-fn now() -> chrono::DateTime<Utc> {
-    postio_model::chrono_bridge::from_zoned(&postio_ui::clock::now()).with_timezone(&Utc)
+fn now() -> Timestamp {
+    postio_model::clock::now().timestamp()
 }
 
 /// Named once so the registration and the match in `Actions::act` cannot drift apart.
@@ -90,7 +90,7 @@ pub const WIRED: &[CommandId] = &[
 ];
 
 /// How long `Command::Snooze` hides a message when it names no time.
-const DEFAULT_SNOOZE: Duration = Duration::hours(3);
+const DEFAULT_SNOOZE: SignedDuration = SignedDuration::from_hours(3);
 
 pub use postio_core::command::RSVP_WINDOW;
 
@@ -336,22 +336,11 @@ impl Actions {
                 vec![self.set_label(target, label, *on).await?]
             }
             Command::Snooze { target, until } => {
-                let until = until.unwrap_or_else(|| {
-                    postio_model::chrono_bridge::to_timestamp(now() + DEFAULT_SNOOZE)
-                });
-                vec![
-                    self.snooze(target, postio_model::chrono_bridge::from_timestamp(until))
-                        .await?,
-                ]
+                let until = until.unwrap_or_else(|| now() + DEFAULT_SNOOZE);
+                vec![self.snooze(target, until).await?]
             }
             Command::Unsnooze { target } => vec![self.unsnooze(target).await?],
-            Command::RemindIfNoReply { target, at } => vec![
-                self.remind(
-                    target,
-                    (*at).map(postio_model::chrono_bridge::from_timestamp),
-                )
-                .await?,
-            ],
+            Command::RemindIfNoReply { target, at } => vec![self.remind(target, *at).await?],
             Command::AcceptInvite { message } => {
                 vec![
                     self.answer(*message, postio_calendar::Answer::Accept)
@@ -826,12 +815,7 @@ impl Actions {
             // Enqueue before moving: the predicate for a whole-view selection
             // names the rows as they are now, and after the move it does not.
             let Some(range) = OperationQueueRepository::new(&transaction)
-                .enqueue_set(
-                    account,
-                    &group,
-                    &operation,
-                    postio_model::chrono_bridge::to_timestamp(at),
-                )
+                .enqueue_set(account, &group, &operation, at)
                 .await
                 .map_err(store_failure)?
             else {
@@ -933,7 +917,7 @@ impl Actions {
                 UndoKind::Delete => postio_storage::actions::Relocation::Trash,
                 _ => postio_storage::actions::Relocation::Move,
             },
-            postio_model::chrono_bridge::to_timestamp(at),
+            at,
         )
         .await
         .map_err(store_failure)?;
@@ -1032,7 +1016,7 @@ impl Actions {
                         target.account_id,
                         postio_model::OperationTarget::Message(copy_id),
                         &Operation::CrossAccountCopy { saga },
-                        postio_model::chrono_bridge::to_timestamp(at),
+                        at,
                     )
                     .await
                     .map_err(store_failure)?;
@@ -1041,7 +1025,7 @@ impl Actions {
                         account,
                         postio_model::OperationTarget::Message(row.id),
                         &Operation::CrossAccountRemove { saga },
-                        postio_model::chrono_bridge::to_timestamp(at),
+                        at,
                     )
                     .await
                     .map_err(store_failure)?;
@@ -1083,7 +1067,7 @@ impl Actions {
     async fn snooze(
         &self,
         target: &MessageTarget,
-        until: chrono::DateTime<Utc>,
+        until: Timestamp,
     ) -> Result<Applied, CommandError> {
         let (connection, _permit) = self.connect().await?;
         let rows = match self.aim(&connection, target).await? {
@@ -1095,7 +1079,7 @@ impl Actions {
         let account = rows[0].account_id;
         let ids: Vec<MessageId> = rows.iter().map(|message| message.id).collect();
         MessageRepository::new(&connection)
-            .snooze(&ids, postio_model::chrono_bridge::to_timestamp(until))
+            .snooze(&ids, until)
             .await
             .map_err(store_failure)?;
 
@@ -1175,13 +1159,10 @@ impl Actions {
             .collect();
         // The way back re-snoozes each message until the time it had, grouped by that time; a
         // message that was not asleep stays awake.
-        let mut asleep: BTreeMap<chrono::DateTime<Utc>, Vec<MessageId>> = BTreeMap::new();
+        let mut asleep: BTreeMap<Timestamp, Vec<MessageId>> = BTreeMap::new();
         for message in &rows {
             if let Some(until) = message.snoozed_until {
-                asleep
-                    .entry(postio_model::chrono_bridge::from_timestamp(until))
-                    .or_default()
-                    .push(message.id);
+                asleep.entry(until).or_default().push(message.id);
             }
         }
         Ok(Applied {
@@ -1202,7 +1183,7 @@ impl Actions {
                 .into_iter()
                 .map(|(until, ids)| Command::Snooze {
                     target: MessageTarget::Messages(ids),
-                    until: Some(postio_model::chrono_bridge::to_timestamp(until)),
+                    until: Some(until),
                 })
                 .collect(),
         })
@@ -1307,7 +1288,7 @@ impl Actions {
                         account,
                         OperationTarget::Message(message.id),
                         &operation,
-                        postio_model::chrono_bridge::to_timestamp(at),
+                        at,
                     )
                     .await
                     .map_err(store_failure)?;
@@ -1477,12 +1458,7 @@ impl Actions {
         // Enqueue before writing: the predicate is "the rows that disagree", and after the write
         // none do.
         let range = OperationQueueRepository::new(&transaction)
-            .enqueue_set(
-                account,
-                &changing,
-                &operation,
-                postio_model::chrono_bridge::to_timestamp(at),
-            )
+            .enqueue_set(account, &changing, &operation, at)
             .await
             .map_err(store_failure)?
             .ok_or_else(|| CommandError::rejected("Already set"))?;
@@ -1548,16 +1524,10 @@ impl Actions {
         // Rows, queue entries and thread recompute are `postio-storage`'s half (ADR 0028); this
         // side owns the transaction.
         let transaction = connection.transaction().await.map_err(store_failure)?;
-        let siblings = postio_storage::actions::set_flag(
-            &transaction,
-            account,
-            &touched,
-            &flag,
-            wanted,
-            postio_model::chrono_bridge::to_timestamp(at),
-        )
-        .await
-        .map_err(store_failure)?;
+        let siblings =
+            postio_storage::actions::set_flag(&transaction, account, &touched, &flag, wanted, at)
+                .await
+                .map_err(store_failure)?;
         transaction.commit().await.map_err(store_failure)?;
 
         let changed: Vec<MessageId> = touched.iter().map(|message| message.id).collect();
@@ -1717,15 +1687,7 @@ impl Actions {
                 start,
                 scope,
                 tell_guests,
-            } => {
-                self.move_event(
-                    event,
-                    postio_model::chrono_bridge::from_timestamp(*start),
-                    *scope,
-                    *tell_guests,
-                )
-                .await?
-            }
+            } => self.move_event(event, *start, *scope, *tell_guests).await?,
             Command::MoveEvent => return Err(CommandError::rejected("Pick when to move it to")),
             Command::DuplicateEventOf { event } => self.duplicate_event(*event).await?,
             Command::DuplicateEvent => return Err(CommandError::rejected("Pick an event first")),
@@ -2020,7 +1982,7 @@ impl Actions {
                 account,
                 OperationTarget::Mailbox(id),
                 &Operation::CreateMailbox { mailbox: id },
-                postio_model::chrono_bridge::to_timestamp(now()),
+                now(),
             )
             .await
             .map_err(store_failure)?;
@@ -2545,10 +2507,7 @@ impl Actions {
                 if name.is_empty() {
                     return Err(CommandError::rejected("A group needs a name"));
                 }
-                let mut group = postio_model::ContactGroup::new(
-                    name,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                );
+                let mut group = postio_model::ContactGroup::new(name, Timestamp::now());
                 let id = groups.create(&mut group).await.map_err(contact_failure)?;
                 groups
                     .add_members(id, members)
@@ -2675,7 +2634,7 @@ impl Actions {
 
         let account = draft.account_id;
         drafts
-            .queue_send(&mut draft, postio_model::chrono_bridge::to_timestamp(now()))
+            .queue_send(&mut draft, now())
             .await
             .map_err(store_failure)?;
         Ok(Applied {
@@ -2713,7 +2672,7 @@ impl Actions {
         // the due timer would finalise an answer nothing sent.
         let transaction = connection.transaction().await.map_err(store_failure)?;
         match DraftRepository::new(&transaction)
-            .cancel_send(draft.id, postio_model::chrono_bridge::to_timestamp(now()))
+            .cancel_send(draft.id, now())
             .await
             .map_err(store_failure)?
         {
@@ -3084,7 +3043,7 @@ async fn invert_one(
     queue: &OperationQueueRepository<'_>,
     sagas: &postio_storage::repository::CrossAccountMoveRepository<'_>,
     saga: &postio_storage::repository::CrossAccountMove,
-    at: chrono::DateTime<Utc>,
+    at: Timestamp,
 ) -> Result<(), CommandError> {
     let (Some(copy), Some(original)) = (saga.target_message, saga.source_message) else {
         // A saga that lost either end cannot be inverted; left alone rather than guessed at.
@@ -3126,7 +3085,7 @@ async fn invert_one(
             to_account,
             postio_model::OperationTarget::Message(original),
             &Operation::CrossAccountCopy { saga: inverse },
-            postio_model::chrono_bridge::to_timestamp(at),
+            at,
         )
         .await
         .map_err(store_failure)?;
@@ -3137,7 +3096,7 @@ async fn invert_one(
             from_account,
             postio_model::OperationTarget::Message(copy),
             &Operation::CrossAccountRemove { saga: inverse },
-            postio_model::chrono_bridge::to_timestamp(at),
+            at,
         )
         .await
         .map_err(store_failure)?;
@@ -3163,7 +3122,6 @@ mod tests {
 
     use super::*;
 
-    use chrono::Utc;
     use postio_core::bridge::{EventStream, event_channel};
     use postio_core::state::AppState;
     use postio_model::mailbox::MailboxRole;
@@ -3226,11 +3184,7 @@ mod tests {
     impl World {
         async fn message(&self, mailbox: MailboxId, flags: &[Flag]) -> MessageId {
             let connection = self.database.connect().await.expect("a connection");
-            let mut message = Message::new(
-                self.account.id,
-                mailbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(self.account.id, mailbox, Timestamp::now());
             for flag in flags {
                 message.flags.insert(flag.clone());
             }
@@ -3292,11 +3246,7 @@ mod tests {
             flags: &[Flag],
         ) -> MessageId {
             let connection = self.database.connect().await.expect("a connection");
-            let mut message = Message::new(
-                account.id,
-                mailbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account.id, mailbox, Timestamp::now());
             for flag in flags {
                 message.flags.insert(flag.clone());
             }
@@ -3438,24 +3388,20 @@ mod tests {
                 .flags
         }
 
-        async fn snoozed_until_of(&self, message: MessageId) -> Option<chrono::DateTime<Utc>> {
+        async fn snoozed_until_of(&self, message: MessageId) -> Option<Timestamp> {
             let connection = self.database.connect().await.expect("a connection");
-            (MessageRepository::new(&connection)
+            MessageRepository::new(&connection)
                 .get(message)
                 .await
                 .expect("a read")
                 .expect("the message is still there")
-                .snoozed_until)
-                .map(postio_model::chrono_bridge::from_timestamp)
+                .snoozed_until
         }
 
         async fn queued(&self) -> Vec<(OperationTarget, Operation)> {
             let connection = self.database.connect().await.expect("a connection");
             OperationQueueRepository::new(&connection)
-                .pending(
-                    self.account.id,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                )
+                .pending(self.account.id, Timestamp::now())
                 .await
                 .expect("a read")
                 .into_iter()
@@ -3505,11 +3451,7 @@ mod tests {
         let mine = world.message(world.inbox, &[]).await;
         let theirs = {
             let connection = world.database.connect().await.expect("a connection");
-            let mut message = Message::new(
-                other_account.id,
-                other_inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(other_account.id, other_inbox, Timestamp::now());
             MessageRepository::new(&connection)
                 .create(&mut message)
                 .await
@@ -3543,10 +3485,7 @@ mod tests {
         let theirs_queued: Vec<(OperationTarget, Operation)> = {
             let connection = world.database.connect().await.expect("a connection");
             OperationQueueRepository::new(&connection)
-                .pending(
-                    other_account.id,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                )
+                .pending(other_account.id, Timestamp::now())
                 .await
                 .expect("a read")
                 .into_iter()
@@ -3939,7 +3878,7 @@ mod tests {
             world
                 .snoozed_until_of(message)
                 .await
-                .is_some_and(|at| at > Utc::now()),
+                .is_some_and(|at| at > Timestamp::now()),
             "the row must carry a snooze somewhere in the future"
         );
         let events = world.drained().await;
@@ -4188,10 +4127,7 @@ mod tests {
             )];
             drafts.save(&mut draft).await.expect("save");
             drafts
-                .queue_send(
-                    &mut draft,
-                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-                )
+                .queue_send(&mut draft, Timestamp::now())
                 .await
                 .expect("queue it");
             draft.id
@@ -4280,10 +4216,7 @@ mod tests {
                 let id = drafts.save(&mut draft).await.expect("save");
                 if state == DraftState::Queued {
                     drafts
-                        .queue_send(
-                            &mut draft,
-                            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-                        )
+                        .queue_send(&mut draft, Timestamp::now())
                         .await
                         .expect("queue it");
                 } else {
@@ -5223,11 +5156,7 @@ mod tests {
 
         let file = async |account: AccountId, mailbox: MailboxId| -> ThreadId {
             let connection = world.database.connect().await.expect("a connection");
-            let mut message = Message::new(
-                account,
-                mailbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(account, mailbox, Timestamp::now());
             message.rfc_message_id = Some(postio_model::RfcMessageId::new("<pair@example.com>"));
             message.subject = Some("Paired".to_owned());
             MessageRepository::new(&connection)
@@ -5275,17 +5204,11 @@ mod tests {
 
         let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
         let first_ops = queue
-            .pending(
-                world.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(world.account.id, Timestamp::now())
             .await
             .expect("queue");
         let second_ops = queue
-            .pending(
-                second,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(second, Timestamp::now())
             .await
             .expect("queue");
         assert_eq!(first_ops.len(), 1, "one operation in the first queue");
@@ -5328,17 +5251,11 @@ mod tests {
         let connection = world.database.connect().await.expect("a connection");
         let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
         let source_ops = queue
-            .pending(
-                world.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(world.account.id, Timestamp::now())
             .await
             .expect("queue");
         let target_ops = queue
-            .pending(
-                second,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(second, Timestamp::now())
             .await
             .expect("queue");
         assert_eq!(source_ops.len(), 1);
@@ -5392,11 +5309,7 @@ mod tests {
 
         let source = {
             let connection = world.database.connect().await.expect("a connection");
-            let mut message = Message::new(
-                world.account.id,
-                world.inbox,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            );
+            let mut message = Message::new(world.account.id, world.inbox, Timestamp::now());
             message.server.uid = Some(4242.into());
             message.server.uid_validity = Some(9.into());
             message.server.mod_seq = Some(777.into());
@@ -5621,20 +5534,14 @@ mod tests {
 
         let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
         let on_a: Vec<String> = queue
-            .pending(
-                world.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(world.account.id, Timestamp::now())
             .await
             .expect("queue")
             .into_iter()
             .map(|row| row.operation.op_type().to_owned())
             .collect();
         let on_b: Vec<String> = queue
-            .pending(
-                second,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(second, Timestamp::now())
             .await
             .expect("queue")
             .into_iter()
@@ -5693,10 +5600,7 @@ mod tests {
         let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
         assert!(
             queue
-                .pending(
-                    world.account.id,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now())
-                )
+                .pending(world.account.id, Timestamp::now())
                 .await
                 .expect("queue")
                 .is_empty(),
@@ -5704,10 +5608,7 @@ mod tests {
         );
         assert!(
             queue
-                .pending(
-                    second,
-                    postio_model::chrono_bridge::to_timestamp(Utc::now())
-                )
+                .pending(second, Timestamp::now())
                 .await
                 .expect("queue")
                 .is_empty(),
@@ -5752,10 +5653,7 @@ mod tests {
             let connection = world.database.connect().await.expect("a connection");
             let pending: Vec<String> =
                 postio_storage::repository::OperationQueueRepository::new(&connection)
-                    .pending(
-                        world.account.id,
-                        postio_model::chrono_bridge::to_timestamp(Utc::now()),
-                    )
+                    .pending(world.account.id, Timestamp::now())
                     .await
                     .expect("queue")
                     .into_iter()
@@ -5788,10 +5686,7 @@ mod tests {
 
         let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
         let on_a: Vec<String> = queue
-            .pending(
-                world.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(world.account.id, Timestamp::now())
             .await
             .expect("queue")
             .into_iter()
@@ -5973,10 +5868,7 @@ mod tests {
         let connection = world.database.connect().await.expect("a connection");
         let queue = postio_storage::repository::OperationQueueRepository::new(&connection);
         let ops = queue
-            .pending(
-                world.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(world.account.id, Timestamp::now())
             .await
             .expect("queue");
         assert_eq!(ops.len(), 1, "one operation on one queue");
@@ -6166,10 +6058,7 @@ mod tests {
 
         let connection = world.database.connect().await.expect("a connection");
         let queued = OperationQueueRepository::new(&connection)
-            .pending(
-                world.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(world.account.id, Timestamp::now())
             .await
             .expect("the queue");
         assert_eq!(
@@ -7022,9 +6911,7 @@ mod tests {
         let mut message = Message::new(
             world.account.id,
             world.inbox,
-            postio_model::chrono_bridge::to_timestamp(
-                Utc::now() + chrono::TimeDelta::minutes(minutes),
-            ),
+            Timestamp::now() + SignedDuration::from_mins(minutes),
         );
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
             "<{rfc}@example.com>"
