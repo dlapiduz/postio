@@ -2,7 +2,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 use gtk::{gdk, gio, glib};
-use postio_body::{Block, Document, EditIntent, Inline, parse, slice};
+use postio_body::EditIntent;
 
 use super::Inner;
 
@@ -22,7 +22,9 @@ pub(super) fn wire(inner: &Rc<Inner>) {
         if let Some(inner) = weak.upgrade()
             && inner.copy()
         {
-            inner.dispatch(EditIntent::DeleteForward(postio_body::Unit::Char));
+            inner.edit(|session, now| {
+                session.edit(EditIntent::DeleteForward(postio_body::Unit::Char), now)
+            });
         }
     });
     let weak = Rc::downgrade(inner);
@@ -36,15 +38,13 @@ pub(super) fn wire(inner: &Rc<Inner>) {
 
 impl Inner {
     fn copy(&self) -> bool {
-        let selection = self.selection_now();
-        if selection.is_collapsed() {
+        let Some((html, text)) = self.session.borrow().copy() else {
             return false;
-        }
-        let fragment = slice(&self.document.borrow(), &selection);
-        let html = glib::Bytes::from_owned(fragment.to_html().into_bytes());
+        };
+        let html = glib::Bytes::from_owned(html.into_bytes());
         let provider = gdk::ContentProvider::new_union(&[
             gdk::ContentProvider::for_bytes(HTML, &html),
-            gdk::ContentProvider::for_value(&fragment.to_text().to_value()),
+            gdk::ContentProvider::for_value(&text.to_value()),
         ]);
         self.view.clipboard().set_content(Some(&provider)).is_ok()
     }
@@ -74,7 +74,7 @@ fn paste(inner: &Rc<Inner>) {
                         if done.is_ok() {
                             let bytes = kept.steal_as_bytes();
                             let html = String::from_utf8_lossy(&bytes);
-                            inner.dispatch(EditIntent::Paste(parse(&html)));
+                            inner.edit(|session, now| session.paste_html(&html, now));
                         }
                     },
                 );
@@ -84,23 +84,7 @@ fn paste(inner: &Rc<Inner>) {
     }
     clipboard.read_text_async(None::<&gio::Cancellable>, move |read| {
         if let (Some(inner), Ok(Some(text))) = (weak.upgrade(), read) {
-            inner.dispatch(EditIntent::Paste(lines(&text)));
+            inner.edit(|session, now| session.paste_text(&text, now));
         }
     });
-}
-
-fn lines(text: &str) -> Document {
-    Document {
-        blocks: text
-            .replace("\r\n", "\n")
-            .split('\n')
-            .map(|line| {
-                Block::Paragraph(if line.is_empty() {
-                    Vec::new()
-                } else {
-                    vec![Inline::Text(line.to_owned())]
-                })
-            })
-            .collect(),
-    }
 }

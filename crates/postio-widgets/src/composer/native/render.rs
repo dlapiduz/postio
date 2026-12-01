@@ -85,7 +85,8 @@ pub(super) fn tags() -> gtk::TextTagTable {
 
 pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
     let buffer = &inner.buffer;
-    let projection = inner.projection.borrow();
+    let session = inner.session.borrow();
+    let projection = session.projection();
     let span = |from: u32, to: u32| {
         (
             buffer.iter_at_offset(from as i32),

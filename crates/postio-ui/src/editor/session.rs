@@ -244,8 +244,6 @@ impl EditorSession {
         self.dispatch(intent, now)
     }
 
-    /// The document comes back from the Markdown view whole, as one undo step; `at` falls back to
-    /// the start when it is not in the document.
     pub fn show_at(&mut self, document: Document, at: Option<DocPosition>) {
         let at = at
             .map(Selection::caret)

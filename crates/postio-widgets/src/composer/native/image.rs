@@ -5,8 +5,9 @@ use super::Inner;
 
 pub(super) fn anchor(inner: &Inner, range: std::ops::Range<u32>) -> u32 {
     let objects: Vec<(u32, Run)> = inner
-        .projection
+        .session
         .borrow()
+        .projection()
         .runs_in(range)
         .filter(|(_, run)| {
             matches!(
@@ -50,7 +51,8 @@ pub(super) fn anchor(inner: &Inner, range: std::ops::Range<u32>) -> u32 {
 pub(super) fn fit_rules(inner: &Inner) {
     let view = &inner.view;
     let width = view.visible_rect().width() - view.left_margin() - view.right_margin();
-    let projection = inner.projection.borrow();
+    let session = inner.session.borrow();
+    let projection = session.projection();
     for (at, run) in projection.runs() {
         if !matches!(
             run,
@@ -90,11 +92,10 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
             let text = at + len;
             check.connect_toggled(move |_| {
                 if let Some(inner) = me.upgrade() {
-                    let item = inner.projection.borrow().position_of(text);
-                    inner.dispatch_at(
-                        postio_body::Selection::caret(item),
-                        postio_body::EditIntent::ToggleTask,
-                    );
+                    inner.edit(|session, now| {
+                        session.select(text, text);
+                        session.edit(postio_body::EditIntent::ToggleTask, now)
+                    });
                 }
             });
             check.upcast()

@@ -2,9 +2,8 @@ use std::rc::Rc;
 
 use gtk::glib;
 use gtk::prelude::*;
-use postio_body::{DocPosition, EditIntent, Selection};
-use postio_ui::editor::keys::{KeyEdit, key_edit};
-use postio_ui::editor::markdown::{Typed, autolink_before, conversion_before, escape_before};
+use postio_body::{DocPosition, Selection};
+use postio_ui::editor::keys::key_edit;
 
 use super::Inner;
 
@@ -28,7 +27,7 @@ pub(super) fn wire(inner: &Rc<Inner>) {
         let Some(edit) = crate::keys::chord(key, state).and_then(|chord| key_edit(&chord)) else {
             return glib::Propagation::Proceed;
         };
-        if inner.key(edit) || !edit.falls_through() {
+        if inner.edit(|session, now| session.key(edit, now)) || !edit.falls_through() {
             glib::Propagation::Stop
         } else {
             glib::Propagation::Proceed
@@ -48,8 +47,9 @@ pub(super) fn wire(inner: &Rc<Inner>) {
             }
             buffer.stop_signal_emission_by_name("insert-text");
             let at = inner
-                .projection
+                .session
                 .borrow()
+                .projection()
                 .position_of(location.offset() as u32);
             let committed = inner.composing();
             enqueue(
@@ -74,7 +74,8 @@ pub(super) fn wire(inner: &Rc<Inner>) {
             }
             buffer.stop_signal_emission_by_name("delete-range");
             let range = {
-                let projection = inner.projection.borrow();
+                let session = inner.session.borrow();
+                let projection = session.projection();
                 Selection::range(
                     projection.position_of(start.offset() as u32),
                     projection.position_of(end.offset() as u32),
@@ -137,112 +138,21 @@ impl Inner {
                     at,
                     text,
                     committed,
-                } => self.typed(at, &text, committed),
-                Pending::Deleted(range) => {
-                    self.dispatch_at(range, EditIntent::DeleteForward(postio_body::Unit::Char));
-                }
+                } => self.edit(|session, now| {
+                    let offset = session.projection().offset_of(&at);
+                    session.select(offset, offset);
+                    if committed {
+                        session.commit_preedit(&text, now);
+                    } else {
+                        session.typed(&text, now);
+                    }
+                }),
+                Pending::Deleted(range) => self.edit(|session, now| {
+                    let from = session.projection().offset_of(&range.anchor);
+                    let to = session.projection().offset_of(&range.head);
+                    session.replace(from, to, "", now);
+                }),
             }
         }
-    }
-
-    fn key(&self, edit: KeyEdit) -> bool {
-        if edit == KeyEdit::SplitBlock
-            && let Some(conversion) = self.conversion(Typed::Enter)
-            && self.dispatch(EditIntent::Convert(conversion))
-        {
-            return true;
-        }
-        self.dispatch(edit.intent())
-    }
-
-    fn typed(&self, at: DocPosition, text: &str, committed: bool) {
-        let now = self.selection_now();
-        let selection = if now.is_collapsed() && now.head == at {
-            now
-        } else {
-            Selection::caret(at)
-        };
-        if committed {
-            self.dispatch_at(selection, EditIntent::CommitPreedit(text.to_owned()));
-            return;
-        }
-        let mut selection = Some(selection);
-        for c in text.chars() {
-            let intent = EditIntent::Insert(c.to_string());
-            match selection.take() {
-                Some(first) => self.dispatch_at(first, intent),
-                None => self.dispatch(intent),
-            };
-            if self.escape() {
-                continue;
-            }
-            if let Some(conversion) = self.conversion(Typed::Text) {
-                self.dispatch(EditIntent::Convert(conversion));
-            } else if c.is_whitespace() {
-                self.autolink();
-            }
-        }
-    }
-
-    fn escape(&self) -> bool {
-        let head = self.selection_now().head;
-        let Some((text, escaped)) = self.typing_line(&Selection::caret(head.clone())) else {
-            return false;
-        };
-        if !escape_before(&text, head.offset as usize, &escaped) {
-            return false;
-        }
-        let at = |offset| DocPosition::new(head.path.clone(), offset);
-        let backslash = Selection::range(at(head.offset - 2), at(head.offset - 1));
-        self.dispatch_at(
-            backslash,
-            EditIntent::DeleteBackward(postio_body::Unit::Char),
-        );
-        let offset = self.projection.borrow().offset_of(&at(head.offset - 2));
-        self.escapes.borrow_mut().mark(offset);
-        let after_the_marker = Selection::caret(at(head.offset - 1));
-        self.place(&after_the_marker);
-        *self.selection.borrow_mut() = after_the_marker;
-        true
-    }
-
-    fn autolink(&self) {
-        let head = self.selection_now().head;
-        let Some((text, _)) = self.typing_line(&Selection::caret(head.clone())) else {
-            return;
-        };
-        let Some((end, conversion)) = autolink_before(&text, head.offset as usize - 1) else {
-            return;
-        };
-        let address_end = Selection::caret(DocPosition::new(head.path.clone(), end as u32));
-        self.dispatch_at(address_end, EditIntent::Convert(conversion));
-        let after_the_space = Selection::caret(head);
-        self.place(&after_the_space);
-        *self.selection.borrow_mut() = after_the_space;
-    }
-
-    fn conversion(&self, typed: Typed) -> Option<postio_body::Conversion> {
-        let selection = self.selection_now();
-        let (text, escaped) = self.typing_line(&selection)?;
-        conversion_before(&text, selection.head.offset as usize, typed, &escaped)
-    }
-
-    fn typing_line(&self, selection: &Selection) -> Option<(String, Vec<usize>)> {
-        if !postio_ui::editor::format::typing_converts(&self.document.borrow(), selection) {
-            return None;
-        }
-        let projection = self.projection.borrow();
-        let line = projection
-            .lines_in(projection.offset_of(&selection.head)..projection.offset_of(&selection.head))
-            .find(|line| line.path == selection.head.path)?;
-        let from = self.buffer.iter_at_offset(line.text_start as i32);
-        let to = self
-            .buffer
-            .iter_at_offset((line.text_start + line.len) as i32);
-        let escaped = self
-            .escapes
-            .borrow()
-            .relative_within(line.text_start..line.text_start + line.len);
-        Some((self.buffer.slice(&from, &to, true).to_string(), escaped))
     }
 }
