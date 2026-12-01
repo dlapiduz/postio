@@ -68,6 +68,7 @@ impl Places {
         list.set_selection_mode(gtk::SelectionMode::Single);
         let nothing = gtk::Label::new(Some(rules::NO_MATCH));
         nothing.add_css_class("dim-label");
+        nothing.add_css_class("focus-places-empty");
         list.set_placeholder(Some(&nothing));
         let scrolled = gtk::ScrolledWindow::builder()
             .child(&list)
@@ -448,6 +449,11 @@ impl Places {
         warnings
     }
 
+    pub fn says_nothing_matches(&self) -> bool {
+        std::iter::successors(self.list.first_child(), |child| child.next_sibling())
+            .any(|child| child.has_css_class("focus-places-empty") && child.is_mapped())
+    }
+
     pub fn names(&self) -> Vec<String> {
         self.shown
             .borrow()
@@ -503,7 +509,7 @@ impl Places {
             .into_iter()
             .unzip();
         self.tokens.replace(tokens);
-        if !force && self.list.first_child().is_some() {
+        if !force && self.list.row_at_index(0).is_some() {
             if *self.shown.borrow() == shown {
                 return;
             }
@@ -516,8 +522,9 @@ impl Places {
                 return;
             }
         }
-        while let Some(child) = self.list.first_child() {
-            self.list.remove(&child);
+        // Not `first_child`: the placeholder is a child too, and removing it unsets it for good.
+        while let Some(row) = self.list.row_at_index(0) {
+            self.list.remove(&row);
         }
         let keymap = self.keymap.borrow();
         let accent_hue = accent_hue();

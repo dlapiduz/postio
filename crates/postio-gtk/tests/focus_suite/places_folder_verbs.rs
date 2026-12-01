@@ -111,6 +111,7 @@ pub fn shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one() {
             crate::settle_until(async || {
                 window.toast_showing().as_deref() == Some("Deleted a folder")
                     && places.names().is_empty()
+                    && places.says_nothing_matches()
             })
             .await,
             "Receipts stayed: {:?}, {:?}",
