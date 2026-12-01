@@ -115,9 +115,13 @@ fn address_of(account: AccountId, addresses: &[(AccountId, String)]) -> String {
 fn clock(at: jiff::Timestamp, now: &jiff::ZonedDateTime) -> String {
     let at = at.to_zoned_datetime(now.time_zone().clone());
     if at.date() == now.date() {
-        at.strftime("%H:%M").to_string()
+        crate::times::time(at.time())
     } else {
-        at.strftime("%-d %b %H:%M").to_string()
+        format!(
+            "{} {}",
+            at.strftime("%-d %b"),
+            crate::times::time(at.time())
+        )
     }
 }
 

@@ -41,7 +41,6 @@ postio-ffi Intent::ProposalReview # the Mac's cleanup review is PostioKit work (
 postio-ffi Intent::ProposalsWaiting # the Mac's cleanup review is PostioKit work (#2372), built on a Mac
 postio-ffi Intent::Quit
 postio-ffi Intent::RenameFolder  # the Mac's sidebar takes the folder verbs in #2372
-postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
 postio-gtk Input::CaptureProject

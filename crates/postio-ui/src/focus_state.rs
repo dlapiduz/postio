@@ -232,7 +232,7 @@ pub fn sync_label(
         return SyncLabel::plain(
             format!(
                 "Synced {}",
-                at.to_zoned_datetime(zone.clone()).strftime("%H:%M")
+                crate::times::time(at.to_zoned_datetime(zone.clone()).time())
             ),
             "emblem-ok-symbolic",
         );
@@ -364,7 +364,7 @@ impl EmptyInbox {
                 self.detail = last_synced.map(|at| {
                     format!(
                         "Synced {}",
-                        at.to_zoned_datetime(zone.clone()).strftime("%H:%M")
+                        crate::times::time(at.to_zoned_datetime(zone.clone()).time())
                     )
                 });
                 return self;
@@ -416,9 +416,13 @@ pub fn empty_inbox(
             let day = if when.timestamp().duration_since(now.timestamp())
                 < jiff::SignedDuration::from_hours(24 * 7)
             {
-                when.strftime("%A %H:%M").to_string()
+                crate::times::long_weekday_time(when.datetime())
             } else {
-                when.strftime("%A %-d %B %H:%M").to_string()
+                format!(
+                    "{} {}",
+                    when.strftime("%A %-d %B"),
+                    crate::times::time(when.time())
+                )
             };
             format!(
                 "Next digest: {} \u{b7} {}, {day}",

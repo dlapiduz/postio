@@ -267,6 +267,7 @@ pub enum UiEvent {
         text: Option<String>,
     },
     FocusKeyboardHome,
+    FocusTimesChanged,
     /// Show the command bar, opened `mode`'s way, its field holding `text` with `select` selected,
     /// or the caret at the end. Said again while up, it is only new words. Say
     /// `focus_surface_opened(Bar)` once it shows.

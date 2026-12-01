@@ -6347,6 +6347,14 @@ impl FocusWindow {
         }
     }
 
+    pub fn desktop_clock_format(&self, format: &str) {
+        let cycle = crate::desktop_clock::hour_cycle(format);
+        match self.pane() {
+            Some(pane) => pane.feed().input(postio_focus::Input::HourCycle(cycle)),
+            None => postio_ui::times::set_hour_cycle(cycle),
+        }
+    }
+
     pub fn pane(&self) -> Option<ListPane> {
         self.imp().pane.borrow().clone()
     }
