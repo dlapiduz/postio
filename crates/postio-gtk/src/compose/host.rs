@@ -258,7 +258,7 @@ impl ComposerHost for DialogHost {
         let typing = gtk::prelude::GtkWindowExt::focus(window)
             .is_some_and(|focus| focus.is::<gtk::Text>() || focus.is::<gtk::TextView>())
             || main.composer_body_has_keyboard();
-        main.command_in(key, state, KeyContext::Composer, typing)
+        main.command_in(key, state, KeyContext::ComposerWindow, typing)
     }
 
     fn handle_key(
@@ -285,5 +285,18 @@ impl ComposerHost for DialogHost {
             .upgrade()
             .map(|window| window.keymap())
             .unwrap_or_else(|| Keymap::defaults().clone())
+    }
+
+    fn window_command(&self, id: CommandId) -> bool {
+        if !matches!(
+            id,
+            CommandId::PopOut | CommandId::PopIn | CommandId::CloseWindow
+        ) {
+            return false;
+        }
+        if let Some(window) = self.window.upgrade() {
+            window.run_in_controller(id);
+        }
+        true
     }
 }

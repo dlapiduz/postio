@@ -49,6 +49,7 @@ pub enum UiContext {
     CalendarWindow,
     CalendarsPopover,
     CalendarConflict,
+    ComposerWindow,
 }
 
 impl From<postio_core::Context> for UiContext {
@@ -79,6 +80,7 @@ impl From<postio_core::Context> for UiContext {
             Context::CalendarWindow => UiContext::CalendarWindow,
             Context::CalendarsPopover => UiContext::CalendarsPopover,
             Context::CalendarConflict => UiContext::CalendarConflict,
+            Context::ComposerWindow => UiContext::ComposerWindow,
         }
     }
 }
@@ -114,6 +116,7 @@ impl From<UiContext> for postio_core::Context {
             UiContext::CalendarWindow => Context::CalendarWindow,
             UiContext::CalendarsPopover => Context::CalendarsPopover,
             UiContext::CalendarConflict => Context::CalendarConflict,
+            UiContext::ComposerWindow => Context::ComposerWindow,
         }
     }
 }

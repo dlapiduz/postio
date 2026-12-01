@@ -152,13 +152,13 @@ mod tests {
         use postio_config::paths::Platform;
         for platform in [Platform::Freedesktop, Platform::Apple] {
             let keymap = Keymap::resolve_on(&postio_config::KeyBindings::default(), platform);
-            let offered = entries(&keymap, Context::Composer, an_account(), "detach")
+            let offered = entries(&keymap, Context::List, an_account(), "next scope")
                 .iter()
-                .any(|entry| entry.id == ActionId::Builtin(CommandId::DetachComposer));
+                .any(|entry| entry.id == ActionId::Builtin(CommandId::NextScope));
             assert_eq!(
                 offered,
                 postio_core::registry::offered_on(
-                    ActionId::Builtin(CommandId::DetachComposer),
+                    ActionId::Builtin(CommandId::NextScope),
                     platform
                 ),
                 "{platform:?}"

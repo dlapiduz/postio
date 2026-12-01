@@ -1062,16 +1062,6 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
-        id: CommandId::DetachComposer,
-        title: "Detach composer",
-        // Not next to `ctrl+d`. Discard is the one composer verb that cannot
-        // be undone, and a fat-fingered neighbour of it is a draft gone.
-        default_binding: "mod+shift+o",
-        alternate_bindings: &["alt+o"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
         id: CommandId::CopyFields,
         title: "Cc and Bcc",
         default_binding: "mod+shift+c",
@@ -2557,8 +2547,10 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::PopOut,
         title: "Open in its own window",
+        // Not next to `ctrl+d`. Discard is the one composer verb that cannot
+        // be undone, and a fat-fingered neighbour of it is a draft gone.
         default_binding: "mod+shift+o",
-        contexts: Context::Calendar.as_set(),
+        contexts: ctx(&[Context::Calendar, Context::Composer]),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
@@ -2566,7 +2558,7 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::PopIn,
         title: "Back into the main window",
         default_binding: "mod+shift+o",
-        contexts: Context::CalendarWindow.as_set(),
+        contexts: ctx(&[Context::CalendarWindow, Context::ComposerWindow]),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
@@ -2941,11 +2933,9 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
     use CommandId as C;
     !matches!(
         (action, platform),
-        // The Mac's compose is a window of its own, so there is nothing to detach.
-        (ActionId::Builtin(C::DetachComposer), Platform::Apple)
-            // The Mac's sidebar lists every account's folders at once; no account strip for `g a`
-            // to cycle.
-            | (ActionId::Builtin(C::NextScope), Platform::Apple)
+        // The Mac's sidebar lists every account's folders at once; no account strip for `g a` to
+        // cycle.
+        (ActionId::Builtin(C::NextScope), Platform::Apple)
             // The Mac reads mail in a web view with no contrast repair, so recolouring would break
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
@@ -3036,10 +3026,9 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 31] = [
+    const NOT_ON_THE_MAC: [CommandId; 30] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
-        CommandId::DetachComposer,
         CommandId::NextScope,
         CommandId::CloseWindow,
         CommandId::NewEvent,

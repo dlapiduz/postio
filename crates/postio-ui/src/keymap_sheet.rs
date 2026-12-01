@@ -236,7 +236,6 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday
-        | C::PopOut
         | C::PopIn
         | C::NewEvent
         | C::EditEvent
@@ -301,7 +300,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::SaveDraft
         | C::DiscardDraft
         | C::AttachFile
-        | C::DetachComposer
+        | C::PopOut
         | C::CopyFields
         | C::InsertImage
         | C::Bold

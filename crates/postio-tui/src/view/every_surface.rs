@@ -319,7 +319,7 @@ fn cases() -> Vec<Case> {
         Case {
             marks: vec![Has("╭")],
             controls: vec![
-                ctl("Detach alt+o", "<A-o>"),
+                ctl("Detach", ""),
                 ctl("Esc ✕", "<Esc>"),
                 ctl("Send alt+s", "<A-s>"),
                 ctl("Send later alt+S", "<A-S>"),

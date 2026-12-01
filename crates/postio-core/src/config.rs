@@ -424,7 +424,7 @@ mod tests {
             );
         }
         let mac = Keymap::resolve_on(&KeyBindings::default(), Platform::Apple);
-        assert_eq!(mac.binding(CommandId::DetachComposer), None);
+        assert_eq!(mac.binding(CommandId::NextScope), None);
         assert!(
             mac.offers(ActionId::Builtin(CommandId::Archive)),
             "the rest are untouched"

@@ -102,7 +102,6 @@ const NOT_YET: &[&str] = &[
     "save_draft",
     "discard_draft",
     "attach_file",
-    "detach_composer",
     "copy_fields",
     "insert_image",
     "bold",

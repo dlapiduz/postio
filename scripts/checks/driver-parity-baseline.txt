@@ -30,6 +30,7 @@ postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9
 postio-ffi Intent::CalendarAccounts # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so the controller never pops it out (#2410)
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
@@ -135,6 +136,7 @@ postio-tui Intent::Banner
 postio-tui Intent::CalendarAccounts # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::CalendarScreen # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::CalendarWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::ComposerWindow # a terminal has no second window; its full-screen composer is its own toggle (#2241)
 postio-tui Intent::ContactEdit
 postio-tui Intent::ContactMerge
 postio-tui Intent::ContactPopover

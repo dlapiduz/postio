@@ -1,5 +1,4 @@
 use adw::prelude::*;
-use postio_core::CommandId;
 
 use crate::support;
 
@@ -11,7 +10,58 @@ fn detach_key(window: &postio_gtk::window::FocusWindow) {
     );
 }
 
-pub fn the_detach_command_moves_the_open_composer_to_a_window_and_back() {
+fn focused_window(window: &postio_gtk::window::FocusWindow) -> Option<postio_focus::Window> {
+    window.pane().map(|pane| pane.feed().focused_window())
+}
+
+async fn composing_popped_out(
+    window: &postio_gtk::window::FocusWindow,
+) -> postio_widgets::composer::Composer {
+    let composer = window.composer().expect("the composer is mounted");
+    support::keys(window, &["c"]);
+    assert!(
+        crate::settle_until(async || composer.is_open()).await,
+        "`c` did not open the composer"
+    );
+    detach_key(window);
+    assert!(
+        crate::settle_until(async || composer.is_detached()).await,
+        "mod+shift+o left the composer in its dialog"
+    );
+    composer
+}
+
+pub fn mod_shift_o_pops_the_composer_out_and_back_in() {
+    use postio_widgets::storyboard::deliver;
+
+    crate::gtk_case(async {
+        let (_fixture, window) = support::three_in_the_inbox().await;
+        let composer = composing_popped_out(&window).await;
+        assert_eq!(
+            window.observe().keyboard.region,
+            postio_ui::observe::Region::Composer,
+            "a detached composition left the keyboard on the list"
+        );
+        assert_eq!(
+            focused_window(&window),
+            Some(postio_focus::Window::Composer)
+        );
+
+        let host: gtk::Window = composer.detached_window().expect("its own window").upcast();
+        deliver::deliver(
+            &host,
+            gtk::gdk::Key::o,
+            gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::SHIFT_MASK,
+        );
+        assert!(
+            crate::settle_until(async || !composer.is_detached() && composer.is_open()).await,
+            "the same chord in its window did not bring it back"
+        );
+        assert_eq!(focused_window(&window), Some(postio_focus::Window::Main));
+    });
+}
+
+pub fn the_detach_button_pops_the_composer_out_and_back_in() {
     crate::gtk_case(async {
         let (_fixture, window) = support::three_in_the_inbox().await;
         let composer = window.composer().expect("the composer is mounted");
@@ -20,25 +70,60 @@ pub fn the_detach_command_moves_the_open_composer_to_a_window_and_back() {
             crate::settle_until(async || composer.is_open()).await,
             "`c` did not open the composer"
         );
-        let detach = support::only(&window, "focus-compose-detach");
-        detach
-            .downcast_ref::<gtk::Button>()
-            .expect("Detach is a button")
-            .emit_clicked();
+        let detach = support::only(&window, "focus-compose-detach")
+            .downcast::<gtk::Button>()
+            .expect("Detach is a button");
+        detach.emit_clicked();
         assert!(
             crate::settle_until(async || composer.is_detached()).await,
-            "pressing Detach ({:?}) left the composer in its dialog",
-            CommandId::DetachComposer
+            "pressing Detach left the composer in its dialog"
         );
         assert_eq!(
-            window.observe().keyboard.region,
-            postio_ui::observe::Region::Composer,
-            "a detached composition left the keyboard on the list"
+            focused_window(&window),
+            Some(postio_focus::Window::Composer)
         );
-        composer.dispatch(CommandId::DetachComposer);
+        detach.emit_clicked();
         assert!(
-            crate::settle_until(async || !composer.is_detached()).await,
-            "the command did not bring it home"
+            crate::settle_until(async || !composer.is_detached() && composer.is_open()).await,
+            "pressing it again did not bring the composition home"
+        );
+    });
+}
+
+pub fn mod_w_closes_a_detached_composer_as_its_x_does() {
+    use postio_widgets::storyboard::deliver;
+
+    crate::gtk_case(async {
+        let (_fixture, window) = support::three_in_the_inbox().await;
+        let composer = composing_popped_out(&window).await;
+        let host: gtk::Window = composer.detached_window().expect("its own window").upcast();
+        deliver::deliver(
+            &host,
+            gtk::gdk::Key::w,
+            gtk::gdk::ModifierType::CONTROL_MASK,
+        );
+        assert!(
+            crate::settle_until(async || !composer.is_open() && !composer.is_detached()).await,
+            "mod+w left the detached composition open"
+        );
+        assert!(window.is_visible(), "the main window stays");
+        assert_eq!(focused_window(&window), Some(postio_focus::Window::Main));
+
+        let composer = composing_popped_out(&window).await;
+        composer.detached_window().expect("its own window").close();
+        assert!(
+            crate::settle_until(async || !composer.is_open() && !composer.is_detached()).await,
+            "its X left the composition open"
+        );
+        assert_eq!(
+            focused_window(&window),
+            Some(postio_focus::Window::Main),
+            "the controller still holds a window that is gone"
+        );
+        support::keys(&window, &["c"]);
+        assert!(
+            crate::settle_until(async || composer.is_open() && !composer.is_detached()).await,
+            "`c` after the X did not write a new message in the main window"
         );
     });
 }
@@ -52,10 +137,10 @@ pub fn a_detached_composer_window_holds_the_keyboard() {
             crate::settle_until(async || composer.is_open()).await,
             "`c` did not open the composer"
         );
-        composer.dispatch(CommandId::DetachComposer);
+        detach_key(&window);
         assert!(
             crate::settle_until(async || composer.is_detached()).await,
-            "Detach left the composer in its dialog"
+            "mod+shift+o left the composer in its dialog"
         );
         let host = composer.detached_window().expect("the detached window");
         assert!(

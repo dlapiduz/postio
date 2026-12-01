@@ -81,7 +81,6 @@ mark_sent	ctrl+shift+m | alt+m
 retry_send	ctrl+shift+y | alt+r
 cancel_send	ctrl+shift+x | alt+x
 attach_file	ctrl+shift+a | alt+a
-detach_composer	ctrl+shift+o | alt+o
 copy_fields	ctrl+shift+c | alt+c
 insert_image	ctrl+shift+g | alt+g
 edit_externally	ctrl+shift+e | alt+shift+e
