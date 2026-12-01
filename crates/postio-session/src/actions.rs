@@ -156,6 +156,7 @@ struct Applied {
     /// closes.
     lasts: Option<std::time::Duration>,
     surfaced: bool,
+    folder: Option<String>,
 }
 
 impl Applied {
@@ -166,6 +167,7 @@ impl Applied {
         inverse: Command,
     ) -> Applied {
         Applied {
+            folder: None,
             kind,
             account,
             messages: vec![message],
@@ -317,8 +319,14 @@ impl Actions {
                 let to = to.ok_or_else(|| {
                     CommandError::rejected("Pick a folder to move to — drag the rows onto one")
                 })?;
-                self.relocate(target, Destination::Mailbox(to), UndoKind::Move)
-                    .await?
+                let mut units = self
+                    .relocate(target, Destination::Mailbox(to), UndoKind::Move)
+                    .await?;
+                let folder = self.folder_said(to).await?;
+                for unit in &mut units {
+                    unit.folder.clone_from(&folder);
+                }
+                units
             }
             Command::Flag { target, flagged } => {
                 self.set_flag(target, Flag::Flagged, *flagged).await?
@@ -710,6 +718,17 @@ impl Actions {
 
     /// Move messages between folders. The source mailbox is read per message: a unified selection
     /// can span folders, and undo must restore each.
+    async fn folder_said(&self, id: MailboxId) -> Result<Option<String>, CommandError> {
+        let (connection, _permit) = self.connect().await?;
+        let mailbox = MailboxRepository::new(&connection)
+            .get(id)
+            .await
+            .map_err(store_failure)?;
+        Ok(mailbox.map(|mailbox| {
+            postio_ui::sidebar::role_name(mailbox.role).map_or(mailbox.name, str::to_owned)
+        }))
+    }
+
     async fn relocate(
         &self,
         target: &MessageTarget,
@@ -857,6 +876,7 @@ impl Actions {
         transaction.commit().await.map_err(store_failure)?;
 
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -945,6 +965,7 @@ impl Actions {
             .flat_map(|(_, ids)| ids.iter().copied())
             .collect();
         Ok(Applied {
+            folder: None,
             rows: Some(chosen_rows),
             lasts: None,
             surfaced: false,
@@ -1057,6 +1078,7 @@ impl Actions {
         transaction.commit().await.map_err(store_failure)?;
 
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -1107,6 +1129,7 @@ impl Actions {
                 .push(message.id);
         }
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -1185,6 +1208,7 @@ impl Actions {
             }
         }
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -1323,6 +1347,7 @@ impl Actions {
             on: Some(!wanted),
         };
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -1508,6 +1533,7 @@ impl Actions {
             },
         };
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -1579,6 +1605,7 @@ impl Actions {
             },
         };
         Ok(Applied {
+            folder: None,
             rows: Some(conversations(touched.iter().copied())),
             lasts: None,
             surfaced: false,
@@ -1643,6 +1670,10 @@ impl Actions {
         let entry = match applied.rows {
             Some(rows) if !entry.is_bulk() => entry.acting_on(rows.rows, rows.holding),
             _ => entry,
+        };
+        let entry = match applied.folder {
+            Some(folder) => entry.into_folder(folder),
+            None => entry,
         };
         self.record_undo(entry, applied.lasts, events).await;
     }
@@ -1934,6 +1965,7 @@ impl Actions {
         transaction.commit().await.map_err(store_failure)?;
 
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -2026,6 +2058,7 @@ impl Actions {
             .map_err(store_failure)?;
         transaction.commit().await.map_err(store_failure)?;
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -2061,6 +2094,7 @@ impl Actions {
         }
         mailboxes.delete(mailbox).await.map_err(store_failure)?;
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -2679,6 +2713,7 @@ impl Actions {
             .await
             .map_err(store_failure)?;
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -2722,6 +2757,7 @@ impl Actions {
                 let reloaded = drafts_folder(&transaction, account).await?;
                 transaction.commit().await.map_err(store_failure)?;
                 Ok(Applied {
+                    folder: None,
                     rows: None,
                     lasts: None,
                     surfaced: false,
@@ -2819,6 +2855,7 @@ impl Actions {
             .await
             .map_err(store_failure)?;
         Ok(Applied {
+            folder: None,
             rows: None,
             lasts: None,
             surfaced: false,
@@ -2957,6 +2994,7 @@ async fn kind_for(flag: &Flag, wanted: bool) -> UndoKind {
 /// reorder them.
 fn contacts_applied(kind: UndoKind, names_changed: bool, inverse: Vec<Command>) -> Applied {
     Applied {
+        folder: None,
         kind,
         account: AccountId::UNASSIGNED,
         messages: Vec::new(),
@@ -3607,6 +3645,33 @@ mod tests {
         assert_eq!(
             completion(&events).await,
             Some(("Archived 1 message", true))
+        );
+    }
+
+    #[tokio::test]
+    async fn a_move_says_which_folder_the_mail_went_to() {
+        let world = world().await;
+        let receipts = {
+            let connection = world.database.connect().await.expect("a connection");
+            test_support::mailbox(&connection, &world.account, "Receipts")
+                .await
+                .id
+        };
+        let message = world.message(world.inbox, &[]).await;
+        world.looking_at(world.inbox, &[], Some(message)).await;
+
+        world
+            .run(Command::Move {
+                target: MessageTarget::Selection,
+                to: Some(receipts),
+            })
+            .await
+            .expect("move");
+
+        let events = world.drained().await;
+        assert_eq!(
+            completion(&events).await,
+            Some(("Moved 1 message to Receipts", true))
         );
     }
 
