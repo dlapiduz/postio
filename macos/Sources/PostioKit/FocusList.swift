@@ -390,6 +390,11 @@ public final class FocusListModel {
         caps = [:]
     }
 
+    /// The day a row was learned under is drawn as its heading, and the day may have moved.
+    public func timesChanged() {
+        shapes = [:]
+    }
+
     public func row(at index: Int) -> FocusRowModel? {
         guard index >= 0, index < count, let row = source.focusRow(at: UInt32(index)) else {
             return nil

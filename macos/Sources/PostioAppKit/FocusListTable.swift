@@ -196,8 +196,7 @@ public final class FocusListTable: NSObject {
         }
     }
 
-    /// Never `reloadData()`: a page landing behind the reader must not move the list they are
-    /// looking at.
+    /// Never `reloadData()`: a page landing behind the reader must not move the list they are looking at.
     public func pageArrived(_ page: UInt32) {
         let changed = model.pageArrived(page)
         guard !changed.isEmpty else { return }
@@ -208,6 +207,15 @@ public final class FocusListTable: NSObject {
     public func keymapChanged() {
         model.keymapChanged()
         redrawVisible()
+    }
+
+    /// Heights too: a day heading appearing or going makes its row taller or shorter.
+    public func timesChanged() {
+        model.timesChanged()
+        redrawVisible()
+        let visible = tableView.rows(in: tableView.visibleRect)
+        guard visible.length > 0 else { return }
+        noteHeights(IndexSet(integersIn: visible.location..<(visible.location + visible.length)))
     }
 
     public var cursor: Int? { model.cursor }

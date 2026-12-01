@@ -6,8 +6,7 @@ import SwiftUI
 import os
 
 /// Holds the session or the reason the store would not open. An ad-hoc-signed build has a new
-/// code identity on every rebuild, so the Keychain asks again each time and the app must render
-/// that.
+/// code identity on every rebuild, so the Keychain asks again each time and the app must render that.
 // `@MainActor`: everything it holds is, the table and the views that read it.
 @MainActor
 @Observable
@@ -167,6 +166,11 @@ final class Engine {
             // would make the unavailable screen unusable as well as empty.
             installKeyboard(session)
             installMenuBar()
+            clock.start { [weak self] in
+                guard let session = self?.session else { return }
+                session.setHourCycle(ClockTicker.hourCycle())
+                session.focusClockTick()
+            }
             // The boundary absorbs repeats; no debounce here.
             reachability.start { [weak self] offline in
                 Task { @MainActor in
@@ -310,6 +314,7 @@ final class Engine {
 
     private let notifications = MailNotifications()
     private let reachability = Reachability()
+    private let clock = ClockTicker()
     private var keys: KeyMonitor?
 
     /// The key monitor sees every key press in the app, compose windows included.
@@ -1203,8 +1208,7 @@ final class Engine {
     }
 
     /// The popover closed: the keyboard goes back to the list, unless what
-    /// was opened from it is the bar (a label is its search), which holds
-    /// the keyboard now.
+    /// was opened from it is the bar (a label is its search), which holds the keyboard now.
     private func placesClosed() {
         guard commandBar?.isOpen != true else { return }
         guard let table = focusTable?.tableView, let window = table.window else { return }
@@ -1251,8 +1255,7 @@ final class Engine {
         session?.setReachableAccounts(VouchedFor.accounts(accounts, offline: session?.isOffline ?? true))
     }
 
-    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not
-    /// exist.
+    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not exist.
     private func openConfigFile() {
         guard let path = try? settingsPath() else {
             complain("Postio could not work out where its configuration file lives.")
@@ -1431,6 +1434,9 @@ final class Engine {
                 for route in waitingLinks.take() { follow(route) }
                 session?.focusRestoreCalendarWindow()
             }
+        case .focusTimesChanged:
+            focusTable?.timesChanged()
+            messageWindow?.timesChanged()
         case .keymapChanged:
             keymapVersion += 1
             focusTable?.keymapChanged()
@@ -1539,8 +1545,7 @@ final class Engine {
         }
     }
 
-    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`,
-    /// `@reply`):
+    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`, `@reply`):
     /// the `POSTIO_DEMO_KEYS` format has no pointer. `false` for any other key.
     private func replayClick(_ key: KeyEvent.Reduced) -> Bool {
         guard key.name == nil, let word = key.character, word.hasPrefix("@"), word.count > 1 else { return false }
@@ -1871,6 +1876,7 @@ final class Engine {
     func shutdown() {
         keys?.stop()
         keys = nil
+        clock.stop()
         reachability.stop()
         session?.shutdown()
         session = nil

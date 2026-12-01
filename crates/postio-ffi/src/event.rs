@@ -68,8 +68,7 @@ pub enum UiEvent {
         messages: Vec<i64>,
     },
     /// An open thread window or expansion re-reads its `ThreadView`; `members_added` drives the
-    /// new-reply banner.
-    /// Once per thread per pass.
+    /// new-reply banner. Once per thread per pass.
     ThreadChanged {
         account: i64,
         thread: i64,
@@ -143,8 +142,7 @@ pub enum UiEvent {
         /// "3 selected", or nothing with nothing selected.
         summary: Option<String>,
     },
-    /// The list's one heading while `!` narrows it, or back to the day
-    /// headings with none.
+    /// The list's one heading while `!` narrows it, or back to the day headings with none.
     FocusHeading {
         /// "Has action · 7".
         text: Option<String>,
@@ -204,8 +202,7 @@ pub enum UiEvent {
     FocusContactsCursor {
         index: Option<u32>,
     },
-    /// The card beside the Contacts list: draw it whole, or empty while it
-    /// is read.
+    /// The card beside the Contacts list: draw it whole, or empty while it is read.
     FocusContactsCard {
         card: Option<crate::focus_contacts::ContactCardViewFfi>,
     },
@@ -237,8 +234,7 @@ pub enum UiEvent {
     FocusThreadBar {
         view: crate::focus_thread_bar::ThreadBarFfi,
     },
-    /// The line above the subject, "Message 4 of 6 · ] newer · [ older";
-    /// empty for none.
+    /// The line above the subject, "Message 4 of 6 · ] newer · [ older"; empty for none.
     FocusKicker {
         text: String,
     },
@@ -267,6 +263,7 @@ pub enum UiEvent {
         text: Option<String>,
     },
     FocusKeyboardHome,
+    /// A row read again carries new words; a window showing a message reads its view again.
     FocusTimesChanged,
     /// Show the command bar, opened `mode`'s way, its field holding `text` with `select` selected,
     /// or the caret at the end. Said again while up, it is only new words. Say
