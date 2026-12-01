@@ -7,7 +7,8 @@
 
 use postio_account::backend::{BackendError, Capabilities, FlagChange, MailBackend, UidMapping};
 use postio_model::{
-    AccountId, Flag, FlagSet, MailboxId, MessageId, Operation, OperationId, OperationTarget,
+    AccountId, Flag, FlagSet, Mailbox, MailboxId, MessageId, Operation, OperationId,
+    OperationTarget,
 };
 use postio_storage::BlobStore;
 use postio_storage::Connection;
@@ -55,6 +56,7 @@ impl FailedOperation {
             "discard_draft" => "Draft not discarded",
             "cross_account_copy" | "cross_account_remove" => "Not moved across accounts",
             "create_mailbox" => "Folder not created",
+            "rename_mailbox" => "Folder not renamed",
             "delete_mailbox" => "Folder not deleted",
             other => return format!("{other} failed \u{2014} {}", self.reason),
         };
@@ -220,6 +222,19 @@ impl<'a> Drainer<'a> {
                 created(connection, *mailbox).await?;
                 report.mailboxes_changed = true;
             }
+            if let Operation::RenameMailbox { mailbox, .. } = &step.operation {
+                match &outcome {
+                    Outcome::Applied => {
+                        renamed(connection, *mailbox, Landed::Kept).await?;
+                        report.mailboxes_changed = true;
+                    }
+                    Outcome::Failed { .. } => {
+                        renamed(connection, *mailbox, Landed::Refused).await?;
+                        report.mailboxes_changed = true;
+                    }
+                    _ => {}
+                }
+            }
             let _entered = span.enter();
             tracing::debug!(outcome = ?outcome, "operation settled");
             drop(_entered);
@@ -325,6 +340,16 @@ impl<'a> Drainer<'a> {
                 .create_mailbox(&context.path)
                 .await
                 .map(|()| Outcome::Applied),
+            Operation::RenameMailbox { .. } => {
+                let to = context
+                    .destination
+                    .as_deref()
+                    .expect("a rename always resolves its new path");
+                self.backend
+                    .rename_mailbox(&context.path, to)
+                    .await
+                    .map(|()| Outcome::Applied)
+            }
             Operation::DeleteMailbox { .. } => self.delete_if_empty(&context.path).await,
             Operation::Expunge { .. } => self
                 .backend
@@ -580,6 +605,37 @@ impl<'a> Drainer<'a> {
                 },
             );
         }
+        if let Operation::RenameMailbox { mailbox, .. } = &step.operation {
+            return Ok(
+                match MailboxRepository::new(connection).get(*mailbox).await? {
+                    Some(folder) if folder.pending_create => {
+                        Resolved::Later("the folder is not on the server yet".to_owned())
+                    }
+                    Some(Mailbox {
+                        pending_rename: Some(from),
+                        path,
+                        ..
+                    }) => Resolved::Ready(Context {
+                        operation: step.operation.clone(),
+                        path: from,
+                        destination: Some(path),
+                        ids: Vec::new(),
+                        mailbox: *mailbox,
+                        message: None,
+                        send: None,
+                        draft: None,
+                    }),
+                    Some(_) => Resolved::Obsolete {
+                        reason: "the folder has its server name again".to_owned(),
+                        mailbox: None,
+                    },
+                    None => Resolved::Obsolete {
+                        reason: "the folder was removed before the server was told".to_owned(),
+                        mailbox: None,
+                    },
+                },
+            );
+        }
         if matches!(step.operation, Operation::Append { .. }) {
             return Ok(Resolved::Ready(Context {
                 operation: step.operation.clone(),
@@ -636,6 +692,7 @@ impl<'a> Drainer<'a> {
             | Operation::CrossAccountCopy { .. }
             | Operation::CrossAccountRemove { .. }
             | Operation::CreateMailbox { .. }
+            | Operation::RenameMailbox { .. }
             | Operation::DeleteMailbox { .. } => unreachable!("handled above"),
         };
 
@@ -680,9 +737,19 @@ impl<'a> Drainer<'a> {
                 mailbox.get()
             )));
         };
+        if source.pending_rename.is_some() {
+            return Ok(Resolved::Later(
+                "its folder's rename is not on the server yet".to_owned(),
+            ));
+        }
         let destination = match destination {
             None => None,
             Some(id) => match mailboxes.get(id).await? {
+                Some(mailbox) if mailbox.pending_rename.is_some() => {
+                    return Ok(Resolved::Later(
+                        "its folder's rename is not on the server yet".to_owned(),
+                    ));
+                }
                 Some(mailbox) if mailbox.pending_create => {
                     return Ok(Resolved::Later(
                         "its folder is not on the server yet".to_owned(),
@@ -956,6 +1023,35 @@ async fn settle_delete(connection: &Connection, folder: MailboxId, gone: bool) -
     } else if let Some(mut mailbox) = mailboxes.get(folder).await? {
         mailbox.pending_delete = false;
         mailboxes.update(&mailbox).await?;
+    }
+    Ok(())
+}
+
+enum Landed {
+    Kept,
+    Refused,
+}
+
+async fn renamed(connection: &Connection, folder: MailboxId, landed: Landed) -> Result<()> {
+    let mailboxes = MailboxRepository::new(connection);
+    let Some(renamed) = mailboxes.get(folder).await? else {
+        return Ok(());
+    };
+    let inside = format!("{}{}", renamed.path, renamed.delimiter.unwrap_or('/'));
+    for mut row in mailboxes.list_for_account(renamed.account_id).await? {
+        if row.id != folder && !row.path.starts_with(&inside) {
+            continue;
+        }
+        let Some(server) = row.pending_rename.take() else {
+            continue;
+        };
+        if let Landed::Refused = landed {
+            if row.id == folder {
+                row.name = Mailbox::new(row.account_id, &server, row.delimiter).name;
+            }
+            row.path = server;
+        }
+        mailboxes.update(&row).await?;
     }
     Ok(())
 }

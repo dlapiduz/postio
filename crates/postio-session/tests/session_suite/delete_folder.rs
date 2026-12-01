@@ -263,3 +263,22 @@ async fn undoing_a_synced_create_deletes_the_folder_on_the_server() {
         vec![Operation::DeleteMailbox { mailbox: row.id }]
     );
 }
+
+#[tokio::test]
+async fn a_folder_whose_rename_is_still_queued_is_not_deleted_yet() {
+    let world = world().await;
+    let folder = world.synced("Receipts").await;
+    world
+        .run(Command::RenameFolder {
+            mailbox: Some(folder),
+            name: Some("Bills".to_owned()),
+        })
+        .await
+        .expect("renamed");
+
+    assert!(
+        world.delete(folder).await.is_err(),
+        "discovery finds a renaming folder by its old path only while it is listed"
+    );
+    assert!(!world.row(folder).await.expect("kept").pending_delete);
+}

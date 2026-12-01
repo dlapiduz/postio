@@ -8,7 +8,6 @@ pub mod address;
 pub mod attachment;
 pub mod calendar;
 pub mod card;
-pub mod chrono_bridge;
 pub mod clock;
 pub mod contact;
 pub mod contact_form;

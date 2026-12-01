@@ -40,6 +40,7 @@ pub enum UndoKind {
     RetriedSend,
     CancelledSend,
     MapMailboxRole,
+    RenameFolder,
     CreateFolder,
     DeleteFolder,
     JoinContacts,
@@ -98,6 +99,7 @@ impl UndoKind {
             // Says where the message went, so the person knows the reply was not thrown away.
             UndoKind::CancelledSend => "Send cancelled \u{2014} back in Drafts".to_owned(),
             UndoKind::MapMailboxRole => "Changed a folder's role".to_owned(),
+            UndoKind::RenameFolder => "Renamed a folder".to_owned(),
             UndoKind::CreateFolder => "Created a folder".to_owned(),
             UndoKind::DeleteFolder => "Deleted a folder".to_owned(),
             UndoKind::JoinContacts => "Merged contacts".to_owned(),

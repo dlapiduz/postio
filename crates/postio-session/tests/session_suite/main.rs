@@ -32,6 +32,7 @@ mod reading_cost;
 mod reclaim;
 mod reindex_account;
 mod remote_image;
+mod rename_folder;
 mod search_budget;
 mod search_execution;
 mod search_passages;

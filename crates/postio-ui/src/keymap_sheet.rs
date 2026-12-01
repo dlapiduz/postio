@@ -140,6 +140,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm
+        | C::RenameFolder
         | C::CreateFolder
         | C::DeleteFolder => Some(G::Act),
 
