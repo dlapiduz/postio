@@ -56,6 +56,7 @@ pub mod paste;
 pub mod pickers;
 pub mod places;
 pub mod privacy;
+pub mod proposal;
 pub mod reader;
 pub mod recipients;
 pub mod row;

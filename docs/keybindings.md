@@ -329,6 +329,11 @@ command from inside a text field.
 | `1` | Keep mine | The conflict dialog (not the terminal) |  | `keep_mine` |
 | `2` | Keep theirs | The conflict dialog (not the terminal) |  | `keep_theirs` |
 | `Return` | Save the mix | The conflict dialog (not the terminal) |  | `save_mix` |
+| `g p` | Go to cleanup proposals | List, thread, reader, search, folder list, calendar, calendar window |  | `go_to_proposals` |
+| `#` or `Delete` | Accept the cleanup | A cleanup proposal | Undoable | `accept_proposal` |
+| `-` | Dismiss the cleanup | A cleanup proposal |  | `dismiss_proposal` |
+| `j` or `Down` | Next proposal | A cleanup proposal |  | `next_proposal` |
+| `k` or `Up` | Previous proposal | A cleanup proposal |  | `previous_proposal` |
 
 ## The one box
 

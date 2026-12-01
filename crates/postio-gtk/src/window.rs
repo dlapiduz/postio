@@ -151,6 +151,7 @@ mod imp {
         pub config_path: RefCell<Option<std::path::PathBuf>>,
         pub timeline: RefCell<Option<postio_widgets::startup::Timeline>>,
         pub rules_view: RefCell<Option<Rc<crate::rules::RulesView>>>,
+        pub proposal: RefCell<Option<crate::proposal::ProposalDialog>>,
         pub rule_dialog: RefCell<Option<Rc<crate::rule_dialog::RuleDialog>>>,
         pub digest_window: RefCell<Option<Rc<crate::digest::DigestWindow>>>,
         pub filtered: RefCell<Option<Rc<crate::filtered::FilteredView>>>,
@@ -259,6 +260,7 @@ mod imp {
                 digest_window: RefCell::default(),
                 rule_dialog: RefCell::default(),
                 rules_view: RefCell::default(),
+                proposal: RefCell::default(),
                 config_path: RefCell::default(),
                 timeline: RefCell::default(),
                 notifier: RefCell::default(),
@@ -929,6 +931,8 @@ impl FocusWindow {
                 SurfaceKind::KeyMap
             } else if name == postio_widgets::source::DIALOG_NAME {
                 SurfaceKind::Source
+            } else if name == crate::proposal::DIALOG_NAME {
+                SurfaceKind::Proposal
             } else {
                 SurfaceKind::Dialog
             });
@@ -996,6 +1000,7 @@ impl FocusWindow {
                     dialog.close();
                 }
             }
+            SurfaceKind::Proposal => self.show_proposal(None),
             SurfaceKind::Source => {
                 if let Some(dialog) = self
                     .visible_dialog()
@@ -1959,6 +1964,11 @@ impl FocusWindow {
             CommandId::DigestRule => self.new_digest_rule(),
             CommandId::ToggleReadingPane => self.toggle_reading_pane(),
             CommandId::GoToDigestRules => self.show_rules(),
+            CommandId::GoToProposals
+            | CommandId::AcceptProposal
+            | CommandId::DismissProposal
+            | CommandId::NextProposal
+            | CommandId::PreviousProposal => self.run_in_controller(id),
             CommandId::Snooze => self.open_when(When::Snooze),
             CommandId::RemindIfNoReply => self.open_when(When::Remind),
             CommandId::AddLabel => self.open_labels(),
@@ -2530,6 +2540,12 @@ impl FocusWindow {
                     view.show_edit(edit.as_deref().cloned());
                 }
             }
+            Intent::ProposalsWaiting(line) => {
+                if let Some(chrome) = self.chrome() {
+                    chrome.set_proposals(line.as_deref());
+                }
+            }
+            Intent::ProposalReview(view) => self.show_proposal(view.as_deref()),
             Intent::ContactMerge(sheet) => {
                 if let Some(view) = self.contacts() {
                     view.show_merge(sheet.as_deref().cloned());
@@ -3809,6 +3825,50 @@ impl FocusWindow {
         if let Some(pane) = self.pane() {
             pane.feed().input(postio_focus::Input::SearchSaved(saved));
         }
+    }
+
+    fn show_proposal(&self, view: Option<&postio_ui::proposal::ReviewView>) {
+        let imp = self.imp();
+        let Some(view) = view else {
+            if let Some(open) = imp.proposal.take() {
+                open.dialog().force_close();
+            }
+            return;
+        };
+        let fresh = imp.proposal.borrow().is_none();
+        if fresh {
+            let open = crate::proposal::ProposalDialog::new(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |command| window.run_in_controller(command)
+            ));
+            open.dialog().connect_closed(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| {
+                    window.imp().proposal.take();
+                    window.sync_surfaces();
+                }
+            ));
+            imp.proposal.replace(Some(open));
+        }
+        let open = imp.proposal.borrow();
+        let Some(open) = open.as_ref() else {
+            return;
+        };
+        open.show(view);
+        if fresh {
+            open.dialog().present(Some(self));
+        }
+        open.focus_away_from_delete();
+    }
+
+    pub fn proposal_said(&self) -> Option<Vec<String>> {
+        self.imp()
+            .proposal
+            .borrow()
+            .as_ref()
+            .map(crate::proposal::ProposalDialog::texts)
     }
 
     pub fn rules(&self) -> Option<Rc<crate::rules::RulesView>> {
@@ -6871,6 +6931,15 @@ impl FocusWindow {
                     )),
                 );
             }
+        }
+        if let Some(open) = self.imp().proposal.borrow().as_ref() {
+            app.insert(
+                "focus.proposal.count".to_owned(),
+                serde_json::json!(open.headline()),
+            );
+        }
+        if let Some(waiting) = self.chrome().and_then(|chrome| chrome.proposals_said()) {
+            app.insert("focus.proposals".to_owned(), serde_json::json!(waiting));
         }
         app.insert(
             "focus.bulk".to_owned(),

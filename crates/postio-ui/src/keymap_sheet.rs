@@ -173,7 +173,8 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Quit
         | C::CloseWindow
         | C::GoToCalendar
-        | C::GoToMail => Some(G::GoAndFind),
+        | C::GoToMail
+        | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch
         | C::BackToWords
@@ -262,7 +263,11 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ConflictChooseTheirs
         | C::KeepMine
         | C::KeepTheirs
-        | C::SaveMix => None,
+        | C::SaveMix
+        | C::AcceptProposal
+        | C::DismissProposal
+        | C::NextProposal
+        | C::PreviousProposal => None,
 
         // Contacts has a surface of its own still to be drawn; `OpenContacts` is in Go and find
         // above.

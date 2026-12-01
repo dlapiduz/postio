@@ -17,6 +17,7 @@ pub mod open;
 pub mod palette;
 pub mod pane;
 pub mod picker;
+pub mod proposal;
 pub mod results;
 pub mod rule_dialog;
 pub mod rules;
@@ -140,6 +141,7 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTim
             composer::screen(frame, inside, app, theme, now.clone(), &mut hits);
         }
         digest::over_list(frame, area, app, theme, now, &mut hits);
+        proposal::draw(frame, body, app, theme, &mut hits);
         confirm::draw(frame, body, app, theme, &mut hits);
         rules::remove(frame, body, app, theme, &mut hits);
         rule_dialog::draw(frame, body, app, theme, &mut hits);

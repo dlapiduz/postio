@@ -35,6 +35,7 @@ mod history;
 mod keys;
 mod perform;
 mod pickers;
+mod proposals;
 mod quick_add;
 mod results;
 mod rules;
@@ -553,6 +554,8 @@ pub enum Intent {
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
     ComposerDraft(Box<postio_model::Draft>),
+    ProposalsWaiting(Option<String>),
+    ProposalReview(Option<Box<postio_ui::proposal::ReviewView>>),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -853,6 +856,13 @@ pub enum Request {
         message: MessageId,
         command: CommandId,
     },
+    Proposals,
+    ReviewProposal(postio_model::ProposalId),
+    AcceptProposal {
+        id: postio_model::ProposalId,
+        expect: u64,
+    },
+    DismissProposal(postio_model::ProposalId),
 }
 
 impl Request {
@@ -1114,6 +1124,22 @@ pub enum Reply {
         command: CommandId,
         draft: Option<postio_model::DraftId>,
     },
+    Proposals(Result<Vec<postio_model::proposal::Proposal>, String>),
+    ProposalReview {
+        id: postio_model::ProposalId,
+        answer: Result<
+            Box<postio_model::proposal::ProposalReview>,
+            postio_model::proposal::ProposalRefusal,
+        >,
+    },
+    ProposalAccepted {
+        id: postio_model::ProposalId,
+        answer: Result<(), postio_model::proposal::ProposalRefusal>,
+    },
+    ProposalDismissed {
+        id: postio_model::ProposalId,
+        answer: Result<(), postio_model::proposal::ProposalRefusal>,
+    },
 }
 
 /// `Send`, and plain data: no toolkit object, no executor, no client.
@@ -1140,6 +1166,7 @@ pub struct FocusController {
     digest: Option<digest::DigestWindow>,
     rule: Option<digest::RuleDialog>,
     rules_list: Option<rules::RulesList>,
+    proposals: proposals::Proposals,
     capture: Option<capture::Capture>,
     contact_popover: Option<contact_popover::ContactPopover>,
     contacts: Option<contacts::Contacts>,
@@ -1193,6 +1220,7 @@ impl FocusController {
             digest: None,
             rule: None,
             rules_list: None,
+            proposals: proposals::Proposals::default(),
             capture: None,
             contact_popover: None,
             contacts: None,
@@ -1471,6 +1499,10 @@ impl FocusController {
                 | Reply::FoundMessage { .. }
                 | Reply::ThreadOf { .. }
                 | Reply::DraftBehind { .. }
+                | Reply::Proposals(_)
+                | Reply::ProposalReview { .. }
+                | Reply::ProposalAccepted { .. }
+                | Reply::ProposalDismissed { .. }
                 | Reply::Forwarded { .. }
                 | Reply::RepliedToLatest(_)),
             ) => {
@@ -1501,6 +1533,7 @@ impl FocusController {
                     counts.filtered_today,
                 ));
                 steps.extend(self.show_empty());
+                steps.extend(self.proposals_counted());
                 self.effects(steps)
             }
             Input::Reply(_, Reply::FocusCounts(Err(error))) => {
@@ -1571,6 +1604,7 @@ impl FocusController {
                 steps.extend(self.calendar_sync_heard(&event));
                 steps.extend(self.contact_popover_heard(&event));
                 steps.extend(self.picker_heard(&event));
+                steps.extend(self.proposals_heard(&event));
                 self.rereading(&steps, rows);
                 self.effects(steps)
             }
@@ -2107,6 +2141,7 @@ impl FocusController {
             CommandId::GoToDigestRules if self.policy.caps.rules_list => {
                 return self.open_rules();
             }
+            CommandId::GoToProposals => return self.open_proposals(),
             CommandId::ViewSource => {
                 return self
                     .cursor
@@ -2232,6 +2267,7 @@ impl FocusController {
             Some(SurfaceKind::Dialog) if self.rules_list.is_some() => {
                 return self.rules_command(id);
             }
+            Some(SurfaceKind::Proposal) => return self.proposal_command(id),
             Some(SurfaceKind::Filtered) if self.filtered.is_some() => {
                 return self.filtered_command(id, rows);
             }
@@ -2408,6 +2444,9 @@ impl FocusController {
         {
             return true;
         }
+        if id == CommandId::GoToProposals && self.surfaces.top().is_none() {
+            return true;
+        }
         let own = match self.surfaces.top() {
             Some(SurfaceKind::Filtered) => Self::filtered_answers(id),
             Some(SurfaceKind::Digest) => Self::digest_answers(id),
@@ -2420,6 +2459,7 @@ impl FocusController {
             }
             Some(SurfaceKind::Source) => source::Source::owns(id),
             Some(SurfaceKind::Dialog) if self.rules_list.is_some() => Self::rules_answers(id),
+            Some(SurfaceKind::Proposal) => Self::proposal_answers(id),
             _ => false,
         };
         if own {
@@ -2696,6 +2736,9 @@ impl FocusController {
         if !self.surfaces.has(SurfaceKind::Source) {
             self.source = None;
         }
+        if !self.surfaces.has(SurfaceKind::Proposal) {
+            self.forget_proposal_review();
+        }
         if !self.surfaces.has(SurfaceKind::Calendar) && !self.calendar_popped() {
             self.calendar = None;
         }
@@ -2714,6 +2757,10 @@ impl FocusController {
             reply @ (Reply::DigestWaiting { .. } | Reply::DigestRuleDeleted { .. }) => {
                 self.rules_reply(reply)
             }
+            reply @ (Reply::Proposals(_)
+            | Reply::ProposalReview { .. }
+            | Reply::ProposalAccepted { .. }
+            | Reply::ProposalDismissed { .. }) => self.proposals_reply(reply),
             reply @ (Reply::Vault { .. } | Reply::Captured { .. }) => self.capture_reply(reply),
             Reply::ContactGlance { stamp, glance } => self.contact_popover_reply(stamp, glance),
             reply @ (Reply::ContactsOverview(_)
@@ -2911,9 +2958,11 @@ mod tests {
             let Effect::Ask(ticket, Request::FocusCounts) = focus.refresh_counts() else {
                 panic!("refreshing asks for the counts");
             };
-            assert_eq!(
-                focus.handle(Input::Reply(ticket, Reply::FocusCounts(Ok(counts(7))))),
-                vec![Effect::Show(Intent::Counts(counts(7)))],
+            let counted = focus.handle(Input::Reply(ticket, Reply::FocusCounts(Ok(counts(7)))));
+            assert_eq!(counted[0], Effect::Show(Intent::Counts(counts(7))));
+            assert!(
+                matches!(counted[1..], [Effect::Ask(_, Request::Proposals)]),
+                "the first count reads what waits: {counted:?}"
             );
         }
     }
