@@ -14,8 +14,8 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
             world.database(),
             AgendaAnchor::From(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24)),
             50,
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("a page")
@@ -48,8 +48,8 @@ fn local_event(world: &World, title: &str, start: jiff::Timestamp, minutes: i64)
                 my_partstat: None,
                 source_message: None,
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("stored");
@@ -281,8 +281,8 @@ fn stored(world: &World, ics: &str) {
                 my_partstat: None,
                 source_message: None,
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("stored");
@@ -730,8 +730,8 @@ fn store_local(world: &World, ics: &str) {
                 my_partstat: None,
                 source_message: None,
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("stored");

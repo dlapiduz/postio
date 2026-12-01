@@ -1019,8 +1019,8 @@ impl Inner {
                 &self.wiring.database,
                 anchor,
                 limit,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
             )
             .await
             {
@@ -1087,8 +1087,8 @@ impl Inner {
                 &self.wiring.database,
                 from,
                 to,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
             )
             .await
             {
@@ -1105,8 +1105,8 @@ impl Inner {
                 &self.wiring.database,
                 event,
                 &resolution,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
             )
             .await
             {
@@ -1116,8 +1116,8 @@ impl Inner {
             Req::Clashes(query) => match calendar::clashes(
                 &self.wiring.database,
                 query,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
             )
             .await
             {

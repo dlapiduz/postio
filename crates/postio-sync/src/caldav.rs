@@ -1,6 +1,7 @@
 use std::collections::BTreeSet;
 
-use chrono::{DateTime, TimeZone, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use postio_dav::{CalendarBackend, DavError, DavObject, FETCH_BATCH, Listed};
 use postio_model::calendar::{ConflictResolution, EventConflict, NewCalendar};
 use postio_model::egress::{EgressEvent, EgressOutcome, EgressSubsystem};
@@ -34,19 +35,19 @@ fn stored(error: impl std::fmt::Display) -> CalendarSyncError {
     CalendarSyncError::Store(error.to_string())
 }
 
-pub async fn sync_account<Z: TimeZone + Sync>(
+pub async fn sync_account(
     database: &Store,
     backend: &dyn CalendarBackend,
     account: AccountId,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<Synced, CalendarSyncError> {
     let outcome = run(database, backend, account, now, zone).await;
     let connection = database.connect().await.map_err(stored)?;
     let log = EgressLogRepository::new(&connection);
     for opened in backend.connections() {
         log.record(&EgressEvent {
-            at: postio_model::chrono_bridge::to_timestamp(now),
+            at: now,
             subsystem: EgressSubsystem::Caldav,
             account: Some(account),
             host: opened.host,
@@ -75,12 +76,12 @@ pub async fn sync_account<Z: TimeZone + Sync>(
     outcome
 }
 
-async fn run<Z: TimeZone + Sync>(
+async fn run(
     database: &Store,
     backend: &dyn CalendarBackend,
     account: AccountId,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<Synced, CalendarSyncError> {
     let found = backend.calendars().await?;
     let connection = database.connect().await.map_err(stored)?;
@@ -117,12 +118,12 @@ async fn run<Z: TimeZone + Sync>(
     Ok(synced)
 }
 
-async fn keep<Z: TimeZone + Sync>(
+async fn keep(
     connection: &Connection,
     calendar: &RemoteCalendar,
     object: &DavObject,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<(), CalendarSyncError> {
     let mine = CalendarRepository::new(connection)
         .held_at(calendar.id, &object.href)
@@ -147,13 +148,13 @@ async fn keep<Z: TimeZone + Sync>(
     Ok(())
 }
 
-async fn fetch_and_keep<Z: TimeZone + Sync>(
+async fn fetch_and_keep(
     connection: &Connection,
     backend: &dyn CalendarBackend,
     calendar: &RemoteCalendar,
     listed: &[Listed],
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<usize, CalendarSyncError> {
     let held = CalendarRepository::new(connection);
     let mut wanted = Vec::new();
@@ -181,13 +182,13 @@ async fn fetch_and_keep<Z: TimeZone + Sync>(
     Ok(fetched)
 }
 
-async fn pull<Z: TimeZone + Sync>(
+async fn pull(
     connection: &Connection,
     backend: &dyn CalendarBackend,
     calendar: &RemoteCalendar,
     synced: &mut Synced,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<(), CalendarSyncError> {
     let calendars = CalendarRepository::new(connection);
     if let Some(token) = &calendar.token {
@@ -208,22 +209,14 @@ async fn pull<Z: TimeZone + Sync>(
                     }
                 }
                 calendars
-                    .set_synced(
-                        calendar.id,
-                        changes.token.as_deref(),
-                        postio_model::chrono_bridge::to_timestamp(now),
-                    )
+                    .set_synced(calendar.id, changes.token.as_deref(), now)
                     .await
                     .map_err(stored)?;
                 return Ok(());
             }
             Err(DavError::TokenExpired) => {
                 calendars
-                    .set_synced(
-                        calendar.id,
-                        None,
-                        postio_model::chrono_bridge::to_timestamp(now),
-                    )
+                    .set_synced(calendar.id, None, now)
                     .await
                     .map_err(stored)?;
             }
@@ -231,13 +224,7 @@ async fn pull<Z: TimeZone + Sync>(
         }
     }
     let window = backend
-        .listing(
-            &calendar.href,
-            Some((
-                postio_model::chrono_bridge::to_timestamp(now - BEHIND),
-                postio_model::chrono_bridge::to_timestamp(now + AHEAD),
-            )),
-        )
+        .listing(&calendar.href, Some((now - BEHIND, now + AHEAD)))
         .await?;
     synced.fetched += fetch_and_keep(connection, backend, calendar, &window, now, zone).await?;
     let seen: BTreeSet<&str> = window.iter().map(|item| item.href.as_str()).collect();
@@ -250,11 +237,7 @@ async fn pull<Z: TimeZone + Sync>(
     synced.fetched += fetch_and_keep(connection, backend, calendar, &rest, now, zone).await?;
     let token = backend.changes(&calendar.href, None).await?.token;
     calendars
-        .set_synced(
-            calendar.id,
-            token.as_deref(),
-            postio_model::chrono_bridge::to_timestamp(now),
-        )
+        .set_synced(calendar.id, token.as_deref(), now)
         .await
         .map_err(stored)?;
     Ok(())
@@ -274,13 +257,13 @@ fn href_for(uid: &str) -> String {
     format!("{safe}.ics")
 }
 
-async fn push<Z: TimeZone + Sync>(
+async fn push(
     connection: &Connection,
     backend: &dyn CalendarBackend,
     calendar: &RemoteCalendar,
     synced: &mut Synced,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<(), CalendarSyncError> {
     let calendars = CalendarRepository::new(connection);
     for change in calendars.queued(calendar.id).await.map_err(stored)? {
@@ -309,13 +292,13 @@ async fn push<Z: TimeZone + Sync>(
     Ok(())
 }
 
-async fn send<Z: TimeZone + Sync>(
+async fn send(
     connection: &Connection,
     backend: &dyn CalendarBackend,
     calendar: &RemoteCalendar,
     change: &EventChange,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<ChangeState, CalendarSyncError> {
     let calendars = CalendarRepository::new(connection);
     if change.kind == ChangeKind::Delete {
@@ -463,17 +446,17 @@ fn last_modified(ics: &[u8]) -> Option<jiff::Timestamp> {
         .find_map(|line| line.strip_prefix("LAST-MODIFIED:"))?
         .trim();
     let at = jiff::civil::DateTime::strptime("%Y%m%dT%H%M%SZ", value).ok()?;
-    at.to_zoned_datetime(jiff::tz::TimeZone::UTC)
+    at.to_zoned_datetime(TimeZone::UTC)
         .ok()
         .map(|at| at.timestamp())
 }
 
-pub async fn resolve_conflict<Z: TimeZone + Sync>(
+pub async fn resolve_conflict(
     connection: &Connection,
     event: EventId,
     resolution: &ConflictResolution,
-    now: DateTime<Utc>,
-    zone: &Z,
+    now: Timestamp,
+    zone: &TimeZone,
 ) -> Result<(), CalendarSyncError> {
     let calendars = CalendarRepository::new(connection);
     let (Some(held), Some(standing)) = (
@@ -515,7 +498,7 @@ pub async fn resolve_conflict<Z: TimeZone + Sync>(
                 ChangeKind::Update,
                 Some((&standing.theirs, Some(&standing.theirs_etag))),
                 held.href.as_deref(),
-                postio_model::chrono_bridge::to_timestamp(now),
+                now,
             )
             .await
             .map_err(stored)?;

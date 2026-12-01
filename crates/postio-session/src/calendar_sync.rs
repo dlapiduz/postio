@@ -123,8 +123,14 @@ async fn round_changed_anything(
             continue;
         };
         let now = clock();
-        let outcome =
-            sync_account(database, backend.as_ref(), account.id, now, &chrono::Local).await;
+        let outcome = sync_account(
+            database,
+            backend.as_ref(),
+            account.id,
+            postio_model::chrono_bridge::to_timestamp(now),
+            &jiff::tz::TimeZone::system(),
+        )
+        .await;
         let mut troubles = troubles.lock().expect("never poisoned");
         match outcome {
             Ok(synced) => {

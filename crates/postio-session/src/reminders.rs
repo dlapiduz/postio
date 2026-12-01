@@ -51,17 +51,13 @@ pub async fn plan_reminders(
                 .unwrap_or_default();
             slot.insert(found);
         }
-        for due in postio_calendar::due_times(
-            &alarms[&occurrence.event],
-            postio_model::chrono_bridge::from_timestamp(occurrence.start),
-            postio_model::chrono_bridge::from_timestamp(occurrence.end),
-        ) {
+        for due in
+            postio_calendar::due_times(&alarms[&occurrence.event], occurrence.start, occurrence.end)
+        {
             planned.push(PlannedReminder {
                 event: occurrence.event,
-                occurrence: postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(occurrence.start),
-                ),
-                due: postio_model::chrono_bridge::to_timestamp(due),
+                occurrence: occurrence.start,
+                due,
             });
         }
     }

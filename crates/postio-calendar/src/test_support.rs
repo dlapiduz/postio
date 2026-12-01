@@ -1,4 +1,4 @@
-use chrono::{DateTime, NaiveDate, NaiveDateTime, Utc};
+use jiff::Timestamp;
 use postio_model::test_corpus;
 
 use crate::{EventTime, Invitation, parse};
@@ -23,10 +23,8 @@ pub(crate) fn ics(lines: &[&str]) -> Vec<u8> {
     text.into_bytes()
 }
 
-pub(crate) fn utc(text: &str) -> DateTime<Utc> {
-    DateTime::parse_from_rfc3339(text)
-        .expect("an RFC 3339 instant in the test")
-        .with_timezone(&Utc)
+pub(crate) fn utc(text: &str) -> Timestamp {
+    text.parse().expect("an RFC 3339 instant in the test")
 }
 
 pub(crate) fn at(text: &str) -> EventTime {
@@ -34,13 +32,11 @@ pub(crate) fn at(text: &str) -> EventTime {
 }
 
 pub(crate) fn floating(text: &str) -> EventTime {
-    EventTime::Floating(
-        NaiveDateTime::parse_from_str(text, "%Y-%m-%dT%H:%M:%S").expect("a local time in the test"),
-    )
+    EventTime::Floating(text.parse().expect("a local time in the test"))
 }
 
 pub(crate) fn day(text: &str) -> EventTime {
-    EventTime::Day(NaiveDate::parse_from_str(text, "%Y-%m-%d").expect("a date in the test"))
+    EventTime::Day(text.parse().expect("a date in the test"))
 }
 
 pub(crate) fn unfolded(ics: &[u8]) -> String {

@@ -1,4 +1,5 @@
-use chrono::{DateTime, TimeZone, Utc};
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 use postio_model::calendar::{
     AgendaAnchor, AgendaCursor, AgendaEntry, ClashQuery, EventDetail, EventRole, Participation,
     RangeOccurrence,
@@ -10,20 +11,18 @@ use postio_storage::store::Connection;
 use postio_sync::calendar::{AHEAD, BEHIND, MARGIN, expanded, failed, occurrences, set_expanded};
 pub use postio_sync::calendar::{Expanded, NewObject, store_object, store_object_on};
 
-pub async fn agenda_page<Z: TimeZone>(
+pub async fn agenda_page(
     database: &Store,
     anchor: AgendaAnchor,
     limit: u32,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &TimeZone,
+    now: Timestamp,
 ) -> Result<Vec<AgendaEntry>, StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     let window = expanded(&connection, now).await?;
     let at = match anchor {
-        AgendaAnchor::From(at) => postio_model::chrono_bridge::from_timestamp(at),
-        AgendaAnchor::After(cursor) | AgendaAnchor::Before(cursor) => {
-            postio_model::chrono_bridge::from_timestamp(cursor.start)
-        }
+        AgendaAnchor::From(at) => at,
+        AgendaAnchor::After(cursor) | AgendaAnchor::Before(cursor) => cursor.start,
     };
     if at + MARGIN > window.until || at - MARGIN < window.from {
         widen(&connection, window, at, zone).await?;
@@ -122,12 +121,12 @@ pub async fn calendar_sync(
     Ok(accounts)
 }
 
-pub async fn occurrences_in<Z: TimeZone>(
+pub async fn occurrences_in(
     database: &Store,
     from: jiff::Timestamp,
     to: jiff::Timestamp,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &TimeZone,
+    now: Timestamp,
 ) -> Result<Vec<RangeOccurrence>, StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     let to = to.min(
@@ -141,11 +140,11 @@ pub async fn occurrences_in<Z: TimeZone>(
         .map_err(failed)
 }
 
-pub async fn clashes<Z: TimeZone>(
+pub async fn clashes(
     database: &Store,
     query: ClashQuery,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &TimeZone,
+    now: Timestamp,
 ) -> Result<Vec<RangeOccurrence>, StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     let calendars = CalendarRepository::new(&connection);
@@ -163,15 +162,15 @@ pub async fn clashes<Z: TimeZone>(
     calendars.clashes(start, end, &uid).await.map_err(failed)
 }
 
-async fn reach<Z: TimeZone>(
+async fn reach(
     connection: &Connection,
     from: jiff::Timestamp,
     to: jiff::Timestamp,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &TimeZone,
+    now: Timestamp,
 ) -> Result<(), StoreError> {
     let mut window = expanded(connection, now).await?;
-    for at in [from, to].map(postio_model::chrono_bridge::from_timestamp) {
+    for at in [from, to] {
         if at + MARGIN > window.until || at - MARGIN < window.from {
             widen(connection, window, at, zone).await?;
             window = expanded(connection, now).await?;
@@ -310,11 +309,11 @@ fn participation(partstat: postio_calendar::PartStat) -> Participation {
     }
 }
 
-async fn widen<Z: TimeZone>(
+async fn widen(
     connection: &Connection,
     window: Expanded,
-    at: DateTime<Utc>,
-    zone: &Z,
+    at: Timestamp,
+    zone: &TimeZone,
 ) -> Result<(), StoreError> {
     let wider = Expanded {
         from: window.from.min(at - BEHIND),
@@ -382,12 +381,12 @@ pub async fn event_conflict(
         .map_err(failed)
 }
 
-pub async fn resolve_conflict<Z: TimeZone + Sync>(
+pub async fn resolve_conflict(
     database: &Store,
     event: postio_model::ids::EventId,
     resolution: &postio_model::calendar::ConflictResolution,
-    zone: &Z,
-    now: DateTime<Utc>,
+    zone: &TimeZone,
+    now: Timestamp,
 ) -> Result<(), StoreError> {
     let connection = database.connect().await.map_err(failed)?;
     postio_sync::caldav::resolve_conflict(&connection, event, resolution, now, zone)

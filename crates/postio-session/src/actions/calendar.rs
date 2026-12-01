@@ -91,8 +91,8 @@ async fn put(
             my_partstat: like.and_then(|held| held.my_partstat.clone()),
             source_message: like.and_then(|held| held.source_message),
         },
-        &chrono::Local,
-        now,
+        &jiff::tz::TimeZone::system(),
+        postio_model::chrono_bridge::to_timestamp(now),
     )
     .await
     .map_err(|error| CommandError::rejected(error.to_string()))
@@ -155,19 +155,15 @@ async fn organiser(
 }
 
 fn edits(target: &EventTarget, fields: &EventFields) -> Edits {
-    let shift = postio_model::chrono_bridge::from_duration(
-        fields.start.duration_since(target.occurrence.start),
-    );
+    let shift = fields.start.duration_since(target.occurrence.start);
     Edits {
         title: Some(fields.title.clone()),
         location: Some(fields.location.clone()),
         notes: Some(fields.notes.clone()),
         start: None,
         end: None,
-        shift: (shift != Duration::zero()).then_some(shift),
-        length: Some(postio_model::chrono_bridge::from_duration(
-            fields.end.duration_since(fields.start),
-        )),
+        shift: (!shift.is_zero()).then_some(shift),
+        length: Some(fields.end.duration_since(fields.start)),
     }
 }
 
@@ -206,8 +202,8 @@ impl Actions {
                     &NewEvent {
                         uid: postio_model::outgoing::unique_at("postio.invalid"),
                         title: fields.title.clone(),
-                        start: postio_model::chrono_bridge::from_timestamp(fields.start),
-                        end: postio_model::chrono_bridge::from_timestamp(fields.end),
+                        start: fields.start,
+                        end: fields.end,
                         all_day: fields.all_day,
                         location: fields.location.clone(),
                         notes: fields.notes.clone(),
@@ -215,8 +211,8 @@ impl Actions {
                         attendees: fields.attendees.clone(),
                         alarm_minutes: fields.minutes_before,
                     },
-                    now,
-                    &chrono::Local,
+                    postio_model::chrono_bridge::to_timestamp(now),
+                    &jiff::tz::TimeZone::system(),
                 );
                 let event = put(&connection, calendar, &ics, None, now).await?;
                 let change = record(
@@ -237,7 +233,7 @@ impl Actions {
                     &before.object,
                     &edits(target, fields),
                     &scope,
-                    &chrono::Local,
+                    &jiff::tz::TimeZone::system(),
                 )
                 .map_err(refused)?;
                 let inverse = self
@@ -467,12 +463,18 @@ impl Actions {
         let scope = scope_of(target, scope, before.recurs)?;
         let edits = Edits {
             shift: Some(
-                start - postio_model::chrono_bridge::from_timestamp(target.occurrence.start),
+                postio_model::chrono_bridge::to_timestamp(start)
+                    .duration_since(target.occurrence.start),
             ),
             ..Edits::default()
         };
-        let edited = postio_calendar::patch(&before.object, &edits, &scope, &chrono::Local)
-            .map_err(refused)?;
+        let edited = postio_calendar::patch(
+            &before.object,
+            &edits,
+            &scope,
+            &jiff::tz::TimeZone::system(),
+        )
+        .map_err(refused)?;
         let mut inverse = self
             .replace(
                 &connection,

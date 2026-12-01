@@ -29,8 +29,8 @@ async fn a_hostile_event_is_stored_listed_opened_and_found_with_no_connection() 
             my_partstat: None,
             source_message: None,
         },
-        &Utc,
-        now,
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now),
     )
     .await
     .expect("stored");
@@ -38,8 +38,8 @@ async fn a_hostile_event_is_stored_listed_opened_and_found_with_no_connection() 
         &database,
         AgendaAnchor::From(postio_model::chrono_bridge::to_timestamp(now)),
         10,
-        &Utc,
-        now,
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now),
     )
     .await
     .expect("a page");

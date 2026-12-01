@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Local, TimeDelta, TimeZone, Utc};
+use chrono::{DateTime, TimeDelta, Utc};
 use postio_ai::NeedsActionModel;
 use postio_calendar::Invitation;
 use postio_classify::{
@@ -343,8 +343,8 @@ async fn follow_answered(
                 my_partstat: Some(partstat),
                 source_message: Some(message),
             },
-            &Local,
-            now,
+            &jiff::tz::TimeZone::system(),
+            postio_model::chrono_bridge::to_timestamp(now),
         )
         .await
         .map(|_| ())
@@ -470,16 +470,13 @@ async fn mark_invitation(
                 Some(InviteAnswer::Accepted | InviteAnswer::Accepting)
             )
             && held.starts_at.is_some()
-            && held.starts_at
-                != Some(postio_model::chrono_bridge::to_timestamp(
-                    newest.starts_at.instant_in(&Local),
-                ))
+            && held.starts_at != Some(newest.starts_at.instant_in(&jiff::tz::TimeZone::system()))
         {
             moved_from = held.starts_at;
         }
     }
     for (member, _) in &event {
-        let marker = invitation_marker(*member, newest, now, &Local);
+        let marker = invitation_marker(*member, newest, now, &jiff::tz::TimeZone::system());
         if markers.insert(&marker).await? {
             continue;
         }
@@ -500,17 +497,17 @@ async fn mark_invitation(
 
 /// Floating and all-day times are placed in `zone`. A cancelled event, or one that is over, offers
 /// no answer.
-fn invitation_marker<Tz: TimeZone>(
+fn invitation_marker(
     message: MessageId,
     invitation: &Invitation,
     now: DateTime<Utc>,
-    zone: &Tz,
+    zone: &jiff::tz::TimeZone,
 ) -> Marker {
     let state = if invitation.cancelled {
         InviteState::Cancelled
     } else if invitation
         .last_end()
-        .is_some_and(|end| end.instant_in(zone) <= now)
+        .is_some_and(|end| end.instant_in(zone) <= postio_model::chrono_bridge::to_timestamp(now))
     {
         InviteState::Past
     } else {
@@ -522,19 +519,13 @@ fn invitation_marker<Tz: TimeZone>(
         source: MarkerSource::Calendar,
         span: None,
         excerpt: None,
-        starts_at: Some(postio_model::chrono_bridge::to_timestamp(
-            invitation.starts_at.instant_in(zone),
-        )),
-        ends_at: Some(postio_model::chrono_bridge::to_timestamp(
-            invitation.ends_at.instant_in(zone),
-        )),
+        starts_at: Some(invitation.starts_at.instant_in(zone)),
+        ends_at: Some(invitation.ends_at.instant_in(zone)),
         due_at: None,
         invite: Some(InviteIdentity {
             uid: invitation.uid.clone(),
             sequence: i64::from(invitation.sequence),
-            stamp: invitation
-                .stamp
-                .map(postio_model::chrono_bridge::to_timestamp),
+            stamp: invitation.stamp,
         }),
         invite_state: Some(state),
         answer: None,

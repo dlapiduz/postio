@@ -86,8 +86,8 @@ async fn put(database: &Store, calendar: CalendarId, ics: &[u8], partstat: Optio
             my_partstat: partstat.map(str::to_owned),
             source_message: None,
         },
-        &Utc,
-        now(),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
     )
     .await
     .expect("stored");
@@ -99,9 +99,15 @@ async fn store(database: &Store, ics: &[u8]) {
 }
 
 async fn within(database: &Store, from: DateTime<Utc>, to: DateTime<Utc>) -> Vec<RangeOccurrence> {
-    occurrences_in(database, to_timestamp(from), to_timestamp(to), &Utc, now())
-        .await
-        .expect("a range")
+    occurrences_in(
+        database,
+        to_timestamp(from),
+        to_timestamp(to),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    )
+    .await
+    .expect("a range")
 }
 
 fn titles(rows: &[RangeOccurrence]) -> Vec<&str> {
@@ -567,9 +573,14 @@ async fn an_occurrence_clashes_with_timed_events_that_overlap_it_and_not_with_ba
     let database = clash_world().await;
     let review = first_of(&database, "Review").await;
 
-    let found = clashes(&database, ClashQuery::Occurrence(review), &Utc, now())
-        .await
-        .expect("clashes");
+    let found = clashes(
+        &database,
+        ClashQuery::Occurrence(review),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    )
+    .await
+    .expect("clashes");
 
     assert_eq!(titles(&found), ["Early and long", "Overlaps"]);
 }
@@ -579,9 +590,14 @@ async fn clashes_leave_out_all_day_declined_and_cancelled_events_and_the_event_i
     let database = clash_world().await;
     let review = first_of(&database, "Review").await;
 
-    let found = clashes(&database, ClashQuery::Occurrence(review), &Utc, now())
-        .await
-        .expect("clashes");
+    let found = clashes(
+        &database,
+        ClashQuery::Occurrence(review),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    )
+    .await
+    .expect("clashes");
 
     for left_out in ["Holiday", "Declined", "Cancelled", "Review", "Back to back"] {
         assert!(
@@ -602,8 +618,8 @@ async fn a_proposed_time_not_yet_stored_clashes_with_what_it_overlaps() {
             end: instant(10, 5, 12, 0),
             uid: None,
         },
-        &Utc,
-        now(),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
     )
     .await
     .expect("clashes");
@@ -622,8 +638,8 @@ async fn an_invitation_s_own_uid_already_stored_on_another_calendar_does_not_cla
             end: instant(10, 5, 11, 0),
             uid: Some("over@example.com".to_owned()),
         },
-        &Utc,
-        now(),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
     )
     .await
     .expect("clashes");
@@ -635,10 +651,22 @@ async fn an_invitation_s_own_uid_already_stored_on_another_calendar_does_not_cla
 async fn a_clash_costs_a_fixed_number_of_statements() {
     let database = clash_world().await;
     let review = first_of(&database, "Review").await;
-    let _ = clashes(&database, ClashQuery::Occurrence(review), &Utc, now()).await;
+    let _ = clashes(
+        &database,
+        ClashQuery::Occurrence(review),
+        &jiff::tz::TimeZone::UTC,
+        postio_model::chrono_bridge::to_timestamp(now()),
+    )
+    .await;
 
     let counts = counted_async(|| async {
-        let _ = clashes(&database, ClashQuery::Occurrence(review), &Utc, now()).await;
+        let _ = clashes(
+            &database,
+            ClashQuery::Occurrence(review),
+            &jiff::tz::TimeZone::UTC,
+            postio_model::chrono_bridge::to_timestamp(now()),
+        )
+        .await;
     })
     .await;
 
