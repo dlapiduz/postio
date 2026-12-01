@@ -35,8 +35,6 @@ postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::OpenSettings # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Intent::ProposalReview # the Mac's cleanup review is PostioKit work (#2372), built on a Mac
-postio-ffi Intent::ProposalsWaiting # the Mac's cleanup review is PostioKit work (#2372), built on a Mac
 postio-ffi Intent::Quit
 postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CaptureDue

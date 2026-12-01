@@ -391,7 +391,8 @@ final class Engine {
         _ = keymapVersion
         // On while the controller's `!` heading stands (`toggle_has_action`).
         return HeaderStripWords(
-            strip: focusStrip, place: places?.placeName ?? "Inbox", hasActionOn: focus.heading != nil
+            strip: focusStrip, place: places?.placeName ?? "Inbox",
+            hasActionOn: focus.heading != nil, proposals: proposals.waiting
         ) {
             [weak self] command in self?.session?.binding(for: command)
         }
@@ -1211,6 +1212,8 @@ final class Engine {
 
     let keyMap = KeyMapModel()
 
+    let proposals = ProposalModel()
+
     func keyMapDismissed() {
         guard keyMap.closedByToolkit() else { return }
         session?.focusSurfaceClosed(.keyMap)
@@ -1249,8 +1252,7 @@ final class Engine {
         session?.setReachableAccounts(VouchedFor.accounts(accounts, offline: session?.isOffline ?? true))
     }
 
-    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not
-    /// exist.
+    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not exist.
     private func openConfigFile() {
         guard let path = try? settingsPath() else {
             complain("Postio could not work out where its configuration file lives.")
@@ -1295,6 +1297,7 @@ final class Engine {
         // Before the surfaces: the controller put it on its stack, so its opening is not reported
         // back.
         if keyMap.apply(event) != nil { return }
+        if proposals.apply(event) != nil { return }
         if let change = picker?.apply(event) {
             apply(change)
             return

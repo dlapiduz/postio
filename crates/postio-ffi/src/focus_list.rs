@@ -84,8 +84,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
 }
 
 impl SurfaceKindFfi {
-    /// The controller's kind, as the boundary names it; `None` for one this
-    /// build does not draw.
+    /// The controller's kind, as the boundary names it; `None` for one this build does not draw.
     fn of(kind: postio_focus::SurfaceKind) -> Option<Self> {
         use postio_focus::SurfaceKind as Kind;
         Some(match kind {
@@ -203,8 +202,7 @@ pub struct FocusRowFfi {
     pub threads: Vec<i64>,
     pub sender: String,
     /// The address of the sender the column names first: what a click on
-    /// the name asks the popover about. `None` for a digest, or a message
-    /// with no sender.
+    /// the name asks the popover about. `None` for a digest, or a message with no sender.
     pub from_address: Option<String>,
     pub subject: String,
     pub preview: Option<String>,
@@ -1094,6 +1092,10 @@ impl FocusDriver {
             Intent::RenameFolder { token, name } => {
                 self.say(UiEvent::FocusRenameFolder { token, name });
             }
+            Intent::ProposalsWaiting(line) => self.say(UiEvent::FocusProposalsWaiting { line }),
+            Intent::ProposalReview(view) => self.say(UiEvent::FocusProposalReview {
+                view: view.map(|view| (&*view).into()),
+            }),
             Intent::ShowFiltered => self.say(UiEvent::FocusShowFiltered),
             Intent::Run(command) => self.say(UiEvent::FocusRun {
                 command: command.to_string(),
