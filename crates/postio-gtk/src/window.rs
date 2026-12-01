@@ -158,6 +158,7 @@ mod imp {
         pub calendar: RefCell<Option<Rc<crate::calendar::AgendaView>>>,
         pub calendar_size: Cell<(i32, i32)>,
         pub calendar_window: RefCell<Option<(adw::Window, Rc<crate::calendar::AgendaView>)>>,
+        pub composer_popped: Cell<bool>,
         pub results: RefCell<Option<Rc<crate::results::ResultsPane>>>,
         pub contacts_io: RefCell<Option<postio_ui::contacts_io::IoSheetView>>,
         pub contact_popover:
@@ -251,6 +252,7 @@ mod imp {
                 calendar: RefCell::default(),
                 calendar_size: Cell::new((900, 700)),
                 calendar_window: RefCell::default(),
+                composer_popped: Cell::new(false),
                 results: RefCell::default(),
                 contacts_io: RefCell::default(),
                 contact_popover: RefCell::default(),
@@ -679,6 +681,13 @@ impl FocusWindow {
     /// The whole keyboard path in one call: a test presses a key through it without synthesizing a
     /// GDK event, which GTK4 gives no supported way to do.
     pub fn handle_key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
+        // As the Calendar window's keys are: the controller's focused window decides, so a key
+        // here before that window's activation is told is still the composition's.
+        if self.key_context() == KeyContext::ComposerWindow
+            && let Some(compose) = self.compose()
+        {
+            return compose.composer().handle_key(key, state);
+        }
         // A picker at the row has the keyboard: its keys are the picker context's. The row menu has
         // it while up: Escape closes it, a verb's key runs that verb, and the arrows and Enter walk
         // and press its items as GTK does.
@@ -751,7 +760,8 @@ impl FocusWindow {
             return match outcome {
                 Outcome::Command(id) => match id.parse::<CommandId>() {
                     Ok(
-                        id @ (CommandId::ReplyToLatest
+                        id @ (CommandId::PopOut
+                        | CommandId::ReplyToLatest
                         | CommandId::ShowNewer
                         | CommandId::ExpandQuoted
                         | CommandId::ForwardWhat1
@@ -961,7 +971,7 @@ impl FocusWindow {
 
     /// The open message's More menu and find are said first: Back closes them before it closes the
     /// message.
-    fn run_in_controller(&self, command: CommandId) {
+    pub(crate) fn run_in_controller(&self, command: CommandId) {
         let Some(pane) = self.pane() else {
             return;
         };
@@ -1021,6 +1031,14 @@ impl FocusWindow {
             SurfaceKind::Contacts => self.show_mail(),
             SurfaceKind::Calendar => self.show_mail(),
             SurfaceKind::ContactPopover => self.close_contact_popover(),
+            SurfaceKind::Composer => {
+                if let Some(compose) = self
+                    .compose()
+                    .filter(|compose| compose.composer().is_open())
+                {
+                    compose.composer().close();
+                }
+            }
             SurfaceKind::ThreadMenu => {
                 if let Some(menu) = self.imp().thread_menu.borrow().as_ref() {
                     menu.close();
@@ -2328,8 +2346,17 @@ impl FocusWindow {
                 }
             }
             Intent::CalendarWindow(open) => self.calendar_window(*open),
+            Intent::ComposerWindow(open) => self.composer_window(*open),
             Intent::PresentWindow(postio_focus::Window::Calendar) => {
                 if let Some((host, _)) = self.imp().calendar_window.borrow().as_ref() {
+                    host.present();
+                }
+            }
+            Intent::PresentWindow(postio_focus::Window::Composer) => {
+                if let Some(host) = self
+                    .compose()
+                    .and_then(|compose| compose.composer().detached_window())
+                {
                     host.present();
                 }
             }
@@ -5762,6 +5789,61 @@ impl FocusWindow {
                 tracing::warn!("the calendar window's state was not saved");
             }
         });
+    }
+
+    // The controller's surfaces are told nothing here: it moved the composer off its stack, or
+    // back on, itself.
+    fn composer_window(&self, open: bool) {
+        let Some(compose) = self.compose() else {
+            return;
+        };
+        let imp = self.imp();
+        imp.composer_popped.set(open);
+        {
+            let mut surfaces = imp.surfaces.borrow_mut();
+            surfaces.retain(|kind| *kind != SurfaceKind::Composer);
+            if !open {
+                surfaces.push(SurfaceKind::Composer);
+            }
+        }
+        if !open {
+            compose.composer().attach();
+            return;
+        }
+        compose.composer().detach();
+        if let Some(host) = compose.composer().detached_window() {
+            host.connect_is_active_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |host| {
+                    if host.is_active()
+                        && let Some(pane) = window.pane()
+                    {
+                        pane.feed().input(postio_focus::Input::WindowFocused(
+                            postio_focus::Window::Composer,
+                        ));
+                    }
+                }
+            ));
+        }
+    }
+
+    pub(crate) fn toggle_composer_window(&self) {
+        self.run_in_controller(if self.imp().composer_popped.get() {
+            CommandId::PopIn
+        } else {
+            CommandId::PopOut
+        });
+    }
+
+    // However it closed (Send, Esc, its X), a popped-out composition is the controller's to end.
+    pub(crate) fn composer_closed(&self) {
+        if self.imp().composer_popped.replace(false)
+            && let Some(pane) = self.pane()
+        {
+            pane.feed()
+                .input(postio_focus::Input::SurfaceClosed(SurfaceKind::Composer));
+        }
     }
 
     pub fn calendar_window_open(&self) -> bool {

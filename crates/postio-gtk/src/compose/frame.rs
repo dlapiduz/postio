@@ -37,7 +37,7 @@ pub struct Frame {
     subtitle: gtk::Label,
     summary: RefCell<String>,
     note: RefCell<String>,
-    detach: gtk::Button,
+    pub detach: gtk::Button,
     send_later: gtk::Button,
     send_later_menu: gtk::PopoverMenu,
     send: gtk::Button,
@@ -176,11 +176,6 @@ impl Frame {
             composer,
             move |_| composer.dispatch(CommandId::AttachFile)
         ));
-        self.detach.connect_clicked(glib::clone!(
-            #[weak]
-            composer,
-            move |_| composer.dispatch(CommandId::DetachComposer)
-        ));
 
         // Rebuilt as the menu opens: the presets are relative to the moment it does.
         let frame = Rc::downgrade(self);
@@ -245,7 +240,7 @@ impl Frame {
         );
         self.draw_remind(self.remind_at.get());
         self.detach
-            .set_tooltip_text(Some(&match key(CommandId::DetachComposer) {
+            .set_tooltip_text(Some(&match key(CommandId::PopOut) {
                 Some(key) => format!("Write in a window of its own ({key})"),
                 None => "Write in a window of its own".to_owned(),
             }));
@@ -368,7 +363,7 @@ impl Frame {
             CommandId::Send,
             CommandId::ScheduleSend,
             CommandId::AttachFile,
-            CommandId::DetachComposer,
+            CommandId::PopOut,
             CommandId::RemindIfNoReply,
         ]
     }

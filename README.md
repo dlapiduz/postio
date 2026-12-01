@@ -247,10 +247,9 @@ with its activation log in Privacy settings, and repairing an account
 whose credential has expired, by password or by browser, whichever it
 broke by.
 
-**Deliberately not on the Mac:** three commands its design has no place
-for — `detach_composer` (compose is already a window of its own),
-`next_scope` (the sidebar lists every account at once, so there is no account
-strip to cycle), and `darken_message` (a newsletter is drawn on its own light
+**Deliberately not on the Mac:** two commands its design has no place
+for — `next_scope` (the sidebar lists every account at once, so there is no
+account strip to cycle) and `darken_message` (a newsletter is drawn on its own light
 paper inside the dark window instead, as canvas 20 draws it). They are absent
 from its menus, palette and cheat sheet rather than drawn and dead.
 

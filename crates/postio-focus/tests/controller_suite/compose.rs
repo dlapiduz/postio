@@ -5,7 +5,7 @@ use postio_config::paths::Platform;
 use postio_core::{Command, CommandId};
 use postio_focus::{
     ComposerKind, Effect, FocusController, Input, Intent, Policy, Reply, Request, RowFacts, Rows,
-    SurfaceKind, Ticket, ToastKind,
+    SurfaceKind, Ticket, ToastKind, Window,
 };
 use postio_model::listing::{MessageSummary, ThreadSummary};
 use postio_model::{AccountId, DraftId, DraftState, EmailAddress, MessageId, ThreadId};
@@ -665,4 +665,118 @@ fn a_composer_the_frontend_opened_itself_is_saved_on_closing_too() {
 fn edits_with_no_composer_open_set_no_timer() {
     let mut focus = mac();
     assert!(focus.handle(Input::ComposerEdited).is_empty());
+}
+
+fn focused(focus: &mut FocusController, window: Window, rows: &List) {
+    let _ = focus.handle_on(Input::WindowFocused(window), rows);
+}
+
+#[test]
+fn pop_out_gives_the_composition_its_own_window_and_pop_in_brings_it_back() {
+    let rows = List::received(1);
+    let mut focus = linux();
+    let _ = composing(&mut focus, &rows);
+
+    let out = run(&mut focus, CommandId::PopOut, &rows);
+    assert_eq!(
+        shown_but_the_footer(&out),
+        vec![
+            Intent::ComposerWindow(true),
+            Intent::PresentWindow(Window::Composer)
+        ],
+        "moved whole: nothing closed, nothing saved"
+    );
+    assert_eq!(focus.key_context(), KeyContext::ComposerWindow);
+    assert_eq!(
+        timers(&focus.handle(Input::ComposerEdited)).len(),
+        1,
+        "the composition in its own window is the same one, still saved as it is written"
+    );
+
+    focused(&mut focus, Window::Main, &rows);
+    assert_eq!(
+        focus.key_context(),
+        KeyContext::List,
+        "the main window behind is the list's"
+    );
+    focused(&mut focus, Window::Composer, &rows);
+
+    let back = run(&mut focus, CommandId::PopIn, &rows);
+    assert_eq!(
+        shown_but_the_footer(&back),
+        vec![
+            Intent::ComposerWindow(false),
+            Intent::PresentWindow(Window::Main)
+        ]
+    );
+    assert_eq!(focus.key_context(), KeyContext::Composer);
+}
+
+#[test]
+fn close_window_in_a_popped_out_composer_closes_it_and_saves_what_was_written() {
+    let rows = List::received(1);
+    let mut focus = linux();
+    let _ = composing(&mut focus, &rows);
+    let _ = run(&mut focus, CommandId::PopOut, &rows);
+    let _ = focus.handle(Input::ComposerEdited);
+
+    let effects = run(&mut focus, CommandId::CloseWindow, &rows);
+
+    let said = shown(&effects);
+    assert!(
+        said.contains(&Intent::CloseSurface(SurfaceKind::Composer)),
+        "{said:?}"
+    );
+    assert!(!said.contains(&Intent::Quit), "the main window stays");
+    assert_eq!(saved(&effects), Some(FIRST));
+    assert_eq!(focus.focused_window(), Window::Main);
+    assert_eq!(focus.key_context(), KeyContext::List);
+}
+
+#[test]
+fn a_popped_out_composer_its_window_closed_is_saved_as_esc_saves_it() {
+    let rows = List::received(1);
+    let mut focus = linux();
+    let _ = composing(&mut focus, &rows);
+    let _ = run(&mut focus, CommandId::PopOut, &rows);
+    let _ = focus.handle(Input::ComposerEdited);
+
+    let effects = focus.handle_on(Input::SurfaceClosed(SurfaceKind::Composer), &rows);
+
+    assert_eq!(saved(&effects), Some(FIRST));
+    assert_eq!(focus.focused_window(), Window::Main);
+    assert_eq!(focus.key_context(), KeyContext::List);
+}
+
+#[test]
+fn writing_again_while_a_composer_is_popped_out_brings_its_window_forward() {
+    let rows = List::received(1);
+    let mut focus = linux();
+    let _ = composing(&mut focus, &rows);
+    let _ = run(&mut focus, CommandId::PopOut, &rows);
+    focused(&mut focus, Window::Main, &rows);
+
+    let effects = run(&mut focus, CommandId::Compose, &rows);
+
+    assert_eq!(
+        shown_but_the_footer(&effects),
+        vec![Intent::PresentWindow(Window::Composer)],
+        "one composition at a time, and this one is not replaced"
+    );
+    assert_eq!(focus.key_context(), KeyContext::ComposerWindow);
+}
+
+#[test]
+fn on_the_mac_pop_out_leaves_the_composer_where_it_is() {
+    let rows = List::received(1);
+    let mut focus = mac();
+    let _ = composing(&mut focus, &rows);
+
+    let effects = run(&mut focus, CommandId::PopOut, &rows);
+
+    assert!(
+        shown_but_the_footer(&effects).is_empty(),
+        "the Mac's compose is a window of its own already: {effects:?}"
+    );
+    assert_eq!(focus.key_context(), KeyContext::Composer);
 }

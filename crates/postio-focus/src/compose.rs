@@ -12,7 +12,7 @@ use postio_ui::focus_target;
 
 use crate::cursor::Rows;
 use crate::feed::Step;
-use crate::{DraftEdit, FocusController, Intent, Request, SurfaceKind, ToastKind};
+use crate::{DraftEdit, FocusController, Intent, Request, SurfaceKind, ToastKind, Window};
 
 /// A burst of keystrokes is one save; a crash loses at most this much of a sentence.
 pub const AUTOSAVE: Duration = Duration::from_millis(1500);
@@ -75,6 +75,7 @@ pub(crate) struct Compose {
     timers: u64,
     ending: Vec<u64>,
     no_account: bool,
+    pub(crate) popped: bool,
 }
 
 impl Compose {
@@ -224,6 +225,11 @@ impl FocusController {
         message: Option<MessageId>,
         rows: Option<&dyn Rows>,
     ) -> Vec<Step> {
+        // One composition at a time: the one in its own window is not replaced behind its back.
+        if self.compose.popped {
+            self.focused = Window::Composer;
+            return vec![Step::Show(Intent::PresentWindow(Window::Composer))];
+        }
         if kind == ComposerKind::New && self.compose.no_account {
             return vec![Step::Show(Intent::Toast {
                 text: focus_target::NO_ACCOUNT_TO_WRITE_FROM.to_owned(),
@@ -537,7 +543,10 @@ impl FocusController {
     /// The composer left the stack some way the controller did not take it off (its window's close
     /// button, another window replacing it (M4)): its composition ends, saved.
     pub(crate) fn composer_gone(&mut self) -> Vec<Step> {
-        if self.compose.open.is_none() || self.surfaces.has(SurfaceKind::Composer) {
+        if self.compose.open.is_none()
+            || self.compose.popped
+            || self.surfaces.has(SurfaceKind::Composer)
+        {
             return Vec::new();
         }
         self.end_composition()

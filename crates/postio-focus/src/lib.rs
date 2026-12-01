@@ -530,6 +530,7 @@ pub enum Intent {
     CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),
     Section(Section),
     CalendarWindow(bool),
+    ComposerWindow(bool),
     PresentWindow(Window),
     ContactsRows {
         first: u32,
@@ -1314,8 +1315,15 @@ impl FocusController {
                     Window::Calendar,
                 ))])
             }
+            Input::Command(id) if self.focused == Window::Composer && self.composer_popped() => {
+                let steps = self.composer_window_command(id, rows);
+                self.effects(steps)
+            }
             Input::Command(CommandId::PopOut)
-                if self.surfaces.top() == Some(SurfaceKind::Calendar) =>
+                if matches!(
+                    self.surfaces.top(),
+                    Some(SurfaceKind::Calendar | SurfaceKind::Composer)
+                ) =>
             {
                 let steps = self.pop_out();
                 self.effects(steps)
@@ -1362,6 +1370,9 @@ impl FocusController {
                 let mut steps = Vec::new();
                 if kind == SurfaceKind::Picker {
                     steps.extend(self.picker_gone(false));
+                }
+                if kind == SurfaceKind::Composer {
+                    self.popped_composer_closed();
                 }
                 steps.extend(self.surfaces.closed(kind));
                 self.forget_closed();
@@ -2003,6 +2014,9 @@ impl FocusController {
         }
         if self.focused == Window::Calendar && self.calendar_popped() {
             return postio_ui::keymap::KeyContext::CalendarWindow;
+        }
+        if self.focused == Window::Composer && self.composer_popped() {
+            return postio_ui::keymap::KeyContext::ComposerWindow;
         }
         if self.surfaces.top().is_none() && self.results.is_some() {
             return postio_ui::keymap::KeyContext::Results;

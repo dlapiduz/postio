@@ -16,8 +16,6 @@ pub enum Context {
     /// messages inside the stack.
     Conversation,
     Reader,
-    /// One context either way: the composer is the same widget reparented
-    /// (`CommandId::DetachComposer`).
     Composer,
     Search,
     Palette,
@@ -55,6 +53,8 @@ pub enum Context {
     CalendarWindow,
     CalendarsPopover,
     CalendarConflict,
+    /// Its own, so the chord that popped the composer out (`pop_out`) brings it back in here.
+    ComposerWindow,
 }
 
 impl Context {
@@ -86,6 +86,7 @@ impl Context {
         Context::CalendarWindow,
         Context::CalendarsPopover,
         Context::CalendarConflict,
+        Context::ComposerWindow,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -114,6 +115,7 @@ impl Context {
             Context::CalendarWindow => "calendar_window",
             Context::CalendarsPopover => "calendars_popover",
             Context::CalendarConflict => "calendar_conflict",
+            Context::ComposerWindow => "composer_window",
         }
     }
 

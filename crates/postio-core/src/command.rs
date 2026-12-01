@@ -271,8 +271,6 @@ commands! {
     AttachFile {
         path: Option<PathBuf> = None,
     } => "attach_file",
-    /// Detaching moves the draft rather than forking it. Purely a view concern.
-    DetachComposer => "detach_composer",
     /// Raising always works; putting away only works while both fields are empty, since a hidden
     /// row holding addresses would still send to them.
     /// Otherwise the keyboard moves to `Cc`.

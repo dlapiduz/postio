@@ -229,6 +229,11 @@ pub trait ComposerHost {
     fn add_action(&self, action: &gio::SimpleAction);
     fn connect_command(&self, handler: Box<dyn Fn(CommandId)>);
     fn keymap(&self) -> Keymap;
+    /// `true` when the host ran `id` itself: moving or closing the window the composer is in is
+    /// the host's, not the composer's.
+    fn window_command(&self, _id: CommandId) -> bool {
+        false
+    }
 }
 
 /// Narrower than the main window: one message being written, not a mail client.
@@ -1378,7 +1383,9 @@ impl Composer {
         // subscriber: with several composers open `Send` would send every draft (ADR 0034).
         match holder.command_for_key(key, state, &host) {
             Some(id) => {
-                self.dispatch(id);
+                if !holder.window_command(id) {
+                    self.dispatch(id);
+                }
                 glib::Propagation::Stop
             }
             None => holder.handle_key(key, state, &host),
@@ -1443,7 +1450,6 @@ impl Composer {
             CommandId::DiscardDraft if self.is_open() => self.request_discard(),
             CommandId::AttachFile if self.is_open() => self.open_file_chooser(),
             CommandId::InsertImage if self.is_open() => self.open_image_chooser(),
-            CommandId::DetachComposer if self.is_open() => self.toggle_detached(),
             CommandId::CopyFields if self.is_open() => self.toggle_copy_fields(),
             CommandId::Back if self.is_open() => {
                 self.close();
