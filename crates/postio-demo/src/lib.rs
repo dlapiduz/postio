@@ -1026,6 +1026,9 @@ pub async fn first_sync_demo() -> (Store, AccountId) {
     for folder in ["Archive", "Sent", "Drafts", "Trash"] {
         postio_storage::test_support::mailbox(&connection, &account, folder).await;
     }
+    postio_index::index::ensure_schema(&connection)
+        .await
+        .expect("the search index");
     drop(connection);
     (database, account.id)
 }

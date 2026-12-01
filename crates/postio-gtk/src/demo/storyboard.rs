@@ -607,7 +607,10 @@ fn wait_for_first_page(window: &FocusWindow, seed: Seed) {
             let rows = pane.rows_on_screen();
             !rows.is_empty() && rows.iter().all(|row| !row.drawn().texts.is_empty())
         });
-        if drawn || (seed == Seed::Empty && window.observe().rows.count == Some(0)) {
+        if drawn
+            || (matches!(seed, Seed::Empty | Seed::FirstSync)
+                && window.observe().rows.count == Some(0))
+        {
             break;
         }
         context.iteration(true);
