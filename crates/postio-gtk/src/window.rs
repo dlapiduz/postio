@@ -5812,6 +5812,10 @@ impl FocusWindow {
         }
         compose.composer().detach();
         if let Some(host) = compose.composer().detached_window() {
+            // The main window's and the dialog's classes: the composer's type and styles are
+            // scoped to them, so the same composer looks the same in either host.
+            host.add_css_class("focus-window");
+            host.add_css_class(crate::compose::NAME);
             host.connect_is_active_notify(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
@@ -6693,6 +6697,7 @@ impl FocusWindow {
         let popped = self.calendar_window_agenda();
         let focused = match self.pane().map(|pane| pane.feed().focused_window()) {
             Some(postio_focus::Window::Calendar) if popped.is_some() => "calendar",
+            Some(postio_focus::Window::Composer) if imp.composer_popped.get() => "composer",
             _ => "main",
         };
         app.insert(

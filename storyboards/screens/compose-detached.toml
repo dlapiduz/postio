@@ -11,10 +11,10 @@ check   = { composer.open = true, composer.detached = false }
 
 [[step]]
 command = "pop_out"
-check   = { composer.open = true, composer.detached = true, view = "list", keyboard.region = "composer", keyboard.field = "to", keyboard.typing = true, app.focus.composer.holds_keyboard = true }
+check   = { composer.open = true, composer.detached = true, view = "list", keyboard.region = "composer", keyboard.field = "to", keyboard.typing = true, app.focus.composer.holds_keyboard = true, app.focus.window.focused = "composer" }
 expect  = "The composition is in a window of its own and still open, and the keyboard went with it: what is typed next lands in the message, not in the list behind."
 
 [[step]]
 command = "pop_in"
-check   = { composer.open = true, composer.detached = false, keyboard.region = "composer" }
+check   = { composer.open = true, composer.detached = false, keyboard.region = "composer", app.focus.window.focused = "main" }
 expect  = "The same chord puts the composition back where it was written, still open, with the keyboard in it."
