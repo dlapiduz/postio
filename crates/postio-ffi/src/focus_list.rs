@@ -1028,6 +1028,7 @@ impl FocusDriver {
             Intent::OutlineFocusFilter => self.say(UiEvent::FocusOutlineFocusFilter),
             Intent::ReplyTo(text) => self.say(UiEvent::FocusReplyTo { text }),
             Intent::KeyboardHome => self.say(UiEvent::FocusKeyboardHome),
+            Intent::TimesChanged => self.say(UiEvent::FocusTimesChanged),
             Intent::ListToTop => self.say(UiEvent::FocusListToTop),
             Intent::Toast {
                 text,

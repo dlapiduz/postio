@@ -818,4 +818,17 @@ mod tests {
         assert!(tick(&mut app).contains(&crate::app::Effect::Redraw));
         postio_ui::clock::thaw();
     }
+
+    #[test]
+    fn the_desktop_s_clock_reaches_the_controller_and_redraws_the_rows() {
+        use postio_ui::times::{HourCycle, hour_cycle};
+        let mut app = app((120, 36));
+        let effects = crate::app::update(&mut app, crate::app::Input::HourCycle(HourCycle::Twelve));
+        assert_eq!(hour_cycle(), HourCycle::Twelve);
+        assert!(effects.contains(&crate::app::Effect::Redraw), "{effects:?}");
+        let _ = crate::app::update(
+            &mut app,
+            crate::app::Input::HourCycle(HourCycle::TwentyFour),
+        );
+    }
 }

@@ -85,6 +85,12 @@ pub fn run() -> glib::ExitCode {
     }
     timeline.mark(postio_widgets::startup::Phase::Init);
 
+    // Before the first window, so its first rows are drawn in the desktop's clock.
+    let desktop_clock = crate::desktop_clock::settings();
+    if let Some(settings) = &desktop_clock {
+        postio_ui::times::set_hour_cycle(crate::desktop_clock::current(settings));
+    }
+
     let session: Rc<RefCell<Option<Session>>> = Rc::default();
     let application = application();
     application.connect_activate({
@@ -95,6 +101,9 @@ pub fn run() -> glib::ExitCode {
                 return;
             }
             let window = FocusWindow::new(Some(application));
+            if let Some(settings) = &desktop_clock {
+                crate::desktop_clock::follow(settings, &window);
+            }
             startup::time(&window, timeline.clone());
             postio_widgets::jank::install(&window);
             window.present();

@@ -219,6 +219,8 @@ pub enum Input {
     /// Unset, it is `postio_ui::clock::now()`.
     Clock(Option<jiff::ZonedDateTime>),
     ClockTick(jiff::ZonedDateTime),
+    /// The platform's 12- or 24-hour setting, at start and on every change.
+    HourCycle(postio_ui::times::HourCycle),
     PickerTyped {
         text: String,
     },
@@ -1664,6 +1666,13 @@ impl FocusController {
                 } else {
                     Vec::new()
                 }
+            }
+            Input::HourCycle(cycle) => {
+                if postio_ui::times::hour_cycle() == cycle {
+                    return Vec::new();
+                }
+                postio_ui::times::set_hour_cycle(cycle);
+                vec![Effect::Show(Intent::TimesChanged)]
             }
             Input::Clock(clock) => {
                 self.pickers.clock = clock.clone();

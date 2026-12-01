@@ -1388,6 +1388,10 @@ const CASES: &[(&str, fn())] = &[
         times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone as fn(),
     ),
     (
+        "times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message",
+        times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message as fn(),
+    ),
+    (
         "threads::right_opens_a_thread_in_place",
         threads::right_opens_a_thread_in_place as fn(),
     ),

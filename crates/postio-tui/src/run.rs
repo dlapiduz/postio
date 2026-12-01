@@ -255,6 +255,11 @@ async fn main_loop(
         let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
         loop {
             every.tick().await;
+            if let Some(cycle) = desktop_hour_cycle().await
+                && ticks.send(Input::HourCycle(cycle)).await.is_err()
+            {
+                break;
+            }
             if ticks.send(Input::ClockTick).await.is_err() {
                 break;
             }
@@ -1262,6 +1267,13 @@ mod tests {
         assert!(!said.contains("keeping your accounts"), "{said}");
     }
 
+    #[test]
+    fn gsettings_says_the_desktop_s_clock_quoted() {
+        use postio_ui::times::HourCycle;
+        assert_eq!(super::hour_cycle_said("'12h'\n"), HourCycle::Twelve);
+        assert_eq!(super::hour_cycle_said("'24h'\n"), HourCycle::TwentyFour);
+    }
+
     #[derive(Clone, Default)]
     struct Writes(std::rc::Rc<std::cell::RefCell<Vec<Vec<u8>>>>);
     impl io::Write for Writes {
@@ -1383,5 +1395,29 @@ mod waits {
         say(Waiting::Keyring);
         say(Waiting::Store);
         assert_eq!(*said.borrow(), ["Opening your mailbox…"]);
+    }
+}
+
+/// GNOME's `clock-format`, asked each minute so a change shows without a restart; `None` off GNOME.
+async fn desktop_hour_cycle() -> Option<postio_ui::times::HourCycle> {
+    let asked = tokio::task::spawn_blocking(|| {
+        std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "clock-format"])
+            .stderr(std::process::Stdio::null())
+            .output()
+    })
+    .await
+    .ok()?
+    .ok()?;
+    asked
+        .status
+        .success()
+        .then(|| hour_cycle_said(&String::from_utf8_lossy(&asked.stdout)))
+}
+
+fn hour_cycle_said(said: &str) -> postio_ui::times::HourCycle {
+    match said.trim().trim_matches('\'') {
+        "12h" => postio_ui::times::HourCycle::Twelve,
+        _ => postio_ui::times::HourCycle::TwentyFour,
     }
 }
