@@ -5768,6 +5768,14 @@ impl FocusWindow {
         self.imp().calendar_window.borrow().is_some()
     }
 
+    pub fn calendar_window_host(&self) -> Option<adw::Window> {
+        self.imp()
+            .calendar_window
+            .borrow()
+            .as_ref()
+            .map(|(host, _)| host.clone())
+    }
+
     pub fn calendar_window_agenda(&self) -> Option<Rc<crate::calendar::AgendaView>> {
         self.imp()
             .calendar_window
