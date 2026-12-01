@@ -436,6 +436,10 @@ const CASES: &[(&str, fn())] = &[
         compose_detach::a_detached_composer_window_holds_the_keyboard as fn(),
     ),
     (
+        "compose_detach::a_detached_composer_is_the_dialogs_width_and_column",
+        compose_detach::a_detached_composer_is_the_dialogs_width_and_column as fn(),
+    ),
+    (
         "hostile_mail::each_hostile_message_opens_and_the_app_keeps_answering",
         hostile_mail::each_hostile_message_opens_and_the_app_keeps_answering as fn(),
     ),

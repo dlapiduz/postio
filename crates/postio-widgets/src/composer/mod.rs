@@ -232,6 +232,9 @@ pub trait ComposerHost {
     fn window_command(&self, _id: CommandId) -> bool {
         false
     }
+    /// Called before the detached window is first presented, holding the frame: a host may size it
+    /// from its own measure and keep that measure fitted as the window resizes.
+    fn fit_detached(&self, _window: &adw::Window) {}
 }
 
 /// Narrower than the main window: one message being written, not a mail client.
@@ -1275,6 +1278,7 @@ impl Composer {
             }
         }
         self.set_visible(true);
+        holder.fit_detached(&host);
 
         // A forwarder to the main window's resolver, so `[keys]` reaches both containers and there
         // is one keymap.

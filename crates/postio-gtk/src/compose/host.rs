@@ -30,7 +30,7 @@ pub struct DialogHost {
     pane: Rc<RefCell<Option<gtk::Box>>>,
     /// Neither the dialog nor the pane holds the surface while it is detached in a window of its
     /// own.
-    parked: Cell<bool>,
+    parked: Rc<Cell<bool>>,
 }
 
 impl DialogHost {
@@ -51,7 +51,7 @@ impl DialogHost {
             showing: Cell::new(false),
             surface,
             pane: Rc::default(),
-            parked: Cell::new(false),
+            parked: Rc::default(),
         }
     }
 
@@ -149,8 +149,13 @@ impl DialogHost {
         let dialog = self.dialog.downgrade();
         let column = self.column.downgrade();
         let pane = Rc::clone(&self.pane);
+        let parked = Rc::clone(&self.parked);
         let window = window.downgrade();
         surface.connect_layout(move |_, _, _| {
+            // A detached column follows its own window (`fit_detached`), not this one.
+            if parked.get() {
+                return;
+            }
             if let (Some(dialog), Some(column), Some(window)) =
                 (dialog.upgrade(), column.upgrade(), window.upgrade())
             {
@@ -181,6 +186,9 @@ impl ComposerHost for DialogHost {
             Some(slot) => slot.append(&self.surface),
             None => self.dialog.set_child(Some(&self.surface)),
         }
+        if let Some(window) = self.window.upgrade() {
+            self.follow(&window);
+        }
     }
 
     fn remove(&self, _composer: &Composer) {
@@ -194,6 +202,28 @@ impl ComposerHost for DialogHost {
 
     fn frame(&self) -> Option<gtk::Widget> {
         Some(self.surface.clone())
+    }
+
+    fn fit_detached(&self, window: &adw::Window) {
+        let wide = self.dialog.content_width();
+        if wide > 0 {
+            window.set_default_width(wide);
+        }
+        let column = self.column.downgrade();
+        let refit = move |window: &adw::Window| {
+            let measure = focus_dialog::column_width(
+                window.default_width(),
+                postio_body::treatment::Treatment::AppColours,
+            );
+            if let Some(column) = column.upgrade()
+                && measure > 0
+            {
+                column.set_maximum_size(measure);
+                column.set_tightening_threshold(measure);
+            }
+        };
+        refit(window);
+        window.connect_default_width_notify(refit);
     }
 
     fn take_pane(&self) {
