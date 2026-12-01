@@ -89,6 +89,7 @@ pub enum Event {
     /// several.
     SurfacedChanged,
     CalendarChanged,
+    ProposalsChanged,
     ReminderDue {
         event: postio_model::ids::EventId,
         title: String,

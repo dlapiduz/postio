@@ -33,6 +33,7 @@ pub mod net;
 pub mod operation;
 pub mod outgoing;
 pub mod promoted;
+pub mod proposal;
 pub mod reply;
 pub mod scope;
 pub mod signature;
@@ -77,8 +78,8 @@ pub use flag::{Flag, FlagSet};
 pub use headers::{Header, Headers};
 pub use ids::{
     AccountId, AddressId, AttachmentId, BlobId, ContactGroupId, ContactId, DeliveryId, DraftId,
-    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, ReminderId,
-    RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
+    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, ProposalId,
+    ReminderId, RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
 };
 pub use label::Label;
 pub use mailbox::{Mailbox, MailboxCounts, MailboxRole, RoleKind, RoleOverrides};

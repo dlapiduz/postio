@@ -19,7 +19,7 @@ postio-gtk 1541
 postio-host 578
 postio-index 541
 postio-jmap 46
-postio-mcp 71
+postio-mcp 70
 postio-model 1001
 postio-render 313
 postio-runtime 858
