@@ -24,6 +24,11 @@ const NOT_YET: &[(&str, &str)] = &[
     ("unfold_part", "specs/016-message-authenticity T023"),
     ("accept_key", "specs/016-message-authenticity T042"),
     ("forget_key", "specs/016-message-authenticity T042"),
+    // The review's own keys: its buttons are their way in, not the palette over the list.
+    ("accept_proposal", "#2371"),
+    ("dismiss_proposal", "#2371"),
+    ("next_proposal", "#2371"),
+    ("previous_proposal", "#2371"),
 ];
 
 fn key_event(chord: &Chord) -> KeyEvent {

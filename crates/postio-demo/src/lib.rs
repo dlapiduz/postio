@@ -27,10 +27,11 @@ pub enum Seed {
     Threads,
     Source,
     Signed,
+    Proposal,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 14] = [
+    pub const ALL: [Seed; 15] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -45,6 +46,7 @@ impl Seed {
         Seed::Threads,
         Seed::Source,
         Seed::Signed,
+        Seed::Proposal,
     ];
 
     pub fn id(self) -> &'static str {
@@ -63,6 +65,7 @@ impl Seed {
             Seed::Threads => "threads",
             Seed::Source => "source",
             Seed::Signed => "signed",
+            Seed::Proposal => "proposal",
         }
     }
 
@@ -102,7 +105,8 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::DraftLeftOver
         | Seed::Backfilling
         | Seed::Source
-        | Seed::Signed => {
+        | Seed::Signed
+        | Seed::Proposal => {
             let (database, account) = demo().await;
             match seed {
                 Seed::LongNewsletter => treatment_demo(&database, account, "30").await,

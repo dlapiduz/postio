@@ -513,7 +513,21 @@ async fn acting(
         ),
         None => super::config(),
     };
+    let config = if seed == Seed::Proposal {
+        format!("{config}\n{}", proposal_sharing(&database, account).await?)
+    } else {
+        config
+    };
     let mut started = super::start(database, account, &config, &config_path(name), size)?;
+    if seed == Seed::Proposal {
+        started
+            .session
+            .client()
+            .propose(account, PROPOSED.to_owned())
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|refused| format!("the demo's proposal was refused: {refused:?}"))?;
+    }
     if let Some(vault) = vault {
         started.keep(vault);
     }
@@ -534,6 +548,27 @@ async fn acting(
         wait_for_attachment_text(&started.store).await?;
     }
     Ok(started)
+}
+
+/// Pim's two conversations: enough mail to warn about attachments, little enough to see go.
+const PROPOSED: &str = "from:pim@example.net";
+
+async fn proposal_sharing(
+    store: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<String, String> {
+    use postio_storage::repository::AccountRepository;
+    let connection = store.read().await.map_err(|error| error.to_string())?;
+    let address = AccountRepository::new(&connection)
+        .get(account)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or("the demo has no account")?
+        .address
+        .address;
+    Ok(format!(
+        "[mcp.accounts.\"{address}\"]\nmailboxes = [\"*\"]\nactions = [\"propose_cleanup\"]\n"
+    ))
 }
 
 /// Without it, a file found only by its contents is a card on one runner and missing on another

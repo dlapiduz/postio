@@ -368,7 +368,7 @@ impl Fixture {
         self.open_on(self.host(), size).await
     }
 
-    async fn open_on(
+    pub async fn open_on(
         &self,
         host: Host,
         size: Option<(i32, i32)>,

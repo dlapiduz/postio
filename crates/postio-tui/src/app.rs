@@ -20,6 +20,7 @@ mod list;
 mod open;
 mod picker;
 mod places;
+mod proposal;
 mod rules;
 mod sheet;
 mod surface;
@@ -342,6 +343,7 @@ pub struct Strip {
     pub showing: Option<String>,
     pub filtered: Option<String>,
     pub rules: Option<String>,
+    pub proposals: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -1705,6 +1707,7 @@ impl App {
             showing,
             filtered,
             rules,
+            proposals: self.surfaces.proposals_waiting.clone(),
         }
     }
 
@@ -2661,6 +2664,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             app.find_key(&key)
         }
         Input::Key(key) if app.surfaces.confirm.is_some() => app.confirm_key(&key),
+        Input::Key(key) if app.surfaces.proposal.is_some() => app.proposal_key(&key),
         Input::Key(key) if app.focus == Focus::FirstRun => app.first_run_key(&key),
         Input::Key(key) if app.focus == Focus::Settings => app.settings_key(&key),
         Input::Key(key) if app.focus == Focus::Composer => app.composer_key(&key),

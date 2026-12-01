@@ -30,6 +30,7 @@ pub mod open;
 mod open_header;
 pub mod places;
 mod position_list;
+pub mod proposal;
 pub mod reading_pane;
 mod rebuild;
 pub mod results;

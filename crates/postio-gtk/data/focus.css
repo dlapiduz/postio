@@ -2460,6 +2460,51 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   color: var(--postio-ink-secondary);
 }
 
+/* ── A cleanup proposal's review (`g p`, ADR 0010) ─────────────────────── */
+.focus-proposal {
+  padding: var(--postio-space-4) var(--postio-space-6);
+}
+
+.focus-proposal-title {
+  font-size: var(--postio-text-title);
+  font-weight: bold;
+}
+
+.focus-proposal-count {
+  margin-top: var(--postio-space-2);
+  font-size: var(--postio-text-reading);
+  font-weight: bold;
+}
+
+.focus-proposal-warning {
+  color: var(--postio-warning);
+}
+
+.focus-proposal-heading {
+  margin-top: var(--postio-space-2);
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}
+
+.focus-proposal-address,
+.focus-proposal-number {
+  font-family: var(--postio-font-mono);
+  font-size: var(--postio-text-label);
+}
+
+.focus-proposal-number {
+  color: var(--postio-ink-secondary);
+}
+
+.focus-proposal-buttons {
+  margin-top: var(--postio-space-3);
+}
+
+.focus-proposal-footer {
+  font-size: var(--postio-text-label);
+  color: var(--postio-ink-secondary);
+}
+
 /* ── "Digest this sender" (screen 24): a 620 px dialog ──────────────── */
 .focus-rule-header {
   padding: var(--postio-space-2) var(--postio-space-3);

@@ -197,6 +197,7 @@ impl App {
                 | C::ExtendSelectionUp
                 | C::SelectAll
                 | C::ToggleHasAction
+                | C::GoToProposals
                 | C::Back
                 | C::AcceptInvite
                 | C::DeclineInvite
