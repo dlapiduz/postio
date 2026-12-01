@@ -55,6 +55,8 @@ pub enum Context {
     CalendarWindow,
     CalendarsPopover,
     CalendarConflict,
+    /// Its own context: `#` accepts the cleanup and `-` dismisses it, not the mail beneath.
+    Proposal,
 }
 
 impl Context {
@@ -86,6 +88,7 @@ impl Context {
         Context::CalendarWindow,
         Context::CalendarsPopover,
         Context::CalendarConflict,
+        Context::Proposal,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -114,6 +117,7 @@ impl Context {
             Context::CalendarWindow => "calendar_window",
             Context::CalendarsPopover => "calendars_popover",
             Context::CalendarConflict => "calendar_conflict",
+            Context::Proposal => "proposal",
         }
     }
 

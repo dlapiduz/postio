@@ -30,6 +30,7 @@ mod keymap;
 mod keys;
 mod live_reply;
 mod pickers;
+mod proposals;
 mod results;
 mod search_support;
 mod search_threads;

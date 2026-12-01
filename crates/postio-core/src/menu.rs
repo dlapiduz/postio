@@ -75,7 +75,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::SavedSearch1 | C::SavedSearch2 | C::SavedSearch3 | C::SavedSearch4 => Some(M::Go),
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
-        C::OpenContacts | C::GoToCalendar | C::GoToMail => Some(M::Go),
+        C::OpenContacts | C::GoToCalendar | C::GoToMail | C::GoToProposals => Some(M::Go),
         C::CalendarDay
         | C::CalendarPlan
         | C::CalendarWeek
@@ -109,7 +109,11 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::ConflictChooseTheirs
         | C::KeepMine
         | C::KeepTheirs
-        | C::SaveMix => None,
+        | C::SaveMix
+        | C::AcceptProposal
+        | C::DismissProposal
+        | C::NextProposal
+        | C::PreviousProposal => None,
         C::PopOut | C::PopIn | C::CloseWindow => Some(M::App),
         C::CalendarsPopover => Some(M::View),
         C::NextInConversation | C::PrevInConversation => Some(M::Go),
@@ -356,6 +360,7 @@ mod tests {
                 spec.contexts != crate::Context::Contacts.as_set()
                     && spec.contexts != crate::Context::CalendarsPopover.as_set()
                     && spec.contexts != crate::Context::CalendarConflict.as_set()
+                    && spec.contexts != crate::Context::Proposal.as_set()
             })
         };
         let total = counted().count();

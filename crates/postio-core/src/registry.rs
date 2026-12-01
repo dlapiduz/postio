@@ -2794,6 +2794,52 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::GoToProposals,
+        title: "Go to cleanup proposals",
+        default_binding: "g p",
+        contexts: ctx(GO_SURFACES),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::AcceptProposal,
+        title: "Accept the cleanup",
+        // Delete's own keys: accepting is that delete.
+        default_binding: "#",
+        alternate_bindings: &["Delete"],
+        contexts: Context::Proposal.as_set(),
+        destructive: true,
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissProposal,
+        title: "Dismiss the cleanup",
+        default_binding: "-",
+        contexts: Context::Proposal.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::NextProposal,
+        title: "Next proposal",
+        default_binding: "j",
+        alternate_bindings: &["Down"],
+        contexts: Context::Proposal.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PreviousProposal,
+        title: "Previous proposal",
+        default_binding: "k",
+        alternate_bindings: &["Up"],
+        contexts: Context::Proposal.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
 ];
 
 pub fn all() -> impl Iterator<Item = &'static CommandSpec> {
@@ -2976,6 +3022,17 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                 ),
                 Platform::Apple
             )
+            // The Mac's cleanup review is PostioKit work (#2372).
+            | (
+                ActionId::Builtin(
+                    C::GoToProposals
+                        | C::AcceptProposal
+                        | C::DismissProposal
+                        | C::NextProposal
+                        | C::PreviousProposal
+                ),
+                Platform::Apple
+            )
     )
 }
 
@@ -3028,7 +3085,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 31] = [
+    const NOT_ON_THE_MAC: [CommandId; 36] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::DetachComposer,
@@ -3060,6 +3117,11 @@ mod tests {
         CommandId::KeepMine,
         CommandId::KeepTheirs,
         CommandId::SaveMix,
+        CommandId::GoToProposals,
+        CommandId::AcceptProposal,
+        CommandId::DismissProposal,
+        CommandId::NextProposal,
+        CommandId::PreviousProposal,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];

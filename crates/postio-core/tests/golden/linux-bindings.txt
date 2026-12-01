@@ -282,3 +282,8 @@ conflict_choose_theirs	l | Right
 keep_mine	1
 keep_theirs	2
 save_mix	Return
+go_to_proposals	g p
+accept_proposal	# | Delete
+dismiss_proposal	-
+next_proposal	j | Down
+previous_proposal	k | Up

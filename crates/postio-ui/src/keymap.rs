@@ -400,6 +400,7 @@ pub enum KeyContext {
     CalendarWindow,
     CalendarsPopover,
     CalendarConflict,
+    Proposal,
 }
 
 impl KeyContext {
@@ -449,6 +450,7 @@ impl KeyContext {
             Self::CalendarWindow => &[Self::CalendarWindow, Self::Global],
             Self::CalendarsPopover => &[Self::CalendarsPopover, Self::Global],
             Self::CalendarConflict => &[Self::CalendarConflict, Self::Global],
+            Self::Proposal => &[Self::Proposal, Self::Global],
         }
     }
 }
@@ -482,6 +484,7 @@ impl From<Context> for KeyContext {
             Context::CalendarWindow => Self::CalendarWindow,
             Context::CalendarsPopover => Self::CalendarsPopover,
             Context::CalendarConflict => Self::CalendarConflict,
+            Context::Proposal => Self::Proposal,
         }
     }
 }
