@@ -2805,14 +2805,12 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::AcceptProposal,
         title: "Accept the cleanup",
-        // Delete's own keys: accepting is that delete.
         default_binding: "#",
         alternate_bindings: &["Delete"],
         contexts: Context::Proposal.as_set(),
         destructive: true,
         recovery: Recovery::Undo,
         requires: FOCUS_MAIL,
-        ..BASE
     },
     CommandSpec {
         id: CommandId::DismissProposal,
@@ -3022,7 +3020,6 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                 ),
                 Platform::Apple
             )
-            // The Mac's cleanup review is PostioKit work (#2372).
             | (
                 ActionId::Builtin(
                     C::GoToProposals

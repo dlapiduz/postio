@@ -52,7 +52,6 @@ const NOT_YET: &[&str] = &[
     "keep_mine",
     "keep_theirs",
     "save_mix",
-    // The review's keys act in its dialog, and `g p`'s strip control shows only while one waits.
     "go_to_proposals",
     "accept_proposal",
     "dismiss_proposal",

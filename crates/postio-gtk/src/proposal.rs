@@ -1,6 +1,3 @@
-//! A cleanup proposal's review over the list (`g p`, ADR 0010): drawn whole from the controller's
-//! `ReviewView`, its buttons running the same commands as its keys.
-
 use std::rc::Rc;
 
 use adw::prelude::*;
@@ -152,19 +149,16 @@ impl ProposalDialog {
         self.body.append(footer.widget());
     }
 
-    /// Return presses the focused button, and it must never be the delete.
-    pub fn focus_later(&self) {
+    pub fn focus_away_from_delete(&self) {
         if let Some(later) = self.later.borrow().as_ref() {
             self.dialog.set_focus(Some(later));
         }
     }
 
-    /// The count, or the line said in its place.
     pub fn headline(&self) -> String {
         self.headline.borrow().clone()
     }
 
-    /// Every line shown, top to bottom.
     pub fn texts(&self) -> Vec<String> {
         let mut said = Vec::new();
         let mut stack = vec![self.body.clone().upcast::<gtk::Widget>()];

@@ -55,7 +55,6 @@ pub enum Context {
     CalendarWindow,
     CalendarsPopover,
     CalendarConflict,
-    /// Its own context: `#` accepts the cleanup and `-` dismisses it, not the mail beneath.
     Proposal,
 }
 

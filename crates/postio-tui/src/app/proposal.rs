@@ -1,5 +1,3 @@
-//! A cleanup proposal's review over the list: its keys and buttons are the controller's commands.
-
 use crossterm::event::KeyEvent;
 use postio_core::CommandId;
 use postio_focus::{Input as Told, Intent};

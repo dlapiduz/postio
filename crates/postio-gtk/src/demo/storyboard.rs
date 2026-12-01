@@ -550,7 +550,6 @@ async fn acting(
     Ok(started)
 }
 
-/// Pim's two conversations: enough mail to warn about attachments, little enough to see go.
 const PROPOSED: &str = "from:pim@example.net";
 
 async fn proposal_sharing(

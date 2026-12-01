@@ -494,7 +494,6 @@ impl Chrome {
         caps_for(&self.proposals_key, keymap, CommandId::GoToProposals);
     }
 
-    /// `None` hides it: nothing waits.
     pub fn set_proposals(&self, line: Option<&str>) {
         self.proposals_label.set_text(line.unwrap_or_default());
         self.proposals.set_visible(line.is_some());

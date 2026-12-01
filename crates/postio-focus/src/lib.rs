@@ -553,9 +553,7 @@ pub enum Intent {
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
     ComposerDraft(Box<postio_model::Draft>),
-    /// The header strip's count; `None` when nothing waits.
     ProposalsWaiting(Option<String>),
-    /// `None` closes the review.
     ProposalReview(Option<Box<postio_ui::proposal::ReviewView>>),
 }
 

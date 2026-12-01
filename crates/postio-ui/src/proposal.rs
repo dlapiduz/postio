@@ -1,6 +1,3 @@
-//! The words of a cleanup proposal's review (ADR 0010): every line is computed by Postio from what
-//! the proposal's query matches now, never text an agent wrote.
-
 use postio_core::{CommandId, Keymap};
 use postio_model::proposal::{ProposalRefusal, ProposalReview};
 
@@ -50,7 +47,6 @@ pub struct ReviewView {
     pub senders: Vec<SenderLine>,
     pub samples: Vec<SampleLine>,
     pub warnings: Vec<String>,
-    /// A line in place of the review: nothing waiting, or why it could not be read.
     pub empty: Option<(String, String)>,
     pub buttons: Vec<ReviewButton>,
     pub footer: Vec<Hint>,
@@ -158,7 +154,6 @@ fn footer(keymap: &Keymap, accept: bool, of: usize) -> Vec<Hint> {
     said
 }
 
-/// `at` counts from 0 among the `of` waiting.
 pub fn review(
     review: &ProposalReview,
     at: usize,
@@ -233,7 +228,6 @@ pub fn nothing_waiting(keymap: &Keymap) -> ReviewView {
     }
 }
 
-/// Why a review could not be read or an accept did not run, for the person.
 pub fn refused(refusal: &ProposalRefusal) -> String {
     match refusal {
         ProposalRefusal::Full => "Ten cleanup proposals are already waiting".to_owned(),

@@ -28,10 +28,7 @@ impl Proposals {
     }
 
     fn shown(&self) -> Option<&ProposalReview> {
-        match self.review.as_ref()?.shown.as_ref()? {
-            Ok(review) => Some(review),
-            Err(_) => None,
-        }
+        self.review.as_ref()?.shown.as_ref()?.as_ref().ok()
     }
 }
 
@@ -44,7 +41,6 @@ impl FocusController {
         }
     }
 
-    /// The first count means the store is open, so what waits is read once then; events keep it.
     pub(crate) fn proposals_counted(&mut self) -> Vec<Step> {
         if std::mem::replace(&mut self.proposals.read, true) {
             Vec::new()
@@ -193,7 +189,6 @@ impl FocusController {
         }
     }
 
-    /// `id` is no longer waiting: the review moves to the one after it, or closes on the last.
     fn decided(&mut self, id: ProposalId) -> Vec<Step> {
         self.proposals.waiting.retain(|proposal| proposal.id != id);
         let mut steps = self.say_waiting();

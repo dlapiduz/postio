@@ -67,7 +67,6 @@ fn toast(effects: &[Effect]) -> Option<String> {
     })
 }
 
-/// Two wait; `g p` opens the first, as Postio counted it now.
 fn opened(focus: &mut FocusController, rows: &List) -> ReviewView {
     let heard = focus.handle_on(Input::Event(Event::ProposalsChanged), rows);
     let (ticket, asked) = the_one(&heard);
