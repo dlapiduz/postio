@@ -576,3 +576,42 @@ pub fn the_composer_column_is_the_readers_at_1024() {
         column_is_the_readers_at(Some((1024, 700))).await;
     });
 }
+
+pub fn a_reply_keeps_its_frame_as_the_has_action_toggle_comes_and_goes() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture.file_from_ada("Budget", "x", 10).await;
+        let (window, _client) = fixture.open().await;
+        support::keep(fixture);
+        assert!(
+            crate::settle_until(async || window.composer().is_some()).await,
+            "Focus mounted no composer"
+        );
+        support::rows_shown(&window, 1).await;
+        let chrome = window.chrome().expect("the chrome");
+        assert!(
+            crate::settle_until(async || chrome.has_action_shown()).await,
+            "the inbox strip never showed Has action"
+        );
+        assert!(support::deliver(&window, "r"), "nothing took r");
+        assert!(
+            crate::settle_until(async || window.compose_dialog().is_some()).await,
+            "r opened no reply"
+        );
+        let dialog = window.compose_dialog().expect("the reply dialog");
+        support::wait_for_dialog_opened(&window, &dialog);
+        let content = dialog.child().expect("content");
+        let frame = || {
+            let drawn = bounds(&content, &window);
+            focus_dialog::frame_said(
+                (window.width(), window.height()),
+                (drawn.x(), drawn.y(), drawn.width(), drawn.height()),
+            )
+        };
+        for shown in [true, false, true] {
+            chrome.show_has_action(shown);
+            crate::settle();
+            assert_eq!(frame(), "framed", "with the toggle shown: {shown}");
+        }
+    });
+}

@@ -38,6 +38,34 @@ pub fn dialog_height(window: i32) -> i32 {
     (window - HEIGHT_INSET).max(0)
 }
 
+pub fn dialog_frame(window: (i32, i32)) -> (i32, i32, i32, i32) {
+    let width = dialog_width(window.0).min(window.0);
+    let height = dialog_height(window.1);
+    (
+        (window.0 - width) / 2,
+        (window.1 - height) / 2,
+        width,
+        height,
+    )
+}
+
+pub fn frame_said(window: (i32, i32), drawn: (f32, f32, f32, f32)) -> String {
+    let (x, y, width, height) = dialog_frame(window);
+    let near = |have: f32, want: i32| (have - want as f32).abs() <= 1.0;
+    if near(drawn.0, x) && near(drawn.1, y) && near(drawn.2, width) && near(drawn.3, height) {
+        return "framed".to_owned();
+    }
+    format!(
+        "{}x{} at {},{} in {}x{}",
+        drawn.2.round(),
+        drawn.3.round(),
+        drawn.0.round(),
+        drawn.1.round(),
+        window.0,
+        window.1
+    )
+}
+
 pub fn folds_into_more(dialog: i32) -> bool {
     Geometry::LINUX.folds_into_more(dialog)
 }
@@ -350,6 +378,24 @@ mod tests {
         assert_eq!(dialog_height(900), 820);
         assert_eq!(dialog_height(768), 688);
         assert_eq!(dialog_height(40), 0);
+    }
+
+    #[test]
+    fn the_dialog_is_centred_in_the_window() {
+        assert_eq!(dialog_frame((1280, 800)), (230, 40, 819, 720));
+        assert_eq!(dialog_frame((500, 400)), (0, 40, 500, 320));
+    }
+
+    #[test]
+    fn a_dialog_drawn_low_says_where_it_is() {
+        assert_eq!(
+            frame_said((1280, 800), (230.5, 40.0, 819.0, 720.0)),
+            "framed"
+        );
+        assert_eq!(
+            frame_said((1280, 800), (230.5, 107.0, 819.0, 720.0)),
+            "819x720 at 231,107 in 1280x800"
+        );
     }
 
     #[test]
