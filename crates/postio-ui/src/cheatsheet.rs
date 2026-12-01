@@ -67,7 +67,9 @@ pub fn sections(keymap: &Keymap, context: Context, state: Availability) -> Vec<S
     };
 
     // Not what this platform has no surface for: the sheet would teach a key the app ignores.
-    for spec in registry::reachable_in(context, state).filter(|spec| keymap.offers(spec.id)) {
+    for spec in
+        registry::reachable_in(context, state).filter(|spec| keymap.offers_in(spec.id, context))
+    {
         let ActionId::Builtin(id) = spec.id;
         let row = Row {
             id: Some(spec.id),
@@ -214,6 +216,36 @@ mod tests {
         );
     }
 
+    #[test]
+    fn the_mac_s_composer_is_taught_no_pop_out() {
+        use postio_config::paths::Platform;
+        let scope = Availability::open(Scope::Account(AccountId::new(1)));
+        let pop_out = ActionId::Builtin(CommandId::PopOut);
+        for (platform, taught) in [(Platform::Freedesktop, true), (Platform::Apple, false)] {
+            let keymap = Keymap::resolve_on(&postio_config::KeyBindings::default(), platform);
+            let on_sheet = sections(&keymap, Context::Composer, scope)
+                .into_iter()
+                .flat_map(|section| section.rows)
+                .any(|row| row.id == Some(pop_out));
+            let in_palette = crate::palette::entries(&keymap, Context::Composer, scope, "")
+                .into_iter()
+                .any(|entry| entry.id == pop_out);
+            assert_eq!(
+                on_sheet, taught,
+                "the `?` sheet on {platform:?}: compose is a window of its own on the Mac, \
+                 so the key it would teach there does nothing"
+            );
+            assert_eq!(in_palette, taught, "the palette on {platform:?}");
+            assert!(
+                sections(&keymap, Context::Calendar, scope)
+                    .into_iter()
+                    .flat_map(|section| section.rows)
+                    .any(|row| row.id == Some(pop_out)),
+                "Calendar keeps it on {platform:?}"
+            );
+        }
+    }
+
     /// Every composer command reaches both the palette and the sheet, with its key.
     #[test]
     fn every_composer_command_is_in_the_palette_and_the_sheet() {
@@ -221,7 +253,7 @@ mod tests {
         let scope = Availability::open(Scope::Account(AccountId::new(1)));
 
         let reachable: Vec<_> = postio_core::registry::reachable_in(Context::Composer, scope)
-            .filter(|spec| keymap.offers(spec.id))
+            .filter(|spec| keymap.offers_in(spec.id, Context::Composer))
             .collect();
         assert!(
             !reachable.is_empty(),

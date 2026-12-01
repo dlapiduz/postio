@@ -42,7 +42,7 @@ fn no_default_key_means_two_things_and_each_app_runs_the_same_key() {
         let Some(binding) = keymap.binding(spec.id) else {
             continue;
         };
-        let context = context_of(spec.contexts);
+        let context = context_of(keymap.contexts_offered(spec.id));
         for app in APPS
             .into_iter()
             .filter(|app| spec.requires.offered_by(*app))
