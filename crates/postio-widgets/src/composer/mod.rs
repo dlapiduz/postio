@@ -1464,6 +1464,9 @@ impl Composer {
             }
             CommandId::ToggleMarkdownSource if self.is_open() => self.toggle_markdown_source(),
             CommandId::AttachRemoteImage if self.is_open() => self.attach_remote(None),
+            CommandId::PasteMarkdown if self.is_open() && self.imp().source.is_shown() => {
+                self.imp().source.text_view().emit_paste_clipboard();
+            }
             id if self.is_open() && self.imp().source.is_shown() && self.edit_source(id) => {}
             id if self.is_open() && self.imp().body.command(id) => {}
             id if self.is_open() && WAITS_FOR_MARKDOWN.contains(&id) => {
