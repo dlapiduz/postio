@@ -3425,8 +3425,6 @@ impl FocusWindow {
         self.imp().reminder_sink.replace(Some(Rc::new(sink)));
     }
 
-    /// A reminder notification's button: Open shows the event on its day, Snooze reminds again
-    /// in five minutes.
     pub fn reminder_pressed(
         &self,
         action: postio_ui::notify::ReminderAction,

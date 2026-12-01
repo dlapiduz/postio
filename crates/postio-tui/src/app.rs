@@ -2621,7 +2621,6 @@ impl App {
         }
         match event {
             Event::Error { message, .. } => return self.say_as(Tone::Failed, message, None),
-            // A terminal cannot carry a notification's buttons, so it says the reminder only.
             Event::ReminderDue {
                 event,
                 title,

@@ -718,7 +718,6 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
             "the row says which default it is: {:?}",
             panel.calendars_texts()
         );
-        // Chosen together, the two replies race and the older list can be drawn last.
         panel.test_choose_calendar("reminder", "On this computer", "10 minutes before");
         let connection = fixture.database.connect().await.expect("a connection");
         let local = CalendarRepository::new(&connection)

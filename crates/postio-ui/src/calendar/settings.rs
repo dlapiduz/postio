@@ -21,7 +21,6 @@ pub struct CalendarsSettings {
 pub const SYNC_HEADING: &str = "Sync";
 pub const OFF_HEADING: &str = "Mail accounts without calendars";
 pub const TURN_ON: &str = "Turn on";
-/// Reminders fire only from a running Postio (plan, Q2 = A).
 pub const REMINDERS_NOTE: &str = "Reminders need Postio running. One missed while it was closed \
                                   shows when Postio opens, up to 12 hours late.";
 

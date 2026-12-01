@@ -300,12 +300,10 @@ pub enum Input {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
     },
-    /// A reminder notification's Open, from outside any window's keys.
     ReminderOpened {
         event: postio_model::ids::EventId,
         starts: jiff::Timestamp,
     },
-    /// `due` names which of the occurrence's alarms is snoozed.
     ReminderSnoozed {
         event: postio_model::ids::EventId,
         starts: jiff::Timestamp,

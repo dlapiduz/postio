@@ -113,8 +113,6 @@ pub enum UiEvent {
     Other {
         kind: String,
     },
-    /// Show `title` and `body` as a notification under `identifier`, with Open and Snooze 5 min
-    /// (`Session::focus_reminder_open`, `Session::focus_reminder_snooze`), which take these times.
     ReminderDue {
         event: i64,
         starts_ms: i64,

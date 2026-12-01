@@ -419,7 +419,6 @@ impl Session {
             .input(postio_focus::Input::CalendarPick(id));
     }
 
-    /// A reminder notification's Open: Calendar's Day on the event. Times from `ReminderDue`.
     pub fn focus_reminder_open(&self, event: i64, starts_ms: i64) {
         let Ok(starts) = jiff::Timestamp::from_millisecond(starts_ms) else {
             return;
@@ -431,7 +430,6 @@ impl Session {
             });
     }
 
-    /// A reminder notification's Snooze 5 min. Times from `ReminderDue`.
     pub fn focus_reminder_snooze(&self, event: i64, starts_ms: i64, due_ms: i64) {
         let (Ok(starts), Ok(due)) = (
             jiff::Timestamp::from_millisecond(starts_ms),

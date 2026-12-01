@@ -1075,7 +1075,6 @@ impl Inner {
                 .await
                 {
                     Ok(()) => {
-                        // Wakes the reminder loop, which may otherwise sleep an hour past the snooze.
                         self.wiring.events.emit(postio_core::Event::CalendarChanged);
                         Resp::Done
                     }
