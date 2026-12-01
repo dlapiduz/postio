@@ -8,7 +8,7 @@
 # person's own, so the storyboard makes an empty one with F7 and fills
 # another by moving a message into it.
 apps   = ["focus"]
-proof  = "pinned"
+proof  = "base"
 source = { kind = "issue", ref = "#2368" }
 
 [[step]]
