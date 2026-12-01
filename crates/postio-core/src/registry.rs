@@ -1319,7 +1319,6 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+alt+v",
         alternate_bindings: &["alt+V"],
         contexts: Context::Composer.as_set(),
-        // The terminal's body is Markdown already: its own paste is this.
         requires: GRAPHICAL_MAIL,
         ..BASE
     },

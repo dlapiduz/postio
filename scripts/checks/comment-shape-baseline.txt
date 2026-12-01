@@ -383,7 +383,6 @@ crates/postio-storage/tests/storage_suite/upsert_identity_cost.rs 1
 crates/postio-storage/tests/storage_suite/wal_ceiling.rs 1
 crates/postio-storage/tests/storage_suite/write_gate.rs 1
 crates/postio-storyboard/src/check.rs 1
-crates/postio-storyboard/src/compare.rs 1
 crates/postio-storyboard/src/coverage.rs 1
 crates/postio-storyboard/src/format.rs 1
 crates/postio-storyboard/src/lib.rs 1
