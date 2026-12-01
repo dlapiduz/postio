@@ -1,0 +1,42 @@
+# An agent's cleanup proposal is reviewed and accepted from the keyboard
+# (ADR 0010, #2371): the strip says one waits, `g p` opens what Postio
+# counted, Escape leaves it waiting, and `#` deletes the count shown, with
+# the ordinary undo.
+#
+# Keys rather than commands, so it loads, and is red, before the review exists.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2371" }
+seed   = "proposal"
+
+[[step]]
+id      = "waiting"
+wait    = { until = { app.focus.proposals = "1 cleanup proposal" } }
+expect  = "The inbox as usual, with a quiet “1 cleanup proposal g p” at the right of the header strip."
+
+[[step]]
+key     = "g"
+
+[[step]]
+id      = "review"
+key     = "p"
+check   = { app.focus.proposal.count = "Delete 5 messages" }
+expect  = "A dialog over the list: Cleanup proposal, a line saying an agent proposed it and Postio counted what it matches now, “Delete 5 messages”, the date range, a warning line for attachments, Pim Aldana's address as the sender, a few of the messages, and the buttons Delete 5 #, Dismiss - and Decide later Esc."
+
+[[step]]
+id      = "later"
+key     = "Escape"
+check   = { app.focus.proposal.count = { absent = true }, app.focus.proposals = "1 cleanup proposal" }
+expect  = "The dialog closes, the list is as it was, and the strip still says one waits."
+
+[[step]]
+key     = "g"
+
+[[step]]
+key     = "p"
+check   = { app.focus.proposal.count = "Delete 5 messages" }
+
+[[step]]
+id      = "accepted"
+key     = "numbersign"
+check   = { app.focus.proposal.count = { absent = true }, app.focus.proposals = { absent = true } }
+expect  = "The dialog closes, Pim Aldana's two conversations leave the list, a toast says the messages were deleted with Undo, and the strip no longer mentions a proposal."
