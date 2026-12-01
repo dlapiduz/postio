@@ -198,6 +198,8 @@ pub enum Req {
     EventDetail(postio_model::calendar::AgendaCursor),
     CalendarWindow,
     SetCalendarWindow(postio_model::calendar::CalendarWindowState),
+    LastPlace,
+    SetLastPlace(postio_model::LastPlace),
     EventSearch {
         text: String,
         limit: u32,
@@ -588,6 +590,7 @@ pub enum Resp {
     Clashes(Vec<postio_model::calendar::RangeOccurrence>),
     EventDetail(Option<Box<postio_model::calendar::EventDetail>>),
     CalendarWindow(postio_model::calendar::CalendarWindowState),
+    LastPlace(Option<postio_model::Resumed>),
     EventSearch {
         entries: Vec<postio_model::calendar::AgendaEntry>,
         ignored: Vec<String>,

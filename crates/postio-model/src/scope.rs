@@ -1,7 +1,7 @@
 //! One type for every reader of the message list (#670). `AccountScope` answers a different
 //! question (which accounts), and `postio_core::state::ViewScope` is deliberately not this type.
 
-use crate::ids::{AccountId, MailboxId, ThreadId};
+use crate::ids::{AccountId, LabelId, MailboxId, ThreadId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]
 pub enum ListScope {
@@ -23,6 +23,23 @@ pub enum ListScope {
     Thread(ThreadId),
     /// A view, never a destination. Only Focus reads these.
     Focus(FocusScope),
+}
+
+/// Where Focus's list was, kept across a restart (#2424). A search typed by hand is not a place.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum LastPlace {
+    Scope(ListScope),
+    Label(LabelId),
+    SavedSearch(String),
+}
+
+/// A [`LastPlace`] the store still has, with the name the window shows for it. A saved search
+/// is checked by the controller, which holds them.
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub enum Resumed {
+    Scope { scope: ListScope, name: String },
+    Label { id: LabelId, name: String },
+    SavedSearch(String),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, serde::Serialize, serde::Deserialize)]

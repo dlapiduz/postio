@@ -14,10 +14,12 @@ fn focus() -> FocusController {
     FocusController::new(Policy::for_platform(Platform::Apple))
 }
 
+/// Keeping the place is `last_place.rs`'s question, not these cases'.
 fn ask(effects: &[Effect]) -> (Ticket, Request) {
     let asks: Vec<_> = effects
         .iter()
         .filter_map(|effect| match effect {
+            Effect::Ask(_, Request::RememberPlace(_)) => None,
             Effect::Ask(ticket, request) => Some((*ticket, request.clone())),
             _ => None,
         })

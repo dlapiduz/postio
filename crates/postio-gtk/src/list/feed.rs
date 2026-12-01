@@ -308,6 +308,12 @@ impl Feed {
         Rc::clone(&self.inner).apply(effects);
     }
 
+    /// The window's first list: where the last session left it, else Focus's inbox.
+    pub fn resume(&self) {
+        let effects = self.inner.focus.borrow_mut().resume();
+        Rc::clone(&self.inner).apply(effects);
+    }
+
     /// True once per opening, so the cursor goes to the new list's first row once and a later
     /// re-read leaves it where it is.
     pub fn take_opened(&self) -> bool {

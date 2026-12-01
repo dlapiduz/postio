@@ -127,6 +127,8 @@ impl Req {
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
             Req::SetCalendarWindow(_) => "SetCalendarWindow",
+            Req::LastPlace => "LastPlace",
+            Req::SetLastPlace(_) => "SetLastPlace",
             Req::EventSearch { .. } => "EventSearch",
             Req::ContactGroups => "ContactGroups",
             Req::ContactsSyncBringIn { .. } => "ContactsSyncBringIn",
@@ -893,6 +895,19 @@ impl Client {
             "the calendar window",
             |resp| matches!(resp, Resp::Done).then_some(()),
         )
+        .await
+    }
+
+    /// `None` when nothing was kept or it is gone.
+    pub async fn last_place(&self) -> Result<Option<postio_model::Resumed>, StoreError> {
+        self.read(Req::LastPlace, "the last place", only!(Resp::LastPlace))
+            .await
+    }
+
+    pub async fn set_last_place(&self, place: postio_model::LastPlace) -> Result<(), StoreError> {
+        self.read(Req::SetLastPlace(place), "the last place", |resp| {
+            matches!(resp, Resp::Done).then_some(())
+        })
         .await
     }
 

@@ -34,6 +34,7 @@ mod folder_verbs;
 mod footer;
 mod history;
 mod keys;
+mod last_place;
 mod perform;
 mod pickers;
 mod proposals;
@@ -704,6 +705,9 @@ pub enum Request {
         today: jiff::civil::Date,
     },
     RoleFolder(MailboxRole),
+    /// Where the list was at the last quit, checked against the store.
+    LastPlace,
+    RememberPlace(postio_model::LastPlace),
     Labels {
         message: Option<MessageId>,
         account: Option<AccountId>,
@@ -1001,6 +1005,7 @@ pub enum Reply {
     RecentSearches(Result<Vec<postio_client::protocol::RecentSearch>, String>),
     SavedCounts(Result<Vec<postio_client::protocol::SavedCount>, String>),
     RoleFolder(Option<(MailboxId, String)>),
+    LastPlace(Option<postio_model::Resumed>),
     Labels {
         stamp: u64,
         answer: Result<LabelsRead, String>,
@@ -1210,6 +1215,7 @@ pub struct FocusController {
     bar_up: bool,
     bar_room: u32,
     thread_ui: thread_menu::ThreadUi,
+    last_place: Option<postio_model::LastPlace>,
 }
 
 impl FocusController {
@@ -1263,6 +1269,7 @@ impl FocusController {
             bar_up: false,
             bar_room: walk::DEFAULT_ROOM,
             thread_ui: thread_menu::ThreadUi::default(),
+            last_place: None,
         }
     }
 
@@ -1583,6 +1590,10 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Reply(_, Reply::ThreadRead { .. }) => Vec::new(),
+            Input::Reply(_, Reply::LastPlace(place)) => {
+                let steps = self.resumed(place, rows);
+                self.effects(steps)
+            }
             Input::Reply(_, Reply::Noted) => Vec::new(),
             Input::Reply(_, Reply::Sent(result)) => {
                 if let Err(error) = result {
@@ -2584,7 +2595,12 @@ impl FocusController {
         self.folded = None;
         self.cursor.opening();
         let request = self.feed.open(scope);
-        vec![Effect::Ask(self.ticket(), request)]
+        let mut effects = vec![Effect::Ask(self.ticket(), request)];
+        if last_place::remembers(scope) {
+            let kept = self.remember(postio_model::LastPlace::Scope(scope));
+            effects.extend(self.effects(kept.into_iter().collect()));
+        }
+        effects
     }
 
     /// The stamp is the list's own (GTK's model generation, the Mac's window generation), echoed in

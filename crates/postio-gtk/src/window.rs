@@ -3058,7 +3058,7 @@ impl FocusWindow {
         crate::a11y::teach_shortcuts(self);
         crate::motion::keep_to_budget(self);
         self.place_reading();
-        feed.open(ListScope::Focus(FocusScope::Inbox));
+        feed.resume();
         self.focus_list();
         let window = self.downgrade();
         let reopen = client.clone();

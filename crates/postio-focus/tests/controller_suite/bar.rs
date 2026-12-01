@@ -49,15 +49,23 @@ fn mac() -> FocusController {
     FocusController::new(Policy::for_platform(Platform::Apple))
 }
 
-fn asked(effects: &[Effect]) -> Vec<Request> {
+/// Keeping the place is `last_place.rs`'s question, not these cases'.
+fn places_asks(effects: &[Effect]) -> Vec<(Ticket, Request)> {
     asks(effects)
+        .into_iter()
+        .filter(|(_, request)| !matches!(request, Request::RememberPlace(_)))
+        .collect()
+}
+
+fn asked(effects: &[Effect]) -> Vec<Request> {
+    places_asks(effects)
         .into_iter()
         .map(|(_, request)| request)
         .collect()
 }
 
 fn ask(effects: &[Effect]) -> (Ticket, Request) {
-    let asks = asks(effects);
+    let asks = places_asks(effects);
     assert_eq!(asks.len(), 1, "one ask in {effects:?}");
     asks[0].clone()
 }

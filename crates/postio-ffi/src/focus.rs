@@ -65,6 +65,12 @@ impl Session {
         self.focus_driver().open(scope.into());
     }
 
+    /// Opens the list where the last session left it, else Focus's inbox. In place of
+    /// `open_focus` for a window's first list.
+    pub fn resume_focus(&self) {
+        self.focus_driver().resume();
+    }
+
     pub fn focus_row_count(&self) -> u32 {
         self.focus_driver().row_count()
     }
