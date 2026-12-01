@@ -218,3 +218,56 @@ fn undo_waits_for_an_open_composition() {
     session.undo();
     assert_eq!(session.text(), "");
 }
+
+#[test]
+fn a_document_back_from_the_markdown_view_is_one_undo_step_with_the_caret_where_it_was() {
+    let (mut session, mut buffer) = opened("<p>Hello</p>");
+    let back = parse("<p>Hello</p><p>there</p>");
+    session.show_at(back.clone(), Some(postio_body::DocPosition::new([1], 5)));
+    buffer.take(&mut session);
+    assert_eq!(session.document(), &back);
+    assert_eq!(buffer.string(), session.text());
+    assert_eq!(
+        session.selection_offsets(),
+        (11, 11),
+        "the end of \"there\""
+    );
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(session.document(), &parse("<p>Hello</p>"), "one step");
+    assert_eq!(buffer.string(), session.text());
+}
+
+#[test]
+fn a_caret_outside_the_returned_document_starts_it() {
+    let (mut session, _) = opened("<p>Hello</p>");
+    session.select(5, 5);
+    session.show_at(
+        parse("<p>Hi</p>"),
+        Some(postio_body::DocPosition::new([4], 9)),
+    );
+    assert_eq!(session.selection_offsets(), (0, 0));
+}
+
+#[test]
+fn the_pause_that_ends_a_typing_run_is_the_callers() {
+    let mut session = EditorSession::with_coalesce(0);
+    session.load(Document::from_text(""));
+    session.typed("ab", 5);
+    session.undo();
+    assert_eq!(session.document(), &Document::from_text("a"), "no pause");
+}
+
+#[test]
+fn an_intent_edits_at_the_selection_and_names_the_blocks_it_touched() {
+    let (mut session, _) = opened("<p>one</p><p>two</p>");
+    session.select(3, 3);
+    assert!(session.edit(postio_body::EditIntent::SplitBlock, 0));
+    let patches = session.take_patches();
+    assert_eq!(patches.len(), 1);
+    assert_eq!(
+        patches[0].blocks, 1,
+        "the new line alone: \"one\" is untouched"
+    );
+    assert_eq!(session.text(), "one\n\ntwo");
+}

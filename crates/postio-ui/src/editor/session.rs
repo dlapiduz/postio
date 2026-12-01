@@ -14,12 +14,13 @@ pub const COALESCE_MS: u64 = 700;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct BufferPatch {
     pub patch: Patch,
+    pub blocks: u32,
     pub utf16_delete: std::ops::Range<u32>,
     pub utf16_restyle: std::ops::Range<u32>,
 }
 
-#[derive(Default)]
 pub struct EditorSession {
+    coalesce_ms: u64,
     document: Document,
     projection: Projection,
     selection: Selection,
@@ -99,9 +100,29 @@ pub fn start_of(document: &Document) -> Selection {
         .unwrap_or_default()
 }
 
+impl Default for EditorSession {
+    fn default() -> Self {
+        Self::with_coalesce(COALESCE_MS)
+    }
+}
+
 impl EditorSession {
     pub fn new() -> Self {
         Self::default()
+    }
+
+    pub fn with_coalesce(coalesce_ms: u64) -> Self {
+        EditorSession {
+            coalesce_ms,
+            document: Document::default(),
+            projection: Projection::default(),
+            selection: Selection::default(),
+            history: EditHistory::default(),
+            last_edit: None,
+            escapes: Escapes::default(),
+            utf16_len: 0,
+            patches: Vec::new(),
+        }
     }
 
     pub fn load(&mut self, document: Document) {
@@ -219,6 +240,30 @@ impl EditorSession {
         self.dispatch(edit.intent(), now)
     }
 
+    pub fn edit(&mut self, intent: EditIntent, now: u64) -> bool {
+        self.dispatch(intent, now)
+    }
+
+    /// The document comes back from the Markdown view whole, as one undo step; `at` falls back to
+    /// the start when it is not in the document.
+    pub fn show_at(&mut self, document: Document, at: Option<DocPosition>) {
+        let at = at
+            .map(Selection::caret)
+            .filter(|at| at.is_valid_in(&document))
+            .unwrap_or_else(|| start_of(&document));
+        self.history.record(
+            EditStep::between(
+                &self.document,
+                &document,
+                self.selection.clone(),
+                at.clone(),
+            ),
+            postio_body::Join::New,
+        );
+        self.last_edit = None;
+        self.show(document, at);
+    }
+
     pub fn command(&mut self, id: CommandId, now: u64) -> bool {
         let Some(intent) = command_intent(id) else {
             return false;
@@ -325,7 +370,7 @@ impl EditorSession {
         let step = EditStep::of(applied, &self.document, before);
         if self
             .last_edit
-            .is_none_or(|last| now.saturating_sub(last) >= COALESCE_MS)
+            .is_none_or(|last| now.saturating_sub(last) >= self.coalesce_ms)
         {
             self.history.seal();
         }
@@ -336,6 +381,7 @@ impl EditorSession {
     fn repaint(&mut self, changed: BlockRange) {
         let old_text = (!self.escapes.is_empty()).then(|| self.projection.text());
         let patch = self.projection.patch(changed, &self.document);
+        let blocks = changed.new_end - changed.start;
         if let Some(old) = old_text {
             let old: String = old
                 .chars()
@@ -344,10 +390,10 @@ impl EditorSession {
                 .collect();
             self.escapes.shift(patch.delete.start, &old, &patch.insert);
         }
-        self.push(patch);
+        self.push(patch, blocks);
     }
 
-    fn push(&mut self, patch: Patch) {
+    fn push(&mut self, patch: Patch, blocks: u32) {
         let start16 = self.projection.utf16_of(patch.delete.start);
         let new_len16 = self.projection.utf16_of(self.projection.len());
         let inserted16 = patch.insert.encode_utf16().count() as u32;
@@ -358,6 +404,7 @@ impl EditorSession {
         self.utf16_len = new_len16;
         self.patches.push(BufferPatch {
             patch,
+            blocks,
             utf16_delete: start16..end16,
             utf16_restyle: restyle16,
         });
@@ -373,7 +420,7 @@ impl EditorSession {
             insert: self.projection.text(),
             restyle: 0..self.projection.len(),
         };
-        self.push(patch);
+        self.push(patch, 0);
         self.selection = at;
     }
 
