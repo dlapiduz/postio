@@ -30,6 +30,7 @@ mod composer_native_basic;
 mod composer_native_blocks;
 mod composer_native_caret;
 mod composer_native_clipboard;
+mod composer_native_conformance;
 mod composer_native_counts;
 mod composer_native_css;
 mod composer_native_format;
@@ -709,6 +710,11 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_remote_image::a_press_with_no_image_says_so",
         composer_remote_image::a_press_with_no_image_says_so as fn(),
+    ),
+    (
+        "composer_native_conformance::every_script_in_the_conformance_table_leaves_its_draft_on_the_text_view",
+        composer_native_conformance::every_script_in_the_conformance_table_leaves_its_draft_on_the_text_view
+            as fn(),
     ),
     (
         "composer_resume::resuming_replaces_the_draft_the_composer_was_holding",
