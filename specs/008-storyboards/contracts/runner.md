@@ -65,6 +65,7 @@ It never opens the user's store and never touches the network (FR-013).
             ├── 00.outlined.png     # starting state, focus outlined and captioned
             ├── 01.png
             ├── 01.outlined.png
+            ├── 01.window.png       # a second window (popped-out composer, Calendar), plain
             ├── 01.s3.png           # extra frames named by jumped/blanked
             └── ...
 ```

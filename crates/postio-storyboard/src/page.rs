@@ -1044,6 +1044,7 @@ mod tests {
                 path: RunWriter::frame(n),
                 hash: "h".into(),
             }),
+            second_window: None,
             outlined: Some(RunWriter::outlined(n)),
         }
     }

@@ -37,6 +37,7 @@ pub fn step(n: usize) -> StepRun {
         checks: vec![],
         settle: Settle::Settled { ms: 10 },
         frame: None,
+        second_window: None,
         outlined: Some(RunWriter::outlined(n)),
     }
 }

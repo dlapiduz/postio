@@ -964,7 +964,7 @@ fn settle_and_capture(
     step: usize,
     settings: &settle::Settings,
     writer: Option<&RunWriter>,
-) -> (Settle, Option<Frame>, Option<String>) {
+) -> Captured {
     // Settled the same whether or not frames are kept: a check run that waited less would disagree
     // with a filmed one about anything on a timer (#1744).
     let settled = settle::settle(window.upcast_ref(), settings);
@@ -975,7 +975,7 @@ fn settle_and_capture(
             settle::Verdict::Blanked { .. } => Settle::Blanked { frames: vec![] },
             settle::Verdict::Unsettled { ms } => Settle::Unsettled { ms },
         };
-        return (verdict, None, None);
+        return Captured::unfilmed(verdict);
     }
     let mut extra_names = Vec::new();
     if let Some(writer) = writer {
@@ -997,7 +997,7 @@ fn settle_and_capture(
         settle::Verdict::Unsettled { ms } => Settle::Unsettled { ms },
     };
     let Some(writer) = writer else {
-        return (verdict, None, None);
+        return Captured::unfilmed(verdict);
     };
     let plain = RunWriter::frame(step);
     let frame = settled
@@ -1022,6 +1022,15 @@ fn settle_and_capture(
             .get("focus.window.focused")
             .and_then(|focused| focused.as_str()),
     );
+    let second_window = second.as_ref().and_then(|host| {
+        let texture = postio_widgets::capture::texture_now(host).ok()?;
+        let path = RunWriter::second_window(step);
+        texture.save_to_png(writer.dir().join(&path)).ok()?;
+        Some(Frame {
+            path,
+            hash: settle::hash(&texture),
+        })
+    });
     let outlined = match second {
         Some(host) => {
             outline::outlined_with_window(window.upcast_ref(), host.upcast_ref(), &region)
@@ -1031,7 +1040,30 @@ fn settle_and_capture(
     .save_to_png(writer.dir().join(&outlined_name))
     .ok()
     .map(|()| outlined_name);
-    (verdict, frame, outlined)
+    Captured {
+        settle: verdict,
+        frame,
+        second_window,
+        outlined,
+    }
+}
+
+struct Captured {
+    settle: Settle,
+    frame: Option<Frame>,
+    second_window: Option<Frame>,
+    outlined: Option<String>,
+}
+
+impl Captured {
+    fn unfilmed(settle: Settle) -> Self {
+        Self {
+            settle,
+            frame: None,
+            second_window: None,
+            outlined: None,
+        }
+    }
 }
 
 fn second_window<W>(composer: Option<W>, calendar: Option<W>, focused: Option<&str>) -> Option<W> {
@@ -1161,7 +1193,12 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
     let resolve = |reference: &StepRef| step_number(board, reference);
     let mut history: Vec<serde_json::Value> = Vec::new();
 
-    let (settle, frame, outlined) = settle_and_capture(
+    let Captured {
+        settle,
+        frame,
+        second_window,
+        outlined,
+    } = settle_and_capture(
         &window,
         options,
         0,
@@ -1180,6 +1217,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         checks: vec![],
         settle,
         frame,
+        second_window,
         outlined,
     });
 
@@ -1226,7 +1264,12 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             }
         }
 
-        let (settle, frame, outlined) = settle_and_capture(
+        let Captured {
+            settle,
+            frame,
+            second_window,
+            outlined,
+        } = settle_and_capture(
             &window,
             options,
             number,
@@ -1258,6 +1301,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             checks: results,
             settle,
             frame,
+            second_window,
             outlined,
         });
     }
