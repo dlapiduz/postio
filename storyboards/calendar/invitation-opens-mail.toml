@@ -1,5 +1,7 @@
 # `Return` in the invitation popover opens the invitation's message in Mail
-# (spec 017 O3, T060): Calendar gives way to Mail with that message open.
+# (spec 017 O3, T060). The demo's Design sync arrived only through sync, with
+# no message, so `Return` there leaves the popover as it is; the GTK case
+# `return_twice_on_an_invitation_opens_its_mail` asserts the path with mail.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/017-calendar T060" }
 seed   = "small"
@@ -25,7 +27,7 @@ key     = "Return"
 check   = { app.focus.calendar.popover = "invitation", app.focus.calendar.invitation = "Design sync" }
 
 [[step]]
-id      = "mail"
+id      = "no-mail"
 key     = "Return"
-check   = { app.focus.section = "mail" }
-expect  = "Calendar gives way to Mail, and the invitation for Design sync is open in the reader: its sender, subject and the invitation card with Accept, Maybe and Decline."
+check   = { app.focus.section = "calendar", app.focus.calendar.popover = "invitation" }
+expect  = "Nothing moves: the popover for Design sync stays open over Plan, with no In your mail section, because this invitation came without a message."
