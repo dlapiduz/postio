@@ -1124,6 +1124,9 @@ impl FocusDriver {
             Intent::OpenPicker(view) => self.say(UiEvent::FocusOpenPicker { view: view.into() }),
             Intent::PickerRows(view) => self.say(UiEvent::FocusPickerRows { view: view.into() }),
             Intent::PickerField => self.say(UiEvent::FocusPickerField),
+            Intent::RenamePickerRow { token, name } => {
+                self.say(UiEvent::FocusRenamePickerRow { token, name });
+            }
             Intent::Banner(banner) => self.say(UiEvent::FocusBanner {
                 banner: banner.map(Into::into),
             }),

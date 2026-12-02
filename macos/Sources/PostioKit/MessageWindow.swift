@@ -78,7 +78,6 @@ public final class MessageWindowModel {
     @ObservationIgnored private let gate = RenderGate()
     @ObservationIgnored private let documentGate = RenderGate()
     @ObservationIgnored private var pending: [Task<Void, Never>] = []
-    /// Set once, after `self` is.
     @ObservationIgnored private var dwell: DwellClock?
     @ObservationIgnored private let markRead: (Int64) -> Void
     @ObservationIgnored private let matchEdge: (Bool) -> Void

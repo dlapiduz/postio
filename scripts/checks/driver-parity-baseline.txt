@@ -16,8 +16,6 @@ postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/01
 postio-ffi Input::Clock
 postio-ffi Input::EditRule
 postio-ffi Input::Follow
-postio-ffi Input::PickerRenameTo  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
-postio-ffi Input::PickerVerb  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::AddMailAccount # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
@@ -30,7 +28,6 @@ postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::OpenSettings # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::Quit
-postio-ffi Intent::RenamePickerRow  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
 postio-gtk Input::CaptureProject

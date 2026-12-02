@@ -240,6 +240,14 @@ public final class PostioSession {
 
     public func focusPickerToggle(_ token: UInt64) { inner.focusPickerToggle(token: token) }
 
+    public func focusPickerVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPickerVerb(token: token, verb: verb)
+    }
+
+    public func focusPickerRenameTo(_ token: UInt64, name: String) {
+        inner.focusPickerRenameTo(token: token, name: name)
+    }
+
     public func focusFilteredPoint(_ index: UInt32) { inner.focusFilteredPoint(index: index) }
 
     public func focusFilteredPick(_ index: UInt32, range: Bool) {
