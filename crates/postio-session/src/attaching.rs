@@ -42,6 +42,8 @@ pub fn attach_file(blobs: &BlobStore, path: &Path, mime_type: &str) -> Result<At
     Ok(attachment)
 }
 
+const UNNAMED_IMAGE: &str = "inline-image";
+
 const NOT_AN_IMAGE: &str = "That file is not an image. Use Attach file to send it alongside.";
 
 /// Store `bytes` as a picture in the body rather than a file beside it (#1571).
@@ -70,7 +72,7 @@ pub fn inline_image(
 
     let extension = mime_type.strip_prefix("image/").unwrap_or("png");
     let mut attachment = Attachment::new(MessageId::UNASSIGNED, mime_type.to_owned(), size);
-    attachment.filename = Some(format!("inline-image.{extension}"));
+    attachment.filename = Some(format!("{UNNAMED_IMAGE}.{extension}"));
     attachment.disposition = postio_model::attachment::Disposition::Inline;
     attachment.content_id = Some(format!("{}@postio.invalid", blob_id.as_str()));
     attachment.blob_id = Some(blob_id);
@@ -100,13 +102,22 @@ pub enum FetchError {
     NotAnImage,
 }
 
+/// What one download brought back.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Download {
+    /// The body, unchecked: [`fetch_remote_image`] decides whether it is a picture.
+    pub bytes: Vec<u8>,
+    /// The file name the server gave in `Content-Disposition`, unsanitised.
+    pub filename: Option<String>,
+}
+
 /// What makes the one request a press makes.
 ///
 /// A trait so the privacy rule is testable: a counting fake stands in, and
 /// no case reaches the network. The production one is [`HttpFetcher`].
 pub trait Fetcher: Send + Sync {
     /// One GET of `href`, within the limits, or why not.
-    fn get(&self, href: &postio_body::WebHref) -> Result<Vec<u8>, FetchError>;
+    fn get(&self, href: &postio_body::WebHref) -> Result<Download, FetchError>;
 }
 
 /// The production [`Fetcher`]: Pimalaya's `io-http`, through the reader's
@@ -117,12 +128,16 @@ pub trait Fetcher: Send + Sync {
 pub struct HttpFetcher;
 
 impl Fetcher for HttpFetcher {
-    fn get(&self, href: &postio_body::WebHref) -> Result<Vec<u8>, FetchError> {
-        use postio_runtime::remote_images::{Failure, Fetched, fetch_one};
+    fn get(&self, href: &postio_body::WebHref) -> Result<Download, FetchError> {
+        use postio_runtime::remote_images::{Failure, Fetched, fetch_download};
         let url = url::Url::parse(href.as_str())
             .map_err(|_| FetchError::Unreachable("the address does not parse".to_owned()))?;
-        match fetch_one(&url, REMOTE_IMAGE_TIMEOUT, REMOTE_IMAGE_LIMIT) {
-            Fetched::Image(bytes) => Ok(bytes.to_vec()),
+        let (fetched, disposition) = fetch_download(&url, REMOTE_IMAGE_TIMEOUT, REMOTE_IMAGE_LIMIT);
+        match fetched {
+            Fetched::Image(bytes) => Ok(Download {
+                bytes: bytes.to_vec(),
+                filename: disposition.as_deref().and_then(disposition_filename),
+            }),
             Fetched::Failed(Failure::TooLarge) => Err(FetchError::TooLarge),
             Fetched::Failed(Failure::NotAnImage) => Err(FetchError::NotAnImage),
             Fetched::Failed(failure) => Err(FetchError::Unreachable(match failure {
@@ -142,8 +157,11 @@ impl Fetcher for HttpFetcher {
 pub struct LocalImage(pub Vec<u8>);
 
 impl Fetcher for LocalImage {
-    fn get(&self, _href: &postio_body::WebHref) -> Result<Vec<u8>, FetchError> {
-        Ok(self.0.clone())
+    fn get(&self, _href: &postio_body::WebHref) -> Result<Download, FetchError> {
+        Ok(Download {
+            bytes: self.0.clone(),
+            filename: None,
+        })
     }
 }
 
@@ -189,9 +207,14 @@ pub fn fetch_remote_image(
         return Err(FetchRefusal::Offline);
     }
     let outcome = match fetcher.get(href) {
-        Ok(bytes) if bytes.len() > REMOTE_IMAGE_LIMIT => Err(FetchRefusal::TooLarge),
-        Ok(bytes) => match image_mime(&bytes) {
-            Some(mime_type) => inline_image(blobs, &bytes, mime_type)
+        Ok(download) if download.bytes.len() > REMOTE_IMAGE_LIMIT => Err(FetchRefusal::TooLarge),
+        Ok(download) => match image_mime(&download.bytes) {
+            Some(mime_type) => inline_image(blobs, &download.bytes, mime_type)
+                .map(|mut attachment| {
+                    attachment.filename =
+                        Some(download_name(download.filename.as_deref(), href, mime_type));
+                    attachment
+                })
                 .map_err(|reason| FetchRefusal::Unreachable { reason }),
             None => Err(FetchRefusal::NotAnImage),
         },
@@ -226,6 +249,141 @@ fn refusal_word(refusal: &FetchRefusal) -> &'static str {
         FetchRefusal::NotAnImage => "not_an_image",
         FetchRefusal::Offline => "offline",
     }
+}
+
+/// The server's name, else the address's last segment, made safe to save as a file, with the
+/// extension the bytes call for: a receiver opens a file by its extension.
+fn download_name(server: Option<&str>, href: &postio_body::WebHref, mime_type: &str) -> String {
+    let extension = mime_type.strip_prefix("image/").unwrap_or("png");
+    let extension = if extension == "jpeg" {
+        "jpg"
+    } else {
+        extension
+    };
+    let from_address = || {
+        let url = url::Url::parse(href.as_str()).ok()?;
+        let segment = url
+            .path_segments()?
+            .rev()
+            .find(|segment| !segment.is_empty())?;
+        Some(percent_decoded(segment))
+    };
+    let stem_and_extension = server
+        .map(safe_file_name)
+        .filter(|name| !name.is_empty())
+        .or_else(|| from_address().map(|name| safe_file_name(&name)))
+        .filter(|name| !name.is_empty());
+    let Some(name) = stem_and_extension else {
+        return format!("{UNNAMED_IMAGE}.{extension}");
+    };
+    let (stem, given) = match name.rsplit_once('.') {
+        Some((stem, given)) if !stem.is_empty() => (stem, Some(given)),
+        _ => (name.as_str(), None),
+    };
+    let fits = given.is_some_and(|given| {
+        let given = given.to_ascii_lowercase();
+        given == extension || (extension == "jpg" && given == "jpeg")
+    });
+    if fits {
+        name.clone()
+    } else {
+        format!("{stem}.{extension}")
+    }
+}
+
+/// The last path component, without control or reserved characters or leading and trailing dots,
+/// so it can never name a place outside the folder it is saved into.
+fn safe_file_name(name: &str) -> String {
+    let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
+    let cleaned: String = last
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .take(80)
+        .collect();
+    cleaned.trim().trim_matches('.').trim().to_owned()
+}
+
+/// `%XX` escapes decoded as UTF-8; a malformed escape stays as written.
+fn percent_decoded(text: &str) -> String {
+    let bytes = text.as_bytes();
+    let mut out = Vec::with_capacity(bytes.len());
+    let mut at = 0;
+    while at < bytes.len() {
+        let escaped = (bytes[at] == b'%')
+            .then(|| bytes.get(at + 1..at + 3))
+            .flatten()
+            .and_then(|hex| u8::from_str_radix(std::str::from_utf8(hex).ok()?, 16).ok());
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                at += 3;
+            }
+            None => {
+                out.push(bytes[at]);
+                at += 1;
+            }
+        }
+    }
+    String::from_utf8_lossy(&out).into_owned()
+}
+
+/// The file name a `Content-Disposition` value gives, `filename*` (RFC 6266, UTF-8 only) before
+/// `filename`, or `None` when it names none.
+pub fn disposition_filename(header: &str) -> Option<String> {
+    let mut plain = None;
+    let mut extended = None;
+    for (key, value) in disposition_parameters(header) {
+        match key.to_ascii_lowercase().as_str() {
+            "filename*" => {
+                let mut parts = value.splitn(3, '\'');
+                let (charset, _language, encoded) = (parts.next()?, parts.next(), parts.next());
+                if let Some(encoded) = encoded.filter(|_| charset.eq_ignore_ascii_case("utf-8")) {
+                    extended = Some(percent_decoded(encoded));
+                }
+            }
+            "filename" => plain = Some(value),
+            _ => {}
+        }
+    }
+    extended.or(plain).filter(|name| !name.is_empty())
+}
+
+/// `key=value` pairs after the disposition type; a quoted value may hold `;` and `\"`.
+fn disposition_parameters(header: &str) -> Vec<(String, String)> {
+    let mut pairs = Vec::new();
+    let mut rest = header.split_once(';').map_or("", |(_, rest)| rest);
+    while let Some((key, after)) = rest.split_once('=') {
+        let key = key.trim().trim_start_matches(';').trim().to_owned();
+        let after = after.trim_start();
+        let (value, remaining) = if let Some(quoted) = after.strip_prefix('"') {
+            let mut value = String::new();
+            let mut chars = quoted.char_indices();
+            let mut end = quoted.len();
+            while let Some((at, c)) = chars.next() {
+                match c {
+                    '\\' => value.extend(chars.next().map(|(_, next)| next)),
+                    '"' => {
+                        end = at + 1;
+                        break;
+                    }
+                    c => value.push(c),
+                }
+            }
+            (value, &quoted[end..])
+        } else {
+            let end = after.find(';').unwrap_or(after.len());
+            (after[..end].trim().to_owned(), &after[end..])
+        };
+        pairs.push((key, value));
+        rest = remaining.split_once(';').map_or("", |(_, rest)| rest);
+    }
+    pairs
 }
 
 /// A picture's type by its own bytes, or `None` for anything else.
