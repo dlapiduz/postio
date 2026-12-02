@@ -18,6 +18,7 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/011-focus-contacts",
     ),
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
+    (CommandId::CodeLanguage, "#2438"),
     (CommandId::PasteMarkdown, "#2438"),
 ];
 

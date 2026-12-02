@@ -71,6 +71,7 @@ mod open_reading;
 mod pickers;
 mod place_strip;
 mod places;
+mod places_fit;
 mod places_folder_verbs;
 mod pointer_pairs;
 mod proposals;
@@ -125,6 +126,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
         first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
+    ),
+    (
+        "places_fit::the_places_fit_the_window_and_keep_their_footer_in_view",
+        places_fit::the_places_fit_the_window_and_keep_their_footer_in_view as fn(),
     ),
     (
         "proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted",

@@ -321,6 +321,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Strikethrough
         | C::InlineCode
         | C::CodeBlock
+        | C::CodeLanguage
         | C::TaskList
         | C::ToggleTask
         | C::Indent

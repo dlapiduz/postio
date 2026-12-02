@@ -131,6 +131,8 @@ impl Picker {
                 entry.set_placeholder_text(Some(placeholder));
                 entry.set_primary_icon_name(Some("system-search-symbolic"));
                 content.append(&entry);
+                field_hint.set_visible(false);
+                content.append(&field_hint);
                 content.append(&scrolled);
             }
             Field::Date => {
@@ -253,6 +255,9 @@ impl Picker {
 
     pub fn set_field_hint(&self, hint: &str) {
         self.field_hint.set_text(hint);
+        if self.field != Field::Date {
+            self.field_hint.set_visible(!hint.is_empty());
+        }
     }
 
     pub fn set_footnote(&self, footnote: &str) {
