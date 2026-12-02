@@ -204,11 +204,58 @@ fn the_arrows_change_where_mail_arrives_at_once_and_stop_at_the_ends() {
 
     let effects = run(&mut focus, CommandId::ContactArrivalNext);
     assert_eq!(on(&drawn(&effects).unwrap()), ["Filtered out"]);
-    let effects = run(&mut focus, CommandId::ContactArrivalNext);
-    assert!(asks(&effects).is_empty(), "{effects:?}");
-
     let effects = run(&mut focus, CommandId::ContactArrivalPrev);
     assert_eq!(on(&drawn(&effects).unwrap()), ["Digest"]);
+
+    let _ = open(&mut focus, Some(ContactArrival::Blocked));
+    let effects = run(&mut focus, CommandId::ContactArrivalNext);
+    assert!(
+        asks(&effects).is_empty(),
+        "Blocked is the line's end: {effects:?}"
+    );
+}
+
+#[test]
+fn blocking_puts_the_popover_away_and_offers_to_move_what_they_already_sent() {
+    let mut focus = ready();
+    let view = open(&mut focus, Some(ContactArrival::Filtered));
+    assert_eq!(
+        view.arrival.last().map(|option| option.label.as_str()),
+        Some("Blocked")
+    );
+
+    let effects = run(&mut focus, CommandId::ContactArrivalNext);
+    assert!(
+        matches!(
+            &asks(&effects)[..],
+            [(_, Request::Post(Command::ContactSetArrival { address, arrival }))]
+                if address == "ada@example.com" && *arrival == Some(ContactArrival::Blocked)
+        ),
+        "the block is made at once: {effects:?}"
+    );
+    let intents = shown(&effects);
+    assert!(
+        intents.contains(&Intent::CloseSurface(SurfaceKind::ContactPopover)),
+        "{intents:?}"
+    );
+    let confirm = intents
+        .iter()
+        .find_map(|intent| match intent {
+            Intent::Confirm(confirm) => Some(confirm.clone()),
+            _ => None,
+        })
+        .expect("the move is offered");
+    assert_eq!(confirm.confirm, "Move to Blocked");
+    assert!(!confirm.destructive, "a move undoes");
+
+    let effects = focus.handle_on(Input::Confirmed(confirm.token), &List);
+    assert!(
+        matches!(
+            &asks(&effects)[..],
+            [(_, Request::Post(Command::BlockSweep { address }))] if address == "ada@example.com"
+        ),
+        "{effects:?}"
+    );
 }
 
 #[test]

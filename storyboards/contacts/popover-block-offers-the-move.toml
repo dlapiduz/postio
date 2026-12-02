@@ -1,0 +1,43 @@
+# Blocking a sender from the popover (#2426): Blocked is the arrival line's
+# last choice, past Filtered out. Choosing it blocks at once, puts the
+# popover away and asks whether what they already sent leaves the inbox for
+# Blocked too, as the inbox sweep asks (`F`). Accepting moves their mail out
+# of the list; Undo takes the move back, and a second Undo the block.
+# Red on the base: there the line stops at Filtered out.
+source = { kind = "issue", ref = "#2426" }
+proof  = "base"
+apps   = ["focus"]
+seed   = "small"
+design = "04-popover-known-sender"
+
+[[step]]
+id      = "start"
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list" }
+
+[[step]]
+command = "contact_popover"
+expect  = "The popover is up for the row's sender; the arrival line reads Inbox, Digest, Filtered out, Blocked."
+
+[[step]]
+command = "contact_arrival_next"
+expect  = "Digest is chosen."
+
+[[step]]
+command = "contact_arrival_next"
+expect  = "Filtered out is chosen."
+
+[[step]]
+id      = "block"
+command = "contact_arrival_next"
+expect  = "Blocked: the popover goes, and a dialog asks \"Move their mail to Blocked?\" with Cancel and a suggested \"Move to Blocked\"."
+
+[[step]]
+id      = "accept"
+key     = "Return"
+check   = { keyboard.region = "list" }
+expect  = "Their mail leaves the list for a Blocked folder, and a toast says what moved, with Undo."
+
+[[step]]
+command = "undo"
+expect  = "Their mail is back in the list; they are still blocked."

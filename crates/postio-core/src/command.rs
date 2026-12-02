@@ -635,6 +635,9 @@ commands! {
     UnsweepInbox {
         target: MessageTarget,
     } => SweepInbox,
+    BlockSweep {
+        address: String,
+    } => ContactSetArrival,
     RestoreFolder {
         mailbox: MailboxId,
         account: AccountId,

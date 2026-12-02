@@ -188,12 +188,25 @@ impl FocusController {
             return Vec::new();
         }
         glance.arrival = arrival;
+        let address = popover.address.clone();
         let command = Command::ContactSetArrival {
-            address: popover.address.clone(),
+            address: address.clone(),
             arrival,
         };
-        let mut steps = self.draw_contact_popover();
+        if arrival != Some(ContactArrival::Blocked) {
+            let mut steps = self.draw_contact_popover();
+            steps.extend(self.verbs.post(command));
+            return steps;
+        }
+        let mut steps = self.close_contact_popover();
         steps.extend(self.verbs.post(command));
+        steps.push(self.ask_first(
+            words::BLOCK_SWEEP_HEADING.to_owned(),
+            words::BLOCK_SWEEP_BODY.to_owned(),
+            words::BLOCK_SWEEP_ACTION.to_owned(),
+            false,
+            Command::BlockSweep { address },
+        ));
         steps
     }
 

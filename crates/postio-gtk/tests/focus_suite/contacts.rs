@@ -247,6 +247,54 @@ pub fn i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_close
     });
 }
 
+pub fn blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .correspondent("Ada Moreno", "ada@example.test")
+            .await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Buy now", "Offer.", 5)
+            .await;
+        fixture
+            .file(("Ben Adeyemi", "ben@example.test"), "Lunch", "Hi.", 6)
+            .await;
+        let (window, _client) = fixture.open().await;
+        assert!(crate::settle_until(async || support::subjects(&window).len() == 2).await);
+        support::keys(&window, &["i"]);
+        assert!(crate::settle_until(async || window.contact_popover().is_some()).await);
+        let blocked = |window: &postio_gtk::window::FocusWindow| {
+            window.contact_popover().is_some_and(|view| {
+                view.arrival
+                    .last()
+                    .is_some_and(|option| option.label == "Blocked")
+            })
+        };
+        assert!(blocked(&window), "Blocked ends the arrival line");
+        support::keys(&window, &["Right", "Right", "Right"]);
+        assert!(
+            crate::settle_until(async || window.controller_confirmation().is_some()).await,
+            "the move of what they sent is offered"
+        );
+        assert!(
+            window.contact_popover().is_none(),
+            "the popover is put away"
+        );
+        use adw::prelude::*;
+        let dialog = window.controller_confirmation().expect("the offer");
+        assert_eq!(
+            dialog.heading().as_deref(),
+            Some("Move their mail to Blocked?")
+        );
+        dialog.emit_by_name::<()>("response", &[&"yes"]);
+        assert!(
+            crate::settle_until(async || support::subjects(&window) == ["Lunch"]).await,
+            "their mail leaves the inbox: {:?}",
+            support::subjects(&window)
+        );
+    });
+}
+
 pub fn the_card_lists_the_contacts_keys_and_where_each_came_from() {
     crate::gtk_case(async {
         let fixture = fixture().await;

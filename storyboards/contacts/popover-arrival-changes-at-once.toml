@@ -1,6 +1,6 @@
 # The arrival control in the popover (specs/011-focus-contacts S6, handoff
-# screen 04): → and ← move along Inbox, Digest and Filtered out and stop at
-# the ends; the choice applies at once, with a toast and its Undo; and ⌘Z
+# screen 04): → and ← move along Inbox, Digest and Filtered out (Blocked, the
+# line's end, is its own storyboard: popover-block-offers-the-move); the choice applies at once, with a toast and its Undo; and ⌘Z
 # puts the earlier choice back, drawn in the popover if it is still up.
 apps   = ["focus", "macos"]
 source = { kind = "spec", ref = "specs/011-focus-contacts S6" }
@@ -25,12 +25,24 @@ command = "contact_arrival_next"
 expect  = "Filtered out is chosen."
 
 [[step]]
+command = "contact_arrival_prev"
+expect  = "Digest is chosen again: ← steps back along the line."
+
+[[step]]
+command = "contact_arrival_prev"
+expect  = "Inbox is chosen."
+
+[[step]]
+command = "contact_arrival_prev"
+expect  = "Nothing moves: Inbox is the start of the control, and it does not wrap."
+
+[[step]]
 command = "contact_arrival_next"
-expect  = "Nothing moves: Filtered out is the end of the control, and it does not wrap."
+expect  = "Digest is chosen."
 
 [[step]]
 command = "undo"
-expect  = "The last change is taken back: Digest is chosen again."
+expect  = "The last change is taken back: Inbox is chosen again."
 
 [[step]]
 command = "contact_set_arrival"

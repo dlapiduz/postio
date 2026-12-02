@@ -70,6 +70,20 @@ async fn settings_round_trip_and_a_default_row_is_no_row() {
 }
 
 #[tokio::test]
+async fn a_blocked_sender_is_kept() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.unwrap();
+    let ada = person(&connection, "ada@example.org").await;
+    let settings = ContactSettingsRepository::new(&connection);
+    let blocked = ContactSettings {
+        arrival: Some(ContactArrival::Blocked),
+        ..ContactSettings::default()
+    };
+    settings.put(ada, &blocked).await.unwrap();
+    assert_eq!(settings.get(ada).await.unwrap(), blocked);
+}
+
+#[tokio::test]
 async fn the_engine_reads_every_live_persons_decisions_with_their_addresses_in_one_statement() {
     let database = test_support::memory().await;
     let connection = database.connect().await.unwrap();

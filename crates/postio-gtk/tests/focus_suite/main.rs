@@ -300,6 +300,11 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
+        "contacts::blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list",
+        contacts::blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list
+            as fn(),
+    ),
+    (
         "compose_counts::autosave_writes_off_the_main_thread_and_keeps_one_row",
         compose_counts::autosave_writes_off_the_main_thread_and_keeps_one_row as fn(),
     ),

@@ -6,13 +6,14 @@
 use std::collections::BTreeMap;
 
 use postio_model::{
-    AccountId, Flag, FlagSet, MailboxId, Message, MessageId, Operation, OperationTarget, ThreadId,
+    AccountId, Flag, FlagSet, Mailbox, MailboxId, MailboxRole, Message, MessageId, Operation,
+    OperationTarget, ThreadId,
 };
 
 use crate::Result;
 use crate::repository::{
-    FilterReason, FlagSource, MessageRepository, OperationQueueRepository, ThreadOrder,
-    ThreadRepository,
+    FilterReason, FlagSource, MailboxRepository, MessageRepository, OperationQueueRepository,
+    ThreadOrder, ThreadRepository,
 };
 use crate::store::Connection;
 
@@ -53,6 +54,41 @@ pub async fn relocate(
         messages.move_to(ids, destination).await?;
     }
     Ok(())
+}
+
+pub const BLOCKED_FOLDER: &str = "Blocked";
+
+pub async fn blocked_folder(
+    transaction: &Connection,
+    account: AccountId,
+    at: jiff::Timestamp,
+) -> Result<MailboxId> {
+    let mailboxes = MailboxRepository::new(transaction);
+    let existing = mailboxes.list_for_account(account).await?;
+    if let Some(found) = existing
+        .iter()
+        .find(|mailbox| mailbox.path.eq_ignore_ascii_case(BLOCKED_FOLDER))
+    {
+        return Ok(found.id);
+    }
+    let delimiter = existing
+        .iter()
+        .find(|mailbox| mailbox.role == MailboxRole::Inbox)
+        .and_then(|inbox| inbox.delimiter)
+        .unwrap_or('/');
+    let mut folder = Mailbox::new(account, BLOCKED_FOLDER, Some(delimiter));
+    folder.role = MailboxRole::Regular;
+    folder.pending_create = true;
+    let id = mailboxes.create(&mut folder).await?;
+    OperationQueueRepository::new(transaction)
+        .enqueue(
+            account,
+            OperationTarget::Mailbox(id),
+            &Operation::CreateMailbox { mailbox: id },
+            at,
+        )
+        .await?;
+    Ok(id)
 }
 
 /// Call before [`relocate`]: queue rows snapshot the server coordinate the move clears. `rows` must
