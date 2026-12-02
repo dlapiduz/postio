@@ -7,6 +7,9 @@ public protocol PickerEngine: AnyObject {
     func focusPickerTyped(_ text: String)
     func focusPickerChoose(_ token: UInt64)
     func focusPickerToggle(_ token: UInt64)
+    func focusPickerVerb(_ token: UInt64, _ verb: String)
+    func focusPickerRenameTo(_ token: UInt64, name: String)
+    func focusPlacesRenamingFooter() -> String
     func invoke(_ id: String)
     func binding(for command: String) -> String?
 }
@@ -43,7 +46,13 @@ public final class PickerModel {
         case open(anchor: PickerAnchorFfi)
         case rows
         case field
+        case renaming
         case close
+    }
+
+    public struct Renaming: Equatable {
+        public let token: UInt64
+        public var name: String
     }
 
     public struct Row: Equatable, Identifiable {
@@ -69,9 +78,13 @@ public final class PickerModel {
     public private(set) var typed = ""
     public private(set) var hint: String?
     public private(set) var rows: [Row] = []
-    public private(set) var footnote = ""
     public private(set) var highlighted: UInt64?
     public private(set) var inField = false
+    public private(set) var renaming: Renaming?
+
+    public var footnote: String {
+        renaming == nil ? drawnFootnote : engine.focusPlacesRenamingFooter()
+    }
 
     public var noMatch: String? {
         guard rows.isEmpty, !typed.isEmpty else { return nil }
@@ -85,6 +98,7 @@ public final class PickerModel {
     @ObservationIgnored private let engine: PickerEngine
     /// New words in a filter move the highlight to the first row they leave.
     @ObservationIgnored private var drawnFor = ""
+    private var drawnFootnote = ""
 
     public init(engine: PickerEngine) {
         self.engine = engine
@@ -110,6 +124,11 @@ public final class PickerModel {
             inField = true
             highlighted = nil
             return .field
+        case let .focusRenamePickerRow(token, name):
+            guard isOpen, rows.contains(where: { $0.id == token }) else { return nil }
+            highlighted = token
+            renaming = Renaming(token: token, name: name)
+            return .renaming
         case .focusCloseSurface(kind: .picker):
             guard isOpen else { return nil }
             forget()
@@ -122,7 +141,7 @@ public final class PickerModel {
     /// Not sent to the controller when they are what it put there itself. Typing in the date field
     /// clears the highlight.
     public func typed(_ text: String) {
-        guard isOpen, text != typed else { return }
+        guard isOpen, renaming == nil, text != typed else { return }
         typed = text
         if field == .date { highlighted = nil }
         engine.focusPickerTyped(text)
@@ -131,7 +150,7 @@ public final class PickerModel {
     /// From no highlight (the date field's), down is the first row and up the last.
     public func move(by delta: Int) {
         let tokens = rows.map(\.id)
-        guard isOpen, !tokens.isEmpty, delta != 0 else { return }
+        guard isOpen, renaming == nil, !tokens.isEmpty, delta != 0 else { return }
         let next: Int
         if let at = highlighted.flatMap({ tokens.firstIndex(of: $0) }) {
             next = min(max(at + delta, 0), tokens.count - 1)
@@ -141,11 +160,44 @@ public final class PickerModel {
         highlighted = tokens[next]
     }
 
+    /// `true` when the picker took it, so the command does not also go down as itself.
+    @discardableResult
+    public func verb(_ verb: String) -> Bool {
+        guard isOpen, renaming == nil, PlaceVerb.all.contains(verb) else { return false }
+        guard let highlighted, rows.contains(where: { $0.id == highlighted }) else { return false }
+        engine.focusPickerVerb(highlighted, verb)
+        return true
+    }
+
+    public func renameTyped(_ text: String) {
+        guard renaming != nil else { return }
+        renaming?.name = text
+    }
+
+    /// The new name reaches the controller before the filter: a redraw retires every token.
+    @discardableResult
+    public func renameSubmit() -> Bool {
+        guard let renaming else { return false }
+        let name = renaming.name.trimmingCharacters(in: .whitespacesAndNewlines)
+        self.renaming = nil
+        guard !name.isEmpty else { return true }
+        engine.focusPickerRenameTo(renaming.token, name: name)
+        typed(name)
+        return true
+    }
+
+    @discardableResult
+    public func renameCancelled() -> Bool {
+        guard renaming != nil else { return false }
+        renaming = nil
+        return true
+    }
+
     /// The label picker's Return is always the controller's confirm (closes it, or makes and
     /// applies the typed label); elsewhere it chooses the highlighted row, and with none takes the
     /// typed date.
     public func confirm() {
-        guard isOpen else { return }
+        guard isOpen, renaming == nil else { return }
         if kind != .label, let highlighted {
             engine.focusPickerChoose(highlighted)
         } else {
@@ -154,12 +206,12 @@ public final class PickerModel {
     }
 
     public func toggle() {
-        guard isOpen, let highlighted else { return }
+        guard isOpen, renaming == nil, let highlighted else { return }
         engine.focusPickerToggle(highlighted)
     }
 
     public func choose(_ token: UInt64) {
-        guard isOpen, rows.contains(where: { $0.id == token }) else { return }
+        guard isOpen, renaming == nil, rows.contains(where: { $0.id == token }) else { return }
         highlighted = token
         engine.focusPickerChoose(token)
     }
@@ -198,7 +250,8 @@ public final class PickerModel {
         typed = view.typed
         drawnFor = view.typed
         hint = view.hint
-        footnote = view.footnote
+        drawnFootnote = view.footnote
+        renaming = nil
         rows = view.rows.map { row in
             Row(
                 id: row.token, section: row.section, name: row.name, detail: row.detail,
@@ -206,7 +259,12 @@ public final class PickerModel {
                 colour: row.dot ? LabelColour.of(name: row.name, stored: row.color) : nil,
                 applied: row.applied, create: row.create)
         }
-        highlighted = highlight(after: previous, was: previousHighlight, typedChanged: typedChanged)
+        if let current = view.current, rows.contains(where: { $0.id == current }) {
+            highlighted = current
+        } else {
+            highlighted = highlight(
+                after: previous, was: previousHighlight, typedChanged: typedChanged)
+        }
     }
 
     /// A kept highlight is kept by the row's name (tokens are new every redraw), then by its place.
@@ -232,5 +290,6 @@ public final class PickerModel {
         hint = nil
         rows = []
         highlighted = nil
+        renaming = nil
     }
 }
