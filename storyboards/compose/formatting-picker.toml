@@ -15,7 +15,7 @@ check   = { cursor.index = 0 }
 [[step]]
 command = "reply"
 check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
-expect  = "A reply opens with the caret in the body. The toolbar ends with a Formatting button, after Bold, Italic, Strikethrough, the three lists, Quote, Inline code, Link, Image and Attach."
+expect  = "A reply opens with the caret in the body. The toolbar runs Bold, Italic, Strikethrough, the three lists, Quote and Inline code, each with its key, then the Formatting button, with the Markdown view's toggle alone at the right. At this width Link, Image and Attach have left the row: Link and Image are in the picker and Attach is in the action row above."
 
 [[step]]
 type    = "Plan"

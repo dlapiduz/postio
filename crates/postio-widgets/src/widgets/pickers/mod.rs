@@ -87,6 +87,7 @@ pub struct Picker {
     entry: gtk::Entry,
     field_hint: gtk::Label,
     list: gtk::ListBox,
+    scrolled: gtk::ScrolledWindow,
     footnote: gtk::Label,
     field: Field,
     keymap: RefCell<Keymap>,
@@ -137,6 +138,7 @@ impl Picker {
         footnote_label.set_wrap(true);
         footnote_label.set_xalign(0.0);
         footnote_label.set_max_width_chars(1);
+        footnote_label.set_visible(!footnote.is_empty());
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, S1);
         content.add_css_class("postio-picker");
@@ -182,6 +184,7 @@ impl Picker {
             entry,
             field_hint,
             list,
+            scrolled: scrolled.clone(),
             footnote: footnote_label,
             field,
             keymap: RefCell::new(keymap.clone()),
@@ -296,6 +299,34 @@ impl Picker {
 
     pub fn set_footnote(&self, footnote: &str) {
         self.footnote.set_text(footnote);
+        self.footnote.set_visible(!footnote.is_empty());
+    }
+
+    pub fn set_list_height(&self, px: i32) {
+        self.scrolled.set_max_content_height(px);
+    }
+
+    /// Scrolls `index`'s row into view once the open popover has laid it out.
+    pub fn reveal(&self, index: usize) {
+        let Some(at) = self
+            .shown
+            .borrow()
+            .iter()
+            .position(|row| *row == Some(index))
+        else {
+            return;
+        };
+        let (list, scrolled) = (self.list.clone(), self.scrolled.clone());
+        glib::idle_add_local_once(move || {
+            if let Some(row) = list.row_at_index(at as i32)
+                && let Some(bounds) = row.compute_bounds(&list)
+            {
+                scrolled.vadjustment().clamp_page(
+                    f64::from(bounds.y()),
+                    f64::from(bounds.y() + bounds.height()),
+                );
+            }
+        });
     }
 
     pub fn set_rows(&self, rows: Vec<Row>) {

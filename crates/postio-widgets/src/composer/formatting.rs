@@ -1,6 +1,7 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use gtk::prelude::*;
 use postio_core::{CommandId, Context, Keymap};
 use postio_ui::format_picker::{FormatPicker, TITLE};
 
@@ -8,6 +9,7 @@ use crate::widgets::pickers::{Field, Picked, Picker, Row};
 
 const FILTER: &str = "Filter formatting";
 const ESC_TO_CLOSE: &str = "Esc to close";
+const LIST_HEIGHT: i32 = 440;
 const LEVELS: [CommandId; 7] = [
     CommandId::NormalText,
     CommandId::Heading1,
@@ -20,18 +22,28 @@ const LEVELS: [CommandId; 7] = [
 
 type Run = Rc<dyn Fn(CommandId)>;
 
+#[derive(Clone, Copy)]
+struct Shown {
+    command: CommandId,
+    unavailable: Option<&'static str>,
+    in_force: bool,
+}
+
 pub(crate) struct FormattingPicker {
     picker: Rc<Picker>,
     keymap: RefCell<Keymap>,
     model: RefCell<Option<FormatPicker>>,
-    shown: RefCell<Vec<(CommandId, Option<&'static str>)>>,
+    shown: RefCell<Vec<Shown>>,
     run: Run,
 }
 
 impl FormattingPicker {
     pub(super) fn new(keymap: &Keymap, run: impl Fn(CommandId) + 'static) -> Rc<Self> {
+        let picker = Picker::new(keymap, TITLE, Field::Filter(FILTER), "");
+        picker.popover().add_css_class("postio-format-picker");
+        picker.set_list_height(LIST_HEIGHT);
         let this = Rc::new(FormattingPicker {
-            picker: Picker::new(keymap, TITLE, Field::Filter(FILTER), ""),
+            picker,
             keymap: RefCell::new(keymap.clone()),
             model: RefCell::default(),
             shown: RefCell::default(),
@@ -79,6 +91,10 @@ impl FormattingPicker {
         self.model.replace(Some(model));
         self.show("");
         self.picker.open(parent, at);
+        let block = self.shown.borrow().iter().rposition(|row| row.in_force);
+        if let Some(block) = block {
+            self.picker.reveal(block);
+        }
     }
 
     fn show(&self, typed: &str) {
@@ -88,7 +104,11 @@ impl FormattingPicker {
         let mut rows = Vec::new();
         for group in model.groups(typed) {
             for (index, row) in group.rows.iter().enumerate() {
-                shown.push((row.command, row.unavailable));
+                shown.push(Shown {
+                    command: row.command,
+                    unavailable: row.unavailable,
+                    in_force: row.in_force,
+                });
                 rows.push(Row {
                     section: (index == 0).then(|| group.title.to_owned()),
                     name: row.title.to_owned(),
@@ -114,7 +134,7 @@ impl FormattingPicker {
                 .filter_map(|(digit, level)| {
                     shown
                         .iter()
-                        .position(|(command, _)| command == level)
+                        .position(|row| row.command == *level)
                         .map(|row| (digit, row))
                 })
                 .collect()
@@ -135,7 +155,12 @@ impl FormattingPicker {
             } => index,
             _ => return,
         };
-        let Some((command, unavailable)) = self.shown.borrow().get(index).copied() else {
+        let Some(Shown {
+            command,
+            unavailable,
+            ..
+        }) = self.shown.borrow().get(index).copied()
+        else {
             return;
         };
         if let Some(reason) = unavailable {
@@ -164,7 +189,7 @@ impl FormattingPicker {
             .shown
             .borrow()
             .iter()
-            .any(|(shown, _)| *shown == command)
+            .any(|shown| shown.command == command)
             && !LEVELS.contains(&command)
         {
             return false;
