@@ -4,8 +4,8 @@
 #
 # The maintainer's decision (2026-11-22) was a heading command together with
 # its `# ` sequence: FR-068 lets a typed sequence reach only formatting a
-# command already makes, so the toolbar shows the heading as a lit toggle
-# whichever way it was made, and the key undoes what the sequence did.
+# command already makes, so the key undoes what the sequence did. The
+# heading has no toolbar toggle (spec 015): the typed text shows which it is.
 #
 # The plain part underlines a first-level heading (spec 014 D6), so the
 # typed text reads "Agenda" over "======" while it is a heading.
@@ -27,20 +27,20 @@ expect  = "A reply opens with the caret in the body, above the quote. No formatt
 
 [[step]]
 type    = "# "
-check   = { composer.open = true, keyboard.field = "body", app.focus.composer.marks = "heading_1" }
-expect  = "The `# ` is gone: the line is a heading now, empty, and the toolbar's Heading toggle is lit."
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "The `# ` is gone: the line is a heading now, empty."
 
 [[step]]
 type    = "Agenda"
-check   = { keyboard.field = "body", app.focus.composer.marks = "heading_1", app.focus.compose.typed = "Agenda\n======" }
-expect  = "Agenda is written as a heading -- larger and heavier than body text, with no `#` in front of it -- and the Heading toggle stays lit."
+check   = { keyboard.field = "body", app.focus.composer.marks = "", app.focus.compose.typed = "Agenda\n======" }
+expect  = "Agenda is written as a heading -- larger and heavier than body text, with no `#` in front of it. No toolbar toggle is lit: bold, italic and strikethrough are not a heading."
 
 [[step]]
 command = "heading_1"
 check   = { keyboard.field = "body", keyboard.typing = true, app.focus.composer.marks = "", app.focus.compose.typed = "Agenda" }
-expect  = "The heading key takes it back to an ordinary line of body text, the toggle goes out, and the caret stays in the body."
+expect  = "The heading key takes it back to an ordinary line of body text, and the caret stays in the body."
 
 [[step]]
 command = "heading_1"
-check   = { keyboard.field = "body", keyboard.typing = true, app.focus.composer.marks = "heading_1", app.focus.compose.typed = "Agenda\n======" }
-expect  = "Pressed again it is a heading again, the toggle lit, and nothing else in the reply moved."
+check   = { keyboard.field = "body", keyboard.typing = true, app.focus.compose.typed = "Agenda\n======" }
+expect  = "Pressed again it is a heading again, and nothing else in the reply moved."
