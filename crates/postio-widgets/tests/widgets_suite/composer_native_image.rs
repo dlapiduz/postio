@@ -63,14 +63,12 @@ pub fn an_inline_image_is_a_picture_of_its_blob_at_its_place() {
         (2, 2)
     );
     assert_eq!(picture.alternative_text().as_deref(), Some("a cat"));
-    // A text view gives an anchored child its minimum size, so a picture that may shrink to
-    // nothing is drawn as nothing.
     let (least_wide, _, _, _) = picture.measure(gtk::Orientation::Horizontal, -1);
     let (least_tall, _, _, _) = picture.measure(gtk::Orientation::Vertical, -1);
     assert_eq!(
         (least_wide, least_tall),
         (2, 2),
-        "the picture asks for its own size"
+        "a text view gives an anchored child its minimum size, so a picture whose minimum is 0 is drawn as nothing"
     );
     window.destroy();
 }

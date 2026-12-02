@@ -102,13 +102,10 @@ pub enum FetchError {
     NotAnImage,
 }
 
-/// What one download brought back.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Download {
-    /// The body, unchecked: [`fetch_remote_image`] decides whether it is a picture.
     pub bytes: Vec<u8>,
-    /// The file name the server gave in `Content-Disposition`, unsanitised.
-    pub filename: Option<String>,
+    pub unsanitised_filename: Option<String>,
 }
 
 /// What makes the one request a press makes.
@@ -136,7 +133,7 @@ impl Fetcher for HttpFetcher {
         match fetched {
             Fetched::Image(bytes) => Ok(Download {
                 bytes: bytes.to_vec(),
-                filename: disposition.as_deref().and_then(disposition_filename),
+                unsanitised_filename: disposition.as_deref().and_then(disposition_filename),
             }),
             Fetched::Failed(Failure::TooLarge) => Err(FetchError::TooLarge),
             Fetched::Failed(Failure::NotAnImage) => Err(FetchError::NotAnImage),
@@ -160,7 +157,7 @@ impl Fetcher for LocalImage {
     fn get(&self, _href: &postio_body::WebHref) -> Result<Download, FetchError> {
         Ok(Download {
             bytes: self.0.clone(),
-            filename: None,
+            unsanitised_filename: None,
         })
     }
 }
@@ -211,8 +208,11 @@ pub fn fetch_remote_image(
         Ok(download) => match image_mime(&download.bytes) {
             Some(mime_type) => inline_image(blobs, &download.bytes, mime_type)
                 .map(|mut attachment| {
-                    attachment.filename =
-                        Some(download_name(download.filename.as_deref(), href, mime_type));
+                    attachment.filename = Some(download_name(
+                        download.unsanitised_filename.as_deref(),
+                        href,
+                        mime_type,
+                    ));
                     attachment
                 })
                 .map_err(|reason| FetchRefusal::Unreachable { reason }),
@@ -251,8 +251,6 @@ fn refusal_word(refusal: &FetchRefusal) -> &'static str {
     }
 }
 
-/// The server's name, else the address's last segment, made safe to save as a file, with the
-/// extension the bytes call for: a receiver opens a file by its extension.
 fn download_name(server: Option<&str>, href: &postio_body::WebHref, mime_type: &str) -> String {
     let extension = mime_type.strip_prefix("image/").unwrap_or("png");
     let extension = if extension == "jpeg" {
@@ -291,8 +289,6 @@ fn download_name(server: Option<&str>, href: &postio_body::WebHref, mime_type: &
     }
 }
 
-/// The last path component, without control or reserved characters or leading and trailing dots,
-/// so it can never name a place outside the folder it is saved into.
 fn safe_file_name(name: &str) -> String {
     let last = name.rsplit(['/', '\\']).next().unwrap_or_default();
     let cleaned: String = last
@@ -309,7 +305,6 @@ fn safe_file_name(name: &str) -> String {
     cleaned.trim().trim_matches('.').trim().to_owned()
 }
 
-/// `%XX` escapes decoded as UTF-8; a malformed escape stays as written.
 fn percent_decoded(text: &str) -> String {
     let bytes = text.as_bytes();
     let mut out = Vec::with_capacity(bytes.len());
@@ -333,8 +328,6 @@ fn percent_decoded(text: &str) -> String {
     String::from_utf8_lossy(&out).into_owned()
 }
 
-/// The file name a `Content-Disposition` value gives, `filename*` (RFC 6266, UTF-8 only) before
-/// `filename`, or `None` when it names none.
 pub fn disposition_filename(header: &str) -> Option<String> {
     let mut plain = None;
     let mut extended = None;
@@ -354,7 +347,6 @@ pub fn disposition_filename(header: &str) -> Option<String> {
     extended.or(plain).filter(|name| !name.is_empty())
 }
 
-/// `key=value` pairs after the disposition type; a quoted value may hold `;` and `\"`.
 fn disposition_parameters(header: &str) -> Vec<(String, String)> {
     let mut pairs = Vec::new();
     let mut rest = header.split_once(';').map_or("", |(_, rest)| rest);

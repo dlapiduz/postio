@@ -110,8 +110,6 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
                     gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(bytes))
             {
                 picture.set_paintable(Some(&texture));
-                // A text view gives an anchored child its minimum, which is 0 for a shrinkable
-                // picture: ask for the picture's own size, narrowed to fit the line.
                 let line = inner.view.visible_rect().width()
                     - inner.view.left_margin()
                     - inner.view.right_margin();
@@ -132,7 +130,6 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
     }
 }
 
-// Before the view has a width, the composer's usual measure stands in.
 const LINE_BEFORE_LAYOUT: i32 = 560;
 
 fn fitted((wide, tall): (i32, i32), line: i32) -> (i32, i32) {

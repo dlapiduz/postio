@@ -33,7 +33,7 @@ impl Counting {
     fn naming(answer: Result<Vec<u8>, FetchError>, filename: Option<&str>) -> Self {
         let answer = answer.map(|bytes| Download {
             bytes,
-            filename: filename.map(str::to_owned),
+            unsanitised_filename: filename.map(str::to_owned),
         });
         Counting {
             requests: AtomicUsize::new(0),
@@ -123,7 +123,7 @@ fn each_press_is_one_request_and_a_failure_is_not_retried() {
     // Pressed again: one more.
     *fetcher.answer.lock().unwrap() = Ok(Download {
         bytes: PNG.to_vec(),
-        filename: None,
+        unsanitised_filename: None,
     });
     let attached =
         fetch_remote_image(&fetcher, &blobs, DRAFT, &chart(), true).expect("it attaches");

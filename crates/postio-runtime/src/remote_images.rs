@@ -115,8 +115,7 @@ pub fn fetch_one(url: &Url, timeout: Duration, max_bytes: usize) -> Fetched {
     fetch_download(url, timeout, max_bytes).0
 }
 
-/// What the composer's Download and attach uses, with its own limits: the picture, and the
-/// answer's `Content-Disposition` value when it gave one.
+/// Download and attach's fetch, with its own limits and the answer's `Content-Disposition`.
 pub fn fetch_download(url: &Url, timeout: Duration, max_bytes: usize) -> (Fetched, Option<String>) {
     let deadline = Instant::now() + timeout;
     let mut url = url.clone();

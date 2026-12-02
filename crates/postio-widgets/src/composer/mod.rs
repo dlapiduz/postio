@@ -1701,7 +1701,6 @@ impl Composer {
                 else {
                     return;
                 };
-                // Before the body redraws: the picture finds its bytes through the draft's parts.
                 imp.draft.borrow_mut().attachments.push(attachment);
                 if imp.source.is_shown() {
                     let text = imp.source.text();
@@ -1719,7 +1718,6 @@ impl Composer {
                 } else {
                     let mut document = imp.body.document();
                     if document.attach_remote(href, &content_id) {
-                        // The picture takes the chip's one character, so the caret's place holds.
                         let body = imp.body.clone();
                         imp.body
                             .caret(Box::new(move |at| body.show_at(document, at.as_ref())));
@@ -1773,8 +1771,6 @@ impl Composer {
         self.document().remote_images().len()
     }
 
-    /// Each picture in the body as it is drawn: `"<width>x<height>"`, or `"empty"` when it has
-    /// nothing to paint.
     pub fn pictures_drawn(&self) -> Vec<String> {
         fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
             if let Some(picture) = widget.downcast_ref::<gtk::Picture>() {
