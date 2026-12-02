@@ -55,3 +55,4 @@ Format, at most about 250 words: `# ADR NNNN — title`, then `Status` (Accepted
 | [0048](0048-per-contact-settings-are-the-one-home-of-sender-keyed-settings.md) | Per-contact settings are the one home of sender-keyed settings | Built for pins, markers, one-sender digests and the HTML treatment |
 | [0049](0049-each-layer-asserts-its-own-question.md) | Each test layer asserts its own question: branches once, frontends assert composition | Accepted; enforced per surface by spec 012 |
 | [0050](0050-a-folder-is-created-locally-first.md) | A folder is created, renamed and deleted locally first | Accepted (#2271), amended (#2275) |
+| [0051](0051-ci-tests-what-a-change-reaches.md) | CI tests what a change reaches; the merge queue tests the combination | Accepted |

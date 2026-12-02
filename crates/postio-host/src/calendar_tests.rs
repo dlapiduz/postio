@@ -951,3 +951,120 @@ fn a_guest_s_event_tells_nobody_even_when_asked_to() {
     );
     assert!(told(&world).is_empty(), "only the organiser sends updates");
 }
+
+fn synced_invitation(world: &World, schedules: bool) -> postio_model::calendar::AgendaEntry {
+    let start = ahead();
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendar = CalendarRepository::new(&connection)
+            .create(&postio_model::calendar::NewCalendar {
+                account: Some(world.account),
+                href: Some("/work/".to_owned()),
+                name: "Work".to_owned(),
+                colour: None,
+                writable: true,
+                schedules,
+            })
+            .await
+            .expect("a synced calendar");
+        postio_session::calendar::store_object_on(
+            &connection,
+            postio_session::calendar::NewObject {
+                calendar,
+                ics: format!(
+                    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio tests//EN\r\nBEGIN:VEVENT\r\n\
+                     UID:sync-only@example.org\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\n\
+                     DTEND:{}\r\nSUMMARY:Design sync\r\n\
+                     ORGANIZER;CN=Hollis Varga:mailto:hollis@example.org\r\n\
+                     ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:test@example.com\r\n\
+                     END:VEVENT\r\nEND:VCALENDAR\r\n",
+                    crate::tests::ics_utc(start),
+                    crate::tests::ics_utc(start + jiff::SignedDuration::from_mins(30)),
+                )
+                .as_bytes(),
+                href: Some("/work/sync-only.ics".to_owned()),
+                etag: Some("\"1\"".to_owned()),
+                my_partstat: Some("NEEDS-ACTION".to_owned()),
+                source_message: None,
+            },
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
+        )
+        .await
+        .expect("stored");
+    });
+    agenda(world).remove(0)
+}
+
+#[test]
+fn accepting_an_invitation_that_came_only_by_sync_answers_it_by_mail_and_on_the_server() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, false);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::AcceptEvent {
+            event: target(&invited),
+        },
+    );
+
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("ACCEPTED"));
+    assert_eq!(changes(&world), ["update"], "the server's copy is updated");
+    let drafts = told(&world);
+    let [reply] = &drafts[..] else {
+        panic!("one reply to the organiser: {drafts:?}");
+    };
+    assert_eq!(reply.to[0].address, "hollis@example.org");
+    let ics = reply.calendar_reply.as_deref().expect("its calendar part");
+    assert!(ics.contains("METHOD:REPLY"), "{ics}");
+    assert!(ics.contains("PARTSTAT=ACCEPTED"), "{ics}");
+    assert!(egress(&world).is_empty(), "nothing sent yet");
+}
+
+#[test]
+fn a_server_that_schedules_hears_the_answer_without_a_mail() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, true);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::DeclineEvent {
+            event: target(&invited),
+        },
+    );
+
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("DECLINED"));
+    assert_eq!(changes(&world), ["update"]);
+    assert!(told(&world).is_empty(), "the server tells the organiser");
+}
+
+#[test]
+fn an_account_with_no_identity_rows_answers_as_its_own_address() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, false);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::TentativeEvent {
+            event: target(&invited),
+        },
+    );
+
+    let drafts = told(&world);
+    let [reply] = &drafts[..] else {
+        panic!("one reply: {drafts:?}");
+    };
+    assert_eq!(reply.subject, "Tentative: Design sync");
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("TENTATIVE"));
+}

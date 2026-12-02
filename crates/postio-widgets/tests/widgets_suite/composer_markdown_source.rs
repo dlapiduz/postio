@@ -265,26 +265,25 @@ pub fn a_draft_saved_in_the_view_reopens_in_it() {
     assert_eq!(composer.test_source_text().as_deref(), Some(typed));
 }
 
-/// In the rich view, a command only the Markdown view makes says so.
-pub fn the_rich_view_says_where_a_waiting_command_is() {
+/// In the rich view, `table` makes its table there and then, not in the Markdown view.
+pub fn the_rich_view_makes_a_table_at_the_caret() {
     let Some((_window, composer)) = ready() else {
         return;
     };
-    let document = to_document("words");
-    holding(&composer, &document);
+    holding(&composer, &to_document("words"));
     composer.dispatch(CommandId::Table);
     settle();
-    assert_eq!(
-        composer.status(),
-        "Table is in the Markdown view for now \u{b7} ctrl+alt+s"
+    let blocks = composer.document().blocks;
+    assert!(
+        matches!(&blocks[1], postio_body::Block::Table(table) if table.width() == 2 && table.height() == 2),
+        "{blocks:?}"
     );
-    assert_eq!(
-        composer.test_source_notice().as_deref(),
-        Some("Table is in the Markdown view for now \u{b7} ctrl+alt+s"),
-        "a framed host hides the status line, so the line under the editor says it"
+    assert!(
+        !composer.status().contains("Markdown view"),
+        "{}",
+        composer.status()
     );
-    assert_eq!(composer.document(), document, "something changed");
-    assert_eq!(composer.test_source_text(), None);
+    assert_eq!(composer.test_source_text(), None, "the rich view stays");
 }
 
 /// The strip says what mode this is, shorter when the column is narrow.

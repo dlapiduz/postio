@@ -329,7 +329,9 @@ tasks below. Each line says why.
   `Y` answer through the mail reply path. The popovers are overlaid boxes like the Calendars
   popover, so keys stay with the window. Still open: Related mail and the popover's In your mail
   (T059's read), Join, Reschedule and Propose (T060), and
-  answering an invitation that came only by sync, which says so for now.
+  answering an invitation that came only by sync (now built: `y`, `alt+y` and `Y` write the
+  answer into the event and queue the server's copy, and mail an iTIP REPLY to the organiser
+  unless the calendar's server schedules).
 
   Related mail is built (T059's read): `CalendarRepository::related_mail` takes the invitation's
   thread, then up to three threads with the event's subject that someone invited wrote in,

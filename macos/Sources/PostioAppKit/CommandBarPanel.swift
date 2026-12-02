@@ -98,8 +98,7 @@ final class FirstMouseHostingView<Content: View>: NSHostingView<Content> {
 /// A click into the field opens the bar, as `/` does; typing into a field with no bar under it
 /// would be words the controller never hears.
 public final class BarSearchField: NSSearchField {
-    /// The box around the field draws the magnifier and keycap, and a cell's own would draw a
-    /// second.
+    /// The box around the field draws the magnifier and keycap, and a cell's own would draw a second.
     override public class var cellClass: AnyClass? {
         get { BareSearchFieldCell.self }
         set {}

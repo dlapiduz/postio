@@ -1340,3 +1340,77 @@ pub fn settings_turns_an_account_s_calendars_off_after_asking() {
         );
     });
 }
+
+pub fn y_answers_an_invitation_that_came_only_by_sync() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        with_invitation(&fixture).await;
+        let address = fixture.account.address.address.clone();
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let mut identity =
+                postio_model::Identity::new(fixture.account.id, fixture.account.address.clone());
+            identity.is_default = true;
+            postio_storage::repository::IdentityRepository::new(&connection)
+                .create(&mut identity)
+                .await
+                .expect("an identity");
+            let held = CalendarRepository::new(&connection)
+                .held_uid(
+                    CalendarRepository::new(&connection)
+                        .local()
+                        .await
+                        .expect("local")
+                        .id,
+                    "invited@example.test",
+                )
+                .await
+                .expect("a read")
+                .expect("the invitation");
+            let object = String::from_utf8(held.object.clone())
+                .expect("utf-8")
+                .replace(
+                    "END:VEVENT",
+                    &format!("ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:{address}\r\nEND:VEVENT"),
+                );
+            postio_storage::sql::execute(
+                &connection,
+                "UPDATE events SET object = ?1 WHERE id = ?2",
+                (object.into_bytes(), held.id.get()),
+            )
+            .await
+            .expect("the person is invited");
+        }
+        let (window, _client) = fixture.open().await;
+        plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Design sync ?")).await);
+
+        support::keys(&window, &["y"]);
+
+        let accepted = || async {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .agenda(
+                    postio_model::calendar::AgendaAnchor::From(
+                        (postio_model::clock::now()).clone().timestamp(),
+                    ),
+                    10,
+                )
+                .await
+                .expect("the agenda")
+                .into_iter()
+                .any(|entry| {
+                    entry.title == "Design sync" && entry.my_partstat.as_deref() == Some("ACCEPTED")
+                })
+        };
+        assert!(
+            crate::settle_until(async || accepted().await).await,
+            "y answers it though no mail brought it"
+        );
+    });
+}

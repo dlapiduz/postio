@@ -67,6 +67,12 @@ def main() -> int:
         expected="yes",
     )
     case(
+        "a merge group is judged on its diff like a pull request",
+        files=["crates/postio-core/src/lib.rs"],
+        event="merge_group",
+        expected="no",
+    )
+    case(
         "a diff that could not be read runs them",
         files=None,
         expected="yes",
