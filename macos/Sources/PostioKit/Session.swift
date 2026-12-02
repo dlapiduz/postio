@@ -257,6 +257,15 @@ public final class PostioSession {
 
     public func focusRestoreCalendarWindow() { inner.focusRestoreCalendarWindow() }
 
+    public func focusReminderOpen(_ notice: ReminderNotice) {
+        inner.focusReminderOpen(event: notice.event, startsMs: notice.startsMs)
+    }
+
+    public func focusReminderSnooze(_ notice: ReminderNotice) {
+        inner.focusReminderSnooze(
+            event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
+    }
+
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
