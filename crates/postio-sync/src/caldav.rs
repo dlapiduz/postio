@@ -16,6 +16,7 @@ use crate::calendar::{AHEAD, BEHIND, NewObject, store_object_on};
 
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Synced {
+    pub calendars: usize,
     pub fetched: usize,
     pub removed: usize,
     pub sent: usize,
@@ -86,6 +87,7 @@ async fn run(
     let found = backend.calendars().await?;
     let connection = database.connect().await.map_err(stored)?;
     let calendars = CalendarRepository::new(&connection);
+    let known = calendars.remote(account).await.map_err(stored)?.len();
     for remote in &found {
         calendars
             .upsert_remote(
@@ -102,8 +104,12 @@ async fn run(
             .await
             .map_err(stored)?;
     }
-    let mut synced = Synced::default();
-    for calendar in calendars.remote(account).await.map_err(stored)? {
+    let held = calendars.remote(account).await.map_err(stored)?;
+    let mut synced = Synced {
+        calendars: held.len().saturating_sub(known),
+        ..Synced::default()
+    };
+    for calendar in held {
         push(&connection, backend, &calendar, &mut synced, now, zone).await?;
         match pull(&connection, backend, &calendar, &mut synced, now, zone).await {
             Err(CalendarSyncError::Server(DavError::Forbidden)) => {
