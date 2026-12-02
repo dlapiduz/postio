@@ -74,6 +74,29 @@ pub fn code_language_words() -> CodeLanguageWordsFfi {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FormatRowFfi {
+    pub command: String,
+    pub title: String,
+    pub sequence: Option<String>,
+    pub in_force: bool,
+    pub unavailable: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FormatGroupFfi {
+    pub title: String,
+    pub rows: Vec<FormatRowFfi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct FormatPickerViewFfi {
+    pub title: String,
+    pub acts_on: String,
+    pub groups: Vec<FormatGroupFfi>,
+    pub empty: Option<String>,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
 pub enum EditorRunKindFfi {
     Text {
@@ -286,6 +309,39 @@ impl EditorDoc {
             .session
             .edit(EditIntent::SetLanguage(language), now)
             .then(|| change(&mut inner))
+    }
+
+    pub fn format_picker(&self, filter: String) -> FormatPickerViewFfi {
+        use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
+        let inner = self.lock();
+        let (document, selection) = (inner.session.document(), inner.session.selection());
+        let picker = FormatPicker::new(
+            caret_of(document, selection),
+            &in_force(document, selection),
+        );
+        FormatPickerViewFfi {
+            title: picker.title().to_owned(),
+            acts_on: picker.acts_on(),
+            groups: picker
+                .groups(&filter)
+                .into_iter()
+                .map(|group| FormatGroupFfi {
+                    title: group.title.to_owned(),
+                    rows: group
+                        .rows
+                        .into_iter()
+                        .map(|row| FormatRowFfi {
+                            command: row.command.to_string(),
+                            title: row.title.to_owned(),
+                            sequence: row.sequence,
+                            in_force: row.in_force,
+                            unavailable: row.unavailable.map(str::to_owned),
+                        })
+                        .collect(),
+                })
+                .collect(),
+            empty: picker.empty(&filter),
+        }
     }
 
     pub fn copy(&self) -> Option<EditorCopyFfi> {

@@ -257,6 +257,22 @@ import Testing
         #expect(composer.editorNotice == codeLanguageWords().notInACodeBlock)
     }
 
+    @Test func formattingAsksTheCoordinatorToOpen() {
+        let composer = model()
+        let before = composer.formattingRequest
+        #expect(ComposeCommands.run("formatting", on: composer, through: nil))
+        #expect(composer.formattingRequest > before, "only the coordinator can draw the picker")
+    }
+
+    @Test func formattingInTheMarkdownViewIsSilentlyNotMine() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        let before = composer.formattingRequest
+        #expect(ComposeCommands.run("formatting", on: composer, through: nil))
+        #expect(composer.formattingRequest == before, "the source view has no rich marks to pick")
+        #expect(composer.editorNotice == nil, "GTK's own formatting button is silent here too")
+    }
+
     @Test func everyClaimedIdIsAComposerCommand() {
         let specs = Dictionary(
             uniqueKeysWithValues: PostioRegistry.commands.map { ($0.id, $0) }

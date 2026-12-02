@@ -63,6 +63,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         coordinator.insertPendingImage()
         coordinator.applyPendingPasteMarkdown()
         coordinator.applyPendingCodeLanguage(in: text)
+        coordinator.applyPendingFormatting(in: text)
         coordinator.takeKeyboard(keyboard, in: text)
     }
 
@@ -85,6 +86,15 @@ public struct NativeComposeEditor: NSViewRepresentable {
             return picker
         }()
         private var codeLanguagePopover: CodeLanguagePopover?
+        private var openedFormatting = 0
+        private lazy var formatPicker: FormatPickerModel = {
+            let picker = FormatPickerModel(engine: surface) { [weak self] command in
+                KeyCapSpelling.cap(self?.session.binding(for: command))
+            }
+            picker.closed = { [weak self] in self?.formatPickerPopover?.close() }
+            return picker
+        }()
+        private var formatPickerPopover: FormatPickerPopover?
 
         init(session: PostioSession, model: ComposeModel) {
             self.session = session
@@ -148,6 +158,20 @@ public struct NativeComposeEditor: NSViewRepresentable {
             let popover = codeLanguagePopover ?? {
                 let made = CodeLanguagePopover(model: codeLanguagePicker)
                 codeLanguagePopover = made
+                return made
+            }()
+            popover.show(relativeTo: caretRect(in: text), of: text)
+        }
+
+        func applyPendingFormatting(in text: NativeComposeTextView) {
+            guard model.formattingRequest != openedFormatting else { return }
+            openedFormatting = model.formattingRequest
+            formatPicker.open()
+            let popover = formatPickerPopover ?? {
+                let made = FormatPickerPopover(model: formatPicker) { [weak self] command in
+                    self?.surface.command(command)
+                }
+                formatPickerPopover = made
                 return made
             }()
             popover.show(relativeTo: caretRect(in: text), of: text)
