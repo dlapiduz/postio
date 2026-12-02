@@ -1,5 +1,4 @@
-//! `postio_ui::proposal`'s review of a cleanup an agent proposed: every word already the
-//! engine's, counted against the mail now.
+//! `postio_ui::proposal`'s review of an agent's cleanup, counted against the mail now.
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct ProposalSenderFfi {
@@ -31,9 +30,7 @@ pub struct ProposalEmptyFfi {
 pub struct ProposalReviewFfi {
     pub title: String,
     pub subtitle: String,
-    /// "Delete 214 messages", or why there is nothing to delete.
     pub count: String,
-    /// How far the count has moved since it was proposed, when it has.
     pub moved: Option<String>,
     pub range: Option<String>,
     pub senders: Vec<ProposalSenderFfi>,
