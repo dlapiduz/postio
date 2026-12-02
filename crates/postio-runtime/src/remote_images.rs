@@ -111,20 +111,24 @@ fn fetch_blocking(url: &Url, timeout: Duration) -> Fetched {
     fetch_one(url, timeout, MAX_BYTES)
 }
 
-/// What the composer's Download and attach uses, with its own limits.
 pub fn fetch_one(url: &Url, timeout: Duration, max_bytes: usize) -> Fetched {
+    fetch_download(url, timeout, max_bytes).0
+}
+
+/// Download and attach's fetch, with its own limits and the answer's `Content-Disposition`.
+pub fn fetch_download(url: &Url, timeout: Duration, max_bytes: usize) -> (Fetched, Option<String>) {
     let deadline = Instant::now() + timeout;
     let mut url = url.clone();
     for _ in 0..=MAX_REDIRECTS {
         if !matches!(url.scheme(), "http" | "https") {
-            return Fetched::Failed(Failure::NotHttp);
+            return (Fetched::Failed(Failure::NotHttp), None);
         }
         let Some(host) = url.host_str().map(str::to_owned) else {
-            return Fetched::Failed(Failure::Network);
+            return (Fetched::Failed(Failure::Network), None);
         };
         let stream = match connect(&url, &host, deadline) {
             Ok(stream) => stream,
-            Err(failure) => return Fetched::Failed(failure),
+            Err(failure) => return (Fetched::Failed(failure), None),
         };
         let guard = Guard::new(stream, deadline, max_bytes);
         let over = guard.over.clone();
@@ -143,28 +147,33 @@ pub fn fetch_one(url: &Url, timeout: Duration, max_bytes: usize) -> Fetched {
             Ok(out) => {
                 let status = *out.response.status;
                 if !out.response.status.is_success() {
-                    return Fetched::Failed(Failure::Status(status));
+                    return (Fetched::Failed(Failure::Status(status)), None);
                 }
+                let disposition = out
+                    .response
+                    .header("content-disposition")
+                    .map(str::to_owned);
                 let body = out.response.body;
                 if body.len() > max_bytes {
-                    return Fetched::Failed(Failure::TooLarge);
+                    return (Fetched::Failed(Failure::TooLarge), None);
                 }
                 return if image_format(&body) {
-                    Fetched::Image(Arc::new(body))
+                    (Fetched::Image(Arc::new(body)), disposition)
                 } else {
-                    Fetched::Failed(Failure::NotAnImage)
+                    (Fetched::Failed(Failure::NotAnImage), None)
                 };
             }
             Err(HttpClientError::UnexpectedRedirect { url: next, .. }) => url = next,
             Err(_) => {
-                return Fetched::Failed(match *over.lock().expect("never poisoned") {
-                    Some(failure) => failure,
-                    None => Failure::Network,
-                });
+                let failure = over
+                    .lock()
+                    .expect("never poisoned")
+                    .unwrap_or(Failure::Network);
+                return (Fetched::Failed(failure), None);
             }
         }
     }
-    Fetched::Failed(Failure::TooManyRedirects)
+    (Fetched::Failed(Failure::TooManyRedirects), None)
 }
 
 /// By signature, never by what the server said. SVG is not an image here: it can carry script.

@@ -35,7 +35,12 @@ pub fn dialog_width(window: i32) -> i32 {
 }
 
 pub fn dialog_height(window: i32) -> i32 {
-    (window - HEIGHT_INSET).max(0)
+    Geometry::LINUX.dialog_height(window)
+}
+
+fn libadwaita_sheet_padding(window: i32) -> i32 {
+    let t = f64::from((window - 720).max(0)) / 720.0;
+    (20.0 * (1.0 - t) + 120.0 * t) as i32
 }
 
 pub fn dialog_frame(window: (i32, i32)) -> (i32, i32, i32, i32) {
@@ -91,6 +96,7 @@ pub struct Geometry {
     paper_column: i32,
     paper_inset: i32,
     digest: Option<(i32, i32)>,
+    floating_sheet: bool,
 }
 
 impl Geometry {
@@ -103,6 +109,7 @@ impl Geometry {
         paper_column: DIALOG_MAX,
         paper_inset: 2 * GUTTER,
         digest: Some(DIGEST_LINUX),
+        floating_sheet: true,
     };
 
     /// The Mac's: a window of its own; the column is the window less 80, up to a measure no screen
@@ -116,6 +123,7 @@ impl Geometry {
         paper_column: 1040,
         paper_inset: 80,
         digest: None,
+        floating_sheet: false,
     };
 
     pub const fn for_platform(platform: Platform) -> Geometry {
@@ -132,7 +140,12 @@ impl Geometry {
     }
 
     pub fn dialog_height(&self, window: i32) -> i32 {
-        dialog_height(window)
+        let padding = if self.floating_sheet {
+            (HEIGHT_INSET / 2).max(libadwaita_sheet_padding(window))
+        } else {
+            HEIGHT_INSET / 2
+        };
+        (window - 2 * padding).max(0)
     }
 
     pub fn folds_into_more(&self, dialog: i32) -> bool {
@@ -374,10 +387,41 @@ mod tests {
     }
 
     #[test]
-    fn the_dialog_leaves_40px_above_and_below() {
-        assert_eq!(dialog_height(900), 820);
+    fn the_dialog_leaves_40px_above_and_below_until_libadwaita_keeps_more() {
         assert_eq!(dialog_height(768), 688);
+        assert_eq!(dialog_height(800), 720);
+        assert_eq!(dialog_height(864), 784);
+        assert_eq!(
+            dialog_height(900),
+            810,
+            "libadwaita keeps 45px a side at 900 (#2491)"
+        );
+        assert_eq!(dialog_height(1200), 1028);
         assert_eq!(dialog_height(40), 0);
+    }
+
+    fn adw_floating_sheet_padding(window: i32) -> i32 {
+        let t = f64::from((window - 720).max(0)) / 720.0;
+        (20.0 * (1.0 - t) + 120.0 * t) as i32
+    }
+
+    #[test]
+    fn the_dialog_is_never_taller_than_libadwaitas_sheet_draws_it() {
+        for window in 0..=2400 {
+            let room = (window - 2 * adw_floating_sheet_padding(window)).max(0);
+            assert!(
+                dialog_height(window) <= room,
+                "{window}px: asks {} where the sheet draws at most {room}",
+                dialog_height(window)
+            );
+        }
+    }
+
+    #[test]
+    fn the_mac_window_is_the_window_less_80_at_any_height() {
+        let mac = Geometry::for_platform(Platform::Apple);
+        assert_eq!(mac.dialog_height(900), 820);
+        assert_eq!(mac.dialog_height(1200), 1120);
     }
 
     #[test]

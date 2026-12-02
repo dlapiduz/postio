@@ -56,6 +56,8 @@ pub enum Context {
     /// Its own, so the chord that popped the composer out (`pop_out`) brings it back in here.
     ComposerWindow,
     Proposal,
+    /// Not the picker's context, which already gives each digit to `picker_choose_n`.
+    TablePicker,
 }
 
 impl Context {
@@ -89,6 +91,7 @@ impl Context {
         Context::CalendarConflict,
         Context::ComposerWindow,
         Context::Proposal,
+        Context::TablePicker,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -119,6 +122,7 @@ impl Context {
             Context::CalendarConflict => "calendar_conflict",
             Context::ComposerWindow => "composer_window",
             Context::Proposal => "proposal",
+            Context::TablePicker => "table_picker",
         }
     }
 

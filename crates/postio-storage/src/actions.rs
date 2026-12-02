@@ -53,7 +53,8 @@ pub async fn relocate(
         queue.enqueue_many(account, ids, &operation, at).await?;
         messages.move_to(ids, destination).await?;
     }
-    Ok(())
+    let moved: Vec<MessageId> = by_source.values().flatten().copied().collect();
+    ThreadRepository::new(transaction).recount_of(&moved).await
 }
 
 pub const BLOCKED_FOLDER: &str = "Blocked";
@@ -216,5 +217,5 @@ pub async fn purge(
     MessageRepository::new(transaction)
         .set_deleted_locally(ids, true)
         .await?;
-    Ok(())
+    ThreadRepository::new(transaction).recount_of(ids).await
 }
