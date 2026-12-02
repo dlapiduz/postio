@@ -77,10 +77,25 @@ impl Keymap {
 
         // Two passes: an explicit `[keys]` entry outranks a built-in default, else registry order
         // would decide a contested key. Within each pass, registry order decides.
+        // An empty entry is a key taken away on purpose (the Shortcuts page moving it): the
+        // command keeps no default and no alternate, and nothing is reported.
+        let unbound: Vec<ActionId> = keymap
+            .known_actions()
+            .into_iter()
+            .filter(|spec| {
+                overrides
+                    .overrides()
+                    .get(spec.as_str())
+                    .is_some_and(|binding| binding.is_empty())
+            })
+            .collect();
         for spec in keymap.known_actions() {
             let Some(binding) = overrides.overrides().get(spec.as_str()).cloned() else {
                 continue;
             };
+            if binding.is_empty() {
+                continue;
+            }
             if !registry::offered_on(spec, platform) {
                 // Said, not dropped: the user would press the key and be ignored.
                 keymap.problems.push(format!(
@@ -110,7 +125,10 @@ impl Keymap {
         for spec in registry::every_action() {
             // No key for a command this platform does not offer: it would claim the key and hold
             // `g` open as a prefix.
-            if keymap.binding(spec.id).is_some() || !registry::offered_on(spec.id, platform) {
+            if keymap.binding(spec.id).is_some()
+                || !registry::offered_on(spec.id, platform)
+                || unbound.contains(&spec.id)
+            {
                 continue;
             }
             // Nor for a default the platform keeps for another command.
@@ -137,7 +155,7 @@ impl Keymap {
         // Alternates last, only where nothing else wanted them: a second way must not cost another
         // command its first.
         for spec in registry::every_action() {
-            if !registry::offered_on(spec.id, platform) {
+            if !registry::offered_on(spec.id, platform) || unbound.contains(&spec.id) {
                 continue;
             }
             for alternate in spec.alternate_bindings {

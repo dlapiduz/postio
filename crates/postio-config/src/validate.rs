@@ -319,6 +319,9 @@ fn check_secrets(map: &SourceMap, errors: &mut Vec<ValidationError>) {
 
 fn check_keys(config: &Config, map: &SourceMap, errors: &mut Vec<ValidationError>) {
     for (command, binding) in config.keys.overrides() {
+        if binding.is_empty() {
+            continue;
+        }
         if let Some(problem) = keys::binding_problem(binding) {
             push(
                 errors,
@@ -335,7 +338,7 @@ fn check_keys(config: &Config, map: &SourceMap, errors: &mut Vec<ValidationError
     // the loser; an error here would reject the whole file.
     let overrides = config.keys.overrides();
     let mut by_binding: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (command, binding) in overrides {
+    for (command, binding) in overrides.iter().filter(|(_, binding)| !binding.is_empty()) {
         by_binding
             .entry(binding.trim())
             .or_default()
