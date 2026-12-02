@@ -59,12 +59,17 @@ public struct PlacesView: View {
                                         .frame(height: Metrics.heading, alignment: .bottom)
                                         .accessibilityAddTraits(.isHeader)
                                 }
-                                PlaceRow(
-                                    entry: entry, highlighted: model.highlighted == index,
-                                    current: entry.name == model.placeName
-                                )
-                                .id(entry.id)
-                                .onTapGesture { open(entry.id) }
+                                if model.renaming?.token == entry.id {
+                                    RenameRow(model: model)
+                                        .id(entry.id)
+                                } else {
+                                    PlaceRow(
+                                        entry: entry, highlighted: model.highlighted == index,
+                                        current: entry.name == model.placeName
+                                    )
+                                    .id(entry.id)
+                                    .onTapGesture { open(entry.id) }
+                                }
                             }
                         }
                         .padding(.bottom, 8)
@@ -84,6 +89,34 @@ public struct PlacesView: View {
                 .frame(maxWidth: .infinity, minHeight: Metrics.footer, alignment: .leading)
         }
         .frame(width: Metrics.width)
+    }
+}
+
+/// The field is this row, not the filter above it, and claims the keyboard from it.
+private struct RenameRow: View {
+    let model: PlacesModel
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        TextField(
+            "",
+            text: Binding(
+                get: { model.renaming?.name ?? "" },
+                // Not `set: model.renameTyped`: that thunk crashed Swift 6.2's IRGen on CI.
+                set: { model.renameTyped($0) }))
+            .textFieldStyle(.plain)
+            .font(.system(size: 14))
+            .focused($editing)
+            .onSubmit { model.renameSubmit() }
+            .onExitCommand { model.renameCancelled() }
+            .accessibilityLabel("Rename \(model.renaming?.name ?? "")")
+            .padding(.horizontal, 10)
+            .frame(height: PlacesView.Metrics.row)
+            .background(
+                RoundedRectangle(cornerRadius: 6).strokeBorder(.tint, lineWidth: 1.5)
+            )
+            .padding(.horizontal, 6)
+            .onAppear { editing = true }
     }
 }
 

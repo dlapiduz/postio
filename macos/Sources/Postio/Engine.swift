@@ -404,7 +404,8 @@ final class Engine {
         _ = keymapVersion
         // On while the controller's `!` heading stands (`toggle_has_action`).
         return HeaderStripWords(
-            strip: focusStrip, place: places?.placeName ?? "Inbox", hasActionOn: focus.heading != nil
+            strip: focusStrip, place: places?.placeName ?? "Inbox",
+            hasActionOn: focus.heading != nil, proposals: proposals.waiting
         ) {
             [weak self] command in self?.session?.binding(for: command)
         }
@@ -1207,7 +1208,7 @@ final class Engine {
         case .open:
             placesPopover?.anchor = placesAnchor
             placesPopover?.show()
-        case .entries:
+        case .entries, .renaming:
             placesPopover?.reload()
         case .place:
             break
@@ -1223,6 +1224,8 @@ final class Engine {
     }
 
     let keyMap = KeyMapModel()
+
+    let proposals = ProposalModel()
 
     func keyMapDismissed() {
         guard keyMap.closedByToolkit() else { return }
@@ -1307,6 +1310,7 @@ final class Engine {
         // Before the surfaces: the controller put it on its stack, so its opening is not reported
         // back.
         if keyMap.apply(event) != nil { return }
+        if proposals.apply(event) != nil { return }
         if let change = picker?.apply(event) {
             apply(change)
             return
@@ -1772,6 +1776,8 @@ final class Engine {
                 return true
             }
         }
+        // The folder verbs are about the highlighted place, for the same reason.
+        if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
             composer?.model?.dismissSuggestions()
@@ -1786,6 +1792,9 @@ final class Engine {
             }
         case Intercepted.clearListMail where keyWindow.current == .message && messageWindow?.displayed != nil:
             messageWindow?.takeUpOffer()
+        case Intercepted.back where places?.renaming != nil:
+            places?.renameCancelled()
+            placesPopover?.reload()
         case Intercepted.back where placesPopover?.isShown == true:
             placesPopover?.close()
         case Intercepted.contactsSync:

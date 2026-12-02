@@ -252,8 +252,7 @@ pub enum UiEvent {
         view: crate::focus_thread_bar::ThreadMenuFfi,
     },
     /// Open the thread outline (a 440-point popover), or redraw it whole. The
-    /// controller has put it on the stack; say `focus_surface_closed(Outline)`
-    /// if it closes itself.
+    /// controller has put it on the stack; say `focus_surface_closed(Outline)` if it closes itself.
     FocusOutline {
         view: crate::focus_thread_bar::OutlineFfi,
     },
@@ -282,10 +281,22 @@ pub enum UiEvent {
     FocusOpenPlaces,
     /// The places were read again: the popover asks `focus_places` anew.
     FocusPlacesChanged,
+    /// The place with `token` becomes a field holding `name`; answer with `focus_rename_folder_to`.
+    FocusRenameFolder {
+        token: u64,
+        name: String,
+    },
+    /// "2 cleanup proposals" for the strip, or nothing waiting.
+    FocusProposalsWaiting {
+        line: Option<String>,
+    },
+    /// Draw the review, or take it down; the controller has it on its stack.
+    FocusProposalReview {
+        view: Option<crate::focus_proposal::ProposalReviewFfi>,
+    },
     FocusShowFiltered,
     /// Run this registry command as the Mac's own -- a line of the bar the
-    /// controller does not answer, such as Compose or Settings -- the way a
-    /// menu item would run it.
+    /// controller does not answer, such as Compose or Settings -- the way a menu item would run it.
     FocusRun {
         command: String,
     },
@@ -406,14 +417,12 @@ pub enum UiEvent {
         /// The messages, oldest first.
         ids: Option<Vec<i64>>,
     },
-    /// The forwarded or quoted messages as collapsed rows (`false`) or
-    /// expanded (`true`).
+    /// The forwarded or quoted messages as collapsed rows (`false`) or expanded (`true`).
     FocusQuotedExpanded {
         expanded: bool,
     },
     /// The engine is about to change the composer's draft: answer with
-    /// `focus_composer_draft(edit, draft)`, the draft as it is now with
-    /// what was typed.
+    /// `focus_composer_draft(edit, draft)`, the draft as it is now with what was typed.
     FocusComposerDraftWanted {
         edit: crate::focus_compose::DraftEditFfi,
     },

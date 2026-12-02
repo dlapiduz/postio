@@ -3034,16 +3034,6 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                 ),
                 Platform::Apple
             )
-            | (
-                ActionId::Builtin(
-                    C::GoToProposals
-                        | C::AcceptProposal
-                        | C::DismissProposal
-                        | C::NextProposal
-                        | C::PreviousProposal
-                ),
-                Platform::Apple
-            )
     )
 }
 
@@ -3116,7 +3106,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 35] = [
+    const NOT_ON_THE_MAC: [CommandId; 30] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
@@ -3147,11 +3137,6 @@ mod tests {
         CommandId::KeepMine,
         CommandId::KeepTheirs,
         CommandId::SaveMix,
-        CommandId::GoToProposals,
-        CommandId::AcceptProposal,
-        CommandId::DismissProposal,
-        CommandId::NextProposal,
-        CommandId::PreviousProposal,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];

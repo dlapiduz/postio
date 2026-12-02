@@ -221,6 +221,16 @@ public final class PostioSession {
 
     public func focusPlacesPlaceholder() -> String { inner.focusPlacesPlaceholder() }
 
+    public func focusPlaceVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPlaceVerb(token: token, verb: verb)
+    }
+
+    public func focusRenameFolderTo(_ token: UInt64, name: String) {
+        inner.focusRenameFolderTo(token: token, name: name)
+    }
+
+    public func focusPlacesRenamingFooter() -> String { inner.focusPlacesRenamingFooter() }
+
     public func focusPickerTyped(_ text: String) { inner.focusPickerTyped(text: text) }
 
     public func focusPickerChoose(_ token: UInt64) { inner.focusPickerChoose(token: token) }
