@@ -1,0 +1,27 @@
+# An event whose location is a meeting link offers Join in Day's panel, with
+# its key, and lists the call under Where as a video call apart from the room
+# (spec 017 T060). The keystroke itself opens a browser, so the GTK case
+# `mod_j_joins_the_ringed_event_s_call_in_the_browser` asserts it, not a frame.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T060" }
+seed   = "small"
+
+[[step]]
+id      = "inbox"
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "plan"
+key     = "mod+2"
+check   = { app.focus.section = "calendar", app.focus.calendar.view = "plan" }
+
+[[step]]
+id      = "tomorrow"
+key     = "l"
+check   = { app.focus.calendar.anchor = { changed = true } }
+
+[[step]]
+id      = "day"
+key     = "1"
+check   = { app.focus.calendar.view = "day" }
+expect  = "Day shows tomorrow with the ring on API review at 14:00. Its panel's verbs start with Join and its key, ctrl+J. Under Where, the first row is the call, meet.google.com/abc-defg-hij, marked Video call, and Room 3B is its own row below it."

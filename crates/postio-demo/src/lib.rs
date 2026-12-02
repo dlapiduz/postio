@@ -725,7 +725,7 @@ const WEEK: [Planned; 24] = [
         ..at("Lunch with Ana", 2, 0, 12 * 60 + 30, 45)
     },
     Planned {
-        place: "meet.example.com \u{b7} Room 3B",
+        place: "https://meet.google.com/abc-defg-hij \u{b7} Room 3B",
         ..at("API review", 1, 0, 14 * 60, 60)
     },
     at("Interview debrief", 0, 0, 15 * 60 + 15, 30),
