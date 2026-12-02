@@ -124,7 +124,7 @@ impl FocusController {
     }
 }
 
-fn say(text: &str) -> Vec<Step> {
+pub(crate) fn say(text: &str) -> Vec<Step> {
     vec![Step::Show(Intent::Toast {
         text: text.to_owned(),
         kind: ToastKind::Notice,

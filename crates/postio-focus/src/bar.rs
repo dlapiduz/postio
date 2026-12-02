@@ -1088,6 +1088,8 @@ impl FocusController {
             Input::OpenPlace(token) => self.open_place(token, rows),
             Input::PlaceVerb { token, verb } => self.place_verb(token, verb),
             Input::RenameFolderTo { token, name } => self.rename_folder_to(token, &name),
+            Input::PickerVerb { token, verb } => self.picker_verb(token, verb),
+            Input::PickerRenameTo { token, name } => self.picker_rename_to(token, &name),
             Input::PlacesShown(shown) => {
                 self.bar.set_places_shown(shown);
                 Vec::new()

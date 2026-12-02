@@ -1640,7 +1640,7 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::RenameFolder,
         title: "Rename folder",
         default_binding: "F2",
-        contexts: ctx(&[Context::List, Context::Sidebar]),
+        contexts: ctx(&[Context::List, Context::Sidebar, Context::Picker]),
         recovery: Recovery::Undo,
         ..BASE
     },
@@ -1656,7 +1656,7 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::DeleteFolder,
         title: "Delete folder",
         default_binding: "shift+F7",
-        contexts: ctx(&[Context::List, Context::Sidebar]),
+        contexts: ctx(&[Context::List, Context::Sidebar, Context::Picker]),
         recovery: Recovery::Undo,
         ..BASE
     },

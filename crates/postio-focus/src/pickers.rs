@@ -72,6 +72,7 @@ pub struct PickerView {
     pub typed: String,
     pub hint: Option<String>,
     pub rows: Vec<PickerRow>,
+    pub current: Option<u64>,
     pub footnote: String,
 }
 
@@ -147,6 +148,7 @@ struct Open {
     folders: Vec<Mailbox>,
     taken: Vec<String>,
     recent: Vec<MailboxId>,
+    renamed: Option<MailboxId>,
     draft: bool,
 }
 
@@ -226,6 +228,12 @@ impl Pickers {
     fn view(&mut self, keymap: &Keymap) -> Option<PickerView> {
         let mut open = self.open.take()?;
         let rows = self.rows(&mut open, keymap);
+        let current = open.renamed.and_then(|renamed| {
+            open.shown
+                .iter()
+                .find(|row| matches!(row.choice, Choice::Folder(id) if id == renamed))
+                .map(|row| row.token)
+        });
         let (title, field, placeholder, hint, footnote) = match open.kind {
             PickerKind::Snooze => (
                 words::SNOOZE_TITLE,
@@ -273,6 +281,7 @@ impl Pickers {
             typed: open.typed.clone(),
             hint,
             rows,
+            current,
             footnote,
         };
         self.open = Some(open);
@@ -378,6 +387,18 @@ impl Pickers {
             .iter()
             .find(|row| row.token == token)
             .map(|row| row.choice.clone())
+    }
+
+    fn own_folder(&self, token: u64) -> Option<Mailbox> {
+        let Some(Choice::Folder(id)) = self.choice(token) else {
+            return None;
+        };
+        self.open
+            .as_ref()?
+            .folders
+            .iter()
+            .find(|folder| folder.id == id && folder.role == postio_model::MailboxRole::Regular)
+            .cloned()
     }
 
     fn numbered(&self, number: usize) -> Option<u64> {
@@ -640,6 +661,7 @@ impl FocusController {
             folders: Vec::new(),
             taken: Vec::new(),
             recent: Vec::new(),
+            renamed: None,
             draft: false,
         });
         let mut steps = self
@@ -760,6 +782,42 @@ impl FocusController {
         }
     }
 
+    pub(crate) fn picker_verb(&mut self, token: u64, verb: CommandId) -> Vec<Step> {
+        let Some(folder) = self.pickers.own_folder(token) else {
+            return crate::folder_verbs::say(postio_ui::places::only_folders(verb));
+        };
+        match verb {
+            CommandId::RenameFolder => vec![Step::Show(Intent::RenamePickerRow {
+                token,
+                name: folder.name,
+            })],
+            CommandId::DeleteFolder if folder.counts.total > 0 => {
+                crate::folder_verbs::say(postio_ui::places::NOT_EMPTY)
+            }
+            CommandId::DeleteFolder => vec![Step::Ask(Request::Post(Command::DeleteFolder {
+                mailbox: Some(folder.id),
+            }))],
+            _ => Vec::new(),
+        }
+    }
+
+    pub(crate) fn picker_rename_to(&mut self, token: u64, name: &str) -> Vec<Step> {
+        let name = name.trim();
+        let Some(folder) = self.pickers.own_folder(token) else {
+            return Vec::new();
+        };
+        if name.is_empty() || name == folder.name {
+            return Vec::new();
+        }
+        if let Some(open) = self.pickers.open.as_mut() {
+            open.renamed = Some(folder.id);
+        }
+        vec![Step::Ask(Request::Post(Command::RenameFolder {
+            mailbox: Some(folder.id),
+            name: Some(name.to_owned()),
+        }))]
+    }
+
     pub(crate) fn picker_typed(&mut self, text: String) -> Vec<Step> {
         let Some(open) = self.pickers.open.as_mut() else {
             return Vec::new();
@@ -820,6 +878,20 @@ impl FocusController {
     }
 
     pub(crate) fn picker_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        if let postio_core::Event::MailboxesChanged { .. } = event {
+            let listing = self
+                .pickers
+                .open
+                .as_ref()
+                .is_some_and(|open| open.kind == PickerKind::Move);
+            return if listing {
+                vec![Step::Ask(Request::Folders {
+                    stamp: self.pickers.stamp,
+                })]
+            } else {
+                Vec::new()
+            };
+        }
         let postio_core::Event::InvocationFinished {
             invocation,
             outcome,

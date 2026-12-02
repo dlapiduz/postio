@@ -1,0 +1,79 @@
+# Rename a folder and delete an empty one from the move picker (#2432), the
+# other half of the folder verbs the places popover took in #2368.
+#
+# F2 on the picker's highlighted folder turns the row into a field holding
+# its name; Return renames, the filter follows the new name and the picker
+# stays up on the renamed row, with nothing moved. Shift+F7 deletes the folder
+# only when it is empty; on the archive, or a folder with mail, it says why
+# and nothing goes. The demo has no folder of the person's own, so the
+# storyboard makes an empty one with F7.
+apps   = ["focus"]
+proof  = "base"
+source = { kind = "issue", ref = "#2432" }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list", overlay.kind = "none" }
+
+[[step]]
+command = "create_folder"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Field notes"
+
+[[step]]
+key     = "Return"
+settle  = { until = { overlay.kind = "none" } }
+check   = { overlay.kind = "none", keyboard.region = "list" }
+
+[[step]]
+command = "move"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Field notes"
+expect  = "The move picker lists the one folder \"Field notes\", highlighted, and offers no new folder: the name is taken."
+
+[[step]]
+command = "rename_folder"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+expect  = "The row becomes a field holding \"Field notes\", all of it selected, with the keyboard in it. The picker stays; its footer now says Return renames and Escape keeps the name."
+
+[[step]]
+type    = "Trips"
+expect  = "The field holds \"Trips\" in place of the old name."
+
+[[step]]
+key     = "Return"
+settle  = { until = { notice.text = "Renamed a folder" } }
+check   = { overlay.kind = "picker", notice.undo = true }
+expect  = "The field is a row again, reading \"Trips\" and highlighted; the filter follows the new name. The message under the cursor was not moved. The toast says the folder was renamed and offers Undo."
+
+[[step]]
+command = "delete_folder"
+settle  = { until = { notice.text = "Deleted a folder" } }
+check   = { overlay.kind = "picker", notice.undo = true }
+expect  = "The empty folder goes from the picker at once and the picker stays up; the toast says it was deleted and offers Undo."
+
+[[step]]
+key     = "Escape"
+check   = { overlay.kind = "none", keyboard.region = "list" }
+
+[[step]]
+command = "move"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Archive"
+expect  = "The picker lists Archive, highlighted."
+
+[[step]]
+command = "delete_folder"
+settle  = { until = { notice.text = "Only your own folders can be deleted" } }
+check   = { overlay.kind = "picker" }
+expect  = "⇧F7 answers on the archive too: the toast says only your own folders can be deleted, and Archive stays listed."
+
+[[step]]
+key     = "Escape"
+check   = { overlay.kind = "none", keyboard.region = "list" }
