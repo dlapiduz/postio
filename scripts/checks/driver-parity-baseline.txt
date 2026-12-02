@@ -18,7 +18,6 @@ postio-ffi Input::EditRule
 postio-ffi Input::Follow
 postio-ffi Input::PickerRenameTo  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-ffi Input::PickerVerb  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
-postio-ffi Input::Post
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::AddMailAccount # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
