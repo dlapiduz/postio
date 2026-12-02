@@ -20,6 +20,8 @@ postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/0
 postio-ffi Input::EventEditorTellGuests # the Mac's move and delete pickers are PostioKit work (specs/017 T072), built on a Mac
 postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
+postio-ffi Input::PickerRenameTo  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
+postio-ffi Input::PickerVerb  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-ffi Input::PlaceVerb  # the Mac's sidebar takes the folder verbs in #2372
 postio-ffi Input::Post
 postio-ffi Input::QuickAddNextCalendar # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
@@ -41,6 +43,7 @@ postio-ffi Intent::ProposalReview # the Mac's cleanup review is PostioKit work (
 postio-ffi Intent::ProposalsWaiting # the Mac's cleanup review is PostioKit work (#2372), built on a Mac
 postio-ffi Intent::Quit
 postio-ffi Intent::RenameFolder  # the Mac's sidebar takes the folder verbs in #2372
+postio-ffi Intent::RenamePickerRow  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
