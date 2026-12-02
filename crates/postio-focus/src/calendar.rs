@@ -35,6 +35,7 @@ pub struct CalendarView {
 enum WhenOpen {
     Edit,
     Mail,
+    Join,
     Delete,
     KnowGuests,
 }
@@ -231,6 +232,7 @@ impl FocusController {
                 | CommandId::SaveEvent
                 | CommandId::SaveAndSendEvent
                 | CommandId::EmailAttendees
+                | CommandId::JoinCall
                 | CommandId::AcceptInvite
                 | CommandId::TentativeInvite
                 | CommandId::DeclineInvite
@@ -373,11 +375,16 @@ impl FocusController {
                 calendar.when_open = Some(WhenOpen::Mail);
                 Some(self.calendar_open_at(entry.cursor()))
             }
+            (CommandId::JoinCall, Some(entry)) => {
+                calendar.when_open = Some(WhenOpen::Join);
+                Some(self.calendar_open_at(entry.cursor()))
+            }
             (
                 CommandId::Delete
                 | CommandId::MoveEvent
                 | CommandId::DuplicateEvent
-                | CommandId::EmailAttendees,
+                | CommandId::EmailAttendees
+                | CommandId::JoinCall,
                 None,
             ) => Some(Vec::new()),
             _ => None,
@@ -575,6 +582,18 @@ impl FocusController {
                         return Vec::new();
                     };
                     return self.delete_knowing(&detail.entry, detail.role);
+                }
+                if when_open == Some(WhenOpen::Join) {
+                    let Ok(Some(detail)) = answer else {
+                        return Vec::new();
+                    };
+                    return vec![Step::Show(match detail.call {
+                        Some(link) => Intent::OpenInBrowser(link),
+                        None => Intent::Toast {
+                            text: "This event has no call link".to_owned(),
+                            kind: crate::ToastKind::Notice,
+                        },
+                    })];
                 }
                 if when_open == Some(WhenOpen::Mail) {
                     let Ok(Some(detail)) = answer else {

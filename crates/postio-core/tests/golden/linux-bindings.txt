@@ -267,6 +267,7 @@ tentative_invite	alt+y
 save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
 email_attendees	E
+join_call	ctrl+j
 calendars_popover	C
 toggle_calendar_1	1
 toggle_calendar_2	2

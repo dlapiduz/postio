@@ -1210,6 +1210,7 @@ impl FocusDriver {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::OpenInBrowser(url) => self.say(UiEvent::FocusOpenInBrowser { url }),
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
             }),

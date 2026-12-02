@@ -81,6 +81,7 @@ fn detail(partstat: Option<&str>, location: &str) -> EventDetail {
         },
         invitation: None,
         related: Vec::new(),
+        call: None,
     }
 }
 
@@ -163,10 +164,11 @@ fn a_guest_s_panel_carries_the_banner_and_the_organiser_s_does_not() {
 
 #[test]
 fn day_s_panel_says_where_when_who_and_the_verbs_a_guest_has() {
-    let shown = detail(
+    let mut shown = detail(
         Some("ACCEPTED"),
         "https://meet.example.com/harbor-api \u{b7} Room 3B",
     );
+    shown.call = Some("https://meet.example.com/harbor-api".to_owned());
     let event = occurrence(
         "api",
         "Harbor API review",
@@ -188,7 +190,14 @@ fn day_s_panel_says_where_when_who_and_the_verbs_a_guest_has() {
         .iter()
         .map(|verb| (verb.label.as_str(), verb.key.as_deref()))
         .collect();
-    assert_eq!(verbs, [("Email Lena", Some("E")), ("Decline", Some("Y"))]);
+    assert_eq!(
+        verbs,
+        [
+            ("Join", Some("ctrl+j")),
+            ("Email Lena", Some("E")),
+            ("Decline", Some("Y"))
+        ]
+    );
     assert_eq!(panel.people_heading.as_deref(), Some("People \u{b7} 4"));
     let people: Vec<(&str, &str, &str, &str)> = panel
         .people
@@ -441,4 +450,49 @@ fn day_s_panel_lists_related_mail_and_the_popover_its_invitation() {
     asked.related.clear();
     let bare = panel(&about(&event, &asked, &me), &linux());
     assert_eq!(bare.related_heading, None, "no heading over nothing");
+}
+
+#[test]
+fn an_event_with_a_call_offers_join_and_a_plain_link_is_not_a_call() {
+    let me = ["ada@example.com".to_owned()];
+    let event = occurrence(
+        "design",
+        "Harbor API review",
+        (14, 0),
+        (15, 0),
+        Reply::Accepted,
+    );
+    let mut with_call = detail(Some("ACCEPTED"), "Room 3B");
+    with_call.call = Some("https://meet.google.com/abc-defg-hij".to_owned());
+    let shown = panel(&about(&event, &with_call, &me), &linux());
+    let join = shown
+        .verbs
+        .iter()
+        .find(|verb| verb.command == CommandId::JoinCall)
+        .expect("Join is offered");
+    assert_eq!(join.label, "Join");
+    assert_eq!(join.key.as_deref(), Some("ctrl+j"));
+    assert_eq!(
+        shown
+            .where_rows
+            .first()
+            .map(|row| (row.call, row.text.as_str())),
+        Some((true, "meet.google.com/abc-defg-hij"))
+    );
+
+    let mut doc = detail(Some("ACCEPTED"), "https://example.com/agenda");
+    doc.call = None;
+    let shown = panel(&about(&event, &doc, &me), &linux());
+    assert!(
+        shown
+            .verbs
+            .iter()
+            .all(|verb| verb.command != CommandId::JoinCall),
+        "no Join without a call"
+    );
+    assert!(
+        shown.where_rows.iter().all(|row| !row.call),
+        "a document link is a place, not a video call: {:?}",
+        shown.where_rows
+    );
 }

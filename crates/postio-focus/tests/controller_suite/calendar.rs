@@ -234,6 +234,7 @@ fn return_opens_the_event_and_escape_climbs_back_to_the_inbox() {
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
         related: Vec::new(),
+        call: None,
     };
     let effects = focus.handle_on(
         Input::Reply(
@@ -637,6 +638,7 @@ fn detail_of(item: AgendaEntry, repeat: bool) -> EventDetail {
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
         related: Vec::new(),
+        call: None,
     }
 }
 

@@ -539,6 +539,9 @@ pub enum UiEvent {
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
+    FocusOpenInBrowser {
+        url: String,
+    },
     FocusCalendarWindow {
         open: bool,
     },

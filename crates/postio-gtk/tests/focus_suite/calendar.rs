@@ -1266,3 +1266,56 @@ pub fn the_invitation_popover_names_the_mail_it_came_in() {
         assert!(texts().contains(&"In your mail".to_owned()));
     });
 }
+
+pub fn mod_j_joins_the_ringed_event_s_call_in_the_browser() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let held = CalendarRepository::new(&connection)
+                .held_uid(
+                    CalendarRepository::new(&connection)
+                        .local()
+                        .await
+                        .expect("local")
+                        .id,
+                    "case-1@example.test",
+                )
+                .await
+                .expect("a read")
+                .expect("Next up");
+            let object = String::from_utf8(held.object.clone())
+                .expect("utf-8")
+                .replace(
+                    "SUMMARY:Next up\r\n",
+                    "SUMMARY:Next up\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\n",
+                );
+            postio_storage::sql::execute(
+                &connection,
+                "UPDATE events SET object = ?1 WHERE id = ?2",
+                (object.into_bytes(), held.id.get()),
+            )
+            .await
+            .expect("the call link");
+        }
+        let (window, _client) = fixture.open().await;
+        let opened: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        window.set_launcher({
+            let opened = std::rc::Rc::clone(&opened);
+            move |uri| opened.borrow_mut().push(uri.to_owned())
+        });
+        plan_on(&window).await;
+
+        support::press(&window, "j", gtk::gdk::ModifierType::CONTROL_MASK);
+
+        assert!(
+            crate::settle_until(async || !opened.borrow().is_empty()).await,
+            "mod+j opens the call"
+        );
+        assert_eq!(*opened.borrow(), ["https://meet.google.com/abc-defg-hij"]);
+    });
+}
