@@ -497,6 +497,10 @@ const CASES: &[(&str, fn())] = &[
         storyboard_chain_delivery::return_in_a_text_field_activates_it as fn(),
     ),
     (
+        "storyboard_chain_delivery::return_or_space_on_a_button_presses_it",
+        storyboard_chain_delivery::return_or_space_on_a_button_presses_it as fn(),
+    ),
+    (
         "jank::a_blocked_main_loop_is_reported_with_the_action_before_it",
         jank::a_blocked_main_loop_is_reported_with_the_action_before_it as fn(),
     ),
