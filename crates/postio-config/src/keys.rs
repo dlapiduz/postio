@@ -136,7 +136,6 @@ pub struct KeyBindings {
     overrides: BTreeMap<String, Vec<String>>,
 }
 
-/// Older files say `archive = "x"`, and `""` for no key; both are read, and written back as lists.
 impl<'de> Deserialize<'de> for KeyBindings {
     fn deserialize<D: serde::Deserializer<'de>>(
         deserializer: D,
@@ -145,7 +144,7 @@ impl<'de> Deserialize<'de> for KeyBindings {
         #[serde(untagged)]
         enum Entry {
             Many(Vec<String>),
-            One(String),
+            OneAsAnOlderFileWroteIt(String),
         }
         let raw = BTreeMap::<String, Entry>::deserialize(deserializer)?;
         let overrides = raw
@@ -153,8 +152,8 @@ impl<'de> Deserialize<'de> for KeyBindings {
             .map(|(command, entry)| {
                 let bindings = match entry {
                     Entry::Many(bindings) => bindings,
-                    Entry::One(binding) if binding.is_empty() => Vec::new(),
-                    Entry::One(binding) => vec![binding],
+                    Entry::OneAsAnOlderFileWroteIt(binding) if binding.is_empty() => Vec::new(),
+                    Entry::OneAsAnOlderFileWroteIt(binding) => vec![binding],
                 };
                 (command, bindings)
             })

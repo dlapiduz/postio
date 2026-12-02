@@ -87,7 +87,8 @@ pub use editor_conformance::{
 };
 pub use editor_doc::{
     CodeBlockFfi, CodeLanguageWordsFfi, EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi,
-    EditorPatchFfi, EditorRunFfi, EditorRunKindFfi, code_language_words,
+    EditorPatchFfi, EditorRunFfi, EditorRunKindFfi, FormatGroupFfi, FormatPickerViewFfi,
+    FormatRowFfi, code_language_words,
 };
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};

@@ -291,6 +291,13 @@ public final class ComposeModel: Identifiable {
         editorNotice = reason
     }
 
+    public private(set) var formattingRequest = 0
+
+    public func wantsFormatting() {
+        guard marksApply, !sourceShown else { return }
+        formattingRequest += 1
+    }
+
     public private(set) var source: (any MarkdownSourceProtocol)?
     public var sourceShown: Bool { source != nil }
     public private(set) var sourceText = ""

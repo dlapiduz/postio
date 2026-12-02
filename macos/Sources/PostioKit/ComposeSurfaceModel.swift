@@ -90,6 +90,10 @@ public final class ComposeSurfaceModel {
         return true
     }
 
+    public func formatPicker(filter: String) -> FormatPickerViewFfi {
+        doc.formatPicker(filter: filter)
+    }
+
     public func copy() -> EditorCopyFfi? {
         doc.copy()
     }

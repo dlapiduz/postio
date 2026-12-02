@@ -287,6 +287,12 @@ public final class PostioSession {
             event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
     }
 
+    /// Writes the store and enqueues through the controller, as a key would: works offline, needs
+    /// no open window.
+    public func newMailPressed(_ action: NewMailActionFfi, messages: [Int64]) {
+        inner.newMailPressed(action: action, messages: messages)
+    }
+
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
