@@ -1207,6 +1207,13 @@ impl FocusDriver {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::CalendarAccounts(view) => self.say(UiEvent::FocusAddCalendarAccount {
+                view: view.map(|view| (*view).into()),
+            }),
+            Intent::AddMailAccount => self.say(UiEvent::FocusAddMailAccount),
+            Intent::OpenSettings(section) => self.say(UiEvent::FocusOpenSettings {
+                key: section.key().to_string(),
+            }),
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
             }),
