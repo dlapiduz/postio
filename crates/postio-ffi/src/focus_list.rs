@@ -1207,6 +1207,10 @@ impl FocusDriver {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::Calendar(view) => self.say(UiEvent::FocusCalendarSheets {
+                editor: view.editor.map(Into::into),
+                quick_add: view.quick.map(Into::into),
+            }),
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
             }),

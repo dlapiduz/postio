@@ -15,19 +15,13 @@ postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are s
 postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
 postio-ffi Input::EditRule
-postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
-postio-ffi Input::EventEditorTellGuests # the Mac's move and delete pickers are PostioKit work (specs/017 T072), built on a Mac
-postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
 postio-ffi Input::PickerRenameTo  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-ffi Input::PickerVerb  # the Mac's move picker takes the folder verbs in #2432's ready-mac half, built on a Mac
 postio-ffi Input::Post
-postio-ffi Input::QuickAddNextCalendar # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
-postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::AddMailAccount # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
 postio-ffi Intent::CalendarAccounts # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
