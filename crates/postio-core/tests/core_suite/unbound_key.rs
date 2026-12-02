@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use postio_config::KeyBindings;
 use postio_config::paths::Platform;
 use postio_core::CommandId;
@@ -7,10 +5,13 @@ use postio_core::config::Keymap;
 
 fn bindings(pairs: &[(&str, &str)]) -> KeyBindings {
     let mut keys = KeyBindings::default();
-    *keys.overrides_mut() = pairs
-        .iter()
-        .map(|(command, binding)| ((*command).to_owned(), (*binding).to_owned()))
-        .collect::<BTreeMap<_, _>>();
+    for (command, binding) in pairs {
+        if binding.is_empty() {
+            keys.unbind(*command);
+        } else {
+            keys.set(*command, *binding);
+        }
+    }
     keys
 }
 

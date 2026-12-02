@@ -43,7 +43,7 @@ pub fn recording_a_sequence_writes_it_to_the_buffer() {
 
     assert_eq!(binding_in(&row_for(&panel, "Next message")), "q w");
     assert!(
-        panel.text().contains("next_message = \"q w\""),
+        panel.text().contains("next_message = [\"q w\"]"),
         "the recording must reach the buffer: {}",
         panel.text()
     );
@@ -51,7 +51,7 @@ pub fn recording_a_sequence_writes_it_to_the_buffer() {
     window.destroy();
 }
 
-pub fn a_taken_key_is_asked_about_and_moving_it_frees_its_holder() {
+pub fn a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys() {
     let Some((window, panel)) = panel_with_text("") else {
         return;
     };
@@ -66,9 +66,7 @@ pub fn a_taken_key_is_asked_about_and_moving_it_frees_its_holder() {
     assert_eq!(binding_in(&row), "j", "nothing moves before the answer");
     assert_eq!(
         note_in(&row).as_deref(),
-        Some(
-            "k is used by Previous message. Move k to Next message? Previous message will have no key."
-        )
+        Some("k is used by Previous message. Move k to Next message? Previous message keeps Up.")
     );
     assert!(!panel.text().contains("next_message"), "{}", panel.text());
 
@@ -76,10 +74,10 @@ pub fn a_taken_key_is_asked_about_and_moving_it_frees_its_holder() {
     pump();
 
     assert_eq!(binding_in(&row_for(&panel, "Next message")), "k");
-    assert_eq!(binding_in(&row_for(&panel, "Previous message")), "No key");
+    assert_eq!(binding_in(&row_for(&panel, "Previous message")), "Up");
     assert!(
-        panel.text().contains("next_message = \"k\"")
-            && panel.text().contains("prev_message = \"\""),
+        panel.text().contains("next_message = [\"k\"]")
+            && panel.text().contains("prev_message = [\"Up\"]"),
         "{}",
         panel.text()
     );
@@ -100,7 +98,7 @@ pub fn reset_gives_one_command_its_default_back() {
 
     assert_eq!(binding_in(&row_for(&panel, "Next message")), "j");
     assert!(
-        !panel.text().contains("next_message") && panel.text().contains("archive = \"y\""),
+        !panel.text().contains("next_message") && panel.text().contains("archive = [\"y\"]"),
         "only the reset command's override goes: {}",
         panel.text()
     );

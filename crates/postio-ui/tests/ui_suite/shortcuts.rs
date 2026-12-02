@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use postio_config::KeyBindings;
 use postio_config::paths::Platform;
 use postio_core::{CommandId, Frontend};
@@ -10,15 +8,22 @@ const LINUX: Platform = Platform::Freedesktop;
 
 fn bindings(pairs: &[(&str, &str)]) -> KeyBindings {
     let mut keys = KeyBindings::default();
-    *keys.overrides_mut() = pairs
-        .iter()
-        .map(|(command, binding)| ((*command).to_owned(), (*binding).to_owned()))
-        .collect();
+    for (command, binding) in pairs {
+        if binding.is_empty() {
+            keys.unbind(*command);
+        } else {
+            keys.set(*command, *binding);
+        }
+    }
     keys
 }
 
-fn overrides(pairs: &[(&str, &str)]) -> BTreeMap<String, String> {
-    bindings(pairs).overrides().clone()
+fn overrides(pairs: &[(&str, &[&str])]) -> KeyBindings {
+    let mut keys = KeyBindings::default();
+    for (command, held) in pairs {
+        keys.set_many(*command, held.iter().map(|key| (*key).to_owned()).collect());
+    }
+    keys
 }
 
 fn chord(text: &str) -> Chord {
@@ -139,7 +144,7 @@ fn the_key_already_held_is_no_change() {
 }
 
 #[test]
-fn a_key_taken_in_an_overlapping_context_names_its_holder_and_asks() {
+fn a_key_taken_in_an_overlapping_context_names_its_holder_and_what_it_keeps() {
     let verdict = shortcuts::check(CommandId::NextMessage, "k", &KeyBindings::default(), LINUX);
 
     let Verdict::Taken { holder, question } = verdict else {
@@ -148,8 +153,19 @@ fn a_key_taken_in_an_overlapping_context_names_its_holder_and_asks() {
     assert_eq!(holder, CommandId::PrevMessage);
     assert_eq!(
         question,
-        "k is used by Previous message. Move k to Next message? Previous message will have no key."
+        "k is used by Previous message. Move k to Next message? Previous message keeps Up."
     );
+}
+
+#[test]
+fn moving_a_holders_only_key_says_it_will_have_none() {
+    let verdict = shortcuts::check(CommandId::Archive, "s", &KeyBindings::default(), LINUX);
+
+    let Verdict::Taken { holder, question } = verdict else {
+        panic!("`s` is Flag's: {verdict:?}");
+    };
+    assert_eq!(holder, CommandId::Flag);
+    assert!(question.ends_with("Flag will have no key."), "{question}");
 }
 
 #[test]
@@ -200,23 +216,29 @@ fn every_default_passes_its_own_check() {
 #[test]
 fn assigning_a_free_key_writes_only_that_override() {
     let written = shortcuts::assign(&KeyBindings::default(), CommandId::NextMessage, "q", LINUX);
-    assert_eq!(written, overrides(&[("next_message", "q")]));
+    assert_eq!(written, overrides(&[("next_message", &["q"])]));
 }
 
 #[test]
-fn accepting_a_conflict_moves_the_key_and_leaves_the_old_holder_without_one() {
+fn accepting_a_conflict_moves_the_key_and_spares_the_holders_other_keys() {
     let written = shortcuts::assign(&KeyBindings::default(), CommandId::NextMessage, "k", LINUX);
     assert_eq!(
         written,
-        overrides(&[("next_message", "k"), ("prev_message", "")])
+        overrides(&[("next_message", &["k"]), ("prev_message", &["Up"])])
     );
 
-    let keymap = postio_core::config::Keymap::resolve_on(
-        &bindings(&[("next_message", "k"), ("prev_message", "")]),
-        LINUX,
-    );
-    assert_eq!(keymap.binding(CommandId::NextMessage), Some("k"));
-    assert_eq!(keymap.binding(CommandId::PrevMessage), None);
+    let keymap = postio_core::config::Keymap::resolve_on(&written, LINUX);
+    assert_eq!(keymap.bindings(CommandId::NextMessage), ["k", "Down"]);
+    assert_eq!(keymap.bindings(CommandId::PrevMessage), ["Up"]);
+}
+
+#[test]
+fn moving_a_holders_only_key_leaves_it_keyless() {
+    let written = shortcuts::assign(&KeyBindings::default(), CommandId::Archive, "s", LINUX);
+    assert_eq!(written, overrides(&[("archive", &["s"]), ("flag", &[])]));
+
+    let keymap = postio_core::config::Keymap::resolve_on(&written, LINUX);
+    assert_eq!(keymap.bindings(CommandId::Flag), [] as [&str; 0]);
 }
 
 #[test]
@@ -227,7 +249,7 @@ fn assigning_a_command_its_default_drops_the_override() {
         "j",
         LINUX,
     );
-    assert_eq!(written, overrides(&[("archive", "y")]));
+    assert_eq!(written, overrides(&[("archive", &["y"])]));
 }
 
 #[test]
@@ -238,33 +260,33 @@ fn mod_is_written_as_mod_so_the_file_means_the_same_on_both_platforms() {
         "ctrl+F9",
         LINUX,
     );
-    assert_eq!(written, overrides(&[("next_message", "mod+F9")]));
+    assert_eq!(written, overrides(&[("next_message", &["mod+F9"])]));
     let written = shortcuts::assign(
         &KeyBindings::default(),
         CommandId::NextMessage,
         "cmd+F9",
         Platform::Apple,
     );
-    assert_eq!(written, overrides(&[("next_message", "mod+F9")]));
+    assert_eq!(written, overrides(&[("next_message", &["mod+F9"])]));
 }
 
 #[test]
 fn reset_restores_one_command_and_keeps_the_others() {
     let written = shortcuts::reset(
-        &bindings(&[
-            ("next_message", "k"),
-            ("prev_message", ""),
-            ("archive", "y"),
+        &overrides(&[
+            ("next_message", &["k"]),
+            ("prev_message", &["Up"]),
+            ("archive", &["y"]),
         ]),
         CommandId::NextMessage,
     );
-    assert_eq!(written, overrides(&[("archive", "y")]));
+    assert_eq!(written, overrides(&[("archive", &["y"])]));
 }
 
 #[test]
 fn resetting_a_command_whose_key_was_moved_away_takes_it_back() {
     let written = shortcuts::reset(
-        &bindings(&[("next_message", "k"), ("prev_message", "")]),
+        &overrides(&[("next_message", &["k"]), ("prev_message", &["Up"])]),
         CommandId::PrevMessage,
     );
     assert!(
@@ -282,8 +304,8 @@ fn unknown_ids_survive_every_write() {
         LINUX,
     );
     assert_eq!(
-        written.get("ext.someone.fold").map(String::as_str),
-        Some("z")
+        written.binding("ext.someone.fold"),
+        Some(&["z".to_owned()][..])
     );
 }
 

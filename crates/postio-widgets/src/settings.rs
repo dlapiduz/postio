@@ -3289,7 +3289,7 @@ impl SettingsPanel {
             .map(|config| config.keys)
     }
 
-    fn write_keys(&self, overrides: &std::collections::BTreeMap<String, String>) {
+    fn write_keys(&self, overrides: &postio_config::KeyBindings) {
         match patch_keys(&self.text(), overrides) {
             Ok(patched) => self.imp().buffer.set_text(&patched),
             Err(error) => tracing::error!(%error, "could not patch [keys]: {error}"),
@@ -4450,7 +4450,7 @@ impl SettingsPanel {
         if section == Section::Keyboard
             && let Ok(config) = Config::from_toml_str(&self.text())
         {
-            let rebound = config.keys.overrides().len();
+            let rebound = config.keys.entries().count();
             if rebound > 0 {
                 target.push_str(&format!(" · {rebound} rebound"));
             }

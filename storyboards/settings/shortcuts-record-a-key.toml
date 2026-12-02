@@ -1,8 +1,8 @@
 # Changing a shortcut from Settings by keyboard alone (#2427): search the
 # Shortcuts page, Down to the first key found, Return to record, then the new
 # keys. A bare key waits for a second so a sequence can be recorded; a key
-# another command holds is asked about, and moving it leaves that command
-# with none. Escape while recording cancels the recording, not Settings.
+# another command holds is asked about, and moving it costs that command
+# that key alone. Escape while recording cancels the recording, not Settings.
 #
 # Starts in the page's search field (the preset), where a click or Tab puts
 # it: the runner cannot play GTK's own Tab between widgets.
@@ -54,7 +54,7 @@ expect = "k is held, shown in the key; the note under Next message says to press
 id     = "asked"
 key    = "Return"
 check  = { keyboard.reachable = true }
-expect = "k is Previous message's: the note asks \"k is used by Previous message. Move k to Next message? Previous message will have no key.\" in the page's reading type, with Move and Cancel under it wearing their Return and Escape caps, the keyboard on Move. Next message still shows j."
+expect = "k is Previous message's: the note asks \"k is used by Previous message. Move k to Next message? Previous message keeps Up.\" in the page's reading type, with Move and Cancel under it wearing their Return and Escape caps, the keyboard on Move. Next message still shows j."
 
 [[step]]
 id     = "declined"

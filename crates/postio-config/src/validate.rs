@@ -318,10 +318,11 @@ fn check_secrets(map: &SourceMap, errors: &mut Vec<ValidationError>) {
 }
 
 fn check_keys(config: &Config, map: &SourceMap, errors: &mut Vec<ValidationError>) {
-    for (command, binding) in config.keys.overrides() {
-        if binding.is_empty() {
-            continue;
-        }
+    for (command, binding) in config
+        .keys
+        .entries()
+        .flat_map(|(command, bindings)| bindings.iter().map(move |binding| (command, binding)))
+    {
         if let Some(problem) = keys::binding_problem(binding) {
             push(
                 errors,
@@ -336,13 +337,14 @@ fn check_keys(config: &Config, map: &SourceMap, errors: &mut Vec<ValidationError
     // Two `[keys]` entries on one key: no principled winner. An override landing on a registry
     // default is not an error here: `Keymap::resolve_on` gives the key to the override and reports
     // the loser; an error here would reject the whole file.
-    let overrides = config.keys.overrides();
     let mut by_binding: BTreeMap<&str, Vec<&str>> = BTreeMap::new();
-    for (command, binding) in overrides.iter().filter(|(_, binding)| !binding.is_empty()) {
-        by_binding
-            .entry(binding.trim())
-            .or_default()
-            .push(command.as_str());
+    for (command, bindings) in config.keys.entries() {
+        for binding in bindings {
+            let holders = by_binding.entry(binding.trim()).or_default();
+            if !holders.contains(&command) {
+                holders.push(command);
+            }
+        }
     }
     for (binding, commands) in by_binding {
         if commands.len() < 2 {

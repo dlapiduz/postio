@@ -130,10 +130,37 @@ fn chord_problem(chord: &str) -> Option<String> {
     Some(format!("`{key}` is not a key name"))
 }
 
-#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize)]
 #[serde(transparent)]
 pub struct KeyBindings {
-    overrides: BTreeMap<String, String>,
+    overrides: BTreeMap<String, Vec<String>>,
+}
+
+/// Older files say `archive = "x"`, and `""` for no key; both are read, and written back as lists.
+impl<'de> Deserialize<'de> for KeyBindings {
+    fn deserialize<D: serde::Deserializer<'de>>(
+        deserializer: D,
+    ) -> std::result::Result<Self, D::Error> {
+        #[derive(Deserialize)]
+        #[serde(untagged)]
+        enum Entry {
+            Many(Vec<String>),
+            One(String),
+        }
+        let raw = BTreeMap::<String, Entry>::deserialize(deserializer)?;
+        let overrides = raw
+            .into_iter()
+            .map(|(command, entry)| {
+                let bindings = match entry {
+                    Entry::Many(bindings) => bindings,
+                    Entry::One(binding) if binding.is_empty() => Vec::new(),
+                    Entry::One(binding) => vec![binding],
+                };
+                (command, bindings)
+            })
+            .collect();
+        Ok(Self { overrides })
+    }
 }
 
 /// `mod` is Postio's platform-neutral modifier: Control on freedesktop, Command on macOS. Resolved
@@ -172,18 +199,36 @@ pub fn expand_mod(binding: &str, platform: Platform) -> String {
 }
 
 impl KeyBindings {
-    /// Not the key the command answers to: a command with no `[keys]` entry still has its registry
-    /// default. Ask `postio_core::config::Keymap`.
-    pub fn binding(&self, command: &str) -> Option<&str> {
-        self.overrides.get(command).map(String::as_str)
+    /// `None` keeps the registry default; `Some(&[])` leaves the command keyless.
+    pub fn binding(&self, command: &str) -> Option<&[String]> {
+        self.overrides.get(command).map(Vec::as_slice)
     }
 
-    pub fn overrides(&self) -> &BTreeMap<String, String> {
-        &self.overrides
+    pub fn entries(&self) -> impl Iterator<Item = (&str, &[String])> {
+        self.overrides
+            .iter()
+            .map(|(command, bindings)| (command.as_str(), bindings.as_slice()))
     }
 
-    pub fn overrides_mut(&mut self) -> &mut BTreeMap<String, String> {
-        &mut self.overrides
+    pub fn set(&mut self, command: impl Into<String>, binding: impl Into<String>) {
+        self.overrides.insert(command.into(), vec![binding.into()]);
+    }
+
+    pub fn unbind(&mut self, command: impl Into<String>) {
+        self.overrides.insert(command.into(), Vec::new());
+    }
+
+    pub fn set_many(&mut self, command: impl Into<String>, bindings: Vec<String>) {
+        self.overrides.insert(command.into(), bindings);
+    }
+
+    pub fn remove(&mut self, command: &str) -> Option<Vec<String>> {
+        self.overrides.remove(command)
+    }
+
+    pub fn retain(&mut self, mut keep: impl FnMut(&str, &[String]) -> bool) {
+        self.overrides
+            .retain(|command, bindings| keep(command, bindings));
     }
 
     pub fn is_empty(&self) -> bool {
@@ -193,7 +238,7 @@ impl KeyBindings {
 
 /// The settings pane's write path (#881): only the `[keys]` table is touched, so comments elsewhere
 /// survive.
-pub fn patch_keys(text: &str, overrides: &BTreeMap<String, String>) -> Result<String> {
+pub fn patch_keys(text: &str, overrides: &KeyBindings) -> Result<String> {
     // An empty map serializes as a bare dangling header, so the empty case only removes the
     // section.
     if overrides.is_empty() {
@@ -206,7 +251,7 @@ pub fn patch_keys(text: &str, overrides: &BTreeMap<String, String>) -> Result<St
 
 #[derive(Serialize)]
 struct KeysOnly<'a> {
-    keys: &'a BTreeMap<String, String>,
+    keys: &'a KeyBindings,
 }
 
 #[cfg(test)]
@@ -265,8 +310,8 @@ theme = \"dark\" # inline comment, also not to be lost
 [keys]
 archive = \"a\"
 ";
-        let mut overrides = BTreeMap::new();
-        overrides.insert("archive".to_string(), "shift+a".to_string());
+        let mut overrides = KeyBindings::default();
+        overrides.set("archive", "shift+a");
 
         let patched = patch_keys(original, &overrides).expect("patches");
 
@@ -280,13 +325,16 @@ archive = \"a\"
         );
 
         let reparsed = crate::Config::from_toml_str(&patched).expect("still parses");
-        assert_eq!(reparsed.keys.binding("archive"), Some("shift+a"));
+        assert_eq!(
+            reparsed.keys.binding("archive"),
+            Some(&["shift+a".to_owned()][..])
+        );
     }
 
     #[test]
     fn patch_keys_removes_the_table_entirely_once_every_override_is_cleared() {
         let original = "[keys]\narchive = \"shift+a\"\n";
-        let patched = patch_keys(original, &BTreeMap::new()).expect("patches");
+        let patched = patch_keys(original, &KeyBindings::default()).expect("patches");
         assert!(
             !patched.contains("[keys"),
             "no overrides left means no dangling [keys] header: {patched}"
@@ -296,15 +344,18 @@ archive = \"a\"
     #[test]
     fn patch_keys_adds_the_table_when_it_did_not_exist_before() {
         let original = "[ui]\ntheme = \"dark\"\n";
-        let mut overrides = BTreeMap::new();
-        overrides.insert("archive".to_string(), "shift+a".to_string());
+        let mut overrides = KeyBindings::default();
+        overrides.set("archive", "shift+a");
 
         let patched = patch_keys(original, &overrides).expect("patches");
         assert!(patched.contains("[keys]"));
         assert!(patched.contains("theme = \"dark\""));
 
         let reparsed = crate::Config::from_toml_str(&patched).expect("still parses");
-        assert_eq!(reparsed.keys.binding("archive"), Some("shift+a"));
+        assert_eq!(
+            reparsed.keys.binding("archive"),
+            Some(&["shift+a".to_owned()][..])
+        );
     }
 }
 
@@ -410,9 +461,10 @@ mod mod_token_tests {
         // Round-tripping must not rewrite `mod+` into the saving platform's key, or syncing between
         // machines would fight itself.
         let mut bindings = KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert("archive".to_string(), "mod+shift+a".to_string());
-        assert_eq!(bindings.binding("archive"), Some("mod+shift+a"));
+        bindings.set("archive", "mod+shift+a");
+        assert_eq!(
+            bindings.binding("archive"),
+            Some(&["mod+shift+a".to_owned()][..])
+        );
     }
 }

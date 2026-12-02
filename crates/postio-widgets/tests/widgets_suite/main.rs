@@ -980,8 +980,8 @@ const CASES: &[(&str, fn())] = &[
         settings_keys::recording_a_sequence_writes_it_to_the_buffer as fn(),
     ),
     (
-        "settings_keys::a_taken_key_is_asked_about_and_moving_it_frees_its_holder",
-        settings_keys::a_taken_key_is_asked_about_and_moving_it_frees_its_holder as fn(),
+        "settings_keys::a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys",
+        settings_keys::a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys as fn(),
     ),
     (
         "settings_keys::reset_gives_one_command_its_default_back",

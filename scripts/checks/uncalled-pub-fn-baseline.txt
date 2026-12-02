@@ -67,7 +67,6 @@ on_generated                      # crates/postio-account/src/imap/transport.rs:
 open_composer                     # crates/postio-core/src/state.rs:620
 open_flagged                      # crates/postio-core/src/state.rs:522
 organization_conflict             # crates/postio-ui/src/contacts.rs:195 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
-overrides_mut                     # crates/postio-config/src/keys.rs:185 -- test fixtures in six crates build [keys] overrides with it; the app writes [keys] through postio_ui::shortcuts and patch_keys
 preset_for                        # crates/postio-account/src/imap/settings.rs:74
 record_seen                       # crates/postio-model/src/contact.rs:95
 recount_account                   # crates/postio-storage/src/repository/mailboxes.rs:303

@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use postio_config::KeyBindings;
 use postio_config::keys::{binding_problem, expand_mod};
 use postio_config::paths::Platform;
@@ -180,53 +178,70 @@ pub fn check(
         return Verdict::Unchanged;
     }
     match holder(&keymap, spec, &proposed, platform) {
-        Some(other) => Verdict::Taken {
-            holder: other.id,
-            question: format!(
-                "{binding} is used by {holder}. Move {binding} to {}? {holder} will have no key.",
-                spec.title,
-                holder = other.title
-            ),
-        },
+        Some(other) => {
+            let kept = spared(&keymap, other.id, &proposed, platform);
+            let after = if kept.is_empty() {
+                format!("{} will have no key.", other.title)
+            } else {
+                format!("{} keeps {}.", other.title, kept.join(", "))
+            };
+            Verdict::Taken {
+                holder: other.id,
+                question: format!(
+                    "{binding} is used by {}. Move {binding} to {}? {after}",
+                    other.title, spec.title
+                ),
+            }
+        }
         None => Verdict::Free,
     }
 }
+
 pub fn assign(
     bindings: &KeyBindings,
     command: CommandId,
     binding: &str,
     platform: Platform,
-) -> BTreeMap<String, String> {
-    let mut overrides = bindings.overrides().clone();
+) -> KeyBindings {
+    let mut written_back = bindings.clone();
     let Some(proposed) = canonical(binding, platform) else {
-        return overrides;
+        return written_back;
     };
     let spec = registry::get(command);
     let keymap = Keymap::resolve_on(bindings, platform);
-    let primary_holders_to_unbind: Vec<CommandId> = registry::all()
+    for other in registry::all()
         .filter(|other| other.id != command && other.contexts.intersects(spec.contexts))
-        .filter(|other| {
-            keymap
-                .binding(other.id)
-                .and_then(|held| canonical(held, platform))
-                .is_some_and(|held| collides(&held, &proposed))
-        })
-        .map(|other| other.id)
-        .collect();
-    for holder in primary_holders_to_unbind {
-        overrides.insert(holder.as_str().to_owned(), String::new());
+    {
+        let held = keymap.bindings(other.id);
+        let kept = spared(&keymap, other.id, &proposed, platform);
+        if kept.len() < held.len() {
+            let kept = kept
+                .iter()
+                .filter_map(|key| canonical(key, platform))
+                .map(|key| written(&key, platform))
+                .collect();
+            written_back.set_many(other.id.as_str(), kept);
+        }
     }
-    overrides.insert(command.as_str().to_owned(), written(&proposed, platform));
-    drop_defaults(&mut overrides, platform);
-    overrides
+    written_back.set(command.as_str(), written(&proposed, platform));
+    drop_entries_the_registry_already_gives(&mut written_back, platform);
+    written_back
 }
-pub fn reset(bindings: &KeyBindings, command: CommandId) -> BTreeMap<String, String> {
-    let mut overrides = bindings.overrides().clone();
+
+fn spared(keymap: &Keymap, holder: CommandId, taken: &Binding, platform: Platform) -> Vec<String> {
+    keymap
+        .bindings(holder)
+        .iter()
+        .filter(|held| canonical(held, platform).is_none_or(|held| !collides(&held, taken)))
+        .cloned()
+        .collect()
+}
+
+pub fn reset(bindings: &KeyBindings, command: CommandId) -> KeyBindings {
+    let mut written_back = bindings.clone();
     let spec = registry::get(command);
-    let mine = overrides.remove(command.as_str());
+    let mine = written_back.remove(command.as_str()).unwrap_or_default();
     let platforms = [Platform::Freedesktop, Platform::Apple];
-    let overlapping =
-        |other: &CommandSpec| other.id != command && other.contexts.intersects(spec.contexts);
     let collides_on_any = |left: &str, right: &str| {
         platforms.iter().any(|platform| {
             canonical(left, *platform)
@@ -234,28 +249,38 @@ pub fn reset(bindings: &KeyBindings, command: CommandId) -> BTreeMap<String, Str
                 .is_some_and(|(left, right)| collides(&left, &right))
         })
     };
-    for other in registry::all().filter(|other| overlapping(other)) {
-        let entry = overrides.get(other.id.as_str()).cloned();
-        let casualty = entry.as_deref() == Some("")
-            && mine
-                .as_deref()
-                .is_some_and(|mine| collides_on_any(mine, other.default_binding));
-        let taker = entry.as_deref().is_some_and(|theirs| {
-            !theirs.is_empty() && collides_on_any(theirs, spec.default_binding)
+    let defaults_of = |spec: &CommandSpec| -> Vec<&'static str> {
+        spec.bindings().filter(|key| !key.is_empty()).collect()
+    };
+    for other in registry::all()
+        .filter(|other| other.id != command && other.contexts.intersects(spec.contexts))
+    {
+        let Some(theirs) = written_back
+            .binding(other.id.as_str())
+            .map(<[String]>::to_vec)
+        else {
+            continue;
+        };
+        let lost_to_me = defaults_of(other).iter().any(|default| {
+            mine.iter().any(|key| collides_on_any(key, default))
+                && !theirs.iter().any(|key| collides_on_any(key, default))
         });
-        if casualty || taker {
-            overrides.remove(other.id.as_str());
+        let took_mine = theirs.iter().any(|key| {
+            defaults_of(spec)
+                .iter()
+                .any(|default| collides_on_any(key, default))
+        });
+        if lost_to_me || took_mine {
+            written_back.remove(other.id.as_str());
         }
     }
-    overrides
+    written_back
 }
-pub fn reset_all(bindings: &KeyBindings) -> BTreeMap<String, String> {
-    bindings
-        .overrides()
-        .iter()
-        .filter(|(command, _)| command.parse::<CommandId>().is_err())
-        .map(|(command, binding)| (command.clone(), binding.clone()))
-        .collect()
+
+pub fn reset_all(bindings: &KeyBindings) -> KeyBindings {
+    let mut written_back = bindings.clone();
+    written_back.retain(|command, _| command.parse::<CommandId>().is_err());
+    written_back
 }
 
 fn holder(
@@ -303,12 +328,22 @@ fn written(binding: &Binding, platform: Platform) -> String {
         .join(" ")
 }
 
-fn drop_defaults(overrides: &mut BTreeMap<String, String>, platform: Platform) {
-    overrides.retain(|command, binding| {
+fn drop_entries_the_registry_already_gives(bindings: &mut KeyBindings, platform: Platform) {
+    bindings.retain(|command, held| {
         let Ok(id) = command.parse::<CommandId>() else {
             return true;
         };
-        let default = registry::get(id).default_binding;
-        canonical(binding, platform) != canonical(default, platform)
+        let spec = registry::get(id);
+        let alternates: Vec<Option<Binding>> = spec
+            .alternate_bindings
+            .iter()
+            .map(|key| canonical(key, platform))
+            .collect();
+        let own: Vec<Option<Binding>> = held
+            .iter()
+            .map(|key| canonical(key, platform))
+            .filter(|key| !alternates.contains(key))
+            .collect();
+        held.is_empty() || own != [canonical(spec.default_binding, platform)]
     });
 }
