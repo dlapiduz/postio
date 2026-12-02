@@ -691,8 +691,8 @@ const CASES: &[(&str, fn())] = &[
         compose::a_send_says_it_was_queued_and_undo_takes_it_back as fn(),
     ),
     (
-        "compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows",
-        compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows as fn(),
+        "compose::the_heading_key_and_its_markdown_make_a_heading",
+        compose::the_heading_key_and_its_markdown_make_a_heading as fn(),
     ),
     (
         "invitations::the_open_invitation_s_card_answers_with_its_keys",

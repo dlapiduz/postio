@@ -53,11 +53,6 @@ check   = { keyboard.field = "body", keyboard.typing = true, app.focus.composer.
 expect  = "The rich view is back: the words, then an open task, \"☐ call the vendor\", drawn as a list item with its box. The caret is at the end of the task's words. The quote below is the same quote, untouched."
 
 [[step]]
-command = "table"
-check   = { app.focus.composer.view = "rich", app.focus.composer.status = "Table is in the Markdown view for now · ctrl+alt+s" }
-expect  = "In the rich view, Table says where it is for now on a line under the editor -- \"Table is in the Markdown view for now · ctrl+alt+s\" -- and nothing in the message changes."
-
-[[step]]
 key     = "mod+z"
 check   = { app.focus.composer.view = "rich", app.focus.compose.typed = "Thanks, two things:" }
 expect  = "One undo takes back the whole Markdown session: the reply is as it was before the switch, the words typed and no task."
