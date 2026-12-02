@@ -31,7 +31,7 @@ check   = { app.focus.calendar.panel = "Design review" }
 [[step]]
 id      = "no-call"
 key     = "mod+j"
-check   = { app.focus.calendar.panel = "Design review" }
+check   = { notice.text = "This event has no call link", app.focus.calendar.panel = "Design review" }
 expect  = "Design review has a room and no call, so mod+j opens nothing: a notice says “This event has no call link”, and the ring stays on Design review."
 
 [[step]]
