@@ -402,6 +402,7 @@ pub enum KeyContext {
     CalendarConflict,
     ComposerWindow,
     Proposal,
+    TablePicker,
 }
 
 impl KeyContext {
@@ -453,6 +454,9 @@ impl KeyContext {
             Self::CalendarConflict => &[Self::CalendarConflict, Self::Global],
             Self::ComposerWindow => &[Self::ComposerWindow, Self::Composer, Self::Global],
             Self::Proposal => &[Self::Proposal, Self::Global],
+            // Over the picker frame: its digits are the table's, and the frame keeps Return,
+            // the arrows and Escape.
+            Self::TablePicker => &[Self::TablePicker, Self::Picker, Self::Global],
         }
     }
 }
@@ -488,6 +492,7 @@ impl From<Context> for KeyContext {
             Context::CalendarConflict => Self::CalendarConflict,
             Context::ComposerWindow => Self::ComposerWindow,
             Context::Proposal => Self::Proposal,
+            Context::TablePicker => Self::TablePicker,
         }
     }
 }

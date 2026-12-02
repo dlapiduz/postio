@@ -51,6 +51,8 @@ pub enum UiContext {
     CalendarConflict,
     ComposerWindow,
     Proposal,
+    /// The composer's table picker; the Mac's is #2438's.
+    TablePicker,
 }
 
 impl From<postio_core::Context> for UiContext {
@@ -83,6 +85,7 @@ impl From<postio_core::Context> for UiContext {
             Context::CalendarConflict => UiContext::CalendarConflict,
             Context::ComposerWindow => UiContext::ComposerWindow,
             Context::Proposal => UiContext::Proposal,
+            Context::TablePicker => UiContext::TablePicker,
         }
     }
 }
@@ -120,6 +123,7 @@ impl From<UiContext> for postio_core::Context {
             UiContext::CalendarConflict => Context::CalendarConflict,
             UiContext::ComposerWindow => Context::ComposerWindow,
             UiContext::Proposal => Context::Proposal,
+            UiContext::TablePicker => Context::TablePicker,
         }
     }
 }

@@ -1,7 +1,7 @@
 use postio_body::{
-    Applied, Block, BlockKind, BlockRange, ContentId, DocPosition, Document, EditHistory,
-    EditIntent, EditStep, HeadingLevel, Href, Inline, Mark, Patch, Projection, Selection, Unit,
-    parse, project, slice,
+    Alignment, Applied, Block, BlockKind, BlockRange, ContentId, DocPosition, Document,
+    EditHistory, EditIntent, EditStep, HeadingLevel, Href, Inline, Mark, Patch, Projection,
+    Selection, TableEdit, Unit, parse, project, slice,
 };
 use postio_core::CommandId;
 
@@ -57,6 +57,16 @@ pub fn command_intent(id: CommandId) -> Option<EditIntent> {
         CommandId::NormalText => EditIntent::NormalText,
         CommandId::ClearFormatting => EditIntent::ClearFormatting,
         CommandId::Table => EditIntent::InsertTable,
+        CommandId::TableRowBelow => EditIntent::Table(TableEdit::RowBelow),
+        CommandId::TableRowAbove => EditIntent::Table(TableEdit::RowAbove),
+        CommandId::TableColumnRight => EditIntent::Table(TableEdit::ColumnRight),
+        CommandId::TableColumnLeft => EditIntent::Table(TableEdit::ColumnLeft),
+        CommandId::TableDeleteRow => EditIntent::Table(TableEdit::DeleteRow),
+        CommandId::TableDeleteColumn => EditIntent::Table(TableEdit::DeleteColumn),
+        CommandId::TableAlignLeft => EditIntent::Table(TableEdit::Align(Alignment::Left)),
+        CommandId::TableAlignCenter => EditIntent::Table(TableEdit::Align(Alignment::Center)),
+        CommandId::TableAlignRight => EditIntent::Table(TableEdit::Align(Alignment::Right)),
+        CommandId::TableDelete => EditIntent::Table(TableEdit::Delete),
         _ => return None,
     })
 }

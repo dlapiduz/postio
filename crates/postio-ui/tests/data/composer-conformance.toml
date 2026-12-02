@@ -93,3 +93,9 @@ expect = "<p><br></p><table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><th
 name = "table outside a table puts a two-by-two table at the caret"
 steps = [{ command = "table" }, { text = "Item" }, { key = "Tab" }, { text = "Qty" }, { key = "Tab" }, { text = "milk" }]
 expect = "<table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr><th>Item</th><th>Qty</th></tr></thead><tbody><tr><td>milk</td><td></td></tr></tbody></table><p><br></p>"
+
+[[case]]
+name = "the table picker's commands add, align and delete"
+start = "<table><tr><th>Item</th></tr><tr><td>milk</td></tr></table>"
+steps = [{ command = "table_column_right" }, { command = "table_align_center" }, { text = "2" }, { command = "table_row_above" }, { text = "oat" }, { command = "table_delete_row" }]
+expect = "<p><br></p><table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr><th>Item</th><th align=\"center\"></th></tr></thead><tbody><tr><td>milk</td><td align=\"center\">2</td></tr></tbody></table>"
