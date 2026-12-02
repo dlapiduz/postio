@@ -373,7 +373,6 @@ impl Places {
         self.fit_once_drawn();
     }
 
-    // The popover pads its child by an amount only its drawn size shows.
     fn fit_once_drawn(&self) {
         let weak = self.me.borrow().clone();
         self.popover.add_tick_callback(move |popover, _| {
