@@ -598,7 +598,6 @@ public final class PostioSession {
     }
 
 
-    /// Always allow this address's remote images, across restarts. 
     /// POSTIO-CONSENT: only ever from the popover's own item, which names
     /// the address it is about.
     public func allowSender(_ address: String) { inner.allowSender(address: address) }

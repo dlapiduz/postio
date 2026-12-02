@@ -286,11 +286,9 @@ pub enum UiEvent {
         token: u64,
         name: String,
     },
-    /// "2 cleanup proposals" for the strip, or nothing waiting.
     FocusProposalsWaiting {
         line: Option<String>,
     },
-    /// Draw the review, or take it down; the controller has it on its stack.
     FocusProposalReview {
         view: Option<crate::focus_proposal::ProposalReviewFfi>,
     },
