@@ -276,9 +276,7 @@ impl FocusFiling {
             }
             let decided = match self.filtered_out_by(message.message) {
                 Some(name) => Decided {
-                    reason: outcome.filter.map_or(FilterReason::Notification, |reason| {
-                        stored_reason(reason.kind)
-                    }),
+                    reason: FilterReason::Chosen,
                     source: Some(name.to_owned()),
                     layer: FilterLayer::Contact,
                 },
@@ -527,6 +525,7 @@ mod tests {
         let mut reached: Vec<&str> = ReasonKind::ALL
             .into_iter()
             .map(|kind| stored_reason(kind).as_str())
+            .chain([FilterReason::Chosen.as_str()])
             .collect();
         reached.sort_unstable();
         let mut stored: Vec<&str> = FilterReason::ALL

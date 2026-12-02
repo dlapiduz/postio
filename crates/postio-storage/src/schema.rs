@@ -801,7 +801,7 @@ CREATE TABLE filter_decisions (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     reason      TEXT    NOT NULL
                         CHECK (reason IN ('spam', 'promotion', 'notification',
-                                          'receipt', 'shipping', 'social')),
+                                          'receipt', 'shipping', 'social', 'chosen')),
     source      TEXT,
     layer       TEXT    NOT NULL
                         CHECK (layer IN ('header', 'senders', 'server', 'model',
@@ -1380,7 +1380,7 @@ CREATE TABLE filter_decisions (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     reason      TEXT    NOT NULL
                         CHECK (reason IN ('spam', 'promotion', 'notification',
-                                          'receipt', 'shipping', 'social')),
+                                          'receipt', 'shipping', 'social', 'chosen')),
     -- Shown after the reason, "notification · Forge": a sender's or a
     -- list's name, or NULL when there is none to show.
     source      TEXT,

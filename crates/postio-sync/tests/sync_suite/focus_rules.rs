@@ -641,8 +641,8 @@ async fn a_correspondent_set_to_filtered_out_is_filed_to_filtered_as_their_choic
             decision.layer.as_str(),
             decision.source.as_deref()
         ),
-        (FilterReason::Notification, "contact", Some("Tove Jansson")),
-        "named for the correspondent the person filtered out"
+        (FilterReason::Chosen, "contact", Some("Tove Jansson")),
+        "the person's own choice, not a Notification, named for the correspondent"
     );
     let Outcome::Incremental { filed_away, .. } = outcome else {
         panic!("an incremental pass");

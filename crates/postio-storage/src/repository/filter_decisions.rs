@@ -23,6 +23,7 @@ pub enum FilterReason {
     Receipt,
     Shipping,
     Social,
+    Chosen,
 }
 
 impl FilterReason {
@@ -34,6 +35,7 @@ impl FilterReason {
             FilterReason::Receipt => "receipt",
             FilterReason::Shipping => "shipping",
             FilterReason::Social => "social",
+            FilterReason::Chosen => "chosen",
         }
     }
 
@@ -52,13 +54,14 @@ impl FilterReason {
             .find(|reason| flags.contains(&reason.keyword()))
     }
 
-    pub const ALL: [FilterReason; 6] = [
+    pub const ALL: [FilterReason; 7] = [
         FilterReason::Spam,
         FilterReason::Promotion,
         FilterReason::Notification,
         FilterReason::Receipt,
         FilterReason::Shipping,
         FilterReason::Social,
+        FilterReason::Chosen,
     ];
 }
 
