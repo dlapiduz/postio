@@ -1,7 +1,9 @@
-# Writing a table (spec 014 US5, scenarios 1, 2 and 4): a pipe row, Enter
+# Writing a table (spec 014 US5, scenarios 1 to 4): a pipe row, Enter
 # and a delimiter row make a two-column table with Qty right-aligned; Tab
 # walks the cells and adds a row from the last one; Enter on an empty last
-# row leaves the table; `table` outside one puts a two-by-two table there.
+# row leaves the table; `table` outside one puts a two-by-two table there,
+# and inside one opens the Table picker, where 3 then c adds and centres a
+# column.
 #
 # New behaviour, red on `main`: the rows stay as typed, and `table` says it
 # is in the Markdown view.
@@ -89,3 +91,31 @@ check   = { keyboard.field = "body" }
 command = "table"
 check   = { keyboard.field = "body" }
 expect  = "A second table, two columns by a header and one row, all empty, sits under Thanks, with the caret in its first header cell. Nothing says it is in the Markdown view."
+
+[[step]]
+type    = "Day"
+check   = { keyboard.field = "body" }
+
+[[step]]
+command = "table"
+check   = { overlay.kind = "picker", keyboard.region = "picker" }
+expect  = "table inside a table opens the Table picker at the caret: it acts on Header, column 1 and lists Add row below 1 through Delete table Delete, each with its key."
+
+[[step]]
+key     = "3"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+expect  = "3 added a column to the right of Day and closed the picker; the caret is in the new header cell."
+
+[[step]]
+command = "table"
+check   = { overlay.kind = "picker", keyboard.region = "picker" }
+expect  = "The picker acts on Header, column 2."
+
+[[step]]
+key     = "c"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+
+[[step]]
+type    = "Note"
+check   = { keyboard.field = "body" }
+expect  = "c centred the new column: Note sits centred in its header cell, between Day and the empty third column."

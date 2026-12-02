@@ -54,6 +54,8 @@ pub struct Row {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
+    /// No field: the list holds the keyboard from the start.
+    None,
     Date,
     /// Holds the keyboard from the start; its placeholder says what it filters.
     Filter(&'static str),
@@ -95,6 +97,7 @@ pub struct Picker {
     shown: RefCell<Vec<Option<usize>>>,
     handler: RefCell<Option<Handler>>,
     unanswered: RefCell<Option<Unanswered>>,
+    own_keys: RefCell<Option<Unanswered>>,
     digits: RefCell<Vec<(usize, usize)>>,
     outside: RefCell<Option<(glib::WeakRef<gtk::Widget>, gtk::GestureClick)>>,
     /// Where the keyboard returns when the picker closes.
@@ -152,6 +155,7 @@ impl Picker {
                 content.append(&field_hint);
                 content.append(&scrolled);
             }
+            Field::None => content.append(&scrolled),
             Field::Date => {
                 entry.set_placeholder_text(Some(postio_ui::pickers::DATE_PLACEHOLDER));
                 let date = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -192,6 +196,7 @@ impl Picker {
             shown: RefCell::default(),
             handler: RefCell::default(),
             unanswered: RefCell::default(),
+            own_keys: RefCell::default(),
             digits: RefCell::default(),
             outside: RefCell::default(),
             before: RefCell::default(),
@@ -261,6 +266,14 @@ impl Picker {
         handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
     ) {
         self.unanswered.replace(Some(Rc::new(handler)));
+    }
+
+    /// Asked before the frame's own keys, for a picker whose keys live in a context of their own.
+    pub fn connect_own_keys(
+        &self,
+        handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
+    ) {
+        self.own_keys.replace(Some(Rc::new(handler)));
     }
 
     pub fn set_digits(&self, digit_to_row: Vec<(usize, usize)>) {
@@ -371,7 +384,7 @@ impl Picker {
             Field::Filter(_) => {
                 self.entry.grab_focus();
             }
-            Field::Date => {
+            Field::None | Field::Date => {
                 self.list.grab_focus();
                 if let Some(row) = self.list.selected_row() {
                     row.grab_focus();
@@ -588,6 +601,10 @@ impl Picker {
         let Some(chord) = crate::keys::chord(key, state) else {
             return false;
         };
+        let own_keys = self.own_keys.borrow().clone();
+        if own_keys.is_some_and(|handler| handler(key, state)) {
+            return true;
+        }
         let in_field = self.field_has_keyboard();
         let bare = state.difference(gdk::ModifierType::SHIFT_MASK).is_empty();
         let empty_filter = matches!(self.field, Field::Filter(_)) && self.entry.text().is_empty();

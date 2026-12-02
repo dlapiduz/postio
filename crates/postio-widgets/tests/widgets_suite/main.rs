@@ -175,6 +175,10 @@ const CASES: &[(&str, fn())] = &[
         composer_native_image::an_inserted_image_is_anchored_and_one_backspace_takes_it_whole as fn(),
     ),
     (
+        "composer_pickers::table_inside_a_table_opens_its_picker_where_3_then_c_adds_and_centres_a_column",
+        composer_pickers::table_inside_a_table_opens_its_picker_where_3_then_c_adds_and_centres_a_column as fn(),
+    ),
+    (
         "composer_pickers::the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level",
         composer_pickers::the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level as fn(),
     ),

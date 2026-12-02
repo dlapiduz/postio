@@ -5,7 +5,7 @@ use crate::editor::markdown::{Marker, SEQUENCES, Trigger};
 
 pub const TITLE: &str = "Formatting";
 pub const IN_THE_QUOTED_MESSAGE: &str = "The quoted message is kept as it was sent";
-pub const NO_TABLE_IN_A_TABLE: &str = "Tables don't go inside tables";
+pub const A_CELL_IS_ONE_LINE: &str = "A table cell holds one line of text";
 pub const LANGUAGE_TITLE: &str = "Code language";
 pub const LANGUAGE_ACTS_ON: &str = "Code block";
 pub const LANGUAGE_FIELD: &str = "Any language";
@@ -47,7 +47,7 @@ pub enum Caret {
     Task,
     Quote,
     CodeBlock { language: Option<String> },
-    Table { row: usize, column: usize },
+    Table { row: u32, column: u32 },
     Quoted,
 }
 
@@ -64,6 +64,9 @@ pub fn caret_of(document: &Document, selection: &Selection) -> Caret {
         return Caret::Quoted;
     }
     let context = block_context(document, head);
+    if let Some((row, column)) = context.cell {
+        return Caret::Table { row, column };
+    }
     if context.code {
         let language = match postio_body::block_at(&document.blocks, &head.path) {
             Some(Block::Code { language, .. }) => language.as_ref().map(|l| l.as_str().to_owned()),
@@ -210,7 +213,7 @@ impl FormatPicker {
             Caret::CodeBlock {
                 language: Some(language),
             } => format!("Code block \u{b7} {language}"),
-            Caret::Table { row, column } => format!("Table \u{b7} row {row}, column {column}"),
+            Caret::Table { row, column } => crate::table_picker::acts_on(*row, *column),
             Caret::Quoted => "Quoted message".to_owned(),
         }
     }
@@ -240,7 +243,11 @@ impl FormatPicker {
     fn row(&self, command: CommandId) -> Row {
         let unavailable = match (&self.caret, command) {
             (Caret::Quoted, _) => Some(IN_THE_QUOTED_MESSAGE),
-            (Caret::Table { .. }, CommandId::Table) => Some(NO_TABLE_IN_A_TABLE),
+            (Caret::Table { .. }, command)
+                if crate::table_picker::NOT_IN_A_CELL.contains(&command) =>
+            {
+                Some(A_CELL_IS_ONE_LINE)
+            }
             _ => None,
         };
         Row {
@@ -379,10 +386,8 @@ mod tests {
                 },
                 "Code block \u{b7} rust",
             ),
-            (
-                Caret::Table { row: 2, column: 3 },
-                "Table \u{b7} row 2, column 3",
-            ),
+            (Caret::Table { row: 0, column: 1 }, "Header, column 2"),
+            (Caret::Table { row: 2, column: 0 }, "Row 2, column 1"),
         ] {
             assert_eq!(FormatPicker::new(caret, &[]).acts_on(), said);
         }
@@ -503,6 +508,15 @@ mod tests {
     }
 
     #[test]
+    fn a_caret_in_a_cell_is_in_a_table() {
+        let (document, selection) = at("| A | B |\n|---|---|\n| a | b |", &[0, 1, 1], 1);
+        assert_eq!(
+            caret_of(&document, &selection),
+            Caret::Table { row: 1, column: 1 }
+        );
+    }
+
+    #[test]
     fn a_row_that_cannot_apply_says_why() {
         let in_a_table = FormatPicker::new(Caret::Table { row: 1, column: 1 }, &[]);
         let rows: Vec<Row> = in_a_table
@@ -510,10 +524,30 @@ mod tests {
             .into_iter()
             .flat_map(|g| g.rows)
             .collect();
+        let one_line = [
+            CommandId::NormalText,
+            CommandId::Heading1,
+            CommandId::Heading6,
+            CommandId::BulletList,
+            CommandId::TaskList,
+            CommandId::Indent,
+            CommandId::QuoteBlock,
+            CommandId::CodeBlock,
+            CommandId::Divider,
+        ];
         for row in &rows {
-            let expected = (row.command == CommandId::Table).then_some(NO_TABLE_IN_A_TABLE);
-            assert_eq!(row.unavailable, expected, "{:?}", row.command);
+            let expected = one_line
+                .contains(&row.command)
+                .then_some(A_CELL_IS_ONE_LINE);
+            if one_line.contains(&row.command) || row.command == CommandId::Table {
+                assert_eq!(row.unavailable, expected, "{:?}", row.command);
+            }
         }
+        assert!(
+            rows.iter()
+                .any(|row| row.command == CommandId::Bold && row.unavailable.is_none()),
+            "a cell's words still format"
+        );
         let quoted = FormatPicker::new(Caret::Quoted, &[]);
         assert!(
             quoted

@@ -10,6 +10,7 @@ pub(crate) mod language;
 pub mod native;
 pub mod source_view;
 pub mod surface;
+mod table;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -349,6 +350,7 @@ mod imp {
         pub source: source_view::SourceView,
         pub(crate) language: RefCell<Option<Rc<super::language::LanguagePicker>>>,
         pub(crate) formatting: RefCell<Option<Rc<super::formatting::FormattingPicker>>>,
+        pub(crate) table: RefCell<Option<Rc<super::table::TablePicker>>>,
         pub formatting_button: gtk::Button,
         pub source_toggle: gtk::ToggleButton,
         pub source_notice: gtk::Box,
@@ -516,6 +518,7 @@ mod imp {
                 chips: RefCell::default(),
                 language: RefCell::default(),
                 formatting: RefCell::default(),
+                table: RefCell::default(),
                 formatting_button: gtk::Button::new(),
             }
         }
@@ -1479,20 +1482,18 @@ impl Composer {
             }
             CommandId::CodeLanguage if self.is_open() => self.open_code_language(),
             CommandId::Formatting if self.is_open() => self.open_formatting(None),
+            CommandId::Table
+                if self.is_open()
+                    && !self.imp().source.is_shown()
+                    && self.imp().body.cell_at_caret().is_some() =>
+            {
+                self.open_table_picker();
+            }
             CommandId::PasteMarkdown if self.is_open() && self.imp().source.is_shown() => {
                 self.imp().source.text_view().emit_paste_clipboard();
             }
             id if self.is_open() && self.imp().source.is_shown() && self.edit_source(id) => {}
             id if self.is_open() && self.imp().body.command(id) => {}
-            id if self.is_open() && WAITS_FOR_MARKDOWN.contains(&id) => {
-                let keymap = self.keymap_now();
-                let key = hints::key(&keymap, CommandId::ToggleMarkdownSource).unwrap_or_default();
-                let words = postio_ui::compose::in_markdown_view_for_now(
-                    postio_core::registry::get(id).title,
-                    &key,
-                );
-                self.say_under_editor(&words);
-            }
             CommandId::Bold if self.is_open() => {
                 self.imp().body.format(surface::Format::Bold);
             }
@@ -1528,7 +1529,8 @@ impl Composer {
             .borrow()
             .as_ref()
             .map(|f| Rc::clone(f.picker()));
-        [language, formatting]
+        let table = imp.table.borrow().as_ref().map(|t| Rc::clone(t.picker()));
+        [language, formatting, table]
             .into_iter()
             .flatten()
             .find(|picker| picker.is_open())
@@ -1559,6 +1561,27 @@ impl Composer {
                 picker.open(model, self.upcast_ref(), Some(&at));
             }
         }
+    }
+
+    fn open_table_picker(&self) {
+        let imp = self.imp();
+        let Some(cell) = imp.body.cell_at_caret() else {
+            return;
+        };
+        let picker = imp
+            .table
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let weak = self.downgrade();
+                table::TablePicker::new(&self.keymap_now(), move |id| {
+                    if let Some(composer) = weak.upgrade() {
+                        composer.dispatch(id);
+                    }
+                })
+            })
+            .clone();
+        let at = self.caret_in_composer();
+        picker.open(cell, self.upcast_ref(), Some(&at));
     }
 
     fn caret_in_composer(&self) -> gdk::Rectangle {
@@ -3277,6 +3300,9 @@ impl Composer {
         if let Some(formatting) = imp.formatting.borrow().as_ref() {
             formatting.set_keymap(keymap);
         }
+        if let Some(table) = imp.table.borrow().as_ref() {
+            table.set_keymap(keymap);
+        }
 
         let faces = FORMAT_TOGGLES
             .iter()
@@ -3580,10 +3606,6 @@ impl Composer {
         self.remove_attachment(index);
     }
 }
-
-/// The formatting commands only the Markdown view makes for now: in the rich view each says where
-/// it is, never nothing (FR-029).
-const WAITS_FOR_MARKDOWN: [CommandId; 1] = [CommandId::Table];
 
 const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];
 

@@ -262,6 +262,10 @@ impl ComposerSurface for NativeSurface {
         self.inner.session.borrow().code_language_at_caret()
     }
 
+    fn cell_at_caret(&self) -> Option<(u32, u32)> {
+        self.inner.session.borrow().cell_at_caret()
+    }
+
     fn format_picker(&self) -> postio_ui::format_picker::FormatPicker {
         use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
         let session = self.inner.session.borrow();

@@ -194,9 +194,9 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B1: Foundational (held)
 
-- [ ] T054 ⛔ ADR 0039. Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
+- [x] T054 Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
 - [x] T055 Widen the picker frame's keys to `picker_choose_0`–`9` in `crates/postio-widgets/src/widgets/pickers/mod.rs`. A guard shows the four existing pickers ignore the new keys.
-- [ ] T056 ⛔ ADR 0039. Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
+- [x] T056 Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
   - inline code over a selection;
   - toggle task list, and toggle task;
   - set a list's start, and set a code language;
@@ -222,14 +222,14 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B5: User Story 5 — tables (P2) ⛔
 
-- [ ] T065 ⛔ ADR 0039. Write failing cases for US5's scenarios 1–5, and `storyboards/compose/formatting-table.toml` red
-- [ ] T066 ⛔ ADR 0039. Implement the delimiter-row sequence, `table` opening the table picker inside a table, the table picker, and cell navigation (Tab, Enter, Shift+Enter). Draw the grid, then run the PNG loop and `/ux-review`.
+- [x] T065 Write failing cases for US5's scenarios 1–5, and `storyboards/compose/formatting-table.toml` red
+- [x] T066 Implement the delimiter-row sequence, `table` opening the table picker inside a table, the table picker, and cell navigation (Tab, Enter, Shift+Enter). Draw the grid, then run the PNG loop and `/ux-review`.
 
 ## Phase B6: User Story 6 and 8, the rich parts ⛔
 
 - [x] T067 Write failing cases for US6's scenarios 1–2, then implement `paste_markdown` on the native surface (FR-019)
 - [x] T068 Draw the remote image chip inline at the image's place, pressing the same `attach_remote_image`, with cases first
-- [ ] T069 ⛔ ADR 0039. Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
+- [x] T069 Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
 
 ---
 

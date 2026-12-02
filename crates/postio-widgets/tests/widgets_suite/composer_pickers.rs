@@ -266,3 +266,79 @@ pub fn the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_s
         "the highlight is on the checked block row it scrolled to"
     );
 }
+
+fn table_of(composer: &Composer) -> postio_body::Table {
+    composer
+        .document()
+        .blocks
+        .into_iter()
+        .find_map(|block| match block {
+            Block::Table(table) => Some(table),
+            _ => None,
+        })
+        .expect("a table")
+}
+
+pub fn table_inside_a_table_opens_its_picker_where_3_then_c_adds_and_centres_a_column() {
+    use gtk::gdk;
+    let window = Window::default();
+    let composer = opened(&window, "<p></p>");
+    composer.dispatch(CommandId::Table);
+    drain();
+    assert!(
+        composer.open_picker().is_none(),
+        "outside a table, table makes one"
+    );
+    assert_eq!(table_of(&composer).width(), 2);
+
+    composer.dispatch(CommandId::Table);
+    drain();
+    let picker = composer
+        .open_picker()
+        .expect("table inside a table opened the table picker");
+    let texts = picker.texts();
+    for said in [
+        "Table",
+        "Header, column 1",
+        "Add row below",
+        "1",
+        "Delete table",
+    ] {
+        assert!(texts.iter().any(|t| t == said), "{said:?} in {texts:?}");
+    }
+    let mut stack: Vec<gtk::Widget> = picker.popover().child().into_iter().collect();
+    let mut details = 0;
+    while let Some(widget) = stack.pop() {
+        details += usize::from(widget.has_css_class("postio-picker-detail"));
+        stack.extend(std::iter::successors(widget.first_child(), |w| {
+            w.next_sibling()
+        }));
+    }
+    assert_eq!(details, 0, "each row shows its key once, in its key cap");
+    assert!(picker.press(gdk::Key::_3, gdk::ModifierType::empty()));
+    drain();
+    assert!(
+        composer.open_picker().is_none(),
+        "3 ran and closed the picker"
+    );
+    assert_eq!(table_of(&composer).width(), 3, "a column was added");
+
+    composer.dispatch(CommandId::Table);
+    drain();
+    let picker = composer.open_picker().expect("the picker again");
+    assert!(
+        picker.texts().iter().any(|t| t == "Header, column 2"),
+        "the caret went to the new column"
+    );
+    assert!(picker.press(gdk::Key::c, gdk::ModifierType::empty()));
+    drain();
+    assert_eq!(
+        table_of(&composer).alignments(),
+        [
+            postio_body::Alignment::None,
+            postio_body::Alignment::Center,
+            postio_body::Alignment::None
+        ],
+        "c centred the new column"
+    );
+}
