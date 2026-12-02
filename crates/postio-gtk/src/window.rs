@@ -3548,9 +3548,64 @@ impl FocusWindow {
         let Some(application) = gtk::prelude::GtkWindowExt::application(self) else {
             return;
         };
+        if application.lookup_action("new-mail").is_none() {
+            let pressed = gio::SimpleAction::new(
+                "new-mail",
+                Some(&<(u8, i64, Vec<i64>)>::static_variant_type()),
+            );
+            pressed.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, target| {
+                    let Some((action, mailbox, messages)) =
+                        target.and_then(|target| target.get::<(u8, i64, Vec<i64>)>())
+                    else {
+                        return;
+                    };
+                    let Some((_, action)) =
+                        postio_ui::notify::NEW_MAIL_ACTIONS.get(usize::from(action))
+                    else {
+                        return;
+                    };
+                    let mailbox = postio_model::MailboxId::new(mailbox);
+                    window.new_mail_pressed(
+                        *action,
+                        &postio_ui::notify::Notification {
+                            identifier: postio_ui::notify::identifier(mailbox),
+                            title: String::new(),
+                            body: String::new(),
+                            mailbox,
+                            message: None,
+                            messages: messages.into_iter().map(MessageId::new).collect(),
+                        },
+                    );
+                }
+            ));
+            application.add_action(&pressed);
+        }
         let built = gio::Notification::new(&notification.title);
         built.set_body(Some(&notification.body));
+        let messages: Vec<i64> = notification.messages.iter().map(|id| id.get()).collect();
+        for (index, (label, _)) in postio_ui::notify::NEW_MAIL_ACTIONS.iter().enumerate() {
+            let index = u8::try_from(index).unwrap_or(u8::MAX);
+            built.add_button_with_target_value(
+                label,
+                "app.new-mail",
+                Some(&(index, notification.mailbox.get(), messages.clone()).to_variant()),
+            );
+        }
         application.send_notification(Some(&notification.identifier), &built);
+    }
+
+    pub fn new_mail_pressed(
+        &self,
+        action: postio_ui::notify::NewMailAction,
+        notification: &postio_ui::notify::Notification,
+    ) {
+        self.post(action.command(notification.messages.clone()));
+        if let Some(application) = gtk::prelude::GtkWindowExt::application(self) {
+            application.withdraw_notification(&notification.identifier);
+        }
     }
 
     fn dismiss_marker(&self) {

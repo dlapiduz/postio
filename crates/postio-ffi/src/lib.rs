@@ -190,8 +190,9 @@ pub use markdown_source::{
     unlink_remote_image,
 };
 pub use notify::{
-    MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, ReminderActionFfi,
-    ReminderButtonFfi, SuppressedFfi, decide_notification, reminder_actions,
+    MailArrivalFfi, MailNotificationFfi, NewMailActionFfi, NewMailButtonFfi,
+    NotificationDecisionFfi, ReminderActionFfi, ReminderButtonFfi, SuppressedFfi,
+    decide_notification, reminder_actions,
 };
 pub use palette::{CheatRowFfi, CheatSectionFfi, PaletteEntryFfi};
 pub use parts::PartsError;
