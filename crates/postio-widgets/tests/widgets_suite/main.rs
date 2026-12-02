@@ -41,6 +41,7 @@ mod composer_native_input;
 mod composer_native_patch;
 mod composer_native_quote;
 mod composer_native_render;
+mod composer_pickers;
 mod composer_recipient_select;
 mod composer_recipients;
 mod composer_remote_image;
@@ -171,6 +172,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_image::an_inserted_image_is_anchored_and_one_backspace_takes_it_whole",
         composer_native_image::an_inserted_image_is_anchored_and_one_backspace_takes_it_whole as fn(),
+    ),
+    (
+        "composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four",
+        composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four as fn(),
     ),
     (
         "composer_native_clipboard::hostile_html_pastes_narrowed",

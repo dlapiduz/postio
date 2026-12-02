@@ -29,6 +29,7 @@ mod focus_keymap;
 mod focus_list;
 mod focus_message;
 mod focus_pickers;
+mod focus_proposal;
 mod focus_reader;
 mod focus_rules;
 mod focus_search;
@@ -138,6 +139,9 @@ pub use focus_message::{
 pub use focus_pickers::{
     PickerAnchorFfi, PickerFieldFfi, PickerKindFfi, PickerRowFfi, PickerViewFfi,
 };
+pub use focus_proposal::{
+    ProposalButtonFfi, ProposalEmptyFfi, ProposalReviewFfi, ProposalSampleFfi, ProposalSenderFfi,
+};
 pub use focus_reader::{
     FocusMessageColumnFfi, FocusMessageOpenFfi, FocusReaderDocumentFfi, RenderModeWordsFfi,
     TreatmentFfi, focus_message_column,
@@ -186,8 +190,8 @@ pub use markdown_source::{
     unlink_remote_image,
 };
 pub use notify::{
-    MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, SuppressedFfi,
-    decide_notification,
+    MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, ReminderActionFfi,
+    ReminderButtonFfi, SuppressedFfi, decide_notification, reminder_actions,
 };
 pub use palette::{CheatRowFfi, CheatSectionFfi, PaletteEntryFfi};
 pub use parts::PartsError;

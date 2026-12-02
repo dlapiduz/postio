@@ -138,6 +138,13 @@ impl Session {
             .input(postio_focus::Input::AtTop(at_top));
     }
 
+    /// The clock moved: a minute, the zone, or the day. The engine reads the clock itself and
+    /// answers `FocusTimesChanged` only when a drawn time differs, so a tick a minute is free.
+    pub fn focus_clock_tick(&self) {
+        self.focus_driver()
+            .input(postio_focus::Input::ClockTick(postio_ui::clock::now()));
+    }
+
     /// A surface opened over the list: the keys are its now, and on the Mac it replaces the
     /// secondary window open.
     pub fn focus_surface_opened(&self, kind: crate::SurfaceKindFfi) {
@@ -150,8 +157,7 @@ impl Session {
             .input(postio_focus::Input::SurfaceClosed(kind.into()));
     }
 
-    /// The open message's More menu and find, as they are now: what Back
-    /// closes first.
+    /// The open message's More menu and find, as they are now: what Back closes first.
     pub fn focus_reader_state(&self, more_open: bool, finding: bool) {
         self.focus_driver()
             .input(postio_focus::Input::ReaderState { more_open, finding });

@@ -317,6 +317,13 @@ impl EditorSession {
         );
     }
 
+    pub fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>> {
+        match postio_body::block_at(&self.document.blocks, &self.selection.head.path)? {
+            Block::Code { language, .. } => Some(language.clone()),
+            _ => None,
+        }
+    }
+
     pub fn copy(&self) -> Option<(String, String)> {
         if self.selection.is_collapsed() {
             return None;

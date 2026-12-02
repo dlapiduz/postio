@@ -224,7 +224,12 @@ once.
   buttons; the terminal cannot carry buttons, so it says the reminder on the status line and to
   the desktop. The FFI gives Swift `UiEvent::ReminderDue` and `focus_reminder_open` and
   `focus_reminder_snooze` for T049.
-- [ ] T049 [P] [US5] Mac: reminders through `UNUserNotificationCenter` with Open and Snooze, with a `macos/Tests/PostioKitTests/` case
+- [x] T049 [P] [US5] Mac: reminders through `UNUserNotificationCenter` with Open and Snooze, with a `macos/Tests/PostioKitTests/` case
+
+  The two buttons' words cross as `reminder_actions()`, a free function: the category is
+  registered at launch, before any session is open. Permission is asked by the first notification
+  worth showing, mail's or a reminder's, since macOS remembers a refusal for good. A press on the
+  notification body opens, as Open does.
 - [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
 
 ## What the focus-calendar handoff changes above

@@ -382,10 +382,12 @@ pub fn marker_line(
     };
     let date = marker.when.as_ref().map(|when| match when {
         MarkerWhen::Event { starts_at, ends_at } => format!(
-            "{} \u{b7} {}\u{2013}{}",
+            "{} \u{b7} {}",
             day(starts_at),
-            starts_at.to_zoned_datetime(zone.clone()).strftime("%H:%M"),
-            ends_at.to_zoned_datetime(zone.clone()).strftime("%H:%M"),
+            crate::times::span(
+                starts_at.to_zoned_datetime(zone.clone()).time(),
+                ends_at.to_zoned_datetime(zone.clone()).time()
+            ),
         ),
         MarkerWhen::Due(at) if marker.kind == MarkerKind::NoReply => format!("since {}", day(at)),
         MarkerWhen::Due(at) => day(at),
@@ -427,9 +429,7 @@ pub fn marker_line(
         _ if !open => None,
         (Some(MarkerWhen::Event { starts_at, .. }), Some(_)) => Some(format!(
             "Moved to {}",
-            starts_at
-                .to_zoned_datetime(zone.clone())
-                .strftime("%a %H:%M")
+            crate::times::weekday_time(starts_at.to_zoned_datetime(zone.clone()).datetime())
         )),
         _ => marker
             .clash

@@ -262,3 +262,18 @@ pub(super) fn normal_text(blocks: &mut Vec<Block>, selection: &Selection) -> Opt
         join: Join::New,
     })
 }
+
+pub(super) fn set_language(
+    blocks: &mut Vec<Block>,
+    selection: &Selection,
+    language: Option<crate::Language>,
+) -> Option<Outcome> {
+    let Block::Code { language: held, .. } = tree::block_mut(blocks, &selection.head.path)? else {
+        return None;
+    };
+    *held = language;
+    Some(Outcome {
+        selection: selection.clone(),
+        join: Join::New,
+    })
+}

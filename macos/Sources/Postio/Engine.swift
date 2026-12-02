@@ -6,8 +6,7 @@ import SwiftUI
 import os
 
 /// Holds the session or the reason the store would not open. An ad-hoc-signed build has a new
-/// code identity on every rebuild, so the Keychain asks again each time and the app must render
-/// that.
+/// code identity on every rebuild, so the Keychain asks again each time and the app must render that.
 // `@MainActor`: everything it holds is, the table and the views that read it.
 @MainActor
 @Observable
@@ -139,6 +138,13 @@ final class Engine {
             }
             notifications.start()
             notifications.open = { _, _ in }
+            notifications.reminded = { [weak self] action, notice in
+                guard let session = self?.session else { return }
+                switch action {
+                case .open: session.focusReminderOpen(notice)
+                case .snooze: session.focusReminderSnooze(notice)
+                }
+            }
             consumeEvents(from: session)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
@@ -167,6 +173,11 @@ final class Engine {
             // would make the unavailable screen unusable as well as empty.
             installKeyboard(session)
             installMenuBar()
+            clock.start { [weak self] in
+                guard let session = self?.session else { return }
+                session.setHourCycle(ClockTicker.hourCycle())
+                session.focusClockTick()
+            }
             // The boundary absorbs repeats; no debounce here.
             reachability.start { [weak self] offline in
                 Task { @MainActor in
@@ -310,6 +321,7 @@ final class Engine {
 
     private let notifications = MailNotifications()
     private let reachability = Reachability()
+    private let clock = ClockTicker()
     private var keys: KeyMonitor?
 
     /// The key monitor sees every key press in the app, compose windows included.
@@ -392,7 +404,8 @@ final class Engine {
         _ = keymapVersion
         // On while the controller's `!` heading stands (`toggle_has_action`).
         return HeaderStripWords(
-            strip: focusStrip, place: places?.placeName ?? "Inbox", hasActionOn: focus.heading != nil
+            strip: focusStrip, place: places?.placeName ?? "Inbox",
+            hasActionOn: focus.heading != nil, proposals: proposals.waiting
         ) {
             [weak self] command in self?.session?.binding(for: command)
         }
@@ -1195,7 +1208,7 @@ final class Engine {
         case .open:
             placesPopover?.anchor = placesAnchor
             placesPopover?.show()
-        case .entries:
+        case .entries, .renaming:
             placesPopover?.reload()
         case .place:
             break
@@ -1203,8 +1216,7 @@ final class Engine {
     }
 
     /// The popover closed: the keyboard goes back to the list, unless what
-    /// was opened from it is the bar (a label is its search), which holds
-    /// the keyboard now.
+    /// was opened from it is the bar (a label is its search), which holds the keyboard now.
     private func placesClosed() {
         guard commandBar?.isOpen != true else { return }
         guard let table = focusTable?.tableView, let window = table.window else { return }
@@ -1212,6 +1224,8 @@ final class Engine {
     }
 
     let keyMap = KeyMapModel()
+
+    let proposals = ProposalModel()
 
     func keyMapDismissed() {
         guard keyMap.closedByToolkit() else { return }
@@ -1251,8 +1265,7 @@ final class Engine {
         session?.setReachableAccounts(VouchedFor.accounts(accounts, offline: session?.isOffline ?? true))
     }
 
-    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not
-    /// exist.
+    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not exist.
     private func openConfigFile() {
         guard let path = try? settingsPath() else {
             complain("Postio could not work out where its configuration file lives.")
@@ -1297,6 +1310,7 @@ final class Engine {
         // Before the surfaces: the controller put it on its stack, so its opening is not reported
         // back.
         if keyMap.apply(event) != nil { return }
+        if proposals.apply(event) != nil { return }
         if let change = picker?.apply(event) {
             apply(change)
             return
@@ -1431,6 +1445,9 @@ final class Engine {
                 for route in waitingLinks.take() { follow(route) }
                 session?.focusRestoreCalendarWindow()
             }
+        case .focusTimesChanged:
+            focusTable?.timesChanged()
+            messageWindow?.timesChanged()
         case .keymapChanged:
             keymapVersion += 1
             focusTable?.keymapChanged()
@@ -1444,6 +1461,8 @@ final class Engine {
         case let .newMail(account, mailbox, messages):
             mailMoved()
             arrived(MailArrival(account: account, mailbox: mailbox, messages: messages))
+        case .reminderDue:
+            if let notice = ReminderNotifier.notice(event) { notifications.post(notice) }
         case let .messagesChanged(_, messages):
             mailMoved()
             if let shown = source?.message, messages.contains(shown) { source?.refresh() }
@@ -1539,9 +1558,7 @@ final class Engine {
         }
     }
 
-    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`,
-    /// `@reply`):
-    /// the `POSTIO_DEMO_KEYS` format has no pointer. `false` for any other key.
+    /// `POSTIO_DEMO_KEYS` has no pointer, so `@from`, `@to`, ... click their button. `false` otherwise.
     private func replayClick(_ key: KeyEvent.Reduced) -> Bool {
         guard key.name == nil, let word = key.character, word.hasPrefix("@"), word.count > 1 else { return false }
         let kinds: [String: FilterKindFfi] = [
@@ -1758,6 +1775,8 @@ final class Engine {
                 return true
             }
         }
+        // The folder verbs are about the highlighted place, for the same reason.
+        if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
             composer?.model?.dismissSuggestions()
@@ -1772,6 +1791,9 @@ final class Engine {
             }
         case Intercepted.clearListMail where keyWindow.current == .message && messageWindow?.displayed != nil:
             messageWindow?.takeUpOffer()
+        case Intercepted.back where places?.renaming != nil:
+            places?.renameCancelled()
+            placesPopover?.reload()
         case Intercepted.back where placesPopover?.isShown == true:
             placesPopover?.close()
         case Intercepted.contactsSync:
@@ -1871,6 +1893,7 @@ final class Engine {
     func shutdown() {
         keys?.stop()
         keys = nil
+        clock.stop()
         reachability.stop()
         session?.shutdown()
         session = nil

@@ -299,6 +299,7 @@ commands! {
     Strikethrough => "strikethrough",
     InlineCode => "inline_code",
     CodeBlock => "code_block",
+    CodeLanguage => "code_language",
     TaskList => "task_list",
     ToggleTask => "toggle_task",
     Indent => "indent",

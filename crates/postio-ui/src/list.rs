@@ -414,6 +414,10 @@ impl<T: ListRow> ListWindow<T> {
         self.pages.values().flatten()
     }
 
+    pub fn resident_mut(&mut self) -> impl Iterator<Item = &mut T> {
+        self.pages.values_mut().flatten()
+    }
+
     /// `None` for a position outside the total.
     pub fn row_at(&mut self, position: u32) -> Option<Lookup<'_, T>> {
         if position >= self.total {

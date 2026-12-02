@@ -1,4 +1,4 @@
-use postio_body::HeadingLevel;
+use postio_body::{HeadingLevel, Language};
 use postio_core::{CommandId, registry};
 
 use crate::editor::markdown::{Marker, SEQUENCES, Trigger};
@@ -6,6 +6,37 @@ use crate::editor::markdown::{Marker, SEQUENCES, Trigger};
 pub const TITLE: &str = "Formatting";
 pub const IN_THE_QUOTED_MESSAGE: &str = "The quoted message is kept as it was sent";
 pub const NO_TABLE_IN_A_TABLE: &str = "Tables don't go inside tables";
+pub const LANGUAGE_TITLE: &str = "Code language";
+pub const LANGUAGE_ACTS_ON: &str = "Code block";
+pub const LANGUAGE_FIELD: &str = "Any language";
+pub const LANGUAGE_REFUSED: &str = "One word of up to 32 letters, digits and + # . _ -";
+pub const LANGUAGE_NONE_YET: &str =
+    "Type a language and press Return \u{b7} the last four you name come back here as 1 to 4";
+pub const NOT_IN_A_CODE_BLOCK: &str = "Code language is for a code block";
+const RECENT_LANGUAGES: usize = 4;
+
+#[derive(Clone, Debug, Default)]
+pub struct RecentLanguages(Vec<Language>);
+
+impl RecentLanguages {
+    pub fn presets(&self) -> &[Language] {
+        &self.0
+    }
+
+    pub fn used(&mut self, language: Language) {
+        self.0.retain(|held| *held != language);
+        self.0.insert(0, language);
+        self.0.truncate(RECENT_LANGUAGES);
+    }
+}
+
+pub fn language_typed(typed: &str) -> Result<Option<Language>, &'static str> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Ok(None);
+    }
+    Language::parse(typed).map(Some).ok_or(LANGUAGE_REFUSED)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caret {
@@ -332,6 +363,24 @@ mod tests {
             .map(|row| row.command)
             .collect();
         assert_eq!(lit, [CommandId::Bold, CommandId::Heading1]);
+    }
+
+    #[test]
+    fn the_last_four_languages_are_the_presets_newest_first() {
+        let mut recent = RecentLanguages::default();
+        for word in ["rust", "sql", "toml", "sh", "sql", "python"] {
+            recent.used(Language::parse(word).unwrap());
+        }
+        let words: Vec<&str> = recent.presets().iter().map(Language::as_str).collect();
+        assert_eq!(words, ["python", "sql", "sh", "toml"]);
+    }
+
+    #[test]
+    fn a_typed_language_is_one_word_or_nothing() {
+        assert_eq!(language_typed(" rust "), Ok(Language::parse("rust")));
+        assert_eq!(language_typed(""), Ok(None), "an empty field clears it");
+        assert_eq!(language_typed("c sharp"), Err(LANGUAGE_REFUSED));
+        assert_eq!(language_typed(&"x".repeat(33)), Err(LANGUAGE_REFUSED));
     }
 
     #[test]

@@ -453,6 +453,8 @@ async fn the_platform_clock_reaches_the_controller_and_asks_for_a_redraw() {
         postio_ui::times::hour_cycle(),
         postio_ui::times::HourCycle::Twelve
     );
+    // Put back: the cycle is process-wide, and a case left on twelve rewrites its neighbours.
+    postio_ui::times::set_hour_cycle(postio_ui::times::HourCycle::TwentyFour);
     session.shutdown();
 }
 
