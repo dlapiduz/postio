@@ -16,12 +16,16 @@ key     = "mod+2"
 check   = { app.focus.section = "calendar", app.focus.calendar.view = "plan" }
 
 [[step]]
-id      = "tomorrow"
-key     = "l"
-check   = { app.focus.calendar.anchor = { changed = true } }
+id      = "today"
+key     = "1"
+check   = { app.focus.calendar.view = "day" }
+
+[[step]]
+key     = "k"
+check   = { app.focus.calendar.cursor = { changed = true } }
 
 [[step]]
 id      = "day"
-key     = "1"
-check   = { app.focus.calendar.view = "day" }
-expect  = "Day shows tomorrow with the ring on API review at 14:00. Its panel's verbs start with Join and its key, ctrl+J. Under Where, the first row is the call, meet.google.com/abc-defg-hij, marked Video call, and Room 3B is its own row below it."
+key     = "k"
+check   = { app.focus.calendar.panel = "API review" }
+expect  = "Day on today with the ring on API review at 14:00, whose card shows its room, Room 3B, not the link. Its panel's verbs start with Join and its key, ctrl+J. Under Where, the first row is the call, meet.google.com/abc-defg-hij, marked Video call, and Room 3B is its own row below it."

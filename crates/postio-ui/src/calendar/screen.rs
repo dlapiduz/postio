@@ -331,7 +331,7 @@ pub fn occurrences(found: &[RangeOccurrence], zone: &TimeZone) -> Vec<Occurrence
             event.calendar_name = entry.calendar_name.clone();
             event.colour = entry.colour.clone().unwrap_or_default();
             event.reply = reply_of(entry.my_partstat.as_deref());
-            event.detail = entry.location.clone();
+            event.detail = super::place_of(&entry.location);
             event.conflict = entry.conflict;
             event
         })

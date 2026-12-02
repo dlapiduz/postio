@@ -155,8 +155,9 @@ pub fn invitation(about: &About<'_>, events: &[Occurrence], keymap: &Keymap) -> 
     let people = people(detail, about.me);
     let going = going(detail);
     let mut when = day_and_time(about.event, about.today);
-    if !detail.entry.location.trim().is_empty() {
-        when.push_str(&format!(" \u{b7} {}", detail.entry.location.trim()));
+    let place = super::place_of(&detail.entry.location);
+    if !place.is_empty() {
+        when.push_str(&format!(" \u{b7} {place}"));
     }
     if let Some(organiser) = &detail.organiser {
         when.push_str(&format!(" \u{b7} from {}", name_of(organiser)));
