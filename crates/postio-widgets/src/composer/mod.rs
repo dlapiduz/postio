@@ -1581,7 +1581,8 @@ impl Composer {
             })
             .clone();
         let at = self.caret_in_composer();
-        picker.open(cell, self.upcast_ref(), Some(&at));
+        let alignment = imp.body.alignment_at_caret().unwrap_or_default();
+        picker.open(cell, alignment, self.upcast_ref(), Some(&at));
     }
 
     fn caret_in_composer(&self) -> gdk::Rectangle {

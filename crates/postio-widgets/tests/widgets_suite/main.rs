@@ -299,6 +299,10 @@ const CASES: &[(&str, fn())] = &[
         picker_frame::a_key_the_frame_does_not_answer_goes_to_its_owner as fn(),
     ),
     (
+        "picker_frame::a_picker_opens_above_its_point_when_there_is_no_room_below",
+        picker_frame::a_picker_opens_above_its_point_when_there_is_no_room_below as fn(),
+    ),
+    (
         "picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only",
         picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only as fn(),
     ),

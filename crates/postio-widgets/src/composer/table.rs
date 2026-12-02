@@ -3,6 +3,7 @@ use std::rc::Rc;
 
 use gtk::prelude::*;
 
+use postio_body::Alignment;
 use postio_core::{CommandId, Context, Keymap, registry};
 use postio_ui::table_picker::{COMMANDS, TITLE, acts_on};
 
@@ -11,6 +12,15 @@ use crate::widgets::pickers::{Field, Picked, Picker, Row};
 const LIST_HEIGHT: i32 = 300;
 
 type Run = Rc<dyn Fn(CommandId)>;
+
+fn aligns(command: CommandId) -> Option<Alignment> {
+    match command {
+        CommandId::TableAlignLeft => Some(Alignment::Left),
+        CommandId::TableAlignCenter => Some(Alignment::Center),
+        CommandId::TableAlignRight => Some(Alignment::Right),
+        _ => None,
+    }
+}
 
 pub(crate) struct TablePicker {
     picker: Rc<Picker>,
@@ -57,6 +67,7 @@ impl TablePicker {
     pub(super) fn open(
         &self,
         (row, column): (u32, u32),
+        alignment: Alignment,
         parent: &gtk::Widget,
         at: Option<&gtk::gdk::Rectangle>,
     ) {
@@ -66,11 +77,18 @@ impl TablePicker {
             .map(|command| Row {
                 name: registry::get(*command).title.to_owned(),
                 command: Some(*command),
+                checked: aligns(*command) == Some(alignment),
                 ..Row::default()
             })
             .collect();
         self.picker.set_rows(rows);
         self.picker.open(parent, at);
+        if let Some(in_force) = COMMANDS
+            .iter()
+            .position(|command| aligns(*command) == Some(alignment))
+        {
+            self.picker.select_and_reveal(in_force);
+        }
     }
 
     fn picked(&self, picked: Picked) {

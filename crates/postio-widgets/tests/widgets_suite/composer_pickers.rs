@@ -341,4 +341,16 @@ pub fn table_inside_a_table_opens_its_picker_where_3_then_c_adds_and_centres_a_c
         ],
         "c centred the new column"
     );
+    composer.dispatch(CommandId::Table);
+    drain();
+    let picker = composer.open_picker().expect("the picker a third time");
+    assert_eq!(
+        picker.selected_name().as_deref(),
+        Some("Align column center"),
+        "it opens on the alignment in force, so pressing it again reads as clearing it"
+    );
+    assert!(
+        picker.texts().iter().any(|t| t == "\u{2713}"),
+        "and checks it"
+    );
 }

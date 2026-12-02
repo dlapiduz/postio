@@ -266,6 +266,10 @@ impl ComposerSurface for NativeSurface {
         self.inner.session.borrow().cell_at_caret()
     }
 
+    fn alignment_at_caret(&self) -> Option<postio_body::Alignment> {
+        self.inner.session.borrow().alignment_at_caret()
+    }
+
     fn format_picker(&self) -> postio_ui::format_picker::FormatPicker {
         use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
         let session = self.inner.session.borrow();

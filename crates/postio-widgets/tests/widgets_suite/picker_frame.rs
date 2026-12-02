@@ -85,3 +85,33 @@ pub fn a_key_the_frame_does_not_answer_goes_to_its_owner() {
     assert!(picker.press(gtk::gdk::Key::b, gtk::gdk::ModifierType::CONTROL_MASK));
     assert_eq!(*heard.borrow(), [gtk::gdk::Key::b]);
 }
+
+pub fn a_picker_opens_above_its_point_when_there_is_no_room_below() {
+    use gtk::prelude::*;
+    let picker = Picker::new(Keymap::defaults(), "Table", Field::None, "");
+    picker.set_rows(
+        (1..=10)
+            .map(|n| Row {
+                name: format!("Row {n}"),
+                ..Row::default()
+            })
+            .collect(),
+    );
+    let window = gtk::Window::new();
+    window.set_default_size(800, 600);
+    window.present();
+    assert!(super::storyboard_support::until(|| window.height() > 0));
+    let low = gtk::gdk::Rectangle::new(100, window.height() - 120, 1, 20);
+    picker.open(&window, Some(&low));
+    assert_eq!(
+        picker.popover().position(),
+        gtk::PositionType::Top,
+        "ten rows do not fit in the 100 px under the point"
+    );
+    picker.close();
+    let high = gtk::gdk::Rectangle::new(100, 40, 1, 20);
+    picker.open(&window, Some(&high));
+    assert_eq!(picker.popover().position(), gtk::PositionType::Bottom);
+    picker.close();
+    window.destroy();
+}

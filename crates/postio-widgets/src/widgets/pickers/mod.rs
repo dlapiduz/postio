@@ -106,6 +106,36 @@ pub struct Picker {
     me: RefCell<std::rc::Weak<Picker>>,
 }
 
+/// Below the point, or above it when the window has no room below for the whole picker: a
+/// popover never covers the line it points at.
+fn side_with_room(
+    parent: &gtk::Widget,
+    rect: Option<&gdk::Rectangle>,
+    popover: &gtk::Popover,
+) -> gtk::PositionType {
+    let (Some(rect), Some(root)) = (rect, parent.root()) else {
+        return gtk::PositionType::Bottom;
+    };
+    let root = root.upcast::<gtk::Widget>();
+    let Some(top) = parent.compute_point(
+        &root,
+        &gtk::graphene::Point::new(rect.x() as f32, rect.y() as f32),
+    ) else {
+        return gtk::PositionType::Bottom;
+    };
+    // The popover measures nothing until it is shown, so its content is asked.
+    let needed = popover.child().map_or(0, |content| {
+        content.measure(gtk::Orientation::Vertical, WIDTH).1
+    });
+    let above = top.y() as i32;
+    let below = root.height() - above - rect.height();
+    if below < needed && above > below {
+        gtk::PositionType::Top
+    } else {
+        gtk::PositionType::Bottom
+    }
+}
+
 impl Picker {
     pub fn new(keymap: &Keymap, title: &str, field: Field, footnote: &str) -> Rc<Self> {
         let heading = gtk::Label::new(Some(title));
@@ -370,6 +400,8 @@ impl Picker {
             });
         }
         self.popover.set_pointing_to(rect);
+        self.popover
+            .set_position(side_with_room(parent, rect, &self.popover));
         self.before.replace(
             parent
                 .root()
