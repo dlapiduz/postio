@@ -483,8 +483,10 @@ async fn a_blocked_sender_s_mail_goes_to_blocked_made_offline_never_counted_or_a
             .expect("deliver");
     }
 
-    let mut config = postio_config::FocusConfig::default();
-    config.filtering = false;
+    let config = postio_config::Config::from_toml_str("[focus]\nfiltering = false\n")
+        .expect("a config")
+        .focus;
+    assert!(!config.filtering, "a block holds with filtering off");
     let config = config.with_contacts(&[postio_config::ContactRule {
         contact: 1,
         name: "Pest".into(),
