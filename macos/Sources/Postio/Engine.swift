@@ -1558,8 +1558,7 @@ final class Engine {
         }
     }
 
-    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`, `@reply`):
-    /// the `POSTIO_DEMO_KEYS` format has no pointer. `false` for any other key.
+    /// `POSTIO_DEMO_KEYS` has no pointer, so `@from`, `@to`, ... click their button. `false` otherwise.
     private func replayClick(_ key: KeyEvent.Reduced) -> Bool {
         guard key.name == nil, let word = key.character, word.hasPrefix("@"), word.count > 1 else { return false }
         let kinds: [String: FilterKindFfi] = [
