@@ -436,13 +436,33 @@ fn line_complete(sequence: &Sequence, before: &str) -> Option<Conversion> {
             let info = line.trim_start_matches(['`', '~']).trim();
             ConversionKind::CodeBlock(postio_body::Language::parse(info))
         }
+        (["table"], _) => ConversionKind::Table(alignments(line)),
         _ => return None,
     };
     let trigger_len = match kind {
-        ConversionKind::Setext(_) if !lone => chars(line) + 1,
+        ConversionKind::Setext(_) | ConversionKind::Table(_) if !lone => chars(line) + 1,
         _ => chars(line),
     };
     Some(Conversion { trigger_len, kind })
+}
+
+/// One per cell of a row `Marker::DelimiterRow` matched: a colon on a side aligns to that side.
+fn alignments(row: &str) -> Vec<postio_body::Alignment> {
+    use postio_body::Alignment;
+    let row = row.trim();
+    let row = row.strip_prefix('|').unwrap_or(row);
+    let row = row.strip_suffix('|').unwrap_or(row);
+    row.split('|')
+        .map(|cell| {
+            let cell = cell.trim();
+            match (cell.starts_with(':'), cell.ends_with(':')) {
+                (true, true) => Alignment::Center,
+                (true, false) => Alignment::Left,
+                (false, true) => Alignment::Right,
+                (false, false) => Alignment::None,
+            }
+        })
+        .collect()
 }
 
 #[cfg(test)]
@@ -473,11 +493,12 @@ mod tests {
                 marks.iter().map(mark).collect::<Vec<_>>() == commands
             }
             ConversionKind::Link { .. } => commands == ["insert_link"],
+            ConversionKind::Table(_) => commands == ["table"],
         }
     }
 
     fn later(sequence: &Sequence) -> bool {
-        matches!(sequence.marker, Marker::Autolink | Marker::DelimiterRow)
+        matches!(sequence.marker, Marker::Autolink)
     }
 
     fn example(sequence: &Sequence) -> (String, Typed) {
@@ -510,6 +531,32 @@ mod tests {
             "no scheme, no www"
         );
         assert!(autolink_before("www.example.com", 15).is_some());
+    }
+
+    #[test]
+    fn a_delimiter_row_gives_each_column_its_alignment() {
+        use postio_body::Alignment::{Center, Left, None as Plain, Right};
+        let conversion =
+            |text: &str| conversion_before(text, text.chars().count(), Typed::Enter, &[]);
+        assert_eq!(
+            conversion("|---|--:|:-:|:--"),
+            Some(Conversion {
+                trigger_len: 16,
+                kind: ConversionKind::Table(vec![Plain, Right, Center, Left]),
+            })
+        );
+        assert_eq!(
+            conversion("| Item |\n|---|").map(|c| c.trigger_len),
+            Some(6),
+            "under a line break the break goes too"
+        );
+        assert_eq!(
+            conversion("---"),
+            Some(Conversion {
+                trigger_len: 3,
+                kind: ConversionKind::Rule
+            })
+        );
     }
 
     #[test]

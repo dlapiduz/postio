@@ -1,6 +1,6 @@
-use crate::document::{Block, ListItem};
+use crate::document::{Block, Inline, ListItem, Table};
 use crate::edit_ops::flat::{self, Cell};
-use crate::position::block_at;
+use crate::position::{block_at, cell_at};
 
 pub(crate) fn container<'a>(blocks: &'a [Block], path: &[u32]) -> Option<&'a [Block]> {
     let Some((&first, rest)) = path.split_first() else {
@@ -90,8 +90,15 @@ pub(crate) fn is_leaf(block: &Block) -> bool {
     )
 }
 
+/// The flattened text of a leaf block or of a table cell.
 pub(crate) fn cells(blocks: &[Block], path: &[u32]) -> Option<Vec<Cell>> {
-    flat::of_block(block_at(blocks, path)?)
+    match block_at(blocks, path) {
+        Some(block) => flat::of_block(block),
+        None => {
+            let (table, row, column) = cell_at(blocks, path)?;
+            Some(flat::flatten(table.cell(row, column)?))
+        }
+    }
 }
 
 pub(crate) fn edit_cells<R>(
@@ -99,11 +106,30 @@ pub(crate) fn edit_cells<R>(
     path: &[u32],
     change: impl FnOnce(&mut Vec<Cell>) -> R,
 ) -> Option<R> {
+    if cell_at(blocks, path).is_some() {
+        let inlines = table_cell_mut(blocks, path)?;
+        let mut cells = flat::flatten(inlines);
+        let out = change(&mut cells);
+        *inlines = flat::build(&cells);
+        return Some(out);
+    }
     let block = block_mut(blocks, path)?;
     let mut cells = flat::of_block(block)?;
     let out = change(&mut cells);
     flat::set_block(block, &cells);
     Some(out)
+}
+
+pub(crate) fn table_mut<'a>(blocks: &'a mut Vec<Block>, path: &[u32]) -> Option<&'a mut Table> {
+    match block_mut(blocks, path)? {
+        Block::Table(table) => Some(table),
+        _ => None,
+    }
+}
+
+fn table_cell_mut<'a>(blocks: &'a mut Vec<Block>, path: &[u32]) -> Option<&'a mut Vec<Inline>> {
+    let (table, cell) = path.split_at(path.len().checked_sub(2)?);
+    table_mut(blocks, table)?.cell_mut(cell[0] as usize, cell[1] as usize)
 }
 
 pub(crate) fn first_unit(blocks: &[Block], path: Vec<u32>) -> Option<Vec<u32>> {
@@ -180,12 +206,21 @@ fn remove_at(blocks: &mut Vec<Block>, path: &[u32]) {
 }
 
 pub(crate) fn leaves(blocks: &[Block], range: std::ops::Range<usize>) -> Vec<Vec<u32>> {
-    fn visit(block: &Block, path: &mut Vec<u32>, out: &mut Vec<Vec<u32>>) {
+    walk_leaves(blocks, range, false)
+}
+
+/// As [`leaves`], with each table cell as a leaf of its own.
+pub(crate) fn text_leaves(blocks: &[Block], range: std::ops::Range<usize>) -> Vec<Vec<u32>> {
+    walk_leaves(blocks, range, true)
+}
+
+fn walk_leaves(blocks: &[Block], range: std::ops::Range<usize>, cells: bool) -> Vec<Vec<u32>> {
+    fn visit(block: &Block, cells: bool, path: &mut Vec<u32>, out: &mut Vec<Vec<u32>>) {
         match block {
             Block::Quote(children) => {
                 for (index, child) in children.iter().enumerate() {
                     path.push(index as u32);
-                    visit(child, path, out);
+                    visit(child, cells, path, out);
                     path.pop();
                 }
             }
@@ -193,7 +228,16 @@ pub(crate) fn leaves(blocks: &[Block], range: std::ops::Range<usize>) -> Vec<Vec
                 for (item, held) in items.iter().enumerate() {
                     for (index, child) in held.blocks.iter().enumerate() {
                         path.extend([item as u32, index as u32]);
-                        visit(child, path, out);
+                        visit(child, cells, path, out);
+                        path.truncate(path.len() - 2);
+                    }
+                }
+            }
+            Block::Table(table) if cells => {
+                for row in 0..table.height() {
+                    for column in 0..table.width() {
+                        path.extend([row as u32, column as u32]);
+                        out.push(path.clone());
                         path.truncate(path.len() - 2);
                     }
                 }
@@ -205,7 +249,7 @@ pub(crate) fn leaves(blocks: &[Block], range: std::ops::Range<usize>) -> Vec<Vec
     let mut out = Vec::new();
     let end = range.end.min(blocks.len());
     for (top, block) in blocks.iter().enumerate().take(end).skip(range.start) {
-        visit(block, &mut vec![top as u32], &mut out);
+        visit(block, cells, &mut vec![top as u32], &mut out);
     }
     out
 }

@@ -3,7 +3,7 @@ use std::rc::Rc;
 use super::flat::{self, Cell, MarkSet};
 use super::marks::with;
 use super::{BlockKind, Join, Mark, Outcome, blocks, lists, tree};
-use crate::document::{Block, HeadingLevel, Href, Language, ListKind, Task};
+use crate::document::{Alignment, Block, HeadingLevel, Href, Language, ListKind, Task};
 use crate::position::{DocPosition, Selection, block_at};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -21,8 +21,16 @@ pub enum ConversionKind {
     Rule,
     Setext(HeadingLevel),
     CodeBlock(Option<Language>),
-    Wrap { marks: Vec<Mark>, marker_len: u32 },
-    Link { href: Href, label: (u32, u32) },
+    Wrap {
+        marks: Vec<Mark>,
+        marker_len: u32,
+    },
+    Link {
+        href: Href,
+        label: (u32, u32),
+    },
+    /// A delimiter row, one alignment per column.
+    Table(Vec<Alignment>),
 }
 
 pub(super) fn convert(
@@ -179,6 +187,9 @@ fn block_conversion(
                 DocPosition::new(tree::join(&parent, index + 1), 0),
                 Join::New,
             )
+        }
+        ConversionKind::Table(alignments) => {
+            super::table::from_delimiter_row(blocks, &path, alignments)
         }
         ConversionKind::Wrap { .. } | ConversionKind::Link { .. } => None,
     }

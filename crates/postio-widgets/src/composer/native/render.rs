@@ -136,7 +136,6 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
                         }
                     }
                 }
-                AtomicKind::Table => tag("quoted", at, to),
                 AtomicKind::Rule => tag("rule", at, to),
             },
             _ => {}
@@ -153,7 +152,7 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
         match line.style.kind {
             LineKind::Heading(level) => tag(&format!("heading-{}", level.digit()), line.start, end),
             LineKind::Code => tag("code-block", line.start, end.max(line.start + 1)),
-            LineKind::Paragraph => {}
+            LineKind::Paragraph | LineKind::Cell { .. } => {}
         }
         if line.style.list_depth > 0 {
             tag(

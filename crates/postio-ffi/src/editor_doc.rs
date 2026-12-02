@@ -71,6 +71,7 @@ pub enum EditorRunKindFfi {
         folded_from_utf16: Option<u32>,
     },
     Rule,
+    /// The gap between two cells of a table row.
     Table,
     Separator,
 }
@@ -349,8 +350,8 @@ fn styled(inner: &Inner, patches: Vec<BufferPatch>, dirty: Range<u32>) -> Editor
                             .map(|from| utf16(at + from)),
                     },
                     AtomicKind::Rule => EditorRunKindFfi::Rule,
-                    AtomicKind::Table => EditorRunKindFfi::Table,
                 },
+                Run::CellGap => EditorRunKindFfi::Table,
                 Run::Separator => EditorRunKindFfi::Separator,
                 Run::Preedit { .. } => continue,
             };

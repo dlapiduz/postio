@@ -56,6 +56,7 @@ pub fn command_intent(id: CommandId) -> Option<EditIntent> {
         CommandId::Divider => EditIntent::InsertRule,
         CommandId::NormalText => EditIntent::NormalText,
         CommandId::ClearFormatting => EditIntent::ClearFormatting,
+        CommandId::Table => EditIntent::InsertTable,
         _ => return None,
     })
 }
@@ -237,7 +238,17 @@ impl EditorSession {
         {
             return true;
         }
-        self.dispatch(edit.intent(), now)
+        let intent = match edit {
+            KeyEdit::Indent if self.cell_at_caret().is_some() => EditIntent::NextCell,
+            KeyEdit::Outdent if self.cell_at_caret().is_some() => EditIntent::PreviousCell,
+            edit => edit.intent(),
+        };
+        self.dispatch(intent, now)
+    }
+
+    /// Row and column of the cell holding the caret; row 0 is the header.
+    pub fn cell_at_caret(&self) -> Option<(u32, u32)> {
+        postio_body::block_context(&self.document, &self.selection.head).cell
     }
 
     pub fn edit(&mut self, intent: EditIntent, now: u64) -> bool {

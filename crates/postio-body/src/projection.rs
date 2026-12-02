@@ -1,6 +1,7 @@
 use std::ops::Range;
 
-use crate::document::{Block, ContentId, Document, HeadingLevel, ListKind, Task, WebHref};
+use crate::Document;
+use crate::document::{Alignment, Block, ContentId, HeadingLevel, ListKind, Task, WebHref};
 use crate::edit_ops::BlockRange;
 use crate::edit_ops::flat::{self, Atom, MarkSet};
 use crate::position::DocPosition;
@@ -8,6 +9,8 @@ use crate::position::DocPosition;
 /// A list break inside a paragraph, which a text view lays out as a new line of the same paragraph.
 pub const LINE_BREAK: char = '\u{2029}';
 pub const OBJECT: char = '\u{FFFC}';
+/// Between two cells of a table row; a frontend sets its stops so the columns line up.
+pub const CELL_GAP: char = '\t';
 
 static SEPARATOR: Run = Run::Separator;
 
@@ -20,6 +23,7 @@ pub enum Run {
     Prefix { kind: PrefixKind, len: u32 },
     Atomic { kind: AtomicKind, len: u32 },
     Separator,
+    CellGap,
     Preedit { len: u32 },
 }
 
@@ -30,7 +34,11 @@ impl Run {
             | Run::Prefix { len, .. }
             | Run::Atomic { len, .. }
             | Run::Preedit { len } => *len,
-            Run::Break | Run::Image { .. } | Run::RemoteImage { .. } | Run::Separator => 1,
+            Run::Break
+            | Run::Image { .. }
+            | Run::RemoteImage { .. }
+            | Run::Separator
+            | Run::CellGap => 1,
         }
     }
 
@@ -50,7 +58,6 @@ pub enum PrefixKind {
 pub enum AtomicKind {
     Quoted,
     Rule,
-    Table,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +65,12 @@ pub enum LineKind {
     Paragraph,
     Heading(HeadingLevel),
     Code,
+    /// Row 0 is the header. A row's cells share one buffer line, joined by [`CELL_GAP`].
+    Cell {
+        row: u32,
+        column: u32,
+        alignment: Alignment,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -529,12 +542,27 @@ fn block_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Op
             atomic_into(out, &text, AtomicKind::Quoted);
         }
         Block::Rule => atomic_into(out, &OBJECT.to_string(), AtomicKind::Rule),
-        Block::Table(_) => {
-            let text = Document {
-                blocks: vec![block.clone()],
+        Block::Table(table) => {
+            for row in 0..table.height() {
+                out.separate();
+                for (column, alignment) in table.alignments().iter().enumerate() {
+                    if column > 0 {
+                        out.push(&CELL_GAP.to_string(), 1, Run::CellGap);
+                    }
+                    out.tail.extend([row as u32, column as u32]);
+                    let cells = table
+                        .cell(row, column)
+                        .map(|inlines| flat::flatten(inlines))
+                        .unwrap_or_default();
+                    let kind = LineKind::Cell {
+                        row: row as u32,
+                        column: column as u32,
+                        alignment: *alignment,
+                    };
+                    line_into(out, &cells, kind, context, None);
+                    out.tail.truncate(out.tail.len() - 2);
+                }
             }
-            .to_text();
-            atomic_into(out, text.trim_end_matches('\n'), AtomicKind::Table);
         }
     }
 }
@@ -547,6 +575,22 @@ fn atomic_into(out: &mut UnitBuilder, text: &str, kind: AtomicKind) {
 
 fn leaf_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Option<PrefixKind>) {
     out.separate();
+    let kind = match block {
+        Block::Heading { level, .. } => LineKind::Heading(*level),
+        Block::Code { .. } => LineKind::Code,
+        _ => LineKind::Paragraph,
+    };
+    let cells = flat::of_block(block).unwrap_or_default();
+    line_into(out, &cells, kind, context, prefix);
+}
+
+fn line_into(
+    out: &mut UnitBuilder,
+    cells: &[flat::Cell],
+    kind: LineKind,
+    context: Context,
+    prefix: Option<PrefixKind>,
+) {
     let start = out.unit.len;
     if let Some(kind) = prefix {
         let text = prefix_text(kind);
@@ -554,12 +598,6 @@ fn leaf_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Opt
         out.push(&text, len, Run::Prefix { kind, len });
     }
     let text_start = out.unit.len;
-    let kind = match block {
-        Block::Heading { level, .. } => LineKind::Heading(*level),
-        Block::Code { .. } => LineKind::Code,
-        _ => LineKind::Paragraph,
-    };
-    let cells = flat::of_block(block).unwrap_or_default();
     let hole = match &out.preedit {
         Some((tail, at, text)) if *tail == out.tail => {
             Some(((*at as usize).min(cells.len()), text.clone()))
