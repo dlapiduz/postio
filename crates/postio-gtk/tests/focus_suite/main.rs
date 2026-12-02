@@ -36,6 +36,7 @@ mod empty;
 mod every_command;
 mod filtered;
 mod first_run;
+mod folder_counts;
 mod folder_sync;
 mod footers;
 mod forward_carried;
@@ -121,6 +122,10 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "folder_counts::the_move_picker_and_the_places_count_a_folder_alike",
+        folder_counts::the_move_picker_and_the_places_count_a_folder_alike as fn(),
+    ),
     (
         "proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted",
         proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted as fn(),

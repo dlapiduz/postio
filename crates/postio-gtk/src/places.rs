@@ -459,6 +459,17 @@ impl Places {
             .collect()
     }
 
+    /// The count drawn on the row named `name`.
+    pub fn count_of(&self, name: &str) -> Option<String> {
+        let at = self
+            .shown
+            .borrow()
+            .iter()
+            .position(|entry| entry.name == name)?;
+        let count = self.counts.borrow().get(at)?.clone();
+        count.is_visible().then(|| count.text().to_string())
+    }
+
     pub fn activate(&self) {
         let selected = self.list.selected_row().and_then(|row| self.place_at(&row));
         self.go(selected.unwrap_or(0));

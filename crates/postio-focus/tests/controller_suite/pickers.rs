@@ -536,6 +536,7 @@ fn folders_read() -> FoldersRead {
             folder(2, "Archive", MailboxRole::Archive),
             folder(3, "Travel", MailboxRole::Regular),
         ],
+        conversations: Vec::new(),
         recent: Vec::new(),
     }
 }
@@ -845,6 +846,7 @@ fn move_offers_the_recent_folders_as_one_and_two() {
                 folder(3, "Travel", MailboxRole::Regular),
                 folder(7, "Receipts", MailboxRole::Regular),
             ],
+            conversations: Vec::new(),
             recent: vec![MailboxId::new(3), MailboxId::new(7)],
         }),
     });
@@ -904,6 +906,7 @@ fn a_move_just_made_is_recent_before_the_store_has_noted_it() {
         stamp,
         answer: Ok(FoldersRead {
             folders: folders(),
+            conversations: Vec::new(),
             recent: Vec::new(),
         }),
     });
@@ -917,6 +920,7 @@ fn a_move_just_made_is_recent_before_the_store_has_noted_it() {
         stamp,
         answer: Ok(FoldersRead {
             folders: folders(),
+            conversations: Vec::new(),
             recent: vec![MailboxId::new(3)],
         }),
     });
@@ -944,6 +948,7 @@ fn what_is_chosen_goes_where_the_picker_aimed_when_it_opened() {
         stamp,
         answer: Ok(FoldersRead {
             folders: vec![folder(7, "Receipts", MailboxRole::Regular)],
+            conversations: Vec::new(),
             recent: Vec::new(),
         }),
     };

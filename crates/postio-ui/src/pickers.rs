@@ -220,11 +220,21 @@ pub struct MoveRow {
     pub numbered: bool,
 }
 
+/// `conversations` is each folder's count as the places show it; a folder missing from it counts
+/// its messages, as a place whose count could not be read does.
 pub fn move_rows(
     folders: &[postio_model::Mailbox],
+    conversations: &[(postio_model::MailboxId, u32)],
     recent: &[postio_model::MailboxId],
     filter: &str,
 ) -> Vec<MoveRow> {
+    let count = |folder: &postio_model::Mailbox| {
+        conversations
+            .iter()
+            .find(|(id, _)| *id == folder.id)
+            .map_or(folder.counts.total, |(_, held)| *held)
+            .to_string()
+    };
     let keeps = |folder: &postio_model::Mailbox| {
         !filtered([crate::places::place_name(folder).as_str()], filter).is_empty()
     };
@@ -240,7 +250,7 @@ pub fn move_rows(
             folder: folder.id,
             section: (index == 0).then_some(RECENT_HEADING),
             name: crate::places::place_name(folder),
-            count: folder.counts.total.to_string(),
+            count: count(folder),
             numbered: true,
         });
     }
@@ -253,7 +263,7 @@ pub fn move_rows(
             folder: folder.id,
             section: first.then_some(ALL_FOLDERS_HEADING),
             name: crate::places::place_name(folder),
-            count: folder.counts.total.to_string(),
+            count: count(folder),
             numbered: false,
         });
         first = false;
@@ -445,7 +455,7 @@ mod tests {
         ];
         folders.retain(is_destination);
         order_destinations(&mut folders);
-        let rows = move_rows(&folders, &[postio_model::MailboxId::new(3)], "");
+        let rows = move_rows(&folders, &[], &[postio_model::MailboxId::new(3)], "");
         let named: Vec<_> = rows
             .iter()
             .map(|row| (row.name.as_str(), row.section, row.numbered))
@@ -458,7 +468,23 @@ mod tests {
                 ("Receipts", None, false),
             ]
         );
-        assert_eq!(move_rows(&folders, &[], "rec").len(), 1);
+        assert_eq!(move_rows(&folders, &[], &[], "rec").len(), 1);
+    }
+
+    #[test]
+    fn a_folder_counts_its_conversations_or_its_messages_when_they_were_not_read() {
+        use postio_model::MailboxRole::Regular;
+        let mut travel = folder(3, "Travel", Regular);
+        travel.counts.total = 4;
+        let mut receipts = folder(1, "Receipts", Regular);
+        receipts.counts.total = 7;
+        let folders = [receipts, travel];
+        let rows = move_rows(&folders, &[(postio_model::MailboxId::new(3), 2)], &[], "");
+        let counts: Vec<_> = rows
+            .iter()
+            .map(|row| (row.name.as_str(), row.count.as_str()))
+            .collect();
+        assert_eq!(counts, [("Receipts", "7"), ("Travel", "2")]);
     }
 
     #[test]
