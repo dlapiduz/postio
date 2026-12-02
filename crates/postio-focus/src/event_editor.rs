@@ -273,7 +273,10 @@ impl FocusController {
                     .title
                     .to_owned(),
                 vec![EditorField::Starts],
-                words::verb_keys(keymap, CommandId::OpenMessage, "move"),
+                offer_keys(
+                    words::verb_keys(keymap, CommandId::OpenMessage, "move"),
+                    &editor.offered,
+                ),
             ),
             Mode::Delete => (
                 postio_core::registry::title_in(CommandId::Delete, postio_core::Context::Calendar)
@@ -324,6 +327,26 @@ impl FocusController {
             error: editor.error.clone(),
             keys,
         })
+    }
+
+    pub(crate) fn editor_next_offer(&mut self) -> Vec<Step> {
+        let Some(editor) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.editor.as_mut())
+            .filter(|editor| !editor.offered.is_empty())
+        else {
+            return Vec::new();
+        };
+        let at = editor
+            .offered
+            .iter()
+            .position(|(label, _)| label == editor.text(EditorField::Starts))
+            .map_or(0, |at| (at + 1) % editor.offered.len());
+        let next = editor.offered[at].0.clone();
+        editor.texts.insert(EditorField::Starts, next);
+        editor.error = None;
+        self.draw_calendar()
     }
 
     pub(crate) fn editor_typed(&mut self, field: EditorField, text: String) -> Vec<Step> {
@@ -455,4 +478,20 @@ impl FocusController {
         steps.extend(self.draw_calendar());
         Some(steps)
     }
+}
+
+fn offer_keys(
+    mut keys: Vec<postio_ui::hints::Hint>,
+    offered: &[(String, jiff::Timestamp)],
+) -> Vec<postio_ui::hints::Hint> {
+    if !offered.is_empty() {
+        keys.insert(
+            0,
+            postio_ui::hints::Hint {
+                key: "Tab".to_owned(),
+                label: "next free time".to_owned(),
+            },
+        );
+    }
+    keys
 }

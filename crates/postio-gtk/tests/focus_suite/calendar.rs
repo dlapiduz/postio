@@ -1298,5 +1298,17 @@ pub fn r_offers_free_times_and_fills_the_first() {
             shown.suggestions.first(),
             "filled with the first"
         );
+
+        support::keys(&window, &["Tab"]);
+        let second = shown.suggestions.get(1).cloned().expect("a second offer");
+        assert!(
+            crate::settle_until(async || editor
+                .shown()
+                .is_some_and(|now| now.fields.iter().any(|(field, text)| *field
+                    == postio_ui::calendar::editor::EditorField::Starts
+                    && *text == second)))
+            .await,
+            "Tab takes the next free time"
+        );
     });
 }

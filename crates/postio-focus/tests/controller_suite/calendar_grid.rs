@@ -2037,3 +2037,34 @@ fn r_offers_the_next_free_slots_of_the_event_s_length_and_return_moves_it_to_the
     };
     assert_eq!(*start, local(9, 28, 11, 30));
 }
+
+#[test]
+fn r_never_offers_the_event_s_own_time_and_tab_steps_through_the_offers() {
+    let mut focus = gtk();
+    let zone = jiff::tz::TimeZone::system();
+    let _ = focus.handle_on(Input::Command(CommandId::NextMessage), &NoRows);
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let offers = editor_of(&opened).expect("the prompt").suggestions;
+    let own = postio_ui::calendar::editor::start_text(local(9, 28, 14, 0), &zone);
+    assert!(!offers.contains(&own), "{offers:?}");
+
+    let starts = |effects: &[Effect]| {
+        editor_of(effects)
+            .and_then(|view| {
+                view.fields
+                    .into_iter()
+                    .find(|(field, _)| *field == postio_ui::calendar::editor::EditorField::Starts)
+            })
+            .map(|(_, text)| text)
+    };
+    let second = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    assert_eq!(starts(&second).as_ref(), offers.get(1));
+    let _ = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    let wrapped = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    assert_eq!(starts(&wrapped).as_ref(), offers.first(), "and round again");
+    assert!(
+        editor_of(&wrapped)
+            .is_some_and(|view| view.keys.iter().any(|hint| hint.label == "next free time")),
+        "Tab is taught"
+    );
+}

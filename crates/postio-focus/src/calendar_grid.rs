@@ -1094,8 +1094,12 @@ impl FocusController {
             self.zoned_now().timestamp(),
             marks.work_hours,
             &jiff::tz::TimeZone::system(),
-            RESCHEDULE_OFFERS,
-        );
+            RESCHEDULE_OFFERS + 1,
+        )
+        .into_iter()
+        .filter(|start| *start != entry.start)
+        .take(RESCHEDULE_OFFERS)
+        .collect::<Vec<_>>();
         if slots.is_empty() {
             return vec![Step::Show(Intent::Toast {
                 text: "No free time of that length in the next two weeks".to_owned(),

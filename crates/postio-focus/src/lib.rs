@@ -289,6 +289,7 @@ pub enum Input {
     },
     EventEditorScope(postio_model::calendar::EditScope),
     EventEditorTellGuests(bool),
+    EventEditorNextOffer,
     ContactSplit(String),
     ContactMergeKeep(u32),
     ContactEditChange(contact_edit::EditChange),
@@ -1837,6 +1838,10 @@ impl FocusController {
             }
             Input::EventEditorScope(scope) => {
                 let steps = self.editor_scope(scope);
+                self.effects(steps)
+            }
+            Input::EventEditorNextOffer => {
+                let steps = self.editor_next_offer();
                 self.effects(steps)
             }
             Input::EventEditorTellGuests(on) => {
