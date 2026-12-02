@@ -49,8 +49,6 @@ pub(super) fn refresh(inner: &Inner) {
         }
         let tag = gtk::TextTag::builder()
             .tabs(&stops)
-            .pixels_above_lines(ROW_PAD)
-            .pixels_below_lines(ROW_PAD)
             .wrap_mode(gtk::WrapMode::None)
             .build();
         tags.add(&tag);

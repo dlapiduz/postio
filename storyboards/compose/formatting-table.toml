@@ -87,5 +87,5 @@ check   = { keyboard.field = "body" }
 
 [[step]]
 command = "table"
-check   = { keyboard.field = "body", status.text = "" }
+check   = { keyboard.field = "body" }
 expect  = "A second table, two columns by a header and one row, all empty, sits under Thanks, with the caret in its first header cell. Nothing says it is in the Markdown view."

@@ -131,16 +131,19 @@ pub fn the_header_is_bold_and_a_grid_is_drawn_around_the_cells() {
         );
         let bounds = grid()?.compute_bounds(view)?;
         let (grid_top, grid_bottom) = (bounds.y() as i32, bounds.bottom_right().y() as i32);
-        let fits =
-            (grid_top - top).abs() <= 1 && grid_bottom > words_bottom && grid_bottom <= line_bottom;
+        let after = window_y(view.iter_location(&buffer.iter_at_line(3).unwrap()).y());
+        let fits = (grid_top - top).abs() <= 1
+            && grid_bottom > words_bottom
+            && grid_bottom <= line_bottom
+            && after - grid_bottom >= 8;
         Some((
             fits,
-            format!("{grid_top}..{grid_bottom} against {top}..{words_bottom}"),
+            format!("{grid_top}..{grid_bottom} against {top}..{words_bottom}, next at {after}"),
         ))
     };
     assert!(
         until(|| spans().is_some_and(|(fits, _)| fits)),
-        "the grid spans the three rows' words: {:?}",
+        "the grid spans the three rows' words and keeps a block's margin from the next: {:?}",
         spans()
     );
 }

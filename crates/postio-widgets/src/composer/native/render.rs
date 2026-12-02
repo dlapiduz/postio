@@ -68,6 +68,12 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .name("table-header")
         .weight(700)
         .build());
+    // Before `block-end`, which must win on a table's last row: a later tag outranks an earlier.
+    add(gtk::TextTag::builder()
+        .name("table-row")
+        .pixels_above_lines(super::table::ROW_PAD)
+        .pixels_below_lines(super::table::ROW_PAD)
+        .build());
 
     add(gtk::TextTag::builder()
         .name("block-end")
@@ -156,8 +162,13 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
         match line.style.kind {
             LineKind::Heading(level) => tag(&format!("heading-{}", level.digit()), line.start, end),
             LineKind::Code => tag("code-block", line.start, end.max(line.start + 1)),
-            LineKind::Cell { row: 0, .. } => tag("table-header", line.start, end),
-            LineKind::Paragraph | LineKind::Cell { .. } => {}
+            LineKind::Cell { row, .. } => {
+                tag("table-row", line.start, end.max(line.start + 1));
+                if row == 0 {
+                    tag("table-header", line.start, end);
+                }
+            }
+            LineKind::Paragraph => {}
         }
         if line.style.list_depth > 0 {
             tag(
