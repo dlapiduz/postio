@@ -40,4 +40,4 @@ check   = { app.focus.proposal.count = "Delete 2 messages" }
 id      = "accepted"
 key     = "numbersign"
 check   = { app.focus.proposal.count = { absent = true }, app.focus.proposals = { absent = true } }
-expect  = "The dialog closes, Pim's two messages are deleted (Schedule for next week leaves the list; Cabinet order keeps your own replies), a toast says Deleted 2 messages with Undo, and the strip no longer mentions a proposal."
+expect  = "The dialog closes, Pim's two messages are deleted (Schedule for next week leaves the list; Cabinet order keeps your own replies, and its row counts 3 where it counted 4), a toast says Deleted 2 messages with Undo, and the strip no longer mentions a proposal."

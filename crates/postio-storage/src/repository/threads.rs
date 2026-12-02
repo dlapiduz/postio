@@ -202,6 +202,41 @@ first_at, last_at";
 /// ([`super::VISIBLE`]), so list and counts cannot drift.
 const MEMBER: &str = super::VISIBLE;
 
+const KEPT: &str = "mailbox_id NOT IN (SELECT id FROM mailboxes WHERE role IN ('trash', 'junk'))";
+
+fn badge(slice: &str, folder: &str) -> String {
+    format!(
+        "CASE WHEN (SELECT role FROM mailboxes WHERE id = {folder}) IN ('trash', 'junk')
+              THEN coalesce(nullif((SELECT count(*) {slice}), 0), 1)
+              ELSE {kept} END",
+        kept = kept_badge()
+    )
+}
+
+fn kept_badge() -> &'static str {
+    "coalesce((SELECT t.kept_count FROM threads t WHERE t.id = rep.thread_id), 1)"
+}
+
+fn aggregates(thread: &str) -> String {
+    format!(
+        "message_count = (SELECT count(*) FROM messages
+                           WHERE thread_id = {thread} AND {MEMBER}),
+         kept_count = (SELECT count(*) FROM messages
+                        WHERE thread_id = {thread} AND {MEMBER} AND {KEPT}),
+         unread_count = (SELECT count(*) FROM messages
+                          WHERE thread_id = {thread} AND {MEMBER} AND seen = 0),
+         has_attachments = EXISTS (SELECT 1 FROM messages
+                                    WHERE thread_id = {thread} AND {MEMBER}
+                                      AND has_attachments = 1),
+         is_flagged = EXISTS (SELECT 1 FROM messages
+                               WHERE thread_id = {thread} AND {MEMBER} AND flagged = 1),
+         first_at = coalesce((SELECT min(received_at) FROM messages
+                               WHERE thread_id = {thread} AND {MEMBER}), 0),
+         last_at = coalesce((SELECT max(sort_at) FROM messages
+                              WHERE thread_id = {thread} AND {MEMBER}), 0)"
+    )
+}
+
 /// Folder asks [`MEMBER`] only; Focus adds [`super::focus_excludes`], the one predicate that takes
 /// held mail out of the window, representative, slice, count, seek marks and changed-message rows
 /// together (spec 007, research R13).
@@ -296,8 +331,7 @@ fn focus_arm(mailbox: usize, cursor: Option<(usize, usize)>, limit: u32) -> Stri
         .unwrap_or_default();
     format!(
         "SELECT coalesce(rep.thread_id, 0), rep.account_id, rep.subject,
-                coalesce((SELECT t.message_count FROM threads t
-                           WHERE t.id = rep.thread_id), 1),
+                {kept},
                 coalesce((SELECT count(*) {slice} AND m.seen = 0),
                          CASE WHEN rep.seen = 0 THEN 1 ELSE 0 END),
                 coalesce((SELECT max(m.has_attachments) {slice}), rep.has_attachments),
@@ -309,6 +343,7 @@ fn focus_arm(mailbox: usize, cursor: Option<(usize, usize)>, limit: u32) -> Stri
           ORDER BY rep.sort_at DESC, rep.id DESC LIMIT {limit}",
         representative = list_columns_of("rep"),
         filter = representative_filter(membership, &mailbox, ""),
+        kept = kept_badge(),
     )
 }
 
@@ -466,6 +501,24 @@ impl<'a> ThreadRepository<'a> {
 
     pub async fn recompute(&self, id: ThreadId) -> Result<()> {
         recompute_in(self.connection, id).await
+    }
+
+    pub async fn recount_of(&self, messages: &[MessageId]) -> Result<()> {
+        if messages.is_empty() {
+            return Ok(());
+        }
+        sql::execute(
+            self.connection,
+            &format!(
+                "UPDATE threads SET {}
+                  WHERE id IN (SELECT thread_id FROM messages WHERE id IN ({}))",
+                aggregates("threads.id"),
+                placeholders(messages.len(), 1)
+            ),
+            messages.iter().map(|id| id.get()).collect::<Vec<_>>(),
+        )
+        .await?;
+        Ok(())
     }
 
     /// One `EXISTS`: a seek on `idx_messages_thread_mailbox`, stopping at the first Sent message.
@@ -1216,7 +1269,8 @@ impl<'a> ThreadRepository<'a> {
             self.connection,
             &format!(
                 "SELECT
-                     count(DISTINCT coalesce(nullif(m.rfc_message_id, ''), 'row:' || m.id)),
+                     count(DISTINCT CASE WHEN m.{KEPT}
+                         THEN coalesce(nullif(m.rfc_message_id, ''), 'row:' || m.id) END),
                      count(DISTINCT CASE WHEN m.seen = 0 AND m.mailbox_id IN ({inboxes}){excludes}
                          THEN coalesce(nullif(m.rfc_message_id, ''), 'row:' || m.id) END)
                    FROM messages m
@@ -1748,8 +1802,7 @@ impl<'a> ThreadRepository<'a> {
         };
         format!(
             "SELECT coalesce(rep.thread_id, 0), rep.account_id, rep.subject,
-                    coalesce((SELECT t.message_count FROM threads t
-                               WHERE t.id = rep.thread_id), 1),
+                    {kept},
                     coalesce((SELECT count(*) {slice} AND m.seen = 0),
                              CASE WHEN rep.seen = 0 THEN 1 ELSE 0 END),
                     coalesce((SELECT max(m.has_attachments) {slice}), rep.has_attachments),
@@ -1770,6 +1823,7 @@ impl<'a> ThreadRepository<'a> {
             inbox_list = placeholders(inboxes, 1),
             rep_member = member("rep."),
             newer_member = member("newer."),
+            kept = kept_badge(),
         )
     }
 
@@ -1963,12 +2017,12 @@ impl<'a> ThreadRepository<'a> {
             );
         };
         let slice = slice(Membership::Folder, "?2");
+        let badge = badge(&slice, "?2");
         let representatives = |filter: String| {
             let window = representative_filter(Membership::Folder, "?2", &format!(" AND {filter}"));
             format!(
                 "SELECT coalesce(rep.thread_id, 0), ?1, rep.subject,
-                        coalesce((SELECT t.message_count FROM threads t
-                                   WHERE t.id = rep.thread_id), 1),
+                        {badge},
                         coalesce((SELECT count(*) {slice} AND m.seen = 0),
                                  CASE WHEN rep.seen = 0 THEN 1 ELSE 0 END),
                         coalesce((SELECT max(m.has_attachments) {slice}), rep.has_attachments),
@@ -2096,11 +2150,11 @@ impl<'a> ThreadRepository<'a> {
             ""
         };
         let slice = slice(Membership::Folder, "?2");
+        let badge = badge(&slice, "?2");
         let window = representative_filter(Membership::Folder, "?2", "");
         format!(
             "SELECT coalesce(rep.thread_id, 0), ?1, rep.subject,
-                    coalesce((SELECT t.message_count FROM threads t
-                               WHERE t.id = rep.thread_id), 1),
+                    {badge},
                     coalesce((SELECT count(*) {slice} AND m.seen = 0),
                              CASE WHEN rep.seen = 0 THEN 1 ELSE 0 END),
                     coalesce((SELECT max(m.has_attachments) {slice}), rep.has_attachments),
@@ -2799,20 +2853,9 @@ async fn recompute_in(connection: &Connection, id: ThreadId) -> Result<()> {
         &format!(
             "UPDATE threads
                 SET subject = coalesce(?2, subject),
-                    message_count = (SELECT count(*) FROM messages
-                                      WHERE thread_id = ?1 AND {MEMBER}),
-                    unread_count = (SELECT count(*) FROM messages
-                                     WHERE thread_id = ?1 AND {MEMBER} AND seen = 0),
-                    has_attachments = EXISTS (SELECT 1 FROM messages
-                                               WHERE thread_id = ?1 AND {MEMBER}
-                                                 AND has_attachments = 1),
-                    is_flagged = EXISTS (SELECT 1 FROM messages
-                                          WHERE thread_id = ?1 AND {MEMBER} AND flagged = 1),
-                    first_at = coalesce((SELECT min(received_at) FROM messages
-                                          WHERE thread_id = ?1 AND {MEMBER}), 0),
-                    last_at = coalesce((SELECT max(sort_at) FROM messages
-                                         WHERE thread_id = ?1 AND {MEMBER}), 0)
-              WHERE id = ?1"
+                    {}
+              WHERE id = ?1",
+            aggregates("?1")
         ),
         bind![id.get(), root_subject.as_deref().map(normalize_subject)],
     )
