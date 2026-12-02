@@ -82,9 +82,13 @@ public struct PickerView<Field: View>: View {
                                     .frame(height: PickerMetrics.section, alignment: .bottom)
                                     .accessibilityAddTraits(.isHeader)
                             }
-                            PickerRowView(row: row, highlighted: model.highlighted == row.id)
-                                .id(row.id)
-                                .onTapGesture { model.choose(row.id) }
+                            if model.renaming?.token == row.id {
+                                PickerRenameRow(model: model).id(row.id)
+                            } else {
+                                PickerRowView(row: row, highlighted: model.highlighted == row.id)
+                                    .id(row.id)
+                                    .onTapGesture { model.choose(row.id) }
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -139,6 +143,32 @@ public enum PickerMetrics {
         return model.rows.reduce(CGFloat(8)) { height, line in
             height + row + (line.section == nil ? 0 : section)
         }
+    }
+}
+
+/// The field is the row, not the filter above it, and claims the keyboard from it.
+private struct PickerRenameRow: View {
+    let model: PickerModel
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        TextField(
+            "",
+            text: Binding(
+                get: { model.renaming?.name ?? "" },
+                // Not `set: model.renameTyped`: that thunk crashed Swift 6.2's IRGen on CI.
+                set: { model.renameTyped($0) }))
+            .textFieldStyle(.plain)
+            .font(.system(size: 14))
+            .focused($editing)
+            .onSubmit { model.renameSubmit() }
+            .onExitCommand { model.renameCancelled() }
+            .accessibilityLabel("Rename \(model.renaming?.name ?? "")")
+            .padding(.horizontal, 10)
+            .frame(height: PickerMetrics.row)
+            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.tint, lineWidth: 1.5))
+            .padding(.horizontal, 6)
+            .onAppear { editing = true }
     }
 }
 

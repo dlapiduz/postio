@@ -3,8 +3,7 @@ import PostioFFI
 
 public enum AccountRow {
     /// Summed from the folder counts the window already holds rather than asking the store for a
-    /// second opinion.
-    /// A `nil` weight says nothing rather than `0 B`, which reads as a failure.
+    /// second opinion. A `nil` weight says nothing rather than `0 B`, which reads as a failure.
     public static func line(
         _ account: AccountFfi,
         mailboxes: [MailboxFfi] = [],

@@ -952,6 +952,8 @@ final class Engine {
             pickerPopover?.reload()
         case .field:
             pickerPopover?.focusField()
+        case .renaming:
+            pickerPopover?.reload()
         case .close:
             pickerPopover?.close()
         }
@@ -1766,13 +1768,18 @@ final class Engine {
         }
         // Space and Return in a picker are about the highlighted row, which only the popover knows.
         if let picker, picker.isOpen {
+            if id == Intercepted.back, picker.renameCancelled() {
+                pickerPopover?.reload()
+                return true
+            }
             if picker.run(id) { return true }
+            // The folder verbs are about the highlighted row, for the same reason.
+            if picker.verb(id) { return true }
             if id == Intercepted.back {
                 picker.back()
                 return true
             }
         }
-        // The folder verbs are about the highlighted place, for the same reason.
         if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
