@@ -1,5 +1,4 @@
-//! Counted rather than timed: the window holds a bounded number of rows, a missed frame reads only
-//! its pages, a walk reads each once.
+//! Counted rather than timed: a missed frame reads only its pages, a walk reads each once.
 //!
 //! POSTIO-MEASUREMENT: it seeds ten thousand conversations, which is ten
 //! seconds of the file's eleven, so it runs on the nightly rather than on

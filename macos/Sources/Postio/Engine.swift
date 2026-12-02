@@ -145,6 +145,9 @@ final class Engine {
                 case .snooze: session.focusReminderSnooze(notice)
                 }
             }
+            notifications.newMailPressed = { [weak self] action, messages in
+                self?.session?.newMailPressed(action, messages: messages)
+            }
             consumeEvents(from: session)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
@@ -1851,7 +1854,9 @@ final class Engine {
         default:
             if keyWindow.current == .compose,
                let composer = composer?.model,
-               ComposeCommands.run(id, on: composer, through: session)
+               ComposeCommands.run(
+                   id, on: composer, through: session,
+                   pasteboardText: { NSPasteboard.general.string(forType: .string) })
             {
                 if composer.sent { secondary.close(.composer) }
                 return true

@@ -211,7 +211,7 @@ On a later branch, `feature/compose-formatting-native`.
 ## Phase B3: User Story 2 — type the block constructs (P1) ⛔
 
 - [x] T059 Write failing cases for US2's scenarios 1–8, and `storyboards/compose/formatting-blocks.toml` red
-- [ ] T060 ⛔ ADR 0039. Implement the block rows (`LinePrefix`, `LineComplete`), Tab and Shift+Tab in list items, `line_break`, and the drawing of each block. This covers the heading scale, the code ground and its label, nested quote rules, and the task box as a `role="checkbox"` control toggled by click. Retire their refusals. **Done but** the refusals, which spec 015 T075 retires
+- [x] T060 Implement the block rows (`LinePrefix`, `LineComplete`), Tab and Shift+Tab in list items, `line_break`, and the drawing of each block. This covers the heading scale, the code ground and its label, nested quote rules, and the task box as a `role="checkbox"` control toggled by click. Retire their refusals. **Done:** spec 015 T075 retired the last refusal
 - [x] T061 Build the code language picker's words in `crates/postio-ui/src/format_picker.rs`, cases first, and the picker on the frame
 
 ## Phase B4: User Story 4 — the formatting picker and toolbar (P2) ⛔
