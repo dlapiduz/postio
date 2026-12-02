@@ -325,9 +325,9 @@ nothing in an event is fetched. The terminal shows Agenda.
   ([ADR 0003](decisions/0003-rich-text-compose.md),
   [ADR 0004](decisions/0004-composer-document-model.md)). Each platform's
   editor is a view over `postio_body::Document`, so a second frontend is a port
-  and identical gestures produce identical bytes. The editor is a WebView
-  (`postio_widgets::composer::editor`). A message that used no formatting is
-  sent as plain text.
+  and identical gestures produce identical bytes. The editor is native
+  ([ADR 0039](decisions/0039-the-composer-is-a-native-surface-over-the-document.md)). A message that used no
+  formatting is sent as plain text.
 - **The composer formats everything a Markdown file can** (CommonMark and GFM,
   [spec 014](../specs/014-compose-formatting/spec.md)): six heading levels;
   bold, italic, strikethrough; inline code and code blocks with a language;
@@ -335,8 +335,10 @@ nothing in an event is fetched. The terminal shows Agenda.
   and inline images; tables with alignment; dividers and line breaks.
   Markdown is a way in and a view, never the stored format: `mod+alt+s`
   switches a draft to its Markdown source and back, losing nothing.
+  Each is also typed as Markdown, or picked (`mod+alt+f`).
 - Outgoing HTML is generated from the document, for a forward too. **A reply's
-  quote** carries the original as the reader rendered it
+  quote** is read-only and folded in the composer; it carries the original as the
+  reader rendered it
   ([ADR 0033](decisions/0033-a-reply-quotes-what-the-reader-shows.md)),
   re-emitted only as the reader's sanitiser permits (§21).
 
