@@ -383,10 +383,7 @@ impl Places {
             return;
         };
         self.scrolled.set_max_content_height(TALLEST);
-        let Some(content) = self.popover.child() else {
-            return;
-        };
-        let whole = content.measure(gtk::Orientation::Vertical, WIDTH).1;
+        let whole = self.popover.measure(gtk::Orientation::Vertical, -1).1;
         let rows = self.scrolled.measure(gtk::Orientation::Vertical, WIDTH).1;
         let room = window.height() - (bounds.y() + bounds.height()) as i32 - CLEAR_OF_THE_EDGE;
         let fits = (room - (whole - rows)).clamp(SHORTEST, TALLEST);
