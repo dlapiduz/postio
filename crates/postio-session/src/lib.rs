@@ -36,6 +36,7 @@ pub mod signature;
 pub mod signin;
 pub mod start_over;
 pub mod thread_compose;
+pub mod thread_messages;
 
 use std::path::Path;
 use std::sync::Arc;
