@@ -194,9 +194,9 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B1: Foundational (held)
 
-- [ ] T054 ⛔ ADR 0039. Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
+- [x] T054 Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
 - [x] T055 Widen the picker frame's keys to `picker_choose_0`–`9` in `crates/postio-widgets/src/widgets/pickers/mod.rs`. A guard shows the four existing pickers ignore the new keys.
-- [ ] T056 ⛔ ADR 0039. Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
+- [x] T056 Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
   - inline code over a selection;
   - toggle task list, and toggle task;
   - set a list's start, and set a code language;
@@ -211,25 +211,25 @@ On a later branch, `feature/compose-formatting-native`.
 ## Phase B3: User Story 2 — type the block constructs (P1) ⛔
 
 - [x] T059 Write failing cases for US2's scenarios 1–8, and `storyboards/compose/formatting-blocks.toml` red
-- [ ] T060 ⛔ ADR 0039. Implement the block rows (`LinePrefix`, `LineComplete`), Tab and Shift+Tab in list items, `line_break`, and the drawing of each block. This covers the heading scale, the code ground and its label, nested quote rules, and the task box as a `role="checkbox"` control toggled by click. Retire their refusals. **Done but** the refusals, which spec 015 T075 retires
+- [x] T060 Implement the block rows (`LinePrefix`, `LineComplete`), Tab and Shift+Tab in list items, `line_break`, and the drawing of each block. This covers the heading scale, the code ground and its label, nested quote rules, and the task box as a `role="checkbox"` control toggled by click. Retire their refusals. **Done:** spec 015 T075 retired the last refusal
 - [x] T061 Build the code language picker's words in `crates/postio-ui/src/format_picker.rs`, cases first, and the picker on the frame
 
 ## Phase B4: User Story 4 — the formatting picker and toolbar (P2) ⛔
 
 - [x] T062 Write failing cases, then implement `crates/postio-ui/src/format_picker.rs` (`contracts/formatting-picker.md`, "Model")
-- [ ] T063 ⛔ ADR 0039. Write failing `crates/postio-gtk/tests/focus_suite/formatting_picker.rs` cases for US4's scenarios 1–6, and `storyboards/compose/formatting-picker.toml` red
-- [ ] T064 ⛔ ADR 0039. Build the picker at the caret on the frame, and the toolbar's new buttons, their reflection and the overflow rule. Then the Mac's SwiftUI picker, and `/ux-review`.
+- [x] T063 Write failing `crates/postio-gtk/tests/focus_suite/formatting_picker.rs` cases for US4's scenarios 1–6, and `storyboards/compose/formatting-picker.toml` red
+- [ ] T064 Build the picker at the caret on the frame, and the toolbar's new buttons, their reflection and the overflow rule. Then the Mac's SwiftUI picker, and `/ux-review`.
 
 ## Phase B5: User Story 5 — tables (P2) ⛔
 
-- [ ] T065 ⛔ ADR 0039. Write failing cases for US5's scenarios 1–5, and `storyboards/compose/formatting-table.toml` red
-- [ ] T066 ⛔ ADR 0039. Implement the delimiter-row sequence, `table` opening the table picker inside a table, the table picker, and cell navigation (Tab, Enter, Shift+Enter). Draw the grid, then run the PNG loop and `/ux-review`.
+- [x] T065 Write failing cases for US5's scenarios 1–5, and `storyboards/compose/formatting-table.toml` red
+- [x] T066 Implement the delimiter-row sequence, `table` opening the table picker inside a table, the table picker, and cell navigation (Tab, Enter, Shift+Enter). Draw the grid, then run the PNG loop and `/ux-review`.
 
 ## Phase B6: User Story 6 and 8, the rich parts ⛔
 
 - [x] T067 Write failing cases for US6's scenarios 1–2, then implement `paste_markdown` on the native surface (FR-019)
 - [x] T068 Draw the remote image chip inline at the image's place, pressing the same `attach_remote_image`, with cases first
-- [ ] T069 ⛔ ADR 0039. Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
+- [x] T069 Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
 
 ---
 

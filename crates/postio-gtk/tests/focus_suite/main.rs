@@ -39,6 +39,7 @@ mod first_run;
 mod first_sync_skeleton;
 mod folder_sync;
 mod footers;
+mod formatting_picker;
 mod forward_carried;
 mod gmail_keys;
 mod harness;
@@ -275,6 +276,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "calendar::the_invitation_popover_names_the_mail_it_came_in",
         calendar::the_invitation_popover_names_the_mail_it_came_in as fn(),
+    ),
+    (
+        "calendar::y_answers_an_invitation_that_came_only_by_sync",
+        calendar::y_answers_an_invitation_that_came_only_by_sync as fn(),
     ),
     (
         "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
@@ -690,8 +695,8 @@ const CASES: &[(&str, fn())] = &[
         compose::a_send_says_it_was_queued_and_undo_takes_it_back as fn(),
     ),
     (
-        "compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows",
-        compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows as fn(),
+        "compose::the_heading_key_and_its_markdown_make_a_heading",
+        compose::the_heading_key_and_its_markdown_make_a_heading as fn(),
     ),
     (
         "invitations::the_open_invitation_s_card_answers_with_its_keys",
@@ -1230,6 +1235,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once",
         offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once as fn(),
+    ),
+    (
+        "formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2",
+        formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2 as fn(),
     ),
     (
         "remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps",

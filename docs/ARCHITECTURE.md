@@ -37,7 +37,7 @@ graph TD
 
     subgraph domain ["domain"]
         search["<b>postio-search</b><br/>query parser · highlighter · facets<br/><i>pure — no SQL, no toolkit</i>"]
-        body["<b>postio-body</b><br/>Document · HTML subset · quoting · sanitising<br/><i>owns ammonia — both directions</i>"]
+        body["<b>postio-body</b><br/>Document · apply · project · HTML subset · quoting · sanitising<br/><i>owns ammonia — both directions</i>"]
         model["<b>postio-model</b><br/>domain types · JWZ threading"]
         signature["<b>postio-signature</b><br/>OpenPGP · S/MIME · keyring files<br/><i>pure leaf · no unsafe</i>"]
     end
@@ -137,7 +137,7 @@ depends on and which has no code (ADR 0047).
 | Crate | Role |
 |---|---|
 | `postio-gtk` | The desktop app (Focus design, binary `postio`, app id `dev.postio.Postio`). A window, its rows and dialogs; each names a widget. No SQL, no protocol. |
-| `postio-widgets` | The GTK the app draws outside its window: message view, composer, keycaps, chips, pickers, settings. |
+| `postio-widgets` | The GTK the app draws outside its window: message view, composer, keycaps, chips, pickers, settings. Its composer is a `GtkTextView` only `apply` writes. |
 | `postio-focus` | The Focus controller: cursor, selection, surface stack, key resolver. Does no I/O. Frontends feed it inputs and draw its intents (ADR 0045). |
 | `postio-tui` | The terminal app (ratatui, crossterm). Drives the `postio-focus` controller like the GTK and macOS frontends. |
 | `postio-ffi`, `macos/` | The UniFFI boundary and the Swift app over it (ADR 0019). |
@@ -150,7 +150,7 @@ depends on and which has no code (ADR 0047).
 | `postio-core` | Commands, events, registry, undo, bridge. No GTK, no optional dependencies. |
 | `postio-config` | TOML schema, validation, live reload. |
 | `postio-search` | Query parser, highlighter, facets. Pure. |
-| `postio-body` | Document, HTML subset, quoting, sanitising (ammonia, both directions). Pure leaf. |
+| `postio-body` | Document, HTML subset, quoting, sanitising (ammonia, both directions). The composer's `apply` and `project`. Pure leaf. |
 | `postio-model` | Domain types, JWZ threading. |
 | `postio-storage`, `postio-index` | The store (Turso, ADR 0038) and the search index. |
 | `postio-sync`, `postio-transport`, `postio-gmail`, `postio-jmap`, `postio-smtp` | Sync over the `MailBackend` trait; protocol crates. |

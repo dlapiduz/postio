@@ -10,6 +10,7 @@ mod preedit;
 mod quoted;
 mod render;
 mod selection;
+mod table;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -49,6 +50,8 @@ pub(crate) struct Inner {
     quote_folded: Cell<bool>,
     overlays: RefCell<Vec<gtk::Widget>>,
     overlays_queued: Cell<bool>,
+    table_tags: RefCell<Vec<gtk::TextTag>>,
+    tables: RefCell<Vec<table::Grid>>,
     remote_press: RefCell<Option<(Option<String>, RemotePress)>>,
     me: std::rc::Weak<Inner>,
 }
@@ -87,6 +90,8 @@ impl NativeSurface {
             quote_folded: Cell::new(true),
             overlays: RefCell::default(),
             overlays_queued: Cell::new(false),
+            table_tags: RefCell::default(),
+            tables: RefCell::default(),
             remote_press: RefCell::default(),
             me: me.clone(),
         });
@@ -255,6 +260,24 @@ impl ComposerSurface for NativeSurface {
 
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>> {
         self.inner.session.borrow().code_language_at_caret()
+    }
+
+    fn cell_at_caret(&self) -> Option<(u32, u32)> {
+        self.inner.session.borrow().cell_at_caret()
+    }
+
+    fn alignment_at_caret(&self) -> Option<postio_body::Alignment> {
+        self.inner.session.borrow().alignment_at_caret()
+    }
+
+    fn format_picker(&self) -> postio_ui::format_picker::FormatPicker {
+        use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
+        let session = self.inner.session.borrow();
+        let (document, selection) = (session.document(), session.selection());
+        FormatPicker::new(
+            caret_of(document, selection),
+            &in_force(document, selection),
+        )
     }
 
     fn caret_rect(&self) -> gtk::gdk::Rectangle {
