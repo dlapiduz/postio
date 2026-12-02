@@ -9,7 +9,8 @@ use postio_ui::table_picker::{COMMANDS, TITLE, acts_on};
 
 use crate::widgets::pickers::{Field, Picked, Picker, Row};
 
-const LIST_HEIGHT: i32 = 300;
+/// Tall enough for all ten rows: nothing the table can do is behind a scroll.
+const LIST_HEIGHT: i32 = 344;
 
 type Run = Rc<dyn Fn(CommandId)>;
 
