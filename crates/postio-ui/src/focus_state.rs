@@ -80,7 +80,7 @@ impl Banner {
                 count(*total)
             ),
             Banner::Throttled { server } => format!(
-                "{server} asked Postio to slow down. The sync carries on by itself when it allows."
+                "{server} asked Postio to slow down. The sync carries on by itself once the server allows."
             ),
         }
     }
@@ -262,7 +262,12 @@ pub fn sync_label(
             "emblem-ok-symbolic",
         );
     }
-    let text = if states().any(|state| state == ConnectionState::Connecting) {
+    let text = if statuses
+        .iter()
+        .any(|(_, status)| status.throttled_since.is_some())
+    {
+        "Waiting on the server"
+    } else if states().any(|state| state == ConnectionState::Connecting) {
         "Connecting"
     } else {
         "Not synced yet"
@@ -988,6 +993,15 @@ mod tests {
             &zone,
         );
         assert_eq!(never.text, "Connecting");
+        let throttled = SyncStatus {
+            throttled_since: Some(noon()),
+            ..status(ConnectionState::Connecting, None)
+        };
+        assert_eq!(
+            sync_label(&[(account(1), throttled)], None, &[], &zone).text,
+            "Waiting on the server",
+            "the corner agrees with the banner: the wait is the server's"
+        );
         let idle = sync_label(
             &[(account(1), status(ConnectionState::Online, None))],
             None,
