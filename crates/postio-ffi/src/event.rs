@@ -310,6 +310,12 @@ pub enum UiEvent {
         view: crate::focus_pickers::PickerViewFfi,
     },
     FocusPickerField,
+    /// The picker's row `token` becomes a field holding `name`, all selected, with the keyboard in
+    /// it; answer with `focus_picker_rename_to`. Escape keeps the name and leaves the picker up.
+    FocusRenamePickerRow {
+        token: u64,
+        name: String,
+    },
     /// The banner under the header strip, or none. Said only when it changes.
     FocusBanner {
         banner: Option<crate::focus_states::BannerFfi>,
@@ -428,8 +434,7 @@ pub enum UiEvent {
         edit: crate::focus_compose::DraftEditFfi,
     },
     /// Put this draft in the composer in place of its own, keeping the
-    /// caret where it can be kept. Its `from` and `path` are empty: the
-    /// composer keeps its own.
+    /// caret where it can be kept. Its `from` and `path` are empty: the composer keeps its own.
     FocusComposerDraft {
         draft: crate::DraftFfi,
     },
@@ -474,8 +479,7 @@ pub enum UiEvent {
     FocusResultSplice {
         splice: Option<crate::ResultSpliceFfi>,
     },
-    /// The focus ring is on this child of the opened result, or back on
-    /// the result's own row.
+    /// The focus ring is on this child of the opened result, or back on the result's own row.
     FocusResultChildFocus {
         child: Option<u32>,
     },
@@ -483,8 +487,7 @@ pub enum UiEvent {
     FocusMatchBanner {
         banner: Option<crate::MatchBannerFfi>,
     },
-    /// Back to the inbox: Esc's last rung, or ⌘[. The list's own cursor and
-    /// selection follow.
+    /// Back to the inbox: Esc's last rung, or ⌘[. The list's own cursor and selection follow.
     FocusLeaveResults,
     /// Hang this filter popover from its button, or redraw the one open, whole; `None` closes it.
     FocusPopover {

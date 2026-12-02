@@ -55,6 +55,20 @@ struct FocusListTableTests {
         #expect(table.tableView(table.tableView, heightOfRow: 1) == 72)  // two lines
     }
 
+    @Test func theGreyRowsOfAFirstSyncAreWhereTheFirstPageLands() {
+        let table = Self.table([Self.row(1), Self.row(2)])
+        table.pageArrived(0)
+        let headed = table.tableView(table.tableView, heightOfRow: 0)
+        let plain = table.tableView(table.tableView, heightOfRow: 1)
+        #expect(CGFloat(SkeletonMetrics.row) == plain, "a grey row is a row's own height")
+        #expect(
+            CGFloat(SkeletonMetrics.dayHeadingBandAboveTheFirstRow + SkeletonMetrics.row) == headed,
+            "the band above leaves the heading's room, so the first row lands on its grey one")
+        #expect(
+            SkeletonMetrics.count(height: Double(table.scrollView.frame.height)) > 5,
+            "the greys fill the list rather than trailing off")
+    }
+
     @Test func cellsAreReused() {
         let table = Self.table([Self.row(1)])
         let first = table.cell(reusing: nil)
