@@ -594,8 +594,7 @@ public final class ComposeModel: Identifiable {
     }
 
     /// Each is stored as it is taken and the draft saved, so an attachment survives the window
-    /// closing.
-    /// A file that will not attach stops that file only, and says which.
+    /// closing. A file that will not attach stops that file only, and says which.
     public func attach(_ files: [URL], through session: PostioSession?) {
         guard let session, !files.isEmpty else { return }
         var refused: [String] = []
