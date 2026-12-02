@@ -57,6 +57,7 @@ mod marked_rows;
 mod marker_card;
 mod motion;
 mod newsletter_seed;
+mod notification_buttons;
 mod notify_off_the_main_thread;
 mod observe;
 mod offline_send;
@@ -321,6 +322,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "idle_passes::the_idle_passes_wait_for_the_first_frame",
         idle_passes::the_idle_passes_wait_for_the_first_frame as fn(),
+    ),
+    (
+        "notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals",
+        notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals as fn(),
+    ),
+    (
+        "notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals",
+        notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals as fn(),
     ),
     (
         "notify_off_the_main_thread::a_new_mail_notification_reads_nothing_on_the_main_thread",
