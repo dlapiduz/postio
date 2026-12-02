@@ -212,6 +212,7 @@ fn the_open_event_says_when_how_often_who_and_where() {
         writable: true,
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
+        related: Vec::new(),
     };
 
     let view = event_view(&detail, &jiff::tz::TimeZone::UTC, today());

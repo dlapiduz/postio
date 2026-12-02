@@ -156,10 +156,23 @@ pub fn fill_panel(head: &gtk::Box, body: &gtk::Box, panel: Option<&DetailPanel>,
         body.append(&heading("Notes"));
         body.append(&wrapped(&panel.notes, "focus-grid-detail-notes"));
     }
+    if let Some(related) = &panel.related_heading {
+        body.append(&heading(related));
+        for row in &panel.related {
+            body.append(&mail(row));
+        }
+    }
     head.update_property(&[gtk::accessible::Property::Label(&format!(
         "{}, {when}",
         panel.title
     ))]);
+}
+
+fn mail(row: &postio_ui::calendar::detail::RelatedRow) -> gtk::Box {
+    let words = gtk::Box::new(gtk::Orientation::Vertical, 0);
+    words.append(&label(&row.subject, "focus-grid-detail-name"));
+    words.append(&label(&row.detail, "dim-label"));
+    words
 }
 
 pub fn fill_invitation(shown: &gtk::Box, popover: &InvitationPopover, act: &Act) {
@@ -201,6 +214,10 @@ pub fn fill_invitation(shown: &gtk::Box, popover: &InvitationPopover, act: &Act)
         for row in &popover.people {
             shown.append(&person(row));
         }
+    }
+    if let Some(row) = &popover.mail {
+        shown.append(&heading("In your mail"));
+        shown.append(&mail(row));
     }
     let row = verbs(&popover.verbs, act);
     row.set_margin_top(S3);

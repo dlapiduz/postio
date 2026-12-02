@@ -520,6 +520,7 @@ fn detail_as(role: postio_model::calendar::EventRole) -> postio_model::calendar:
         writable: true,
         role,
         invitation: None,
+        related: Vec::new(),
     }
 }
 
@@ -982,6 +983,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         writable: true,
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
+        related: Vec::new(),
     };
     let written = focus.handle_on(
         Input::Reply(
@@ -1376,6 +1378,7 @@ fn detail_of(
         writable: true,
         role: postio_model::calendar::EventRole::Alone,
         invitation: invitation.map(postio_model::ids::MessageId::new),
+        related: Vec::new(),
     }
 }
 

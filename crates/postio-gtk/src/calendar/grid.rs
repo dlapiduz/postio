@@ -737,6 +737,22 @@ impl GridSurface {
             .map(|detail| detail.title.clone())
     }
 
+    pub fn invitation_texts(&self) -> Vec<String> {
+        let mut said = Vec::new();
+        let mut stack = vec![self.invitation.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                said.push(label.text().to_string());
+            }
+            let mut child = widget.last_child();
+            while let Some(previous) = child {
+                child = previous.prev_sibling();
+                stack.push(previous);
+            }
+        }
+        said
+    }
+
     pub fn invitation_said(&self) -> Option<String> {
         if !self.invitation.is_visible() {
             return None;

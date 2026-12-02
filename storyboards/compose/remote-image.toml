@@ -32,7 +32,7 @@ expect  = "The image is still its Markdown, and nothing was downloaded: under th
 [[step]]
 command = "toggle_markdown_source"
 check   = { app.focus.composer.view = "rich", app.focus.composer.not_attached = 1 }
-expect  = "In the rich view the address is a link, \"weekly chart\", and the row under the body is the same: nothing has been fetched."
+expect  = "In the rich view the image is a chip at its place in the line, \"weekly chart · from example.com\" with Download and attach ctrl+alt+i in it, and the row under the body is the same: nothing has been fetched."
 
 [[step]]
 command = "attach_remote_image"

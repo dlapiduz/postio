@@ -313,6 +313,52 @@ mod tests {
     }
 
     #[test]
+    fn the_caret_after_a_typed_remote_image_comes_back_after_it() {
+        let typed = "The chart: ![weekly chart](https://example.com/chart.png)";
+        let text = format!("{typed}\n\n{}", quote_line());
+        let returned = close(&text, &[quoted()], Some(typed.len()));
+        assert_eq!(
+            returned.caret,
+            Some(DocPosition {
+                path: vec![0],
+                offset: "The chart: ".chars().count() + 1
+            }),
+            "after the image, where the typing stopped"
+        );
+    }
+
+    #[test]
+    fn the_caret_after_an_attached_image_keeps_its_place_both_ways() {
+        let document = Document {
+            blocks: vec![Block::Paragraph(vec![
+                postio_body::Inline::Text("See ".into()),
+                postio_body::Inline::Image {
+                    content_id: postio_body::ContentId::parse("pic1@postio.invalid").unwrap(),
+                    alt: "pic".into(),
+                },
+                postio_body::Inline::Text(" here".into()),
+            ])],
+        };
+        let caret = DocPosition {
+            path: vec![0],
+            offset: 6,
+        };
+        let opened = open(&document, Some(&caret));
+        let at = opened.caret.expect("a caret");
+        assert!(
+            opened.text[..at].ends_with(") "),
+            "{:?}",
+            &opened.text[..at]
+        );
+        let returned = close(&opened.text, &opened.quotes, Some(at));
+        assert_eq!(
+            returned.caret,
+            Some(caret),
+            "the image is one place, not none"
+        );
+    }
+
+    #[test]
     fn the_caret_on_the_quote_line_goes_to_the_block_after_it() {
         let mut document = reply();
         document
