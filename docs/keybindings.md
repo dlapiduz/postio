@@ -148,6 +148,7 @@ command from inside a text field.
 | `ctrl+shift+s` or `alt+asciitilde` | Strikethrough | Composer |  | `strikethrough` |
 | `ctrl+e` or `alt+grave` | Inline code | Composer |  | `inline_code` |
 | `ctrl+alt+c` or `alt+C` | Code block | Composer |  | `code_block` |
+| `ctrl+alt+C` | Code language | Composer (not the terminal) |  | `code_language` |
 | `ctrl+shift+6` or `alt+t` | Task list | Composer |  | `task_list` |
 | `ctrl+alt+x` or `alt+X` | Done or not done | Composer |  | `toggle_task` |
 | `ctrl+bracketright` or `alt+greater` | Indent | Composer |  | `indent` |

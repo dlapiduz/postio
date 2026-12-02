@@ -185,6 +185,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::Strikethrough
         | C::InlineCode
         | C::CodeBlock
+        | C::CodeLanguage
         | C::TaskList
         | C::ToggleTask
         | C::Indent
