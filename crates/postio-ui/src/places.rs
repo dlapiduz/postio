@@ -13,6 +13,8 @@ pub const FILTER_PLACEHOLDER: &str = "Go to folder or label";
 
 pub const NOT_EMPTY: &str = "Folder isn't empty";
 
+pub const GONE: &str = "That folder is gone already";
+
 pub const NO_MATCH: &str = "No place matches";
 
 pub fn renaming_footer() -> String {
