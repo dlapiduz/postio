@@ -75,6 +75,7 @@ pub mod sidebar;
 pub mod source;
 pub mod status;
 pub mod surfaced;
+pub mod table_picker;
 pub mod terminal;
 pub mod test_support;
 pub mod thread_bar;

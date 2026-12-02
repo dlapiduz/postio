@@ -242,6 +242,66 @@ impl Table {
     pub(crate) fn cells_mut(&mut self) -> impl Iterator<Item = &mut Cell> {
         self.header.iter_mut().chain(self.rows.iter_mut().flatten())
     }
+
+    pub fn height(&self) -> usize {
+        self.rows.len() + 1
+    }
+
+    /// Row 0 is the header.
+    pub fn cell(&self, row: usize, column: usize) -> Option<&Cell> {
+        match row {
+            0 => self.header.get(column),
+            _ => self.rows.get(row - 1)?.get(column),
+        }
+    }
+
+    pub(crate) fn cell_mut(&mut self, row: usize, column: usize) -> Option<&mut Cell> {
+        match row {
+            0 => self.header.get_mut(column),
+            _ => self.rows.get_mut(row - 1)?.get_mut(column),
+        }
+    }
+
+    pub(crate) fn insert_row(&mut self, row: usize) {
+        let at = row.clamp(1, self.height()) - 1;
+        self.rows.insert(at, vec![Vec::new(); self.width()]);
+    }
+
+    pub(crate) fn remove_row(&mut self, row: usize) -> bool {
+        if row >= self.height() || self.rows.is_empty() {
+            return false;
+        }
+        match row {
+            0 => self.header = self.rows.remove(0),
+            _ => drop(self.rows.remove(row - 1)),
+        }
+        true
+    }
+
+    pub(crate) fn insert_column(&mut self, column: usize) {
+        let at = column.min(self.width());
+        self.alignments.insert(at, Alignment::None);
+        for row in std::iter::once(&mut self.header).chain(&mut self.rows) {
+            row.insert(at, Vec::new());
+        }
+    }
+
+    pub(crate) fn remove_column(&mut self, column: usize) -> bool {
+        if column >= self.width() || self.width() == 1 {
+            return false;
+        }
+        self.alignments.remove(column);
+        for row in std::iter::once(&mut self.header).chain(&mut self.rows) {
+            row.remove(column);
+        }
+        true
+    }
+
+    pub(crate) fn set_alignment(&mut self, column: usize, alignment: Alignment) {
+        if let Some(slot) = self.alignments.get_mut(column) {
+            *slot = alignment;
+        }
+    }
 }
 
 /// An `http` or `https` [`Href`]. Holding one fetches nothing: it is written as a link,

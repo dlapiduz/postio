@@ -539,6 +539,13 @@ pub enum UiEvent {
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
+    FocusAddCalendarAccount {
+        view: Option<crate::focus_calendar_accounts::AddCalendarAccountFfi>,
+    },
+    FocusAddMailAccount,
+    FocusOpenSettings {
+        key: String,
+    },
     FocusCalendarWindow {
         open: bool,
     },

@@ -1,4 +1,5 @@
 mod apply;
+mod apply_tables;
 mod document;
 mod edit;
 mod edit_sequences;

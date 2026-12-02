@@ -49,6 +49,18 @@ async fn conversations_come_out_as_long_as_they_were_asked_to_be() {
 }
 
 #[tokio::test]
+async fn a_seeded_thread_counts_the_messages_it_keeps() {
+    let database = test_support::memory().await;
+    seed_conversations(&database, 7, LONG_THREAD).await;
+    let connection = database.connect().await.expect("checkout");
+    let kept = count(&connection, "SELECT kept_count FROM threads").await;
+    assert_eq!(
+        kept, 7,
+        "a row's badge reads kept_count, so 0 shows a thread as one message"
+    );
+}
+
+#[tokio::test]
 async fn a_second_account_is_a_whole_account_with_its_own_mail() {
     let database = test_support::memory().await;
     let first = seed_small(&database, 1).await;

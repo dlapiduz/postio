@@ -495,6 +495,7 @@ menubutton.postio-icon-button > button:checked {
 /* ── The pickers (Focus's screens 11-14): a 380 px popover at the row ── */
 .postio-picker {
   padding: var(--postio-space-2);
+  font-family: var(--postio-font-body);
 }
 
 .postio-picker-head {
@@ -530,6 +531,10 @@ menubutton.postio-icon-button > button:checked {
   color: var(--postio-ink-secondary);
   font-size: var(--postio-text-label);
   font-variant-numeric: tabular-nums;
+}
+
+.postio-format-picker .postio-picker-detail {
+  font-family: var(--postio-font-mono);
 }
 
 /* The cap column keeps its width with or without a cap, so details line
