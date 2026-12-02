@@ -25,16 +25,73 @@ pub fn reply(invitation: &Invitation, attendee: &EmailAddress, answer: Answer) -
     )
 }
 
+/// The `text/calendar; method=COUNTER` body: `attendee` proposes `start` to `end` for the
+/// invitation's event (RFC 5546 §3.2.7). The event itself is not changed.
+pub fn counter(
+    invitation: &Invitation,
+    attendee: &EmailAddress,
+    start: Timestamp,
+    end: Timestamp,
+) -> Vec<u8> {
+    counter_at(
+        invitation,
+        attendee,
+        start,
+        end,
+        postio_model::clock::now().timestamp(),
+    )
+}
+
+pub(crate) fn counter_at(
+    invitation: &Invitation,
+    attendee: &EmailAddress,
+    start: Timestamp,
+    end: Timestamp,
+    now: Timestamp,
+) -> Vec<u8> {
+    itip(
+        invitation,
+        attendee,
+        ICalendarMethod::Counter,
+        None,
+        (EventTime::At(start), EventTime::At(end)),
+        now,
+    )
+}
+
 pub(crate) fn reply_at(
     invitation: &Invitation,
     attendee: &EmailAddress,
     answer: Answer,
     now: Timestamp,
 ) -> Vec<u8> {
+    let partstat = match answer {
+        Answer::Accept => ICalendarParticipationStatus::Accepted,
+        Answer::Decline => ICalendarParticipationStatus::Declined,
+        Answer::Tentative => ICalendarParticipationStatus::Tentative,
+    };
+    itip(
+        invitation,
+        attendee,
+        ICalendarMethod::Reply,
+        Some(partstat),
+        (invitation.starts_at, invitation.ends_at),
+        now,
+    )
+}
+
+fn itip(
+    invitation: &Invitation,
+    attendee: &EmailAddress,
+    method: ICalendarMethod,
+    partstat: Option<ICalendarParticipationStatus>,
+    (starts_at, ends_at): (EventTime, EventTime),
+    now: Timestamp,
+) -> Vec<u8> {
     let mut root = ICalendarComponent::new(ICalendarComponentType::VCalendar);
     root.add_property(ICalendarProperty::Prodid, PRODID);
     root.add_property(ICalendarProperty::Version, "2.0");
-    root.add_property(ICalendarProperty::Method, ICalendarMethod::Reply);
+    root.add_property(ICalendarProperty::Method, method);
     root.component_ids = vec![1];
 
     let mut event = ICalendarComponent::new(ICalendarComponentType::VEvent);
@@ -53,15 +110,10 @@ pub(crate) fn reply_at(
         .iter()
         .map(|listed| &listed.address)
         .find(|listed| listed.same_address(attendee));
-    let partstat = match answer {
-        Answer::Accept => ICalendarParticipationStatus::Accepted,
-        Answer::Decline => ICalendarParticipationStatus::Declined,
-        Answer::Tentative => ICalendarParticipationStatus::Tentative,
-    };
     event.entries.push(person(
         ICalendarProperty::Attendee,
         listed.unwrap_or(attendee),
-        Some(partstat),
+        partstat,
     ));
     if let Some(occurrence) = invitation.recurrence_id {
         event
@@ -73,10 +125,8 @@ pub(crate) fn reply_at(
     }
     event
         .entries
-        .push(time(ICalendarProperty::Dtstart, invitation.starts_at));
-    event
-        .entries
-        .push(time(ICalendarProperty::Dtend, invitation.ends_at));
+        .push(time(ICalendarProperty::Dtstart, starts_at));
+    event.entries.push(time(ICalendarProperty::Dtend, ends_at));
 
     ICalendar {
         components: vec![root, event],
@@ -152,6 +202,42 @@ mod tests {
                     .is_some_and(|rest| rest.starts_with([':', ';']))
             })
             .collect()
+    }
+
+    #[test]
+    fn a_counter_proposes_a_new_time_for_the_same_event_to_its_organiser() {
+        let invite = invitation("invite-windows-zone");
+        let start = utc("2026-09-29T09:00:00Z");
+        let bytes = counter_at(
+            &invite,
+            &ada(),
+            start,
+            start + jiff::SignedDuration::from_mins(30),
+            noon(),
+        );
+        let text = unfolded(&bytes);
+        assert_eq!(line(&text, "METHOD"), vec!["METHOD:COUNTER"], "{text}");
+        assert_eq!(
+            line(&text, "DTSTART"),
+            vec!["DTSTART:20260929T090000Z"],
+            "{text}"
+        );
+        assert_eq!(
+            line(&text, "DTEND"),
+            vec!["DTEND:20260929T093000Z"],
+            "{text}"
+        );
+        assert_eq!(line(&text, "UID").len(), 1, "{text}");
+        assert!(
+            text.contains(&format!("UID:{}", invite.uid)),
+            "the same event: {text}"
+        );
+        assert_eq!(line(&text, "ORGANIZER").len(), 1, "{text}");
+        assert_eq!(
+            line(&text, "ATTENDEE"),
+            vec![r#"ATTENDEE;CN="Ada Norwood":mailto:ada.norwood@example.com"#],
+            "only the one proposing, with no answer: {text}"
+        );
     }
 
     #[test]

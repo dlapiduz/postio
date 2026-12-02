@@ -23,7 +23,7 @@ pub use event::{Alarm, AlarmAction, Event, Status, Trigger, due_times, parse_obj
 pub use expand::{Occurrence, expand};
 pub use invitation::{Answer, Attendee, EventTime, Invitation, Method, PartStat, Zone, supersedes};
 pub use parse::{CalendarError, parse};
-pub use reply::reply;
+pub use reply::{counter, reply};
 
 /// Past it one object's expansion stops: a hostile rule cannot fill the store.
 pub const MAX_OCCURRENCES: usize = 4_096;
