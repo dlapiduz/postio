@@ -417,22 +417,27 @@ fn visible(document: &crate::Document) -> Vec<(DocPosition, char)> {
 
 fn visible_block(block: &crate::Block, path: Vec<usize>, out: &mut Vec<(DocPosition, char)>) {
     use crate::Block;
-    let leaf = |path: Vec<usize>, chars: Vec<char>, out: &mut Vec<(DocPosition, char)>| {
-        for (offset, c) in chars.into_iter().enumerate() {
-            out.push((
-                DocPosition {
-                    path: path.clone(),
-                    offset,
-                },
-                c,
-            ));
-        }
-    };
+    let leaf =
+        |path: Vec<usize>, chars: Vec<CharAndOffsetsTaken>, out: &mut Vec<(DocPosition, char)>| {
+            let mut offset = 0;
+            for (c, width) in chars {
+                if let Some(c) = c {
+                    out.push((
+                        DocPosition {
+                            path: path.clone(),
+                            offset,
+                        },
+                        c,
+                    ));
+                }
+                offset += width;
+            }
+        };
     match block {
         Block::Paragraph(inlines) | Block::Heading { inlines, .. } => {
             leaf(path, visible_inlines(inlines), out);
         }
-        Block::Code { text, .. } => leaf(path, text.chars().collect(), out),
+        Block::Code { text, .. } => leaf(path, text.chars().map(|c| (Some(c), 1)).collect(), out),
         Block::List { items, .. } => {
             for (item, list_item) in items.iter().enumerate() {
                 for (index, block) in list_item.blocks.iter().enumerate() {
@@ -460,19 +465,33 @@ fn visible_block(block: &crate::Block, path: Vec<usize>, out: &mut Vec<(DocPosit
     }
 }
 
-fn visible_inlines(inlines: &[crate::Inline]) -> Vec<char> {
+type CharAndOffsetsTaken = (Option<char>, usize);
+
+fn visible_inlines(inlines: &[crate::Inline]) -> Vec<CharAndOffsetsTaken> {
     use crate::Inline;
     let mut out = Vec::new();
     for inline in inlines {
         match inline {
-            Inline::Text(text) | Inline::Code(text) => out.extend(text.chars()),
+            Inline::Text(text) | Inline::Code(text) => {
+                out.extend(text.chars().map(|c| (Some(c), 1)))
+            }
             Inline::Strong(inner) | Inline::Emphasis(inner) | Inline::Strikethrough(inner) => {
                 out.extend(visible_inlines(inner));
             }
             Inline::Link { inlines, .. } => out.extend(visible_inlines(inlines)),
-            Inline::Break => out.push('\n'),
-            Inline::RemoteImage { alt, .. } => out.extend(alt.chars()),
-            Inline::Image { .. } => {}
+            Inline::Break => out.push((Some('\n'), 1)),
+            Inline::RemoteImage { alt, .. } => {
+                let count = alt.chars().count();
+                out.extend(
+                    alt.chars()
+                        .enumerate()
+                        .map(|(i, c)| (Some(c), usize::from(i + 1 == count))),
+                );
+                if count == 0 {
+                    out.push((None, 1));
+                }
+            }
+            Inline::Image { .. } => out.push((None, 1)),
         }
     }
     out
