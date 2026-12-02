@@ -34,7 +34,7 @@ postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::OpenSettings # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half of #2425 (ready-mac)
+postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half (#2490)
 postio-ffi Intent::Quit
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
