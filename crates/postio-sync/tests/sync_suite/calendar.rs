@@ -634,3 +634,42 @@ async fn an_event_made_here_is_created_there_and_one_deleted_here_goes_there() {
         "gone there too"
     );
 }
+
+#[tokio::test]
+async fn a_new_calendar_with_no_events_is_a_change_and_the_next_round_is_not() {
+    let world = world();
+    let world = world.await;
+    world.fake.calendar("empty", "Empty", true);
+    let first = sync(&world).await;
+    assert_ne!(
+        first,
+        postio_sync::caldav::Synced::default(),
+        "three calendars arrived, so the round says so"
+    );
+    let empty_only = FakeCalendars::new();
+    empty_only.calendar("new", "New", true);
+    let added = sync_account(
+        &world.database,
+        &empty_only,
+        world.account,
+        now(),
+        &TimeZone::UTC,
+    )
+    .await
+    .expect("synced");
+    assert_ne!(
+        added,
+        postio_sync::caldav::Synced::default(),
+        "an empty calendar is still news: the window lists it"
+    );
+    let again = sync_account(
+        &world.database,
+        &empty_only,
+        world.account,
+        now(),
+        &TimeZone::UTC,
+    )
+    .await
+    .expect("synced");
+    assert_eq!(again.calendars, 0, "a calendar already here is not new");
+}

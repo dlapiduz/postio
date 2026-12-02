@@ -1322,10 +1322,99 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::TableRowBelow,
+        title: "Add row below",
+        default_binding: "1",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableRowAbove,
+        title: "Add row above",
+        default_binding: "2",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableColumnRight,
+        title: "Add column right",
+        default_binding: "3",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableColumnLeft,
+        title: "Add column left",
+        default_binding: "4",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDeleteRow,
+        title: "Delete row",
+        default_binding: "5",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDeleteColumn,
+        title: "Delete column",
+        default_binding: "6",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignLeft,
+        title: "Align column left",
+        default_binding: "l",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignCenter,
+        title: "Align column center",
+        default_binding: "c",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignRight,
+        title: "Align column right",
+        default_binding: "r",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDelete,
+        title: "Delete table",
+        default_binding: "Delete",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::PasteMarkdown,
         title: "Paste as Markdown",
         default_binding: "mod+alt+v",
         alternate_bindings: &["alt+V"],
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::Formatting,
+        title: "Formatting",
+        default_binding: "mod+alt+f",
+        alternate_bindings: &["alt+F"],
         contexts: Context::Composer.as_set(),
         requires: GRAPHICAL_MAIL,
         ..BASE
@@ -3745,6 +3834,19 @@ mod tests {
     }
 
     #[test]
+    fn formatting_opens_the_picker_in_the_graphical_composer() {
+        let spec = get(CommandId::Formatting);
+        assert_eq!(spec.title, "Formatting");
+        assert_eq!(spec.default_binding, "mod+alt+f");
+        assert_eq!(spec.alternate_bindings, &["alt+F"]);
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "a picker the terminal cannot draw"
+        );
+    }
+
+    #[test]
     fn code_language_opens_its_picker_in_the_graphical_composer() {
         let spec = get(CommandId::CodeLanguage);
         assert_eq!(spec.title, "Code language");
@@ -3754,6 +3856,35 @@ mod tests {
             spec.requires, GRAPHICAL_MAIL,
             "a picker the terminal cannot draw"
         );
+    }
+
+    #[test]
+    fn the_table_pickers_ten_live_only_in_its_context() {
+        for (id, title, key) in [
+            (CommandId::TableRowBelow, "Add row below", "1"),
+            (CommandId::TableRowAbove, "Add row above", "2"),
+            (CommandId::TableColumnRight, "Add column right", "3"),
+            (CommandId::TableColumnLeft, "Add column left", "4"),
+            (CommandId::TableDeleteRow, "Delete row", "5"),
+            (CommandId::TableDeleteColumn, "Delete column", "6"),
+            (CommandId::TableAlignLeft, "Align column left", "l"),
+            (CommandId::TableAlignCenter, "Align column center", "c"),
+            (CommandId::TableAlignRight, "Align column right", "r"),
+            (CommandId::TableDelete, "Delete table", "Delete"),
+        ] {
+            let spec = get(id);
+            assert_eq!((spec.title, spec.default_binding), (title, key), "{id}");
+            assert_eq!(spec.contexts, Context::TablePicker.as_set(), "{id}");
+            assert_eq!(
+                spec.requires, GRAPHICAL_MAIL,
+                "{id}: a picker the terminal cannot draw"
+            );
+            assert_eq!(
+                lookup_binding(Context::TablePicker, key).map(|spec| spec.id),
+                Some(id),
+                "{key} in the table picker"
+            );
+        }
     }
 
     #[test]
@@ -3783,15 +3914,6 @@ mod tests {
             assert_eq!(spec.default_binding, digit);
             assert_eq!(spec.contexts, Context::Picker.as_set());
             assert_eq!(spec.requires, FOCUS_MAIL);
-        }
-    }
-
-    #[test]
-    fn no_held_formatting_command_is_registered() {
-        // Held for ADR 0039's native composer (spec 014 D8): a row nothing
-        // runs is a key that does nothing.
-        for held in ["formatting", "table_row_below", "table_delete"] {
-            assert!(held.parse::<CommandId>().is_err(), "`{held}` is registered");
         }
     }
 }
