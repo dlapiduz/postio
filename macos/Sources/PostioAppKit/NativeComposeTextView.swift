@@ -61,6 +61,8 @@ public struct NativeComposeEditor: NSViewRepresentable {
         coordinator.reseedIfNeeded(text)
         coordinator.applyPendingMark()
         coordinator.insertPendingImage()
+        coordinator.applyPendingPasteMarkdown()
+        coordinator.applyPendingCodeLanguage(in: text)
         coordinator.takeKeyboard(keyboard, in: text)
     }
 
@@ -73,8 +75,16 @@ public struct NativeComposeEditor: NSViewRepresentable {
         private var seededRevision = 0
         private var appliedMark = 0
         private var insertedImage = 0
+        private var pastedMarkdown = 0
         private var keyboardGranted = 0
         private var images: [String: NSImage] = [:]
+        private var openedCodeLanguage = 0
+        private lazy var codeLanguagePicker: CodeLanguagePickerModel = {
+            let picker = CodeLanguagePickerModel(engine: surface)
+            picker.closed = { [weak self] in self?.codeLanguagePopover?.close() }
+            return picker
+        }()
+        private var codeLanguagePopover: CodeLanguagePopover?
 
         init(session: PostioSession, model: ComposeModel) {
             self.session = session
@@ -119,6 +129,35 @@ public struct NativeComposeEditor: NSViewRepresentable {
             guard let request = model.imageRequest, request.serial != insertedImage else { return }
             insertedImage = request.serial
             surface.insertImage(contentId: request.contentId, alt: request.alt)
+        }
+
+        func applyPendingPasteMarkdown() {
+            guard let request = model.pasteMarkdownRequest, request.serial != pastedMarkdown
+            else { return }
+            pastedMarkdown = request.serial
+            surface.pasteMarkdown(request.text)
+        }
+
+        func applyPendingCodeLanguage(in text: NativeComposeTextView) {
+            guard model.codeLanguageRequest != openedCodeLanguage else { return }
+            openedCodeLanguage = model.codeLanguageRequest
+            guard codeLanguagePicker.open() else {
+                model.refuseCodeLanguage(codeLanguagePicker.refusal ?? "")
+                return
+            }
+            let popover = codeLanguagePopover ?? {
+                let made = CodeLanguagePopover(model: codeLanguagePicker)
+                codeLanguagePopover = made
+                return made
+            }()
+            popover.show(relativeTo: caretRect(in: text), of: text)
+        }
+
+        private func caretRect(in text: NSTextView) -> NSRect {
+            let range = text.selectedRange()
+            let screen = text.firstRect(forCharacterRange: range, actualRange: nil)
+            guard let window = text.window else { return .zero }
+            return text.convert(window.convertFromScreen(screen), from: nil)
         }
 
         /// Narrowed once, in front of the person, with the sentence `postio_body` writes.

@@ -101,8 +101,7 @@ public struct ForwardedRow: Equatable, Sendable {
     }
 }
 
-/// The marker is also what the engine finds the typed text by, so folding at it hides nothing
-/// typed.
+/// The marker is also what the engine finds the typed text by, so folding at it hides nothing typed.
 public enum ForwardedRows {
     static let marker = "---------- Forwarded messages ----------"
 

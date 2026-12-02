@@ -3,7 +3,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Instant;
 
 use postio_body::projection::{AtomicKind, LINE_BREAK, PrefixKind};
-use postio_body::{ContentId, LineKind, Run, Task, Unit, parse};
+use postio_body::{ContentId, EditIntent, Language, LineKind, Run, Task, Unit, parse};
 use postio_ui::editor::keys::KeyEdit;
 use postio_ui::editor::session::{BufferPatch, EditorSession};
 
@@ -43,6 +43,35 @@ pub struct EditorPatchFfi {
     pub start_utf16: u32,
     pub end_utf16: u32,
     pub insert: String,
+}
+
+/// Not in a code block is the outer `None`; `language` is the inner one, for plain text.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CodeBlockFfi {
+    pub language: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct CodeLanguageWordsFfi {
+    pub title: String,
+    pub acts_on: String,
+    pub field: String,
+    pub none_yet: String,
+    pub refused: String,
+    pub not_in_a_code_block: String,
+}
+
+#[uniffi::export]
+pub fn code_language_words() -> CodeLanguageWordsFfi {
+    use postio_ui::format_picker as words;
+    CodeLanguageWordsFfi {
+        title: words::LANGUAGE_TITLE.to_owned(),
+        acts_on: words::LANGUAGE_ACTS_ON.to_owned(),
+        field: words::LANGUAGE_FIELD.to_owned(),
+        none_yet: words::LANGUAGE_NONE_YET.to_owned(),
+        refused: words::LANGUAGE_REFUSED.to_owned(),
+        not_in_a_code_block: words::NOT_IN_A_CODE_BLOCK.to_owned(),
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -229,6 +258,34 @@ impl EditorDoc {
         let now = inner.now();
         inner.session.paste_text(&text, now);
         change(&mut inner)
+    }
+
+    pub fn paste_markdown(&self, markdown: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.paste_markdown(&markdown, now);
+        change(&mut inner)
+    }
+
+    pub fn code_language_at_caret(&self) -> Option<CodeBlockFfi> {
+        let language = self.lock().session.code_language_at_caret()?;
+        Some(CodeBlockFfi {
+            language: language.map(|language| language.as_str().to_owned()),
+        })
+    }
+
+    /// `None` is the clear choice; a bad `language`, or no code block at the caret, changes nothing.
+    pub fn set_code_language(&self, language: Option<String>) -> Option<EditorChangeFfi> {
+        let language = match language {
+            Some(text) => Some(Language::parse(&text)?),
+            None => None,
+        };
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner
+            .session
+            .edit(EditIntent::SetLanguage(language), now)
+            .then(|| change(&mut inner))
     }
 
     pub fn copy(&self) -> Option<EditorCopyFfi> {
