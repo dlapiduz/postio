@@ -178,6 +178,9 @@ final class Engine {
                 session.setHourCycle(ClockTicker.hourCycle())
                 session.focusClockTick()
             }
+            sleep.start(
+                slept: { [weak self] in self?.session?.systemWillSleep() },
+                woke: { [weak self] in self?.session?.systemDidWake() })
             // The boundary absorbs repeats; no debounce here.
             reachability.start { [weak self] offline in
                 Task { @MainActor in
@@ -322,6 +325,7 @@ final class Engine {
     private let notifications = MailNotifications()
     private let reachability = Reachability()
     private let clock = ClockTicker()
+    private let sleep = SleepWatcher()
     private var keys: KeyMonitor?
 
     /// The key monitor sees every key press in the app, compose windows included.
@@ -380,9 +384,8 @@ final class Engine {
 
     var actionBarWords: ActionBarWords? {
         _ = keymapVersion
-        // `vault: false`: the boundary does not say yet whether capture has
-        // a vault to write to (C9), and a Task button that can only fail is
-        // worse than none.
+        // `vault: false`: the boundary does not say yet whether capture has a vault to write to
+        // (C9), and a Task button that can only fail is worse than none.
         return ActionBarWords(
             summary: focus.summary, hasSelection: focus.hasSelection, vault: false
         ) { [weak self] command in self?.session?.binding(for: command) }
@@ -1402,8 +1405,7 @@ final class Engine {
         }
         if let change = focus.apply(event) {
             focusTable?.apply(change)
-            // Every verb and every undo says a toast, and either may have
-            // moved the stack's top.
+            // Every verb and every undo says a toast, and either may have moved the stack's top.
             if change == .toast { refreshUndo() }
             return
         }
@@ -1844,8 +1846,7 @@ final class Engine {
             let session = session
             Task { await settingsActions.reindex(account, through: session) }
         case Intercepted.quit:
-            // Through AppKit, so the delegate's termination path runs as for
-            // `⌘Q`.
+            // Through AppKit, so the delegate's termination path runs as for `⌘Q`.
             NSApplication.shared.terminate(nil)
         default:
             if keyWindow.current == .compose,
