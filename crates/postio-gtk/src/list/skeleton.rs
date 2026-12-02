@@ -26,8 +26,15 @@ pub fn skeleton() -> gtk::Widget {
     column.set_overflow(gtk::Overflow::Hidden);
     column.set_vexpand(true);
     column.set_can_target(false);
+    let scroller = gtk::ScrolledWindow::builder()
+        .child(&view)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .vscrollbar_policy(gtk::PolicyType::External)
+        .vexpand(true)
+        .build();
+    scroller.set_can_target(false);
     column.append(&DayHeading::default());
-    column.append(&view);
+    column.append(&scroller);
     column.update_property(&[gtk::accessible::Property::Label("Mail is on its way")]);
     column.upcast()
 }
