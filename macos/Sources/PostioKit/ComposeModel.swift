@@ -274,6 +274,23 @@ public final class ComposeModel: Identifiable {
         pasteMarkdownRequest = PasteMarkdownRequest(text: text, serial: pastesAsked)
     }
 
+    public private(set) var codeLanguageRequest = 0
+
+    /// Only the surface knows the caret, so this only asks the coordinator to look.
+    public func wantsCodeLanguage() {
+        guard marksApply else { return }
+        guard !sourceShown else {
+            editorNotice = codeLanguageWords().notInACodeBlock
+            return
+        }
+        codeLanguageRequest += 1
+    }
+
+    /// The coordinator's: it alone can see the caret is outside a code block.
+    public func refuseCodeLanguage(_ reason: String) {
+        editorNotice = reason
+    }
+
     public private(set) var source: (any MarkdownSourceProtocol)?
     public var sourceShown: Bool { source != nil }
     public private(set) var sourceText = ""
@@ -516,8 +533,7 @@ public final class ComposeModel: Identifiable {
         do {
             bytes = try Data(contentsOf: file)
         } catch {
-            // The name is not in the sentence: it is the user's, and a status line is
-            // screenshotted.
+            // The name is not in the sentence: it is the user's, and a status line is screenshotted.
             status = "That picture could not be read."
             return
         }

@@ -1,5 +1,5 @@
 use postio_ffi::{
-    ConformanceStepFfi as Step, EditorChangeFfi, EditorDoc, EditorRunKindFfi,
+    CodeBlockFfi, ConformanceStepFfi as Step, EditorChangeFfi, EditorDoc, EditorRunKindFfi,
     composer_conformance_cases, composer_conformance_written,
 };
 
@@ -149,6 +149,49 @@ fn pasted_markdown_crosses_as_its_constructs() {
         pasted.runs
     );
     assert_eq!(doc.text(), "a bold word");
+}
+
+#[test]
+fn code_language_crosses_the_caret_and_the_change_both_ways() {
+    let doc = EditorDoc::new();
+    doc.load("<p>prose</p><pre data-postio-lang=\"rust\"><code>let x;</code></pre>".into());
+    let in_prose = doc.text().find("prose").unwrap() as u32 + 1;
+    doc.select(in_prose, in_prose);
+    assert_eq!(doc.code_language_at_caret(), None, "prose is no code block");
+
+    let in_code = doc.text().find("let").unwrap() as u32 + 1;
+    doc.select(in_code, in_code);
+    assert_eq!(
+        doc.code_language_at_caret(),
+        Some(CodeBlockFfi {
+            language: Some("rust".to_owned())
+        })
+    );
+
+    assert!(doc.set_code_language(Some("go".to_owned())).is_some());
+    assert_eq!(
+        doc.code_language_at_caret(),
+        Some(CodeBlockFfi {
+            language: Some("go".to_owned())
+        })
+    );
+
+    assert!(
+        doc.set_code_language(Some("not a language".to_owned()))
+            .is_none(),
+        "a space is refused"
+    );
+    assert_eq!(
+        doc.code_language_at_caret().unwrap().language.as_deref(),
+        Some("go"),
+        "the refused attempt changed nothing"
+    );
+
+    doc.set_code_language(None);
+    assert_eq!(
+        doc.code_language_at_caret(),
+        Some(CodeBlockFfi { language: None })
+    );
 }
 
 #[test]

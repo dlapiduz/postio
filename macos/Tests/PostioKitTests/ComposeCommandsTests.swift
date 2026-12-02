@@ -241,6 +241,22 @@ import Testing
         #expect(composer.pasteMarkdownRequest == nil)
     }
 
+    @Test func codeLanguageAsksTheCoordinatorToOpen() {
+        let composer = model()
+        let before = composer.codeLanguageRequest
+        #expect(ComposeCommands.run("code_language", on: composer, through: nil))
+        #expect(composer.codeLanguageRequest > before, "only the coordinator can see the caret")
+    }
+
+    @Test func codeLanguageInTheMarkdownViewRefusesAtOnce() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        let before = composer.codeLanguageRequest
+        #expect(ComposeCommands.run("code_language", on: composer, through: nil))
+        #expect(composer.codeLanguageRequest == before, "the source view has no code block to be in")
+        #expect(composer.editorNotice == codeLanguageWords().notInACodeBlock)
+    }
+
     @Test func everyClaimedIdIsAComposerCommand() {
         let specs = Dictionary(
             uniqueKeysWithValues: PostioRegistry.commands.map { ($0.id, $0) }

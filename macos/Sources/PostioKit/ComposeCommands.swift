@@ -30,6 +30,7 @@ public enum ComposeCommands {
         marks + markdownOnly + [
             "toggle_markdown_source", "attach_remote_image", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
             "attach_file", "schedule_send", "insert_image", "remind_if_no_reply", "paste_markdown",
+            "code_language",
         ]
     }
 
@@ -58,6 +59,10 @@ public enum ComposeCommands {
             } else {
                 composer.wantsPasteMarkdown(text)
             }
+            return true
+        }
+        if id == "code_language" {
+            composer.wantsCodeLanguage()
             return true
         }
         if composer.formatSource(id) { return true }
