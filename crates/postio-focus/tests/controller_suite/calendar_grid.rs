@@ -2293,3 +2293,18 @@ fn p_on_the_person_s_own_event_says_to_move_it() {
         "{read:?}"
     );
 }
+
+#[test]
+fn free_times_are_never_offered_before_the_days_that_were_read() {
+    let mut focus = gtk();
+    let moved = run(&mut focus, CommandId::CalendarNextDay);
+    let _ = moved;
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let offers = editor_of(&opened).expect("the prompt").suggestions;
+    let zone = jiff::tz::TimeZone::system();
+    let today = postio_ui::calendar::editor::start_text(local(9, 28, 11, 30), &zone);
+    assert!(
+        !offers.iter().any(|offer| offer.starts_with("28 Sep")),
+        "today was not read, so none of its times is offered as free: {offers:?} (not {today})"
+    );
+}
