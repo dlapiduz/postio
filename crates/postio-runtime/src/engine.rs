@@ -129,7 +129,7 @@ pub struct EngineParts {
 pub enum NetworkSource {
     #[default]
     Ignored,
-    NetworkManager,
+    SystemBus,
 }
 
 enum Job {
@@ -145,6 +145,12 @@ enum Job {
     },
     LinkState {
         reply: tokio::sync::oneshot::Sender<Link>,
+    },
+    Sleeping {
+        reply: tokio::sync::oneshot::Sender<()>,
+    },
+    Woke {
+        reply: tokio::sync::oneshot::Sender<()>,
     },
     BackfillProgress {
         reply: tokio::sync::oneshot::Sender<BackfillProgress>,
@@ -185,6 +191,8 @@ impl Job {
                 | Job::SeedBackfill { .. }
                 | Job::LinkState { .. }
                 | Job::BackfillProgress { .. }
+                | Job::Sleeping { .. }
+                | Job::Woke { .. }
         )
     }
 
@@ -376,6 +384,8 @@ impl fmt::Debug for Job {
             Job::RetryNow { .. } => formatter.write_str("RetryNow"),
             Job::SetNetwork { state, .. } => write!(formatter, "SetNetwork({state:?})"),
             Job::LinkState { .. } => formatter.write_str("LinkState"),
+            Job::Sleeping { .. } => formatter.write_str("Sleeping"),
+            Job::Woke { .. } => formatter.write_str("Woke"),
             Job::BackfillProgress { .. } => formatter.write_str("BackfillProgress"),
             Job::Sync { mailbox, .. } => write!(formatter, "Sync({mailbox})"),
             Job::SeedBackfill { mailbox, .. } => write!(formatter, "SeedBackfill({mailbox})"),
@@ -458,6 +468,14 @@ impl Engine {
     /// `Link::Offline` is not `Link::Waiting`: with no network no attempts are spent.
     pub async fn set_network(&self, state: NetworkState) -> Result<Link, EngineError> {
         self.tell(|reply| Job::SetNetwork { state, reply }).await
+    }
+
+    pub async fn sleeping(&self) -> Result<(), EngineError> {
+        self.tell(|reply| Job::Sleeping { reply }).await
+    }
+
+    pub async fn woke(&self) -> Result<(), EngineError> {
+        self.tell(|reply| Job::Woke { reply }).await
     }
 
     pub async fn link(&self) -> Result<Link, EngineError> {
@@ -609,6 +627,7 @@ fn run(
                 inbox_page_pending: false,
                 failing: Default::default(),
                 watcher: None,
+                wake: postio_sync::wake::WakeSettle::new(parts.watch.wake_settle),
                 backfill_covered: false,
                 filing,
             };
@@ -618,8 +637,11 @@ fn run(
             // A channel, not a job, so a slow or absent bus cannot hold up anything the user asked
             // for.
             let (network, mut network_changed) = tokio::sync::watch::channel(NetworkState::Unknown);
-            if parts.network == NetworkSource::NetworkManager {
+            let (power, mut power_changed) =
+                tokio::sync::watch::channel(crate::sleep::Power::Awake);
+            if parts.network == NetworkSource::SystemBus {
                 tokio::spawn(crate::network::follow(network));
+                tokio::spawn(crate::sleep::follow(power));
             }
 
             // Connect now rather than race `ticker`'s first tick: with a job already queued,
@@ -642,6 +664,7 @@ fn run(
                     ),
                     _ => None,
                 };
+                let wake_due = until_woken(&state);
                 tokio::select! {
                     job = inbox.recv() => match job {
                         Ok(job) => {
@@ -680,7 +703,22 @@ fn run(
                     Ok(()) = network_changed.changed() => {
                         let reported = *network_changed.borrow_and_update();
                         let moved = state.supervisor.set_network(reported, jiff::Timestamp::now());
+                        state.wake.network_changed(jiff::Timestamp::now());
                         announce_link(&parts, &mut state, moved);
+                    }
+                    Ok(()) = power_changed.changed() => {
+                        let power = *power_changed.borrow_and_update();
+                        power_moved(&mut state, power);
+                    }
+                    () = async {
+                        match wake_due {
+                            Some(wait) => tokio::time::sleep(wait).await,
+                            None => std::future::pending().await,
+                        }
+                    } => {
+                        if state.wake.take(jiff::Timestamp::now()) {
+                            check_after_waking(&parts, &store, &mut state).await;
+                        }
                     }
                 }
 
@@ -819,6 +857,7 @@ struct State {
     failing: std::collections::BTreeSet<MailboxId>,
     /// `None` until the first connection reports whether the server offers `IDLE`.
     watcher: Option<Watcher>,
+    wake: postio_sync::wake::WakeSettle,
     /// A latch stopping a per-folder query every loop once covered; cleared by a sync that wrote
     /// and by the link coming up.
     backfill_covered: bool,
@@ -1060,6 +1099,42 @@ async fn attend(
 /// Interruption is cooperative: the step's cancel token is fired and the command awaited, never
 /// dropped;
 /// a dropped command leaves the store a session still inside `IDLE` (#755).
+fn power_moved(state: &mut State, power: crate::sleep::Power) {
+    match power {
+        crate::sleep::Power::Asleep => {
+            if let Some(watcher) = state.watcher.as_mut() {
+                watcher.suspend();
+            }
+        }
+        crate::sleep::Power::Awake => state.wake.woke(jiff::Timestamp::now()),
+    }
+}
+
+fn until_woken(state: &State) -> Option<Duration> {
+    state
+        .wake
+        .due()
+        .map(|due| Duration::try_from(due - jiff::Timestamp::now()).unwrap_or(Duration::ZERO))
+}
+
+async fn check_after_waking(parts: &EngineParts, store: &Store, state: &mut State) {
+    if let Some(watcher) = state.watcher.as_mut() {
+        watcher.resume(jiff::Timestamp::now());
+    }
+    if parts.watch.manual {
+        return;
+    }
+    let moved = state
+        .supervisor
+        .poll(parts.backend.as_ref(), jiff::Timestamp::now(), entropy())
+        .await;
+    announce_link(parts, state, moved);
+    if state.supervisor.link().is_online() && has_queued_work(parts, store).await {
+        let outcome = drain(parts, store, state).await;
+        announce_drain(parts, &outcome).await;
+    }
+}
+
 async fn keep_watch(
     parts: &EngineParts,
     store: &Store,
@@ -1085,6 +1160,7 @@ async fn keep_watch(
             }
             _ => POLL_INTERVAL,
         };
+        let wait = until_woken(state).map_or(wait, |woken| wait.min(woken));
         tokio::select! {
             _ = tokio::time::sleep(wait) => {}
             _ = interruption(parts, store, inbox) => {}
@@ -1092,12 +1168,14 @@ async fn keep_watch(
         return;
     }
     if state.watcher.is_none() {
+        let wait = until_woken(state).map_or(POLL_INTERVAL, |woken| POLL_INTERVAL.min(woken));
         tokio::select! {
-            _ = tokio::time::sleep(POLL_INTERVAL) => {}
+            _ = tokio::time::sleep(wait) => {}
             _ = interruption(parts, store, inbox) => {}
         }
         return;
     }
+    let woken = until_woken(state);
     let Some(watcher) = state.watcher.as_mut() else {
         return;
     };
@@ -1167,8 +1245,10 @@ async fn keep_watch(
                     std::time::Duration::try_from(at - jiff::Timestamp::now()).unwrap_or_default()
                 })
                 .unwrap_or(POLL_INTERVAL);
+            let delay = delay.clamp(WATCH_FLOOR, POLL_INTERVAL);
+            let delay = woken.map_or(delay, |woken| delay.min(woken));
             tokio::select! {
-                _ = tokio::time::sleep(delay.clamp(WATCH_FLOOR, POLL_INTERVAL)) => {}
+                _ = tokio::time::sleep(delay) => {}
                 _ = interruption(parts, store, inbox) => {}
             }
             return;
@@ -1900,8 +1980,17 @@ async fn serve(job: Job, parts: &EngineParts, store: &Store, state: &mut State) 
             let moved = state
                 .supervisor
                 .set_network(network, jiff::Timestamp::now());
+            state.wake.network_changed(jiff::Timestamp::now());
             announce_link(parts, state, moved);
             let _ = reply.send(state.supervisor.link().clone());
+        }
+        Job::Sleeping { reply } => {
+            power_moved(state, crate::sleep::Power::Asleep);
+            let _ = reply.send(());
+        }
+        Job::Woke { reply } => {
+            power_moved(state, crate::sleep::Power::Awake);
+            let _ = reply.send(());
         }
         Job::LinkState { reply } => {
             let _ = reply.send(state.supervisor.link().clone());
@@ -3380,6 +3469,7 @@ mod tests {
             inbox_page_pending: false,
             failing: Default::default(),
             watcher: None,
+            wake: postio_sync::wake::WakeSettle::new(Duration::from_secs(2)),
             backfill_covered: false,
             filing: FilingSlot::default(),
         }

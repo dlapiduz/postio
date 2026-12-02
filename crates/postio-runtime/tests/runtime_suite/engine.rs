@@ -855,6 +855,79 @@ async fn mail_that_arrives_while_the_app_is_open_turns_up() {
     assert_eq!(after, before + 1, "exactly the one that arrived");
 }
 
+async fn asleep_while_mail_arrives(manual: bool, wait: std::time::Duration) -> (usize, usize) {
+    let database = test_support::memory().await;
+    let account =
+        postio_storage::test_support::account(&database.connect().await.expect("a connection"))
+            .await;
+    let mailbox = {
+        let connection = database.connect().await.expect("a connection");
+        let mut mailbox = postio_model::Mailbox::new(account.id, "INBOX", Some('/'));
+        postio_storage::repository::MailboxRepository::new(&connection)
+            .create(&mut mailbox)
+            .await
+            .expect("the folder is created");
+        mailbox
+    };
+    let backend = Arc::new(server());
+    let watch = postio_sync::WatchPolicy {
+        idle: false,
+        poll_interval: std::time::Duration::from_secs(3_600),
+        manual,
+        wake_settle: std::time::Duration::from_millis(300),
+        ..Default::default()
+    };
+    let (engine, _events, _directory) =
+        engine_watching(&database, account.id, backend.clone(), watch);
+    engine.sync(mailbox.id).await.expect("a first sync");
+    let before = settle(&database, mailbox.id).await;
+
+    engine.sleeping().await.expect("the engine hears the sleep");
+    backend
+        .append(
+            "INBOX",
+            &postio_account::backend::AppendMessage::new(arriving_message()),
+        )
+        .await
+        .expect("the server takes delivery");
+    for _ in 0..3 {
+        engine.woke().await.expect("the engine hears the wake");
+        engine
+            .set_network(NetworkState::Up)
+            .await
+            .expect("and the network");
+    }
+    let after = tokio::time::timeout(wait, async {
+        loop {
+            let count = stored_in(&database, mailbox.id).await;
+            if count > before {
+                return count;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or(before);
+    (before, after)
+}
+
+#[tokio::test]
+async fn waking_checks_the_watched_mailboxes() {
+    let (before, after) =
+        asleep_while_mail_arrives(false, std::time::Duration::from_secs(15)).await;
+    assert_eq!(after, before + 1, "the mail delivered during sleep is seen");
+}
+
+#[tokio::test]
+async fn waking_in_manual_mode_checks_nothing() {
+    let (before, after) =
+        asleep_while_mail_arrives(true, postio_runtime::engine::POLL_INTERVAL * 2).await;
+    assert_eq!(
+        after, before,
+        "manual means only an explicit check reaches the server"
+    );
+}
+
 #[tokio::test]
 async fn a_message_nobody_has_is_nothing_to_fetch() {
     let (engine, _database, _report, _events, _directory) = engine().await;
@@ -1129,6 +1202,15 @@ fn engine_over_arc(
     account: postio_model::ids::AccountId,
     backend: Arc<MockBackend>,
 ) -> (Engine, EventStream, BlobDir) {
+    engine_watching(database, account, backend, Default::default())
+}
+
+fn engine_watching(
+    database: &postio_storage::Store,
+    account: postio_model::ids::AccountId,
+    backend: Arc<MockBackend>,
+    watch: postio_sync::WatchPolicy,
+) -> (Engine, EventStream, BlobDir) {
     let directory = tempfile::tempdir().expect("a blob directory");
     let blobs = BlobStore::open(
         directory.path().to_path_buf(),
@@ -1149,7 +1231,7 @@ fn engine_over_arc(
         retry: Default::default(),
         backfill: Default::default(),
         reconnect: Default::default(),
-        watch: Default::default(),
+        watch,
         network: NetworkSource::Ignored,
         mailbox_roles: Default::default(),
         clock: Arc::new(SystemClock),

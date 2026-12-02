@@ -204,6 +204,14 @@ pub enum Input {
         token: u64,
         name: String,
     },
+    PickerVerb {
+        token: u64,
+        verb: CommandId,
+    },
+    PickerRenameTo {
+        token: u64,
+        name: String,
+    },
     /// While it is up, changing mail has its places read again so the counts follow (#2153).
     PlacesShown(bool),
     SavedSearches(Vec<postio_ui::saved_search::SavedSearch>),
@@ -507,6 +515,10 @@ pub enum Intent {
         token: u64,
         name: String,
     },
+    RenamePickerRow {
+        token: u64,
+        name: String,
+    },
     ShowFiltered,
     SaveSearch(SaveSearch),
     SavePopover(Option<Box<SaveView>>),
@@ -521,6 +533,7 @@ pub enum Intent {
     Banner(Option<BannerView>),
     SyncLabel(postio_ui::focus_state::SyncLabel),
     Empty(Option<postio_ui::focus_state::EmptyInbox>),
+    Skeleton(bool),
     /// Closes with `Intent::CloseSurface(KeyMap)`, which takes it off again (no
     /// `Input::SurfaceClosed` follows).
     OpenKeyMap,
@@ -2006,6 +2019,8 @@ impl FocusController {
             | Input::OpenPlace(_)
             | Input::PlaceVerb { .. }
             | Input::RenameFolderTo { .. }
+            | Input::PickerVerb { .. }
+            | Input::PickerRenameTo { .. }
             | Input::PlacesShown(_)
             | Input::SavedSearches(_)
             | Input::SearchSaved(_)

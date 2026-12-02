@@ -167,7 +167,7 @@ final class Engine {
                 }
             }
             refreshUndo()
-            openFocus(.inbox)
+            resumeFocus()
             // Keystrokes, resolved by the core (#656), only once there is a
             // keymap to ask: a monitor that swallowed keys to answer nothing
             // would make the unavailable screen unusable as well as empty.
@@ -345,8 +345,6 @@ final class Engine {
 
     private(set) var focusTable: FocusListTable?
 
-    private(set) var focusScope: FocusScopeFfi = .inbox
-
     private(set) var focusStrip: FocusStripFfi?
 
     private(set) var keymapVersion = 0
@@ -411,10 +409,9 @@ final class Engine {
         }
     }
 
-    func openFocus(_ scope: FocusScopeFfi) {
+    func resumeFocus() {
         guard let session else { return }
-        focusScope = scope
-        session.openFocus(scope)
+        session.resumeFocus()
         refreshCounts()
     }
 

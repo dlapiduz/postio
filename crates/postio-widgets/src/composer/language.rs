@@ -116,7 +116,7 @@ impl LanguagePicker {
                     None
                 }
             },
-            Picked::Toggle(_) => None,
+            Picked::Toggle(_) | Picked::Verb { .. } | Picked::Renamed { .. } => None,
         };
         let Some(language) = chosen else { return };
         if let Some(language) = &language {

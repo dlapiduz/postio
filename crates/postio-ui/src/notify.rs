@@ -59,6 +59,7 @@ pub struct Notification {
     pub body: String,
     pub mailbox: MailboxId,
     pub message: Option<MessageId>,
+    pub messages: Vec<MessageId>,
 }
 
 pub fn watched(config: &SyncConfig, role: MailboxRole) -> bool {
@@ -71,6 +72,30 @@ pub fn role_watched(notify_roles: &[String], role: MailboxRole) -> bool {
 
 pub fn identifier(mailbox: MailboxId) -> String {
     format!("new-mail-{}", mailbox.get())
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NewMailAction {
+    Archive,
+    MarkRead,
+}
+
+pub const NEW_MAIL_ACTIONS: [(&str, NewMailAction); 2] = [
+    ("Archive", NewMailAction::Archive),
+    ("Mark as Read", NewMailAction::MarkRead),
+];
+
+impl NewMailAction {
+    pub fn command(self, messages: Vec<MessageId>) -> postio_core::Command {
+        let target = postio_core::MessageTarget::Messages(messages);
+        match self {
+            NewMailAction::Archive => postio_core::Command::Archive { target },
+            NewMailAction::MarkRead => postio_core::Command::ToggleRead {
+                target,
+                unread: Some(false),
+            },
+        }
+    }
 }
 
 pub fn decide(arrival: &Arrival, attention: Attention, wording: Wording<'_>) -> Decision {
@@ -123,6 +148,7 @@ pub fn decide(arrival: &Arrival, attention: Attention, wording: Wording<'_>) -> 
         body,
         mailbox: arrival.mailbox,
         message,
+        messages: arrival.messages.clone(),
     })
 }
 
@@ -162,6 +188,48 @@ mod tests {
             Decision::Deliver(notification) => notification,
             Decision::Suppress(reason) => panic!("expected a notification, got {reason:?}"),
         }
+    }
+
+    #[test]
+    fn a_notification_carries_every_arrival_its_buttons_act_on() {
+        let shown = delivered(decide(
+            &arrival(1, &[7, 8, 9]),
+            elsewhere(),
+            newest(9, "Ada", "Atlas"),
+        ));
+        assert_eq!(
+            shown.messages,
+            [7, 8, 9].map(MessageId::new).to_vec(),
+            "\"and 2 more\" are archived with the newest"
+        );
+    }
+
+    #[test]
+    fn each_new_mail_button_is_the_command_its_key_runs() {
+        use postio_core::{Command, MessageTarget};
+        let messages = vec![MessageId::new(7), MessageId::new(8)];
+        let commands: Vec<(&str, Command)> = NEW_MAIL_ACTIONS
+            .iter()
+            .map(|(label, action)| (*label, action.command(messages.clone())))
+            .collect();
+        assert_eq!(
+            commands,
+            vec![
+                (
+                    "Archive",
+                    Command::Archive {
+                        target: MessageTarget::Messages(messages.clone()),
+                    }
+                ),
+                (
+                    "Mark as Read",
+                    Command::ToggleRead {
+                        target: MessageTarget::Messages(messages.clone()),
+                        unread: Some(false),
+                    }
+                ),
+            ]
+        );
     }
 
     #[test]

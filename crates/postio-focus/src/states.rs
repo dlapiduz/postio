@@ -51,6 +51,7 @@ pub(crate) struct States {
     banner: Option<Option<BannerView>>,
     label: Option<SyncLabel>,
     empty: Option<EmptyInbox>,
+    skeleton: bool,
 }
 
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
@@ -242,19 +243,29 @@ impl FocusController {
     /// store an earlier run filled has nothing to wait for, and sync may never say so. The page
     /// waits for that answer.
     pub(crate) fn show_empty(&mut self) -> Vec<Step> {
-        let (empty, waiting) = match self.empty_page() {
-            Page::Waiting => (self.states.empty.clone(), true),
-            Page::Shown(page) => (page, false),
+        let (empty, waiting, skeleton) = match self.empty_page() {
+            Page::Waiting => (self.states.empty.clone(), true, self.states.skeleton),
+            Page::Shown(page) => (page, false, false),
+            Page::Skeleton => (None, false, true),
         };
         let mut steps = Vec::new();
         if waiting && self.states.read == Reading::Unasked {
             self.states.read = Reading::Asked;
             steps.push(Step::Ask(Request::Accounts));
         }
+        let mut said = Vec::new();
+        if self.states.skeleton != skeleton {
+            self.states.skeleton = skeleton;
+            said.push(Step::Show(Intent::Skeleton(skeleton)));
+        }
         if self.states.empty != empty {
             self.states.empty.clone_from(&empty);
-            steps.push(Step::Show(Intent::Empty(empty)));
+            said.push(Step::Show(Intent::Empty(empty)));
         }
+        if skeleton {
+            said.reverse();
+        }
+        steps.extend(said);
         steps
     }
 
@@ -287,6 +298,10 @@ impl FocusController {
         if self.states.read != Reading::Read && !matches!(saying, InboxSaying::Empty { .. }) {
             return Page::Waiting;
         }
+        let running = matches!(saying, InboxSaying::Syncing { progress: Some(_) });
+        if running || (self.states.skeleton && matches!(saying, InboxSaying::Syncing { .. })) {
+            return Page::Skeleton;
+        }
         Page::Shown(Some(
             focus_state::empty_inbox(
                 &self.states.config,
@@ -309,6 +324,7 @@ impl FocusController {
 enum Page {
     Shown(Option<EmptyInbox>),
     Waiting,
+    Skeleton,
 }
 
 fn refused(
