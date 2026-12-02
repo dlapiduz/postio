@@ -38,7 +38,11 @@ pub trait ComposerSurface {
     fn set_remote_press(&self, key: Option<String>, pressed: Box<dyn Fn(postio_body::WebHref)>);
     fn apply(&self, intent: postio_body::EditIntent) -> bool;
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>>;
+    /// Row and column of the cell holding the caret; row 0 is the header.
+    fn cell_at_caret(&self) -> Option<(u32, u32)>;
+    fn alignment_at_caret(&self) -> Option<postio_body::Alignment>;
     fn caret_rect(&self) -> gtk::gdk::Rectangle;
+    fn format_picker(&self) -> postio_ui::format_picker::FormatPicker;
     fn create_link(&self, href: &str) -> bool;
     fn insert_image(&self, content_id: &ContentId, alt: &str);
     fn place_caret_start(&self);

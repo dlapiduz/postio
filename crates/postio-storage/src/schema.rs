@@ -763,8 +763,13 @@ CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
     },
     Migration {
         from: stamp(0xcf19_f2d9),
-        to: FINGERPRINT,
+        to: stamp(0x15dd_cfe1),
         statements: "ALTER TABLE mailboxes ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
+    },
+    Migration {
+        from: stamp(0x15dd_cfe1),
+        to: FINGERPRINT,
+        statements: include_str!("schema/kept-count.sql"),
     },
 ];
 
@@ -1874,7 +1879,8 @@ CREATE TABLE threads (
     has_attachments  INTEGER NOT NULL DEFAULT 0,
     is_flagged       INTEGER NOT NULL DEFAULT 0,
     first_at         INTEGER NOT NULL DEFAULT 0,
-    last_at          INTEGER NOT NULL DEFAULT 0
+    last_at          INTEGER NOT NULL DEFAULT 0,
+    kept_count       INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE unsubscribe_activations (

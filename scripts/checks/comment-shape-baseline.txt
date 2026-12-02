@@ -454,7 +454,7 @@ crates/postio-vcard/src/lib.rs 1
 crates/postio-widgets/data/space.rs 1
 crates/postio-widgets/src/body_view/find.rs 1
 crates/postio-widgets/src/capture.rs 3
-crates/postio-widgets/src/composer/mod.rs 18
+crates/postio-widgets/src/composer/mod.rs 17
 crates/postio-widgets/src/composer/source_view.rs 3
 crates/postio-widgets/src/drag_out.rs 2
 crates/postio-widgets/src/editor.rs 1

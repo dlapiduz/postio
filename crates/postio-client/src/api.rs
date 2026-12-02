@@ -921,11 +921,10 @@ impl Client {
             .await
     }
 
-    pub async fn set_last_place(&self, place: postio_model::LastPlace) -> Result<(), StoreError> {
-        self.read(Req::SetLastPlace(place), "the last place", |resp| {
-            matches!(resp, Resp::Done).then_some(())
-        })
-        .await
+    pub fn keep_last_place(&self, place: postio_model::LastPlace) {
+        let request = Req::SetLastPlace(place);
+        self.counts.record(request.family());
+        self.transport.post(request);
     }
 
     pub async fn contacts_filtered(

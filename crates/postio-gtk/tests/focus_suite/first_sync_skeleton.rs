@@ -156,3 +156,29 @@ pub fn a_first_sync_the_server_slows_says_why_and_nothing_moves() {
         );
     });
 }
+
+pub fn the_skeleton_asks_no_more_height_than_its_heading_and_a_row() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        let window = postio_gtk::window::FocusWindow::new(None);
+        window.set_default_size(1024, 700);
+        window.present();
+        support::keep(postio_gtk::startup::adopt(
+            &window,
+            fixture.host(),
+            &postio_config::Config::default(),
+        ));
+        crate::settle();
+        let skeleton = support::with_class(&window, "focus-skeleton")
+            .into_iter()
+            .next()
+            .expect("the list's stack holds the skeleton page");
+        let (minimum, _, _, _) = skeleton.measure(gtk::Orientation::Vertical, -1);
+        assert!(
+            minimum <= 120,
+            "the skeleton's {} blank rows asked {minimum} px, and a window cannot be shorter than \
+             its list stack's tallest page",
+            postio_gtk::list::skeleton::ROWS
+        );
+    });
+}

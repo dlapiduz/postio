@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16">
+  <!-- Inline code: angle brackets, to the symbolic contract. Adwaita has no
+       code icon, so it is drawn here as the heading icon is. -->
+  <path d="M5.3 3.3 6.7 4.7 3.4 8l3.3 3.3-1.4 1.4L.6 8zm5.4 0L15.4 8l-4.7 4.7-1.4-1.4L12.6 8 9.3 4.7z"/>
+</svg>

@@ -338,3 +338,26 @@ fn the_caret_says_which_code_block_it_is_in_and_its_language() {
     session.edit(postio_body::EditIntent::SetLanguage(None), 0);
     assert_eq!(session.code_language_at_caret(), Some(None));
 }
+
+#[test]
+fn the_caret_knows_its_cells_column_alignment() {
+    let mut session = EditorSession::new();
+    session.load(parse(
+        "<table><tr><th>Item</th><th align=\"right\">Qty</th></tr><tr><td>milk</td><td align=\"right\">2</td></tr></table>",
+    ));
+    let end = session.text().chars().count() as u32;
+    session.select(end, end);
+    assert_eq!(session.cell_at_caret(), Some((1, 1)));
+    assert_eq!(
+        session.alignment_at_caret(),
+        Some(postio_body::Alignment::Right)
+    );
+    session.command(CommandId::TableAlignRight, 1);
+    assert_eq!(
+        session.alignment_at_caret(),
+        Some(postio_body::Alignment::None),
+        "the same alignment again clears it"
+    );
+    session.select(0, 0);
+    assert_eq!(session.alignment_at_caret(), None, "outside the table");
+}
