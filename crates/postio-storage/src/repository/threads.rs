@@ -2715,7 +2715,7 @@ impl<'a> ThreadRepository<'a> {
                JOIN addresses ON addresses.id = recipients.address_id
                LEFT JOIN contacts named
                  ON named.id = addresses.contact_id AND named.state = 'live'
-              WHERE messages.thread_id IN ({}) AND messages.{MEMBER}
+              WHERE messages.thread_id IN ({}) AND messages.{MEMBER} AND messages.{KEPT}
                 AND recipients.kind = 'from'
               GROUP BY messages.thread_id, recipients.address_id
               ORDER BY messages.thread_id, first_seen, recipients.id",

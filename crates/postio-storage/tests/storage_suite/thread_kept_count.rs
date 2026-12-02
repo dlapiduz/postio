@@ -41,15 +41,24 @@ async fn mail(database: &postio_storage::Store) -> Mail {
 
 impl Mail {
     async fn conversation(&self, size: i64, first: i64) -> (ThreadId, Vec<MessageId>) {
+        let senders = vec!["pim"; size as usize];
+        self.conversation_from(&senders, first).await
+    }
+
+    async fn conversation_from(&self, senders: &[&str], first: i64) -> (ThreadId, Vec<MessageId>) {
         let mut thread = postio_model::Thread::new(self.account);
         thread.subject = Some("tide gate interlock".to_owned());
         let threads = ThreadRepository::new(&self.connection);
         threads.create(&mut thread).await.expect("a thread");
         let mut ids = Vec::new();
-        for index in 0..size {
-            let mut message = Message::new(self.account, self.inbox, at(first + index * 10));
+        for (index, sender) in senders.iter().enumerate() {
+            let sent = at(first + index as i64 * 10);
+            let mut message = Message::new(self.account, self.inbox, sent);
             message.subject = Some("Re: Tide gate interlock".to_owned());
-            message.from = vec![EmailAddress::new(Some("Pim"), "pim@example.com")];
+            message.from = vec![EmailAddress::new(
+                None::<String>,
+                format!("{sender}@example.com"),
+            )];
             message.flags = [Flag::Seen].into_iter().collect();
             MessageRepository::new(&self.connection)
                 .create(&mut message)
@@ -229,5 +238,33 @@ async fn a_move_recounts_its_conversations_in_statements_that_do_not_grow() {
         one, five,
         "deleting from five conversations took {five} statements where one took {one}: \
          the recount must be one statement, not one per conversation"
+    );
+}
+
+#[tokio::test]
+async fn a_deleted_senders_name_leaves_the_row() {
+    let database = test_support::memory().await;
+    let mail = mail(&database).await;
+    let (thread, ids) = mail.conversation_from(&["ada", "pim", "ada"], 0).await;
+
+    mail.relocate(mail.inbox, &ids[1..2], mail.trash, Relocation::Trash)
+        .await;
+
+    let row = ThreadRepository::new(&mail.connection)
+        .page(&ThreadListQuery::in_mailbox(mail.account, mail.inbox))
+        .await
+        .expect("a folder page")
+        .into_iter()
+        .find(|row| row.id == Some(thread))
+        .expect("the conversation's row");
+    let named: Vec<_> = row
+        .participants
+        .iter()
+        .map(|address| address.address.as_str())
+        .collect();
+    assert_eq!(
+        named,
+        ["ada@example.com"],
+        "Pim's only message went to Trash"
     );
 }
