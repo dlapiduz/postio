@@ -124,16 +124,15 @@ fn words(value: &FieldValue, zone: &TimeZone) -> String {
             }
             if start.date() == end.date() {
                 format!(
-                    "{}, {}\u{2013}{}",
+                    "{}, {}",
                     start.strftime("%a %-d %b"),
-                    start.strftime("%H:%M"),
-                    end.strftime("%H:%M")
+                    crate::times::span(start.time(), end.time())
                 )
             } else {
                 format!(
                     "{} \u{2013} {}",
-                    start.strftime("%a %-d %b, %H:%M"),
-                    end.strftime("%a %-d %b, %H:%M")
+                    crate::times::day_time(start.datetime()),
+                    crate::times::day_time(end.datetime())
                 )
             }
         }
@@ -171,8 +170,7 @@ pub fn table(
     let theirs_heading = match conflict.changed_at {
         Some(at) => format!(
             "{server}, changed on another device {}",
-            at.to_zoned_datetime(zone.clone())
-                .strftime("%a %-d %b %H:%M")
+            crate::times::day_time(at.to_zoned_datetime(zone.clone()).datetime())
         ),
         None => format!("{server}, changed on another device"),
     };

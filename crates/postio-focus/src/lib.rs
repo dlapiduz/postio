@@ -219,6 +219,7 @@ pub enum Input {
     /// Unset, it is `postio_ui::clock::now()`.
     Clock(Option<jiff::ZonedDateTime>),
     ClockTick(jiff::ZonedDateTime),
+    HourCycle(postio_ui::times::HourCycle),
     PickerTyped {
         text: String,
     },
@@ -300,6 +301,15 @@ pub enum Input {
     CalendarReminderSet {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
+    },
+    ReminderOpened {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+    },
+    ReminderSnoozed {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
     },
     CalendarAccountsOpened(Option<postio_model::ids::AccountId>),
     CalendarAccountsClosed,
@@ -814,6 +824,11 @@ pub enum Request {
     SetCalendarReminder {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
+    },
+    SnoozeReminder {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
     },
     CalendarSync,
     SyncCalendarsNow,
@@ -1651,6 +1666,13 @@ impl FocusController {
                     Vec::new()
                 }
             }
+            Input::HourCycle(cycle) => {
+                if postio_ui::times::hour_cycle() == cycle {
+                    return Vec::new();
+                }
+                postio_ui::times::set_hour_cycle(cycle);
+                vec![Effect::Show(Intent::TimesChanged)]
+            }
             Input::Clock(clock) => {
                 self.pickers.clock = clock.clone();
                 self.bar.set_clock(clock);
@@ -1857,6 +1879,17 @@ impl FocusController {
                 let mut steps = self.read_calendars();
                 steps.push(feed::Step::Ask(Request::CalendarOffers));
                 self.effects(steps)
+            }
+            Input::ReminderOpened { event, starts } => {
+                let steps = self.reminder_opened(event, starts);
+                self.effects(steps)
+            }
+            Input::ReminderSnoozed { event, starts, due } => {
+                self.effects(vec![feed::Step::Ask(Request::SnoozeReminder {
+                    event,
+                    starts,
+                    due,
+                })])
             }
             Input::CalendarReminderSet { calendar, minutes } => {
                 self.effects(vec![feed::Step::Ask(Request::SetCalendarReminder {

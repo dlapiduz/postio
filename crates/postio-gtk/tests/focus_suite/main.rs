@@ -216,6 +216,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),
     (
+        "calendar::a_reminder_s_open_shows_its_event_on_its_day",
+        calendar::a_reminder_s_open_shows_its_event_on_its_day as fn(),
+    ),
+    (
         "calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it",
         calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it as fn(),
     ),
@@ -1382,6 +1386,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone",
         times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone as fn(),
+    ),
+    (
+        "times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message",
+        times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message as fn(),
     ),
     (
         "threads::right_opens_a_thread_in_place",

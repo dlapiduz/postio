@@ -339,11 +339,12 @@ fn privacy(pane: &mut Vec<Line>, app: &App, in_list: bool, columns: usize, theme
         pane.push(empty(privacy::NO_CONNECTIONS));
     }
     for connection in connections {
-        let when = connection
-            .at
-            .to_zoned_datetime(jiff::tz::TimeZone::system())
-            .strftime(privacy::CONNECTION_WHEN)
-            .to_string();
+        let when = privacy::connection_when(
+            connection
+                .at
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .datetime(),
+        );
         let outcome = connection.outcome.as_str();
         let what = SafeText::new(&privacy::connection(connection)).to_string();
         let room = columns

@@ -16,6 +16,7 @@ pub mod contacts;
 pub mod controller_picker;
 #[cfg(feature = "demo")]
 pub mod demo;
+pub mod desktop_clock;
 pub mod digest;
 pub mod drag;
 pub mod dropdown;

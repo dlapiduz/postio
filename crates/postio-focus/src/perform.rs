@@ -596,6 +596,12 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         ),
+        Request::SnoozeReminder { event, starts, due } => Reply::Sent(
+            client
+                .snooze_reminder(event, starts, due)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
         Request::SyncCalendarsNow => Reply::CalendarSync(
             client
                 .sync_calendars_now()

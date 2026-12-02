@@ -118,6 +118,7 @@ impl Req {
             Req::CalendarSync => "CalendarSync",
             Req::SyncCalendarsNow => "SyncCalendarsNow",
             Req::SetCalendarReminder { .. } => "SetCalendarReminder",
+            Req::SnoozeReminder { .. } => "SnoozeReminder",
             Req::CalendarOffers => "CalendarOffers",
             Req::TurnOnCalendars(_) => "TurnOnCalendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
@@ -748,6 +749,23 @@ impl Client {
             Req::SetCalendarReminder { calendar, minutes },
             "a calendar's default reminder",
             only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn snooze_reminder(
+        &self,
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::SnoozeReminder { event, starts, due },
+            "snoozing a reminder",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
         )
         .await
     }

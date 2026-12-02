@@ -11,7 +11,9 @@ pub const NO_ALLOWED: &str = "No senders are always allowed to load remote image
 pub const NO_LISTS_LEFT: &str = "No mailing lists have been left yet.";
 pub const NO_CONNECTIONS: &str = "Nothing has connected out yet this session.";
 
-pub const CONNECTION_WHEN: &str = "%d %b %H:%M";
+pub fn connection_when(at: jiff::civil::DateTime) -> String {
+    format!("{} {}", at.strftime("%d %b"), crate::times::time(at.time()))
+}
 pub const LEFT_WHEN: &str = "%Y-%m-%d";
 
 /// An audit surface, not an archive: the newest screenful answers "what has this been talking to".

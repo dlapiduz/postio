@@ -50,6 +50,18 @@ impl Inner {
     }
 }
 
+pub(super) fn paste_markdown(inner: &Rc<Inner>) {
+    let weak = Rc::downgrade(inner);
+    inner
+        .view
+        .clipboard()
+        .read_text_async(None::<&gio::Cancellable>, move |read| {
+            if let (Some(inner), Ok(Some(text))) = (weak.upgrade(), read) {
+                inner.edit(|session, now| session.paste_markdown(&text, now));
+            }
+        });
+}
+
 fn paste(inner: &Rc<Inner>) {
     let clipboard = inner.view.clipboard();
     let weak = Rc::downgrade(inner);

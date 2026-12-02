@@ -435,6 +435,30 @@ async fn clicks_reach_the_controller() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn the_platform_clock_reaches_the_controller_and_asks_for_a_redraw() {
+    use postio_ffi::{HourCycleFfi, UiEvent};
+    let session = inbox_of(&["First"]).await;
+    cursor_on_the_first_row(&session).await;
+
+    session.set_hour_cycle(HourCycleFfi::Twelve);
+    assert!(
+        heard(&session, 5, |event| matches!(
+            event,
+            UiEvent::FocusTimesChanged
+        ))
+        .await,
+        "the Mac is told to redraw its times"
+    );
+    assert_eq!(
+        postio_ui::times::hour_cycle(),
+        postio_ui::times::HourCycle::Twelve
+    );
+    // Put back: the cycle is process-wide, and a case left on twelve rewrites its neighbours.
+    postio_ui::times::set_hour_cycle(postio_ui::times::HourCycle::TwentyFour);
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn the_open_message_is_the_controllers() {
     use postio_ffi::UiEvent;
     let session = inbox_of(&["First", "Second", "Third"]).await;

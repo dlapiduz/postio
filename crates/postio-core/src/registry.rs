@@ -1314,6 +1314,15 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::PasteMarkdown,
+        title: "Paste as Markdown",
+        default_binding: "mod+alt+v",
+        alternate_bindings: &["alt+V"],
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::ToggleMarkdownSource,
         title: "Edit as Markdown or rich text",
         // The terminal's body is Markdown already, so it has nothing to switch to.
@@ -3025,16 +3034,6 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                 ),
                 Platform::Apple
             )
-            | (
-                ActionId::Builtin(
-                    C::GoToProposals
-                        | C::AcceptProposal
-                        | C::DismissProposal
-                        | C::NextProposal
-                        | C::PreviousProposal
-                ),
-                Platform::Apple
-            )
     )
 }
 
@@ -3107,7 +3106,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 35] = [
+    const NOT_ON_THE_MAC: [CommandId; 30] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
@@ -3138,11 +3137,6 @@ mod tests {
         CommandId::KeepMine,
         CommandId::KeepTheirs,
         CommandId::SaveMix,
-        CommandId::GoToProposals,
-        CommandId::AcceptProposal,
-        CommandId::DismissProposal,
-        CommandId::NextProposal,
-        CommandId::PreviousProposal,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
@@ -3743,6 +3737,19 @@ mod tests {
     }
 
     #[test]
+    fn paste_markdown_is_mod_alt_v_in_the_graphical_composer() {
+        let spec = get(CommandId::PasteMarkdown);
+        assert_eq!(spec.title, "Paste as Markdown");
+        assert_eq!(spec.default_binding, "mod+alt+v");
+        assert_eq!(spec.alternate_bindings, &["alt+V"]);
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "the terminal's body is Markdown already"
+        );
+    }
+
+    #[test]
     fn the_picker_frame_answers_every_digit() {
         for (id, digit) in [
             (CommandId::PickerChoose0, "0"),
@@ -3766,7 +3773,6 @@ mod tests {
         for held in [
             "code_language",
             "formatting",
-            "paste_markdown",
             "table_row_below",
             "table_delete",
         ] {

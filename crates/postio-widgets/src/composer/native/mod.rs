@@ -228,6 +228,10 @@ impl ComposerSurface for NativeSurface {
     }
 
     fn command(&self, id: CommandId) -> bool {
+        if id == CommandId::PasteMarkdown {
+            clipboard::paste_markdown(&self.inner);
+            return true;
+        }
         self.inner.edit(|session, now| session.command(id, now))
     }
 

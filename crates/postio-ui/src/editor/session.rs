@@ -310,6 +310,13 @@ impl EditorSession {
         self.dispatch(EditIntent::Paste(Document { blocks: lines }), now);
     }
 
+    pub fn paste_markdown(&mut self, markdown: &str, now: u64) {
+        self.dispatch(
+            EditIntent::Paste(postio_body::markdown::to_document(markdown)),
+            now,
+        );
+    }
+
     pub fn copy(&self) -> Option<(String, String)> {
         if self.selection.is_collapsed() {
             return None;
