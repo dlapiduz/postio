@@ -22,6 +22,33 @@ pub fn find(widget: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
     None
 }
 
+pub fn find_all(widget: &gtk::Widget, class: &str) -> Vec<gtk::Widget> {
+    let mut found = Vec::new();
+    if widget.has_css_class(class) {
+        found.push(widget.clone());
+    }
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        found.extend(find_all(&current, class));
+        child = current.next_sibling();
+    }
+    found
+}
+
+pub fn label_texts(widget: &gtk::Widget) -> Vec<String> {
+    let mut texts: Vec<String> = widget
+        .downcast_ref::<gtk::Label>()
+        .map(|label| label.text().to_string())
+        .into_iter()
+        .collect();
+    let mut child = widget.first_child();
+    while let Some(current) = child {
+        texts.extend(label_texts(&current));
+        child = current.next_sibling();
+    }
+    texts
+}
+
 pub fn settle() {
     while glib::MainContext::default().iteration(false) {}
 }

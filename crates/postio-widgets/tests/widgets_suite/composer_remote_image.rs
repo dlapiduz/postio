@@ -1,3 +1,4 @@
+use gtk::prelude::*;
 use std::cell::RefCell;
 use std::rc::Rc;
 
@@ -163,4 +164,58 @@ pub fn a_press_with_no_image_says_so() {
         "a framed host hides the status line, so the line under the editor says it"
     );
     assert!(pending.borrow().is_empty());
+}
+
+pub fn the_inline_chip_names_its_host_and_its_press_attaches_it() {
+    let Some((_window, composer, pending)) = ready() else {
+        return;
+    };
+    with_chips(
+        &composer,
+        "![a](https://example.com/a.png) and ![chart](https://img.example.org/c.png)",
+    );
+    let body = composer.test_body_widget();
+    let chips = crate::support_compose::find_all(&body, "postio-compose-remote-image");
+    assert_eq!(chips.len(), 2, "one chip at each image's place");
+    let words = crate::support_compose::label_texts(&chips[1]);
+    assert!(
+        words
+            .iter()
+            .any(|w| w == "chart \u{b7} from img.example.org"),
+        "{words:?}"
+    );
+    assert!(
+        words.iter().any(|w| w.starts_with("Download and attach")),
+        "the chip offers the press: {words:?}"
+    );
+    let button = crate::support_compose::find_all(&chips[1], "postio-compose-remote-press")
+        .remove(0)
+        .downcast::<gtk::Button>()
+        .expect("a button");
+    button.emit_clicked();
+    settle();
+    assert_eq!(pending.borrow().len(), 1, "one press is one request");
+    assert_eq!(
+        pending.borrow()[0].0,
+        "https://img.example.org/c.png",
+        "the chip's own image, not the first"
+    );
+}
+
+pub fn the_key_attaches_the_chip_at_the_caret() {
+    let Some((_window, composer, pending)) = ready() else {
+        return;
+    };
+    with_chips(
+        &composer,
+        "![a](https://example.com/a.png) and ![b](https://example.com/b.png)",
+    );
+    composer.test_caret_to_end();
+    composer.dispatch(CommandId::AttachRemoteImage);
+    settle();
+    assert_eq!(
+        pending.borrow().first().map(|(href, _)| href.as_str()),
+        Some("https://example.com/b.png"),
+        "the chip beside the caret, before the first in reading order"
+    );
 }
