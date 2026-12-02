@@ -29,17 +29,19 @@ public enum ComposeCommands {
     nonisolated public static var handled: [String] {
         marks + markdownOnly + [
             "toggle_markdown_source", "attach_remote_image", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
-            "attach_file", "schedule_send", "insert_image", "remind_if_no_reply",
+            "attach_file", "schedule_send", "insert_image", "remind_if_no_reply", "paste_markdown",
+            "code_language",
         ]
     }
 
     /// `false` means not mine: `archive` in a compose window is the list's and must be left alone.
-    /// `session` is optional so the decision is testable; ids that need one do nothing without it.
+    /// `session` and `pasteboardText` are AppKit's or optional so the decision stays testable.
     @discardableResult
     public static func run(
         _ id: String,
         on composer: ComposeModel,
-        through session: PostioSession?
+        through session: PostioSession?,
+        pasteboardText: () -> String? = { nil }
     ) -> Bool {
         if id == "attach_remote_image" {
             let key = KeyCapSpelling.cap(session?.binding(for: id)) ?? ""
@@ -48,6 +50,19 @@ public enum ComposeCommands {
         }
         if id == "toggle_markdown_source" {
             composer.toggleSource()
+            return true
+        }
+        if id == "paste_markdown" {
+            guard let text = pasteboardText(), !text.isEmpty else { return true }
+            if composer.sourceShown {
+                composer.pasteIntoSource(text)
+            } else {
+                composer.wantsPasteMarkdown(text)
+            }
+            return true
+        }
+        if id == "code_language" {
+            composer.wantsCodeLanguage()
             return true
         }
         if composer.formatSource(id) { return true }

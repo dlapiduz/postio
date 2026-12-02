@@ -647,8 +647,7 @@ public struct ComposeView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(model.remindWords)
-            // Beside the menu, not in its label: a menu's label is drawn as text and drops a
-            // keycap.
+            // Beside the menu, not in its label: a menu's label is drawn as text and drops a keycap.
             if let cap = remindCap { KeyCap(cap) }
             Spacer()
             if let recipients = model.recipientSummary {

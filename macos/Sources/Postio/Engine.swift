@@ -1851,7 +1851,9 @@ final class Engine {
         default:
             if keyWindow.current == .compose,
                let composer = composer?.model,
-               ComposeCommands.run(id, on: composer, through: session)
+               ComposeCommands.run(
+                   id, on: composer, through: session,
+                   pasteboardText: { NSPasteboard.general.string(forType: .string) })
             {
                 if composer.sent { secondary.close(.composer) }
                 return true
