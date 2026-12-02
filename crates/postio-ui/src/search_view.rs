@@ -1028,9 +1028,9 @@ pub fn match_when(
 /// With its year when that is not this one's (#2082).
 pub fn sent_at(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
     if at.year() == now.year() {
-        at.strftime("%a %-d %b, %H:%M").to_string()
+        crate::times::day_time(at.datetime())
     } else {
-        at.strftime("%a %-d %b %Y, %H:%M").to_string()
+        crate::times::day_time_year(at.datetime())
     }
 }
 

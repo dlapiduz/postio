@@ -24,9 +24,13 @@ pub fn day_heading(day: jiff::civil::Date, today: jiff::civil::Date) -> String {
 pub fn message_date(at: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
     let local = at.to_zoned_datetime(now.time_zone().clone());
     if local.date() == now.date() {
-        return format!("Today, {}", local.strftime("%H:%M"));
+        return format!("Today, {}", crate::times::time(local.time()));
     }
-    local.strftime("%-d %b %Y, %H:%M").to_string()
+    format!(
+        "{}, {}",
+        local.strftime("%-d %b %Y"),
+        crate::times::time(local.time())
+    )
 }
 
 pub fn count_badge(message_count: u32) -> Option<String> {

@@ -410,6 +410,17 @@ mod tests {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ReminderAction {
+    Open,
+    Snooze,
+}
+
+pub const REMINDER_ACTIONS: [(&str, ReminderAction); 2] = [
+    ("Open", ReminderAction::Open),
+    ("Snooze 5 min", ReminderAction::Snooze),
+];
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ReminderNotice {
     pub identifier: String,

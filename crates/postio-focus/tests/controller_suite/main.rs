@@ -29,6 +29,7 @@ mod footers;
 mod history;
 mod keymap;
 mod keys;
+mod last_place;
 mod live_reply;
 mod pickers;
 mod proposals;

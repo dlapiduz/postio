@@ -59,10 +59,34 @@ impl From<&postio_config::SyncConfig> for NoticesFfi {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum HourCycleFfi {
+    TwentyFour,
+    Twelve,
+}
+
+impl From<HourCycleFfi> for postio_ui::times::HourCycle {
+    fn from(cycle: HourCycleFfi) -> Self {
+        match cycle {
+            HourCycleFfi::TwentyFour => postio_ui::times::HourCycle::TwentyFour,
+            HourCycleFfi::Twelve => postio_ui::times::HourCycle::Twelve,
+        }
+    }
+}
+
 #[uniffi::export]
 impl Session {
+    pub fn set_hour_cycle(&self, cycle: HourCycleFfi) {
+        self.focus_driver()
+            .input(postio_focus::Input::HourCycle(cycle.into()));
+    }
+
     pub fn open_focus(&self, scope: crate::FocusScopeFfi) {
         self.focus_driver().open(scope.into());
+    }
+
+    pub fn resume_focus(&self) {
+        self.focus_driver().resume();
     }
 
     pub fn focus_row_count(&self) -> u32 {

@@ -273,7 +273,7 @@ fn thread_rows(
             .to_zoned_datetime(jiff::tz::TimeZone::system());
         let said = format!(
             "{who} \u{b7} {}  {}",
-            when.strftime("%a %-d %b %H:%M"),
+            postio_ui::times::day_time(when.datetime()),
             newer.preview.as_deref().unwrap_or_default()
         );
         put(
@@ -547,9 +547,9 @@ pub fn draw_schedule(
     )];
     for (index, (label, when)) in times.iter().enumerate() {
         let at = if when.date() == now.date() {
-            when.strftime("%H:%M").to_string()
+            postio_ui::times::time(when.time())
         } else {
-            when.strftime("%a %H:%M").to_string()
+            postio_ui::times::weekday_time(when.datetime())
         };
         lines.push(Line::from(vec![
             Span::styled(format!("{} ", index + 1), theme.style(Role::Accent)),

@@ -1072,6 +1072,27 @@ impl Inner {
                 Err(error) => Resp::Failed(error),
             },
             Req::CalendarSync => self.calendar_sync().await,
+            Req::SnoozeReminder { event, starts, due } => {
+                let reminder = postio_storage::repository::DueReminder {
+                    event,
+                    occurrence: starts,
+                    due,
+                    title: String::new(),
+                };
+                match postio_session::reminders::snooze(
+                    &self.wiring.database,
+                    &reminder,
+                    jiff::Timestamp::now(),
+                )
+                .await
+                {
+                    Ok(()) => {
+                        self.wiring.events.emit(postio_core::Event::CalendarChanged);
+                        Resp::Done
+                    }
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::SyncCalendarsNow => {
                 self.calendars.sync_now();
                 self.calendar_sync().await
@@ -1145,6 +1166,19 @@ impl Inner {
                 Ok(state) => Resp::CalendarWindow(state),
                 Err(error) => Resp::Failed(error),
             },
+            Req::LastPlace => {
+                match postio_session::last_place::last_place(&self.wiring.database).await {
+                    Ok(place) => Resp::LastPlace(place),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::SetLastPlace(place) => {
+                match postio_session::last_place::set_last_place(&self.wiring.database, place).await
+                {
+                    Ok(()) => Resp::Done,
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::SetCalendarWindow(state) => {
                 match calendar::set_calendar_window(&self.wiring.database, state).await {
                     Ok(()) => Resp::Done,

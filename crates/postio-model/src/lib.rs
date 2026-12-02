@@ -88,7 +88,7 @@ pub use message::{
 pub use mime::{ParsedMessage, ParsedPart};
 pub use operation::{Operation, OperationRange, OperationState, OperationTarget};
 pub use outgoing::{BuiltMessage, CalendarMethod, CalendarPart, OutgoingAttachment};
-pub use scope::{Arrival, FocusScope, ListScope, Reaction};
+pub use scope::{Arrival, FocusScope, LastPlace, ListScope, Reaction, Resumed};
 pub use subject::{is_reply, normalize_subject};
 pub use sweep::{ChangeFeed, FlagPass, SweepPolicy};
 pub use sync::{FullResyncReason, MailboxStatus, ResyncPlan, SyncState};

@@ -112,3 +112,43 @@ pub fn a_copy_carries_no_drawn_bullet() {
     );
     assert!(text.contains("milk"));
 }
+
+pub fn paste_as_markdown_brings_its_constructs_and_plain_paste_its_text() {
+    let shown = shown(Document {
+        blocks: vec![p("")],
+    });
+    let view = shown.surface.view();
+    view.clipboard().set_text("- [ ] call Ada");
+    assert!(shown.surface.command(postio_core::CommandId::PasteMarkdown));
+    assert!(until(|| shown.surface.document().blocks.len() > 1
+        || matches!(
+            shown.surface.document().blocks[0],
+            Block::List { .. }
+        )));
+    assert!(
+        matches!(&shown.surface.document().blocks[0], Block::List { items, .. } if items[0].task.is_some()),
+        "{:?}",
+        shown.surface.document()
+    );
+    shown.assert_in_step();
+
+    let literal = super::composer_native_input::shown(Document {
+        blocks: vec![p("")],
+    });
+    literal
+        .surface
+        .view()
+        .clipboard()
+        .set_text("- [ ] call Ada");
+    literal.surface.view().emit_paste_clipboard();
+    assert!(until(|| literal.surface.document()
+        != Document {
+            blocks: vec![p("")]
+        }));
+    assert_eq!(
+        literal.surface.document(),
+        Document {
+            blocks: vec![p("- [ ] call Ada")]
+        }
+    );
+}

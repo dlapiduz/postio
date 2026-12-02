@@ -56,7 +56,9 @@ pub fn card(event: &Occurrence, width: f32, height: f32) -> Card {
 }
 
 pub fn clock(minute: u16) -> String {
-    format!("{:02}:{:02}", minute / 60, minute % 60)
+    crate::times::time(
+        jiff::civil::Time::midnight() + jiff::SignedDuration::from_mins(i64::from(minute)),
+    )
 }
 
 pub fn time_range(event: &Occurrence) -> String {

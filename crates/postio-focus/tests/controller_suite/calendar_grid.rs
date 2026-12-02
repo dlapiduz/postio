@@ -1983,6 +1983,54 @@ fn a_sync_round_reads_the_calendar_list_again_once_it_was_read() {
 }
 
 #[test]
+fn a_reminder_s_open_shows_its_event_in_day_from_mail() {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    set_clock(&mut focus, 9, 28, 11, 20, 0);
+    let _ = focus.handle(Input::CalendarWidth(1440.0));
+    assert_eq!(focus.section(), Section::Mail);
+
+    let asked = focus.handle_on(
+        Input::ReminderOpened {
+            event: EventId::new(3),
+            starts: local(9, 28, 14, 0),
+        },
+        &NoRows,
+    );
+    assert_eq!(sections(&asked), [Section::Calendar]);
+    let screen = drawn(&answer(&mut focus, &asked)).expect("drawn");
+    assert_eq!(screen.view, GridView::Day);
+    assert_eq!(screen.anchor, day_number(date(9, 28)));
+    assert_eq!(ringed(&screen).as_deref(), Some("Harbor API review"));
+}
+
+#[test]
+fn a_reminder_s_snooze_asks_the_host_to_remind_again_later() {
+    let mut focus = gtk();
+    let due = local(9, 28, 13, 50);
+    let asked = focus.handle_on(
+        Input::ReminderSnoozed {
+            event: EventId::new(3),
+            starts: local(9, 28, 14, 0),
+            due,
+        },
+        &NoRows,
+    );
+    let snoozed: Vec<_> = asks(&asked)
+        .into_iter()
+        .filter_map(|(_, request)| match request {
+            Request::SnoozeReminder { event, starts, due } => Some((event, starts, due)),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(
+        snoozed,
+        [(EventId::new(3), local(9, 28, 14, 0), due)],
+        "one snooze, for that alarm"
+    );
+    assert!(sections(&asked).is_empty(), "snoozing opens nothing");
+}
+
+#[test]
 fn turning_an_account_s_calendars_off_asks_the_host_then_reads_the_pane_again() {
     let mut focus = gtk();
     let _ = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);

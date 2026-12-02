@@ -419,6 +419,32 @@ impl Session {
             .input(postio_focus::Input::CalendarPick(id));
     }
 
+    pub fn focus_reminder_open(&self, event: i64, starts_ms: i64) {
+        let Ok(starts) = jiff::Timestamp::from_millisecond(starts_ms) else {
+            return;
+        };
+        self.focus_driver()
+            .input(postio_focus::Input::ReminderOpened {
+                event: postio_model::ids::EventId::new(event),
+                starts,
+            });
+    }
+
+    pub fn focus_reminder_snooze(&self, event: i64, starts_ms: i64, due_ms: i64) {
+        let (Ok(starts), Ok(due)) = (
+            jiff::Timestamp::from_millisecond(starts_ms),
+            jiff::Timestamp::from_millisecond(due_ms),
+        ) else {
+            return;
+        };
+        self.focus_driver()
+            .input(postio_focus::Input::ReminderSnoozed {
+                event: postio_model::ids::EventId::new(event),
+                starts,
+                due,
+            });
+    }
+
     pub fn focus_calendars_turn_off(&self, account: i64) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarsTurnOff(

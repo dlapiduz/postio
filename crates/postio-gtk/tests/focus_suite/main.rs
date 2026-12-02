@@ -50,6 +50,7 @@ mod invitations;
 mod keyboard_home;
 mod keycaps;
 mod keymap;
+mod last_place;
 mod list_contract;
 mod list_reload;
 mod marked_rows;
@@ -175,6 +176,10 @@ const CASES: &[(&str, fn())] = &[
         calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in as fn(),
     ),
     (
+        "last_place::a_start_opens_the_folder_left_at_quit",
+        last_place::a_start_opens_the_folder_left_at_quit as fn(),
+    ),
+    (
         "calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window",
         calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window as fn(),
     ),
@@ -209,6 +214,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
+    ),
+    (
+        "calendar::a_reminder_s_open_shows_its_event_on_its_day",
+        calendar::a_reminder_s_open_shows_its_event_on_its_day as fn(),
     ),
     (
         "calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it",
@@ -1381,6 +1390,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone",
         times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone as fn(),
+    ),
+    (
+        "times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message",
+        times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message as fn(),
     ),
     (
         "threads::right_opens_a_thread_in_place",

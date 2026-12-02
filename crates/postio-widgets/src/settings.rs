@@ -1411,13 +1411,12 @@ impl SettingsPanel {
             row.set_selectable(false);
             row.set_activatable(false);
             let line = gtk::Box::new(gtk::Orientation::Horizontal, 12);
-            let when = gtk::Label::new(Some(
-                &entry
+            let when = gtk::Label::new(Some(&postio_ui::privacy::connection_when(
+                entry
                     .at
                     .to_zoned_datetime(jiff::tz::TimeZone::system())
-                    .strftime(postio_ui::privacy::CONNECTION_WHEN)
-                    .to_string(),
-            ));
+                    .datetime(),
+            )));
             when.add_css_class("postio-settings-egress-when");
             let what = gtk::Label::new(Some(&postio_ui::privacy::connection(entry)));
             what.set_hexpand(true);
@@ -1878,11 +1877,16 @@ impl SettingsPanel {
                 group.control(&line);
             }
         }
-        let foot = gtk::Label::new(Some(&view.footer));
-        foot.add_css_class("dim-label");
-        foot.set_xalign(0.0);
-        foot.set_wrap(true);
-        group.note(&foot);
+        for said in [
+            view.footer.as_str(),
+            postio_ui::calendar::settings::REMINDERS_NOTE,
+        ] {
+            let foot = gtk::Label::new(Some(said));
+            foot.add_css_class("dim-label");
+            foot.set_xalign(0.0);
+            foot.set_wrap(true);
+            group.note(&foot);
+        }
     }
 
     fn calendar_sync_row(

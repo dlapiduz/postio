@@ -93,7 +93,7 @@ pub fn timestamp(received: jiff::Timestamp, now: jiff::ZonedDateTime) -> String 
     let local = received.to_zoned_datetime(now.time_zone().clone());
     let days = i64::from((now.date() - local.date()).get_days());
     match days {
-        0 => local.strftime("%H:%M").to_string(),
+        0 => crate::times::time(local.time()),
         1..=6 => local.strftime("%a").to_string(),
         _ if local.year() == now.year() => local.strftime("%-d %b").to_string(),
         _ => local.strftime("%-d %b %y").to_string(),
