@@ -282,6 +282,8 @@ jobs:
       # `profile.ci-full` holds out `cache_pressure` (a stopwatch no shared runner keeps), shared with
       # `release.yml`'s gate. The flake-retry script (#1710) retries a failure alone; `hash:`, since
       # `count:` would move that lone test to shard 1 and leave its own shard nothing to run.
+      # Extracted into `target/`, where `env!("CARGO_BIN_EXE_*")` and the extract helper's lookup
+      # point; nextest's temporary directory is nowhere a test looks.
       - name: cargo nextest run --profile ci-full
         env:
           POSTIO_TEST_PATIENCE: "3"
@@ -298,6 +300,7 @@ jobs:
           exec dbus-run-session -- scripts/test-with-flake-retry.sh "$PROFILE" "" \
             --archive-file "$RUNNER_TEMP/full-suite/tests.tar.zst" \
             --workspace-remap "$GITHUB_WORKSPACE" \
+            --extract-to "$GITHUB_WORKSPACE" --extract-overwrite \
             --partition "hash:$SHARD/3"
 
       # The frontends' merge-path cases (`profile.ci`'s reach) get the 20 s a GTK window may take;
