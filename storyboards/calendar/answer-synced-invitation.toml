@@ -1,0 +1,30 @@
+# `y` answers an invitation that reached the calendar only through sync, with
+# no mail (spec 017 T060). The answer is written into the event and the
+# server's copy queued, the organiser hears by mail unless the server
+# schedules, and Undo takes it back within its window.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T060" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+key     = "l"
+check   = { app.focus.calendar.anchor = { changed = true } }
+
+[[step]]
+id      = "invited"
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+expect  = "The ring is on Design sync, hatched because it is an invitation not yet answered; it arrived with no email."
+
+[[step]]
+id      = "accepted"
+key     = "y"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "Design sync is no longer hatched: it reads as accepted, and a notice says it was accepted with Undo and its key. No notice says the invitation cannot be answered."
