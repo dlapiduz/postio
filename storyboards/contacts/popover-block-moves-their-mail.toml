@@ -1,8 +1,8 @@
 # Blocking a sender from the popover (#2426): Blocked is the arrival line's
 # last choice, past Filtered out. Choosing it blocks at once, puts the
-# popover away and asks whether what they already sent leaves the inbox for
-# Blocked too, as the inbox sweep asks (`F`). Accepting moves their mail out
-# of the list; Undo takes the move back, and a second Undo the block.
+# popover away and moves what they already sent to Blocked, with no question
+# (the maintainer's call on #2481). Undo takes the move back, and a second
+# Undo the block.
 # Red on the base: there the line stops at Filtered out.
 source = { kind = "issue", ref = "#2426" }
 proof  = "base"
@@ -30,15 +30,9 @@ expect  = "Filtered out is chosen."
 [[step]]
 id      = "block"
 command = "contact_arrival_next"
-check   = { overlay.kind = "dialog", overlay.mode = "confirm", keyboard.region = "dialog" }
-expect  = "Blocked: the popover goes, and a dialog asks \"Move mail from <the sender's name> to Blocked?\" with Cancel and \"Move to Blocked\", the default, drawn plain."
-
-[[step]]
-id      = "accept"
-key     = "Return"
 settle  = { until = { notice.text = "Moved 2 messages" } }
 check   = { keyboard.region = "list", rows.count = 60 }
-expect  = "Their mail leaves the list for a Blocked folder, and a toast says what moved, with Undo."
+expect  = "Blocked: the popover goes at once, with no question; their mail leaves the list for a Blocked folder, and a toast says what moved, with Undo."
 
 [[step]]
 command = "undo"

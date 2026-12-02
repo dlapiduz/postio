@@ -311,8 +311,8 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
-        "contacts::blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list",
-        contacts::blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list
+        "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once",
+        contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once
             as fn(),
     ),
     (
