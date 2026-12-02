@@ -165,6 +165,8 @@ struct MainWindow: View {
                     .overlay {
                         if let page = engine.states.empty {
                             EmptyInbox(words: EmptyInboxWords(page)) { engine.run($0) }
+                        } else if engine.states.skeleton {
+                            SkeletonRows()
                         }
                     }
             } else if let page = engine.states.empty {
