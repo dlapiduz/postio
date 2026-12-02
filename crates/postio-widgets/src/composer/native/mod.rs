@@ -257,6 +257,16 @@ impl ComposerSurface for NativeSurface {
         self.inner.session.borrow().code_language_at_caret()
     }
 
+    fn format_picker(&self) -> postio_ui::format_picker::FormatPicker {
+        use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
+        let session = self.inner.session.borrow();
+        let (document, selection) = (session.document(), session.selection());
+        FormatPicker::new(
+            caret_of(document, selection),
+            &in_force(document, selection),
+        )
+    }
+
     fn caret_rect(&self) -> gtk::gdk::Rectangle {
         let view = &self.inner.view;
         let insert = self

@@ -5,6 +5,7 @@
 //! Until a handler is connected the composer leaves the draft in place and says so on the status
 //! line, rather than lose the mail into an unconnected seam.
 
+mod formatting;
 pub(crate) mod language;
 pub mod native;
 pub mod source_view;
@@ -347,12 +348,14 @@ mod imp {
         pub body: Rc<dyn super::surface::ComposerSurface>,
         pub source: source_view::SourceView,
         pub(crate) language: RefCell<Option<Rc<super::language::LanguagePicker>>>,
+        pub(crate) formatting: RefCell<Option<Rc<super::formatting::FormattingPicker>>>,
+        pub formatting_button: gtk::Button,
         pub source_toggle: gtk::ToggleButton,
         pub source_notice: gtk::Box,
         pub source_notice_label: gtk::Label,
         pub source_notice_undo: gtk::Button,
         pub source_typed: RefCell<Option<String>>,
-        pub format_toggles: [gtk::ToggleButton; 7],
+        pub format_toggles: [gtk::ToggleButton; 8],
         pub toolbar_caps: Cell<bool>,
         pub link_button: gtk::Button,
         pub image_button: gtk::Button,
@@ -512,6 +515,8 @@ mod imp {
                 chrome: RefCell::default(),
                 chips: RefCell::default(),
                 language: RefCell::default(),
+                formatting: RefCell::default(),
+                formatting_button: gtk::Button::new(),
             }
         }
     }
@@ -1473,6 +1478,7 @@ impl Composer {
                 self.attach_remote(at_caret);
             }
             CommandId::CodeLanguage if self.is_open() => self.open_code_language(),
+            CommandId::Formatting if self.is_open() => self.open_formatting(None),
             CommandId::PasteMarkdown if self.is_open() && self.imp().source.is_shown() => {
                 self.imp().source.text_view().emit_paste_clipboard();
             }
@@ -1511,11 +1517,60 @@ impl Composer {
     }
 
     pub fn open_picker(&self) -> Option<Rc<crate::widgets::pickers::Picker>> {
-        let language = self.imp().language.borrow().clone()?;
-        language
-            .picker()
-            .is_open()
-            .then(|| Rc::clone(language.picker()))
+        let imp = self.imp();
+        let language = imp
+            .language
+            .borrow()
+            .as_ref()
+            .map(|l| Rc::clone(l.picker()));
+        let formatting = imp
+            .formatting
+            .borrow()
+            .as_ref()
+            .map(|f| Rc::clone(f.picker()));
+        [language, formatting]
+            .into_iter()
+            .flatten()
+            .find(|picker| picker.is_open())
+    }
+
+    fn open_formatting(&self, from_button: Option<&gtk::Widget>) {
+        let imp = self.imp();
+        if imp.source.is_shown() {
+            return;
+        }
+        let picker = imp
+            .formatting
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let weak = self.downgrade();
+                formatting::FormattingPicker::new(&self.keymap_now(), move |id| {
+                    if let Some(composer) = weak.upgrade() {
+                        composer.dispatch(id);
+                    }
+                })
+            })
+            .clone();
+        let model = imp.body.format_picker();
+        match from_button {
+            Some(button) => picker.open(model, button, None),
+            None => {
+                let at = self.caret_in_composer();
+                picker.open(model, self.upcast_ref(), Some(&at));
+            }
+        }
+    }
+
+    fn caret_in_composer(&self) -> gdk::Rectangle {
+        let body = self.imp().body.widget();
+        let caret = self.imp().body.caret_rect();
+        body.compute_point(
+            self,
+            &gtk::graphene::Point::new(caret.x() as f32, caret.y() as f32),
+        )
+        .map_or(caret, |at| {
+            gdk::Rectangle::new(at.x() as i32, at.y() as i32, caret.width(), caret.height())
+        })
     }
 
     fn open_code_language(&self) {
@@ -2893,6 +2948,18 @@ impl Composer {
         ));
         toolbar.append(&imp.attach_button);
 
+        style_toolbar_button(
+            &imp.formatting_button,
+            CommandId::Formatting,
+            "postio-toolbar-formatting",
+        );
+        imp.formatting_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = composer)]
+            self,
+            move |button| composer.open_formatting(Some(button.upcast_ref()))
+        ));
+        toolbar.append(&imp.formatting_button);
+
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         toolbar.append(&spacer);
@@ -2915,10 +2982,11 @@ impl Composer {
                 state.bold,
                 state.italic,
                 state.strikethrough,
-                state.heading_1,
                 state.bullet_list,
                 state.numbered_list,
+                state.task_list,
                 state.quote_block,
+                state.inline_code,
             ];
             for (button, active) in toggles.iter().zip(states) {
                 button.set_active(active);
@@ -2990,6 +3058,7 @@ impl Composer {
             imp.link_button.clone(),
             imp.image_button.clone(),
             imp.attach_button.clone(),
+            imp.formatting_button.clone(),
             imp.source_toggle.clone().upcast(),
         ]);
         buttons
@@ -3179,6 +3248,9 @@ impl Composer {
         );
         if let Some(language) = imp.language.borrow().as_ref() {
             language.picker().set_keymap(keymap);
+        }
+        if let Some(formatting) = imp.formatting.borrow().as_ref() {
+            formatting.set_keymap(keymap);
         }
 
         let faces = FORMAT_TOGGLES
@@ -3492,7 +3564,7 @@ const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];
 
 const NARROW_SOURCE: i32 = 760;
 
-const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
+const FORMAT_TOGGLES: [(CommandId, &str, &str); 8] = [
     (
         CommandId::Bold,
         "format-text-bold-symbolic",
@@ -3509,11 +3581,6 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
         "postio-toolbar-strikethrough",
     ),
     (
-        CommandId::Heading1,
-        "postio-heading-symbolic",
-        "postio-toolbar-heading",
-    ),
-    (
         CommandId::BulletList,
         "view-list-bullet-symbolic",
         "postio-toolbar-bullet-list",
@@ -3524,19 +3591,30 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
         "postio-toolbar-numbered-list",
     ),
     (
+        CommandId::TaskList,
+        "checkbox-checked-symbolic",
+        "postio-toolbar-task-list",
+    ),
+    (
         CommandId::QuoteBlock,
         "format-indent-more-symbolic",
         "postio-toolbar-quote-block",
+    ),
+    (
+        CommandId::InlineCode,
+        "postio-code-symbolic",
+        "postio-toolbar-inline-code",
     ),
 ];
 
 const TOOLBAR_WITH_CAPS: i32 = 720;
 const TOOLBAR_ICONS_ONLY: i32 = 360;
 
-const TOOLS: [(CommandId, &str); 4] = [
+const TOOLS: [(CommandId, &str); 5] = [
     (CommandId::InsertLink, "insert-link-symbolic"),
     (CommandId::InsertImage, "insert-image-symbolic"),
     (CommandId::AttachFile, "mail-attachment-symbolic"),
+    (CommandId::Formatting, "format-text-rich-symbolic"),
     (CommandId::ToggleMarkdownSource, "text-x-generic-symbolic"),
 ];
 

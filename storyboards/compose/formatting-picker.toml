@@ -1,0 +1,46 @@
+# Finding formatting without knowing Markdown (spec 014 US4, scenarios 1 to 5):
+# mod+alt+f opens the Formatting picker at the caret, naming what it acts
+# on, with each command's key and its Markdown; 2 makes Heading 2; typing
+# filters; Esc closes and changes nothing. The toolbar ends with a
+# Formatting button.
+#
+# New behaviour, red on `main`: the key reaches nothing there.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/014-compose-formatting US4" }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "A reply opens with the caret in the body. The toolbar ends with a Formatting button, after Bold, Italic, Strikethrough, the three lists, Quote, Inline code, Link, Image and Attach."
+
+[[step]]
+type    = "Plan"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "ctrl+alt+f"
+check   = { overlay.kind = "picker", keyboard.region = "picker", keyboard.typing = true }
+expect  = "The Formatting picker opens under the line, names Paragraph, has its filter focused, and lists Text, Paragraph, Lists and Blocks: each row with its Markdown in mono and its key, and Normal text checked."
+
+[[step]]
+key     = "2"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+expect  = "The picker has closed and Plan is a second-level heading, with the caret still in it."
+
+[[step]]
+key     = "ctrl+alt+f"
+check   = { overlay.kind = "picker" }
+
+[[step]]
+type    = "str"
+check   = { overlay.kind = "picker" }
+expect  = "Only Strikethrough is left, with ~~text~~ beside it."
+
+[[step]]
+key     = "Escape"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+expect  = "The picker has closed, Plan is still a heading and nothing is struck through; the caret is where it was."

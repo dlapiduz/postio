@@ -20,6 +20,7 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
     (CommandId::CodeLanguage, "#2438"),
     (CommandId::PasteMarkdown, "#2438"),
+    (CommandId::Formatting, "#2438"),
 ];
 
 /// Whether Focus's controller answers `id`: on the list, with the command bar up, or over a surface

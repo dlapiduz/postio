@@ -1331,6 +1331,15 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::Formatting,
+        title: "Formatting",
+        default_binding: "mod+alt+f",
+        alternate_bindings: &["alt+F"],
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::ToggleMarkdownSource,
         title: "Edit as Markdown or rich text",
         // The terminal's body is Markdown already, so it has nothing to switch to.
@@ -3745,6 +3754,19 @@ mod tests {
     }
 
     #[test]
+    fn formatting_opens_the_picker_in_the_graphical_composer() {
+        let spec = get(CommandId::Formatting);
+        assert_eq!(spec.title, "Formatting");
+        assert_eq!(spec.default_binding, "mod+alt+f");
+        assert_eq!(spec.alternate_bindings, &["alt+F"]);
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "a picker the terminal cannot draw"
+        );
+    }
+
+    #[test]
     fn code_language_opens_its_picker_in_the_graphical_composer() {
         let spec = get(CommandId::CodeLanguage);
         assert_eq!(spec.title, "Code language");
@@ -3790,7 +3812,7 @@ mod tests {
     fn no_held_formatting_command_is_registered() {
         // Held for ADR 0039's native composer (spec 014 D8): a row nothing
         // runs is a key that does nothing.
-        for held in ["formatting", "table_row_below", "table_delete"] {
+        for held in ["table_row_below", "table_delete"] {
             assert!(held.parse::<CommandId>().is_err(), "`{held}` is registered");
         }
     }

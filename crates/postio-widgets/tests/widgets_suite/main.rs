@@ -174,6 +174,18 @@ const CASES: &[(&str, fn())] = &[
         composer_native_image::an_inserted_image_is_anchored_and_one_backspace_takes_it_whole as fn(),
     ),
     (
+        "composer_pickers::the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level",
+        composer_pickers::the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level as fn(),
+    ),
+    (
+        "composer_pickers::the_formatting_picker_filters_says_when_nothing_matches_and_runs_a_chord",
+        composer_pickers::the_formatting_picker_filters_says_when_nothing_matches_and_runs_a_chord as fn(),
+    ),
+    (
+        "composer_pickers::the_toolbar_ends_with_formatting_and_teaches_the_new_marks",
+        composer_pickers::the_toolbar_ends_with_formatting_and_teaches_the_new_marks as fn(),
+    ),
+    (
         "composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four",
         composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four as fn(),
     ),
@@ -256,6 +268,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes",
         composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes as fn(),
+    ),
+    (
+        "picker_frame::a_picker_can_name_its_own_digits_and_check_its_rows",
+        picker_frame::a_picker_can_name_its_own_digits_and_check_its_rows as fn(),
+    ),
+    (
+        "picker_frame::a_key_the_frame_does_not_answer_goes_to_its_owner",
+        picker_frame::a_key_the_frame_does_not_answer_goes_to_its_owner as fn(),
     ),
     (
         "picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only",

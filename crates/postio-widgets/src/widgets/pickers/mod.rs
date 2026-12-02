@@ -48,6 +48,7 @@ pub struct Row {
     pub detail: String,
     /// The first four numbered rows answer to `1`-`4`, in order.
     pub numbered: bool,
+    pub checked: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +77,7 @@ pub enum Picked {
 }
 
 type Handler = Rc<dyn Fn(Picked)>;
+type Unanswered = Rc<dyn Fn(gdk::Key, gdk::ModifierType) -> bool>;
 
 pub struct Picker {
     popover: gtk::Popover,
@@ -90,6 +92,8 @@ pub struct Picker {
     rows: RefCell<Vec<Row>>,
     shown: RefCell<Vec<Option<usize>>>,
     handler: RefCell<Option<Handler>>,
+    unanswered: RefCell<Option<Unanswered>>,
+    digits: RefCell<Vec<(usize, usize)>>,
     outside: RefCell<Option<(glib::WeakRef<gtk::Widget>, gtk::GestureClick)>>,
     /// Where the keyboard returns when the picker closes.
     before: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
@@ -183,6 +187,8 @@ impl Picker {
             rows: RefCell::default(),
             shown: RefCell::default(),
             handler: RefCell::default(),
+            unanswered: RefCell::default(),
+            digits: RefCell::default(),
             outside: RefCell::default(),
             before: RefCell::default(),
             renaming: RefCell::default(),
@@ -244,6 +250,19 @@ impl Picker {
 
     pub fn connect_picked(&self, handler: impl Fn(Picked) + 'static) {
         self.handler.replace(Some(Rc::new(handler)));
+    }
+
+    /// A key the frame does not answer; the handler says whether it did.
+    pub fn connect_unanswered(
+        &self,
+        handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
+    ) {
+        self.unanswered.replace(Some(Rc::new(handler)));
+    }
+
+    /// `(digit, row)` pairs that replace `1`-`4` choosing the numbered rows; empty restores them.
+    pub fn set_digits(&self, digits: Vec<(usize, usize)>) {
+        self.digits.replace(digits);
     }
 
     pub fn connect_field_changed(&self, handler: impl Fn(&str) + 'static) {
@@ -549,17 +568,28 @@ impl Picker {
             self.resolver
                 .borrow_mut()
                 .press(&chord, KeyContext::Picker, typing, Instant::now());
-        let Outcome::Command(id) = outcome else {
-            return false;
+        let command = match outcome {
+            Outcome::Command(id) => id.parse::<CommandId>().ok(),
+            _ => None,
         };
-        let Ok(command) = id.parse::<CommandId>() else {
-            return false;
-        };
-        self.command(command)
+        if let Some(command) = command
+            && self.command(command)
+        {
+            return true;
+        }
+        let unanswered = self.unanswered.borrow().clone();
+        unanswered.is_some_and(|handler| handler(key, state))
     }
 
     pub fn command(&self, command: CommandId) -> bool {
         if let Some(digit) = CHOOSE.iter().position(|choose| *choose == command) {
+            let own = self.digits.borrow().clone();
+            if !own.is_empty() {
+                if let Some((_, index)) = own.iter().find(|(held, _)| *held == digit) {
+                    self.emit(Picked::Choose(*index));
+                }
+                return true;
+            }
             if let Some(index) = NUMBERED
                 .contains(&digit)
                 .then(|| self.numbered(digit - 1))
@@ -687,6 +717,11 @@ impl Picker {
                 let detail = gtk::Label::new(Some(&row.detail));
                 detail.add_css_class("postio-picker-detail");
                 line.append(&detail);
+            }
+            if row.checked {
+                let check = gtk::Label::new(Some("\u{2713}"));
+                check.add_css_class("postio-picker-check");
+                line.append(&check);
             }
             let key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             key.add_css_class("postio-picker-key");

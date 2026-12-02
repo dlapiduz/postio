@@ -310,6 +310,7 @@ commands! {
     Table => "table",
     ClearFormatting => "clear_formatting",
     PasteMarkdown => "paste_markdown",
+    Formatting => "formatting",
     ToggleMarkdownSource => "toggle_markdown_source",
     /// The one composer gesture that reaches the network, only on this press.
     AttachRemoteImage => "attach_remote_image",

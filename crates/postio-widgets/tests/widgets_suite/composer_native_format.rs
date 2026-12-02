@@ -29,7 +29,11 @@ pub fn the_toolbar_lights_what_the_caret_is_in() {
         .unwrap();
 
     place(&view, 2);
-    assert_eq!(composer.marks_lit(), ["heading_1"], "in the heading");
+    assert_eq!(
+        composer.marks_lit(),
+        Vec::<&str>::new(),
+        "a heading has no toolbar button: the formatting picker checks it"
+    );
     place(&view, 8);
     assert_eq!(composer.marks_lit(), ["bold"], "inside the bold word");
     place(&view, 13);

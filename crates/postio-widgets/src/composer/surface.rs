@@ -39,6 +39,7 @@ pub trait ComposerSurface {
     fn apply(&self, intent: postio_body::EditIntent) -> bool;
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>>;
     fn caret_rect(&self) -> gtk::gdk::Rectangle;
+    fn format_picker(&self) -> postio_ui::format_picker::FormatPicker;
     fn create_link(&self, href: &str) -> bool;
     fn insert_image(&self, content_id: &ContentId, alt: &str);
     fn place_caret_start(&self);
