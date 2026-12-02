@@ -114,13 +114,7 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
             super::a11y::name_object(&picture, if alt.is_empty() { "Image" } else { alt });
             picture.upcast()
         }
-        Run::RemoteImage { alt, href } => {
-            let words = if alt.is_empty() { href.as_str() } else { alt };
-            let chip = gtk::Label::new(Some(&format!("Image: {words}")));
-            chip.add_css_class("postio-compose-remote-image");
-            super::a11y::name_object(&chip, &format!("Image not downloaded: {words}"));
-            chip.upcast()
-        }
+        Run::RemoteImage { alt, href } => remote_chip(inner, alt, href),
         _ => {
             let rule = gtk::Separator::new(gtk::Orientation::Horizontal);
             rule.set_margin_top(crate::widgets::space::S3);
@@ -129,4 +123,30 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
             rule.upcast()
         }
     }
+}
+
+fn remote_chip(inner: &Inner, alt: &str, href: &postio_body::WebHref) -> gtk::Widget {
+    let words = postio_ui::compose::remote_chip(alt, href.as_str());
+    let chip = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S2);
+    chip.add_css_class("postio-compose-remote-image");
+    let label = gtk::Label::new(Some(&words));
+    label.add_css_class("postio-compose-remote-words");
+    chip.append(&label);
+    let press = inner.remote_press.borrow().clone();
+    let key = press.as_ref().and_then(|(key, _)| key.clone());
+    let button = gtk::Button::new();
+    button.set_child(Some(&crate::widgets::keyhint::labelled(
+        postio_ui::compose::DOWNLOAD_AND_ATTACH,
+        key.as_deref(),
+    )));
+    button.add_css_class("flat");
+    button.add_css_class("postio-compose-remote-press");
+    button.set_can_focus(false);
+    if let Some((_, pressed)) = press {
+        let href = href.clone();
+        button.connect_clicked(move |_| pressed(href.clone()));
+    }
+    chip.append(&button);
+    super::a11y::name_object(&chip, &format!("Image not attached yet: {words}"));
+    chip.upcast()
 }

@@ -317,6 +317,19 @@ impl EditorSession {
         );
     }
 
+    pub fn remote_image_at_caret(&self) -> Option<postio_body::WebHref> {
+        let (_, head) = self.selection_offsets();
+        let remote = |at: u32| {
+            self.projection.runs().find_map(|(start, run)| match run {
+                postio_body::Run::RemoteImage { href, .. } if start == at => Some(href.clone()),
+                _ => None,
+            })
+        };
+        head.checked_sub(1)
+            .and_then(remote)
+            .or_else(|| remote(head))
+    }
+
     pub fn copy(&self) -> Option<(String, String)> {
         if self.selection.is_collapsed() {
             return None;

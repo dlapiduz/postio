@@ -299,3 +299,22 @@ fn markdown_pastes_as_its_constructs() {
     );
     assert_eq!(buffer.string(), session.text());
 }
+
+#[test]
+fn the_caret_beside_a_remote_image_names_it() {
+    let mut session = EditorSession::new();
+    session.load(postio_body::markdown::to_document(
+        "See ![a](https://example.com/a.png) and ![b](https://example.com/b.png)",
+    ));
+    let b = session.text().chars().count() as u32;
+    session.select(b, b);
+    assert_eq!(
+        session
+            .remote_image_at_caret()
+            .map(|href| href.as_str().to_owned()),
+        Some("https://example.com/b.png".to_owned()),
+        "just after the second chip"
+    );
+    session.select(0, 0);
+    assert_eq!(session.remote_image_at_caret(), None, "prose names none");
+}

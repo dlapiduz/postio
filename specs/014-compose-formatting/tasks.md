@@ -228,7 +228,7 @@ On a later branch, `feature/compose-formatting-native`.
 ## Phase B6: User Story 6 and 8, the rich parts ⛔
 
 - [x] T067 Write failing cases for US6's scenarios 1–2, then implement `paste_markdown` on the native surface (FR-019)
-- [ ] T068 ⛔ ADR 0039. Draw the remote image chip inline at the image's place, pressing the same `attach_remote_image`, with cases first
+- [x] T068 Draw the remote image chip inline at the image's place, pressing the same `attach_remote_image`, with cases first
 - [ ] T069 ⛔ ADR 0039. Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
 
 ---

@@ -1463,7 +1463,12 @@ impl Composer {
                 self.set_status(REPLY_BLOCKED);
             }
             CommandId::ToggleMarkdownSource if self.is_open() => self.toggle_markdown_source(),
-            CommandId::AttachRemoteImage if self.is_open() => self.attach_remote(None),
+            CommandId::AttachRemoteImage if self.is_open() => {
+                let at_caret = (!self.imp().source.is_shown())
+                    .then(|| self.imp().body.remote_image_at_caret())
+                    .flatten();
+                self.attach_remote(at_caret);
+            }
             CommandId::PasteMarkdown if self.is_open() && self.imp().source.is_shown() => {
                 self.imp().source.text_view().emit_paste_clipboard();
             }
@@ -3135,6 +3140,15 @@ impl Composer {
         imp.send.set_child(Some(&child(0)));
         imp.schedule_send.set_child(Some(&child(1)));
         imp.save.set_child(Some(&child(2)));
+        let weak = self.downgrade();
+        imp.body.set_remote_press(
+            hints::key(keymap, CommandId::AttachRemoteImage),
+            Box::new(move |href| {
+                if let Some(composer) = weak.upgrade() {
+                    composer.attach_remote(Some(href));
+                }
+            }),
+        );
 
         let faces = FORMAT_TOGGLES
             .iter()
@@ -3298,6 +3312,14 @@ impl Composer {
     #[doc(hidden)]
     pub fn test_body_widget(&self) -> gtk::Widget {
         self.imp().body.widget()
+    }
+
+    #[doc(hidden)]
+    pub fn test_caret_to_end(&self) {
+        if let Some(view) = self.imp().body.widget().downcast_ref::<gtk::TextView>() {
+            let buffer = view.buffer();
+            buffer.place_cursor(&buffer.end_iter());
+        }
     }
 
     #[doc(hidden)]

@@ -609,6 +609,19 @@ textview.postio-editor-view text {
   color: var(--postio-ink);
 }
 
+/* A remote image not attached yet, at its place in the body (spec 014). */
+.postio-compose-remote-image {
+  padding: 0 0 0 var(--postio-space-2);
+  border: 1px solid var(--postio-hairline);
+  border-radius: var(--postio-radius-md);
+  background-color: var(--postio-raised-bg);
+  font-size: var(--postio-text-ui);
+}
+
+.postio-compose-remote-words {
+  color: var(--postio-dim);
+}
+
 /* ── The flowing reader's ground (`Reader::flow_in`, specs/007 T203) ── */
 /* A probe, not a surface: the body view reads this widget's `color` as the
    ground of the column the message flows in, since the renderer has no GTK

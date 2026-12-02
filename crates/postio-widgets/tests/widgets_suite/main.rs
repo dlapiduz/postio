@@ -712,6 +712,14 @@ const CASES: &[(&str, fn())] = &[
         composer_remote_image::remove_turns_the_chip_into_a_link as fn(),
     ),
     (
+        "composer_remote_image::the_inline_chip_names_its_host_and_its_press_attaches_it",
+        composer_remote_image::the_inline_chip_names_its_host_and_its_press_attaches_it as fn(),
+    ),
+    (
+        "composer_remote_image::the_key_attaches_the_chip_at_the_caret",
+        composer_remote_image::the_key_attaches_the_chip_at_the_caret as fn(),
+    ),
+    (
         "composer_remote_image::a_press_with_no_image_says_so",
         composer_remote_image::a_press_with_no_image_says_so as fn(),
     ),

@@ -49,8 +49,11 @@ pub(crate) struct Inner {
     quote_folded: Cell<bool>,
     overlays: RefCell<Vec<gtk::Widget>>,
     overlays_queued: Cell<bool>,
+    remote_press: RefCell<Option<(Option<String>, RemotePress)>>,
     me: std::rc::Weak<Inner>,
 }
+
+type RemotePress = Rc<dyn Fn(postio_body::WebHref)>;
 
 impl NativeSurface {
     pub fn new(source: Rc<dyn BlobSource>) -> Self {
@@ -84,6 +87,7 @@ impl NativeSurface {
             quote_folded: Cell::new(true),
             overlays: RefCell::default(),
             overlays_queued: Cell::new(false),
+            remote_press: RefCell::default(),
             me: me.clone(),
         });
         input::wire(&inner);
@@ -233,6 +237,16 @@ impl ComposerSurface for NativeSurface {
             return true;
         }
         self.inner.edit(|session, now| session.command(id, now))
+    }
+
+    fn remote_image_at_caret(&self) -> Option<postio_body::WebHref> {
+        self.inner.session.borrow().remote_image_at_caret()
+    }
+
+    fn set_remote_press(&self, key: Option<String>, pressed: Box<dyn Fn(postio_body::WebHref)>) {
+        self.inner
+            .remote_press
+            .replace(Some((key, Rc::from(pressed))));
     }
 
     fn create_link(&self, href: &str) -> bool {
