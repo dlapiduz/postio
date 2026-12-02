@@ -4,7 +4,6 @@ use postio_core::CommandId;
 
 pub const TITLE: &str = "Table";
 
-/// In `data-model.md`'s order, which is the picker's.
 pub const COMMANDS: [CommandId; 10] = [
     CommandId::TableRowBelow,
     CommandId::TableRowAbove,
@@ -18,7 +17,6 @@ pub const COMMANDS: [CommandId; 10] = [
     CommandId::TableDelete,
 ];
 
-/// What `apply` refuses in a cell, which holds one line of inlines.
 pub const NOT_IN_A_CELL: [CommandId; 16] = [
     CommandId::NormalText,
     CommandId::Heading1,

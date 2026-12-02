@@ -21,15 +21,8 @@ pub enum ConversionKind {
     Rule,
     Setext(HeadingLevel),
     CodeBlock(Option<Language>),
-    Wrap {
-        marks: Vec<Mark>,
-        marker_len: u32,
-    },
-    Link {
-        href: Href,
-        label: (u32, u32),
-    },
-    /// A delimiter row, one alignment per column.
+    Wrap { marks: Vec<Mark>, marker_len: u32 },
+    Link { href: Href, label: (u32, u32) },
     Table(Vec<Alignment>),
 }
 

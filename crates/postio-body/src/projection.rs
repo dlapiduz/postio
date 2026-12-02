@@ -587,7 +587,6 @@ fn leaf_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Opt
     );
 }
 
-/// What a line draws before its text, which has no position of its own.
 enum Lead {
     None,
     Prefix(PrefixKind),

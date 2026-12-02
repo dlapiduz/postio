@@ -47,8 +47,6 @@ pub(super) fn touches(blocks: &[Block], selection: &Selection) -> bool {
         || cell_at(blocks, &selection.head.path).is_some()
 }
 
-/// A cell holds one line of inlines, so only what keeps it so runs here; anything that would
-/// join, split or reshape a block is refused.
 pub(super) fn in_cell(
     blocks: &mut Vec<Block>,
     selection: &Selection,
@@ -143,8 +141,6 @@ fn down(blocks: &mut Vec<Block>, here: &Place) -> Option<Outcome> {
     Outcome::at(DocPosition::new(after, 0), Join::New)
 }
 
-/// An empty line to leave a table onto: the one after it, or a new one, so the words after the
-/// table are never where the caret lands.
 fn line_after(blocks: &mut Vec<Block>, table: &[u32]) -> Option<Vec<u32>> {
     let (parent, index) = tree::split(table)?;
     let siblings = tree::container_mut(blocks, parent)?;
@@ -154,8 +150,6 @@ fn line_after(blocks: &mut Vec<Block>, table: &[u32]) -> Option<Vec<u32>> {
     Some(tree::join(parent, index + 1))
 }
 
-/// The block after a table, opening an empty paragraph when the table ends its container: a
-/// table is never the last place a caret can reach.
 fn after_table(blocks: &mut Vec<Block>, table: &[u32]) -> Option<Vec<u32>> {
     let (parent, index) = tree::split(table)?;
     let siblings = tree::container_mut(blocks, parent)?;
@@ -254,8 +248,6 @@ pub(super) fn insert(blocks: &mut Vec<Block>, selection: &Selection) -> Option<O
     Outcome::at(DocPosition::new(first, 0), Join::New)
 }
 
-/// The header row is the line above the delimiter row in the same block, else the paragraph
-/// before it. The delimiter row has already been taken out of `path`'s block.
 pub(super) fn from_delimiter_row(
     blocks: &mut Vec<Block>,
     path: &[u32],
@@ -301,8 +293,6 @@ pub(super) fn from_delimiter_row(
     Outcome::at(DocPosition::new(first, 0), Join::New)
 }
 
-/// GFM's row: an outer pipe on either side is optional, `\|` is a pipe inside a cell, and each
-/// cell is trimmed. `None` for a line that has no unescaped pipe.
 fn pipe_row(cells: &[Cell]) -> Option<Vec<Vec<Cell>>> {
     if cells.iter().any(|cell| cell.atom == Atom::Break) {
         return None;

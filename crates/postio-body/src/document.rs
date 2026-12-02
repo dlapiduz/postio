@@ -243,7 +243,6 @@ impl Table {
         self.header.iter_mut().chain(self.rows.iter_mut().flatten())
     }
 
-    /// The header and the body rows: row 0 is the header.
     pub fn height(&self) -> usize {
         self.rows.len() + 1
     }
@@ -263,13 +262,11 @@ impl Table {
         }
     }
 
-    /// Row 0 is the header, so an empty row there goes in as the first body row instead.
     pub(crate) fn insert_row(&mut self, row: usize) {
         let at = row.clamp(1, self.height()) - 1;
         self.rows.insert(at, vec![Vec::new(); self.width()]);
     }
 
-    /// Removing the header promotes the first body row. `false` when no row would be left.
     pub(crate) fn remove_row(&mut self, row: usize) -> bool {
         if row >= self.height() || self.rows.is_empty() {
             return false;
@@ -289,7 +286,6 @@ impl Table {
         }
     }
 
-    /// `false` when no column would be left.
     pub(crate) fn remove_column(&mut self, column: usize) -> bool {
         if column >= self.width() || self.width() == 1 {
             return false;

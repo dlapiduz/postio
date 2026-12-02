@@ -5,13 +5,10 @@ use postio_body::{Alignment, LineKind, Run};
 
 use super::Inner;
 
-/// Between a cell's words and its rules, either side.
 pub(super) const CELL_PAD: i32 = 10;
-/// Above and below a row's words, inside its rules.
 pub(super) const ROW_PAD: i32 = 4;
 const MIN_COLUMN: i32 = 48;
 
-/// Where a table is drawn: the buffer offset each row's line starts at, and each column's width.
 #[derive(Clone, Debug, Default)]
 pub(super) struct Grid {
     pub rows: Vec<u32>,

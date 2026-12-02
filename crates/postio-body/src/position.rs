@@ -92,7 +92,6 @@ pub struct BlockContext {
     pub code: bool,
     pub list: Option<(crate::ListKind, bool)>,
     pub quoted: bool,
-    /// Row and column; row 0 is the header.
     pub cell: Option<(u32, u32)>,
 }
 
@@ -143,7 +142,6 @@ pub fn block_context(document: &Document, at: &DocPosition) -> BlockContext {
     context
 }
 
-/// A cell's path is its table's, then its row (0 is the header) and its column.
 pub(crate) fn cell_at<'a>(
     blocks: &'a [Block],
     path: &[u32],
@@ -160,7 +158,6 @@ pub(crate) fn cell_at<'a>(
     Some((table, row, column))
 }
 
-/// The text length of what `path` names: a leaf block or a table cell.
 pub(crate) fn leaf_len(blocks: &[Block], path: &[u32]) -> Option<u32> {
     match block_at(blocks, path) {
         Some(block) => text_len(block),

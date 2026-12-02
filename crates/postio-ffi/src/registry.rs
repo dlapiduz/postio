@@ -51,7 +51,6 @@ pub enum UiContext {
     CalendarConflict,
     ComposerWindow,
     Proposal,
-    /// The composer's table picker; the Mac's is #2438's.
     TablePicker,
 }
 

@@ -69,7 +69,6 @@ struct Overlays<'a> {
 }
 
 impl Overlays<'_> {
-    /// A spare is reused only for what it was made as, which its class names.
     fn reuse<W: IsA<gtk::Widget>>(&mut self, class: &str, make: impl FnOnce() -> W) -> W {
         let same = |spare: &gtk::Widget| spare.is::<W>() && spare.has_css_class(class);
         match self.spare.iter().position(same) {

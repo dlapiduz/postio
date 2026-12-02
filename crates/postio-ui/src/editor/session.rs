@@ -261,7 +261,6 @@ impl EditorSession {
         postio_body::block_context(&self.document, &self.selection.head).cell
     }
 
-    /// The alignment of the caret's column, `None` outside a table.
     pub fn alignment_at_caret(&self) -> Option<Alignment> {
         let (_, column) = self.cell_at_caret()?;
         let path = &self.selection.head.path;

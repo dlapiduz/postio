@@ -90,7 +90,6 @@ pub(crate) fn is_leaf(block: &Block) -> bool {
     )
 }
 
-/// The flattened text of a leaf block or of a table cell.
 pub(crate) fn cells(blocks: &[Block], path: &[u32]) -> Option<Vec<Cell>> {
     match block_at(blocks, path) {
         Some(block) => flat::of_block(block),
@@ -209,7 +208,6 @@ pub(crate) fn leaves(blocks: &[Block], range: std::ops::Range<usize>) -> Vec<Vec
     walk_leaves(blocks, range, false)
 }
 
-/// As [`leaves`], with each table cell as a leaf of its own.
 pub(crate) fn text_leaves(blocks: &[Block], range: std::ops::Range<usize>) -> Vec<Vec<u32>> {
     walk_leaves(blocks, range, true)
 }

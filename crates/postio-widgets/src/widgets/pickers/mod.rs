@@ -54,7 +54,6 @@ pub struct Row {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
-    /// No field: the list holds the keyboard from the start.
     None,
     Date,
     /// Holds the keyboard from the start; its placeholder says what it filters.

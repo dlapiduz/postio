@@ -40,7 +40,6 @@ pub trait ComposerSurface {
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>>;
     /// Row and column of the cell holding the caret; row 0 is the header.
     fn cell_at_caret(&self) -> Option<(u32, u32)>;
-    /// The caret's column's alignment; `None` outside a table.
     fn alignment_at_caret(&self) -> Option<postio_body::Alignment>;
     fn caret_rect(&self) -> gtk::gdk::Rectangle;
     fn format_picker(&self) -> postio_ui::format_picker::FormatPicker;

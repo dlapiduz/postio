@@ -446,7 +446,6 @@ fn line_complete(sequence: &Sequence, before: &str) -> Option<Conversion> {
     Some(Conversion { trigger_len, kind })
 }
 
-/// One per cell of a row `Marker::DelimiterRow` matched: a colon on a side aligns to that side.
 fn alignments(row: &str) -> Vec<postio_body::Alignment> {
     use postio_body::Alignment;
     let row = row.trim();
