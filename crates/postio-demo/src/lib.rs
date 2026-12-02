@@ -550,14 +550,17 @@ pub const TODAY: &[Row] = &[
     },
 ];
 
-/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
-/// "came due" agree.
-pub fn config() -> String {
-    let day = today()
+fn digest_day() -> String {
+    today()
         .to_zoned_datetime(jiff::tz::TimeZone::system())
         .strftime("%A")
         .to_string()
-        .to_lowercase();
+}
+
+/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
+/// "came due" agree.
+pub fn config() -> String {
+    let day = digest_day().to_lowercase();
     format!(
         "[focus]\nfiltering = true\n\n[[focus.digests]]\nname = \"Newsletters\"\n\
 match = [\"from:news@ledger.example\", \"from:hello@soil.example\", \"from:notes@crate.example\", \"from:tides@tide.example\", \"from:digest@harbor.example\"]\ncadence = \"weekly\"\nday = \"{day}\"\nat = \"16:00\"\n\n\
@@ -1843,9 +1846,9 @@ async fn people(connection: &postio_storage::Connection) {
                 connection,
                 "INSERT INTO contact_settings
                    (contact_id, arrival, digest_name, digest_cadence, digest_day, digest_at)
-                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', 'Saturday', '16:00'
+                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', ?2, '16:00'
                    FROM addresses WHERE address_normalized = ?1",
-                postio_storage::sql::bind![address.as_str()],
+                postio_storage::sql::bind![address.as_str(), digest_day()],
             )
             .await
             .expect("a digest setting");
