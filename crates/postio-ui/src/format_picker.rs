@@ -1,4 +1,4 @@
-use postio_body::{HeadingLevel, Language};
+use postio_body::{Block, Document, HeadingLevel, Language, ListKind, Selection, block_context};
 use postio_core::{CommandId, registry};
 
 use crate::editor::markdown::{Marker, SEQUENCES, Trigger};
@@ -49,6 +49,72 @@ pub enum Caret {
     CodeBlock { language: Option<String> },
     Table { row: usize, column: usize },
     Quoted,
+}
+
+pub fn caret_of(document: &Document, selection: &Selection) -> Caret {
+    if !selection.is_collapsed() {
+        let words = postio_body::slice(document, selection)
+            .to_text()
+            .split_whitespace()
+            .count();
+        return Caret::Selection { words };
+    }
+    let head = &selection.head;
+    if matches!(document.blocks.get(head.top()), Some(Block::Quoted(_))) {
+        return Caret::Quoted;
+    }
+    let context = block_context(document, head);
+    if context.code {
+        let language = match postio_body::block_at(&document.blocks, &head.path) {
+            Some(Block::Code { language, .. }) => language.as_ref().map(|l| l.as_str().to_owned()),
+            _ => None,
+        };
+        return Caret::CodeBlock { language };
+    }
+    match (context.heading, context.list, context.quoted) {
+        (Some(level), ..) => Caret::Heading(level),
+        (None, Some((_, true)), _) => Caret::Task,
+        (None, Some(_), _) => Caret::ListItem,
+        (None, None, true) => Caret::Quote,
+        (None, None, false) => Caret::Paragraph,
+    }
+}
+
+pub fn in_force(document: &Document, selection: &Selection) -> Vec<CommandId> {
+    let state = crate::editor::format::format_state(document, selection);
+    let context = block_context(document, &selection.head);
+    let mut on: Vec<CommandId> = [
+        (state.bold, CommandId::Bold),
+        (state.italic, CommandId::Italic),
+        (state.strikethrough, CommandId::Strikethrough),
+        (state.inline_code, CommandId::InlineCode),
+    ]
+    .into_iter()
+    .filter_map(|(lit, id)| lit.then_some(id))
+    .collect();
+    on.push(match (context.code, context.heading, context.list) {
+        (true, ..) => CommandId::CodeBlock,
+        (false, Some(level), _) => heading_command(level),
+        (false, None, Some((_, true))) => CommandId::TaskList,
+        (false, None, Some((ListKind::Bullet, false))) => CommandId::BulletList,
+        (false, None, Some((ListKind::Ordered { .. }, false))) => CommandId::NumberedList,
+        (false, None, None) => CommandId::NormalText,
+    });
+    if context.quoted {
+        on.push(CommandId::QuoteBlock);
+    }
+    on
+}
+
+fn heading_command(level: HeadingLevel) -> CommandId {
+    match level {
+        HeadingLevel::One => CommandId::Heading1,
+        HeadingLevel::Two => CommandId::Heading2,
+        HeadingLevel::Three => CommandId::Heading3,
+        HeadingLevel::Four => CommandId::Heading4,
+        HeadingLevel::Five => CommandId::Heading5,
+        HeadingLevel::Six => CommandId::Heading6,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -381,6 +447,59 @@ mod tests {
         assert_eq!(language_typed(""), Ok(None), "an empty field clears it");
         assert_eq!(language_typed("c sharp"), Err(LANGUAGE_REFUSED));
         assert_eq!(language_typed(&"x".repeat(33)), Err(LANGUAGE_REFUSED));
+    }
+
+    fn at(markdown: &str, path: &[u32], offset: u32) -> (postio_body::Document, Selection) {
+        (
+            postio_body::markdown::to_document(markdown),
+            Selection::caret(postio_body::DocPosition::new(path, offset)),
+        )
+    }
+
+    #[test]
+    fn the_caret_says_what_it_is_in() {
+        for (markdown, path, said) in [
+            ("plain words", &[0][..], Caret::Paragraph),
+            ("## Plan", &[0], Caret::Heading(HeadingLevel::Two)),
+            ("- one", &[0, 0, 0], Caret::ListItem),
+            ("- [ ] call Ada", &[0, 0, 0], Caret::Task),
+            ("> said", &[0, 0], Caret::Quote),
+            (
+                "```rust\nlet x;\n```",
+                &[0],
+                Caret::CodeBlock {
+                    language: Some("rust".into()),
+                },
+            ),
+        ] {
+            let (document, selection) = at(markdown, path, 1);
+            assert_eq!(caret_of(&document, &selection), said, "{markdown:?}");
+        }
+        let document = postio_body::markdown::to_document("four words are here");
+        let selection = Selection::range(
+            postio_body::DocPosition::new([0], 0),
+            postio_body::DocPosition::new([0], 14),
+        );
+        assert_eq!(
+            caret_of(&document, &selection),
+            Caret::Selection { words: 3 }
+        );
+    }
+
+    #[test]
+    fn in_force_names_the_marks_and_the_block() {
+        let (document, selection) = at("## **Plan** now", &[0], 2);
+        assert_eq!(
+            in_force(&document, &selection),
+            [CommandId::Bold, CommandId::Heading2]
+        );
+        let (document, selection) = at("plain", &[0], 2);
+        assert_eq!(in_force(&document, &selection), [CommandId::NormalText]);
+        let (document, selection) = at("- [ ] ~~gone~~", &[0, 0, 0], 2);
+        assert_eq!(
+            in_force(&document, &selection),
+            [CommandId::Strikethrough, CommandId::TaskList]
+        );
     }
 
     #[test]

@@ -39,6 +39,7 @@ mod first_run;
 mod first_sync_skeleton;
 mod folder_sync;
 mod footers;
+mod formatting_picker;
 mod forward_carried;
 mod gmail_keys;
 mod harness;
@@ -1226,6 +1227,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once",
         offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once as fn(),
+    ),
+    (
+        "formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2",
+        formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2 as fn(),
     ),
     (
         "remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps",

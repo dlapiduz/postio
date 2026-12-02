@@ -329,6 +329,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Divider
         | C::LineBreak
         | C::PasteMarkdown
+        | C::Formatting
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource

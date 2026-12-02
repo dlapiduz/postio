@@ -105,3 +105,164 @@ pub fn the_code_language_picker_names_the_block_and_keeps_the_last_four() {
         "prose has no language to pick"
     );
 }
+
+fn formatting(composer: &Composer) -> std::rc::Rc<postio_widgets::widgets::pickers::Picker> {
+    composer.dispatch(CommandId::Formatting);
+    drain();
+    composer
+        .open_picker()
+        .expect("mod+alt+f opened the formatting picker")
+}
+
+pub fn the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level() {
+    let window = Window::default();
+    let composer = opened(&window, "<p>Plan</p>");
+    composer.test_select_body(0, 2, 2);
+
+    let picker = formatting(&composer);
+    let texts = picker.texts();
+    for said in [
+        "Formatting",
+        "Paragraph",
+        "Text",
+        "Lists",
+        "Blocks",
+        "Strikethrough",
+        "~~text~~",
+    ] {
+        assert!(texts.iter().any(|t| t == said), "{said:?} in {texts:?}");
+    }
+    assert!(
+        texts.iter().any(|t| t == "\u{2713}"),
+        "Normal text is in force and checked: {texts:?}"
+    );
+    let bold = postio_ui::hints::short(
+        &postio_ui::hints::key(postio_core::Keymap::defaults(), CommandId::Bold).unwrap(),
+    );
+    assert!(
+        texts.contains(&bold),
+        "each row teaches its key, {bold:?}: {texts:?}"
+    );
+    picker.command(CommandId::Back);
+    drain();
+    assert!(composer.open_picker().is_none(), "Esc closes it");
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![postio_body::Inline::Text(
+            "Plan".into()
+        )])],
+        "and changes nothing"
+    );
+
+    let picker = formatting(&composer);
+    picker.command(CommandId::PickerChoose2);
+    drain();
+    assert!(composer.open_picker().is_none(), "choosing closes it");
+    assert!(
+        matches!(
+            composer.document().blocks[0],
+            Block::Heading {
+                level: postio_body::HeadingLevel::Two,
+                ..
+            }
+        ),
+        "2 is Heading 2: {:?}",
+        composer.document().blocks
+    );
+}
+
+pub fn the_formatting_picker_filters_says_when_nothing_matches_and_runs_a_chord() {
+    let window = Window::default();
+    let composer = opened(&window, "<p>Plan</p>");
+    composer.test_select_body(0, 0, 4);
+
+    let picker = formatting(&composer);
+    picker.entry().set_text("str");
+    drain();
+    let texts = picker.texts();
+    assert!(texts.iter().any(|t| t == "Strikethrough"), "{texts:?}");
+    assert!(
+        !texts.iter().any(|t| t == "Bold"),
+        "the filter leaves Bold out: {texts:?}"
+    );
+    picker.entry().set_text("xyz");
+    drain();
+    assert!(
+        picker
+            .texts()
+            .iter()
+            .any(|t| t == "No formatting called \u{201c}xyz\u{201d}"),
+        "{:?}",
+        picker.texts()
+    );
+    picker.entry().set_text("");
+    drain();
+    assert!(picker.press(gtk::gdk::Key::b, gtk::gdk::ModifierType::CONTROL_MASK));
+    drain();
+    assert!(
+        composer.open_picker().is_none(),
+        "a formatting chord runs and closes"
+    );
+    assert_eq!(
+        composer.document().blocks,
+        [Block::Paragraph(vec![postio_body::Inline::Strong(vec![
+            postio_body::Inline::Text("Plan".into())
+        ])])]
+    );
+}
+
+pub fn the_toolbar_ends_with_formatting_and_teaches_the_new_marks() {
+    let window = Window::default();
+    let composer = opened(&window, "<p>Plan</p>");
+    let toolbar = crate::support_compose::find(composer.upcast_ref(), "postio-compose-toolbar")
+        .expect("a toolbar");
+    fn classes(widget: &gtk::Widget, out: &mut Vec<String>) {
+        out.extend(
+            widget
+                .css_classes()
+                .iter()
+                .map(|class| class.to_string())
+                .filter(|class| class.starts_with("postio-toolbar-")),
+        );
+        let mut child = widget.first_child();
+        while let Some(current) = child {
+            classes(&current, out);
+            child = current.next_sibling();
+        }
+    }
+    let mut order = Vec::new();
+    classes(&toolbar, &mut order);
+    let position = |class: &str| {
+        order
+            .iter()
+            .position(|c| c == class)
+            .unwrap_or_else(|| panic!("{class} in {order:?}"))
+    };
+    assert!(position("postio-toolbar-strikethrough") == position("postio-toolbar-italic") + 1);
+    assert!(position("postio-toolbar-task-list") == position("postio-toolbar-numbered-list") + 1);
+    assert!(position("postio-toolbar-inline-code") == position("postio-toolbar-quote-block") + 1);
+    assert!(position("postio-toolbar-formatting") > position("postio-toolbar-image"));
+    let button = crate::support_compose::find(&toolbar, "postio-toolbar-formatting")
+        .unwrap()
+        .downcast::<gtk::Button>()
+        .unwrap();
+    button.emit_clicked();
+    drain();
+    assert!(
+        composer.open_picker().is_some(),
+        "the button opens the picker"
+    );
+}
+
+pub fn the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_seen() {
+    let window = Window::default();
+    let composer = opened(&window, "<h2>Plan</h2>");
+    composer.test_select_body(0, 2, 2);
+    let picker = formatting(&composer);
+    drain();
+    assert_eq!(
+        picker.selected_name().as_deref(),
+        Some("Heading 2"),
+        "the highlight is on the checked block row it scrolled to"
+    );
+}

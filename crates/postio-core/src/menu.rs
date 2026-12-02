@@ -193,6 +193,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::Divider
         | C::LineBreak
         | C::PasteMarkdown
+        | C::Formatting
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource

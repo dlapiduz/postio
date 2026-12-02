@@ -139,6 +139,7 @@ const NOT_YET: &[&str] = &[
     "clear_formatting",
     "line_break",
     "paste_markdown",
+    "formatting",
     "toggle_markdown_source",
     "attach_remote_image",
     "unsubscribe",

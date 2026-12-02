@@ -48,6 +48,8 @@ pub struct Row {
     pub detail: String,
     /// The first four numbered rows answer to `1`-`4`, in order.
     pub numbered: bool,
+    pub checked: bool,
+    pub command: Option<CommandId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -76,6 +78,7 @@ pub enum Picked {
 }
 
 type Handler = Rc<dyn Fn(Picked)>;
+type Unanswered = Rc<dyn Fn(gdk::Key, gdk::ModifierType) -> bool>;
 
 pub struct Picker {
     popover: gtk::Popover,
@@ -83,6 +86,7 @@ pub struct Picker {
     entry: gtk::Entry,
     field_hint: gtk::Label,
     list: gtk::ListBox,
+    scrolled: gtk::ScrolledWindow,
     footnote: gtk::Label,
     field: Field,
     keymap: RefCell<Keymap>,
@@ -90,6 +94,8 @@ pub struct Picker {
     rows: RefCell<Vec<Row>>,
     shown: RefCell<Vec<Option<usize>>>,
     handler: RefCell<Option<Handler>>,
+    unanswered: RefCell<Option<Unanswered>>,
+    digits: RefCell<Vec<(usize, usize)>>,
     outside: RefCell<Option<(glib::WeakRef<gtk::Widget>, gtk::GestureClick)>>,
     /// Where the keyboard returns when the picker closes.
     before: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
@@ -131,6 +137,7 @@ impl Picker {
         footnote_label.set_wrap(true);
         footnote_label.set_xalign(0.0);
         footnote_label.set_max_width_chars(1);
+        footnote_label.set_visible(!footnote.is_empty());
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, S1);
         content.add_css_class("postio-picker");
@@ -176,6 +183,7 @@ impl Picker {
             entry,
             field_hint,
             list,
+            scrolled: scrolled.clone(),
             footnote: footnote_label,
             field,
             keymap: RefCell::new(keymap.clone()),
@@ -183,6 +191,8 @@ impl Picker {
             rows: RefCell::default(),
             shown: RefCell::default(),
             handler: RefCell::default(),
+            unanswered: RefCell::default(),
+            digits: RefCell::default(),
             outside: RefCell::default(),
             before: RefCell::default(),
             renaming: RefCell::default(),
@@ -246,6 +256,17 @@ impl Picker {
         self.handler.replace(Some(Rc::new(handler)));
     }
 
+    pub fn connect_unanswered(
+        &self,
+        handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
+    ) {
+        self.unanswered.replace(Some(Rc::new(handler)));
+    }
+
+    pub fn set_digits(&self, digit_to_row: Vec<(usize, usize)>) {
+        self.digits.replace(digit_to_row);
+    }
+
     pub fn connect_field_changed(&self, handler: impl Fn(&str) + 'static) {
         self.entry
             .connect_changed(move |entry| handler(entry.text().as_str()));
@@ -275,6 +296,35 @@ impl Picker {
 
     pub fn set_footnote(&self, footnote: &str) {
         self.footnote.set_text(footnote);
+        self.footnote.set_visible(!footnote.is_empty());
+    }
+
+    pub fn set_list_height(&self, px: i32) {
+        self.scrolled.set_max_content_height(px);
+        self.scrolled.set_overlay_scrolling(false);
+    }
+
+    pub fn select_and_reveal(&self, index: usize) {
+        self.select(index);
+        let Some(at) = self
+            .shown
+            .borrow()
+            .iter()
+            .position(|row| *row == Some(index))
+        else {
+            return;
+        };
+        let (list, scrolled) = (self.list.clone(), self.scrolled.clone());
+        glib::idle_add_local_once(move || {
+            if let Some(row) = list.row_at_index(at as i32)
+                && let Some(bounds) = row.compute_bounds(&list)
+            {
+                scrolled.vadjustment().clamp_page(
+                    f64::from(bounds.y()),
+                    f64::from(bounds.y() + bounds.height()),
+                );
+            }
+        });
     }
 
     pub fn set_rows(&self, rows: Vec<Row>) {
@@ -549,17 +599,28 @@ impl Picker {
             self.resolver
                 .borrow_mut()
                 .press(&chord, KeyContext::Picker, typing, Instant::now());
-        let Outcome::Command(id) = outcome else {
-            return false;
+        let command = match outcome {
+            Outcome::Command(id) => id.parse::<CommandId>().ok(),
+            _ => None,
         };
-        let Ok(command) = id.parse::<CommandId>() else {
-            return false;
-        };
-        self.command(command)
+        if let Some(command) = command
+            && self.command(command)
+        {
+            return true;
+        }
+        let unanswered = self.unanswered.borrow().clone();
+        unanswered.is_some_and(|handler| handler(key, state))
     }
 
     pub fn command(&self, command: CommandId) -> bool {
         if let Some(digit) = CHOOSE.iter().position(|choose| *choose == command) {
+            let own = self.digits.borrow().clone();
+            if !own.is_empty() {
+                if let Some((_, index)) = own.iter().find(|(held, _)| *held == digit) {
+                    self.emit(Picked::Choose(*index));
+                }
+                return true;
+            }
             if let Some(index) = NUMBERED
                 .contains(&digit)
                 .then(|| self.numbered(digit - 1))
@@ -688,6 +749,11 @@ impl Picker {
                 detail.add_css_class("postio-picker-detail");
                 line.append(&detail);
             }
+            if row.checked {
+                let check = gtk::Label::new(Some("\u{2713}"));
+                check.add_css_class("postio-picker-check");
+                line.append(&check);
+            }
             let key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             key.add_css_class("postio-picker-key");
             if row.numbered {
@@ -700,6 +766,11 @@ impl Picker {
                     key.append(&keyhint::cap(&cap));
                 }
                 number += 1;
+            } else if let Some(bound) = row
+                .command
+                .and_then(|command| postio_ui::hints::key(&keymap, command))
+            {
+                key.append(&keyhint::cap(&postio_ui::hints::short(&bound)));
             }
             line.append(&key);
             let item = gtk::ListBoxRow::new();
