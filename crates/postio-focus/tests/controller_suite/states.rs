@@ -282,25 +282,39 @@ fn just_added_with_no_rows_yet(focus: &mut FocusController) -> Vec<Effect> {
         empties(&effects).is_empty() && skeletons(&effects).is_empty(),
         "nothing is drawn before it is known whether mail ever synced"
     );
-    read_accounts(focus, &effects, None)
+    let effects = read_accounts(focus, &effects, None);
+    assert!(
+        skeletons(&effects).is_empty(),
+        "no pass is running yet: {effects:?}"
+    );
+    let _ = focus.handle(connection(ConnectionState::Online));
+    focus.handle(progress(40, 8400))
 }
 
 #[test]
-fn a_first_sync_with_no_rows_yet_draws_skeleton_rows_not_a_page() {
+fn a_first_sync_with_no_rows_yet_draws_skeleton_rows_under_its_banner() {
     let mut focus = focus();
     let effects = just_added_with_no_rows_yet(&mut focus);
     assert_eq!(skeletons(&effects), vec![true]);
-    assert_eq!(empties(&effects), Vec::<Option<EmptyInbox>>::new());
-    let mut effects = focus.handle(connection(ConnectionState::Online));
-    effects.extend(focus.handle(progress(40, 8400)));
     assert!(
         banners(&effects)
             .iter()
             .flatten()
             .any(|banner| banner.progress == Some((40, 8400))),
-        "the First sync banner stays as it is: {effects:?}"
+        "the First sync banner says what is loading: {effects:?}"
     );
+    let effects = focus.handle(progress(80, 8400));
     assert_eq!(skeletons(&effects), Vec::<bool>::new(), "said once");
+}
+
+#[test]
+fn a_store_never_synced_with_no_pass_running_draws_no_skeleton() {
+    let mut focus = focus();
+    let _ = focus.open(INBOX);
+    let effects = counted(&mut focus, 0, 0);
+    let effects = read_accounts(&mut focus, &effects, None);
+    assert_eq!(skeletons(&effects), Vec::<bool>::new());
+    assert_eq!(empties(&effects).len(), 1, "the waiting page says why");
 }
 
 #[test]
@@ -316,8 +330,6 @@ fn the_skeleton_gives_way_when_the_first_rows_land() {
 fn a_first_sync_backing_off_for_a_rate_limit_keeps_the_skeleton() {
     let mut focus = focus();
     let _ = just_added_with_no_rows_yet(&mut focus);
-    let _ = focus.handle(connection(ConnectionState::Online));
-    let _ = focus.handle(progress(40, 8400));
     let effects = focus.handle(connection(ConnectionState::Connecting));
     assert_eq!(skeletons(&effects), Vec::<bool>::new());
     assert_eq!(empties(&effects), Vec::<Option<EmptyInbox>>::new());

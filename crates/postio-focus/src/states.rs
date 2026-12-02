@@ -282,7 +282,8 @@ impl FocusController {
         if self.states.read != Reading::Read && !matches!(saying, InboxSaying::Empty { .. }) {
             return Page::Waiting;
         }
-        if matches!(saying, InboxSaying::Syncing { .. }) {
+        let running = matches!(saying, InboxSaying::Syncing { progress: Some(_) });
+        if running || (self.states.skeleton && matches!(saying, InboxSaying::Syncing { .. })) {
             return Page::Skeleton;
         }
         Page::Shown(Some(
