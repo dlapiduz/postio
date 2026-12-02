@@ -70,6 +70,7 @@ mod open_reading;
 mod pickers;
 mod place_strip;
 mod places;
+mod places_fit;
 mod places_folder_verbs;
 mod pointer_pairs;
 mod proposals;
@@ -121,6 +122,10 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "places_fit::the_places_fit_the_window_and_keep_their_footer_in_view",
+        places_fit::the_places_fit_the_window_and_keep_their_footer_in_view as fn(),
+    ),
     (
         "proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted",
         proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted as fn(),
