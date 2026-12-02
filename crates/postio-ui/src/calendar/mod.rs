@@ -471,8 +471,6 @@ pub fn open_keys(keymap: &postio_core::Keymap, writable: bool) -> Vec<crate::hin
         .collect()
 }
 
-/// The place a person goes, without the links that share a location with it: a call is shown
-/// as a call (`detail::where_rows`), never as a place.
 pub fn place_of(location: &str) -> String {
     location
         .split('\u{b7}')
