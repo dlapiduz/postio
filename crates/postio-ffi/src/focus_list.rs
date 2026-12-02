@@ -84,8 +84,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
 }
 
 impl SurfaceKindFfi {
-    /// The controller's kind, as the boundary names it; `None` for one this
-    /// build does not draw.
+    /// The controller's kind, as the boundary names it; `None` for one this build does not draw.
     fn of(kind: postio_focus::SurfaceKind) -> Option<Self> {
         use postio_focus::SurfaceKind as Kind;
         Some(match kind {
@@ -203,8 +202,7 @@ pub struct FocusRowFfi {
     pub threads: Vec<i64>,
     pub sender: String,
     /// The address of the sender the column names first: what a click on
-    /// the name asks the popover about. `None` for a digest, or a message
-    /// with no sender.
+    /// the name asks the popover about. `None` for a digest, or a message with no sender.
     pub from_address: Option<String>,
     pub subject: String,
     pub preview: Option<String>,
@@ -497,6 +495,19 @@ impl FocusDriver {
             }
         });
         self
+    }
+
+    /// A row carries the time it was built with, and the clock has moved under it (#2356).
+    fn remake_times(&self) {
+        for held in self
+            .list
+            .lock()
+            .expect("list lock")
+            .resident_mut()
+            .collect::<Vec<_>>()
+        {
+            held.ffi = FocusRowFfi::of(&held.row);
+        }
     }
 
     fn splice(&self) -> Option<Splice> {
@@ -1028,7 +1039,10 @@ impl FocusDriver {
             Intent::OutlineFocusFilter => self.say(UiEvent::FocusOutlineFocusFilter),
             Intent::ReplyTo(text) => self.say(UiEvent::FocusReplyTo { text }),
             Intent::KeyboardHome => self.say(UiEvent::FocusKeyboardHome),
-            Intent::TimesChanged => self.say(UiEvent::FocusTimesChanged),
+            Intent::TimesChanged => {
+                self.remake_times();
+                self.say(UiEvent::FocusTimesChanged);
+            }
             Intent::ListToTop => self.say(UiEvent::FocusListToTop),
             Intent::Toast {
                 text,
