@@ -155,7 +155,7 @@ is a guard and says so.
 - [x] T063 [US6] **Red:** native-composer cases for 014 US1's scenarios 1 to 7 in `composer_formatting.rs` and `storyboards/compose/formatting-inline.toml` red. **Green:** inline typing rows of `contracts/sequences.md`. (014 T057)
 - [x] T064 [US6] Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
 - [x] T065 [US6] **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
-- [X] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
+- [X] T066 [US6] Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
 - [x] T067 [US6] The code language picker's words and picker. (014 T061) **Done:** `EditIntent::SetLanguage`; the recent four live for the app's run, not on disk; the Mac's half is #2438
 - [x] T068 [US6] `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
 - [x] T069 [US6] `focus_suite/formatting_picker.rs` for US4's scenarios 1 to 6, `formatting-picker.toml` red. (014 T063) **Done:** the focus case drives the real keys for 1 to 3; 4 to 6 are `composer_pickers`' cases and the key map's existing rows
@@ -173,7 +173,7 @@ is a guard and says so.
 - [x] T076 [P] Amend ADR 0039: status "Built", the spike's outcome, the signature deviation (D1), the Mac having shipped compose before it, and Q1 to Q3's answers. No parallel ADR for this spec (CLAUDE.md)
 - [x] T077 [P] Update `docs/ARCHITECTURE.md` (`postio-body`'s `apply` and `project`; `postio-widgets`'s native surface; no `webkit6`) and remove the WebKit composer gotchas from `docs/gotchas.md`; add the native surface's traps found along the way
 - [x] T078 [P] Update `docs/PRODUCT.md` §10 for what is no longer held, and the reply quote's look if Q2 chose A
-- [ ] T079 Run `quickstart.md` end to end, then `scripts/target-sweep.py`. Close #2215 with the final PR's `Closes` line
+- [x] T079 Run `quickstart.md` end to end, then `scripts/target-sweep.py`. Close #2215 with the final PR's `Closes` line **Done:** steps 1, 2, 3's cases, 4 and 6 on Linux; the IME, Orca and Mac steps are #2438's and a person's
 - [x] T080 Edit sequences: random sequences of every intent over the storyboard bodies, checking after each step that the saved draft reopens as the same document, and at the end that undo walks back through every state and redo returns. Fix what it finds, each fix with its own focused case
 
 ---
