@@ -148,7 +148,7 @@ fn a_key_taken_in_an_overlapping_context_names_its_holder_and_asks() {
     assert_eq!(holder, CommandId::PrevMessage);
     assert_eq!(
         question,
-        "k is used by Previous message. Move it to Next message?"
+        "k is used by Previous message. Move k to Next message? Previous message will have no key."
     );
 }
 

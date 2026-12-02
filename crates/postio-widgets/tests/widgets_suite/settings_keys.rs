@@ -11,6 +11,16 @@ pub fn rows_render_one_per_command_with_its_current_binding() {
 
     let row = row_for(&panel, "Next message");
     assert_eq!(binding_in(&row), "j", "the built-in default, unoverridden");
+    let others: Vec<String> = collect(row.upcast_ref::<gtk::Widget>(), "postio-keyhint")
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .map(|label| label.text().to_string())
+        .collect();
+    assert_eq!(
+        others,
+        ["Down"],
+        "every key it answers to, not only the one a rebind changes"
+    );
 
     window.destroy();
 }
@@ -56,7 +66,9 @@ pub fn a_taken_key_is_asked_about_and_moving_it_frees_its_holder() {
     assert_eq!(binding_in(&row), "j", "nothing moves before the answer");
     assert_eq!(
         note_in(&row).as_deref(),
-        Some("k is used by Previous message. Move it to Next message?")
+        Some(
+            "k is used by Previous message. Move k to Next message? Previous message will have no key."
+        )
     );
     assert!(!panel.text().contains("next_message"), "{}", panel.text());
 

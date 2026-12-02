@@ -32,7 +32,7 @@ expect = "Down leaves the search for Next message's key j, which wears the focus
 id     = "recording"
 key    = "Return"
 check  = { keyboard.reachable = true }
-expect = "Next message's key now reads Press a key…, marked as listening, and the line under it says Esc cancels."
+expect = "Next message's key now reads Press a key…, marked as listening, and the line under it says Escape cancels."
 
 [[step]]
 id     = "cancelled"
@@ -54,7 +54,7 @@ expect = "k is held, shown in the key; the note under Next message says to press
 id     = "asked"
 key    = "Return"
 check  = { keyboard.reachable = true }
-expect = "k is Previous message's: the note asks \"k is used by Previous message. Move it to Next message?\" in the page's reading type, with Move and Cancel under it wearing their Return and Escape caps, the keyboard on Move. Next message still shows j."
+expect = "k is Previous message's: the note asks \"k is used by Previous message. Move k to Next message? Previous message will have no key.\" in the page's reading type, with Move and Cancel under it wearing their Return and Escape caps, the keyboard on Move. Next message still shows j."
 
 [[step]]
 id     = "declined"

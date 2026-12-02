@@ -3387,10 +3387,18 @@ impl SettingsPanel {
             lines.append(&self.ask_buttons(command, binding));
         }
 
+        let others = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
+        others.add_css_class("postio-settings-keys-others");
+        others.set_valign(gtk::Align::Center);
+        for key in shown.keys.iter().skip(1) {
+            others.append(&crate::widgets::keyhint::cap(key));
+        }
+
         let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         box_.add_css_class("postio-settings-keys-line");
         box_.append(&lines);
         box_.append(&reset);
+        box_.append(&others);
         box_.append(&rebind);
         row.set_child(Some(&box_));
         row

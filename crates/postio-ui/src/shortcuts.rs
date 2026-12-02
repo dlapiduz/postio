@@ -14,7 +14,7 @@ pub const TITLE: &str = "Shortcuts";
 pub const SEARCH_PLACEHOLDER: &str = "Search commands or keys";
 pub const NO_MATCHES: &str = "No command or key matches";
 pub const RECORDING: &str = "Press a key…";
-pub const RECORD_HINT: &str = "Press a shortcut. Esc cancels.";
+pub const RECORD_HINT: &str = "Press a key. Escape cancels.";
 pub const NO_KEY: &str = "No key";
 pub const MOVE: &str = "Move";
 pub const CANCEL: &str = "Cancel";
@@ -183,8 +183,9 @@ pub fn check(
         Some(other) => Verdict::Taken {
             holder: other.id,
             question: format!(
-                "{binding} is used by {}. Move it to {}?",
-                other.title, spec.title
+                "{binding} is used by {holder}. Move {binding} to {}? {holder} will have no key.",
+                spec.title,
+                holder = other.title
             ),
         },
         None => Verdict::Free,
