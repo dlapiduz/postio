@@ -133,9 +133,7 @@ impl Recorder {
         }
     }
 }
-fn starts_a_sequence(chord: &Chord) -> bool {
-    types_a_character(chord)
-}
+
 fn types_a_character(chord: &Chord) -> bool {
     matches!(chord.key, Key::Char(_)) && chord.modifiers.without(Modifiers::SHIFT).is_empty()
 }
