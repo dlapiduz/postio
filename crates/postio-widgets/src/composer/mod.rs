@@ -2997,9 +2997,36 @@ impl Composer {
         bin.set_width_request(TOOLBAR_ICONS_ONLY);
         bin.set_height_request(26);
         bin.set_child(Some(&toolbar));
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        // Buttons leave from the right, keeping their caps; Link and Image stay in the picker and
+        // Attach in the action row. Only the last matching breakpoint applies.
+        let crowded = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             f64::from(TOOLBAR_WITH_CAPS - 1),
+            adw::LengthUnit::Px,
+        ));
+        for (signal, shown) in [("apply", false), ("unapply", true)] {
+            crowded.connect_local(
+                signal,
+                false,
+                glib::clone!(
+                    #[weak(rename_to = composer)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        let imp = composer.imp();
+                        for button in [&imp.link_button, &imp.image_button, &imp.attach_button] {
+                            button.set_visible(shown);
+                        }
+                        None
+                    }
+                ),
+            );
+        }
+        bin.add_breakpoint(crowded);
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            f64::from(TOOLBAR_CAPS_CROWDED - 1),
             adw::LengthUnit::Px,
         ));
         for (signal, caps) in [("apply", false), ("unapply", true)] {
@@ -3607,7 +3634,8 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 8] = [
     ),
 ];
 
-const TOOLBAR_WITH_CAPS: i32 = 720;
+const TOOLBAR_WITH_CAPS: i32 = 1040;
+const TOOLBAR_CAPS_CROWDED: i32 = 760;
 const TOOLBAR_ICONS_ONLY: i32 = 360;
 
 const TOOLS: [(CommandId, &str); 5] = [

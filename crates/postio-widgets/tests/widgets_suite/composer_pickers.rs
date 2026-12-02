@@ -136,6 +136,13 @@ pub fn the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level
         texts.iter().any(|t| t == "\u{2713}"),
         "Normal text is in force and checked: {texts:?}"
     );
+    let bold = postio_ui::hints::short(
+        &postio_ui::hints::key(postio_core::Keymap::defaults(), CommandId::Bold).unwrap(),
+    );
+    assert!(
+        texts.contains(&bold),
+        "each row teaches its key, {bold:?}: {texts:?}"
+    );
     picker.command(CommandId::Back);
     drain();
     assert!(composer.open_picker().is_none(), "Esc closes it");

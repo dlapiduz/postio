@@ -49,6 +49,8 @@ pub struct Row {
     /// The first four numbered rows answer to `1`-`4`, in order.
     pub numbered: bool,
     pub checked: bool,
+    /// The command the row runs, whose key is drawn at its right.
+    pub command: Option<CommandId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -735,6 +737,11 @@ impl Picker {
                     key.append(&keyhint::cap(&cap));
                 }
                 number += 1;
+            } else if let Some(bound) = row
+                .command
+                .and_then(|command| postio_ui::hints::key(&keymap, command))
+            {
+                key.append(&keyhint::cap(&postio_ui::hints::short(&bound)));
             }
             line.append(&key);
             let item = gtk::ListBoxRow::new();

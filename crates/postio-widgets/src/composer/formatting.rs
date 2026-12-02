@@ -98,6 +98,7 @@ impl FormattingPicker {
                         .or_else(|| row.sequence.clone())
                         .unwrap_or_default(),
                     checked: row.in_force,
+                    command: Some(row.command),
                     ..Row::default()
                 });
             }
