@@ -489,7 +489,6 @@ crates/postio-widgets/tests/widgets_suite/reader_corpus.rs 4
 crates/postio-workspace-hack/src/lib.rs 1
 macos/Sources/Postio/Engine.swift 2
 macos/Sources/Postio/KeyMonitor.swift 2
-macos/Sources/Postio/Notifications.swift 1
 macos/Sources/Postio/PostioApp.swift 1
 macos/Sources/PostioAppKit/AppSurface.swift 1
 macos/Sources/PostioAppKit/FocusListTable.swift 1

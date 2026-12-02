@@ -93,6 +93,16 @@ struct MainWindow: View {
             }
         }
         .animation(.easeOut(duration: Motion.current), value: engine.keyMap.isOpen)
+        .overlay {
+            if let words = engine.proposals.words {
+                ProposalPanel(
+                    words: words, run: { engine.run($0) },
+                    dismiss: { engine.run(Intercepted.back) }
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: Motion.current), value: engine.proposals.isOpen)
         .overlay(alignment: .bottom) {
             if let toast = engine.focus.toast {
                 UndoPill(
@@ -602,8 +612,7 @@ private struct SaveSearchButton: View {
     }
 }
 
-/// The words are `postio_ui::focus_state::sync_label`'s; a Swift copy is the drift the FFI event
-/// ends.
+/// The words are `postio_ui::focus_state::sync_label`'s; a Swift copy is the drift the FFI event ends.
 private struct SyncLabelView: View {
     let engine: Engine
 

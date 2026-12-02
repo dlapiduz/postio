@@ -29,6 +29,7 @@ mod focus_keymap;
 mod focus_list;
 mod focus_message;
 mod focus_pickers;
+mod focus_proposal;
 mod focus_reader;
 mod focus_rules;
 mod focus_search;
@@ -137,6 +138,9 @@ pub use focus_message::{
 };
 pub use focus_pickers::{
     PickerAnchorFfi, PickerFieldFfi, PickerKindFfi, PickerRowFfi, PickerViewFfi,
+};
+pub use focus_proposal::{
+    ProposalButtonFfi, ProposalEmptyFfi, ProposalReviewFfi, ProposalSampleFfi, ProposalSenderFfi,
 };
 pub use focus_reader::{
     FocusMessageColumnFfi, FocusMessageOpenFfi, FocusReaderDocumentFfi, RenderModeWordsFfi,

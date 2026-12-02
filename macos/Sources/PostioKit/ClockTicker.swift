@@ -1,8 +1,7 @@
 import Foundation
 import PostioFFI
 
-/// The platform observes; Rust decides. Four things stale a drawn time and only this side sees
-/// them: the minute, the zone, the day, and the person's clock setting.
+/// What stales a drawn time, which only the platform sees: the minute, zone, day and clock setting.
 @MainActor
 public final class ClockTicker {
     /// The locale's is here for the 12- or 24-hour setting, which moves no zone (#2421).
