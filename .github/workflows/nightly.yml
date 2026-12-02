@@ -30,7 +30,7 @@ on:
         type: string
         default: ci-full
       tests:
-        description: "The tests to run, one '<binary_id> <test name>' per line, as the nightly-failed-tests artifact lists them. Empty runs the profile's whole reach."
+        description: "The tests to run, one '<binary_id> <test name>' per line, as the nightly-failed-tests-<shard> artifacts list them. Empty runs the profile's whole reach."
         type: string
         default: ""
 
@@ -163,11 +163,15 @@ jobs:
           RUSTDOCFLAGS: -D warnings -A rustdoc::private_intra_doc_links
         run: cargo doc --workspace --no-deps --document-private-items
 
-  full-suite:
-    name: Full suite
+  # The full suite's test binaries, built once for the shards, which compile nothing: one runner took
+  # ~28 minutes to run them, and the merge lock waits on the slowest job.
+  full-suite-build:
+    name: Build the full suite
     needs: changed
     if: needs.changed.outputs.run == 'true' && (!inputs.only || contains(format(' {0} ', inputs.only), ' tests ') || contains(format(' {0} ', inputs.only), ' doctests '))
     runs-on: ubuntu-26.04
+    outputs:
+      archived: ${{ steps.archive.outputs.archived }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/python
@@ -189,53 +193,127 @@ jobs:
       - name: Install cargo-nextest
         run: scripts/install-nextest.sh
 
-      # Every test in the workspace, integration binaries and measurements included. This job is the
-      # first reader of the integration suites and the frontends (the PR run is the sanity tier), so
-      # `ci.yml`'s `nightly` job goes red on every PR while it fails (#847). `--profile ci-full` runs the
-      # measurement files `profile.default` holds off the merge path (#1450), with fail-fast off.
-      # `cache_pressure` is the one test no shared runner runs: it asserts a larger cache is
-      # measurably faster, a timing CLAUDE.md does not ask of a shared runner, and it timed out at
-      # 240s, 720s and 1200s. Run it with `cargo nextest run --profile nightly -E
-      # 'test(/^measurement::cache_pressure::/)'` on a workstation. The exclusion is `profile.ci-full`, not an `-E`
-      # here, because `release.yml`'s gate must hold out the same thing. Through the flake-retry
-      # script (#1710): a test that fails again alone still fails the run; a forgiven flake is a
-      # `::warning::`. Tests that fail twice go to `nightly-failed-tests`, which
-      # `scripts/ci-nightly-rerun.py` turns into `inputs.tests`. That script recognises this step by
-      # its name: keep the prefix `cargo nextest run`.
-      - name: cargo nextest run --profile ci-full
+      # With `inputs.tests`, only the binaries those tests live in, and the filter that picks them out
+      # rides beside the archive (`scripts/ci-nightly-rerun.py`).
+      - name: cargo nextest archive
+        id: archive
         if: ${{ !inputs.only || contains(format(' {0} ', inputs.only), ' tests ') }}
         env:
-          POSTIO_TEST_PATIENCE: "3"
-          POSTIO_FAILED_TESTS_FILE: ${{ runner.temp }}/nightly-failed-tests/failed.txt
           PROFILE: ${{ inputs.profile || 'ci-full' }}
           TESTS: ${{ inputs.tests }}
         run: |
           set -euo pipefail
-          mkdir -p "$(dirname "$POSTIO_FAILED_TESTS_FILE")"
-          if [ -z "$TESTS" ]; then
-            exec dbus-run-session -- scripts/test-with-flake-retry.sh "$PROFILE"
+          out="$RUNNER_TEMP/full-suite"
+          mkdir -p "$out"
+          select=(--workspace)
+          if [ -n "$TESTS" ]; then
+            echo "Re-running only what the last nightly failed:"
+            printf '%s\n' "$TESTS" | sed 's/^/  /'
+            printf '%s\n' "$TESTS" | python3 scripts/ci-nightly-rerun.py cargo-args > "$RUNNER_TEMP/select"
+            printf '%s\n' "$TESTS" | python3 scripts/ci-nightly-rerun.py filter > "$out/filter"
+            select=()
+            while IFS= read -r arg; do select+=("$arg"); done < "$RUNNER_TEMP/select"
+            if [ "${#select[@]}" -eq 0 ]; then
+              echo "Every binary that failed is gone from this branch; nothing left to fail."
+              echo "archived=false" >> "$GITHUB_OUTPUT"
+              exit 0
+            fi
           fi
+          cargo nextest archive "${select[@]}" --profile "$PROFILE" --archive-file "$out/tests.tar.zst"
+          echo "archived=true" >> "$GITHUB_OUTPUT"
 
-          echo "Re-running only what the last nightly failed:"
-          printf '%s\n' "$TESTS" | sed 's/^/  /'
-          printf '%s\n' "$TESTS" | python3 scripts/ci-nightly-rerun.py cargo-args > "$RUNNER_TEMP/select"
-          printf '%s\n' "$TESTS" | python3 scripts/ci-nightly-rerun.py filter > "$RUNNER_TEMP/filter"
-          select=()
-          while IFS= read -r arg; do select+=("$arg"); done < "$RUNNER_TEMP/select"
-          if [ "${#select[@]}" -eq 0 ]; then
-            echo "Every binary that failed is gone from this branch; nothing left to fail."
-            exit 0
-          fi
-          POSTIO_NEXTEST_FILTER="$(cat "$RUNNER_TEMP/filter")" \
-            dbus-run-session -- scripts/test-with-flake-retry.sh "$PROFILE" "" "${select[@]}"
+      - name: Ship the archive to the shards
+        if: steps.archive.outputs.archived == 'true'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-suite-tests
+          path: ${{ runner.temp }}/full-suite/
+          retention-days: 1
+          if-no-files-found: error
 
-      # The frontends' merge-path cases get the 20 s a GTK window may take (`ci.yml` holds the rest
-      # to 10 s); only what `profile.ci` selects, since the measurements beside them are slow on
-      # purpose. The retries rewrite the report, so this reads the whole run's.
-      - name: Every frontend test under its budget
-        if: ${{ !cancelled() && (!inputs.only || contains(format(' {0} ', inputs.only), ' tests ')) }}
+      # nextest does not run doctests and does not say so (#1440). Here because this job has the
+      # workspace built; `scripts/ci-nightly-rerun.py` recognises the step by its name.
+      - name: cargo test --doc
+        if: ${{ !cancelled() && (!inputs.only || contains(format(' {0} ', inputs.only), ' doctests ')) }}
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+        run: dbus-run-session -- cargo test --workspace --doc
+
+  # Every test in the workspace, measurements included: the first reader of the integration suites
+  # and frontends (#847). Three shards, because the longest case (`first_classification`, ~9.5 min)
+  # is the floor a shard cannot go under.
+  full-suite:
+    name: Full suite (${{ matrix.shard }}/3)
+    needs: full-suite-build
+    if: needs.full-suite-build.outputs.archived == 'true'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          build-cache: "false"
+
+      - name: Give the GTK suites a runtime directory
         run: |
-          dbus-run-session -- cargo nextest list -p postio-gtk -p postio-widgets --profile ci \
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: Fetch the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: full-suite-tests
+          path: ${{ runner.temp }}/full-suite
+
+      # `profile.ci-full` holds out `cache_pressure` (a stopwatch no shared runner keeps), shared with
+      # `release.yml`'s gate. The flake-retry script (#1710) retries a failure alone; `hash:`, since
+      # `count:` would move that lone test to shard 1 and leave its own shard nothing to run.
+      # Extracted into `target/`, where `env!("CARGO_BIN_EXE_*")` and the extract helper's lookup
+      # point; nextest's temporary directory is nowhere a test looks.
+      - name: cargo nextest run --profile ci-full
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          POSTIO_FAILED_TESTS_FILE: ${{ runner.temp }}/nightly-failed-tests/failed.txt
+          PROFILE: ${{ inputs.profile || 'ci-full' }}
+          SHARD: ${{ matrix.shard }}
+        run: |
+          set -euo pipefail
+          mkdir -p "$(dirname "$POSTIO_FAILED_TESTS_FILE")"
+          if [ -s "$RUNNER_TEMP/full-suite/filter" ]; then
+            POSTIO_NEXTEST_FILTER="$(cat "$RUNNER_TEMP/full-suite/filter")"
+            export POSTIO_NEXTEST_FILTER
+          fi
+          exec dbus-run-session -- scripts/test-with-flake-retry.sh "$PROFILE" "" \
+            --archive-file "$RUNNER_TEMP/full-suite/tests.tar.zst" \
+            --workspace-remap "$GITHUB_WORKSPACE" \
+            --extract-to "$GITHUB_WORKSPACE" --extract-overwrite \
+            --partition "hash:$SHARD/3"
+
+      # The frontends' merge-path cases (`profile.ci`'s reach) get the 20 s a GTK window may take;
+      # each shard judges those it ran. The retries rewrite the report, so this reads the run's.
+      # Uncoloured: `CARGO_TERM_COLOR` puts escapes in the names, and then no case matched.
+      - name: Every frontend test under its budget
+        if: ${{ !cancelled() }}
+        run: |
+          dbus-run-session -- cargo nextest list --profile ci --color never \
+            --archive-file "$RUNNER_TEMP/full-suite/tests.tar.zst" \
+            --workspace-remap "$GITHUB_WORKSPACE" \
+            -E 'package(postio-gtk) | package(postio-widgets)' \
             --message-format oneline > "$RUNNER_TEMP/frontend-merge-path"
           scripts/ci-test-budget.py --only "$RUNNER_TEMP/frontend-merge-path" \
             "target/nextest/${{ inputs.profile || 'ci-full' }}/junit-run.xml" 20
@@ -244,18 +322,20 @@ jobs:
         if: ${{ failure() }}
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
-          name: nightly-failed-tests
+          name: nightly-failed-tests-${{ matrix.shard }}
           path: ${{ runner.temp }}/nightly-failed-tests/
           if-no-files-found: ignore
           retention-days: 14
 
-      # nextest does not run doctests and does not say so (#1440). Runs even when the suite failed,
-      # so a red nightly says whether the doctests were red too.
-      - name: cargo test --doc
-        if: ${{ !cancelled() && (!inputs.only || contains(format(' {0} ', inputs.only), ' doctests ')) }}
-        env:
-          POSTIO_TEST_PATIENCE: "3"
-        run: dbus-run-session -- cargo test --workspace --doc
+      # No single log holds the whole run's times.
+      - name: Keep the shard's test report
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: full-suite-junit-${{ matrix.shard }}
+          path: target/nextest/${{ inputs.profile || 'ci-full' }}/junit-run.xml
+          if-no-files-found: ignore
+          retention-days: 14
 
   # Focus's two storyboard passes, beside the full suite: `every_command` (~411 s) and
   # `storyboard_catalogue` (~275 s) each take every test thread, which held the suite for twelve
