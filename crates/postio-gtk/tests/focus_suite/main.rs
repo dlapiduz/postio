@@ -36,6 +36,7 @@ mod empty;
 mod every_command;
 mod filtered;
 mod first_run;
+mod first_sync_skeleton;
 mod folder_sync;
 mod footers;
 mod forward_carried;
@@ -57,6 +58,7 @@ mod marked_rows;
 mod marker_card;
 mod motion;
 mod newsletter_seed;
+mod notification_buttons;
 mod notify_off_the_main_thread;
 mod observe;
 mod offline_send;
@@ -67,6 +69,7 @@ mod open_layout;
 mod open_measure;
 mod open_message;
 mod open_reading;
+mod picker_folder_verbs;
 mod pickers;
 mod place_strip;
 mod places;
@@ -122,6 +125,10 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
+        first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
+    ),
     (
         "places_fit::the_places_fit_the_window_and_keep_their_footer_in_view",
         places_fit::the_places_fit_the_window_and_keep_their_footer_in_view as fn(),
@@ -326,6 +333,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "idle_passes::the_idle_passes_wait_for_the_first_frame",
         idle_passes::the_idle_passes_wait_for_the_first_frame as fn(),
+    ),
+    (
+        "notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals",
+        notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals as fn(),
+    ),
+    (
+        "notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals",
+        notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals as fn(),
     ),
     (
         "notify_off_the_main_thread::a_new_mail_notification_reads_nothing_on_the_main_thread",
@@ -770,6 +785,16 @@ const CASES: &[(&str, fn())] = &[
     (
         "places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one",
         places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it",
+        picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one",
+        picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one
             as fn(),
     ),
     (

@@ -12,10 +12,15 @@ struct PickerModelTests {
         var toggled: [UInt64] = []
         var invoked: [String] = []
         var bindings: [String: String] = [:]
+        var verbs: [(UInt64, String)] = []
+        var renamed: [(UInt64, String)] = []
 
         func focusPickerTyped(_ text: String) { typed.append(text) }
         func focusPickerChoose(_ token: UInt64) { chosen.append(token) }
         func focusPickerToggle(_ token: UInt64) { toggled.append(token) }
+        func focusPickerVerb(_ token: UInt64, _ verb: String) { verbs.append((token, verb)) }
+        func focusPickerRenameTo(_ token: UInt64, name: String) { renamed.append((token, name)) }
+        func focusPlacesRenamingFooter() -> String { "Return rename \u{b7} Esc keep the name" }
         func invoke(_ id: String) { invoked.append(id) }
         func binding(for command: String) -> String? { bindings[command] }
     }
@@ -46,7 +51,7 @@ struct PickerModelTests {
     static func view(
         _ kind: PickerKindFfi = .snooze, anchor: PickerAnchorFfi = .row(position: 2),
         field: PickerFieldFfi? = nil, typed: String = "", hint: String? = nil,
-        rows: [PickerRowFfi]? = nil
+        rows: [PickerRowFfi]? = nil, current: UInt64? = nil
     ) -> PickerViewFfi {
         let dated = kind == .snooze || kind == .remind
         return PickerViewFfi(
@@ -58,6 +63,7 @@ struct PickerModelTests {
             typed: typed,
             hint: hint ?? (dated ? "Tab to type" : nil),
             rows: rows ?? (dated ? presets : labels),
+            current: current,
             footnote: "Snoozed mail is under g z.")
     }
 
@@ -276,6 +282,96 @@ struct PickerModelTests {
         #expect(picker.highlighted == 4)
         picker.confirm()
         #expect(engine.chosen == [4])
+    }
+
+    static let folders: [PickerRowFfi] = [
+        row(21, "Receipts", detail: "214", key: "1", section: "Recent"),
+        row(22, "Travel", detail: "18", key: "2"),
+        row(23, "Archive", detail: "18,204", section: "All folders"),
+    ]
+
+    static func movePicker() -> (PickerModel, Engine) {
+        let (picker, engine) = model()
+        picker.apply(.focusOpenPicker(view: view(.move, rows: folders)))
+        return (picker, engine)
+    }
+
+    @Test func aFolderVerbNamesTheHighlightedRow() {
+        let (picker, engine) = Self.movePicker()
+        picker.move(by: 1)
+        #expect(picker.verb(PlaceVerb.rename))
+        #expect(engine.verbs.map { [String($0.0), $0.1] } == [["22", PlaceVerb.rename]])
+        #expect(picker.verb(PlaceVerb.delete))
+        #expect(engine.verbs.count == 2)
+        #expect(engine.verbs.last?.1 == PlaceVerb.delete)
+        #expect(!picker.verb("move"), "only the two folder verbs are the picker's to aim")
+        #expect(engine.invoked.isEmpty, "and neither goes down as itself")
+    }
+
+    @Test func aRenamedRowBecomesAFieldAndItsFootnoteSaysSo() {
+        let (picker, engine) = Self.movePicker()
+        let change = picker.apply(.focusRenamePickerRow(token: 21, name: "Receipts"))
+        #expect(change == .renaming)
+        #expect(picker.renaming == PickerModel.Renaming(token: 21, name: "Receipts"))
+        #expect(picker.highlighted == 21, "the row being renamed is the one highlighted")
+        #expect(picker.footnote == "Return rename \u{b7} Esc keep the name")
+
+        picker.renameTyped("Trips")
+        #expect(picker.renameSubmit())
+        #expect(engine.renamed.map { [String($0.0), $0.1] } == [["21", "Trips"]])
+        #expect(
+            engine.typed == ["Trips"],
+            "the name reaches the controller before the filter: a redraw retires every token")
+        #expect(picker.renaming == nil)
+        #expect(picker.footnote == "Snoozed mail is under g z.")
+    }
+
+    @Test func aRenameLeftKeepsTheNameAndThePicker() {
+        let (picker, engine) = Self.movePicker()
+        picker.apply(.focusRenamePickerRow(token: 21, name: "Receipts"))
+        picker.renameTyped("Trips")
+        #expect(picker.renameCancelled())
+        #expect(picker.renaming == nil)
+        #expect(picker.isOpen, "Escape leaves the field, not the picker")
+        #expect(engine.renamed.isEmpty)
+        #expect(!picker.renameCancelled(), "and again is nobody's")
+    }
+
+    @Test func nothingElseActsWhileARowIsAField() {
+        let (picker, engine) = Self.movePicker()
+        picker.apply(.focusRenamePickerRow(token: 21, name: "Receipts"))
+        picker.move(by: 1)
+        picker.typed("Tr")
+        picker.confirm()
+        picker.toggle()
+        picker.choose(22)
+        #expect(picker.highlighted == 21)
+        #expect(picker.verb(PlaceVerb.delete) == false, "a second verb waits for the field to go")
+        #expect(engine.typed.isEmpty)
+        #expect(engine.chosen.isEmpty)
+        #expect(engine.toggled.isEmpty)
+        #expect(engine.verbs.isEmpty)
+        #expect(engine.invoked.isEmpty)
+    }
+
+    @Test func theRenamedRowIsTheOneHighlightedHoweverTheRowsMoved() {
+        let (picker, _) = Self.movePicker()
+        picker.apply(.focusRenamePickerRow(token: 21, name: "Receipts"))
+        picker.renameTyped("Trips")
+        picker.renameSubmit()
+        picker.apply(.focusPickerRows(view: Self.view(.move, typed: "Trips", rows: [
+            Self.row(31, "Travel", detail: "18", section: "All folders"),
+            Self.row(32, "Trips", detail: "214"),
+        ], current: 32)))
+        #expect(picker.renaming == nil, "the field goes with the rows it was in")
+        #expect(picker.highlighted == 32, "not the first row the new filter left")
+    }
+
+    @Test func aRowTheControllerDoesNotNameLeavesTheHighlightWhereItWas() {
+        let (picker, _) = Self.movePicker()
+        picker.move(by: 1)
+        picker.apply(.focusPickerRows(view: Self.view(.move, rows: Self.folders, current: 999)))
+        #expect(picker.highlighted == 22, "a token since retired is not a highlight")
     }
 
     @Test func aNewPickerForgetsTheOldOne() {

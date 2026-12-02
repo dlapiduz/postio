@@ -1124,6 +1124,9 @@ impl FocusDriver {
             Intent::OpenPicker(view) => self.say(UiEvent::FocusOpenPicker { view: view.into() }),
             Intent::PickerRows(view) => self.say(UiEvent::FocusPickerRows { view: view.into() }),
             Intent::PickerField => self.say(UiEvent::FocusPickerField),
+            Intent::RenamePickerRow { token, name } => {
+                self.say(UiEvent::FocusRenamePickerRow { token, name });
+            }
             Intent::Banner(banner) => self.say(UiEvent::FocusBanner {
                 banner: banner.map(Into::into),
             }),
@@ -1134,6 +1137,7 @@ impl FocusDriver {
             Intent::Empty(page) => self.say(UiEvent::FocusEmpty {
                 page: page.map(Into::into),
             }),
+            Intent::Skeleton(shown) => self.say(UiEvent::FocusSkeleton { shown }),
             Intent::OpenKeyMap => {
                 let sheet = crate::focus_keymap::sheet(&self.keymap());
                 self.say(UiEvent::FocusOpenKeyMap { sheet });

@@ -8,7 +8,7 @@ use postio_focus::{
     PageAnswer, Policy, Reply, Request,
 };
 use postio_model::{AccountId, FocusScope, ListScope, MailboxId};
-use postio_ui::focus_state::{self, AccountFacts, Banner, EmptyInbox, EmptyPlace, InboxSaying};
+use postio_ui::focus_state::{self, AccountFacts, Banner, EmptyInbox, EmptyPlace};
 
 const INBOX: ListScope = ListScope::Focus(FocusScope::Inbox);
 const ADA: AccountId = AccountId::new(1);
@@ -265,30 +265,122 @@ fn a_refused_password_offers_to_update_it() {
     );
 }
 
+fn skeletons(effects: &[Effect]) -> Vec<bool> {
+    effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Show(Intent::Skeleton(shown)) => Some(*shown),
+            _ => None,
+        })
+        .collect()
+}
+
+fn just_added_with_no_rows_yet(focus: &mut FocusController) -> Vec<Effect> {
+    let _ = focus.open(INBOX);
+    let effects = counted(focus, 0, 0);
+    assert!(
+        empties(&effects).is_empty() && skeletons(&effects).is_empty(),
+        "nothing is drawn before it is known whether mail ever synced"
+    );
+    let effects = read_accounts(focus, &effects, None);
+    assert!(
+        skeletons(&effects).is_empty(),
+        "no pass is running yet: {effects:?}"
+    );
+    let _ = focus.handle(connection(ConnectionState::Online));
+    focus.handle(progress(40, 8400))
+}
+
 #[test]
-fn an_empty_inbox_before_its_first_sync_offers_only_compose() {
+fn a_first_sync_with_no_rows_yet_draws_skeleton_rows_under_its_banner() {
+    let mut focus = focus();
+    let effects = just_added_with_no_rows_yet(&mut focus);
+    assert_eq!(skeletons(&effects), vec![true]);
+    assert!(
+        banners(&effects)
+            .iter()
+            .flatten()
+            .any(|banner| banner.progress == Some((40, 8400))),
+        "the First sync banner says what is loading: {effects:?}"
+    );
+    let effects = focus.handle(progress(80, 8400));
+    assert_eq!(skeletons(&effects), Vec::<bool>::new(), "said once");
+}
+
+#[test]
+fn the_waiting_page_gives_way_to_the_skeleton_last() {
     let mut focus = focus();
     let _ = focus.open(INBOX);
     let effects = counted(&mut focus, 0, 0);
-    assert!(
-        empties(&effects).is_empty(),
-        "nothing is said before it is known whether mail ever synced"
-    );
+    let _ = read_accounts(&mut focus, &effects, None);
+    let _ = focus.handle(connection(ConnectionState::Online));
+    let effects = focus.handle(progress(0, 8400));
+    let said: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Show(intent @ (Intent::Skeleton(_) | Intent::Empty(_))) => Some(intent.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, vec![Intent::Empty(None), Intent::Skeleton(true)]);
+}
+
+#[test]
+fn a_store_never_synced_with_no_pass_running_draws_no_skeleton() {
+    let mut focus = focus();
+    let _ = focus.open(INBOX);
+    let effects = counted(&mut focus, 0, 0);
     let effects = read_accounts(&mut focus, &effects, None);
-    let keymap = focus.keymap().clone();
-    let page = focus_state::empty_inbox(&FocusConfig::default(), 0, &keymap, &at()).saying(
-        &InboxSaying::Syncing { progress: None },
-        &keymap,
-        &jiff::tz::TimeZone::system(),
-    );
-    assert_eq!(empties(&effects), vec![Some(page.clone())]);
-    assert_eq!(
-        page.shortcuts
-            .iter()
-            .map(|(_, _, command)| *command)
-            .collect::<Vec<_>>(),
-        vec![CommandId::Compose],
-        "nothing has been filtered or archived yet"
+    assert_eq!(skeletons(&effects), Vec::<bool>::new());
+    assert_eq!(empties(&effects).len(), 1, "the waiting page says why");
+}
+
+#[test]
+fn the_skeleton_gives_way_when_the_first_rows_land() {
+    let mut focus = focus();
+    let _ = just_added_with_no_rows_yet(&mut focus);
+    let effects = counted(&mut focus, 12, 0);
+    assert_eq!(skeletons(&effects), vec![false]);
+    assert_eq!(empties(&effects), Vec::<Option<EmptyInbox>>::new());
+}
+
+#[test]
+fn a_first_sync_backing_off_for_a_rate_limit_keeps_the_skeleton() {
+    let mut focus = focus();
+    let _ = just_added_with_no_rows_yet(&mut focus);
+    let effects = focus.handle(connection(ConnectionState::Connecting));
+    assert_eq!(skeletons(&effects), Vec::<bool>::new());
+    assert_eq!(empties(&effects), Vec::<Option<EmptyInbox>>::new());
+}
+
+#[test]
+fn a_first_sync_that_fails_trades_the_skeleton_for_the_failure_page() {
+    let mut focus = focus();
+    let _ = just_added_with_no_rows_yet(&mut focus);
+    let effects = focus.handle(connection(ConnectionState::Failing {
+        reason: FailureReason::Config,
+    }));
+    assert_eq!(skeletons(&effects), vec![false]);
+    let page = empties(&effects)
+        .pop()
+        .flatten()
+        .expect("the failure is said");
+    assert_eq!(page.heading, "Your inbox hasn't synced yet");
+}
+
+#[test]
+fn an_ordinary_start_never_draws_the_skeleton() {
+    let mut focus = focus();
+    let _ = focus.open(INBOX);
+    let effects = counted(&mut focus, 0, 0);
+    let mut drawn = skeletons(&effects);
+    let effects = read_accounts(&mut focus, &effects, Some(at().timestamp()));
+    drawn.extend(skeletons(&effects));
+    let effects = focus.handle(progress(3, 10));
+    drawn.extend(skeletons(&effects));
+    assert!(
+        !drawn.contains(&true),
+        "a store a past pass filled is never a first sync (#1114)"
     );
 }
 
@@ -393,7 +485,11 @@ fn an_inbox_with_mail_shows_the_list() {
         "the list is what is drawn until something says otherwise"
     );
     let effects = counted(&mut focus, 0, 0);
-    assert_eq!(empties(&read_accounts(&mut focus, &effects, None)).len(), 1);
+    let synced = Some(at().timestamp());
+    assert_eq!(
+        empties(&read_accounts(&mut focus, &effects, synced)).len(),
+        1
+    );
     assert_eq!(
         empties(&counted(&mut focus, 1, 0)),
         vec![None],

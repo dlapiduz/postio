@@ -1302,6 +1302,14 @@ impl Session {
         self.is_offline()
     }
 
+    pub fn system_will_sleep(&self) -> u32 {
+        self.tell_engines(|engine| async move { engine.sleeping().await })
+    }
+
+    pub fn system_did_wake(&self) -> u32 {
+        self.tell_engines(|engine| async move { engine.woke().await })
+    }
+
     /// Start syncing every configured account; answers how many started. Zero is not an error: no
     /// account is the first-run state. Does not block.
     #[uniffi::method(name = "startSyncing")]
@@ -4252,6 +4260,32 @@ impl Session {
         if was && !offline {
             self.reconnect();
         }
+    }
+
+    fn tell_engines<F, Fut>(&self, tell: F) -> u32
+    where
+        F: Fn(postio_runtime::Engine) -> Fut,
+        Fut: std::future::Future<Output = Result<(), postio_runtime::EngineError>> + Send + 'static,
+    {
+        let Some((_, runtime)) = self.reader() else {
+            return 0;
+        };
+        let engines: Vec<postio_runtime::Engine> = self
+            .engines
+            .lock()
+            .expect("engines lock")
+            .iter()
+            .map(|(_, engine)| engine.clone())
+            .collect();
+        for engine in &engines {
+            let told = tell(engine.clone());
+            runtime.spawn(async move {
+                if let Err(error) = told.await {
+                    tracing::debug!(%error, "an engine missed a sleep or wake");
+                }
+            });
+        }
+        engines.len() as u32
     }
 
     pub fn is_offline(&self) -> bool {

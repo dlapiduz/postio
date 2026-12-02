@@ -167,7 +167,7 @@ final class Engine {
                 }
             }
             refreshUndo()
-            openFocus(.inbox)
+            resumeFocus()
             // Keystrokes, resolved by the core (#656), only once there is a
             // keymap to ask: a monitor that swallowed keys to answer nothing
             // would make the unavailable screen unusable as well as empty.
@@ -345,8 +345,6 @@ final class Engine {
 
     private(set) var focusTable: FocusListTable?
 
-    private(set) var focusScope: FocusScopeFfi = .inbox
-
     private(set) var focusStrip: FocusStripFfi?
 
     private(set) var keymapVersion = 0
@@ -411,10 +409,9 @@ final class Engine {
         }
     }
 
-    func openFocus(_ scope: FocusScopeFfi) {
+    func resumeFocus() {
         guard let session else { return }
-        focusScope = scope
-        session.openFocus(scope)
+        session.resumeFocus()
         refreshCounts()
     }
 
@@ -955,6 +952,8 @@ final class Engine {
             pickerPopover?.reload()
         case .field:
             pickerPopover?.focusField()
+        case .renaming:
+            pickerPopover?.reload()
         case .close:
             pickerPopover?.close()
         }
@@ -1769,13 +1768,18 @@ final class Engine {
         }
         // Space and Return in a picker are about the highlighted row, which only the popover knows.
         if let picker, picker.isOpen {
+            if id == Intercepted.back, picker.renameCancelled() {
+                pickerPopover?.reload()
+                return true
+            }
             if picker.run(id) { return true }
+            // The folder verbs are about the highlighted row, for the same reason.
+            if picker.verb(id) { return true }
             if id == Intercepted.back {
                 picker.back()
                 return true
             }
         }
-        // The folder verbs are about the highlighted place, for the same reason.
         if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:

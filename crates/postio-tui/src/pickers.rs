@@ -13,6 +13,7 @@ pub struct Picker {
     field: tui_input::Input,
     in_field: bool,
     selected: usize,
+    renaming: Option<(u64, tui_input::Input)>,
 }
 
 impl Picker {
@@ -24,6 +25,7 @@ impl Picker {
             from,
             field: tui_input::Input::default(),
             selected: 0,
+            renaming: None,
         }
     }
 
@@ -32,7 +34,39 @@ impl Picker {
         if view.typed != self.view.typed {
             self.selected = 0;
         }
+        if let Some(at) = view
+            .current
+            .and_then(|current| view.rows.iter().position(|row| row.token == current))
+        {
+            self.selected = at;
+        }
         self.view = view;
+    }
+
+    pub fn rename(&mut self, token: u64, name: &str) {
+        if let Some(at) = self.view.rows.iter().position(|row| row.token == token) {
+            self.selected = at;
+            self.renaming = Some((token, tui_input::Input::new(name.to_owned())));
+        }
+    }
+
+    pub fn renaming(&self) -> Option<(u64, &str, usize)> {
+        let (token, field) = self.renaming.as_ref()?;
+        Some((*token, field.value(), field.cursor()))
+    }
+
+    pub fn renaming_mut(&mut self) -> Option<&mut tui_input::Input> {
+        self.renaming.as_mut().map(|(_, field)| field)
+    }
+
+    pub fn end_rename(&mut self) -> Option<(u64, String)> {
+        self.renaming
+            .take()
+            .map(|(token, field)| (token, field.value().to_owned()))
+    }
+
+    pub fn filter_to(&mut self, text: &str) {
+        self.field = tui_input::Input::new(text.to_owned());
     }
 
     pub fn view(&self) -> &PickerView {

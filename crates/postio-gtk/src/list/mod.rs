@@ -4,6 +4,7 @@ pub mod heading;
 pub mod model;
 pub mod pane;
 pub mod row;
+pub mod skeleton;
 pub mod spliced;
 
 pub use feed::Feed;

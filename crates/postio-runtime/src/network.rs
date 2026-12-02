@@ -70,7 +70,7 @@ pub async fn follow(sink: watch::Sender<NetworkState>) {
     }
 }
 
-async fn next<S: zbus::export::futures_core::Stream>(
+pub(crate) async fn next<S: zbus::export::futures_core::Stream>(
     mut stream: std::pin::Pin<&mut S>,
 ) -> Option<S::Item> {
     std::future::poll_fn(|context| stream.as_mut().poll_next(context)).await

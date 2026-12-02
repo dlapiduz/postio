@@ -71,6 +71,7 @@ fn policy() -> WatchPolicy {
         idle_refresh: Duration::from_secs(60),
         poll_interval: Duration::from_secs(300),
         manual: false,
+        ..WatchPolicy::default()
     }
 }
 
