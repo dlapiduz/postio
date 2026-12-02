@@ -156,7 +156,7 @@ is a guard and says so.
 - [x] T064 [US6] Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
 - [x] T065 [US6] **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
 - [X] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
-- [ ] T067 [US6] ⛔ 014 The code language picker's words and picker. (014 T061)
+- [x] T067 [US6] The code language picker's words and picker. (014 T061) **Done:** `EditIntent::SetLanguage`; the recent four live for the app's run, not on disk; the Mac's half is #2438
 - [x] T068 [US6] `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
 - [ ] T069 [US6] ⛔ 014 `focus_suite/formatting_picker.rs` for US4's scenarios 1 to 6, `formatting-picker.toml` red. (014 T063)
 - [ ] T070 [US6] ⛔ 014 The picker at the caret on the frame, the toolbar's new buttons and their overflow; then the Mac's SwiftUI picker (Mac session); `/ux-review`. (014 T064)

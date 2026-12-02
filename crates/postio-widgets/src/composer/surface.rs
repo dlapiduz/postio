@@ -36,6 +36,9 @@ pub trait ComposerSurface {
     }
     fn remote_image_at_caret(&self) -> Option<postio_body::WebHref>;
     fn set_remote_press(&self, key: Option<String>, pressed: Box<dyn Fn(postio_body::WebHref)>);
+    fn apply(&self, intent: postio_body::EditIntent) -> bool;
+    fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>>;
+    fn caret_rect(&self) -> gtk::gdk::Rectangle;
     fn create_link(&self, href: &str) -> bool;
     fn insert_image(&self, content_id: &ContentId, alt: &str);
     fn place_caret_start(&self);

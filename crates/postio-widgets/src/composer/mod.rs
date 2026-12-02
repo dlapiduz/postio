@@ -5,6 +5,7 @@
 //! Until a handler is connected the composer leaves the draft in place and says so on the status
 //! line, rather than lose the mail into an unconnected seam.
 
+pub(crate) mod language;
 pub mod native;
 pub mod source_view;
 pub mod surface;
@@ -345,6 +346,7 @@ mod imp {
         /// holds a view over its record (ADR 0004 Q6, #347).
         pub body: Rc<dyn super::surface::ComposerSurface>,
         pub source: source_view::SourceView,
+        pub(crate) language: RefCell<Option<Rc<super::language::LanguagePicker>>>,
         pub source_toggle: gtk::ToggleButton,
         pub source_notice: gtk::Box,
         pub source_notice_label: gtk::Label,
@@ -509,6 +511,7 @@ mod imp {
                 fields: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 chrome: RefCell::default(),
                 chips: RefCell::default(),
+                language: RefCell::default(),
             }
         }
     }
@@ -1469,6 +1472,7 @@ impl Composer {
                     .flatten();
                 self.attach_remote(at_caret);
             }
+            CommandId::CodeLanguage if self.is_open() => self.open_code_language(),
             CommandId::PasteMarkdown if self.is_open() && self.imp().source.is_shown() => {
                 self.imp().source.text_view().emit_paste_clipboard();
             }
@@ -1504,6 +1508,30 @@ impl Composer {
             CommandId::InsertLink if self.is_open() => self.request_link(),
             _ => {}
         }
+    }
+
+    pub fn open_picker(&self) -> Option<Rc<crate::widgets::pickers::Picker>> {
+        let language = self.imp().language.borrow().clone()?;
+        language
+            .picker()
+            .is_open()
+            .then(|| Rc::clone(language.picker()))
+    }
+
+    fn open_code_language(&self) {
+        let imp = self.imp();
+        if imp.source.is_shown() || imp.body.code_language_at_caret().is_none() {
+            self.say_under_editor(postio_ui::format_picker::NOT_IN_A_CODE_BLOCK);
+            return;
+        }
+        let picker = imp
+            .language
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                language::LanguagePicker::new(&self.keymap_now(), imp.body.clone())
+            })
+            .clone();
+        picker.open(self.upcast_ref());
     }
 
     fn build_remote_rows(&self) -> gtk::Box {
@@ -3149,6 +3177,9 @@ impl Composer {
                 }
             }),
         );
+        if let Some(language) = imp.language.borrow().as_ref() {
+            language.picker().set_keymap(keymap);
+        }
 
         let faces = FORMAT_TOGGLES
             .iter()

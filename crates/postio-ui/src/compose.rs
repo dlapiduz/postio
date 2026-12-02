@@ -399,8 +399,7 @@ pub fn subtitle(summary: &str, note: &str) -> String {
 pub fn saved_at(at: jiff::Timestamp) -> String {
     format!(
         "Draft saved locally {}",
-        at.to_zoned_datetime(jiff::tz::TimeZone::system())
-            .strftime("%H:%M")
+        crate::times::time(at.to_zoned_datetime(jiff::tz::TimeZone::system()).time())
     )
 }
 
@@ -558,7 +557,7 @@ fn newer_count_words(count: usize) -> String {
 fn clock_and_day(at: jiff::Timestamp) -> (String, String) {
     let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
     (
-        local.strftime("%H:%M").to_string(),
+        crate::times::time(local.time()),
         local.strftime("%A").to_string(),
     )
 }

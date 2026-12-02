@@ -607,7 +607,10 @@ fn wait_for_first_page(window: &FocusWindow, seed: Seed) {
             let rows = pane.rows_on_screen();
             !rows.is_empty() && rows.iter().all(|row| !row.drawn().texts.is_empty())
         });
-        if drawn || (seed == Seed::Empty && window.observe().rows.count == Some(0)) {
+        if drawn
+            || (matches!(seed, Seed::Empty | Seed::FirstSync)
+                && window.observe().rows.count == Some(0))
+        {
             break;
         }
         context.iteration(true);
@@ -836,6 +839,16 @@ fn deliver_input(
                     account,
                     state: ConnectionState::Online,
                 }),
+                EnvEvent::FirstSyncProgress => {
+                    acting.sink.emit(Event::ConnectionChanged {
+                        account,
+                        state: ConnectionState::Online,
+                    }) && acting.sink.emit(Event::SyncProgress {
+                        account,
+                        done: 0,
+                        total: 8_400,
+                    })
+                }
                 EnvEvent::BackfillProgress => acting.sink.emit(Event::BackfillProgress {
                     account,
                     done: 12_400,

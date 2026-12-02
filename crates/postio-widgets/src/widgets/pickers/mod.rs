@@ -65,6 +65,14 @@ pub enum Picked {
         selected: Option<usize>,
     },
     Toggle(usize),
+    Verb {
+        index: usize,
+        verb: CommandId,
+    },
+    Renamed {
+        index: usize,
+        name: String,
+    },
 }
 
 type Handler = Rc<dyn Fn(Picked)>;
@@ -85,6 +93,8 @@ pub struct Picker {
     outside: RefCell<Option<(glib::WeakRef<gtk::Widget>, gtk::GestureClick)>>,
     /// Where the keyboard returns when the picker closes.
     before: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
+    renaming: RefCell<Option<String>>,
+    me: RefCell<std::rc::Weak<Picker>>,
 }
 
 impl Picker {
@@ -131,6 +141,8 @@ impl Picker {
                 entry.set_placeholder_text(Some(placeholder));
                 entry.set_primary_icon_name(Some("system-search-symbolic"));
                 content.append(&entry);
+                field_hint.set_visible(false);
+                content.append(&field_hint);
                 content.append(&scrolled);
             }
             Field::Date => {
@@ -173,7 +185,10 @@ impl Picker {
             handler: RefCell::default(),
             outside: RefCell::default(),
             before: RefCell::default(),
+            renaming: RefCell::default(),
+            me: RefCell::default(),
         });
+        picker.me.replace(Rc::downgrade(&picker));
         picker.popover.connect_closed({
             let weak = Rc::downgrade(&picker);
             move |popover| {
@@ -253,6 +268,9 @@ impl Picker {
 
     pub fn set_field_hint(&self, hint: &str) {
         self.field_hint.set_text(hint);
+        if self.field != Field::Date {
+            self.field_hint.set_visible(!hint.is_empty());
+        }
     }
 
     pub fn set_footnote(&self, footnote: &str) {
@@ -396,6 +414,97 @@ impl Picker {
         }
     }
 
+    pub fn selected_name(&self) -> Option<String> {
+        let index = self.selected()?;
+        self.rows.borrow().get(index).map(|row| row.name.clone())
+    }
+
+    pub fn rename(&self, index: usize, name: &str, footnote: &str) {
+        self.select(index);
+        let Some(row) = self
+            .list
+            .selected_row()
+            .filter(|row| self.row_at(row) == Some(index))
+        else {
+            return;
+        };
+        let field = gtk::Entry::new();
+        field.add_css_class("postio-picker-rename");
+        field.set_text(name);
+        field.update_property(&[gtk::accessible::Property::Label(&format!("Rename {name}"))]);
+        let me = self.me();
+        field.connect_activate({
+            let me = me.clone();
+            move |field| {
+                if let Some(picker) = me.upgrade() {
+                    let name = field.text().to_string();
+                    picker.end_rename();
+                    picker.emit(Picked::Renamed { index, name });
+                }
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            if let Some(picker) = me.upgrade() {
+                picker.end_rename();
+            }
+            glib::Propagation::Stop
+        });
+        field.add_controller(keys);
+        row.set_child(Some(&field));
+        self.renaming
+            .replace(Some(self.footnote.text().to_string()));
+        self.footnote.set_text(footnote);
+        field.grab_focus();
+        field.select_region(0, -1);
+    }
+
+    pub fn renaming(&self) -> Option<String> {
+        self.renaming.borrow().as_ref()?;
+        let field = self
+            .list
+            .selected_row()?
+            .child()?
+            .downcast::<gtk::Entry>()
+            .ok()?;
+        Some(field.text().to_string())
+    }
+
+    pub fn set_renaming(&self, text: &str) {
+        if self.renaming.borrow().is_none() {
+            return;
+        }
+        if let Some(field) = self
+            .list
+            .selected_row()
+            .and_then(|row| row.child())
+            .and_then(|child| child.downcast::<gtk::Entry>().ok())
+        {
+            field.set_text(text);
+        }
+    }
+
+    fn end_rename(&self) {
+        let Some(footnote) = self.renaming.take() else {
+            return;
+        };
+        self.footnote.set_text(&footnote);
+        let selected = self.selected();
+        self.show_rows();
+        if let Some(index) = selected {
+            self.select(index);
+        }
+        self.entry.grab_focus();
+    }
+
+    fn me(&self) -> std::rc::Weak<Picker> {
+        self.me.borrow().clone()
+    }
+
     pub fn texts(&self) -> Vec<String> {
         let mut said = Vec::new();
         let mut stack: Vec<gtk::Widget> = self.popover.child().into_iter().collect();
@@ -418,6 +527,9 @@ impl Picker {
     /// In the field typing wins: a digit or space in a non-empty filter is text; in an empty one
     /// `1` and `Space` are the picker's.
     pub fn press(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
+        if self.renaming.borrow().is_some() {
+            return false;
+        }
         match key {
             gdk::Key::Down => return self.step(1),
             gdk::Key::Up => return self.step(-1),
@@ -482,6 +594,15 @@ impl Picker {
             }
             CommandId::Back => {
                 self.close();
+                true
+            }
+            CommandId::RenameFolder | CommandId::DeleteFolder => {
+                if let Some(index) = self.selected() {
+                    self.emit(Picked::Verb {
+                        index,
+                        verb: command,
+                    });
+                }
                 true
             }
             _ => false,

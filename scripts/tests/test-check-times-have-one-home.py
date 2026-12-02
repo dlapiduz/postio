@@ -69,6 +69,27 @@ expect(
     True,
 )
 expect(
+    "code after a test module is still checked",
+    {
+        "crates/postio-ui/src/notify.rs": (
+            '#[cfg(test)]\nmod tests {\n    fn f() { "%H:%M" }\n}\n\n'
+            'pub fn reminder() { at.strftime("%H:%M") }\n'
+        )
+    },
+    False,
+    "notify.rs:6",
+)
+expect(
+    "a single test item is skipped, not the rest of the file",
+    {
+        "crates/postio-ui/src/row.rs": (
+            '#[cfg(test)]\nfn pinned() -> &str { "%H:%M" }\npub fn shown() { "%I %p" }\n'
+        )
+    },
+    False,
+    "row.rs:3",
+)
+expect(
     "a crate that writes mail content is not checked",
     {"crates/postio-session/src/forward.rs": 'at.strftime("%Y-%m-%d %H:%M")\n'},
     True,

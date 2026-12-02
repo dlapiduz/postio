@@ -54,6 +54,20 @@ impl ControllerPicker {
                     let index = match picked {
                         Picked::Choose(index) => Some(index),
                         Picked::Confirm { selected, .. } => selected,
+                        Picked::Verb { index, verb } => {
+                            if let Some(token) = this.token_at(index) {
+                                this.say(Input::PickerVerb { token, verb });
+                            }
+                            return;
+                        }
+                        Picked::Renamed { index, name } => {
+                            if let Some(token) = this.token_at(index) {
+                                let filter = name.trim().to_owned();
+                                this.say(Input::PickerRenameTo { token, name });
+                                this.picker.entry().set_text(&filter);
+                            }
+                            return;
+                        }
                         Picked::Toggle(_) => None,
                     };
                     let token = index.and_then(|index| this.tokens.borrow().get(index).copied());
@@ -96,6 +110,18 @@ impl ControllerPicker {
         &self.picker
     }
 
+    fn token_at(&self, index: usize) -> Option<u64> {
+        self.tokens.borrow().get(index).copied()
+    }
+
+    pub fn rename(&self, token: u64, name: &str) {
+        let index = self.tokens.borrow().iter().position(|each| *each == token);
+        if let Some(index) = index {
+            self.picker
+                .rename(index, name, &postio_ui::places::renaming_footer());
+        }
+    }
+
     pub fn connect_input(&self, handler: impl Fn(Input) + 'static) {
         self.handler.replace(Some(Rc::new(handler)));
     }
@@ -134,6 +160,12 @@ impl ControllerPicker {
                 })
                 .collect(),
         );
+        let current = view
+            .current
+            .and_then(|current| view.rows.iter().position(|row| row.token == current));
+        if let Some(index) = current {
+            self.picker.select(index);
+        }
     }
 
     pub fn close(&self) {
