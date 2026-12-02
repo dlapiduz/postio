@@ -1137,10 +1137,6 @@ button.postio-source-tab.postio-source-tab-on {
   color: var(--postio-dim);
 }
 
-.postio-settings-keys-search {
-  margin: 0 0 8px;
-}
-
 .postio-settings-keys-note {
   font-size: var(--postio-text-small);
   color: var(--postio-dim);

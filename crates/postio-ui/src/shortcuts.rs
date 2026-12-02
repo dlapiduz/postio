@@ -9,7 +9,6 @@ use crate::keymap::{Binding, Chord, Key, Modifiers};
 use crate::keymap_sheet::{self, Group};
 
 pub const TITLE: &str = "Shortcuts";
-pub const SEARCH_PLACEHOLDER: &str = "Search commands or keys";
 pub const NO_MATCHES: &str = "No command or key matches";
 pub const RECORDING: &str = "Press a key…";
 pub const RECORD_HINT: &str = "Press a key. Escape cancels.";
@@ -19,6 +18,14 @@ pub const CANCEL: &str = "Cancel";
 pub const RESET: &str = "Reset";
 pub const RESET_ALL: &str = "Reset all";
 pub const OTHER_GROUP: &str = "Everything else";
+
+pub fn command_query(find: &str) -> &str {
+    if crate::settings::Section::Keyboard.names(find) {
+        ""
+    } else {
+        find
+    }
+}
 
 pub fn second_key_hint(first: &str) -> String {
     format!("{first} then… Press a second key for a sequence, or Return to keep {first}.")

@@ -516,9 +516,10 @@ neutral selection and the ink.
 **What Focus shows.** Accounts, Filtering, Saved searches, Composing,
 Shortcuts, Sync & storage, Privacy and Config file. Appearance is not shown: every key it sets
 (`[ui]` theme, density, hover actions, avatars) is one Focus does not honour.
-Shortcuts lists the commands Focus offers, grouped as the cheat sheet groups them, with a
-search field, their keys, and a Reset on each changed one. Clicking a key records a new one
-(a bare key waits for a second to make a sequence); a key already taken asks before moving it.
+Shortcuts lists the commands Focus offers, grouped as the cheat sheet groups them, with
+their keys and a Reset on each changed one; "Find a setting" narrows it to the commands it
+names. Clicking a key records a new one (a bare key waits for a second to make a sequence); a
+key already taken asks before moving it, and the command it moves from keeps its other keys.
 Sync & storage
 has "Back up locally": a check per folder, under its account's address when
 there is more than one, cleared to skip that folder's backfill (ADR 0016).

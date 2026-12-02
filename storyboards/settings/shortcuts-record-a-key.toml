@@ -1,32 +1,33 @@
-# Changing a shortcut from Settings by keyboard alone (#2427): search the
-# Shortcuts page, Down to the first key found, Return to record, then the new
-# keys. A bare key waits for a second so a sequence can be recorded; a key
-# another command holds is asked about, and moving it costs that command
-# that key alone. Escape while recording cancels the recording, not Settings.
+# Changing a shortcut from Settings by keyboard alone (#2427): Settings'
+# one find field narrows the Shortcuts page to the commands it names, Down
+# reaches the first key found, Return records, then the new keys. A bare key
+# waits for a second so a sequence can be recorded; a key another command
+# holds is asked about, and moving it costs that command that key alone.
+# Escape while recording cancels the recording, not Settings.
 #
-# Starts in the page's search field (the preset), where a click or Tab puts
-# it: the runner cannot play GTK's own Tab between widgets.
+# Settings opens with the keyboard in "Find a setting" (screens.md,
+# "Settings"), so the typing lands there; the page has no search of its own.
 source = { kind = "design", ref = "none" }
 apps   = ["focus"]
-preset = "settings/shortcuts-search"
+preset = "settings/keyboard"
 
 [[step]]
 id     = "opened"
 wait   = { ms = 100 }
 check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Shortcuts" }
-expect = "Settings is open on Shortcuts with the keyboard in its search field: commands under the cheat sheet's group headings, each with its key."
+expect = "Settings is open on Shortcuts with the keyboard in Find a setting: commands under the cheat sheet's group headings, each with its keys, and no second search field on the page."
 
 [[step]]
 id     = "found"
-type   = "next message"
-check  = { keyboard.typing = true }
-expect = "The page narrows to the commands named Next message, each with its key: Next message with j."
+type   = "message"
+check  = { keyboard.typing = true, app.focus.settings.section = "Shortcuts", app.focus.settings.listed = "Shortcuts" }
+expect = "The sidebar narrows to Shortcuts, and the page to the commands with message in their names, each with its keys: Next message with j and Down, Previous message with k and Up."
 
 [[step]]
 id     = "on-key"
 key    = "Down"
 check  = { keyboard.typing = false, keyboard.reachable = true }
-expect = "Down leaves the search for Next message's key j, which wears the focus ring."
+expect = "Down leaves Find a setting for Next message's key j, which wears the focus ring."
 
 [[step]]
 id     = "recording"
@@ -57,7 +58,7 @@ check  = { keyboard.reachable = true }
 expect = "k is Previous message's: the note asks \"k is used by Previous message. Move k to Next message? Previous message keeps Up.\" in the page's reading type, with Move and Cancel under it wearing their Return and Escape caps, the keyboard on Move. Next message still shows j."
 
 [[step]]
-id     = "declined"
-key    = "Escape"
+id     = "moved"
+key    = "Return"
 check  = { keyboard.region = "settings", keyboard.reachable = true }
-expect = "Escape declines: the question goes, Settings stays open, and Next message keeps j with its key focused."
+expect = "Move: Next message's key reads k, with Down beside it, and Previous message keeps Up alone; its k is gone. The question is gone and the keyboard is on Next message's key."

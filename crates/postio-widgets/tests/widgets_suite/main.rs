@@ -992,6 +992,10 @@ const CASES: &[(&str, fn())] = &[
         settings_keys::reset_gives_one_command_its_default_back as fn(),
     ),
     (
+        "settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names",
+        settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names as fn(),
+    ),
+    (
         "settings_privacy::allowed_senders_render_as_rows_and_hide_when_there_are_none",
         settings_privacy::allowed_senders_render_as_rows_and_hide_when_there_are_none as fn(),
     ),

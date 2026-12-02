@@ -571,8 +571,6 @@ mod imp {
         pub capturing: RefCell<Option<CommandId>>,
         pub recorder: RefCell<postio_ui::shortcuts::Recorder>,
         pub(super) key_note: RefCell<Option<(CommandId, super::KeyNote)>>,
-        pub keys_query: RefCell<String>,
-        pub keys_search: gtk::SearchEntry,
         pub capture_controller_installed: Cell<bool>,
     }
 
@@ -707,8 +705,6 @@ mod imp {
                 capturing: RefCell::new(None),
                 recorder: RefCell::new(postio_ui::shortcuts::Recorder::default()),
                 key_note: RefCell::new(None),
-                keys_query: RefCell::new(String::new()),
-                keys_search: gtk::SearchEntry::new(),
                 capture_controller_installed: Cell::new(false),
             }
         }
@@ -3231,7 +3227,7 @@ impl SettingsPanel {
             &config.keys,
             postio_core::Frontend::Focus,
             postio_config::paths::Platform::host(),
-            &imp.keys_query.borrow(),
+            postio_ui::shortcuts::command_query(&imp.nav_query.borrow()),
         );
         if page.is_empty() {
             imp.keys_list
@@ -4149,10 +4145,6 @@ impl SettingsPanel {
         imp.search.clone()
     }
 
-    pub fn focus_shortcuts_search(&self) {
-        self.imp().keys_search.grab_focus();
-    }
-
     pub fn holds_the_keyboard(&self) -> bool {
         self.is_capturing() || self.imp().key_note.borrow().is_some()
     }
@@ -4246,21 +4238,26 @@ impl SettingsPanel {
     fn apply_search(&self, query: &str) {
         *self.imp().nav_query.borrow_mut() = query.trim().to_lowercase();
         self.imp().nav.invalidate_filter();
+        if self.imp().keys_list.first_child().is_some() {
+            self.redraw_keys();
+        }
     }
 
     fn matches_search(&self, section: Section) -> bool {
         let query = self.imp().nav_query.borrow();
-        if query.is_empty() {
-            return true;
-        }
-        let haystack = format!(
-            "{} {} {}",
-            section.label(),
-            section.description(),
-            section.keywords()
-        )
-        .to_lowercase();
-        query.split_whitespace().all(|word| haystack.contains(word))
+        section.names(&query) || (section == Section::Keyboard && self.finds_a_command(&query))
+    }
+
+    fn finds_a_command(&self, query: &str) -> bool {
+        Config::from_toml_str(&self.text()).is_ok_and(|config| {
+            !postio_ui::shortcuts::page(
+                &config.keys,
+                postio_core::Frontend::Focus,
+                postio_config::paths::Platform::host(),
+                query,
+            )
+            .is_empty()
+        })
     }
 
     pub fn set_narrow(&self, narrow: bool) {
@@ -4682,39 +4679,6 @@ impl SettingsPanel {
 
         self.build_agents_pane();
 
-        imp.keys_search
-            .set_placeholder_text(Some(postio_ui::shortcuts::SEARCH_PLACEHOLDER));
-        imp.keys_search.add_css_class("postio-settings-keys-search");
-        imp.keys_search.connect_search_changed(glib::clone!(
-            #[weak(rename_to = panel)]
-            self,
-            move |entry| {
-                *panel.imp().keys_query.borrow_mut() = entry.text().to_string();
-                panel.redraw_keys();
-            }
-        ));
-
-        let to_results = gtk::EventControllerKey::new();
-        to_results.connect_key_pressed(glib::clone!(
-            #[weak(rename_to = panel)]
-            self,
-            #[upgrade_or]
-            glib::Propagation::Proceed,
-            move |_, key, _, _| {
-                if key != gtk::gdk::Key::Down {
-                    return glib::Propagation::Proceed;
-                }
-                match panel.first_keycap() {
-                    Some(keycap) => {
-                        keycap.grab_focus();
-                        glib::Propagation::Stop
-                    }
-                    None => glib::Propagation::Proceed,
-                }
-            }
-        ));
-        imp.keys_search.add_controller(to_results);
-
         imp.keys_list.add_css_class("postio-settings-keys-list");
         imp.keys_list.set_selection_mode(gtk::SelectionMode::None);
         imp.keys_list
@@ -4747,7 +4711,6 @@ impl SettingsPanel {
         keys_actions.add_css_class("postio-settings-pane-actions");
         keys_actions.append(&reset_keys);
 
-        imp.keyboard_pane.append(&imp.keys_search);
         imp.keyboard_pane.append(&imp.keys_scroller);
         imp.keyboard_pane.append(&keys_actions);
 
@@ -4859,6 +4822,26 @@ impl SettingsPanel {
             self,
             move |entry| panel.apply_search(&entry.text())
         ));
+        let to_keys = gtk::EventControllerKey::new();
+        to_keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key != gtk::gdk::Key::Down || panel.current_section() != Section::Keyboard {
+                    return glib::Propagation::Proceed;
+                }
+                match panel.first_keycap() {
+                    Some(keycap) => {
+                        keycap.grab_focus();
+                        glib::Propagation::Stop
+                    }
+                    None => glib::Propagation::Proceed,
+                }
+            }
+        ));
+        imp.search.add_controller(to_keys);
         imp.header_bar.pack_start(&imp.search);
     }
 

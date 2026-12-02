@@ -155,6 +155,20 @@ impl Section {
         }
     }
 
+    pub fn names(self, query: &str) -> bool {
+        let haystack = format!(
+            "{} {} {}",
+            self.label(),
+            self.description(),
+            self.keywords()
+        )
+        .to_lowercase();
+        query
+            .to_lowercase()
+            .split_whitespace()
+            .all(|word| haystack.contains(word))
+    }
+
     /// Focus honours none of Appearance's `[ui]` keys, so a control there would change nothing
     /// visible.
     pub fn shown_in(self, frontend: postio_core::Frontend) -> bool {

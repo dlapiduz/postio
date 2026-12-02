@@ -114,6 +114,49 @@ pub fn reset_gives_one_command_its_default_back() {
     window.destroy();
 }
 
+pub fn find_a_setting_narrows_the_shortcuts_to_the_commands_it_names() {
+    let Some((window, panel)) = panel_with_text("") else {
+        return;
+    };
+    panel.show_section(postio_ui::settings::Section::Keyboard);
+    let every = rows(&panel).len();
+    assert!(
+        collect(
+            panel.upcast_ref::<gtk::Widget>(),
+            "postio-settings-keys-search"
+        )
+        .is_empty(),
+        "one search field: the page has none of its own"
+    );
+
+    panel.search_field().set_text("next message");
+    pump();
+    let titles: Vec<String> = rows(&panel).iter().map(title_in).collect();
+    assert!(titles.contains(&"Next message".to_owned()), "{titles:?}");
+    assert!(
+        titles
+            .iter()
+            .all(|title| title.to_lowercase().contains("next message")),
+        "{titles:?}"
+    );
+    assert!(
+        panel
+            .listed_sections()
+            .contains(&postio_ui::settings::Section::Keyboard),
+        "a command found keeps its page listed"
+    );
+
+    panel.search_field().set_text("shortcuts");
+    pump();
+    assert_eq!(
+        rows(&panel).len(),
+        every,
+        "the page's own name lists every command"
+    );
+
+    window.destroy();
+}
+
 fn press(panel: &SettingsPanel, chord: &str) {
     let chord: postio_ui::keymap::Chord = chord.parse().expect("a chord");
     let mut state = gdk::ModifierType::empty();

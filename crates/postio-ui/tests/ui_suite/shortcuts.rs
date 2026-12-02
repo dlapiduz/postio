@@ -328,3 +328,19 @@ fn a_key_held_through_an_override_names_that_command() {
         "{verdict:?}"
     );
 }
+
+#[test]
+fn find_a_setting_filters_the_commands_unless_it_names_the_page() {
+    assert_eq!(shortcuts::command_query("next message"), "next message");
+    assert_eq!(shortcuts::command_query("Shortcuts"), "");
+    assert_eq!(shortcuts::command_query("rebind"), "");
+}
+
+#[test]
+fn a_section_is_named_by_its_title_description_or_keywords_word_by_word() {
+    use postio_ui::settings::Section;
+    assert!(Section::Filtering.names("spam"));
+    assert!(Section::Keyboard.names("change key"));
+    assert!(Section::Keyboard.names(""));
+    assert!(!Section::Keyboard.names("next message"));
+}

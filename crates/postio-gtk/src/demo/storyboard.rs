@@ -145,11 +145,10 @@ pub enum Preset {
     Locked,
     AgentsShared,
     Vault,
-    ShortcutsSearch,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 23] = [
+    pub const ALL: [Preset; 22] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -172,7 +171,6 @@ impl Preset {
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
-        Preset::ShortcutsSearch,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
@@ -200,7 +198,6 @@ impl Preset {
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
-            Preset::ShortcutsSearch => "settings/shortcuts-search",
         }
     }
 
@@ -257,12 +254,6 @@ impl Preset {
                 Ok(())
             }
             Preset::Settings(section) => open_settings(window, section).map(drop),
-            Preset::ShortcutsSearch => {
-                let panel = open_settings(window, Section::Keyboard)?;
-                panel.focus_shortcuts_search();
-                pump(Duration::from_millis(100));
-                Ok(())
-            }
             Preset::FilteringOff | Preset::FilteringLists => {
                 let panel = open_settings(window, Section::Filtering)?;
                 let text = panel.text();
