@@ -63,8 +63,6 @@ impl ControllerPicker {
                         Picked::Renamed { index, name } => {
                             if let Some(token) = this.token_at(index) {
                                 let filter = name.trim().to_owned();
-                                // Before the filter follows the new name, as in the places: a
-                                // redraw retires the token.
                                 this.say(Input::PickerRenameTo { token, name });
                                 this.picker.entry().set_text(&filter);
                             }

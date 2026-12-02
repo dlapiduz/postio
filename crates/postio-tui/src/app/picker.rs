@@ -126,8 +126,6 @@ impl App {
                     return Vec::new();
                 };
                 let filter = name.trim().to_owned();
-                // Before the filter follows the new name, as in the places: a redraw retires the
-                // token.
                 let mut effects = self.tell(Told::PickerRenameTo { token, name });
                 if let Some(picker) = self.picker.as_mut() {
                     picker.filter_to(&filter);

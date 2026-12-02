@@ -72,7 +72,6 @@ pub struct PickerView {
     pub typed: String,
     pub hint: Option<String>,
     pub rows: Vec<PickerRow>,
-    /// The row to highlight; `None` is the first.
     pub current: Option<u64>,
     pub footnote: String,
 }
@@ -149,7 +148,6 @@ struct Open {
     folders: Vec<Mailbox>,
     taken: Vec<String>,
     recent: Vec<MailboxId>,
-    /// Highlighted once the folders are read again under its new name.
     renamed: Option<MailboxId>,
     draft: bool,
 }
@@ -391,7 +389,6 @@ impl Pickers {
             .map(|row| row.choice.clone())
     }
 
-    /// A row's folder when it is a person's own, which the folder verbs act on; never a role's.
     fn own_folder(&self, token: u64) -> Option<Mailbox> {
         let Some(Choice::Folder(id)) = self.choice(token) else {
             return None;

@@ -93,7 +93,6 @@ pub struct Picker {
     outside: RefCell<Option<(glib::WeakRef<gtk::Widget>, gtk::GestureClick)>>,
     /// Where the keyboard returns when the picker closes.
     before: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
-    /// The footnote a row being renamed covers, until the rename ends.
     renaming: RefCell<Option<String>>,
     me: RefCell<std::rc::Weak<Picker>>,
 }
@@ -415,7 +414,6 @@ impl Picker {
         self.rows.borrow().get(index).map(|row| row.name.clone())
     }
 
-    /// Turns a row into a field holding `name`: Return says `Picked::Renamed`, Escape keeps it.
     pub fn rename(&self, index: usize, name: &str, footnote: &str) {
         self.select(index);
         let Some(row) = self
@@ -524,7 +522,6 @@ impl Picker {
     /// In the field typing wins: a digit or space in a non-empty filter is text; in an empty one
     /// `1` and `Space` are the picker's.
     pub fn press(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
-        // The field renaming a row has the keyboard, Escape included.
         if self.renaming.borrow().is_some() {
             return false;
         }

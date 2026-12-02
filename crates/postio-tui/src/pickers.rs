@@ -59,14 +59,12 @@ impl Picker {
         self.renaming.as_mut().map(|(_, field)| field)
     }
 
-    /// The row's token and the name typed, ending the rename.
     pub fn end_rename(&mut self) -> Option<(u64, String)> {
         self.renaming
             .take()
             .map(|(token, field)| (token, field.value().to_owned()))
     }
 
-    /// The filter takes `text` as if typed.
     pub fn filter_to(&mut self, text: &str) {
         self.field = tui_input::Input::new(text.to_owned());
     }
