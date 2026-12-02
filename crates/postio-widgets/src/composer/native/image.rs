@@ -110,6 +110,11 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
                     gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_owned(bytes))
             {
                 picture.set_paintable(Some(&texture));
+                let line = inner.view.visible_rect().width()
+                    - inner.view.left_margin()
+                    - inner.view.right_margin();
+                let (wide, tall) = fitted((texture.width(), texture.height()), line);
+                picture.set_size_request(wide, tall);
             }
             super::a11y::name_object(&picture, if alt.is_empty() { "Image" } else { alt });
             picture.upcast()
@@ -123,6 +128,19 @@ fn widget(inner: &Inner, at: u32, run: &Run) -> gtk::Widget {
             rule.upcast()
         }
     }
+}
+
+const LINE_BEFORE_LAYOUT: i32 = 560;
+
+fn fitted((wide, tall): (i32, i32), line: i32) -> (i32, i32) {
+    let line = if line > 0 { line } else { LINE_BEFORE_LAYOUT };
+    if wide <= line || wide <= 0 {
+        return (wide, tall);
+    }
+    (
+        line,
+        (tall as i64 * line as i64 / wide as i64).max(1) as i32,
+    )
 }
 
 fn remote_chip(inner: &Inner, alt: &str, href: &postio_body::WebHref) -> gtk::Widget {

@@ -533,14 +533,20 @@ pub enum UiEvent {
         message: i64,
     },
     /// `[sync] notify` or `[sync] badge` changed while the app ran: read `notices` again and
-    /// repaint the badge.
-    /// Boundary-local.
+    /// repaint the badge. Boundary-local.
     NoticesChanged,
     FocusCalendar {
         screen: crate::focus_calendar::CalendarScreenFfi,
     },
     FocusOpenInBrowser {
         url: String,
+    },
+    FocusAddCalendarAccount {
+        view: Option<crate::focus_calendar_accounts::AddCalendarAccountFfi>,
+    },
+    FocusAddMailAccount,
+    FocusOpenSettings {
+        key: String,
     },
     FocusCalendarWindow {
         open: bool,

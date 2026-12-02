@@ -18,6 +18,7 @@ mod finder;
 mod focus;
 mod focus_bar;
 mod focus_calendar;
+mod focus_calendar_accounts;
 mod focus_compose;
 mod focus_contact_edit;
 mod focus_contact_merge;
@@ -85,8 +86,9 @@ pub use editor_conformance::{
     composer_conformance_written,
 };
 pub use editor_doc::{
-    EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi, EditorPatchFfi, EditorRunFfi,
-    EditorRunKindFfi,
+    CodeBlockFfi, CodeLanguageWordsFfi, EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi,
+    EditorPatchFfi, EditorRunFfi, EditorRunKindFfi, FormatGroupFfi, FormatPickerViewFfi,
+    FormatRowFfi, code_language_words,
 };
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};

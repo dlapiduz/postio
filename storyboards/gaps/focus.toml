@@ -171,10 +171,6 @@ command = "command_palette"
 context = "composer"
 reason  = "the composer's dialog has no arm for it; the palette is the inbox's bar"
 [[gap]]
-command = "inline_code"
-context = "composer"
-reason  = "an empty draft: the code mark waits for what is typed next, and the toolbar has no Code cap to light"
-[[gap]]
 command = "indent"
 context = "composer"
 reason  = "an empty draft's one paragraph is not a list item, so there is nothing to nest (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
@@ -186,6 +182,10 @@ reason  = "an empty draft's one paragraph is normal text already (flickers: the 
 command = "toggle_task"
 context = "composer"
 reason  = "an empty draft has no task to tick (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
+[[gap]]
+command = "paste_markdown"
+context = "composer"
+reason  = "the pass's clipboard is empty, so there is nothing to paste, as with an ordinary paste"
 [[gap]]
 command = "clear_formatting"
 context = "composer"

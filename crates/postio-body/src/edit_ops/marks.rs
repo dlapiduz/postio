@@ -144,7 +144,7 @@ pub(super) fn insert_image(
 pub(super) fn clear(blocks: &mut Vec<Block>, selection: &Selection) -> Option<Outcome> {
     let spans = if selection.is_collapsed() {
         let path = selection.head.path.clone();
-        let len = crate::position::text_len(block_at(blocks, &path)?)? as usize;
+        let len = crate::position::leaf_len(blocks, &path)? as usize;
         vec![(path, 0, len)]
     } else {
         covered(blocks, selection)
@@ -164,15 +164,14 @@ pub(super) fn clear(blocks: &mut Vec<Block>, selection: &Selection) -> Option<Ou
 
 fn covered(blocks: &[Block], selection: &Selection) -> Vec<(Vec<u32>, usize, usize)> {
     let (start, end) = (selection.start(), selection.end());
-    tree::leaves(blocks, start.top()..end.top() + 1)
+    tree::text_leaves(blocks, start.top()..end.top() + 1)
         .into_iter()
         .filter(|path| *path >= start.path && *path <= end.path)
         .filter_map(|path| {
-            let block = block_at(blocks, &path)?;
-            if matches!(block, Block::Code { .. }) {
+            if matches!(block_at(blocks, &path), Some(Block::Code { .. })) {
                 return None;
             }
-            let len = crate::position::text_len(block)? as usize;
+            let len = crate::position::leaf_len(blocks, &path)? as usize;
             let from = if path == start.path {
                 start.offset as usize
             } else {

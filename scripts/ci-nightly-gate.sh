@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # `Nightly is green`: fails a pull request while main's latest full run is red, unless the pull
 # request is labelled fixes-nightly. Env: GREEN and URL (from `Last nightly`), EVENT, PR,
-# GITHUB_REPOSITORY, GH_TOKEN. Tested by `scripts/tests/test-ci-nightly-gate.py`.
+# MERGE_GROUP_REF, GITHUB_REPOSITORY, GH_TOKEN. Tested by `scripts/tests/test-ci-nightly-gate.py`.
 set -euo pipefail
 
 echo "latest full run on main green: ${GREEN}"
@@ -9,7 +9,14 @@ if [ "${GREEN}" = "true" ]; then
     echo "main's full suite is green."
     exit 0
 fi
-if [ "${EVENT}" != "pull_request" ]; then
+# A merge group carries no pull request number; its queue ref names the one at its tip (ADR 0051).
+if [ "${EVENT}" = "merge_group" ]; then
+    PR=$(printf '%s' "${MERGE_GROUP_REF:-}" | sed -n 's|.*/pr-\([0-9][0-9]*\)-[^/]*$|\1|p')
+    if [ -z "$PR" ]; then
+        echo "::error::main is red and no pull request could be read from ${MERGE_GROUP_REF:-an empty ref}."
+        exit 1
+    fi
+elif [ "${EVENT}" != "pull_request" ]; then
     echo "main is red, and this is main's own run: the lock is for pull requests."
     exit 0
 fi

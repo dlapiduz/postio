@@ -10,6 +10,7 @@ import os
 final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
     var open: ((Int64, Int64?) -> Void)?
     var reminded: ((ReminderActionFfi, ReminderNotice) -> Void)?
+    var newMailPressed: ((NewMailActionFfi, [Int64]) -> Void)?
 
     private var asked = false
 
@@ -21,7 +22,7 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func start() {
         center?.delegate = self
-        registerReminders()
+        registerCategories()
         // Read at launch and whenever Postio returns to the front: the person may turn badges off
         // in System Settings.
         offerTheBadge()
@@ -91,18 +92,26 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    private func registerReminders() {
+    private func registerCategories() {
         guard let center else { return }
-        let actions = ReminderNotifier.buttons.map { button in
+        let reminderActions = ReminderNotifier.buttons.map { button in
             UNNotificationAction(
                 identifier: ReminderNotifier.identifier(of: button.action),
                 title: button.label,
                 options: button.action == .open ? [.foreground] : [])
         }
+        let newMailActions = NewMailNotifier.buttons.map { button in
+            UNNotificationAction(
+                identifier: NewMailNotifier.identifier(of: button.action),
+                title: button.label, options: [])
+        }
         center.setNotificationCategories([
             UNNotificationCategory(
-                identifier: ReminderNotifier.category, actions: actions,
-                intentIdentifiers: [], options: [])
+                identifier: ReminderNotifier.category, actions: reminderActions,
+                intentIdentifiers: [], options: []),
+            UNNotificationCategory(
+                identifier: NewMailNotifier.category, actions: newMailActions,
+                intentIdentifiers: [], options: []),
         ])
     }
 
@@ -130,11 +139,13 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         content.title = notification.title
         content.body = notification.body
         content.threadIdentifier = notification.thread
+        content.categoryIdentifier = NewMailNotifier.category
         // Ids only: anything extra in `userInfo` would be content leaving for the notification
         // database.
         content.userInfo = [
             Self.mailboxKey: notification.mailbox,
             Self.messageKey: notification.message as Any,
+            Self.messagesKey: notification.messages,
         ]
 
         let request = UNNotificationRequest(
@@ -170,8 +181,17 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         let info = response.notification.request.content.userInfo
-        if response.notification.request.content.categoryIdentifier == ReminderNotifier.category {
+        let category = response.notification.request.content.categoryIdentifier
+        if category == ReminderNotifier.category {
             await reminderPressed(response, info)
+            return
+        }
+        if category == NewMailNotifier.category,
+            let action = NewMailNotifier.action(of: response.actionIdentifier)
+        {
+            let messages = info[Self.messagesKey] as? [Int64] ?? []
+            let thread = response.notification.request.content.threadIdentifier
+            await newMailActionPressed(action, messages, thread)
             return
         }
         guard let mailbox = info[Self.mailboxKey] as? Int64 else { return }
@@ -182,6 +202,19 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
             NSApp.activate(ignoringOtherApps: true)
             open?(mailbox, message)
         }
+    }
+
+    // Not `nonisolated` like `reminderPressed`: `center` itself is not `Sendable`.
+    private func newMailActionPressed(
+        _ action: NewMailActionFfi, _ messages: [Int64], _ thread: String
+    ) async {
+        newMailPressed?(action, messages)
+        guard let center else { return }
+        let delivered = await center.deliveredNotifications()
+        let gone = delivered
+            .filter { $0.request.content.threadIdentifier == thread }
+            .map(\.request.identifier)
+        if !gone.isEmpty { center.removeDeliveredNotifications(withIdentifiers: gone) }
     }
 
     nonisolated private func reminderPressed(
@@ -210,6 +243,7 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
     // is waste.
     nonisolated private static let mailboxKey = "mailbox"
     nonisolated private static let messageKey = "message"
+    nonisolated private static let messagesKey = "messages"
     nonisolated private static let eventKey = "event"
     nonisolated private static let startsKey = "starts"
     nonisolated private static let dueKey = "due"

@@ -7097,6 +7097,22 @@ impl FocusWindow {
                 "focus.composer.not_attached".to_owned(),
                 serde_json::json!(composer.not_attached()),
             );
+            app.insert(
+                "focus.composer.pictures".to_owned(),
+                serde_json::json!(composer.pictures_drawn().join(" ")),
+            );
+            app.insert(
+                "focus.composer.attachments".to_owned(),
+                serde_json::json!(
+                    composer
+                        .draft()
+                        .attachments
+                        .iter()
+                        .filter_map(|attachment| attachment.filename.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
             if let Some(drawn) = self
                 .compose_dialog()
                 .and_then(|dialog| dialog.child())

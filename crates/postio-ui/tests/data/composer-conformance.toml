@@ -77,3 +77,25 @@ name = "a composition into a list item commits as typed text"
 start = "<ul><li>a</li></ul>"
 steps = [{ mark = "に" }, { mark = "にほ" }, { mark = "にほん" }, { commit = "日本語" }]
 expect = "<ul><li><p>a日本語</p></li></ul>"
+
+[[case]]
+name = "a pipe row, Return and a delimiter row make a table"
+steps = [{ text = "| Item | Qty |" }, { key = "Return" }, { text = "|---|--:|" }, { key = "Return" }, { text = "milk" }, { key = "Tab" }, { text = "2" }]
+expect = "<table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr><th>Item</th><th align=\"right\">Qty</th></tr></thead><tbody><tr><td>milk</td><td align=\"right\">2</td></tr></tbody></table><p><br></p>"
+
+[[case]]
+name = "Tab in the last cell adds a row and Return on its empty twin leaves the table"
+start = "<table><tr><th>A</th></tr><tr><td>a</td></tr></table>"
+steps = [{ key = "Tab" }, { text = "b" }, { key = "Return" }, { key = "Return" }, { text = "after" }]
+expect = "<p><br></p><table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr><th>A</th></tr></thead><tbody><tr><td>a</td></tr><tr><td>b</td></tr></tbody></table><p>after</p>"
+
+[[case]]
+name = "table outside a table puts a two-by-two table at the caret"
+steps = [{ command = "table" }, { text = "Item" }, { key = "Tab" }, { text = "Qty" }, { key = "Tab" }, { text = "milk" }]
+expect = "<table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr><th>Item</th><th>Qty</th></tr></thead><tbody><tr><td>milk</td><td></td></tr></tbody></table><p><br></p>"
+
+[[case]]
+name = "the table picker's commands add, align and delete"
+start = "<table><tr><th>Item</th></tr><tr><td>milk</td></tr></table>"
+steps = [{ command = "table_column_right" }, { command = "table_align_center" }, { text = "2" }, { command = "table_row_above" }, { text = "oat" }, { command = "table_delete_row" }]
+expect = "<p><br></p><table border=\"1\" cellpadding=\"6\" cellspacing=\"0\"><thead><tr><th>Item</th><th align=\"center\"></th></tr></thead><tbody><tr><td>milk</td><td align=\"center\">2</td></tr></tbody></table>"

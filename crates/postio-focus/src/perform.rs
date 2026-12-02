@@ -22,6 +22,10 @@ pub fn perform_now(client: &Client, request: Request) -> Result<Reply, Request> 
             client.note_removed(mailbox, messages);
             Ok(Reply::Noted)
         }
+        Request::RememberPlace(place) => {
+            client.keep_last_place(place);
+            Ok(Reply::Noted)
+        }
         // Only ever one of `file_copies`' own: a path from anywhere else is left alone.
         Request::RemoveCopy(path) => {
             crate::results::remove_copy(&path);
@@ -122,6 +126,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         }
         Request::Surfaced => {
             Reply::Surfaced(client.surfaced().await.map_err(|error| error.to_string()))
+        }
+        Request::RememberPlace(place) => {
+            client.keep_last_place(place);
+            Reply::Noted
         }
         Request::NoteRemoved { mailbox, messages } => {
             client.note_removed(mailbox, messages);
@@ -381,12 +389,6 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
             tracing::warn!(%error, "Focus could not read where it was left");
             None
         })),
-        Request::RememberPlace(place) => {
-            if let Err(error) = client.set_last_place(place).await {
-                tracing::warn!(%error, "Focus could not keep where it is");
-            }
-            Reply::Noted
-        }
         Request::Labels {
             message,
             account,
@@ -1144,6 +1146,27 @@ mod tests {
         for left_out in [MailboxRole::Drafts, MailboxRole::Junk, MailboxRole::Trash] {
             assert_eq!(held(left_out), 0, "{left_out:?} is not searched (#1523)");
         }
+    }
+
+    #[test]
+    fn places_are_kept_now_in_the_order_they_were_left() {
+        use postio_model::{FocusScope, LastPlace, ListScope};
+        let (client, transport) = client(Vec::new());
+        let inbox = LastPlace::Scope(ListScope::Focus(FocusScope::Inbox));
+        let flagged = LastPlace::Scope(ListScope::Focus(FocusScope::Flagged));
+        for place in [&inbox, &flagged] {
+            assert!(
+                matches!(
+                    perform_now(&client, Request::RememberPlace(place.clone())),
+                    Ok(Reply::Noted)
+                ),
+                "spawned, two places race and the earlier can land last"
+            );
+        }
+        assert_eq!(
+            *transport.asked.lock().unwrap(),
+            vec![Req::SetLastPlace(inbox), Req::SetLastPlace(flagged)]
+        );
     }
 
     #[test]

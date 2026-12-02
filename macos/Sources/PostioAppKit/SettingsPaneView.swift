@@ -890,8 +890,7 @@ public struct SettingsPaneView: View {
 
     /// Read-only: rebinding is `[keys]` and the pane says where; a picker that looked editable and
     /// wrote nothing would be worse.
-    /// Bindings come from the session so a rebound key shows; with no session the defaults stand
-    /// in.
+    /// Bindings come from the session so a rebound key shows; with no session the defaults stand in.
     @ViewBuilder private var keyboard: some View {
         ScrollView {
             VStack(alignment: .leading, spacing: PostioTokens.space6) {

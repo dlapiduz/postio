@@ -51,6 +51,7 @@ pub enum UiContext {
     CalendarConflict,
     ComposerWindow,
     Proposal,
+    TablePicker,
 }
 
 impl From<postio_core::Context> for UiContext {
@@ -83,6 +84,7 @@ impl From<postio_core::Context> for UiContext {
             Context::CalendarConflict => UiContext::CalendarConflict,
             Context::ComposerWindow => UiContext::ComposerWindow,
             Context::Proposal => UiContext::Proposal,
+            Context::TablePicker => UiContext::TablePicker,
         }
     }
 }
@@ -120,6 +122,7 @@ impl From<UiContext> for postio_core::Context {
             UiContext::CalendarConflict => Context::CalendarConflict,
             UiContext::ComposerWindow => Context::ComposerWindow,
             UiContext::Proposal => Context::Proposal,
+            UiContext::TablePicker => Context::TablePicker,
         }
     }
 }
@@ -320,6 +323,9 @@ pub const INTERCEPTED: &[postio_core::CommandId] = {
         C::Table,
         C::ClearFormatting,
         C::LineBreak,
+        C::PasteMarkdown,
+        C::CodeLanguage,
+        C::Formatting,
         // The panels for a vCard: a file is read or written only through a
         // panel the user used, which this frontend presents (spec 011 S11).
         C::ContactsImport,

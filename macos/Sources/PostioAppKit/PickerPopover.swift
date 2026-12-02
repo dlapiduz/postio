@@ -32,8 +32,7 @@ public final class PickerPopover: NSObject, NSPopoverDelegate, NSSearchFieldDele
             PickerFieldHost(field: kind == .filter ? filter : date)
         })
         super.init()
-        // The popover's size is set from `sizeThatFits`, never left to the
-        // content's constraints.
+        // The popover's size is set from `sizeThatFits`, never left to the content's constraints.
         hosting.sizingOptions = []
 
         filter.delegate = self
