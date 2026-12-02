@@ -286,8 +286,8 @@ pub fn settings(
     .into_iter()
     .map(|default_for| {
         let label = match default_for {
-            None => "Not a default".to_owned(),
-            Some(default_for) => format!("Default {}", marks.said(default_for)),
+            None => "Not for new events".to_owned(),
+            Some(default_for) => format!("New events {}", marks.said(default_for)),
         };
         (default_for, label)
     })
@@ -302,7 +302,11 @@ pub fn settings(
         groups: grouped(calendars, addresses)
             .into_iter()
             .map(|(heading, rows)| SettingsGroup {
-                heading,
+                heading: if rows.iter().all(|calendar| calendar.account.is_none()) {
+                    String::new()
+                } else {
+                    heading
+                },
                 rows: rows
                     .into_iter()
                     .map(|calendar| SettingsRow {

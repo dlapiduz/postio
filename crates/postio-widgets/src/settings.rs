@@ -1781,7 +1781,9 @@ impl SettingsPanel {
             }
         }
         for heading in &view.groups {
-            group.section(&heading.heading);
+            if !heading.heading.is_empty() {
+                group.section(&heading.heading);
+            }
             for row in &heading.rows {
                 let line = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
                 line.add_css_class("postio-settings-switch-row");
