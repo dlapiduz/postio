@@ -2,7 +2,7 @@
 //! pool size), taken as parts by `postio-runtime` so tests can substitute them.
 //! Nothing here dials: `ImapBackend::new` opens no connection, so Postio starts and says so with no
 //! network.
-//! `NetworkSource::NetworkManager` is asked for here, not defaulted in the engine, so tests behave
+//! `NetworkSource::SystemBus` is asked for here, not defaulted in the engine, so tests behave
 //! the same on a desktop and in CI; an engine over `Wiring::with_mail` does not ask.
 
 use std::sync::Arc;
@@ -88,7 +88,7 @@ pub fn start(account: &Account, wiring: &Wiring) -> Option<Engine> {
 fn network_for(mail: Option<&crate::MailOverride>) -> NetworkSource {
     match mail {
         Some(_) => NetworkSource::Ignored,
-        None => NetworkSource::NetworkManager,
+        None => NetworkSource::SystemBus,
     }
 }
 
@@ -270,7 +270,7 @@ mod tests {
             )),
         };
         assert_eq!(network_for(Some(&mail)), NetworkSource::Ignored);
-        assert_eq!(network_for(None), NetworkSource::NetworkManager);
+        assert_eq!(network_for(None), NetworkSource::SystemBus);
     }
 
     #[test]

@@ -51,6 +51,16 @@ fn an_adopted_engine_reaches_the_slot_that_refresh_reads() {
 }
 
 #[test]
+fn sleep_and_wake_reach_every_running_engine() {
+    let session = session();
+    assert_eq!(session.system_did_wake(), 0, "no engine, nobody to tell");
+    session.adopt_mock_engine_for_test();
+    assert_eq!(session.system_will_sleep(), 1);
+    assert_eq!(session.system_did_wake(), 1);
+    session.shutdown();
+}
+
+#[test]
 fn connection_state_reaches_the_frontend() {
     // Connecting, offline and failing must cross, or the frontend cannot say whether to wait or
     // give up.
