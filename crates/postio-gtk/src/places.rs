@@ -372,7 +372,6 @@ impl Places {
         self.entry.grab_focus();
     }
 
-    /// A popup past the window's edge is cut off by the compositor, footer first (#2437).
     fn fit(&self) {
         let Some(anchor) = self.popover.parent() else {
             return;
@@ -482,14 +481,12 @@ impl Places {
             .any(|child| child.has_css_class("focus-places-empty") && child.is_mapped())
     }
 
-    /// Where the popover ends, in `window`'s coordinates.
     pub fn bottom_in(&self, window: &impl IsA<gtk::Widget>) -> Option<f32> {
         let anchor = self.popover.parent()?;
         let bounds = anchor.compute_bounds(window)?;
         Some(bounds.y() + bounds.height() + self.popover.height() as f32)
     }
 
-    /// The footer is drawn whole inside the popover.
     pub fn footer_in_view(&self) -> bool {
         let Some(child) = self.popover.child() else {
             return false;
