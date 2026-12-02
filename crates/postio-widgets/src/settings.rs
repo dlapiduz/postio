@@ -3220,6 +3220,12 @@ impl SettingsPanel {
         let Ok(config) = Config::from_toml_str(&self.text()) else {
             return;
         };
+        if let Some(reset_all) = find_class(
+            imp.keyboard_pane.upcast_ref(),
+            "postio-settings-keys-reset-all",
+        ) {
+            reset_all.set_sensitive(!config.keys.is_empty());
+        }
         clear_rows(&imp.keys_list);
         let page = postio_ui::shortcuts::page(
             &config.keys,
@@ -3357,13 +3363,18 @@ impl SettingsPanel {
             move |_| panel.reset_key(command)
         ));
 
-        let note_text = note.as_ref().map(|note| match note {
-            KeyNote::Second(first) => words::second_key_hint(first),
-            KeyNote::Invalid(reason) => reason.clone(),
-            KeyNote::Ask { question, .. } => question.clone(),
-        });
+        let note_text = match &note {
+            Some(KeyNote::Second(first)) => Some(words::second_key_hint(first)),
+            Some(KeyNote::Invalid(reason)) => Some(reason.clone()),
+            Some(KeyNote::Ask { question, .. }) => Some(question.clone()),
+            None if capturing => Some(words::RECORD_HINT.to_owned()),
+            None => None,
+        };
         let note_label = gtk::Label::new(note_text.as_deref());
         note_label.add_css_class("postio-settings-keys-note");
+        if matches!(note, Some(KeyNote::Ask { .. } | KeyNote::Invalid(_))) {
+            note_label.add_css_class("postio-settings-keys-question");
+        }
         note_label.set_xalign(0.0);
         note_label.set_wrap(true);
         note_label.set_visible(note_text.is_some());
@@ -3387,7 +3398,8 @@ impl SettingsPanel {
 
     fn ask_buttons(&self, command: CommandId, binding: String) -> gtk::Box {
         use postio_ui::shortcuts as words;
-        let move_key = gtk::Button::with_label(words::MOVE);
+        let move_key = gtk::Button::new();
+        crate::widgets::keyhint::dress(&move_key, words::MOVE, Some("Return"));
         move_key.add_css_class("postio-settings-keys-move");
         crate::widgets::button::style(
             &move_key,
@@ -3399,7 +3411,8 @@ impl SettingsPanel {
             self,
             move |_| panel.move_key(command, &binding)
         ));
-        let cancel = gtk::Button::with_label(words::CANCEL);
+        let cancel = gtk::Button::new();
+        crate::widgets::keyhint::dress(&cancel, words::CANCEL, Some("Escape"));
         cancel.add_css_class("postio-settings-keys-cancel");
         crate::widgets::button::style(
             &cancel,

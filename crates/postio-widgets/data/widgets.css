@@ -1122,3 +1122,8 @@ button.postio-source-tab.postio-source-tab-on {
 .postio-settings-keys-ask {
   margin-top: 4px;
 }
+
+.postio-settings-keys-note.postio-settings-keys-question {
+  font-size: var(--postio-text-ui);
+  color: var(--postio-ink);
+}
