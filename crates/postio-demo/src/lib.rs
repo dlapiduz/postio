@@ -28,10 +28,11 @@ pub enum Seed {
     Source,
     Signed,
     Proposal,
+    LeftInFlagged,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 15] = [
+    pub const ALL: [Seed; 16] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -47,6 +48,7 @@ impl Seed {
         Seed::Source,
         Seed::Signed,
         Seed::Proposal,
+        Seed::LeftInFlagged,
     ];
 
     pub fn id(self) -> &'static str {
@@ -66,6 +68,7 @@ impl Seed {
             Seed::Source => "source",
             Seed::Signed => "signed",
             Seed::Proposal => "proposal",
+            Seed::LeftInFlagged => "left-in-flagged",
         }
     }
 
@@ -106,9 +109,20 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::Backfilling
         | Seed::Source
         | Seed::Signed
-        | Seed::Proposal => {
+        | Seed::Proposal
+        | Seed::LeftInFlagged => {
             let (database, account) = demo().await;
             match seed {
+                Seed::LeftInFlagged => {
+                    let connection = database.connect().await.expect("a connection");
+                    let place = postio_model::LastPlace::Scope(postio_model::ListScope::Focus(
+                        postio_model::FocusScope::Flagged,
+                    ));
+                    postio_storage::repository::SettingsRepository::new(&connection)
+                        .set("focus.place", &serde_json::to_string(&place).expect("json"))
+                        .await
+                        .expect("the place is kept");
+                }
                 Seed::LongNewsletter => treatment_demo(&database, account, "30").await,
                 Seed::Source => {
                     source_demo(&database, account, SOURCE).await;
