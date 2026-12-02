@@ -26,5 +26,5 @@ expect  = "The ring is on Design sync, hatched because it is an invitation not y
 [[step]]
 id      = "accepted"
 key     = "y"
-check   = { app.focus.calendar.view = "plan" }
+check   = { notice.text = "Accepted" }
 expect  = "Design sync is no longer hatched: it reads as accepted, and a notice says it was accepted with Undo and its key. No notice says the invitation cannot be answered."
