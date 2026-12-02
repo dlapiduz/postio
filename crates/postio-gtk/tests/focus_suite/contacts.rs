@@ -284,7 +284,7 @@ pub fn blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_o
         let dialog = window.controller_confirmation().expect("the offer");
         assert_eq!(
             dialog.heading().as_deref(),
-            Some("Move their mail to Blocked?")
+            Some("Move mail from Ada Moreno to Blocked?")
         );
         dialog.emit_by_name::<()>("response", &[&"yes"]);
         assert!(

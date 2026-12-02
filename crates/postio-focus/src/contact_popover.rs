@@ -188,6 +188,7 @@ impl FocusController {
             return Vec::new();
         }
         glance.arrival = arrival;
+        let name = glance.person.display_name().to_owned();
         let address = popover.address.clone();
         let command = Command::ContactSetArrival {
             address: address.clone(),
@@ -201,7 +202,7 @@ impl FocusController {
         let mut steps = self.close_contact_popover();
         steps.extend(self.verbs.post(command));
         steps.push(self.ask_first(
-            words::BLOCK_SWEEP_HEADING.to_owned(),
+            words::block_sweep_heading(&name),
             words::BLOCK_SWEEP_BODY.to_owned(),
             words::BLOCK_SWEEP_ACTION.to_owned(),
             false,

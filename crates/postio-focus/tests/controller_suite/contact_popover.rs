@@ -245,6 +245,10 @@ fn blocking_puts_the_popover_away_and_offers_to_move_what_they_already_sent() {
             _ => None,
         })
         .expect("the move is offered");
+    assert_eq!(
+        confirm.heading, "Move mail from Ada Moreno to Blocked?",
+        "it names whose"
+    );
     assert_eq!(confirm.confirm, "Move to Blocked");
     assert!(!confirm.destructive, "a move undoes");
 

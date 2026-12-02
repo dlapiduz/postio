@@ -31,12 +31,13 @@ expect  = "Filtered out is chosen."
 id      = "block"
 command = "contact_arrival_next"
 check   = { overlay.kind = "dialog", overlay.mode = "confirm", keyboard.region = "dialog" }
-expect  = "Blocked: the popover goes, and a dialog asks \"Move their mail to Blocked?\" with Cancel and \"Move to Blocked\", the default, drawn plain."
+expect  = "Blocked: the popover goes, and a dialog asks \"Move mail from <the sender's name> to Blocked?\" with Cancel and \"Move to Blocked\", the default, drawn plain."
 
 [[step]]
 id      = "accept"
 key     = "Return"
-check   = { keyboard.region = "list" }
+settle  = { until = { notice.text = "Moved 2 messages" } }
+check   = { keyboard.region = "list", rows.count = 60 }
 expect  = "Their mail leaves the list for a Blocked folder, and a toast says what moved, with Undo."
 
 [[step]]
