@@ -1,6 +1,6 @@
 use postio_ffi::{
     CodeBlockFfi, ConformanceStepFfi as Step, EditorChangeFfi, EditorDoc, EditorRunKindFfi,
-    composer_conformance_cases, composer_conformance_written,
+    FormatRowFfi, composer_conformance_cases, composer_conformance_written,
 };
 
 #[derive(Default)]
@@ -192,6 +192,52 @@ fn code_language_crosses_the_caret_and_the_change_both_ways() {
         doc.code_language_at_caret(),
         Some(CodeBlockFfi { language: None })
     );
+}
+
+#[test]
+fn the_formatting_picker_names_the_caret_and_filters_its_rows() {
+    let doc = EditorDoc::new();
+    doc.load("<p><b>bo</b>ld plain</p>".into());
+    doc.select(1, 1);
+    let view = doc.format_picker("".to_owned());
+    assert_eq!(view.title, "Formatting");
+    assert_eq!(view.acts_on, "Paragraph");
+    assert!(view.empty.is_none());
+    let bold = view
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find(|row| row.command == "bold")
+        .expect("bold is a row");
+    assert!(bold.in_force, "the caret sits inside the bold run");
+    assert_eq!(bold.unavailable, None);
+
+    let strikethrough = view
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .find(|row| row.command == "strikethrough")
+        .expect("strikethrough is a row");
+    assert!(!strikethrough.in_force);
+
+    let filtered = doc.format_picker("str".to_owned());
+    let rows: Vec<&FormatRowFfi> = filtered
+        .groups
+        .iter()
+        .flat_map(|group| &group.rows)
+        .collect();
+    assert_eq!(
+        rows.iter()
+            .map(|row| row.command.as_str())
+            .collect::<Vec<_>>(),
+        vec!["strikethrough"],
+        "the sequence or the title matches, not only the command"
+    );
+    assert!(filtered.empty.is_none());
+
+    let none = doc.format_picker("xyz".to_owned());
+    assert!(none.groups.is_empty());
+    assert!(none.empty.is_some());
 }
 
 #[test]
