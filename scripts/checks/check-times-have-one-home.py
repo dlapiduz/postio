@@ -8,8 +8,8 @@ else ignores it.
 
 This fails on an hour or AM/PM directive (`%H`, `%I`, `%p`, `%R`, `%T`, ...) or
 a hand-rolled `{:02}:{:02}` clock in a string literal, in the crates that draw
-for a person, outside the module. Test modules (after `#[cfg(test)]`) may pin a
-pattern to assert against.
+for a person, outside the module. The item a `#[cfg(test)]` marks may pin a
+pattern to assert against; code after it is checked.
 
 Fix: call `postio_ui::times::time` or one of its shapes (`weekday_time`,
 `day_time`, `span`, ...). A time a person types, or one written into mail sent
@@ -31,10 +31,20 @@ HOUR = re.compile(r"%[-_0^#]?[HIklpPrRTX]|\{:02\}:\{:02\}")
 
 def offences(path: Path, rel: str) -> list[str]:
     found = []
+    # Inside a `#[cfg(test)]` item: None outside, else the brace depth so far (0 before its `{`).
+    testing = None
     for number, line in enumerate(path.read_text(encoding="utf-8").splitlines(), 1):
         if line.strip().startswith("#[cfg(test)]"):
-            break
+            testing = 0
+            continue
         if line.lstrip().startswith("//"):
+            continue
+        if testing is not None:
+            code = LITERAL.sub('""', line)
+            opened = testing > 0 or "{" in code
+            testing += code.count("{") - code.count("}")
+            if opened and testing <= 0:
+                testing = None
             continue
         for literal in LITERAL.findall(line):
             if HOUR.search(literal):

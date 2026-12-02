@@ -436,7 +436,7 @@ pub fn reminder(
     missed: bool,
     zone: &jiff::tz::TimeZone,
 ) -> ReminderNotice {
-    let at = starts.to_zoned_datetime(zone.clone()).strftime("%H:%M");
+    let at = crate::times::time(starts.to_zoned_datetime(zone.clone()).time());
     let body = if missed {
         format!("While Postio was closed: {title} at {at}")
     } else {
