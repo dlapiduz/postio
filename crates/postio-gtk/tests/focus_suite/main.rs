@@ -126,6 +126,10 @@ const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
     (
+        "first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves",
+        first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves as fn(),
+    ),
+    (
         "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
         first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
     ),
