@@ -253,3 +253,16 @@ pub fn the_toolbar_ends_with_formatting_and_teaches_the_new_marks() {
         "the button opens the picker"
     );
 }
+
+pub fn the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_seen() {
+    let window = Window::default();
+    let composer = opened(&window, "<h2>Plan</h2>");
+    composer.test_select_body(0, 2, 2);
+    let picker = formatting(&composer);
+    drain();
+    assert_eq!(
+        picker.selected_name().as_deref(),
+        Some("Heading 2"),
+        "the highlight is on the checked block row it scrolled to"
+    );
+}

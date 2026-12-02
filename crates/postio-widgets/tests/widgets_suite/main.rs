@@ -186,6 +186,10 @@ const CASES: &[(&str, fn())] = &[
         composer_pickers::the_toolbar_ends_with_formatting_and_teaches_the_new_marks as fn(),
     ),
     (
+        "composer_pickers::the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_seen",
+        composer_pickers::the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_seen as fn(),
+    ),
+    (
         "composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four",
         composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four as fn(),
     ),

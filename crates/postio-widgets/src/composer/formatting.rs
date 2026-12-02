@@ -93,7 +93,7 @@ impl FormattingPicker {
         self.picker.open(parent, at);
         let block = self.shown.borrow().iter().rposition(|row| row.in_force);
         if let Some(block) = block {
-            self.picker.reveal(block);
+            self.picker.select_and_reveal(block);
         }
     }
 

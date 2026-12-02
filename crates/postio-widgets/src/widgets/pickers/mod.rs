@@ -49,7 +49,6 @@ pub struct Row {
     /// The first four numbered rows answer to `1`-`4`, in order.
     pub numbered: bool,
     pub checked: bool,
-    /// The command the row runs, whose key is drawn at its right.
     pub command: Option<CommandId>,
 }
 
@@ -257,7 +256,6 @@ impl Picker {
         self.handler.replace(Some(Rc::new(handler)));
     }
 
-    /// A key the frame does not answer; the handler says whether it did.
     pub fn connect_unanswered(
         &self,
         handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
@@ -265,9 +263,8 @@ impl Picker {
         self.unanswered.replace(Some(Rc::new(handler)));
     }
 
-    /// `(digit, row)` pairs that replace `1`-`4` choosing the numbered rows; empty restores them.
-    pub fn set_digits(&self, digits: Vec<(usize, usize)>) {
-        self.digits.replace(digits);
+    pub fn set_digits(&self, digit_to_row: Vec<(usize, usize)>) {
+        self.digits.replace(digit_to_row);
     }
 
     pub fn connect_field_changed(&self, handler: impl Fn(&str) + 'static) {
@@ -304,10 +301,11 @@ impl Picker {
 
     pub fn set_list_height(&self, px: i32) {
         self.scrolled.set_max_content_height(px);
+        self.scrolled.set_overlay_scrolling(false);
     }
 
-    /// Scrolls `index`'s row into view once the open popover has laid it out.
-    pub fn reveal(&self, index: usize) {
+    pub fn select_and_reveal(&self, index: usize) {
+        self.select(index);
         let Some(at) = self
             .shown
             .borrow()

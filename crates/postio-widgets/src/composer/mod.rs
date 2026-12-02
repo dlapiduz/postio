@@ -2997,8 +2997,6 @@ impl Composer {
         bin.set_width_request(TOOLBAR_ICONS_ONLY);
         bin.set_height_request(26);
         bin.set_child(Some(&toolbar));
-        // Buttons leave from the right, keeping their caps; Link and Image stay in the picker and
-        // Attach in the action row. Only the last matching breakpoint applies.
         let crowded = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             f64::from(TOOLBAR_WITH_CAPS - 1),
