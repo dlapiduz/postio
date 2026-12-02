@@ -497,7 +497,6 @@ impl FocusDriver {
         self
     }
 
-    /// A row carries the time it was built with, and the clock has moved under it (#2356).
     fn remake_times(&self) {
         for held in self
             .list

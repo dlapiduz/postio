@@ -100,8 +100,7 @@ pub struct ReminderButtonFfi {
     pub action: ReminderActionFfi,
 }
 
-/// The buttons a reminder's notification carries, in order; free, so a category is registered
-/// before any session opens (ADR 0014).
+/// In order, and free so a category is registered before any session opens (ADR 0014).
 #[uniffi::export]
 pub fn reminder_actions() -> Vec<ReminderButtonFfi> {
     notify::REMINDER_ACTIONS
