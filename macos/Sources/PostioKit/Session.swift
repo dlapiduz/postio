@@ -61,6 +61,9 @@ public final class PostioSession {
 
     public func openFocus(_ scope: FocusScopeFfi) { inner.openFocus(scope: scope) }
 
+    /// The first list of a start: it names the place it opens with `FocusPlace`, as navigation does.
+    public func resumeFocus() { inner.resumeFocus() }
+
     /// Nothing moves until the controller answers with `FocusCursor`.
     public func focusPoint(_ position: Int) {
         guard let row = UInt32(exactly: position) else { return }
