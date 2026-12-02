@@ -253,6 +253,15 @@ public final class PostioSession {
 
     public func focusRestoreCalendarWindow() { inner.focusRestoreCalendarWindow() }
 
+    public func focusReminderOpen(_ notice: ReminderNotice) {
+        inner.focusReminderOpen(event: notice.event, startsMs: notice.startsMs)
+    }
+
+    public func focusReminderSnooze(_ notice: ReminderNotice) {
+        inner.focusReminderSnooze(
+            event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
+    }
+
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
@@ -403,8 +412,7 @@ public final class PostioSession {
 
 
     /// One call, one body load and one render for everything the pane asks about a message (#1589).
-    /// `nonisolated`: call from a task and publish the answer; the drawing actor must not pay for a
-    /// render.
+    /// `nonisolated`: call from a task and publish the answer; the drawing actor must not pay for a render.
     public nonisolated func messageFacts(_ message: Int64) -> MessageFactsFfi {
         inner.messageFacts(message: message)
     }
@@ -545,8 +553,7 @@ public final class PostioSession {
         MenuPlan.accelerator(among: bindings(for: command))
     }
 
-    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does
-    /// `⌘R`.
+    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does `⌘R`.
     public func bindings(for command: String) -> [String] {
         inner.bindingsFor(command: command)
     }
@@ -561,8 +568,7 @@ public final class PostioSession {
         inner.richHtmlOf(text: text)
     }
 
-    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers
-    /// agree.
+    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers agree.
     public func narrowPaste(_ html: String) -> PastedFfi {
         inner.narrowPaste(html: html)
     }
@@ -578,8 +584,7 @@ public final class PostioSession {
     }
 
 
-    /// Always allow this address's remote images, across restarts.
-    ///
+    /// Always allow this address's remote images, across restarts. 
     /// POSTIO-CONSENT: only ever from the popover's own item, which names
     /// the address it is about.
     public func allowSender(_ address: String) { inner.allowSender(address: address) }

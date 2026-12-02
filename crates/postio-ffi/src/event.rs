@@ -68,8 +68,7 @@ pub enum UiEvent {
         messages: Vec<i64>,
     },
     /// An open thread window or expansion re-reads its `ThreadView`; `members_added` drives the
-    /// new-reply banner.
-    /// Once per thread per pass.
+    /// new-reply banner. Once per thread per pass.
     ThreadChanged {
         account: i64,
         thread: i64,
@@ -143,8 +142,7 @@ pub enum UiEvent {
         /// "3 selected", or nothing with nothing selected.
         summary: Option<String>,
     },
-    /// The list's one heading while `!` narrows it, or back to the day
-    /// headings with none.
+    /// The list's one heading while `!` narrows it, or back to the day headings with none.
     FocusHeading {
         /// "Has action · 7".
         text: Option<String>,

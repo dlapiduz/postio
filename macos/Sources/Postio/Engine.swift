@@ -139,6 +139,13 @@ final class Engine {
             }
             notifications.start()
             notifications.open = { _, _ in }
+            notifications.reminded = { [weak self] action, notice in
+                guard let session = self?.session else { return }
+                switch action {
+                case .open: session.focusReminderOpen(notice)
+                case .snooze: session.focusReminderSnooze(notice)
+                }
+            }
             consumeEvents(from: session)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
@@ -1444,6 +1451,8 @@ final class Engine {
         case let .newMail(account, mailbox, messages):
             mailMoved()
             arrived(MailArrival(account: account, mailbox: mailbox, messages: messages))
+        case .reminderDue:
+            if let notice = ReminderNotifier.notice(event) { notifications.post(notice) }
         case let .messagesChanged(_, messages):
             mailMoved()
             if let shown = source?.message, messages.contains(shown) { source?.refresh() }
