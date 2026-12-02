@@ -1575,3 +1575,31 @@ pub fn r_offers_free_times_and_fills_the_first() {
         );
     });
 }
+
+pub fn p_opens_propose_a_time_with_free_times() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+
+        support::keys(&window, &["p"]);
+
+        let editor = view.editor();
+        assert!(
+            crate::settle_until(async || editor
+                .shown()
+                .is_some_and(|shown| shown.heading == "Propose a time"))
+            .await,
+            "p opens the proposal prompt"
+        );
+        assert!(
+            editor
+                .free_said()
+                .is_some_and(|said| said.starts_with("Free: "))
+        );
+    });
+}

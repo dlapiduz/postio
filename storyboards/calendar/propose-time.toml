@@ -1,0 +1,26 @@
+# `p` proposes a new time for an event the person was invited to (spec 017
+# T060): the prompt is Reschedule's, headed Propose a time and filled with the
+# first free time of the event's length, with the others listed. `Esc` sends
+# nothing; the event never moves.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T060" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+id      = "asked"
+key     = "p"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "A prompt headed Propose a time opens over Plan for the ringed event, its start already filled with the first free time of the same length, a dim “Free:” line naming it and the next two, and Return propose and Esc in its keys."
+
+[[step]]
+id      = "nothing-sent"
+key     = "Escape"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "The prompt closes; nothing was proposed and the event is where it was."

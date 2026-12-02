@@ -295,6 +295,7 @@ fn panel_verbs(role: &Role, detail: &EventDetail, keymap: &Keymap) -> Vec<Verb> 
                 &format!("Email {first}"),
                 false,
             )];
+            verbs.push(verb(CommandId::ProposeTime, "Propose a time", false));
             verbs.push(match detail.entry.my_partstat.as_deref() {
                 Some("DECLINED") => verb(CommandId::AcceptInvite, "Accept", false),
                 _ => verb(CommandId::DeclineInvite, "Decline", false),

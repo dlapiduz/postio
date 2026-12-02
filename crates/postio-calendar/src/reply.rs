@@ -25,8 +25,6 @@ pub fn reply(invitation: &Invitation, attendee: &EmailAddress, answer: Answer) -
     )
 }
 
-/// The `text/calendar; method=COUNTER` body: `attendee` proposes `start` to `end` for the
-/// invitation's event (RFC 5546 §3.2.7). The event itself is not changed.
 pub fn counter(
     invitation: &Invitation,
     attendee: &EmailAddress,

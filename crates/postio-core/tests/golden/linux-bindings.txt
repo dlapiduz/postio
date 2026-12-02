@@ -279,6 +279,7 @@ save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
 email_attendees	E
 reschedule_event	r
+propose_time	p
 join_call	ctrl+j
 calendars_popover	C
 toggle_calendar_1	1

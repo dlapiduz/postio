@@ -741,7 +741,10 @@ impl FocusController {
             return Some(self.quick_open());
         }
         if id == C::RescheduleEvent {
-            return Some(self.reschedule());
+            return Some(self.reschedule(false));
+        }
+        if id == C::ProposeTime {
+            return Some(self.reschedule(true));
         }
         if id == C::CalendarsPopover {
             self.grids.popover = true;
@@ -1089,7 +1092,7 @@ fn notice(text: String) -> Step {
 }
 
 impl FocusController {
-    fn reschedule(&mut self) -> Vec<Step> {
+    fn reschedule(&mut self, proposing: bool) -> Vec<Step> {
         let Some(grid) = self.grids.state.as_ref() else {
             return Vec::new();
         };
@@ -1135,7 +1138,11 @@ impl FocusController {
             return Vec::new();
         };
         if let Some(calendar) = self.calendar.as_mut() {
-            let mut mover = crate::event_editor::Editor::rescheduling(&entry, &slots);
+            let mut mover = if proposing {
+                crate::event_editor::Editor::proposing(&entry, &slots)
+            } else {
+                crate::event_editor::Editor::rescheduling(&entry, &slots)
+            };
             if let Some(detail) = calendar.open.as_ref() {
                 mover.knowing(&detail.role);
             }
