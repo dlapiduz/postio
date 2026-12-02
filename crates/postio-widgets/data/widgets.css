@@ -622,6 +622,15 @@ textview.postio-editor-view text {
   color: var(--postio-dim);
 }
 
+/* A text view sits a child's bottom on the baseline: the chip is one line tall
+   so it stays in its line instead of rising over it. */
+.postio-compose-remote-image button.postio-compose-remote-press {
+  min-height: 0;
+  padding: 0 var(--postio-space-2);
+  border-left: 1px solid var(--postio-hairline);
+  border-radius: 0 var(--postio-radius-md) var(--postio-radius-md) 0;
+}
+
 /* ── The flowing reader's ground (`Reader::flow_in`, specs/007 T203) ── */
 /* A probe, not a surface: the body view reads this widget's `color` as the
    ground of the column the message flows in, since the renderer has no GTK
