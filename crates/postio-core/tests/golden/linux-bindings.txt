@@ -101,6 +101,7 @@ quote_block	ctrl+shift+9 | alt+9
 strikethrough	ctrl+shift+s | alt+asciitilde
 inline_code	ctrl+e | alt+grave
 code_block	ctrl+alt+c | alt+C
+code_language	ctrl+alt+C
 task_list	ctrl+shift+6 | alt+t
 toggle_task	ctrl+alt+x | alt+X
 indent	ctrl+bracketright | alt+greater

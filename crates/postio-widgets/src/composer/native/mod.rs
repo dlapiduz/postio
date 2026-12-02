@@ -235,6 +235,25 @@ impl ComposerSurface for NativeSurface {
         self.inner.edit(|session, now| session.command(id, now))
     }
 
+    fn apply(&self, intent: EditIntent) -> bool {
+        self.dispatch(intent)
+    }
+
+    fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>> {
+        self.inner.session.borrow().code_language_at_caret()
+    }
+
+    fn caret_rect(&self) -> gtk::gdk::Rectangle {
+        let view = &self.inner.view;
+        let insert = self
+            .inner
+            .buffer
+            .iter_at_mark(&self.inner.buffer.get_insert());
+        let at = view.iter_location(&insert);
+        let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, at.x(), at.y());
+        gtk::gdk::Rectangle::new(x, y, at.width().max(1), at.height())
+    }
+
     fn create_link(&self, href: &str) -> bool {
         self.inner.edit(|session, now| session.set_link(href, now))
     }
