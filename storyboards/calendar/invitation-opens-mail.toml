@@ -1,0 +1,31 @@
+# `Return` in the invitation popover opens the invitation's message in Mail
+# (spec 017 O3, T060): Calendar gives way to Mail with that message open.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T060" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+key     = "l"
+check   = { app.focus.calendar.anchor = { changed = true } }
+
+[[step]]
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+
+[[step]]
+id      = "popover"
+key     = "Return"
+check   = { app.focus.calendar.popover = "invitation", app.focus.calendar.invitation = "Design sync" }
+
+[[step]]
+id      = "mail"
+key     = "Return"
+check   = { app.focus.section = "mail" }
+expect  = "Calendar gives way to Mail, and the invitation for Design sync is open in the reader: its sender, subject and the invitation card with Accept, Maybe and Decline."

@@ -1266,3 +1266,47 @@ pub fn the_invitation_popover_names_the_mail_it_came_in() {
         assert!(texts().contains(&"In your mail".to_owned()));
     });
 }
+
+pub fn return_twice_on_an_invitation_opens_its_mail() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        let (message, _) = fixture
+            .file(
+                ("Hollis Varga", "hollis@example.com"),
+                "Invitation: Design sync",
+                "Join us.",
+                30,
+            )
+            .await;
+        with_events(&fixture).await;
+        with_invitation(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            postio_storage::sql::execute(
+                &connection,
+                "UPDATE events SET source_message_id = ?1 WHERE uid = 'invited@example.test'",
+                [message.get()],
+            )
+            .await
+            .expect("the invitation's mail");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Design sync ?")).await);
+        support::keys(&window, &["Return"]);
+        assert!(
+            crate::settle_until(async || view.grid().invitation_said().is_some()).await,
+            "the popover first"
+        );
+
+        support::keys(&window, &["Return"]);
+
+        assert!(
+            crate::settle_until(async || window.reading().is_some_and(|reading| reading.is_open()))
+                .await,
+            "Return in the popover opens the invitation's message"
+        );
+        assert!(window.calendar().is_none(), "in Mail");
+    });
+}
