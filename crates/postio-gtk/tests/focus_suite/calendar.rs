@@ -11,6 +11,12 @@ async fn with_events_where(fixture: &Fixture, next_up_people: &str) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
+    // Late in the UTC day "an hour from now" is tomorrow, and Plan shows today.
+    postio_model::clock::freeze(
+        jiff::civil::datetime(2026, 6, 2, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .expect("noon"),
+    );
     let now: jiff::Timestamp = (postio_model::clock::now()).clone().timestamp();
     for (n, (title, from_now)) in [
         ("Earlier", -120),
