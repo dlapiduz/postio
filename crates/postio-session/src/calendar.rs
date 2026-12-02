@@ -219,6 +219,8 @@ pub async fn search_events(
     })
 }
 
+const RELATED_AT_MOST: u32 = 4;
+
 pub async fn event_detail(
     database: &Store,
     cursor: AgendaCursor,
@@ -266,6 +268,21 @@ pub async fn event_detail(
             })
             .collect(),
         writable: held.writable,
+        related: calendars
+            .related_mail(
+                held.source_message,
+                &entry.title,
+                &event
+                    .organiser
+                    .iter()
+                    .chain(event.attendees.iter().map(|attendee| &attendee.address))
+                    .filter(|address| !accounts.iter().any(|account| account.owns_address(address)))
+                    .map(|address| address.address.clone())
+                    .collect::<Vec<_>>(),
+                RELATED_AT_MOST,
+            )
+            .await
+            .map_err(failed)?,
         invitation: held.source_message,
         entry,
     }))

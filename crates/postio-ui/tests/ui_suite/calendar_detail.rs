@@ -20,6 +20,8 @@ fn at(d: u32, hour: i8, minute: i8) -> jiff::Timestamp {
         .timestamp()
 }
 
+static UTC: jiff::tz::TimeZone = jiff::tz::TimeZone::UTC;
+
 fn linux() -> Keymap {
     Keymap::resolve_on(&KeyBindings::default(), Platform::Freedesktop)
 }
@@ -78,6 +80,7 @@ fn detail(partstat: Option<&str>, location: &str) -> EventDetail {
             None => postio_model::calendar::EventRole::Alone,
         },
         invitation: None,
+        related: Vec::new(),
     }
 }
 
@@ -101,6 +104,7 @@ fn about<'a>(event: &'a Occurrence, detail: &'a EventDetail, me: &'a [String]) -
         me,
         now: at(28, 11, 20),
         today: day(28),
+        zone: &UTC,
     }
 }
 
@@ -380,4 +384,61 @@ fn the_invitation_popover_names_the_overlaps_who_is_going_and_its_keys() {
         Some(("v", "move it")),
         "the overlap the person organises teaches its key"
     );
+}
+
+#[test]
+fn day_s_panel_lists_related_mail_and_the_popover_its_invitation() {
+    use postio_model::calendar::RelatedMail;
+    let me = ["ada@example.com".to_owned()];
+    let mail = |id: i64, subject: &str, hour: i8| RelatedMail {
+        message: postio_model::ids::MessageId::new(id),
+        subject: subject.to_owned(),
+        from: "Lena Park".to_owned(),
+        at: at(27, hour, 5),
+    };
+    let mut asked = detail(Some("NEEDS-ACTION"), "Room 3B");
+    asked.invitation = Some(postio_model::ids::MessageId::new(4));
+    asked.related = vec![
+        mail(4, "Invitation: Harbor API review", 9),
+        mail(9, "Harbor API review", 16),
+    ];
+    let event = occurrence(
+        "design",
+        "Harbor API review",
+        (14, 0),
+        (15, 0),
+        Reply::NeedsAction,
+    );
+
+    let shown = panel(&about(&event, &asked, &me), &linux());
+    assert_eq!(shown.related_heading.as_deref(), Some("Related mail"));
+    assert_eq!(
+        shown
+            .related
+            .iter()
+            .map(|row| (row.subject.as_str(), row.detail.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            (
+                "Invitation: Harbor API review",
+                "Lena Park \u{b7} Yesterday, 09:05"
+            ),
+            ("Harbor API review", "Lena Park \u{b7} Yesterday, 16:05"),
+        ]
+    );
+
+    let popover = invitation(
+        &about(&event, &asked, &me),
+        std::slice::from_ref(&event),
+        &linux(),
+    );
+    assert_eq!(
+        popover.mail.map(|row| row.subject),
+        Some("Invitation: Harbor API review".to_owned()),
+        "In your mail is the invitation itself"
+    );
+
+    asked.related.clear();
+    let bare = panel(&about(&event, &asked, &me), &linux());
+    assert_eq!(bare.related_heading, None, "no heading over nothing");
 }
