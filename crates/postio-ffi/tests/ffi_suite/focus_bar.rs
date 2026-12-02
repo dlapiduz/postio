@@ -263,18 +263,24 @@ async fn a_folders_row_renames_it_and_an_empty_one_can_be_deleted() {
     );
 
     // Not the one just renamed: deleting under a rename still on its way out is refused.
-    let old = renamed
-        .iter()
-        .find(|place| place.name == "Old receipts")
-        .expect("Old receipts")
-        .token;
-    session.focus_place_verb(old, "delete_folder".to_owned());
+    let token_of = |places: &[postio_ffi::PlaceEntryFfi]| {
+        places
+            .iter()
+            .find(|place| place.name == "Old receipts")
+            .map(|place| place.token)
+    };
+    let mut asked = token_of(&renamed).expect("Old receipts");
+    session.focus_place_verb(asked, "delete_folder".to_owned());
     let mut left = Vec::new();
     let mut said = Vec::new();
     assert!(
         heard(&session, 10, |event| {
             if matches!(event, UiEvent::FocusPlacesChanged) {
                 left = session.focus_places(String::new());
+                if let Some(token) = token_of(&left).filter(|token| *token != asked) {
+                    asked = token;
+                    session.focus_place_verb(token, "delete_folder".to_owned());
+                }
             }
             if let UiEvent::FocusToast { text, .. } = event {
                 said.push(text.clone());
