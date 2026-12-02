@@ -187,6 +187,10 @@ command = "toggle_task"
 context = "composer"
 reason  = "an empty draft has no task to tick (flickers: the composer still settling is seen as an effect, so a stale report here is noise)"
 [[gap]]
+command = "paste_markdown"
+context = "composer"
+reason  = "the pass's clipboard is empty, so there is nothing to paste, as with an ordinary paste"
+[[gap]]
 command = "clear_formatting"
 context = "composer"
 reason  = "an empty draft has no formatting to clear"
