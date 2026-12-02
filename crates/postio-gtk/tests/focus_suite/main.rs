@@ -273,6 +273,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::the_invitation_popover_names_the_mail_it_came_in as fn(),
     ),
     (
+        "calendar::y_answers_an_invitation_that_came_only_by_sync",
+        calendar::y_answers_an_invitation_that_came_only_by_sync as fn(),
+    ),
+    (
         "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
         calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
     ),
