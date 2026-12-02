@@ -1045,3 +1045,26 @@ fn a_server_that_schedules_hears_the_answer_without_a_mail() {
     assert_eq!(changes(&world), ["update"]);
     assert!(told(&world).is_empty(), "the server tells the organiser");
 }
+
+#[test]
+fn an_account_with_no_identity_rows_answers_as_its_own_address() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, false);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::TentativeEvent {
+            event: target(&invited),
+        },
+    );
+
+    let drafts = told(&world);
+    let [reply] = &drafts[..] else {
+        panic!("one reply: {drafts:?}");
+    };
+    assert_eq!(reply.subject, "Tentative: Design sync");
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("TENTATIVE"));
+}

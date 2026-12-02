@@ -737,7 +737,7 @@ const WEEK: [Planned; 24] = [
                  ATTENDEE;CN=Hollis Varga;PARTSTAT=ACCEPTED:mailto:hollis@example.com\r\n\
                  ATTENDEE;CN=Marisol Quint;PARTSTAT=ACCEPTED:mailto:marisol@example.com\r\n\
                  ATTENDEE;CN=Tobias Wren;PARTSTAT=TENTATIVE:mailto:tobias@example.net\r\n\
-                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:you@example.com\r\n",
+                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:test@example.com\r\n",
         ..at("Design sync", 0, 1, 10 * 60, 45)
     },
     at("Platform sync", 0, 1, 10 * 60 + 30, 30),

@@ -448,7 +448,9 @@ impl Actions {
                         .identities
                         .iter()
                         .find(|identity| identity.address.same_address(&listed.address))
-                        .or_else(|| account.default_identity())?;
+                        .or_else(|| account.default_identity())
+                        .cloned()
+                        .unwrap_or_else(|| Identity::new(account.id, account.address.clone()));
                     Some((account, identity, listed.address.clone()))
                 })
             })
@@ -499,11 +501,11 @@ impl Actions {
                 queue_notice(
                     &connection,
                     account,
-                    identity,
+                    &identity,
                     Notice {
                         to: vec![organiser],
                         subject: format!("{subject}: {title}"),
-                        text: format!("{} has {said} this invitation.", sender_name(identity)),
+                        text: format!("{} has {said} this invitation.", sender_name(&identity)),
                         ics: postio_calendar::reply(&invitation, &attendee, answer),
                     },
                     now,
