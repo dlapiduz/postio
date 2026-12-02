@@ -459,7 +459,6 @@ impl Places {
             .collect()
     }
 
-    /// The count drawn on the row named `name`.
     pub fn count_of(&self, name: &str) -> Option<String> {
         let at = self
             .shown

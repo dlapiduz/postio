@@ -86,7 +86,6 @@ pub struct LabelsRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoldersRead {
     pub folders: Vec<Mailbox>,
-    /// The conversations each folder lists, the count the places show.
     pub conversations: Vec<(MailboxId, u32)>,
     pub recent: Vec<MailboxId>,
 }

@@ -220,8 +220,6 @@ pub struct MoveRow {
     pub numbered: bool,
 }
 
-/// `conversations` is each folder's count as the places show it; a folder missing from it counts
-/// its messages, as a place whose count could not be read does.
 pub fn move_rows(
     folders: &[postio_model::Mailbox],
     conversations: &[(postio_model::MailboxId, u32)],
