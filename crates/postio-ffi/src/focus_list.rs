@@ -212,7 +212,6 @@ pub struct FocusRowFfi {
     pub day_heading: String,
     pub unread: bool,
     pub count_badge: Option<String>,
-    /// "blocked" on a blocked sender's row.
     pub blocked_badge: Option<String>,
     pub has_attachments: bool,
     pub send_state: Option<String>,

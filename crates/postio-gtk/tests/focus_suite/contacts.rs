@@ -247,7 +247,7 @@ pub fn i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_close
     });
 }
 
-pub fn blocking_from_the_popover_moves_their_mail_to_blocked_at_once() {
+pub fn blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -284,31 +284,6 @@ pub fn blocking_from_the_popover_moves_their_mail_to_blocked_at_once() {
         assert!(
             window.controller_confirmation().is_none(),
             "nothing is asked"
-        );
-    });
-}
-
-pub fn a_blocked_sender_s_rows_wear_the_blocked_word_wherever_they_are_listed() {
-    crate::gtk_case(async {
-        let fixture = Fixture::empty().await;
-        fixture
-            .correspondent("Ada Moreno", "ada@example.test")
-            .await;
-        fixture
-            .file(("Ada Moreno", "ada@example.test"), "Buy now", "Offer.", 5)
-            .await;
-        fixture
-            .file(("Ben Adeyemi", "ben@example.test"), "Lunch", "Hi.", 6)
-            .await;
-        let (window, _client) = fixture.open().await;
-        assert!(crate::settle_until(async || support::subjects(&window).len() == 2).await);
-        support::keys(&window, &["i"]);
-        assert!(crate::settle_until(async || window.contact_popover().is_some()).await);
-        support::keys(&window, &["Right", "Right", "Right"]);
-        assert!(
-            crate::settle_until(async || support::subjects(&window) == ["Lunch"]).await,
-            "the block moved Ada's mail: {:?}",
-            support::subjects(&window)
         );
         let said = |window: &postio_gtk::window::FocusWindow| {
             window

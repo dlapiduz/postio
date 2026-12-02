@@ -78,7 +78,6 @@ pub struct ThreadSummary {
     /// own scopes only.
     #[serde(default)]
     pub muted: Option<u32>,
-    /// The row's latest sender is blocked (#2426); set per page by the store that reads it.
     #[serde(default)]
     pub blocked: bool,
 }

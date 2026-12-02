@@ -320,13 +320,8 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
-        "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once",
-        contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once
-            as fn(),
-    ),
-    (
-        "contacts::a_blocked_sender_s_rows_wear_the_blocked_word_wherever_they_are_listed",
-        contacts::a_blocked_sender_s_rows_wear_the_blocked_word_wherever_they_are_listed
+        "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows",
+        contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows
             as fn(),
     ),
     (
