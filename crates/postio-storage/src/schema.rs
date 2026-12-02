@@ -768,7 +768,7 @@ CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
     },
     Migration {
         from: stamp(0x15dd_cfe1),
-        to: FINGERPRINT,
+        to: stamp(0x0886_b5dc),
         statements: r#"
 CREATE TABLE contact_settings_rows AS SELECT * FROM contact_settings;
 DROP TABLE contact_settings;
@@ -789,6 +789,33 @@ CREATE TABLE contact_settings (
 );
 INSERT INTO contact_settings SELECT * FROM contact_settings_rows;
 DROP TABLE contact_settings_rows;
+"#,
+    },
+    Migration {
+        from: stamp(0x0886_b5dc),
+        to: FINGERPRINT,
+        statements: r#"
+CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
+DROP TABLE filter_decisions;
+CREATE TABLE filter_decisions (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    reason      TEXT    NOT NULL
+                        CHECK (reason IN ('spam', 'promotion', 'notification',
+                                          'receipt', 'shipping', 'social')),
+    source      TEXT,
+    layer       TEXT    NOT NULL
+                        CHECK (layer IN ('header', 'senders', 'server', 'model',
+                                         'contact')),
+    decided_at  INTEGER NOT NULL,
+    restored_at INTEGER
+);
+INSERT INTO filter_decisions SELECT * FROM filter_decisions_rows;
+DROP TABLE filter_decisions_rows;
+CREATE INDEX idx_filter_decisions_decided ON filter_decisions (decided_at);
+CREATE INDEX idx_filter_decisions_reason
+    ON filter_decisions (reason, restored_at, decided_at DESC);
+CREATE INDEX idx_filter_decisions_standing
+    ON filter_decisions (restored_at, decided_at DESC);
 "#,
     },
 ];
@@ -1358,9 +1385,11 @@ CREATE TABLE filter_decisions (
     -- list's name, or NULL when there is none to show.
     source      TEXT,
     -- Which layer decided: the message's headers, the shipped senders
-    -- table, the server's `$Junk`, or the person's model (milestone 2).
+    -- table, the server's `$Junk`, the person's model (milestone 2), or the
+    -- person's own choice on a contact (Filtered out).
     layer       TEXT    NOT NULL
-                        CHECK (layer IN ('header', 'senders', 'server', 'model')),
+                        CHECK (layer IN ('header', 'senders', 'server', 'model',
+                                         'contact')),
     -- When. Local midnight bounds "filtered today".
     decided_at  INTEGER NOT NULL,
     -- When the person restored the message to the inbox (`R`, FR-116): it
