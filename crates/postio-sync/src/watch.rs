@@ -25,6 +25,7 @@ pub struct WatchPolicy {
     /// `[sync] check_for_mail = "manual"` (#1013): never idle or poll on a timer; only an explicit
     /// check-for-mail reaches the server, through `Engine::sync`, not this watcher.
     pub manual: bool,
+    pub wake_settle: Duration,
 }
 
 impl Default for WatchPolicy {
@@ -36,6 +37,7 @@ impl Default for WatchPolicy {
             idle_refresh: Duration::from_secs(9 * 60),
             poll_interval: Duration::from_secs(300),
             manual: false,
+            wake_settle: Duration::from_secs(2),
         }
     }
 }
