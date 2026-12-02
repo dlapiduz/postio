@@ -279,7 +279,8 @@ pub fn compose_with(
 
 /// Each message is a `<details>`; bodies sit in `.postio-body` so several senders on one page keep
 /// a visible edge (#323).
-pub fn conversation_document(entries: &[Entry<'_>], remote: RemoteImages, sheet: Sheet) -> String {
+#[cfg(test)]
+fn conversation_document(entries: &[Entry<'_>], remote: RemoteImages, sheet: Sheet) -> String {
     conversation_document_with(entries, remote, sheet, "")
 }
 
