@@ -1,6 +1,3 @@
-//! Settings' Shortcuts page: its rows, recording, and the rules for what a change writes to
-//! `[keys]`. Frontends draw and forward keys; every decision here is tested once (ADR 0049).
-
 use std::collections::BTreeMap;
 
 use postio_config::KeyBindings;
@@ -44,9 +41,7 @@ pub fn reset_label(title: &str) -> String {
 pub struct Row {
     pub command: CommandId,
     pub title: &'static str,
-    /// In force, first the one menus show; empty when the command has no key.
     pub keys: Vec<String>,
-    /// True when `[keys]` holds an entry for it, so a reset would do something.
     pub changed: bool,
 }
 
@@ -55,9 +50,6 @@ pub struct Section {
     pub title: &'static str,
     pub rows: Vec<Row>,
 }
-
-/// Grouped as the cheat sheet groups them, then every other command; an empty group is left out.
-/// `query` matches a title's words or a whole key, case-insensitively.
 pub fn page(
     bindings: &KeyBindings,
     frontend: Frontend,
@@ -112,13 +104,10 @@ fn matches(row: &Row, query: &str) -> bool {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Recording {
-    /// A bare key so far: the next press either makes a sequence or, with Return, keeps it.
     Second(String),
     Done(String),
     Cancelled,
 }
-
-/// Escape always cancels rather than becoming the binding, so "get me out" stays distinct.
 #[derive(Debug, Clone, Default)]
 pub struct Recorder {
     first: Option<Chord>,
@@ -135,7 +124,7 @@ impl Recorder {
                 Recording::Done(first.to_string())
             }
             Some(first) => Recording::Done(format!("{first} {chord}")),
-            None if starts_a_sequence(&chord) => {
+            None if types_a_character(&chord) => {
                 let shown = chord.to_string();
                 self.first = Some(chord);
                 Recording::Second(shown)
@@ -144,15 +133,9 @@ impl Recorder {
         }
     }
 }
-
-/// Only a typed character: every sequence in the registry starts with one, and a modifier chord or
-/// a named key is wanted on its own.
 fn starts_a_sequence(chord: &Chord) -> bool {
     types_a_character(chord)
 }
-
-/// Not `Chord::survives_text_entry`: the composer's own commands sit on `shift+Return` and `Tab`,
-/// which its editor answers; only a character is certain to be typed instead.
 fn types_a_character(chord: &Chord) -> bool {
     matches!(chord.key, Key::Char(_)) && chord.modifiers.without(Modifiers::SHIFT).is_empty()
 }
@@ -160,17 +143,10 @@ fn types_a_character(chord: &Chord) -> bool {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Verdict {
     Free,
-    /// Already this command's key.
     Unchanged,
     Invalid(String),
-    /// Held by `holder` somewhere this command also answers; `question` asks to move it.
-    Taken {
-        holder: CommandId,
-        question: String,
-    },
+    Taken { holder: CommandId, question: String },
 }
-
-/// Text fields own these contexts' bare keys: a binding there would be typed, not run.
 const TEXT_FIELD_CONTEXTS: &[Context] = &[Context::Composer, Context::Search, Context::Palette];
 
 pub fn check(
@@ -216,9 +192,6 @@ pub fn check(
         None => Verdict::Free,
     }
 }
-
-/// The `[keys]` table after giving `binding` to `command`, taking it from any holder (they are
-/// left with no key), with every entry that only restates a default dropped.
 pub fn assign(
     bindings: &KeyBindings,
     command: CommandId,
@@ -231,8 +204,7 @@ pub fn assign(
     };
     let spec = registry::get(command);
     let keymap = Keymap::resolve_on(bindings, platform);
-    // Only a primary key is taken by hand; an alternate yields to an explicit entry on its own.
-    let primary_holders: Vec<CommandId> = registry::all()
+    let primary_holders_to_unbind: Vec<CommandId> = registry::all()
         .filter(|other| other.id != command && other.contexts.intersects(spec.contexts))
         .filter(|other| {
             keymap
@@ -242,16 +214,13 @@ pub fn assign(
         })
         .map(|other| other.id)
         .collect();
-    for holder in primary_holders {
+    for holder in primary_holders_to_unbind {
         overrides.insert(holder.as_str().to_owned(), String::new());
     }
     overrides.insert(command.as_str().to_owned(), written(&proposed, platform));
     drop_defaults(&mut overrides, platform);
     overrides
 }
-
-/// Also gives back the key of any command left keyless when this one took it, and takes this
-/// command's default back from whoever was given it, so no key ends up held twice.
 pub fn reset(bindings: &KeyBindings, command: CommandId) -> BTreeMap<String, String> {
     let mut overrides = bindings.overrides().clone();
     let spec = registry::get(command);
@@ -281,8 +250,6 @@ pub fn reset(bindings: &KeyBindings, command: CommandId) -> BTreeMap<String, Str
     }
     overrides
 }
-
-/// Restores every built-in command; an id this build does not know (an extension's) is kept.
 pub fn reset_all(bindings: &KeyBindings) -> BTreeMap<String, String> {
     bindings
         .overrides()
@@ -308,8 +275,6 @@ fn holder(
                 .any(|held| collides(&held, proposed))
         })
 }
-
-/// The same key, or one a prefix of the other: `g` would swallow `g i`.
 fn collides(left: &Binding, right: &Binding) -> bool {
     let (short, long) = if left.len() <= right.len() {
         (left.chords(), right.chords())
@@ -326,8 +291,6 @@ fn canonical(binding: &str, platform: Platform) -> Option<Binding> {
     }
     expanded.parse().ok()
 }
-
-/// `mod` for the platform's primary modifier, so a synced file means the same on both.
 fn written(binding: &Binding, platform: Platform) -> String {
     let primary = match platform {
         Platform::Freedesktop => "ctrl+",

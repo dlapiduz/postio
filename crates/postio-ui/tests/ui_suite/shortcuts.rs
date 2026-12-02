@@ -154,7 +154,6 @@ fn a_key_taken_in_an_overlapping_context_names_its_holder_and_asks() {
 
 #[test]
 fn a_key_held_only_in_another_context_is_free() {
-    // Schedule send's mod+shift+Return lives in the composer only; nothing in the list has it.
     assert_eq!(
         shortcuts::check(
             CommandId::NextMessage,
@@ -285,5 +284,25 @@ fn unknown_ids_survive_every_write() {
     assert_eq!(
         written.get("ext.someone.fold").map(String::as_str),
         Some("z")
+    );
+}
+
+#[test]
+fn a_key_held_through_an_override_names_that_command() {
+    let verdict = shortcuts::check(
+        CommandId::NextMessage,
+        "p",
+        &bindings(&[("prev_message", "p")]),
+        LINUX,
+    );
+    assert!(
+        matches!(
+            verdict,
+            Verdict::Taken {
+                holder: CommandId::PrevMessage,
+                ..
+            }
+        ),
+        "{verdict:?}"
     );
 }

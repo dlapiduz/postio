@@ -77,9 +77,7 @@ impl Keymap {
 
         // Two passes: an explicit `[keys]` entry outranks a built-in default, else registry order
         // would decide a contested key. Within each pass, registry order decides.
-        // An empty entry is a key taken away on purpose (the Shortcuts page moving it): the
-        // command keeps no default and no alternate, and nothing is reported.
-        let unbound: Vec<ActionId> = keymap
+        let deliberately_keyless: Vec<ActionId> = keymap
             .known_actions()
             .into_iter()
             .filter(|spec| {
@@ -127,7 +125,7 @@ impl Keymap {
             // `g` open as a prefix.
             if keymap.binding(spec.id).is_some()
                 || !registry::offered_on(spec.id, platform)
-                || unbound.contains(&spec.id)
+                || deliberately_keyless.contains(&spec.id)
             {
                 continue;
             }
@@ -155,7 +153,7 @@ impl Keymap {
         // Alternates last, only where nothing else wanted them: a second way must not cost another
         // command its first.
         for spec in registry::every_action() {
-            if !registry::offered_on(spec.id, platform) || unbound.contains(&spec.id) {
+            if !registry::offered_on(spec.id, platform) || deliberately_keyless.contains(&spec.id) {
                 continue;
             }
             for alternate in spec.alternate_bindings {

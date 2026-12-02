@@ -232,7 +232,6 @@ fn two_columns(left: &impl IsA<gtk::Widget>, right: &impl IsA<gtk::Widget>) -> g
 
 /// Removes rows only: a list can hold a popover too (the account rows' menu), which `remove_all`
 /// would try to remove as a row forever. Stops at a row the list no longer parents.
-/// What a key row says under its title while it is being changed.
 #[derive(Debug, Clone)]
 pub(crate) enum KeyNote {
     Second(String),
@@ -3416,7 +3415,7 @@ impl SettingsPanel {
                 panel.refocus_keycap(command);
             }
         ));
-        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, 8);
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S2);
         buttons.add_css_class("postio-settings-keys-ask");
         buttons.append(&move_key);
         buttons.append(&cancel);
@@ -3484,8 +3483,7 @@ impl SettingsPanel {
         self.refocus_keycap(command);
     }
 
-    /// Return or Space on a keycap starts recording here, not through the button's activation: the
-    /// press must not also reach the recorder as the first key.
+    /// Not through the button's activation, which would also hand this press to the recorder.
     fn start_from_focused_keycap(
         &self,
         keyval: gtk::gdk::Key,
@@ -3504,8 +3502,7 @@ impl SettingsPanel {
         let Ok(command) = keycap.widget_name().parse::<CommandId>() else {
             return glib::Propagation::Proceed;
         };
-        // Held a turn for the reason the recorder's own presses are: rebuilding the rows here
-        // would destroy the widget GTK is still routing this event to.
+        // Rebuilding the rows now would destroy the widget GTK is still routing this event to.
         glib::idle_add_local_once(glib::clone!(
             #[weak(rename_to = panel)]
             self,
@@ -3514,8 +3511,6 @@ impl SettingsPanel {
         glib::Propagation::Stop
     }
 
-    /// Rows are rebuilt on every change, which would drop the keyboard off the page; it goes back
-    /// to the keycap of the command just changed.
     fn refocus_keycap(&self, command: CommandId) {
         // A turn later: removing the focused row makes the dialog take the focus back after this
         // returns, which would undo a grab made now.
@@ -3532,7 +3527,6 @@ impl SettingsPanel {
             if let Some(keycap) = find_class(&widget, "postio-settings-keys-binding")
                 && keycap.widget_name() == command.as_str()
             {
-                // A question takes the keyboard to its answer.
                 find_class(&widget, "postio-settings-keys-move")
                     .unwrap_or(keycap)
                     .grab_focus();
@@ -3542,7 +3536,6 @@ impl SettingsPanel {
         }
     }
 
-    /// Escape answers a question or clears a refusal before it closes Settings.
     fn dismiss_key_note(&self) -> bool {
         if self.is_capturing() {
             return false;
@@ -4139,7 +4132,6 @@ impl SettingsPanel {
         self.imp().keys_search.grab_focus();
     }
 
-    /// Recording a shortcut or asking about one: Escape is the page's until it is answered.
     pub fn holds_the_keyboard(&self) -> bool {
         self.is_capturing() || self.imp().key_note.borrow().is_some()
     }
@@ -4681,7 +4673,6 @@ impl SettingsPanel {
             }
         ));
 
-        // Down leaves the search for the first key it found, as a palette's field does.
         let to_results = gtk::EventControllerKey::new();
         to_results.connect_key_pressed(glib::clone!(
             #[weak(rename_to = panel)]
@@ -4810,8 +4801,7 @@ impl SettingsPanel {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, _| {
-                // While a shortcut records, Escape is the recorder's cancel; this controller sees
-                // it first, being on an ancestor.
+                // This ancestor sees Escape before the recorder, whose cancel it is while recording.
                 if key == gtk::gdk::Key::Escape && panel.dismiss_key_note() {
                     return glib::Propagation::Stop;
                 }

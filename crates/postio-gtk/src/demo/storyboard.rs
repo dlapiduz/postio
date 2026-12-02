@@ -257,7 +257,6 @@ impl Preset {
                 Ok(())
             }
             Preset::Settings(section) => open_settings(window, section).map(drop),
-            // As a click or Tab would leave it: the runner cannot film GTK's own focus moves.
             Preset::ShortcutsSearch => {
                 let panel = open_settings(window, Section::Keyboard)?;
                 panel.focus_shortcuts_search();
