@@ -238,7 +238,9 @@ jobs:
           # any self-test that passed one case (#1257).
           # `--skip test-ffi-bindgen.py`: it builds `postio-ffi` (900 of this step's 919 s); the
           # `macos` job runs it.
-          scripts/run-self-tests.sh --logs /tmp/self-test-logs --skip test-ffi-bindgen.py
+          # `test-review-bundle-paths.py` builds `postio-storyboard` and runs in `test`.
+          scripts/run-self-tests.sh --logs /tmp/self-test-logs --skip test-ffi-bindgen.py \
+            --skip test-review-bundle-paths.py
 
       - name: Assert CI never runs the network-touching tests
         run: |
@@ -566,6 +568,12 @@ jobs:
           POSTIO_TEST_PATIENCE: "3"
         run: dbus-run-session -- cargo test --workspace --doc
 
+      # The review bundle's self-test builds `postio-storyboard`, whose crates this job has compiled.
+      - name: The review bundle's self-test
+        env:
+          CI: "true"
+        run: python3 scripts/tests/test-review-bundle-paths.py
+
       # Drop the workspace's own artifacts before the save, keeping the ~400 third-party crates:
       # `actions/cache` cannot overwrite a key, so kept artifacts went stale within hours and cost
       # 1.7 GB of the 10 GB quota (#2004). `scripts/lib/drop-workspace-artifacts.sh` is the one copy
@@ -709,7 +717,9 @@ jobs:
         env:
           CI: "true"
           POSTIO_TEST_PATIENCE: "2"
-        run: scripts/run-self-tests.sh --logs "$RUNNER_TEMP/self-test-logs" --skip test-ffi-bindgen.py
+        run: >-
+          scripts/run-self-tests.sh --logs "$RUNNER_TEMP/self-test-logs" --skip test-ffi-bindgen.py
+          --skip test-review-bundle-paths.py
 
       - name: Save the build cache
         if: ${{ !cancelled() }}
