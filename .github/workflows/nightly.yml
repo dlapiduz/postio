@@ -305,10 +305,11 @@ jobs:
 
       # The frontends' merge-path cases (`profile.ci`'s reach) get the 20 s a GTK window may take;
       # each shard judges those it ran. The retries rewrite the report, so this reads the run's.
+      # Uncoloured: `CARGO_TERM_COLOR` puts escapes in the names, and then no case matched.
       - name: Every frontend test under its budget
         if: ${{ !cancelled() }}
         run: |
-          dbus-run-session -- cargo nextest list --profile ci \
+          dbus-run-session -- cargo nextest list --profile ci --color never \
             --archive-file "$RUNNER_TEMP/full-suite/tests.tar.zst" \
             --workspace-remap "$GITHUB_WORKSPACE" \
             -E 'package(postio-gtk) | package(postio-widgets)' \
