@@ -3827,14 +3827,9 @@ impl FocusWindow {
         dialog.set_widget_name(CONFIRM_DIALOG);
         dialog.add_response("cancel", "Cancel");
         dialog.add_response("yes", &question.confirm);
-        dialog.set_response_appearance(
-            "yes",
-            if question.destructive {
-                adw::ResponseAppearance::Destructive
-            } else {
-                adw::ResponseAppearance::Suggested
-            },
-        );
+        if question.destructive {
+            dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+        }
         dialog.set_default_response(Some("yes"));
         dialog.set_close_response("cancel");
         let token = question.token;

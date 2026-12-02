@@ -31,7 +31,7 @@ expect  = "Filtered out is chosen."
 id      = "block"
 command = "contact_arrival_next"
 check   = { overlay.kind = "dialog", overlay.mode = "confirm", keyboard.region = "dialog" }
-expect  = "Blocked: the popover goes, and a dialog asks \"Move their mail to Blocked?\" with Cancel and a suggested \"Move to Blocked\"."
+expect  = "Blocked: the popover goes, and a dialog asks \"Move their mail to Blocked?\" with Cancel and \"Move to Blocked\", the default, drawn plain."
 
 [[step]]
 id      = "accept"
