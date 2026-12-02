@@ -566,3 +566,57 @@ async fn a_revoked_grant_reaches_attention_after_exactly_one_retry() {
         Some(Link::Waiting { .. })
     ));
 }
+
+fn throttled_since(link: &Link) -> Option<jiff::Timestamp> {
+    match link {
+        Link::Waiting {
+            throttled_since, ..
+        } => *throttled_since,
+        other => panic!("expected Waiting, got {other:?}"),
+    }
+}
+
+#[tokio::test]
+async fn a_throttled_link_keeps_when_the_throttling_began() {
+    let backend = backend();
+    let mut supervisor = Supervisor::new(policy());
+
+    backend.inject(Fault::RateLimited(None));
+    let first = supervisor
+        .poll(&backend, at(0), MIDPOINT)
+        .await
+        .expect("a change");
+    assert_eq!(throttled_since(&first), Some(at(0)));
+
+    backend.inject(Fault::RateLimited(None));
+    let again = supervisor
+        .poll(&backend, retry_at(&first), MIDPOINT)
+        .await
+        .expect("a change");
+    assert_eq!(
+        throttled_since(&again),
+        Some(at(0)),
+        "one long wait, not a new one per refusal"
+    );
+
+    backend.inject(Fault::Timeout);
+    let other = supervisor
+        .poll(&backend, retry_at(&again), MIDPOINT)
+        .await
+        .expect("a change");
+    assert_eq!(throttled_since(&other), None, "a drop is not a throttle");
+}
+
+#[tokio::test]
+async fn a_throttle_mid_pass_is_a_throttle_too() {
+    let backend = backend();
+    let mut supervisor = Supervisor::new(policy());
+    supervisor.poll(&backend, at(0), MIDPOINT).await;
+
+    let error = postio_account::backend::BackendError::RateLimited {
+        retry_after: None,
+        reason: "NO [THROTTLED]".to_owned(),
+    };
+    let link = supervisor.observe(&error, at(5)).expect("a change");
+    assert_eq!(throttled_since(&link), Some(at(5)));
+}

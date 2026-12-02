@@ -1660,11 +1660,14 @@ impl FocusController {
                     .time_basis
                     .replace(basis.clone())
                     .is_some_and(|was| was != basis);
-                if moved {
+                let mut effects = if moved {
                     vec![Effect::Show(Intent::TimesChanged)]
                 } else {
                     Vec::new()
-                }
+                };
+                let steps = self.throttle_tick();
+                effects.extend(self.effects(steps));
+                effects
             }
             Input::HourCycle(cycle) => {
                 if postio_ui::times::hour_cycle() == cycle {

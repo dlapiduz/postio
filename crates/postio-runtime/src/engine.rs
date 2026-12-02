@@ -3166,6 +3166,16 @@ fn announce_link(parts: &EngineParts, state: &mut State, moved: Option<Link>) {
         account: parts.account,
         state: connection_of(&status),
     });
+    if let Link::Waiting {
+        throttled_since: Some(since),
+        ..
+    } = link
+    {
+        parts.events.emit(Event::SyncThrottled {
+            account: parts.account,
+            since,
+        });
+    }
     if let SyncStatus::Error { reason, .. } = &status {
         tracing::error!(
             reason = %postio_model::address::redact_addresses(reason),
@@ -3665,10 +3675,12 @@ mod tests {
         let starting = Link::Waiting {
             attempts: 0,
             retry_at: now,
+            throttled_since: None,
         };
         let failing = Link::Waiting {
             attempts: 2,
             retry_at: now,
+            throttled_since: None,
         };
         assert_eq!(
             unreachable_unless_up(PayloadAsk::Queued, &up),
