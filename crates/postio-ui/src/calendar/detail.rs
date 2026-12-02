@@ -53,8 +53,17 @@ pub struct DetailPanel {
     pub people: Vec<PersonRow>,
     pub where_rows: Vec<WhereRow>,
     pub notes: String,
+    pub related_heading: Option<String>,
+    pub related: Vec<RelatedRow>,
     pub empty: Option<String>,
     pub banner: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RelatedRow {
+    pub message: postio_model::ids::MessageId,
+    pub subject: String,
+    pub detail: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +88,7 @@ pub struct InvitationPopover {
     pub people: Vec<PersonRow>,
     pub verbs: Vec<Verb>,
     pub move_key: Option<Hint>,
+    pub mail: Option<RelatedRow>,
     pub keys: Vec<Hint>,
 }
 
@@ -90,6 +100,7 @@ pub struct About<'a> {
     pub me: &'a [String],
     pub now: jiff::Timestamp,
     pub today: Date,
+    pub zone: &'a jiff::tz::TimeZone,
 }
 
 pub fn role(detail: &EventDetail) -> Role {
@@ -124,6 +135,8 @@ pub fn panel(about: &About<'_>, keymap: &Keymap) -> DetailPanel {
         people,
         where_rows: where_rows(detail),
         notes: detail.notes.trim().to_owned(),
+        related_heading: (!detail.related.is_empty()).then(|| "Related mail".to_owned()),
+        related: related_rows(about),
         empty,
         banner: match &detail.role {
             EventRole::Guest { organiser } if role != Role::Invited => {
@@ -177,8 +190,38 @@ pub fn invitation(about: &About<'_>, events: &[Occurrence], keymap: &Keymap) -> 
         move_key: movable
             .then(|| hints::hint(keymap, CommandId::MoveEvent, "move it"))
             .flatten(),
+        mail: detail.invitation.and_then(|message| {
+            related_rows(about)
+                .into_iter()
+                .find(|row| row.message == message)
+        }),
         keys,
     }
+}
+
+fn related_rows(about: &About<'_>) -> Vec<RelatedRow> {
+    about
+        .detail
+        .related
+        .iter()
+        .map(|mail| {
+            let at = mail.at.to_zoned_datetime(about.zone.clone());
+            let when = format!(
+                "{}, {}",
+                day_said(at.date(), about.today),
+                at.strftime("%H:%M")
+            );
+            RelatedRow {
+                message: mail.message,
+                subject: mail.subject.clone(),
+                detail: if mail.from.is_empty() {
+                    when
+                } else {
+                    format!("{} \u{b7} {when}", mail.from)
+                },
+            }
+        })
+        .collect()
 }
 
 fn calendar_line(about: &About<'_>, role: &Role) -> String {
@@ -200,14 +243,17 @@ fn day_and_time(event: &Occurrence, today: Date) -> String {
         When::Timed { start, .. } => (start.date, card::time_range(event)),
         When::AllDay { first, .. } => (*first, "all day".to_owned()),
     };
-    let day = match (first - today).get_days() {
+    format!("{}, {time}", day_said(first, today))
+}
+
+fn day_said(first: Date, today: Date) -> String {
+    match (first - today).get_days() {
         0 => "Today".to_owned(),
         1 => "Tomorrow".to_owned(),
         -1 => "Yesterday".to_owned(),
         _ if first.year() == today.year() => first.strftime("%a %-d %b").to_string(),
         _ => first.strftime("%a %-d %b %Y").to_string(),
-    };
-    format!("{day}, {time}")
+    }
 }
 
 fn countdown_within_a_day(detail: &EventDetail, now: jiff::Timestamp) -> Option<String> {
