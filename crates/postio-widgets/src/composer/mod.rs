@@ -1780,6 +1780,7 @@ impl Composer {
                 else {
                     return;
                 };
+                imp.draft.borrow_mut().attachments.push(attachment);
                 if imp.source.is_shown() {
                     let text = imp.source.text();
                     let from = format!("]({})", href.as_str());
@@ -1796,10 +1797,11 @@ impl Composer {
                 } else {
                     let mut document = imp.body.document();
                     if document.attach_remote(href, &content_id) {
-                        imp.body.show_at(document, None);
+                        let body = imp.body.clone();
+                        imp.body
+                            .caret(Box::new(move |at| body.show_at(document, at.as_ref())));
                     }
                 }
-                imp.draft.borrow_mut().attachments.push(attachment);
                 self.render_attachments();
             }
             Err(refusal) => {
@@ -1846,6 +1848,25 @@ impl Composer {
 
     pub fn not_attached(&self) -> usize {
         self.document().remote_images().len()
+    }
+
+    pub fn pictures_drawn(&self) -> Vec<String> {
+        fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+            if let Some(picture) = widget.downcast_ref::<gtk::Picture>() {
+                out.push(match picture.paintable() {
+                    Some(_) => format!("{}x{}", picture.width(), picture.height()),
+                    None => "empty".to_owned(),
+                });
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                walk(&next, out);
+                child = next.next_sibling();
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.imp().body.widget(), &mut out);
+        out
     }
 
     #[doc(hidden)]
