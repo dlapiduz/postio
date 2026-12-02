@@ -118,6 +118,10 @@ public final class PostioSession {
     public func notices() -> NoticesFfi { inner.notices() }
 
     /// On the Mac it replaces the secondary window that was open.
+    public func focusClockTick() { inner.focusClockTick() }
+
+    public func setHourCycle(_ cycle: HourCycleFfi) { inner.setHourCycle(cycle: cycle) }
+
     public func focusSurfaceOpened(_ kind: SurfaceKindFfi) { inner.focusSurfaceOpened(kind: kind) }
 
     public func focusSurfaceClosed(_ kind: SurfaceKindFfi) { inner.focusSurfaceClosed(kind: kind) }
@@ -191,6 +195,8 @@ public final class PostioSession {
 
     public func focusSearchPoint(_ position: UInt64) { inner.focusSearchPoint(position: position) }
 
+    public func focusSearchOpen(_ position: UInt64) { inner.focusSearchOpen(position: position) }
+
     public func focusSearchSave(_ name: String, pin: Bool, notify: Bool, rolling: Bool) {
         inner.focusSearchSave(name: name, pin: pin, notify: notify, rolling: rolling)
     }
@@ -214,6 +220,16 @@ public final class PostioSession {
     public func focusPlacesShown(_ shown: Bool) { inner.focusPlacesShown(shown: shown) }
 
     public func focusPlacesPlaceholder() -> String { inner.focusPlacesPlaceholder() }
+
+    public func focusPlaceVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPlaceVerb(token: token, verb: verb)
+    }
+
+    public func focusRenameFolderTo(_ token: UInt64, name: String) {
+        inner.focusRenameFolderTo(token: token, name: name)
+    }
+
+    public func focusPlacesRenamingFooter() -> String { inner.focusPlacesRenamingFooter() }
 
     public func focusPickerTyped(_ text: String) { inner.focusPickerTyped(text: text) }
 
@@ -250,6 +266,15 @@ public final class PostioSession {
     public func focusWindowFocused(_ window: WindowFfi) { inner.focusWindowFocused(window: window) }
 
     public func focusRestoreCalendarWindow() { inner.focusRestoreCalendarWindow() }
+
+    public func focusReminderOpen(_ notice: ReminderNotice) {
+        inner.focusReminderOpen(event: notice.event, startsMs: notice.startsMs)
+    }
+
+    public func focusReminderSnooze(_ notice: ReminderNotice) {
+        inner.focusReminderSnooze(
+            event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
+    }
 
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
@@ -401,8 +426,7 @@ public final class PostioSession {
 
 
     /// One call, one body load and one render for everything the pane asks about a message (#1589).
-    /// `nonisolated`: call from a task and publish the answer; the drawing actor must not pay for a
-    /// render.
+    /// `nonisolated`: call from a task and publish the answer; the drawing actor must not pay for a render.
     public nonisolated func messageFacts(_ message: Int64) -> MessageFactsFfi {
         inner.messageFacts(message: message)
     }
@@ -543,8 +567,7 @@ public final class PostioSession {
         MenuPlan.accelerator(among: bindings(for: command))
     }
 
-    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does
-    /// `⌘R`.
+    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does `⌘R`.
     public func bindings(for command: String) -> [String] {
         inner.bindingsFor(command: command)
     }
@@ -559,8 +582,7 @@ public final class PostioSession {
         inner.richHtmlOf(text: text)
     }
 
-    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers
-    /// agree.
+    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers agree.
     public func narrowPaste(_ html: String) -> PastedFfi {
         inner.narrowPaste(html: html)
     }
@@ -576,8 +598,6 @@ public final class PostioSession {
     }
 
 
-    /// Always allow this address's remote images, across restarts.
-    ///
     /// POSTIO-CONSENT: only ever from the popover's own item, which names
     /// the address it is about.
     public func allowSender(_ address: String) { inner.allowSender(address: address) }

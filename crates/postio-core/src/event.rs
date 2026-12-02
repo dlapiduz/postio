@@ -94,6 +94,7 @@ pub enum Event {
         event: postio_model::ids::EventId,
         title: String,
         starts: jiff::Timestamp,
+        due: jiff::Timestamp,
         missed: bool,
     },
 

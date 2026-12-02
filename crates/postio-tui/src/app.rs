@@ -77,6 +77,7 @@ pub enum Input {
     FocusReply(postio_focus::Ticket, postio_focus::Reply),
     FocusTimer(u64),
     ClockTick,
+    HourCycle(postio_ui::times::HourCycle),
     Host(postio_core::Event),
     Addressed {
         message: postio_model::MessageId,
@@ -2621,6 +2622,27 @@ impl App {
         }
         match event {
             Event::Error { message, .. } => return self.say_as(Tone::Failed, message, None),
+            Event::ReminderDue {
+                event,
+                title,
+                starts,
+                missed,
+                ..
+            } => {
+                let notice = postio_ui::notify::reminder(
+                    event.get(),
+                    title,
+                    *starts,
+                    jiff::Timestamp::now(),
+                    *missed,
+                    &jiff::tz::TimeZone::system(),
+                );
+                let safe = |text: &str| postio_ui::terminal::SafeText::new(text).to_string();
+                let (title, body) = (safe(&notice.title), safe(&notice.body));
+                let mut effects = self.say(&format!("{title} — {body}"));
+                effects.push(Effect::DesktopNotify { title, body });
+                return effects;
+            }
             // Only a message already drawn is read again: a read still on its way will see the
             // words, and the list is never re-read (#1788).
             Event::BodyLoaded { message, .. }
@@ -2686,6 +2708,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
         Input::SearchSaved(saved) => app.tell(postio_focus::Input::SearchSaved(saved)),
         Input::FocusTimer(token) => app.tell(postio_focus::Input::Timer(token)),
         Input::ClockTick => app.clock_tick(),
+        Input::HourCycle(cycle) => app.hour_cycle(cycle),
         Input::Host(event) => app.hear(&event),
         Input::Answer(answer) => app.rules_answered(answer),
         Input::Places(contents) => {

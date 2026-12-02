@@ -34,6 +34,7 @@ mod folder_verbs;
 mod footer;
 mod history;
 mod keys;
+mod last_place;
 mod perform;
 mod pickers;
 mod proposals;
@@ -226,6 +227,7 @@ pub enum Input {
     /// Unset, it is `postio_ui::clock::now()`.
     Clock(Option<jiff::ZonedDateTime>),
     ClockTick(jiff::ZonedDateTime),
+    HourCycle(postio_ui::times::HourCycle),
     PickerTyped {
         text: String,
     },
@@ -307,6 +309,15 @@ pub enum Input {
     CalendarReminderSet {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
+    },
+    ReminderOpened {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+    },
+    ReminderSnoozed {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
     },
     CalendarAccountsOpened(Option<postio_model::ids::AccountId>),
     CalendarAccountsClosed,
@@ -716,6 +727,8 @@ pub enum Request {
         today: jiff::civil::Date,
     },
     RoleFolder(MailboxRole),
+    LastPlace,
+    RememberPlace(postio_model::LastPlace),
     Labels {
         message: Option<MessageId>,
         account: Option<AccountId>,
@@ -823,6 +836,11 @@ pub enum Request {
     SetCalendarReminder {
         calendar: postio_model::ids::CalendarId,
         minutes: Option<u32>,
+    },
+    SnoozeReminder {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
     },
     CalendarSync,
     SyncCalendarsNow,
@@ -1013,6 +1031,7 @@ pub enum Reply {
     RecentSearches(Result<Vec<postio_client::protocol::RecentSearch>, String>),
     SavedCounts(Result<Vec<postio_client::protocol::SavedCount>, String>),
     RoleFolder(Option<(MailboxId, String)>),
+    LastPlace(Option<postio_model::Resumed>),
     Labels {
         stamp: u64,
         answer: Result<LabelsRead, String>,
@@ -1222,6 +1241,7 @@ pub struct FocusController {
     bar_up: bool,
     bar_room: u32,
     thread_ui: thread_menu::ThreadUi,
+    last_place: Option<postio_model::LastPlace>,
 }
 
 impl FocusController {
@@ -1275,6 +1295,7 @@ impl FocusController {
             bar_up: false,
             bar_room: walk::DEFAULT_ROOM,
             thread_ui: thread_menu::ThreadUi::default(),
+            last_place: None,
         }
     }
 
@@ -1595,6 +1616,10 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Reply(_, Reply::ThreadRead { .. }) => Vec::new(),
+            Input::Reply(_, Reply::LastPlace(place)) => {
+                let steps = self.resumed(place, rows);
+                self.effects(steps)
+            }
             Input::Reply(_, Reply::Noted) => Vec::new(),
             Input::Reply(_, Reply::Sent(result)) => {
                 if let Err(error) = result {
@@ -1652,6 +1677,13 @@ impl FocusController {
                 } else {
                     Vec::new()
                 }
+            }
+            Input::HourCycle(cycle) => {
+                if postio_ui::times::hour_cycle() == cycle {
+                    return Vec::new();
+                }
+                postio_ui::times::set_hour_cycle(cycle);
+                vec![Effect::Show(Intent::TimesChanged)]
             }
             Input::Clock(clock) => {
                 self.pickers.clock = clock.clone();
@@ -1859,6 +1891,17 @@ impl FocusController {
                 let mut steps = self.read_calendars();
                 steps.push(feed::Step::Ask(Request::CalendarOffers));
                 self.effects(steps)
+            }
+            Input::ReminderOpened { event, starts } => {
+                let steps = self.reminder_opened(event, starts);
+                self.effects(steps)
+            }
+            Input::ReminderSnoozed { event, starts, due } => {
+                self.effects(vec![feed::Step::Ask(Request::SnoozeReminder {
+                    event,
+                    starts,
+                    due,
+                })])
             }
             Input::CalendarReminderSet { calendar, minutes } => {
                 self.effects(vec![feed::Step::Ask(Request::SetCalendarReminder {
@@ -2598,7 +2641,12 @@ impl FocusController {
         self.folded = None;
         self.cursor.opening();
         let request = self.feed.open(scope);
-        vec![Effect::Ask(self.ticket(), request)]
+        let mut effects = vec![Effect::Ask(self.ticket(), request)];
+        if last_place::remembers(scope) {
+            let kept = self.remember(postio_model::LastPlace::Scope(scope));
+            effects.extend(self.effects(kept.into_iter().collect()));
+        }
+        effects
     }
 
     /// The stamp is the list's own (GTK's model generation, the Mac's window generation), echoed in

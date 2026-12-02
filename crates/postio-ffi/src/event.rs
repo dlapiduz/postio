@@ -68,8 +68,7 @@ pub enum UiEvent {
         messages: Vec<i64>,
     },
     /// An open thread window or expansion re-reads its `ThreadView`; `members_added` drives the
-    /// new-reply banner.
-    /// Once per thread per pass.
+    /// new-reply banner. Once per thread per pass.
     ThreadChanged {
         account: i64,
         thread: i64,
@@ -113,6 +112,14 @@ pub enum UiEvent {
     Other {
         kind: String,
     },
+    ReminderDue {
+        event: i64,
+        starts_ms: i64,
+        due_ms: i64,
+        title: String,
+        body: String,
+        identifier: String,
+    },
     /// `[keys]` changed while the app ran: every key, menu item and keycap may mean something else.
     KeymapChanged,
     /// The surfaced rows (digests, reminders) changed, so the list re-reads them.
@@ -135,8 +142,7 @@ pub enum UiEvent {
         /// "3 selected", or nothing with nothing selected.
         summary: Option<String>,
     },
-    /// The list's one heading while `!` narrows it, or back to the day
-    /// headings with none.
+    /// The list's one heading while `!` narrows it, or back to the day headings with none.
     FocusHeading {
         /// "Has action · 7".
         text: Option<String>,
@@ -196,8 +202,7 @@ pub enum UiEvent {
     FocusContactsCursor {
         index: Option<u32>,
     },
-    /// The card beside the Contacts list: draw it whole, or empty while it
-    /// is read.
+    /// The card beside the Contacts list: draw it whole, or empty while it is read.
     FocusContactsCard {
         card: Option<crate::focus_contacts::ContactCardViewFfi>,
     },
@@ -229,8 +234,7 @@ pub enum UiEvent {
     FocusThreadBar {
         view: crate::focus_thread_bar::ThreadBarFfi,
     },
-    /// The line above the subject, "Message 4 of 6 · ] newer · [ older";
-    /// empty for none.
+    /// The line above the subject, "Message 4 of 6 · ] newer · [ older"; empty for none.
     FocusKicker {
         text: String,
     },
@@ -248,8 +252,7 @@ pub enum UiEvent {
         view: crate::focus_thread_bar::ThreadMenuFfi,
     },
     /// Open the thread outline (a 440-point popover), or redraw it whole. The
-    /// controller has put it on the stack; say `focus_surface_closed(Outline)`
-    /// if it closes itself.
+    /// controller has put it on the stack; say `focus_surface_closed(Outline)` if it closes itself.
     FocusOutline {
         view: crate::focus_thread_bar::OutlineFfi,
     },
@@ -259,6 +262,8 @@ pub enum UiEvent {
         text: Option<String>,
     },
     FocusKeyboardHome,
+    /// A row read again carries new words; a window showing a message reads its view again.
+    FocusTimesChanged,
     /// Show the command bar, opened `mode`'s way, its field holding `text` with `select` selected,
     /// or the caret at the end. Said again while up, it is only new words. Say
     /// `focus_surface_opened(Bar)` once it shows.
@@ -276,10 +281,20 @@ pub enum UiEvent {
     FocusOpenPlaces,
     /// The places were read again: the popover asks `focus_places` anew.
     FocusPlacesChanged,
+    /// The place with `token` becomes a field holding `name`; answer with `focus_rename_folder_to`.
+    FocusRenameFolder {
+        token: u64,
+        name: String,
+    },
+    FocusProposalsWaiting {
+        line: Option<String>,
+    },
+    FocusProposalReview {
+        view: Option<crate::focus_proposal::ProposalReviewFfi>,
+    },
     FocusShowFiltered,
     /// Run this registry command as the Mac's own -- a line of the bar the
-    /// controller does not answer, such as Compose or Settings -- the way a
-    /// menu item would run it.
+    /// controller does not answer, such as Compose or Settings -- the way a menu item would run it.
     FocusRun {
         command: String,
     },
@@ -400,14 +415,12 @@ pub enum UiEvent {
         /// The messages, oldest first.
         ids: Option<Vec<i64>>,
     },
-    /// The forwarded or quoted messages as collapsed rows (`false`) or
-    /// expanded (`true`).
+    /// The forwarded or quoted messages as collapsed rows (`false`) or expanded (`true`).
     FocusQuotedExpanded {
         expanded: bool,
     },
     /// The engine is about to change the composer's draft: answer with
-    /// `focus_composer_draft(edit, draft)`, the draft as it is now with
-    /// what was typed.
+    /// `focus_composer_draft(edit, draft)`, the draft as it is now with what was typed.
     FocusComposerDraftWanted {
         edit: crate::focus_compose::DraftEditFfi,
     },
@@ -677,6 +690,30 @@ impl From<postio_core::Event> for UiEvent {
                 account: account.into(),
                 message: message.into(),
             },
+            Event::ReminderDue {
+                event,
+                title,
+                starts,
+                due,
+                missed,
+            } => {
+                let notice = postio_ui::notify::reminder(
+                    event.get(),
+                    &title,
+                    starts,
+                    postio_ui::clock::now().timestamp(),
+                    missed,
+                    &jiff::tz::TimeZone::system(),
+                );
+                UiEvent::ReminderDue {
+                    event: event.get(),
+                    starts_ms: starts.as_millisecond(),
+                    due_ms: due.as_millisecond(),
+                    title: notice.title,
+                    body: notice.body,
+                    identifier: notice.identifier,
+                }
+            }
             other => UiEvent::Other {
                 kind: variant_name(&other).to_string(),
             },
@@ -714,6 +751,39 @@ mod tests {
                 messages: vec![11, 12],
             }
         );
+    }
+
+    #[test]
+    fn a_due_reminder_crosses_with_its_sentence_and_what_snooze_names() {
+        let starts = jiff::Timestamp::from_second(1_800_000_000).unwrap();
+        let due = starts - jiff::SignedDuration::from_mins(10);
+        let UiEvent::ReminderDue {
+            event,
+            starts_ms,
+            due_ms,
+            title,
+            body,
+            identifier,
+        } = UiEvent::from(postio_core::Event::ReminderDue {
+            event: postio_model::ids::EventId::new(7),
+            title: "Standup".to_owned(),
+            starts,
+            due,
+            missed: true,
+        })
+        else {
+            panic!("a reminder crosses as itself, not as Other");
+        };
+        assert_eq!(
+            (event, starts_ms, due_ms),
+            (7, starts.as_millisecond(), due.as_millisecond())
+        );
+        assert_eq!(title, "Missed reminder");
+        assert!(
+            body.starts_with("While Postio was closed: Standup at "),
+            "{body}"
+        );
+        assert!(!identifier.is_empty());
     }
 
     #[test]

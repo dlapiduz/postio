@@ -308,6 +308,7 @@ commands! {
     /// In the Markdown view and the terminal, a two-by-two template to type over.
     Table => "table",
     ClearFormatting => "clear_formatting",
+    PasteMarkdown => "paste_markdown",
     ToggleMarkdownSource => "toggle_markdown_source",
     /// The one composer gesture that reaches the network, only on this press.
     AttachRemoteImage => "attach_remote_image",

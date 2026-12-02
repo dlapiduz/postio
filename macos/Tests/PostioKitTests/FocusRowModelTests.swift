@@ -19,6 +19,7 @@ import Testing
         id: Int64 = 1,
         unread: Bool = false,
         heading: String = "Today · Saturday 26 September",
+        time: String = "15:51",
         pills: [LabelPillFfi] = [],
         marker: MarkerLineFfi? = nil
     ) -> FocusRowFfi {
@@ -30,7 +31,7 @@ import Testing
             sender: "Ada Moreno", fromAddress: "ada@example.org",
             subject: "Re: Atlas Q3 budget, final numbers",
             preview: "Hi, the final Q3 numbers are in the attached sheet.",
-            time: "15:51",
+            time: time,
             dayHeading: heading,
             unread: unread,
             countBadge: nil,
@@ -246,8 +247,10 @@ import Testing
     static let today = "Today · Saturday 26 September"
     static let yesterday = "Yesterday · Friday 25 September"
 
-    static func row(_ id: Int64, _ heading: String, marker: MarkerLineFfi? = nil) -> FocusRowFfi {
-        FocusRowModelTests.row(id: id, heading: heading, marker: marker)
+    static func row(
+        _ id: Int64, _ heading: String, time: String = "15:51", marker: MarkerLineFfi? = nil
+    ) -> FocusRowFfi {
+        FocusRowModelTests.row(id: id, heading: heading, time: time, marker: marker)
     }
 
     static func list(_ rows: [FocusRowFfi?]) -> (FocusListModel, Rows) {
@@ -272,6 +275,30 @@ import Testing
             Self.row(4, Self.yesterday),
         ])
         #expect((0..<4).map { model.row(at: $0)?.heading } == [Self.today, nil, Self.yesterday, nil])
+    }
+
+    @Test func aZoneChangeDrawsTheRowsTimeAgainInTheNewZone() {
+        let (model, source) = Self.list([
+            Self.row(1, Self.today, time: "23:49"), Self.row(2, Self.today, time: "23:12"),
+        ])
+        #expect(model.row(at: 0)?.time == "23:49")
+        #expect(model.row(at: 1)?.heading == nil, "the second row is the same day")
+
+        // Five hours west, the older row falls into the day before, so the heading moves with it.
+        source.rows = [
+            Self.row(1, Self.today, time: "16:49"), Self.row(2, Self.yesterday, time: "16:12"),
+        ]
+        model.timesChanged()
+
+        #expect(model.row(at: 0)?.time == "16:49")
+        #expect(model.row(at: 1)?.time == "16:12")
+        #expect(model.row(at: 0)?.heading == Self.today)
+        #expect(
+            model.row(at: 1)?.heading == Self.yesterday,
+            "the second row starts a day now, and a day it was learned under is not the day it is")
+        #expect(
+            model.height(at: 1) == FocusRowMetrics.height(.oneLine, headed: true),
+            "so it is a headed row's height too")
     }
 
     @Test func aRowWhosePageHasNotArrivedIsAPlaceholder() {

@@ -979,9 +979,8 @@ impl GridSurface {
                     _ => None,
                 })?;
                 Some(format!(
-                    "{:02}:{:02} {title}",
-                    card.start_minute / 60,
-                    card.start_minute % 60
+                    "{} {title}",
+                    postio_ui::calendar::card::clock(card.start_minute)
                 ))
             })
             .or_else(|| {

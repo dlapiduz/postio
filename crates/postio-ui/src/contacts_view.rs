@@ -678,8 +678,9 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: jiff::ZonedDateTime) -
                     Some(at) => {
                         format!(
                             "last {}",
-                            at.to_zoned_datetime(now.time_zone().clone())
-                                .strftime("%H:%M")
+                            crate::times::time(
+                                at.to_zoned_datetime(now.time_zone().clone()).time()
+                            )
                         )
                     }
                     None => "last".to_owned(),

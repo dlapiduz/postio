@@ -103,7 +103,7 @@ pub enum ScopeChange {
 
 pub fn scope_sentence(change: &ScopeChange, scope: EditScope) -> String {
     let day = |day: &jiff::civil::Date| day.strftime("%A %-d %B").to_string();
-    let clock = |at: &jiff::civil::Time| at.strftime("%H:%M").to_string();
+    let clock = |at: &jiff::civil::Time| crate::times::time(*at);
     match (change, scope) {
         (ScopeChange::Moves { day: on, from, to }, EditScope::This) => format!(
             "{} moves to {}. The others stay at {}.",
@@ -144,9 +144,12 @@ pub fn heading(editing: bool) -> &'static str {
 }
 
 pub fn start_text(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> String {
-    at.to_zoned_datetime(zone.clone())
-        .strftime("%-d %b %H:%M")
-        .to_string()
+    let at = at.to_zoned_datetime(zone.clone());
+    format!(
+        "{} {}",
+        at.strftime("%-d %b"),
+        crate::times::time(at.time())
+    )
 }
 
 pub fn length_text(length: jiff::SignedDuration) -> String {
@@ -170,14 +173,14 @@ pub fn when_line(
     if start.date() == end.date() {
         format!(
             "{} \u{2013} {}",
-            start.strftime("%a %-d %b, %H:%M"),
-            end.strftime("%H:%M")
+            crate::times::day_time(start.datetime()),
+            crate::times::time(end.time())
         )
     } else {
         format!(
             "{} \u{2013} {}",
-            start.strftime("%a %-d %b, %H:%M"),
-            end.strftime("%a %-d %b, %H:%M")
+            crate::times::day_time(start.datetime()),
+            crate::times::day_time(end.datetime())
         )
     }
 }

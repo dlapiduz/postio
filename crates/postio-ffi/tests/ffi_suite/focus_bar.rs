@@ -194,3 +194,95 @@ async fn a_folder_whose_sync_pass_failed_is_listed_with_its_reason() {
     );
     session.shutdown();
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_folders_row_renames_it_and_an_empty_one_can_be_deleted() {
+    let database = postio_storage::test_support::memory().await;
+    {
+        let connection = database.connect().await.expect("a connection");
+        let (account, _) = postio_storage::test_support::account_with_inbox(&connection).await;
+        postio_storage::test_support::mailbox(&connection, &account, "Receipts").await;
+        postio_storage::test_support::mailbox(&connection, &account, "Old receipts").await;
+    }
+    let session = postio_ffi::Session::open(postio_ffi::SessionOptions::in_memory_with(database))
+        .expect("a session");
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    session.invoke("go_to_folders");
+
+    let mut places = Vec::new();
+    assert!(
+        heard(&session, 10, |event| {
+            if matches!(event, UiEvent::FocusPlacesChanged) {
+                places = session.focus_places(String::new());
+            }
+            places.iter().any(|place| place.name == "Receipts")
+        })
+        .await,
+        "the folder is a place: {places:?}"
+    );
+    let receipts = places
+        .iter()
+        .find(|place| place.name == "Receipts")
+        .expect("Receipts");
+    assert_eq!(
+        receipts.verbs,
+        vec!["rename_folder".to_owned(), "delete_folder".to_owned()],
+        "an empty folder of one's own takes both verbs"
+    );
+    let inbox = places
+        .iter()
+        .find(|place| place.name == "Inbox")
+        .expect("Inbox");
+    assert!(inbox.verbs.is_empty(), "a mailbox takes neither");
+
+    let token = receipts.token;
+    // As the popover does when it goes up, so a rename has the places read again.
+    session.focus_places_shown(true);
+    session.focus_place_verb(token, "rename_folder".to_owned());
+    assert!(
+        heard(&session, 5, |event| matches!(
+            event,
+            UiEvent::FocusRenameFolder { token: said, name }
+                if *said == token && name == "Receipts"
+        ))
+        .await,
+        "the row becomes a field holding the name it has"
+    );
+
+    session.focus_rename_folder_to(token, "Receipts 2026".to_owned());
+    let mut renamed = Vec::new();
+    assert!(
+        heard(&session, 10, |event| {
+            if matches!(event, UiEvent::FocusPlacesChanged) {
+                renamed = session.focus_places(String::new());
+            }
+            renamed.iter().any(|place| place.name == "Receipts 2026")
+        })
+        .await,
+        "and the places are read again under the new name: {renamed:?}"
+    );
+
+    // Not the one just renamed: deleting under a rename still on its way out is refused.
+    let old = renamed
+        .iter()
+        .find(|place| place.name == "Old receipts")
+        .expect("Old receipts")
+        .token;
+    session.focus_place_verb(old, "delete_folder".to_owned());
+    let mut left = Vec::new();
+    let mut said = Vec::new();
+    assert!(
+        heard(&session, 10, |event| {
+            if matches!(event, UiEvent::FocusPlacesChanged) {
+                left = session.focus_places(String::new());
+            }
+            if let UiEvent::FocusToast { text, .. } = event {
+                said.push(text.clone());
+            }
+            !left.is_empty() && !left.iter().any(|place| place.name == "Old receipts")
+        })
+        .await,
+        "deleting the empty folder takes it out of the places: {left:?}, said {said:?}"
+    );
+    session.shutdown();
+}
