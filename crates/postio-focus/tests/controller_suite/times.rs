@@ -85,3 +85,15 @@ fn the_platform_clock_changing_redraws_the_times_in_it_once() {
     );
     assert_eq!(postio_ui::row::timestamp(sent, now), "21:41");
 }
+
+#[test]
+fn a_reminder_says_its_time_on_the_platform_s_clock() {
+    use postio_ui::times::HourCycle;
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Apple));
+    let starts = at(21, 30, plus(0)).timestamp();
+    let said = || postio_ui::notify::reminder(7, "Standup", starts, starts, true, &plus(0)).body;
+    assert!(said().ends_with("at 21:30"), "{}", said());
+    let _ = focus.handle(Input::HourCycle(HourCycle::Twelve));
+    assert!(said().ends_with("at 9:30 PM"), "{}", said());
+    let _ = focus.handle(Input::HourCycle(HourCycle::TwentyFour));
+}

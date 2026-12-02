@@ -299,3 +299,23 @@ fn markdown_pastes_as_its_constructs() {
     );
     assert_eq!(buffer.string(), session.text());
 }
+
+#[test]
+fn the_caret_says_which_code_block_it_is_in_and_its_language() {
+    let (mut session, _) =
+        opened("<p>prose</p><pre data-postio-lang=\"rust\"><code>let x;</code></pre>");
+    session.select(1, 1);
+    assert_eq!(
+        session.code_language_at_caret(),
+        None,
+        "prose is no code block"
+    );
+    let in_code = session.text().find("let").unwrap() as u32 + 1;
+    session.select(in_code, in_code);
+    assert_eq!(
+        session.code_language_at_caret(),
+        Some(postio_body::Language::parse("rust"))
+    );
+    session.edit(postio_body::EditIntent::SetLanguage(None), 0);
+    assert_eq!(session.code_language_at_caret(), Some(None));
+}

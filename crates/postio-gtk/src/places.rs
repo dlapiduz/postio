@@ -18,6 +18,12 @@ use postio_widgets::widgets::{button, keyhint};
 
 const WIDTH: i32 = 400;
 
+const TALLEST: i32 = 640;
+
+const SHORTEST: i32 = 120;
+
+const CLEAR_OF_THE_EDGE: i32 = 12;
+
 const DOT_BOX: i32 = 16;
 
 const DOT_RADIUS: f64 = 4.0;
@@ -37,6 +43,7 @@ pub struct Places {
     popover: gtk::Popover,
     entry: gtk::SearchEntry,
     list: gtk::ListBox,
+    scrolled: gtk::ScrolledWindow,
     footer: gtk::Label,
     rename: gtk::Button,
     delete: gtk::Button,
@@ -74,7 +81,7 @@ impl Places {
             .child(&list)
             .hscrollbar_policy(gtk::PolicyType::Never)
             .propagate_natural_height(true)
-            .max_content_height(640)
+            .max_content_height(TALLEST)
             .build();
         let footer = gtk::Label::new(Some(&rules::footer(None)));
         footer.add_css_class("dim-label");
@@ -116,6 +123,7 @@ impl Places {
             popover,
             entry,
             list,
+            scrolled,
             footer,
             rename,
             delete,
@@ -359,8 +367,30 @@ impl Places {
         self.entry.set_text("");
         self.show();
         self.highlight_first();
+        self.fit();
         self.popover.popup();
         self.entry.grab_focus();
+    }
+
+    fn fit(&self) {
+        let Some(anchor) = self.popover.parent() else {
+            return;
+        };
+        let Some(window) = anchor.root().map(|root| root.upcast::<gtk::Widget>()) else {
+            return;
+        };
+        let Some(bounds) = anchor.compute_bounds(&window) else {
+            return;
+        };
+        self.scrolled.set_max_content_height(TALLEST);
+        let Some(content) = self.popover.child() else {
+            return;
+        };
+        let whole = content.measure(gtk::Orientation::Vertical, WIDTH).1;
+        let rows = self.scrolled.measure(gtk::Orientation::Vertical, WIDTH).1;
+        let room = window.height() - (bounds.y() + bounds.height()) as i32 - CLEAR_OF_THE_EDGE;
+        let fits = (room - (whole - rows)).clamp(SHORTEST, TALLEST);
+        self.scrolled.set_max_content_height(fits);
     }
 
     pub fn connect_closed(&self, handler: impl Fn() + 'static) {
@@ -449,6 +479,23 @@ impl Places {
     pub fn says_nothing_matches(&self) -> bool {
         std::iter::successors(self.list.first_child(), |child| child.next_sibling())
             .any(|child| child.has_css_class("focus-places-empty") && child.is_mapped())
+    }
+
+    pub fn bottom_in(&self, window: &impl IsA<gtk::Widget>) -> Option<f32> {
+        let anchor = self.popover.parent()?;
+        let bounds = anchor.compute_bounds(window)?;
+        Some(bounds.y() + bounds.height() + self.popover.height() as f32)
+    }
+
+    pub fn footer_in_view(&self) -> bool {
+        let Some(child) = self.popover.child() else {
+            return false;
+        };
+        self.footer.is_mapped()
+            && self
+                .footer
+                .compute_bounds(&child)
+                .is_some_and(|bounds| bounds.y() + bounds.height() <= child.height() as f32)
     }
 
     pub fn names(&self) -> Vec<String> {

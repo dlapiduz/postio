@@ -171,7 +171,10 @@ impl Compose {
 
     pub fn open_picker(&self) -> Option<Rc<Picker>> {
         let picker = self.remind.picker();
-        picker.is_open().then(|| Rc::clone(picker))
+        picker
+            .is_open()
+            .then(|| Rc::clone(picker))
+            .or_else(|| self.composer.open_picker())
     }
 
     fn open_remind(&self) {

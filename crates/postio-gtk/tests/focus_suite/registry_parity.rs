@@ -129,6 +129,7 @@ const NOT_YET: &[&str] = &[
     "strikethrough",
     "inline_code",
     "code_block",
+    "code_language",
     "task_list",
     "toggle_task",
     "indent",
