@@ -647,8 +647,7 @@ public struct ComposeView: View {
             .menuIndicator(.hidden)
             .fixedSize()
             .accessibilityLabel(model.remindWords)
-            // Beside the menu, not in its label: a menu's label is drawn as text and drops a
-            // keycap.
+            // Beside the menu, not in its label: a menu's label is drawn as text and drops a keycap.
             if let cap = remindCap { KeyCap(cap) }
             Spacer()
             if let recipients = model.recipientSummary {
@@ -707,8 +706,7 @@ public struct ComposeView: View {
 
     private func insertImage() {
         // POSTIO-CONSENT: a picture leaves this machine only because somebody
-        // chose it in an open panel, and it leaves inside the message they
-        // are writing.
+        // chose it in an open panel, and it leaves inside the message they are writing.
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
