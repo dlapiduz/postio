@@ -44,7 +44,10 @@ GREEN = [
     job("Anything to test", "success"),
     job("Coverage floors", "success"),
     job("Docs", "success"),
-    job("Full suite", "success"),
+    job("Build the full suite", "success"),
+    job("Full suite (1/3)", "success"),
+    job("Full suite (2/3)", "success"),
+    job("Full suite (3/3)", "success"),
 ]
 
 
@@ -135,7 +138,7 @@ def main() -> int:
     out = scope(with_red(job("Coverage floors", "failure", "cargo llvm-cov (gated crates)")))
     case("a red coverage job re-runs coverage alone", out.get("only") == "coverage", f"{out}")
 
-    out = scope(with_red(job("Full suite", "failure", SUITE_STEP)), failed=SPEC + "\n")
+    out = scope(with_red(job("Full suite (2/3)", "failure", SUITE_STEP)), failed=SPEC + "\n")
     case(
         "a red suite with its failures known re-runs only those tests",
         out.get("only") == "tests" and out.get("tests") == SPEC,
@@ -147,7 +150,7 @@ def main() -> int:
         f"{out}",
     )
     out = scope(
-        with_red(job("Full suite", "failure", SUITE_STEP)),
+        with_red(job("Full suite (2/3)", "failure", SUITE_STEP)),
         failed=SPEC + "\npostio-model codec::tests::round_trip\n",
     )
     case(
@@ -157,24 +160,24 @@ def main() -> int:
     )
 
     for label, failed in (("no artifact", None), ("an empty artifact", "")):
-        out = scope(with_red(job("Full suite", "failure", SUITE_STEP)), failed=failed)
+        out = scope(with_red(job("Full suite (2/3)", "failure", SUITE_STEP)), failed=failed)
         case(
             f"with {label}, the whole suite minus the measurement tier",
             out.get("only") == "tests" and out.get("profile") == "ci" and out.get("tests") == "",
             f"{out}",
         )
 
-    out = scope(with_red(job("Full suite", "failure", DOCTEST_STEP)))
+    out = scope(with_red(job("Build the full suite", "failure", DOCTEST_STEP)))
     case("red doctests re-run the doctests alone", out.get("only") == "doctests", f"{out}")
 
-    out = scope(with_red(job("Full suite", "failure", "Install cargo-nextest")), failed=SPEC)
+    out = scope(with_red(job("Full suite (2/3)", "failure", "Install cargo-nextest")), failed=SPEC)
     case(
         "a setup step that broke re-runs the suite and the doctests, unnarrowed",
         out.get("only") == "tests doctests" and out.get("profile") == "ci" and out.get("tests") == "",
         f"{out}",
     )
 
-    out = scope(with_red(job("Full suite", "cancelled")))
+    out = scope(with_red(job("Full suite (3/3)", "cancelled")))
     case(
         "a suite job with no red step (timed out, cancelled) is unknown too",
         out.get("only") == "tests doctests" and out.get("profile") == "ci",
@@ -182,12 +185,29 @@ def main() -> int:
     )
 
     out = scope(
-        with_red(job("Docs", "failure", "cargo doc"), job("Full suite", "failure", SUITE_STEP)),
+        with_red(job("Docs", "failure", "cargo doc"), job("Full suite (2/3)", "failure", SUITE_STEP)),
         failed=SPEC,
     )
     case(
         "two red jobs re-run both",
         out.get("only") == "doc tests" and out.get("tests") == SPEC,
+        f"{out}",
+    )
+
+    out = scope(
+        with_red(job("Full suite (1/3)", "failure", SUITE_STEP), job("Full suite (3/3)", "failure", SUITE_STEP)),
+        failed=SPEC,
+    )
+    case(
+        "two red shards re-run the tests their artifacts name, once",
+        out.get("only") == "tests" and out.get("tests") == SPEC,
+        f"{out}",
+    )
+
+    out = scope(with_red(job("Build the full suite", "failure", "cargo nextest archive")), failed=SPEC)
+    case(
+        "a build that broke re-runs the suite and the doctests, unnarrowed",
+        out.get("only") == "tests doctests" and out.get("profile") == "ci" and out.get("tests") == "",
         f"{out}",
     )
 
