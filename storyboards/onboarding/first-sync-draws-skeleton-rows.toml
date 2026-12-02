@@ -14,12 +14,12 @@ seed   = "first-sync"
 id     = "started"
 event  = "first_sync_progress"
 settle = { watch_ms = 400 }
-check  = { rows.count = 0 }
+check  = { rows.count = 0, app.focus.skeleton = true }
 expect = "The First sync banner is up, and the list below it is skeleton rows: two quiet greys per row, at the real row height, under a day heading's room. Nothing is accented, nothing looks selected, nothing moves. No empty-inbox page."
 
 [[step]]
 id     = "landed"
 event  = "new_mail"
 settle = { until = { rows.count = { changed = true } } }
-check  = { rows.count = 1, view = "list" }
+check  = { rows.count = 1, view = "list", app.focus.skeleton = false }
 expect = "The first conversation is in the list, in the first skeleton row's exact place, and the skeleton is gone. The banner is unchanged."

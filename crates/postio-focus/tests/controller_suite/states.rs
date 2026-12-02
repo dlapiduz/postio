@@ -308,6 +308,24 @@ fn a_first_sync_with_no_rows_yet_draws_skeleton_rows_under_its_banner() {
 }
 
 #[test]
+fn the_waiting_page_gives_way_to_the_skeleton_last() {
+    let mut focus = focus();
+    let _ = focus.open(INBOX);
+    let effects = counted(&mut focus, 0, 0);
+    let _ = read_accounts(&mut focus, &effects, None);
+    let _ = focus.handle(connection(ConnectionState::Online));
+    let effects = focus.handle(progress(0, 8400));
+    let said: Vec<_> = effects
+        .iter()
+        .filter_map(|effect| match effect {
+            Effect::Show(intent @ (Intent::Skeleton(_) | Intent::Empty(_))) => Some(intent.clone()),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(said, vec![Intent::Empty(None), Intent::Skeleton(true)]);
+}
+
+#[test]
 fn a_store_never_synced_with_no_pass_running_draws_no_skeleton() {
     let mut focus = focus();
     let _ = focus.open(INBOX);

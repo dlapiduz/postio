@@ -6677,6 +6677,10 @@ impl FocusWindow {
             serde_json::Value::String(self.sync_said()),
         );
         app.insert(
+            "focus.skeleton".to_owned(),
+            serde_json::Value::Bool(self.skeleton_showing()),
+        );
+        app.insert(
             "focus.close_button".to_owned(),
             serde_json::Value::Bool(self.close_button_showing()),
         );

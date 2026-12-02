@@ -242,14 +242,19 @@ impl FocusController {
             self.states.read = Reading::Asked;
             steps.push(Step::Ask(Request::Accounts));
         }
+        let mut said = Vec::new();
         if self.states.skeleton != skeleton {
             self.states.skeleton = skeleton;
-            steps.push(Step::Show(Intent::Skeleton(skeleton)));
+            said.push(Step::Show(Intent::Skeleton(skeleton)));
         }
         if self.states.empty != empty {
             self.states.empty.clone_from(&empty);
-            steps.push(Step::Show(Intent::Empty(empty)));
+            said.push(Step::Show(Intent::Empty(empty)));
         }
+        if skeleton {
+            said.reverse();
+        }
+        steps.extend(said);
         steps
     }
 
