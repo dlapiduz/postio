@@ -659,6 +659,15 @@ commands! {
     RevertEventChange {
         change: EventChangeId,
     } => SaveEvent,
+    AcceptEvent {
+        event: EventTarget,
+    } => AcceptInvite,
+    DeclineEvent {
+        event: EventTarget,
+    } => DeclineInvite,
+    TentativeEvent {
+        event: EventTarget,
+    } => TentativeInvite,
 }
 
 impl fmt::Display for CommandId {
