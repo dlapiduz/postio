@@ -5,19 +5,15 @@ import PostioKit
 import UserNotifications
 import os
 
-/// The half that talks to the system; the decision is `MailNotifier` in PostioKit. Everything here
-/// needs an authorised bundle, which a test cannot have.
+/// `MailNotifier`'s system half: everything here needs an authorised bundle, which a test lacks.
 @MainActor
 final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
     var open: ((Int64, Int64?) -> Void)?
-    /// A reminder's button: the action and the notice it was shown for.
     var reminded: ((ReminderActionFfi, ReminderNotice) -> Void)?
 
-    /// Asked on the first arrival worth notifying about, not at launch: macOS remembers a refusal permanently.
     private var asked = false
 
-    /// `nil` when there is no bundle: `UNUserNotificationCenter.current()` traps in an unbundled
-    /// process (`swift run`).
+    /// `nil` unbundled (`swift run`), where `UNUserNotificationCenter.current()` traps.
     private var center: UNUserNotificationCenter? {
         guard Bundle.main.bundleIdentifier != nil else { return nil }
         return .current()
@@ -60,9 +56,7 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         Self.log.debug("dock badge \(label ?? "cleared", privacy: .public)")
     }
 
-    /// Earlier builds asked for alerts and sounds only, and the Dock draws no badge without `.badge`.
-    /// Asking again after the person has answered shows no prompt and registers the option; before
-    /// an answer this asks nothing.
+    /// The Dock draws no badge without `.badge`; asking after an answer registers it with no prompt.
     private func offerTheBadge() {
         guard let center else { return }
         Task { @MainActor in
@@ -97,7 +91,6 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
-    /// Registered before any reminder is due; registering asks for nothing, so costs no prompt.
     private func registerReminders() {
         guard let center else { return }
         let actions = ReminderNotifier.buttons.map { button in

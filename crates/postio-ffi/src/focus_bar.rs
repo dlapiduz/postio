@@ -132,7 +132,6 @@ pub struct PlaceEntryFfi {
     pub footer: String,
     pub failure: Option<String>,
     pub failure_label: Option<String>,
-    /// Registry ids: rename, and delete only while empty. None for a mailbox or a label.
     pub verbs: Vec<String>,
 }
 
@@ -215,8 +214,8 @@ impl Session {
         postio_ui::places::FILTER_PLACEHOLDER.to_owned()
     }
 
-    /// Rename answers `FocusRenameFolder`; delete acts at once, or is refused out loud. A row
-    /// that takes neither refuses the same way, so the words stay the controller's.
+    /// Rename answers `FocusRenameFolder`; delete acts at once or is refused out loud, as is a
+    /// row that takes neither.
     pub fn focus_place_verb(&self, token: u64, verb: String) {
         let Ok(postio_core::ActionId::Builtin(verb)) = verb.parse() else {
             return;
