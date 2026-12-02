@@ -84,6 +84,44 @@ async fn a_blocked_sender_is_kept() {
 }
 
 #[tokio::test]
+async fn every_address_of_a_blocked_person_is_listed_and_no_one_else_s() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.unwrap();
+    let contacts = ContactRepository::new(&connection);
+    let settings = ContactSettingsRepository::new(&connection);
+    let ada = contacts
+        .create(
+            Some("Ada Lovelace"),
+            &[
+                EmailAddress::new(None::<String>, "Ada@Work.example"),
+                EmailAddress::new(None::<String>, "ada@home.example"),
+            ],
+        )
+        .await
+        .unwrap();
+    let bob = person(&connection, "bob@example.org").await;
+    let blocked = |arrival| ContactSettings {
+        arrival: Some(arrival),
+        ..ContactSettings::default()
+    };
+    settings
+        .put(ada, &blocked(ContactArrival::Blocked))
+        .await
+        .unwrap();
+    settings
+        .put(bob, &blocked(ContactArrival::Filtered))
+        .await
+        .unwrap();
+    assert_eq!(
+        settings.blocked_addresses().await.unwrap(),
+        ["ada@home.example", "ada@work.example"]
+            .map(String::from)
+            .into_iter()
+            .collect()
+    );
+}
+
+#[tokio::test]
 async fn the_engine_reads_every_live_persons_decisions_with_their_addresses_in_one_statement() {
     let database = test_support::memory().await;
     let connection = database.connect().await.unwrap();

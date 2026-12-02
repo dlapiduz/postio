@@ -78,6 +78,9 @@ pub struct ThreadSummary {
     /// own scopes only.
     #[serde(default)]
     pub muted: Option<u32>,
+    /// The row's latest sender is blocked (#2426); set per page by the store that reads it.
+    #[serde(default)]
+    pub blocked: bool,
 }
 
 /// Which command the action key runs is the frontend's to derive from the kind and answer: this
@@ -335,6 +338,7 @@ mod tests {
             marker,
             copies: Vec::new(),
             muted: None,
+            blocked: false,
         }
     }
 

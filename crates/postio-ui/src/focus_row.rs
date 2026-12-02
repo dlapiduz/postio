@@ -8,6 +8,10 @@ use postio_model::{EmailAddress, MessageId};
 
 pub const MAX_PILLS: usize = 2;
 
+pub fn blocked_badge(thread: &ThreadSummary) -> Option<String> {
+    thread.blocked.then(|| "blocked".to_owned())
+}
+
 pub fn day_heading(day: jiff::civil::Date, today: jiff::civil::Date) -> String {
     let date = if day.year() == today.year() {
         day.strftime("%A %-d %B").to_string()
@@ -1196,6 +1200,7 @@ mod thread_words_tests {
             marker: None,
             copies: Vec::new(),
             muted: None,
+            blocked: false,
         }
     }
 
@@ -1228,6 +1233,14 @@ mod thread_words_tests {
             ThreadRowView::new(&summary(6, 2), &[], &me(), true, now.clone()).chevron,
             Some(Chevron::Expanded)
         );
+    }
+
+    #[test]
+    fn a_blocked_senders_row_wears_the_blocked_word_and_no_other_row_does() {
+        let mut blocked = summary(1, 0);
+        blocked.blocked = true;
+        assert_eq!(blocked_badge(&blocked).as_deref(), Some("blocked"));
+        assert_eq!(blocked_badge(&summary(1, 0)), None);
     }
 
     #[test]

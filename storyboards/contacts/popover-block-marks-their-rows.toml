@@ -1,0 +1,44 @@
+# A blocked sender's rows say so (#2426): once someone is blocked, every row
+# of theirs, in whatever list it appears, wears a small "blocked" word beside
+# the time. The Blocked folder, where their mail goes, is the list that shows
+# it.
+source = { kind = "issue", ref = "#2426" }
+proof  = "base"
+apps   = ["focus"]
+seed   = "small"
+design = "04-popover-known-sender"
+
+[[step]]
+id      = "start"
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list" }
+
+[[step]]
+command = "contact_popover"
+expect  = "The popover is up for the row's sender."
+
+[[step]]
+command = "contact_arrival_next"
+
+[[step]]
+command = "contact_arrival_next"
+
+[[step]]
+command = "contact_arrival_next"
+settle  = { until = { notice.text = "Moved 2 messages" } }
+expect  = "Blocked: their mail leaves the list."
+
+[[step]]
+command = "go_to_folders"
+check   = { overlay.kind = "picker", keyboard.typing = true }
+
+[[step]]
+type    = "Blocked"
+expect  = "The popover lists the Blocked folder, highlighted."
+
+[[step]]
+id      = "folder"
+key     = "Return"
+settle  = { until = { scope = "Blocked" } }
+check   = { scope = "Blocked", rows.count = 2, cursor.index = 0, app.focus.row.blocked = "blocked" }
+expect  = "The Blocked folder lists their mail, and each row says \"blocked\" beside its time."

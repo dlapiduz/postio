@@ -339,6 +339,7 @@ mod tests {
             marker: None,
             copies: copies.iter().map(|id| ThreadId::new(*id)).collect(),
             muted: None,
+            blocked: false,
         })
     }
 

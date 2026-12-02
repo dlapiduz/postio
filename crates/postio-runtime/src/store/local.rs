@@ -10,9 +10,9 @@ use std::sync::{Arc, Mutex};
 
 use postio_model::FocusScope;
 use postio_storage::repository::{
-    DraftRepository, FocusListQuery, ListCursor, ListQuery, MailboxRepository, MessageListRow,
-    MessageRepository, ThreadCursor, ThreadGroup, ThreadListQuery, ThreadListRow, ThreadRepository,
-    UnifiedThreadListQuery,
+    ContactSettingsRepository, DraftRepository, FocusListQuery, ListCursor, ListQuery,
+    MailboxRepository, MessageListRow, MessageRepository, ThreadCursor, ThreadGroup,
+    ThreadListQuery, ThreadListRow, ThreadRepository, UnifiedThreadListQuery,
 };
 use postio_storage::{Checkout, Store};
 
@@ -514,6 +514,7 @@ impl LocalStore {
                 .into_iter()
                 .map(summarise_thread)
                 .collect::<Result<Vec<_>, _>>()?;
+            let rows = with_blocked(&connection, rows).await?;
             Ok(ThreadPage { total, rows })
         })
         .await
@@ -570,6 +571,7 @@ impl LocalStore {
                 .into_iter()
                 .map(summarise_group)
                 .collect::<Result<Vec<_>, _>>()?;
+            let rows = with_blocked(&connection, rows).await?;
             Ok(ThreadPage { total, rows })
         })
         .await
@@ -627,6 +629,7 @@ impl LocalStore {
                 .into_iter()
                 .map(summarise_group)
                 .collect::<Result<Vec<_>, _>>()?;
+            let rows = with_blocked(&connection, rows).await?;
             Ok(ThreadPage { total, rows })
         })
         .await
@@ -645,6 +648,7 @@ impl LocalStore {
                 .into_iter()
                 .map(summarise_group)
                 .collect::<Result<Vec<_>, _>>()?;
+            let rows = with_blocked(&connection, rows).await?;
             Ok(ThreadPage {
                 total: marked.len(),
                 rows,
@@ -705,13 +709,13 @@ impl LocalStore {
         }
         self.read(move |connection| async move {
             let query = thread_query(&connection, scope, 0).await?;
-            ThreadRepository::new(&connection)
+            let rows = ThreadRepository::new(&connection)
                 .rows_for(&query, &ids)
                 .await?
                 .into_iter()
                 .map(summarise_thread)
-                .collect::<Result<Vec<_>, _>>()
-                .map(ListRows::Threads)
+                .collect::<Result<Vec<_>, _>>()?;
+            Ok(ListRows::Threads(with_blocked(&connection, rows).await?))
         })
         .await
     }
@@ -830,6 +834,25 @@ async fn thread_query(
     }
 }
 
+async fn with_blocked(
+    connection: &postio_storage::Connection,
+    mut rows: Vec<ThreadSummary>,
+) -> Result<Vec<ThreadSummary>, StoreError> {
+    let blocked = ContactSettingsRepository::new(connection)
+        .blocked_addresses()
+        .await?;
+    if !blocked.is_empty() {
+        for row in &mut rows {
+            row.blocked = row
+                .representative
+                .from
+                .as_ref()
+                .is_some_and(|from| blocked.contains(&from.normalized()));
+        }
+    }
+    Ok(rows)
+}
+
 fn summarise_group(group: ThreadGroup) -> Result<ThreadSummary, StoreError> {
     let head = group.row.id;
     let mut summary = summarise_thread(group.row)?;
@@ -859,6 +882,7 @@ fn summarise_thread(row: ThreadListRow) -> Result<ThreadSummary, StoreError> {
         marker: row.marker,
         copies: Vec::new(),
         muted: row.muted,
+        blocked: false,
         representative: MessageSummary {
             id: latest.id,
             thread: latest.thread_id,

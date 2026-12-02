@@ -325,6 +325,11 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
+        "contacts::a_blocked_sender_s_rows_wear_the_blocked_word_wherever_they_are_listed",
+        contacts::a_blocked_sender_s_rows_wear_the_blocked_word_wherever_they_are_listed
+            as fn(),
+    ),
+    (
         "compose_counts::autosave_writes_off_the_main_thread_and_keeps_one_row",
         compose_counts::autosave_writes_off_the_main_thread_and_keeps_one_row as fn(),
     ),

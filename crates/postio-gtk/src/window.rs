@@ -7404,6 +7404,10 @@ impl FocusWindow {
                 .muted
                 .map(postio_ui::thread_outline::muted_badge);
             app.insert("focus.row.muted".to_owned(), serde_json::json!(badge));
+            app.insert(
+                "focus.row.blocked".to_owned(),
+                serde_json::json!(postio_ui::focus_row::blocked_badge(&conversation.summary)),
+            );
             if conversation.summary.message_count > 1 {
                 let me = pane
                     .as_ref()

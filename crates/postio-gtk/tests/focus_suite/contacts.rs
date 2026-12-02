@@ -288,6 +288,62 @@ pub fn blocking_from_the_popover_moves_their_mail_to_blocked_at_once() {
     });
 }
 
+pub fn a_blocked_sender_s_rows_wear_the_blocked_word_wherever_they_are_listed() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .correspondent("Ada Moreno", "ada@example.test")
+            .await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Buy now", "Offer.", 5)
+            .await;
+        fixture
+            .file(("Ben Adeyemi", "ben@example.test"), "Lunch", "Hi.", 6)
+            .await;
+        let (window, _client) = fixture.open().await;
+        assert!(crate::settle_until(async || support::subjects(&window).len() == 2).await);
+        support::keys(&window, &["i"]);
+        assert!(crate::settle_until(async || window.contact_popover().is_some()).await);
+        support::keys(&window, &["Right", "Right", "Right"]);
+        assert!(
+            crate::settle_until(async || support::subjects(&window) == ["Lunch"]).await,
+            "the block moved Ada's mail: {:?}",
+            support::subjects(&window)
+        );
+        let said = |window: &postio_gtk::window::FocusWindow| {
+            window
+                .pane()
+                .map(|pane| {
+                    pane.rows_on_screen()
+                        .iter()
+                        .flat_map(|row| row.drawn().texts)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
+        assert!(
+            !said(&window).iter().any(|text| text == "blocked"),
+            "Ben is not blocked: {:?}",
+            said(&window)
+        );
+        support::keys(&window, &["g", "l"]);
+        support::click_row_saying(&window, &window, "Blocked");
+        assert!(
+            crate::settle_until(async || {
+                window.place_name() == "Blocked" && support::subjects(&window) == ["Buy now"]
+            })
+            .await,
+            "the Blocked folder lists {:?}",
+            support::subjects(&window)
+        );
+        assert!(
+            crate::settle_until(async || said(&window).iter().any(|text| text == "blocked")).await,
+            "Ada's row does not say blocked: {:?}",
+            said(&window)
+        );
+    });
+}
+
 pub fn the_card_lists_the_contacts_keys_and_where_each_came_from() {
     crate::gtk_case(async {
         let fixture = fixture().await;
