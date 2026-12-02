@@ -1583,18 +1583,22 @@ pub fn p_opens_propose_a_time_with_free_times() {
             .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
             .await;
         with_events(&fixture).await;
+        with_invitation(&fixture).await;
         let (window, _client) = fixture.open().await;
         let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Design sync ?")).await);
 
         support::keys(&window, &["p"]);
 
         let editor = view.editor();
         assert!(
-            crate::settle_until(async || editor
-                .shown()
-                .is_some_and(|shown| shown.heading == "Propose a time"))
+            crate::settle_until(async || editor.shown().is_some_and(
+                |shown| shown.heading == "Propose a new time for Design sync to Hollis Varga"
+            ))
             .await,
-            "p opens the proposal prompt"
+            "p opens the proposal prompt, naming the event and its organiser: {:?}",
+            editor.shown().map(|shown| shown.heading)
         );
         assert!(
             editor

@@ -28,7 +28,7 @@ pub(crate) struct Editor {
     scope: EditScope,
     guests: Option<Guests>,
     offered: Vec<(String, jiff::Timestamp)>,
-    proposing: bool,
+    proposing: Option<String>,
     error: Option<String>,
 }
 
@@ -66,7 +66,7 @@ impl Editor {
             scope: EditScope::This,
             guests: None,
             offered: Vec::new(),
-            proposing: false,
+            proposing: None,
             error: None,
         }
     }
@@ -101,7 +101,7 @@ impl Editor {
             scope: EditScope::This,
             guests: None,
             offered: Vec::new(),
-            proposing: false,
+            proposing: None,
             error: None,
         }
     }
@@ -119,7 +119,7 @@ impl Editor {
             scope: EditScope::This,
             guests: None,
             offered: Vec::new(),
-            proposing: false,
+            proposing: None,
             error: None,
         }
     }
@@ -151,9 +151,9 @@ impl Editor {
         mover
     }
 
-    pub(crate) fn proposing(entry: &AgendaEntry, slots: &[jiff::Timestamp]) -> Self {
+    pub(crate) fn proposing(entry: &AgendaEntry, slots: &[jiff::Timestamp], to: &str) -> Self {
         let mut prompt = Editor::rescheduling(entry, slots);
-        prompt.proposing = true;
+        prompt.proposing = Some(format!("Propose a new time for {} to {to}", entry.title));
         prompt
     }
 
@@ -278,12 +278,13 @@ impl FocusController {
                 EditorField::ALL.to_vec(),
                 words::keys(keymap, editor.inviting()),
             ),
-            Mode::Move { .. } if editor.proposing => (
-                postio_core::registry::get(CommandId::ProposeTime)
-                    .title
-                    .to_owned(),
+            Mode::Move { .. } if editor.proposing.is_some() => (
+                editor.proposing.clone().unwrap_or_default(),
                 vec![EditorField::Starts],
-                words::verb_keys(keymap, CommandId::OpenMessage, "propose"),
+                offer_keys(
+                    words::verb_keys(keymap, CommandId::OpenMessage, "send by email"),
+                    &editor.offered,
+                ),
             ),
             Mode::Move { .. } => (
                 postio_core::registry::get(CommandId::MoveEvent)
@@ -424,7 +425,7 @@ impl FocusController {
             let scope = editor.recurs.then_some(editor.scope);
             let tell_guests = editor.tell_guests();
             let command = match editor.mode {
-                Mode::Move { .. } if editor.proposing => match editor.moved_to(now) {
+                Mode::Move { .. } if editor.proposing.is_some() => match editor.moved_to(now) {
                     Ok((start, _)) => Command::ProposeTime {
                         event: Some(event),
                         start: Some(start),
