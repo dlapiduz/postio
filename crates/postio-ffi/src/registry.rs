@@ -323,6 +323,7 @@ pub const INTERCEPTED: &[postio_core::CommandId] = {
         C::Table,
         C::ClearFormatting,
         C::LineBreak,
+        C::PasteMarkdown,
         // The panels for a vCard: a file is read or written only through a
         // panel the user used, which this frontend presents (spec 011 S11).
         C::ContactsImport,

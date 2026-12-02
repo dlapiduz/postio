@@ -260,6 +260,20 @@ public final class ComposeModel: Identifiable {
     public private(set) var markRequest: MarkRequest?
     private var marksAsked = 0
 
+    public struct PasteMarkdownRequest: Equatable, Sendable {
+        public let text: String
+        public let serial: Int
+    }
+
+    public private(set) var pasteMarkdownRequest: PasteMarkdownRequest?
+    private var pastesAsked = 0
+
+    public func wantsPasteMarkdown(_ text: String) {
+        guard marksApply, !sourceShown else { return }
+        pastesAsked += 1
+        pasteMarkdownRequest = PasteMarkdownRequest(text: text, serial: pastesAsked)
+    }
+
     public private(set) var source: (any MarkdownSourceProtocol)?
     public var sourceShown: Bool { source != nil }
     public private(set) var sourceText = ""
@@ -289,6 +303,15 @@ public final class ComposeModel: Identifiable {
         guard let source, text != sourceText else { return }
         sourceText = text
         bodyHtml = source.close(text: text).html
+    }
+
+    /// Markdown pasted while the source is shown is already its own words: a splice, not a parse.
+    public func pasteIntoSource(_ text: String) {
+        guard sourceShown else { return }
+        let replaced = (sourceText as NSString).replacingCharacters(in: sourceSelection, with: text)
+        let caret = sourceSelection.location + (text as NSString).length
+        sourceSelection = NSRange(location: caret, length: 0)
+        sourceChanged(replaced)
     }
 
     public func formatSource(_ command: String) -> Bool {

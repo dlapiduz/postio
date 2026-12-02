@@ -134,6 +134,24 @@ fn a_change_says_how_to_draw_what_it_touched() {
 }
 
 #[test]
+fn pasted_markdown_crosses_as_its_constructs() {
+    let doc = EditorDoc::new();
+    doc.load("<p></p>".into());
+    let end = doc.text().encode_utf16().count() as u32;
+    doc.select(end, end);
+    let pasted = doc.paste_markdown("a **bold** word".into());
+    assert!(
+        pasted
+            .runs
+            .iter()
+            .any(|run| matches!(run.kind, EditorRunKindFfi::Text { strong: true, .. })),
+        "{:?}",
+        pasted.runs
+    );
+    assert_eq!(doc.text(), "a bold word");
+}
+
+#[test]
 fn the_toolbar_hears_the_marks_at_the_caret() {
     let doc = EditorDoc::new();
     doc.load("<p><b>bold</b> plain</p>".into());

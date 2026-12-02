@@ -231,6 +231,13 @@ impl EditorDoc {
         change(&mut inner)
     }
 
+    pub fn paste_markdown(&self, markdown: String) -> EditorChangeFfi {
+        let mut inner = self.lock();
+        let now = inner.now();
+        inner.session.paste_markdown(&markdown, now);
+        change(&mut inner)
+    }
+
     pub fn copy(&self) -> Option<EditorCopyFfi> {
         let (html, text) = self.lock().session.copy()?;
         Some(EditorCopyFfi { html, text })

@@ -61,6 +61,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         coordinator.reseedIfNeeded(text)
         coordinator.applyPendingMark()
         coordinator.insertPendingImage()
+        coordinator.applyPendingPasteMarkdown()
         coordinator.takeKeyboard(keyboard, in: text)
     }
 
@@ -73,6 +74,7 @@ public struct NativeComposeEditor: NSViewRepresentable {
         private var seededRevision = 0
         private var appliedMark = 0
         private var insertedImage = 0
+        private var pastedMarkdown = 0
         private var keyboardGranted = 0
         private var images: [String: NSImage] = [:]
 
@@ -119,6 +121,13 @@ public struct NativeComposeEditor: NSViewRepresentable {
             guard let request = model.imageRequest, request.serial != insertedImage else { return }
             insertedImage = request.serial
             surface.insertImage(contentId: request.contentId, alt: request.alt)
+        }
+
+        func applyPendingPasteMarkdown() {
+            guard let request = model.pasteMarkdownRequest, request.serial != pastedMarkdown
+            else { return }
+            pastedMarkdown = request.serial
+            surface.pasteMarkdown(request.text)
         }
 
         /// Narrowed once, in front of the person, with the sentence `postio_body` writes.

@@ -75,6 +75,10 @@ public final class ComposeSurfaceModel {
         apply(doc.pasteText(text: text))
     }
 
+    public func pasteMarkdown(_ markdown: String) {
+        apply(doc.pasteMarkdown(markdown: markdown))
+    }
+
     public func copy() -> EditorCopyFfi? {
         doc.copy()
     }
