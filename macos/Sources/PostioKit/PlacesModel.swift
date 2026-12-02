@@ -120,7 +120,6 @@ public final class PlacesModel {
         highlighted = min(max((highlighted ?? 0) + delta, 0), entries.count - 1)
     }
 
-    /// `true` when the popover took `verb`, which acts on the highlighted row.
     @discardableResult
     public func verb(_ verb: String) -> Bool {
         guard isOpen, renaming == nil, PlaceVerb.all.contains(verb) else { return false }

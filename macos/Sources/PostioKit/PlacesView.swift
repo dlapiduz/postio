@@ -98,7 +98,12 @@ private struct RenameRow: View {
     @FocusState private var editing: Bool
 
     var body: some View {
-        TextField("", text: Binding(get: { model.renaming?.name ?? "" }, set: model.renameTyped))
+        TextField(
+            "",
+            text: Binding(
+                get: { model.renaming?.name ?? "" },
+                // Not `set: model.renameTyped`: that thunk crashed Swift 6.2's IRGen on CI.
+                set: { model.renameTyped($0) }))
             .textFieldStyle(.plain)
             .font(.system(size: 14))
             .focused($editing)
