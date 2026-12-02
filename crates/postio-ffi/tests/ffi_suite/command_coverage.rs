@@ -68,6 +68,7 @@ fn the_controller_answers(id: CommandId) -> bool {
             SurfaceKind::Composer,
             SurfaceKind::ThreadMenu,
             SurfaceKind::Outline,
+            SurfaceKind::Proposal,
         ]
         .into_iter()
         .any(|kind| {
