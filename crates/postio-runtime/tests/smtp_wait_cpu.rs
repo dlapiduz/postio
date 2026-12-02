@@ -59,7 +59,7 @@ impl SmtpConnector for Silent {
 #[ignore = "needs a system D-Bus and a live NetworkManager"]
 async fn the_networkmanager_listener_costs_no_cpu_either() {
     assert_networkmanager_is_really_there().await;
-    measure_a_waiting_send(NetworkSource::NetworkManager).await;
+    measure_a_waiting_send(NetworkSource::SystemBus).await;
 }
 
 /// `follow` returns quietly when the bus or service is absent, which looks the same as a listener

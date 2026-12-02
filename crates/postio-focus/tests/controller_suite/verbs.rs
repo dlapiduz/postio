@@ -473,3 +473,15 @@ fn refresh_goes_with_the_place_on_screen() {
         );
     }
 }
+
+#[test]
+fn a_new_mail_button_posts_its_command_for_the_arrivals_whatever_the_list_shows() {
+    let rows = List::of(&[1, 2]);
+    let mut focus = focus_on(&rows);
+    let arrivals = vec![MessageId::new(40), MessageId::new(41)];
+    for (_, action) in postio_ui::notify::NEW_MAIL_ACTIONS {
+        let command = action.command(arrivals.clone());
+        let effects = focus.handle_on(Input::Post(command.clone()), &rows);
+        assert_eq!(asks(&effects), vec![Request::Post(command)]);
+    }
+}
