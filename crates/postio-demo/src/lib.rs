@@ -28,10 +28,12 @@ pub enum Seed {
     Source,
     Signed,
     Proposal,
+    FirstSync,
+    LeftInFlagged,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 15] = [
+    pub const ALL: [Seed; 17] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -47,6 +49,8 @@ impl Seed {
         Seed::Source,
         Seed::Signed,
         Seed::Proposal,
+        Seed::FirstSync,
+        Seed::LeftInFlagged,
     ];
 
     pub fn id(self) -> &'static str {
@@ -66,6 +70,8 @@ impl Seed {
             Seed::Source => "source",
             Seed::Signed => "signed",
             Seed::Proposal => "proposal",
+            Seed::FirstSync => "first-sync",
+            Seed::LeftInFlagged => "left-in-flagged",
         }
     }
 
@@ -79,6 +85,7 @@ impl Seed {
 pub async fn seeded(seed: Seed) -> (Store, AccountId) {
     match seed {
         Seed::Empty => empty_demo().await,
+        Seed::FirstSync => first_sync_demo().await,
         Seed::Search => search_demo().await,
         Seed::Threads => threads_demo().await,
         Seed::LongThread | Seed::ThirtyThreads => {
@@ -106,9 +113,20 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::Backfilling
         | Seed::Source
         | Seed::Signed
-        | Seed::Proposal => {
+        | Seed::Proposal
+        | Seed::LeftInFlagged => {
             let (database, account) = demo().await;
             match seed {
+                Seed::LeftInFlagged => {
+                    let connection = database.connect().await.expect("a connection");
+                    let place = postio_model::LastPlace::Scope(postio_model::ListScope::Focus(
+                        postio_model::FocusScope::Flagged,
+                    ));
+                    postio_storage::repository::SettingsRepository::new(&connection)
+                        .set("focus.place", &serde_json::to_string(&place).expect("json"))
+                        .await
+                        .expect("the place is kept");
+                }
                 Seed::LongNewsletter => treatment_demo(&database, account, "30").await,
                 Seed::Source => {
                     source_demo(&database, account, SOURCE).await;
@@ -532,14 +550,17 @@ pub const TODAY: &[Row] = &[
     },
 ];
 
-/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
-/// "came due" agree.
-pub fn config() -> String {
-    let day = today()
+fn digest_day() -> String {
+    today()
         .to_zoned_datetime(jiff::tz::TimeZone::system())
         .strftime("%A")
         .to_string()
-        .to_lowercase();
+}
+
+/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
+/// "came due" agree.
+pub fn config() -> String {
+    let day = digest_day().to_lowercase();
     format!(
         "[focus]\nfiltering = true\n\n[[focus.digests]]\nname = \"Newsletters\"\n\
 match = [\"from:news@ledger.example\", \"from:hello@soil.example\", \"from:notes@crate.example\", \"from:tides@tide.example\", \"from:digest@harbor.example\"]\ncadence = \"weekly\"\nday = \"{day}\"\nat = \"16:00\"\n\n\
@@ -719,7 +740,7 @@ const WEEK: [Planned; 24] = [
                  ATTENDEE;CN=Hollis Varga;PARTSTAT=ACCEPTED:mailto:hollis@example.com\r\n\
                  ATTENDEE;CN=Marisol Quint;PARTSTAT=ACCEPTED:mailto:marisol@example.com\r\n\
                  ATTENDEE;CN=Tobias Wren;PARTSTAT=TENTATIVE:mailto:tobias@example.net\r\n\
-                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:you@example.com\r\n",
+                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:test@example.com\r\n",
         ..at("Design sync", 0, 1, 10 * 60, 45)
     },
     at("Platform sync", 0, 1, 10 * 60 + 30, 30),
@@ -1013,6 +1034,20 @@ pub async fn synced(
             .await
             .expect("the inbox's sync time");
     }
+}
+
+pub async fn first_sync_demo() -> (Store, AccountId) {
+    let database = postio_storage::test_support::memory().await;
+    let connection = database.connect().await.expect("a connection");
+    let (account, _) = postio_storage::test_support::account_with_inbox(&connection).await;
+    for folder in ["Archive", "Sent", "Drafts", "Trash"] {
+        postio_storage::test_support::mailbox(&connection, &account, folder).await;
+    }
+    postio_index::index::ensure_schema(&connection)
+        .await
+        .expect("the search index");
+    drop(connection);
+    (database, account.id)
 }
 
 pub async fn empty_demo() -> (Store, AccountId) {
@@ -1811,9 +1846,9 @@ async fn people(connection: &postio_storage::Connection) {
                 connection,
                 "INSERT INTO contact_settings
                    (contact_id, arrival, digest_name, digest_cadence, digest_day, digest_at)
-                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', 'Saturday', '16:00'
+                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', ?2, '16:00'
                    FROM addresses WHERE address_normalized = ?1",
-                postio_storage::sql::bind![address.as_str()],
+                postio_storage::sql::bind![address.as_str(), digest_day()],
             )
             .await
             .expect("a digest setting");

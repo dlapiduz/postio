@@ -1,11 +1,42 @@
-use postio_body::HeadingLevel;
+use postio_body::{Block, Document, HeadingLevel, Language, ListKind, Selection, block_context};
 use postio_core::{CommandId, registry};
 
 use crate::editor::markdown::{Marker, SEQUENCES, Trigger};
 
 pub const TITLE: &str = "Formatting";
 pub const IN_THE_QUOTED_MESSAGE: &str = "The quoted message is kept as it was sent";
-pub const NO_TABLE_IN_A_TABLE: &str = "Tables don't go inside tables";
+pub const A_CELL_IS_ONE_LINE: &str = "A table cell holds one line of text";
+pub const LANGUAGE_TITLE: &str = "Code language";
+pub const LANGUAGE_ACTS_ON: &str = "Code block";
+pub const LANGUAGE_FIELD: &str = "Any language";
+pub const LANGUAGE_REFUSED: &str = "One word of up to 32 letters, digits and + # . _ -";
+pub const LANGUAGE_NONE_YET: &str =
+    "Type a language and press Return \u{b7} the last four you name come back here as 1 to 4";
+pub const NOT_IN_A_CODE_BLOCK: &str = "Code language is for a code block";
+const RECENT_LANGUAGES: usize = 4;
+
+#[derive(Clone, Debug, Default)]
+pub struct RecentLanguages(Vec<Language>);
+
+impl RecentLanguages {
+    pub fn presets(&self) -> &[Language] {
+        &self.0
+    }
+
+    pub fn used(&mut self, language: Language) {
+        self.0.retain(|held| *held != language);
+        self.0.insert(0, language);
+        self.0.truncate(RECENT_LANGUAGES);
+    }
+}
+
+pub fn language_typed(typed: &str) -> Result<Option<Language>, &'static str> {
+    let typed = typed.trim();
+    if typed.is_empty() {
+        return Ok(None);
+    }
+    Language::parse(typed).map(Some).ok_or(LANGUAGE_REFUSED)
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Caret {
@@ -16,8 +47,77 @@ pub enum Caret {
     Task,
     Quote,
     CodeBlock { language: Option<String> },
-    Table { row: usize, column: usize },
+    Table { row: u32, column: u32 },
     Quoted,
+}
+
+pub fn caret_of(document: &Document, selection: &Selection) -> Caret {
+    if !selection.is_collapsed() {
+        let words = postio_body::slice(document, selection)
+            .to_text()
+            .split_whitespace()
+            .count();
+        return Caret::Selection { words };
+    }
+    let head = &selection.head;
+    if matches!(document.blocks.get(head.top()), Some(Block::Quoted(_))) {
+        return Caret::Quoted;
+    }
+    let context = block_context(document, head);
+    if let Some((row, column)) = context.cell {
+        return Caret::Table { row, column };
+    }
+    if context.code {
+        let language = match postio_body::block_at(&document.blocks, &head.path) {
+            Some(Block::Code { language, .. }) => language.as_ref().map(|l| l.as_str().to_owned()),
+            _ => None,
+        };
+        return Caret::CodeBlock { language };
+    }
+    match (context.heading, context.list, context.quoted) {
+        (Some(level), ..) => Caret::Heading(level),
+        (None, Some((_, true)), _) => Caret::Task,
+        (None, Some(_), _) => Caret::ListItem,
+        (None, None, true) => Caret::Quote,
+        (None, None, false) => Caret::Paragraph,
+    }
+}
+
+pub fn in_force(document: &Document, selection: &Selection) -> Vec<CommandId> {
+    let state = crate::editor::format::format_state(document, selection);
+    let context = block_context(document, &selection.head);
+    let mut on: Vec<CommandId> = [
+        (state.bold, CommandId::Bold),
+        (state.italic, CommandId::Italic),
+        (state.strikethrough, CommandId::Strikethrough),
+        (state.inline_code, CommandId::InlineCode),
+    ]
+    .into_iter()
+    .filter_map(|(lit, id)| lit.then_some(id))
+    .collect();
+    on.push(match (context.code, context.heading, context.list) {
+        (true, ..) => CommandId::CodeBlock,
+        (false, Some(level), _) => heading_command(level),
+        (false, None, Some((_, true))) => CommandId::TaskList,
+        (false, None, Some((ListKind::Bullet, false))) => CommandId::BulletList,
+        (false, None, Some((ListKind::Ordered { .. }, false))) => CommandId::NumberedList,
+        (false, None, None) => CommandId::NormalText,
+    });
+    if context.quoted {
+        on.push(CommandId::QuoteBlock);
+    }
+    on
+}
+
+fn heading_command(level: HeadingLevel) -> CommandId {
+    match level {
+        HeadingLevel::One => CommandId::Heading1,
+        HeadingLevel::Two => CommandId::Heading2,
+        HeadingLevel::Three => CommandId::Heading3,
+        HeadingLevel::Four => CommandId::Heading4,
+        HeadingLevel::Five => CommandId::Heading5,
+        HeadingLevel::Six => CommandId::Heading6,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,7 +213,7 @@ impl FormatPicker {
             Caret::CodeBlock {
                 language: Some(language),
             } => format!("Code block \u{b7} {language}"),
-            Caret::Table { row, column } => format!("Table \u{b7} row {row}, column {column}"),
+            Caret::Table { row, column } => crate::table_picker::acts_on(*row, *column),
             Caret::Quoted => "Quoted message".to_owned(),
         }
     }
@@ -143,7 +243,11 @@ impl FormatPicker {
     fn row(&self, command: CommandId) -> Row {
         let unavailable = match (&self.caret, command) {
             (Caret::Quoted, _) => Some(IN_THE_QUOTED_MESSAGE),
-            (Caret::Table { .. }, CommandId::Table) => Some(NO_TABLE_IN_A_TABLE),
+            (Caret::Table { .. }, command)
+                if crate::table_picker::NOT_IN_A_CELL.contains(&command) =>
+            {
+                Some(A_CELL_IS_ONE_LINE)
+            }
             _ => None,
         };
         Row {
@@ -282,10 +386,8 @@ mod tests {
                 },
                 "Code block \u{b7} rust",
             ),
-            (
-                Caret::Table { row: 2, column: 3 },
-                "Table \u{b7} row 2, column 3",
-            ),
+            (Caret::Table { row: 0, column: 1 }, "Header, column 2"),
+            (Caret::Table { row: 2, column: 0 }, "Row 2, column 1"),
         ] {
             assert_eq!(FormatPicker::new(caret, &[]).acts_on(), said);
         }
@@ -335,6 +437,86 @@ mod tests {
     }
 
     #[test]
+    fn the_last_four_languages_are_the_presets_newest_first() {
+        let mut recent = RecentLanguages::default();
+        for word in ["rust", "sql", "toml", "sh", "sql", "python"] {
+            recent.used(Language::parse(word).unwrap());
+        }
+        let words: Vec<&str> = recent.presets().iter().map(Language::as_str).collect();
+        assert_eq!(words, ["python", "sql", "sh", "toml"]);
+    }
+
+    #[test]
+    fn a_typed_language_is_one_word_or_nothing() {
+        assert_eq!(language_typed(" rust "), Ok(Language::parse("rust")));
+        assert_eq!(language_typed(""), Ok(None), "an empty field clears it");
+        assert_eq!(language_typed("c sharp"), Err(LANGUAGE_REFUSED));
+        assert_eq!(language_typed(&"x".repeat(33)), Err(LANGUAGE_REFUSED));
+    }
+
+    fn at(markdown: &str, path: &[u32], offset: u32) -> (postio_body::Document, Selection) {
+        (
+            postio_body::markdown::to_document(markdown),
+            Selection::caret(postio_body::DocPosition::new(path, offset)),
+        )
+    }
+
+    #[test]
+    fn the_caret_says_what_it_is_in() {
+        for (markdown, path, said) in [
+            ("plain words", &[0][..], Caret::Paragraph),
+            ("## Plan", &[0], Caret::Heading(HeadingLevel::Two)),
+            ("- one", &[0, 0, 0], Caret::ListItem),
+            ("- [ ] call Ada", &[0, 0, 0], Caret::Task),
+            ("> said", &[0, 0], Caret::Quote),
+            (
+                "```rust\nlet x;\n```",
+                &[0],
+                Caret::CodeBlock {
+                    language: Some("rust".into()),
+                },
+            ),
+        ] {
+            let (document, selection) = at(markdown, path, 1);
+            assert_eq!(caret_of(&document, &selection), said, "{markdown:?}");
+        }
+        let document = postio_body::markdown::to_document("four words are here");
+        let selection = Selection::range(
+            postio_body::DocPosition::new([0], 0),
+            postio_body::DocPosition::new([0], 14),
+        );
+        assert_eq!(
+            caret_of(&document, &selection),
+            Caret::Selection { words: 3 }
+        );
+    }
+
+    #[test]
+    fn in_force_names_the_marks_and_the_block() {
+        let (document, selection) = at("## **Plan** now", &[0], 2);
+        assert_eq!(
+            in_force(&document, &selection),
+            [CommandId::Bold, CommandId::Heading2]
+        );
+        let (document, selection) = at("plain", &[0], 2);
+        assert_eq!(in_force(&document, &selection), [CommandId::NormalText]);
+        let (document, selection) = at("- [ ] ~~gone~~", &[0, 0, 0], 2);
+        assert_eq!(
+            in_force(&document, &selection),
+            [CommandId::Strikethrough, CommandId::TaskList]
+        );
+    }
+
+    #[test]
+    fn a_caret_in_a_cell_is_in_a_table() {
+        let (document, selection) = at("| A | B |\n|---|---|\n| a | b |", &[0, 1, 1], 1);
+        assert_eq!(
+            caret_of(&document, &selection),
+            Caret::Table { row: 1, column: 1 }
+        );
+    }
+
+    #[test]
     fn a_row_that_cannot_apply_says_why() {
         let in_a_table = FormatPicker::new(Caret::Table { row: 1, column: 1 }, &[]);
         let rows: Vec<Row> = in_a_table
@@ -342,10 +524,30 @@ mod tests {
             .into_iter()
             .flat_map(|g| g.rows)
             .collect();
+        let one_line = [
+            CommandId::NormalText,
+            CommandId::Heading1,
+            CommandId::Heading6,
+            CommandId::BulletList,
+            CommandId::TaskList,
+            CommandId::Indent,
+            CommandId::QuoteBlock,
+            CommandId::CodeBlock,
+            CommandId::Divider,
+        ];
         for row in &rows {
-            let expected = (row.command == CommandId::Table).then_some(NO_TABLE_IN_A_TABLE);
-            assert_eq!(row.unavailable, expected, "{:?}", row.command);
+            let expected = one_line
+                .contains(&row.command)
+                .then_some(A_CELL_IS_ONE_LINE);
+            if one_line.contains(&row.command) || row.command == CommandId::Table {
+                assert_eq!(row.unavailable, expected, "{:?}", row.command);
+            }
         }
+        assert!(
+            rows.iter()
+                .any(|row| row.command == CommandId::Bold && row.unavailable.is_none()),
+            "a cell's words still format"
+        );
         let quoted = FormatPicker::new(Caret::Quoted, &[]);
         assert!(
             quoted

@@ -10,6 +10,7 @@ mod preedit;
 mod quoted;
 mod render;
 mod selection;
+mod table;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -49,8 +50,13 @@ pub(crate) struct Inner {
     quote_folded: Cell<bool>,
     overlays: RefCell<Vec<gtk::Widget>>,
     overlays_queued: Cell<bool>,
+    table_tags: RefCell<Vec<gtk::TextTag>>,
+    tables: RefCell<Vec<table::Grid>>,
+    remote_press: RefCell<Option<(Option<String>, RemotePress)>>,
     me: std::rc::Weak<Inner>,
 }
+
+type RemotePress = Rc<dyn Fn(postio_body::WebHref)>;
 
 impl NativeSurface {
     pub fn new(source: Rc<dyn BlobSource>) -> Self {
@@ -84,6 +90,9 @@ impl NativeSurface {
             quote_folded: Cell::new(true),
             overlays: RefCell::default(),
             overlays_queued: Cell::new(false),
+            table_tags: RefCell::default(),
+            tables: RefCell::default(),
+            remote_press: RefCell::default(),
             me: me.clone(),
         });
         input::wire(&inner);
@@ -233,6 +242,53 @@ impl ComposerSurface for NativeSurface {
             return true;
         }
         self.inner.edit(|session, now| session.command(id, now))
+    }
+
+    fn remote_image_at_caret(&self) -> Option<postio_body::WebHref> {
+        self.inner.session.borrow().remote_image_at_caret()
+    }
+
+    fn set_remote_press(&self, key: Option<String>, pressed: Box<dyn Fn(postio_body::WebHref)>) {
+        self.inner
+            .remote_press
+            .replace(Some((key, Rc::from(pressed))));
+    }
+
+    fn apply(&self, intent: EditIntent) -> bool {
+        self.dispatch(intent)
+    }
+
+    fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>> {
+        self.inner.session.borrow().code_language_at_caret()
+    }
+
+    fn cell_at_caret(&self) -> Option<(u32, u32)> {
+        self.inner.session.borrow().cell_at_caret()
+    }
+
+    fn alignment_at_caret(&self) -> Option<postio_body::Alignment> {
+        self.inner.session.borrow().alignment_at_caret()
+    }
+
+    fn format_picker(&self) -> postio_ui::format_picker::FormatPicker {
+        use postio_ui::format_picker::{FormatPicker, caret_of, in_force};
+        let session = self.inner.session.borrow();
+        let (document, selection) = (session.document(), session.selection());
+        FormatPicker::new(
+            caret_of(document, selection),
+            &in_force(document, selection),
+        )
+    }
+
+    fn caret_rect(&self) -> gtk::gdk::Rectangle {
+        let view = &self.inner.view;
+        let insert = self
+            .inner
+            .buffer
+            .iter_at_mark(&self.inner.buffer.get_insert());
+        let at = view.iter_location(&insert);
+        let (x, y) = view.buffer_to_window_coords(gtk::TextWindowType::Widget, at.x(), at.y());
+        gtk::gdk::Rectangle::new(x, y, at.width().max(1), at.height())
     }
 
     fn create_link(&self, href: &str) -> bool {

@@ -20,8 +20,7 @@ public enum ForwardChooserKeys {
     }
 
     /// The chooser answers while it holds the keyboard and never while text is typed: a `2` typed
-    /// into To is a `2`.
-    /// Anything it does not bind (Escape, Send) falls through to the composer's.
+    /// into To is a `2`. Anything it does not bind (Escape, Send) falls through to the composer's.
     public static func contexts(base: UiContext, chooserFocused: Bool, typing: Bool) -> [UiContext] {
         guard base == .composer, chooserFocused, !typing else { return [base] }
         return [.forwardChooser]
@@ -102,8 +101,7 @@ public struct ForwardedRow: Equatable, Sendable {
     }
 }
 
-/// The marker is also what the engine finds the typed text by, so folding at it hides nothing
-/// typed.
+/// The marker is also what the engine finds the typed text by, so folding at it hides nothing typed.
 public enum ForwardedRows {
     static let marker = "---------- Forwarded messages ----------"
 

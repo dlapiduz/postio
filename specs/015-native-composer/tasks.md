@@ -150,30 +150,30 @@ is a guard and says so.
 
 **Blocked on**: Phase 4, and for tasks marked ⛔ 014, spec 014's Part A merged. The mapping to 014's ids is `contracts/spec-014-unblock.md`. Each commit also edits `specs/014-compose-formatting/tasks.md` to tick the task and drop its marker (FR-024).
 
-- [ ] T061 [US6] Registry: 014's T054 Held rows and `Context::TablePicker`, each row registered by the task that answers it, so that no key does nothing (014 `data-model.md`, Held): `picker_choose_0`, `5`–`9` in T062; `line_break` in T066, which moves `shift+Return` from the surface's editing keys to the command; `code_language` in T067; `formatting` in T070; `table`'s picker rows and `Context::TablePicker` in T072; `paste_markdown` in T073. Tick it with the last of them. (014 T054)
+- [x] T061 [US6] Registry: 014's T054 Held rows and `Context::TablePicker`, each row registered by the task that answers it, so that no key does nothing (014 `data-model.md`, Held): `picker_choose_0`, `5`–`9` in T062; `line_break` in T066, which moves `shift+Return` from the surface's editing keys to the command; `code_language` in T067; `formatting` in T070; `table`'s picker rows and `Context::TablePicker` in T072; `paste_markdown` in T073. Tick it with the last of them. (014 T054) **Done:** the table picker's ten were the last
 - [x] T062 [US6] Picker frame keys `picker_choose_0` to `9`, with the guard that the four existing pickers ignore them. (014 T055)
 - [x] T063 [US6] **Red:** native-composer cases for 014 US1's scenarios 1 to 7 in `composer_formatting.rs` and `storyboards/compose/formatting-inline.toml` red. **Green:** inline typing rows of `contracts/sequences.md`. (014 T057)
 - [x] T064 [US6] Draw strikethrough and inline code; retire their FR-029 refusals; storyboard green. (014 T058)
 - [x] T065 [US6] **Red:** cases for 014 US2's scenarios 1 to 8 and `formatting-blocks.toml`. (014 T059)
-- [X] T066 [US6] ⛔ 014 Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
-- [ ] T067 [US6] ⛔ 014 The code language picker's words and picker. (014 T061)
+- [X] T066 [US6] Block rows, Tab and Shift+Tab, `line_break`, and the drawing of each block (heading scale, code ground, nested quote rules, the task box as a checkbox control). (014 T060)
+- [x] T067 [US6] The code language picker's words and picker. (014 T061) **Done:** `EditIntent::SetLanguage`; the recent four live for the app's run, not on disk; the Mac's half is #2438
 - [x] T068 [US6] `crates/postio-ui/src/format_picker.rs` model (`contracts/formatting-picker.md`), cases first. (014 T062)
-- [ ] T069 [US6] ⛔ 014 `focus_suite/formatting_picker.rs` for US4's scenarios 1 to 6, `formatting-picker.toml` red. (014 T063)
-- [ ] T070 [US6] ⛔ 014 The picker at the caret on the frame, the toolbar's new buttons and their overflow; then the Mac's SwiftUI picker (Mac session); `/ux-review`. (014 T064)
-- [ ] T071 [US6] ⛔ 014 **Red:** US5's scenarios 1 to 5 and `formatting-table.toml`. (014 T065)
-- [ ] T072 [US6] ⛔ 014 Delimiter-row sequence, table picker, cell navigation; draw the grid; PNG loop and `/ux-review`. The table `apply` arms (014 T056) land first, here: each pinned linear in its block, cases first. (014 T056, T066)
+- [x] T069 [US6] `focus_suite/formatting_picker.rs` for US4's scenarios 1 to 6, `formatting-picker.toml` red. (014 T063) **Done:** the focus case drives the real keys for 1 to 3; 4 to 6 are `composer_pickers`' cases and the key map's existing rows
+- [ ] T070 [US6] The picker at the caret on the frame, the toolbar's new buttons and their overflow; then the Mac's SwiftUI picker (Mac session); `/ux-review`. (014 T064) **Done but** the Mac's picker, which is #2438. Heading 1 left the toolbar for the picker, as the contract's order says
+- [x] T071 [US6] **Red:** US5's scenarios 1 to 5 and `formatting-table.toml`. (014 T065) **Done:** 1 to 4 are `apply_tables`, the conformance table and `composer_pickers`; 5 is `document.rs`'s spanning table, which a paste parses through
+- [x] T072 [US6] Delimiter-row sequence, table picker, cell navigation; draw the grid; PNG loop and `/ux-review`. The table `apply` arms (014 T056) land first, here: each pinned linear in its block, cases first. (014 T056, T066) **Done:** a cell is a position (the table's path, row, column); the Mac's grid and picker are #2438
 - [x] T073 [US6] `paste_markdown` on the native surface. (014 T067) **Done:** `GRAPHICAL_MAIL`, since the terminal's body is Markdown already; the Mac's half is #2438
-- [ ] T074 [US6] ⛔ 014 The remote image chip drawn inline, pressing `attach_remote_image`. (014 T068)
-- [ ] T075 [US6] ⛔ 014 Assert no FR-029 refusal remains. Land it. (014 T069) **Done but** Table, which waits for T072's table edits
+- [x] T074 [US6] The remote image chip drawn inline, pressing `attach_remote_image`. (014 T068) **Done:** the chip names its alt and host and presses for its own image; the key takes the chip at the caret first. The Mac's half is #2438
+- [x] T075 [US6] Assert no FR-029 refusal remains. Land it. (014 T069) **Done:** Table was the last; the Mac's own refusals are #2438's
 
 ---
 
 ## Phase 8: Polish
 
 - [x] T076 [P] Amend ADR 0039: status "Built", the spike's outcome, the signature deviation (D1), the Mac having shipped compose before it, and Q1 to Q3's answers. No parallel ADR for this spec (CLAUDE.md)
-- [ ] T077 [P] Update `docs/ARCHITECTURE.md` (`postio-body`'s `apply` and `project`; `postio-widgets`'s native surface; no `webkit6`) and remove the WebKit composer gotchas from `docs/gotchas.md`; add the native surface's traps found along the way
-- [ ] T078 [P] Update `docs/PRODUCT.md` §10 for what is no longer held, and the reply quote's look if Q2 chose A
-- [ ] T079 Run `quickstart.md` end to end, then `scripts/target-sweep.py`. Close #2215 with the final PR's `Closes` line
+- [x] T077 [P] Update `docs/ARCHITECTURE.md` (`postio-body`'s `apply` and `project`; `postio-widgets`'s native surface; no `webkit6`) and remove the WebKit composer gotchas from `docs/gotchas.md`; add the native surface's traps found along the way
+- [x] T078 [P] Update `docs/PRODUCT.md` §10 for what is no longer held, and the reply quote's look if Q2 chose A
+- [x] T079 Run `quickstart.md` end to end, then `scripts/target-sweep.py`. Close #2215 with the final PR's `Closes` line **Done:** steps 1, 2, 3's cases, 4 and 6 on Linux; the IME, Orca and Mac steps are #2438's and a person's
 - [x] T080 Edit sequences: random sequences of every intent over the storyboard bodies, checking after each step that the saved draft reopens as the same document, and at the end that undo walks back through every state and redo returns. Fix what it finds, each fix with its own focused case
 
 ---

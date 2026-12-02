@@ -1,7 +1,7 @@
 use postio_body::{
-    Applied, Block, BlockKind, BlockRange, ContentId, DocPosition, Document, EditHistory,
-    EditIntent, EditStep, HeadingLevel, Href, Inline, Mark, Patch, Projection, Selection, Unit,
-    parse, project, slice,
+    Alignment, Applied, Block, BlockKind, BlockRange, ContentId, DocPosition, Document,
+    EditHistory, EditIntent, EditStep, HeadingLevel, Href, Inline, Mark, Patch, Projection,
+    Selection, TableEdit, Unit, parse, project, slice,
 };
 use postio_core::CommandId;
 
@@ -56,6 +56,17 @@ pub fn command_intent(id: CommandId) -> Option<EditIntent> {
         CommandId::Divider => EditIntent::InsertRule,
         CommandId::NormalText => EditIntent::NormalText,
         CommandId::ClearFormatting => EditIntent::ClearFormatting,
+        CommandId::Table => EditIntent::InsertTable,
+        CommandId::TableRowBelow => EditIntent::Table(TableEdit::RowBelow),
+        CommandId::TableRowAbove => EditIntent::Table(TableEdit::RowAbove),
+        CommandId::TableColumnRight => EditIntent::Table(TableEdit::ColumnRight),
+        CommandId::TableColumnLeft => EditIntent::Table(TableEdit::ColumnLeft),
+        CommandId::TableDeleteRow => EditIntent::Table(TableEdit::DeleteRow),
+        CommandId::TableDeleteColumn => EditIntent::Table(TableEdit::DeleteColumn),
+        CommandId::TableAlignLeft => EditIntent::Table(TableEdit::Align(Alignment::Left)),
+        CommandId::TableAlignCenter => EditIntent::Table(TableEdit::Align(Alignment::Center)),
+        CommandId::TableAlignRight => EditIntent::Table(TableEdit::Align(Alignment::Right)),
+        CommandId::TableDelete => EditIntent::Table(TableEdit::Delete),
         _ => return None,
     })
 }
@@ -237,7 +248,26 @@ impl EditorSession {
         {
             return true;
         }
-        self.dispatch(edit.intent(), now)
+        let intent = match edit {
+            KeyEdit::Indent if self.cell_at_caret().is_some() => EditIntent::NextCell,
+            KeyEdit::Outdent if self.cell_at_caret().is_some() => EditIntent::PreviousCell,
+            edit => edit.intent(),
+        };
+        self.dispatch(intent, now)
+    }
+
+    /// Row and column of the cell holding the caret; row 0 is the header.
+    pub fn cell_at_caret(&self) -> Option<(u32, u32)> {
+        postio_body::block_context(&self.document, &self.selection.head).cell
+    }
+
+    pub fn alignment_at_caret(&self) -> Option<Alignment> {
+        let (_, column) = self.cell_at_caret()?;
+        let path = &self.selection.head.path;
+        match postio_body::block_at(&self.document.blocks, &path[..path.len() - 2])? {
+            Block::Table(table) => table.alignments().get(column as usize).copied(),
+            _ => None,
+        }
     }
 
     pub fn edit(&mut self, intent: EditIntent, now: u64) -> bool {
@@ -315,6 +345,26 @@ impl EditorSession {
             EditIntent::Paste(postio_body::markdown::to_document(markdown)),
             now,
         );
+    }
+
+    pub fn remote_image_at_caret(&self) -> Option<postio_body::WebHref> {
+        let (_, head) = self.selection_offsets();
+        let remote = |at: u32| {
+            self.projection.runs().find_map(|(start, run)| match run {
+                postio_body::Run::RemoteImage { href, .. } if start == at => Some(href.clone()),
+                _ => None,
+            })
+        };
+        head.checked_sub(1)
+            .and_then(remote)
+            .or_else(|| remote(head))
+    }
+
+    pub fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>> {
+        match postio_body::block_at(&self.document.blocks, &self.selection.head.path)? {
+            Block::Code { language, .. } => Some(language.clone()),
+            _ => None,
+        }
     }
 
     pub fn copy(&self) -> Option<(String, String)> {

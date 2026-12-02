@@ -185,6 +185,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::Strikethrough
         | C::InlineCode
         | C::CodeBlock
+        | C::CodeLanguage
         | C::TaskList
         | C::ToggleTask
         | C::Indent
@@ -192,6 +193,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::Divider
         | C::LineBreak
         | C::PasteMarkdown
+        | C::Formatting
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource
@@ -280,6 +282,16 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::ForwardWhat1
         | C::ForwardWhat2
         | C::ForwardWhat3
+        | C::TableRowBelow
+        | C::TableRowAbove
+        | C::TableColumnRight
+        | C::TableColumnLeft
+        | C::TableDeleteRow
+        | C::TableDeleteColumn
+        | C::TableAlignLeft
+        | C::TableAlignCenter
+        | C::TableAlignRight
+        | C::TableDelete
         | C::NextReference
         | C::PrevReference
         | C::ToggleDigestSummary

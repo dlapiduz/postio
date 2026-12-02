@@ -101,6 +101,7 @@ quote_block	ctrl+shift+9 | alt+9
 strikethrough	ctrl+shift+s | alt+asciitilde
 inline_code	ctrl+e | alt+grave
 code_block	ctrl+alt+c | alt+C
+code_language	ctrl+alt+C
 task_list	ctrl+shift+6 | alt+t
 toggle_task	ctrl+alt+x | alt+X
 indent	ctrl+bracketright | alt+greater
@@ -109,7 +110,18 @@ divider	ctrl+alt+minus | alt+minus
 line_break	shift+Return
 table	ctrl+shift+t | alt+bar
 clear_formatting	ctrl+backslash | alt+backslash
+table_row_below	1
+table_row_above	2
+table_column_right	3
+table_column_left	4
+table_delete_row	5
+table_delete_column	6
+table_align_left	l
+table_align_center	c
+table_align_right	r
+table_delete	Delete
 paste_markdown	ctrl+alt+v | alt+V
+formatting	ctrl+alt+f | alt+F
 toggle_markdown_source	ctrl+alt+s
 attach_remote_image	ctrl+alt+i | alt+I
 undo	z | ctrl+z

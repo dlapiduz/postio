@@ -75,6 +75,24 @@ impl Fixture {
         }
     }
 
+    pub async fn just_added() -> Fixture {
+        let fixture = Fixture::empty().await;
+        let connection = fixture.database.connect().await.expect("a connection");
+        let mailboxes = postio_storage::repository::MailboxRepository::new(&connection);
+        let mut inbox = mailboxes
+            .get(fixture.inbox)
+            .await
+            .expect("the inbox reads")
+            .expect("the inbox");
+        inbox.last_synced_at = None;
+        mailboxes
+            .update(&inbox)
+            .await
+            .expect("the inbox is unstamped");
+        drop(connection);
+        fixture
+    }
+
     pub async fn file_from_ada(
         &self,
         subject: &str,

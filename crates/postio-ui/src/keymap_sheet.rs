@@ -321,6 +321,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Strikethrough
         | C::InlineCode
         | C::CodeBlock
+        | C::CodeLanguage
         | C::TaskList
         | C::ToggleTask
         | C::Indent
@@ -328,6 +329,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Divider
         | C::LineBreak
         | C::PasteMarkdown
+        | C::Formatting
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource
@@ -341,7 +343,17 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::OutlineFirstUnread
         | C::ForwardWhat1
         | C::ForwardWhat2
-        | C::ForwardWhat3 => None,
+        | C::ForwardWhat3
+        | C::TableRowBelow
+        | C::TableRowAbove
+        | C::TableColumnRight
+        | C::TableColumnLeft
+        | C::TableDeleteRow
+        | C::TableDeleteColumn
+        | C::TableAlignLeft
+        | C::TableAlignCenter
+        | C::TableAlignRight
+        | C::TableDelete => None,
         C::EditExternally | C::TogglePreview => None,
         C::ToggleFold | C::ExpandAll => None,
         C::SourceTabVerification

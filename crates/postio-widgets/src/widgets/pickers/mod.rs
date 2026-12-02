@@ -48,10 +48,13 @@ pub struct Row {
     pub detail: String,
     /// The first four numbered rows answer to `1`-`4`, in order.
     pub numbered: bool,
+    pub checked: bool,
+    pub command: Option<CommandId>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Field {
+    None,
     Date,
     /// Holds the keyboard from the start; its placeholder says what it filters.
     Filter(&'static str),
@@ -65,9 +68,18 @@ pub enum Picked {
         selected: Option<usize>,
     },
     Toggle(usize),
+    Verb {
+        index: usize,
+        verb: CommandId,
+    },
+    Renamed {
+        index: usize,
+        name: String,
+    },
 }
 
 type Handler = Rc<dyn Fn(Picked)>;
+type Unanswered = Rc<dyn Fn(gdk::Key, gdk::ModifierType) -> bool>;
 
 pub struct Picker {
     popover: gtk::Popover,
@@ -75,6 +87,7 @@ pub struct Picker {
     entry: gtk::Entry,
     field_hint: gtk::Label,
     list: gtk::ListBox,
+    scrolled: gtk::ScrolledWindow,
     footnote: gtk::Label,
     field: Field,
     keymap: RefCell<Keymap>,
@@ -82,9 +95,44 @@ pub struct Picker {
     rows: RefCell<Vec<Row>>,
     shown: RefCell<Vec<Option<usize>>>,
     handler: RefCell<Option<Handler>>,
+    unanswered: RefCell<Option<Unanswered>>,
+    own_keys: RefCell<Option<Unanswered>>,
+    digits: RefCell<Vec<(usize, usize)>>,
     outside: RefCell<Option<(glib::WeakRef<gtk::Widget>, gtk::GestureClick)>>,
     /// Where the keyboard returns when the picker closes.
     before: RefCell<Option<glib::WeakRef<gtk::Widget>>>,
+    renaming: RefCell<Option<String>>,
+    me: RefCell<std::rc::Weak<Picker>>,
+}
+
+/// Below the point, or above it when the window has no room below for the whole picker: a
+/// popover never covers the line it points at.
+fn side_with_room(
+    parent: &gtk::Widget,
+    rect: Option<&gdk::Rectangle>,
+    popover: &gtk::Popover,
+) -> gtk::PositionType {
+    let (Some(rect), Some(root)) = (rect, parent.root()) else {
+        return gtk::PositionType::Bottom;
+    };
+    let root = root.upcast::<gtk::Widget>();
+    let Some(top) = parent.compute_point(
+        &root,
+        &gtk::graphene::Point::new(rect.x() as f32, rect.y() as f32),
+    ) else {
+        return gtk::PositionType::Bottom;
+    };
+    // The popover measures nothing until it is shown, so its content is asked.
+    let needed = popover.child().map_or(0, |content| {
+        content.measure(gtk::Orientation::Vertical, WIDTH).1
+    });
+    let above = top.y() as i32;
+    let below = root.height() - above - rect.height();
+    if below < needed && above > below {
+        gtk::PositionType::Top
+    } else {
+        gtk::PositionType::Bottom
+    }
 }
 
 impl Picker {
@@ -121,6 +169,7 @@ impl Picker {
         footnote_label.set_wrap(true);
         footnote_label.set_xalign(0.0);
         footnote_label.set_max_width_chars(1);
+        footnote_label.set_visible(!footnote.is_empty());
 
         let content = gtk::Box::new(gtk::Orientation::Vertical, S1);
         content.add_css_class("postio-picker");
@@ -131,8 +180,11 @@ impl Picker {
                 entry.set_placeholder_text(Some(placeholder));
                 entry.set_primary_icon_name(Some("system-search-symbolic"));
                 content.append(&entry);
+                field_hint.set_visible(false);
+                content.append(&field_hint);
                 content.append(&scrolled);
             }
+            Field::None => content.append(&scrolled),
             Field::Date => {
                 entry.set_placeholder_text(Some(postio_ui::pickers::DATE_PLACEHOLDER));
                 let date = gtk::Box::new(gtk::Orientation::Vertical, 0);
@@ -164,6 +216,7 @@ impl Picker {
             entry,
             field_hint,
             list,
+            scrolled: scrolled.clone(),
             footnote: footnote_label,
             field,
             keymap: RefCell::new(keymap.clone()),
@@ -171,9 +224,15 @@ impl Picker {
             rows: RefCell::default(),
             shown: RefCell::default(),
             handler: RefCell::default(),
+            unanswered: RefCell::default(),
+            own_keys: RefCell::default(),
+            digits: RefCell::default(),
             outside: RefCell::default(),
             before: RefCell::default(),
+            renaming: RefCell::default(),
+            me: RefCell::default(),
         });
+        picker.me.replace(Rc::downgrade(&picker));
         picker.popover.connect_closed({
             let weak = Rc::downgrade(&picker);
             move |popover| {
@@ -231,6 +290,25 @@ impl Picker {
         self.handler.replace(Some(Rc::new(handler)));
     }
 
+    pub fn connect_unanswered(
+        &self,
+        handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
+    ) {
+        self.unanswered.replace(Some(Rc::new(handler)));
+    }
+
+    /// Asked before the frame's own keys, for a picker whose keys live in a context of their own.
+    pub fn connect_own_keys(
+        &self,
+        handler: impl Fn(gdk::Key, gdk::ModifierType) -> bool + 'static,
+    ) {
+        self.own_keys.replace(Some(Rc::new(handler)));
+    }
+
+    pub fn set_digits(&self, digit_to_row: Vec<(usize, usize)>) {
+        self.digits.replace(digit_to_row);
+    }
+
     pub fn connect_field_changed(&self, handler: impl Fn(&str) + 'static) {
         self.entry
             .connect_changed(move |entry| handler(entry.text().as_str()));
@@ -253,10 +331,42 @@ impl Picker {
 
     pub fn set_field_hint(&self, hint: &str) {
         self.field_hint.set_text(hint);
+        if self.field != Field::Date {
+            self.field_hint.set_visible(!hint.is_empty());
+        }
     }
 
     pub fn set_footnote(&self, footnote: &str) {
         self.footnote.set_text(footnote);
+        self.footnote.set_visible(!footnote.is_empty());
+    }
+
+    pub fn set_list_height(&self, px: i32) {
+        self.scrolled.set_max_content_height(px);
+        self.scrolled.set_overlay_scrolling(false);
+    }
+
+    pub fn select_and_reveal(&self, index: usize) {
+        self.select(index);
+        let Some(at) = self
+            .shown
+            .borrow()
+            .iter()
+            .position(|row| *row == Some(index))
+        else {
+            return;
+        };
+        let (list, scrolled) = (self.list.clone(), self.scrolled.clone());
+        glib::idle_add_local_once(move || {
+            if let Some(row) = list.row_at_index(at as i32)
+                && let Some(bounds) = row.compute_bounds(&list)
+            {
+                scrolled.vadjustment().clamp_page(
+                    f64::from(bounds.y()),
+                    f64::from(bounds.y() + bounds.height()),
+                );
+            }
+        });
     }
 
     pub fn set_rows(&self, rows: Vec<Row>) {
@@ -289,6 +399,8 @@ impl Picker {
             });
         }
         self.popover.set_pointing_to(rect);
+        self.popover
+            .set_position(side_with_room(parent, rect, &self.popover));
         self.before.replace(
             parent
                 .root()
@@ -303,7 +415,7 @@ impl Picker {
             Field::Filter(_) => {
                 self.entry.grab_focus();
             }
-            Field::Date => {
+            Field::None | Field::Date => {
                 self.list.grab_focus();
                 if let Some(row) = self.list.selected_row() {
                     row.grab_focus();
@@ -396,6 +508,97 @@ impl Picker {
         }
     }
 
+    pub fn selected_name(&self) -> Option<String> {
+        let index = self.selected()?;
+        self.rows.borrow().get(index).map(|row| row.name.clone())
+    }
+
+    pub fn rename(&self, index: usize, name: &str, footnote: &str) {
+        self.select(index);
+        let Some(row) = self
+            .list
+            .selected_row()
+            .filter(|row| self.row_at(row) == Some(index))
+        else {
+            return;
+        };
+        let field = gtk::Entry::new();
+        field.add_css_class("postio-picker-rename");
+        field.set_text(name);
+        field.update_property(&[gtk::accessible::Property::Label(&format!("Rename {name}"))]);
+        let me = self.me();
+        field.connect_activate({
+            let me = me.clone();
+            move |field| {
+                if let Some(picker) = me.upgrade() {
+                    let name = field.text().to_string();
+                    picker.end_rename();
+                    picker.emit(Picked::Renamed { index, name });
+                }
+            }
+        });
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(move |_, key, _, _| {
+            if key != gdk::Key::Escape {
+                return glib::Propagation::Proceed;
+            }
+            if let Some(picker) = me.upgrade() {
+                picker.end_rename();
+            }
+            glib::Propagation::Stop
+        });
+        field.add_controller(keys);
+        row.set_child(Some(&field));
+        self.renaming
+            .replace(Some(self.footnote.text().to_string()));
+        self.footnote.set_text(footnote);
+        field.grab_focus();
+        field.select_region(0, -1);
+    }
+
+    pub fn renaming(&self) -> Option<String> {
+        self.renaming.borrow().as_ref()?;
+        let field = self
+            .list
+            .selected_row()?
+            .child()?
+            .downcast::<gtk::Entry>()
+            .ok()?;
+        Some(field.text().to_string())
+    }
+
+    pub fn set_renaming(&self, text: &str) {
+        if self.renaming.borrow().is_none() {
+            return;
+        }
+        if let Some(field) = self
+            .list
+            .selected_row()
+            .and_then(|row| row.child())
+            .and_then(|child| child.downcast::<gtk::Entry>().ok())
+        {
+            field.set_text(text);
+        }
+    }
+
+    fn end_rename(&self) {
+        let Some(footnote) = self.renaming.take() else {
+            return;
+        };
+        self.footnote.set_text(&footnote);
+        let selected = self.selected();
+        self.show_rows();
+        if let Some(index) = selected {
+            self.select(index);
+        }
+        self.entry.grab_focus();
+    }
+
+    fn me(&self) -> std::rc::Weak<Picker> {
+        self.me.borrow().clone()
+    }
+
     pub fn texts(&self) -> Vec<String> {
         let mut said = Vec::new();
         let mut stack: Vec<gtk::Widget> = self.popover.child().into_iter().collect();
@@ -418,6 +621,9 @@ impl Picker {
     /// In the field typing wins: a digit or space in a non-empty filter is text; in an empty one
     /// `1` and `Space` are the picker's.
     pub fn press(&self, key: gdk::Key, state: gdk::ModifierType) -> bool {
+        if self.renaming.borrow().is_some() {
+            return false;
+        }
         match key {
             gdk::Key::Down => return self.step(1),
             gdk::Key::Up => return self.step(-1),
@@ -426,6 +632,10 @@ impl Picker {
         let Some(chord) = crate::keys::chord(key, state) else {
             return false;
         };
+        let own_keys = self.own_keys.borrow().clone();
+        if own_keys.is_some_and(|handler| handler(key, state)) {
+            return true;
+        }
         let in_field = self.field_has_keyboard();
         let bare = state.difference(gdk::ModifierType::SHIFT_MASK).is_empty();
         let empty_filter = matches!(self.field, Field::Filter(_)) && self.entry.text().is_empty();
@@ -437,17 +647,28 @@ impl Picker {
             self.resolver
                 .borrow_mut()
                 .press(&chord, KeyContext::Picker, typing, Instant::now());
-        let Outcome::Command(id) = outcome else {
-            return false;
+        let command = match outcome {
+            Outcome::Command(id) => id.parse::<CommandId>().ok(),
+            _ => None,
         };
-        let Ok(command) = id.parse::<CommandId>() else {
-            return false;
-        };
-        self.command(command)
+        if let Some(command) = command
+            && self.command(command)
+        {
+            return true;
+        }
+        let unanswered = self.unanswered.borrow().clone();
+        unanswered.is_some_and(|handler| handler(key, state))
     }
 
     pub fn command(&self, command: CommandId) -> bool {
         if let Some(digit) = CHOOSE.iter().position(|choose| *choose == command) {
+            let own = self.digits.borrow().clone();
+            if !own.is_empty() {
+                if let Some((_, index)) = own.iter().find(|(held, _)| *held == digit) {
+                    self.emit(Picked::Choose(*index));
+                }
+                return true;
+            }
             if let Some(index) = NUMBERED
                 .contains(&digit)
                 .then(|| self.numbered(digit - 1))
@@ -482,6 +703,15 @@ impl Picker {
             }
             CommandId::Back => {
                 self.close();
+                true
+            }
+            CommandId::RenameFolder | CommandId::DeleteFolder => {
+                if let Some(index) = self.selected() {
+                    self.emit(Picked::Verb {
+                        index,
+                        verb: command,
+                    });
+                }
                 true
             }
             _ => false,
@@ -567,6 +797,11 @@ impl Picker {
                 detail.add_css_class("postio-picker-detail");
                 line.append(&detail);
             }
+            if row.checked {
+                let check = gtk::Label::new(Some("\u{2713}"));
+                check.add_css_class("postio-picker-check");
+                line.append(&check);
+            }
             let key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
             key.add_css_class("postio-picker-key");
             if row.numbered {
@@ -579,6 +814,11 @@ impl Picker {
                     key.append(&keyhint::cap(&cap));
                 }
                 number += 1;
+            } else if let Some(bound) = row
+                .command
+                .and_then(|command| postio_ui::hints::key(&keymap, command))
+            {
+                key.append(&keyhint::cap(&postio_ui::hints::short(&bound)));
             }
             line.append(&key);
             let item = gtk::ListBoxRow::new();

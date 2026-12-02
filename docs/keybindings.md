@@ -148,6 +148,7 @@ command from inside a text field.
 | `ctrl+shift+s` or `alt+asciitilde` | Strikethrough | Composer |  | `strikethrough` |
 | `ctrl+e` or `alt+grave` | Inline code | Composer |  | `inline_code` |
 | `ctrl+alt+c` or `alt+C` | Code block | Composer |  | `code_block` |
+| `ctrl+alt+C` | Code language | Composer (not the terminal) |  | `code_language` |
 | `ctrl+shift+6` or `alt+t` | Task list | Composer |  | `task_list` |
 | `ctrl+alt+x` or `alt+X` | Done or not done | Composer |  | `toggle_task` |
 | `ctrl+bracketright` or `alt+greater` | Indent | Composer |  | `indent` |
@@ -156,7 +157,18 @@ command from inside a text field.
 | `shift+Return` | Line break | Composer (not the terminal) |  | `line_break` |
 | `ctrl+shift+t` or `alt+bar` | Table | Composer |  | `table` |
 | `ctrl+backslash` or `alt+backslash` | Clear formatting | Composer |  | `clear_formatting` |
+| `1` | Add row below | Table picker (not the terminal) |  | `table_row_below` |
+| `2` | Add row above | Table picker (not the terminal) |  | `table_row_above` |
+| `3` | Add column right | Table picker (not the terminal) |  | `table_column_right` |
+| `4` | Add column left | Table picker (not the terminal) |  | `table_column_left` |
+| `5` | Delete row | Table picker (not the terminal) |  | `table_delete_row` |
+| `6` | Delete column | Table picker (not the terminal) |  | `table_delete_column` |
+| `l` | Align column left | Table picker (not the terminal) |  | `table_align_left` |
+| `c` | Align column center | Table picker (not the terminal) |  | `table_align_center` |
+| `r` | Align column right | Table picker (not the terminal) |  | `table_align_right` |
+| `Delete` | Delete table | Table picker (not the terminal) |  | `table_delete` |
 | `ctrl+alt+v` or `alt+V` | Paste as Markdown | Composer (not the terminal) |  | `paste_markdown` |
+| `ctrl+alt+f` or `alt+F` | Formatting | Composer (not the terminal) |  | `formatting` |
 | `ctrl+alt+s` | Edit as Markdown or rich text | Composer (not the terminal) |  | `toggle_markdown_source` |
 | `ctrl+alt+i` or `alt+I` | Download and attach image | Composer |  | `attach_remote_image` |
 | `z` or `ctrl+z` | Undo | List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window |  | `undo` |
@@ -193,9 +205,9 @@ command from inside a text field.
 | `r` | Rebuild search index | Account list |  | `rebuild_account_index` |
 | `m` | Set as default account | Account list |  | `set_default_account` |
 | `M` | Map mailbox role | Account list | Undoable | `map_mailbox_role` |
-| `F2` | Rename folder | List, folder list | Undoable | `rename_folder` |
+| `F2` | Rename folder | List, folder list, picker | Undoable | `rename_folder` |
 | `F7` | New folder | List, folder list | Undoable | `create_folder` |
-| `shift+F7` | Delete folder | List, folder list | Undoable | `delete_folder` |
+| `shift+F7` | Delete folder | List, folder list, picker | Undoable | `delete_folder` |
 | `g n` | Next scope | List, folder list |  | `next_scope` |
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
 | `Page_Down` or `space` | Scroll reading pane down | List, thread, reader |  | `scroll_reader_down` |

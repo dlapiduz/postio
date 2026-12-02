@@ -75,6 +75,25 @@ public final class ComposeSurfaceModel {
         apply(doc.pasteText(text: text))
     }
 
+    public func pasteMarkdown(_ markdown: String) {
+        apply(doc.pasteMarkdown(markdown: markdown))
+    }
+
+    public func codeLanguageAtCaret() -> CodeBlockFfi? {
+        doc.codeLanguageAtCaret()
+    }
+
+    @discardableResult
+    public func setCodeLanguage(_ language: String?) -> Bool {
+        guard let change = doc.setCodeLanguage(language: language) else { return false }
+        apply(change)
+        return true
+    }
+
+    public func formatPicker(filter: String) -> FormatPickerViewFfi {
+        doc.formatPicker(filter: filter)
+    }
+
     public func copy() -> EditorCopyFfi? {
         doc.copy()
     }

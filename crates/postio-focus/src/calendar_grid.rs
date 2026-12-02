@@ -903,14 +903,26 @@ impl FocusController {
             grid.answer_when_read = Some(id);
             return self.want_detail();
         };
-        let Some(answer) = postio_core::command::answer_invite(id, detail.invitation) else {
+        let answer = match detail.invitation {
+            Some(message) => postio_core::command::answer_invite(id, Some(message)),
+            None => {
+                let event = postio_model::calendar::EventTarget {
+                    occurrence: detail.entry.cursor(),
+                    recurrence_id: detail.entry.recurrence_id.clone(),
+                };
+                match id {
+                    CommandId::AcceptInvite => Some(postio_core::Command::AcceptEvent { event }),
+                    CommandId::DeclineInvite => Some(postio_core::Command::DeclineEvent { event }),
+                    CommandId::TentativeInvite => {
+                        Some(postio_core::Command::TentativeEvent { event })
+                    }
+                    _ => None,
+                }
+            }
+        };
+        let Some(answer) = answer else {
             return Vec::new();
         };
-        if detail.invitation.is_none() {
-            return vec![notice(
-                "That invitation came without its email, so Postio cannot answer it yet".to_owned(),
-            )];
-        }
         grid.invitation = false;
         let mut steps = self.verbs.post(answer);
         steps.extend(self.draw_grid());
@@ -1000,6 +1012,7 @@ impl FocusController {
             me: &me,
             now: now.timestamp(),
             today: now.date(),
+            zone: now.time_zone(),
         };
         let keymap = self.bar.keymap();
         if drawn.drawn == GridView::Day {

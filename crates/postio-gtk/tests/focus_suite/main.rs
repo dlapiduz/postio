@@ -36,9 +36,11 @@ mod empty;
 mod every_command;
 mod filtered;
 mod first_run;
+mod first_sync_skeleton;
 mod folder_counts;
 mod folder_sync;
 mod footers;
+mod formatting_picker;
 mod forward_carried;
 mod gmail_keys;
 mod harness;
@@ -58,6 +60,7 @@ mod marked_rows;
 mod marker_card;
 mod motion;
 mod newsletter_seed;
+mod notification_buttons;
 mod notify_off_the_main_thread;
 mod observe;
 mod offline_send;
@@ -68,9 +71,11 @@ mod open_layout;
 mod open_measure;
 mod open_message;
 mod open_reading;
+mod picker_folder_verbs;
 mod pickers;
 mod place_strip;
 mod places;
+mod places_fit;
 mod places_folder_verbs;
 mod pointer_pairs;
 mod proposals;
@@ -125,6 +130,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "folder_counts::the_move_picker_and_the_places_count_a_folder_alike",
         folder_counts::the_move_picker_and_the_places_count_a_folder_alike as fn(),
+    ),
+    (
+        "first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row",
+        first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row as fn(),
+    ),
+    (
+        "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
+        first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
+    ),
+    (
+        "places_fit::the_places_fit_the_window_and_keep_their_footer_in_view",
+        places_fit::the_places_fit_the_window_and_keep_their_footer_in_view as fn(),
     ),
     (
         "proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted",
@@ -258,6 +275,14 @@ const CASES: &[(&str, fn())] = &[
         calendar::day_s_panel_on_a_guest_s_event_carries_the_guest_banner as fn(),
     ),
     (
+        "calendar::the_invitation_popover_names_the_mail_it_came_in",
+        calendar::the_invitation_popover_names_the_mail_it_came_in as fn(),
+    ),
+    (
+        "calendar::y_answers_an_invitation_that_came_only_by_sync",
+        calendar::y_answers_an_invitation_that_came_only_by_sync as fn(),
+    ),
+    (
         "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
         calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
     ),
@@ -326,6 +351,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "idle_passes::the_idle_passes_wait_for_the_first_frame",
         idle_passes::the_idle_passes_wait_for_the_first_frame as fn(),
+    ),
+    (
+        "notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals",
+        notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals as fn(),
+    ),
+    (
+        "notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals",
+        notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals as fn(),
     ),
     (
         "notify_off_the_main_thread::a_new_mail_notification_reads_nothing_on_the_main_thread",
@@ -663,8 +696,8 @@ const CASES: &[(&str, fn())] = &[
         compose::a_send_says_it_was_queued_and_undo_takes_it_back as fn(),
     ),
     (
-        "compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows",
-        compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows as fn(),
+        "compose::the_heading_key_and_its_markdown_make_a_heading",
+        compose::the_heading_key_and_its_markdown_make_a_heading as fn(),
     ),
     (
         "invitations::the_open_invitation_s_card_answers_with_its_keys",
@@ -770,6 +803,16 @@ const CASES: &[(&str, fn())] = &[
     (
         "places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one",
         places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it",
+        picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one",
+        picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one
             as fn(),
     ),
     (
@@ -1193,6 +1236,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once",
         offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once as fn(),
+    ),
+    (
+        "formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2",
+        formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2 as fn(),
     ),
     (
         "remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps",

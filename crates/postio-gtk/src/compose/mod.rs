@@ -171,7 +171,10 @@ impl Compose {
 
     pub fn open_picker(&self) -> Option<Rc<Picker>> {
         let picker = self.remind.picker();
-        picker.is_open().then(|| Rc::clone(picker))
+        picker
+            .is_open()
+            .then(|| Rc::clone(picker))
+            .or_else(|| self.composer.open_picker())
     }
 
     fn open_remind(&self) {
@@ -255,11 +258,14 @@ impl Compose {
         commands.extend([
             CommandId::Bold,
             CommandId::Italic,
-            CommandId::Heading1,
+            CommandId::Strikethrough,
             CommandId::BulletList,
             CommandId::NumberedList,
+            CommandId::TaskList,
             CommandId::QuoteBlock,
+            CommandId::InlineCode,
             CommandId::InsertLink,
+            CommandId::Formatting,
             // The source view's toggle, at the toolbar's right end.
             CommandId::ToggleMarkdownSource,
             CommandId::InsertImage,

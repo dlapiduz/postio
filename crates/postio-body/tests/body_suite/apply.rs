@@ -1592,3 +1592,32 @@ fn a_copy_is_the_selected_part_of_the_document() {
     let inside = postio_body::slice(&start, &span((&[2], 1), (&[2], 3)));
     assert_eq!(inside, doc(vec![Block::Paragraph(vec![strong("ol")])]));
 }
+
+#[test]
+fn a_code_block_takes_a_language_and_gives_it_back_and_nothing_else_has_one() {
+    let code = |language: Option<&str>| Block::Code {
+        language: language.and_then(postio_body::Language::parse),
+        text: "let x = 1;".to_owned(),
+    };
+    let rust = postio_body::Language::parse("rust");
+    let named = apply(
+        &doc(vec![code(None)]),
+        &caret(&[0], 3),
+        EditIntent::SetLanguage(rust.clone()),
+    );
+    expect(&named, vec![code(Some("rust"))], caret(&[0], 3));
+    assert_eq!(named.join, Join::New, "naming the language is its own step");
+    let cleared = apply(
+        &doc(vec![code(Some("rust"))]),
+        &caret(&[0], 0),
+        EditIntent::SetLanguage(None),
+    );
+    expect(&cleared, vec![code(None)], caret(&[0], 0));
+    let paragraph = apply(
+        &doc(vec![p("prose")]),
+        &caret(&[0], 2),
+        EditIntent::SetLanguage(rust),
+    );
+    assert!(paragraph.changed.is_empty(), "prose has no language");
+    assert_eq!(paragraph.document, doc(vec![p("prose")]));
+}

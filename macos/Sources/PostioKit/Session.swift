@@ -61,6 +61,9 @@ public final class PostioSession {
 
     public func openFocus(_ scope: FocusScopeFfi) { inner.openFocus(scope: scope) }
 
+    /// The first list of a start: it names the place it opens with `FocusPlace`, as navigation does.
+    public func resumeFocus() { inner.resumeFocus() }
+
     /// Nothing moves until the controller answers with `FocusCursor`.
     public func focusPoint(_ position: Int) {
         guard let row = UInt32(exactly: position) else { return }
@@ -237,6 +240,14 @@ public final class PostioSession {
 
     public func focusPickerToggle(_ token: UInt64) { inner.focusPickerToggle(token: token) }
 
+    public func focusPickerVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPickerVerb(token: token, verb: verb)
+    }
+
+    public func focusPickerRenameTo(_ token: UInt64, name: String) {
+        inner.focusPickerRenameTo(token: token, name: name)
+    }
+
     public func focusFilteredPoint(_ index: UInt32) { inner.focusFilteredPoint(index: index) }
 
     public func focusFilteredPick(_ index: UInt32, range: Bool) {
@@ -274,6 +285,12 @@ public final class PostioSession {
     public func focusReminderSnooze(_ notice: ReminderNotice) {
         inner.focusReminderSnooze(
             event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
+    }
+
+    /// Writes the store and enqueues through the controller, as a key would: works offline, needs
+    /// no open window.
+    public func newMailPressed(_ action: NewMailActionFfi, messages: [Int64]) {
+        inner.newMailPressed(action: action, messages: messages)
     }
 
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
@@ -415,6 +432,14 @@ public final class PostioSession {
     /// Safe to call repeatedly with the same answer: coming back online nudges a reconnect on the
     /// other side, and `NWPathMonitor` repeats itself.
     public func setOffline(_ offline: Bool) { inner.setOffline(offline: offline) }
+
+    @discardableResult
+    public func systemWillSleep() -> UInt32 { inner.systemWillSleep() }
+
+    /// Safe in a burst: an engine waits for the wake and network signals to settle, then checks
+    /// once.
+    @discardableResult
+    public func systemDidWake() -> UInt32 { inner.systemDidWake() }
 
     /// Read when a whole-view selection is made, not when a verb runs (#811). The default is the
     /// empty set, so `⌘A` in the unified list selects nothing until this is reported.

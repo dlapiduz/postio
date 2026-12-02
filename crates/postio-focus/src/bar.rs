@@ -94,6 +94,7 @@ pub(crate) struct Bar {
     names: postio_ui::names::Names,
     /// Moves with every read of the places: a popover token names its read.
     places_read: u64,
+    folders_by_replaced_read: std::collections::VecDeque<(u64, Vec<Option<MailboxId>>)>,
     places_shown: bool,
     places_asked: bool,
     /// Mail changed after the read on its way was asked for: it may miss the change, so another
@@ -183,6 +184,7 @@ impl Bar {
             places: PlacesRead::default(),
             names: postio_ui::names::Names::default(),
             places_read: 0,
+            folders_by_replaced_read: std::collections::VecDeque::new(),
             places_shown: false,
             places_asked: false,
             places_stale: false,
@@ -314,12 +316,16 @@ impl Bar {
     }
 
     /// Filtered is listed only while filtering, so the popover reads the places again.
-    pub(crate) fn set_filtering(&mut self, filtering: bool) -> Vec<Step> {
+    pub(crate) fn set_filtering(
+        &mut self,
+        filtering: bool,
+        filtered_today: Option<u32>,
+    ) -> Vec<Step> {
         if self.filtering == filtering {
             return Vec::new();
         }
+        self.retire(filtered_today);
         self.filtering = filtering;
-        self.places_read += 1;
         if self.places.entries.is_empty() {
             return Vec::new();
         }
@@ -332,8 +338,33 @@ impl Bar {
         if !self.filtering || before == Some(now) || self.places.entries.is_empty() {
             return Vec::new();
         }
-        self.places_read += 1;
+        self.retire(before);
         vec![Step::Show(Intent::PlacesChanged)]
+    }
+
+    fn retire(&mut self, filtered_today: Option<u32>) {
+        let folders = self
+            .listed(filtered_today, "")
+            .iter()
+            .map(postio_ui::places::folder_of)
+            .collect();
+        self.folders_by_replaced_read
+            .push_back((self.places_read, folders));
+        if self.folders_by_replaced_read.len() > 8 {
+            self.folders_by_replaced_read.pop_front();
+        }
+        self.places_read += 1;
+    }
+
+    pub(crate) fn folder_of_replaced_token(&self, token: u64) -> Option<MailboxId> {
+        let (_, folders) = self
+            .folders_by_replaced_read
+            .iter()
+            .find(|(read, _)| *read == token >> 32)?;
+        folders
+            .get((token & u64::from(u32::MAX)) as usize)
+            .copied()
+            .flatten()
     }
 
     fn open(&mut self, mode: BarMode, text: &str, aim: Option<MessageId>) -> Vec<Step> {
@@ -527,10 +558,14 @@ impl Bar {
             .map(|item| item.row.clone())
     }
 
-    fn places_landed(&mut self, read: Result<PlacesRead, String>) -> Vec<Step> {
+    fn places_landed(
+        &mut self,
+        read: Result<PlacesRead, String>,
+        filtered_today: Option<u32>,
+    ) -> Vec<Step> {
         self.places_asked = false;
         let again = std::mem::take(&mut self.places_stale) && self.places_shown;
-        let mut steps = self.places_read_landed(read);
+        let mut steps = self.places_read_landed(read, filtered_today);
         if again {
             steps.push(self.ask_places());
         }
@@ -587,12 +622,16 @@ impl Bar {
         vec![self.ask_places()]
     }
 
-    fn places_read_landed(&mut self, read: Result<PlacesRead, String>) -> Vec<Step> {
+    fn places_read_landed(
+        &mut self,
+        read: Result<PlacesRead, String>,
+        filtered_today: Option<u32>,
+    ) -> Vec<Step> {
         match read {
             Ok(read) => {
+                self.retire(filtered_today);
                 self.names = postio_ui::names::Names::new(&read.contacts);
                 self.places = read;
-                self.places_read += 1;
             }
             Err(error) => {
                 tracing::warn!(%error, "Focus could not read its places");
@@ -1053,7 +1092,9 @@ impl FocusController {
     pub(crate) fn bar_reply(&mut self, reply: Reply, rows: &dyn Rows) -> Vec<Step> {
         match reply {
             Reply::Places(read) => {
-                let mut steps = self.bar.places_landed(read);
+                let mut steps = self
+                    .bar
+                    .places_landed(read, self.counts.map(|counts| counts.filtered_today));
                 steps.extend(self.folder_places_landed());
                 steps.extend(self.relabel());
                 steps
@@ -1088,6 +1129,8 @@ impl FocusController {
             Input::OpenPlace(token) => self.open_place(token, rows),
             Input::PlaceVerb { token, verb } => self.place_verb(token, verb),
             Input::RenameFolderTo { token, name } => self.rename_folder_to(token, &name),
+            Input::PickerVerb { token, verb } => self.picker_verb(token, verb),
+            Input::PickerRenameTo { token, name } => self.picker_rename_to(token, &name),
             Input::PlacesShown(shown) => {
                 self.bar.set_places_shown(shown);
                 Vec::new()
@@ -1126,7 +1169,9 @@ impl FocusController {
                     })],
                 }
             }
-            Input::Filtering(filtering) => self.bar.set_filtering(filtering),
+            Input::Filtering(filtering) => self
+                .bar
+                .set_filtering(filtering, self.counts.map(|counts| counts.filtered_today)),
             _ => Vec::new(),
         }
     }

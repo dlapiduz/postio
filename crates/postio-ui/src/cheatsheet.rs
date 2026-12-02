@@ -53,6 +53,7 @@ fn heading(context: Context) -> &'static str {
         Context::CalendarConflict => "A conflict",
         Context::ComposerWindow => "Composer window",
         Context::Proposal => "A cleanup proposal",
+        Context::TablePicker => "Table picker",
     }
 }
 

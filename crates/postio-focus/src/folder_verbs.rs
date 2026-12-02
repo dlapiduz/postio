@@ -13,8 +13,8 @@ pub(crate) struct FolderVerbs {
 
 impl FocusController {
     pub(crate) fn place_verb(&mut self, token: u64, verb: CommandId) -> Vec<Step> {
-        let Some(entry) = self.place(token) else {
-            return Vec::new();
+        let Some((token, entry)) = self.place(token) else {
+            return say(rules::GONE);
         };
         let Some(mailbox) = rules::folder_of(&entry) else {
             return say(rules::only_folders(verb));
@@ -62,8 +62,8 @@ impl FocusController {
     }
 
     pub(crate) fn rename_folder_to(&mut self, token: u64, name: &str) -> Vec<Step> {
-        let Some(entry) = self.place(token) else {
-            return Vec::new();
+        let Some((_, entry)) = self.place(token) else {
+            return say(rules::GONE);
         };
         let name = name.trim();
         match rules::folder_of(&entry) {
@@ -109,11 +109,11 @@ impl FocusController {
         }
     }
 
-    fn place(&self, token: u64) -> Option<Entry> {
-        self.listed_places("")
-            .into_iter()
-            .find(|(each, _)| *each == token)
-            .map(|(_, entry)| entry)
+    fn place(&self, token: u64) -> Option<(u64, Entry)> {
+        let wanted = self.bar.folder_of_replaced_token(token);
+        self.listed_places("").into_iter().find(|(each, entry)| {
+            *each == token || wanted.is_some() && rules::folder_of(entry) == wanted
+        })
     }
 
     fn in_view(&self) -> Option<MailboxId> {
@@ -124,7 +124,7 @@ impl FocusController {
     }
 }
 
-fn say(text: &str) -> Vec<Step> {
+pub(crate) fn say(text: &str) -> Vec<Step> {
     vec![Step::Show(Intent::Toast {
         text: text.to_owned(),
         kind: ToastKind::Notice,

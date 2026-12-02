@@ -520,6 +520,7 @@ fn detail_as(role: postio_model::calendar::EventRole) -> postio_model::calendar:
         writable: true,
         role,
         invitation: None,
+        related: Vec::new(),
     }
 }
 
@@ -982,6 +983,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         writable: true,
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
+        related: Vec::new(),
     };
     let written = focus.handle_on(
         Input::Reply(
@@ -1376,6 +1378,7 @@ fn detail_of(
         writable: true,
         role: postio_model::calendar::EventRole::Alone,
         invitation: invitation.map(postio_model::ids::MessageId::new),
+        related: Vec::new(),
     }
 }
 
@@ -1524,15 +1527,15 @@ fn toasts(effects: &[Effect]) -> Vec<String> {
 }
 
 #[test]
-fn an_invitation_that_came_without_mail_says_why_it_is_not_answered() {
+fn an_invitation_that_came_without_mail_is_answered_through_its_event() {
     let mut focus = gtk_invited();
     let asked = focus.handle_on(Input::Command(CommandId::AcceptInvite), &NoRows);
     let answered = read_detail(&mut focus, &asked, None);
-    assert!(posted(&answered).is_empty());
-    assert_eq!(
-        toasts(&answered),
-        ["That invitation came without its email, so Postio cannot answer it yet"]
-    );
+    let [postio_core::Command::AcceptEvent { event }] = &posted(&answered)[..] else {
+        panic!("one answer, through the event: {:?}", posted(&answered));
+    };
+    assert_eq!(event.occurrence.event, EventId::new(3));
+    assert!(toasts(&answered).is_empty(), "{:?}", toasts(&answered));
 }
 
 #[test]

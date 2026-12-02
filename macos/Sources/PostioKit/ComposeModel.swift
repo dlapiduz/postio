@@ -260,6 +260,44 @@ public final class ComposeModel: Identifiable {
     public private(set) var markRequest: MarkRequest?
     private var marksAsked = 0
 
+    public struct PasteMarkdownRequest: Equatable, Sendable {
+        public let text: String
+        public let serial: Int
+    }
+
+    public private(set) var pasteMarkdownRequest: PasteMarkdownRequest?
+    private var pastesAsked = 0
+
+    public func wantsPasteMarkdown(_ text: String) {
+        guard marksApply, !sourceShown else { return }
+        pastesAsked += 1
+        pasteMarkdownRequest = PasteMarkdownRequest(text: text, serial: pastesAsked)
+    }
+
+    public private(set) var codeLanguageRequest = 0
+
+    /// Only the surface knows the caret, so this only asks the coordinator to look.
+    public func wantsCodeLanguage() {
+        guard marksApply else { return }
+        guard !sourceShown else {
+            editorNotice = codeLanguageWords().notInACodeBlock
+            return
+        }
+        codeLanguageRequest += 1
+    }
+
+    /// The coordinator's: it alone can see the caret is outside a code block.
+    public func refuseCodeLanguage(_ reason: String) {
+        editorNotice = reason
+    }
+
+    public private(set) var formattingRequest = 0
+
+    public func wantsFormatting() {
+        guard marksApply, !sourceShown else { return }
+        formattingRequest += 1
+    }
+
     public private(set) var source: (any MarkdownSourceProtocol)?
     public var sourceShown: Bool { source != nil }
     public private(set) var sourceText = ""
@@ -289,6 +327,15 @@ public final class ComposeModel: Identifiable {
         guard let source, text != sourceText else { return }
         sourceText = text
         bodyHtml = source.close(text: text).html
+    }
+
+    /// Markdown pasted while the source is shown is already its own words: a splice, not a parse.
+    public func pasteIntoSource(_ text: String) {
+        guard sourceShown else { return }
+        let replaced = (sourceText as NSString).replacingCharacters(in: sourceSelection, with: text)
+        let caret = sourceSelection.location + (text as NSString).length
+        sourceSelection = NSRange(location: caret, length: 0)
+        sourceChanged(replaced)
     }
 
     public func formatSource(_ command: String) -> Bool {
@@ -493,8 +540,7 @@ public final class ComposeModel: Identifiable {
         do {
             bytes = try Data(contentsOf: file)
         } catch {
-            // The name is not in the sentence: it is the user's, and a status line is
-            // screenshotted.
+            // The name is not in the sentence: it is the user's, and a status line is screenshotted.
             status = "That picture could not be read."
             return
         }
@@ -594,8 +640,7 @@ public final class ComposeModel: Identifiable {
     }
 
     /// Each is stored as it is taken and the draft saved, so an attachment survives the window
-    /// closing.
-    /// A file that will not attach stops that file only, and says which.
+    /// closing. A file that will not attach stops that file only, and says which.
     public func attach(_ files: [URL], through session: PostioSession?) {
         guard let session, !files.isEmpty else { return }
         var refused: [String] = []

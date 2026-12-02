@@ -495,6 +495,7 @@ menubutton.postio-icon-button > button:checked {
 /* ── The pickers (Focus's screens 11-14): a 380 px popover at the row ── */
 .postio-picker {
   padding: var(--postio-space-2);
+  font-family: var(--postio-font-body);
 }
 
 .postio-picker-head {
@@ -530,6 +531,10 @@ menubutton.postio-icon-button > button:checked {
   color: var(--postio-ink-secondary);
   font-size: var(--postio-text-label);
   font-variant-numeric: tabular-nums;
+}
+
+.postio-format-picker .postio-picker-detail {
+  font-family: var(--postio-font-mono);
 }
 
 /* The cap column keeps its width with or without a cap, so details line
@@ -607,6 +612,28 @@ textview.postio-editor-view,
 textview.postio-editor-view text {
   background-color: var(--postio-surface);
   color: var(--postio-ink);
+}
+
+/* A remote image not attached yet, at its place in the body (spec 014). */
+.postio-compose-remote-image {
+  padding: 0 0 0 var(--postio-space-2);
+  border: 1px solid var(--postio-hairline);
+  border-radius: var(--postio-radius-md);
+  background-color: var(--postio-raised-bg);
+  font-size: var(--postio-text-ui);
+}
+
+.postio-compose-remote-words {
+  color: var(--postio-dim);
+}
+
+/* A text view sits a child's bottom on the baseline: the chip is one line tall
+   so it stays in its line instead of rising over it. */
+.postio-compose-remote-image button.postio-compose-remote-press {
+  min-height: 0;
+  padding: 0 var(--postio-space-2);
+  border-left: 1px solid var(--postio-hairline);
+  border-radius: 0 var(--postio-radius-md) var(--postio-radius-md) 0;
 }
 
 /* ── The flowing reader's ground (`Reader::flow_in`, specs/007 T203) ── */

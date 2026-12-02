@@ -299,3 +299,65 @@ fn markdown_pastes_as_its_constructs() {
     );
     assert_eq!(buffer.string(), session.text());
 }
+
+#[test]
+fn the_caret_beside_a_remote_image_names_it() {
+    let mut session = EditorSession::new();
+    session.load(postio_body::markdown::to_document(
+        "See ![a](https://example.com/a.png) and ![b](https://example.com/b.png)",
+    ));
+    let b = session.text().chars().count() as u32;
+    session.select(b, b);
+    assert_eq!(
+        session
+            .remote_image_at_caret()
+            .map(|href| href.as_str().to_owned()),
+        Some("https://example.com/b.png".to_owned()),
+        "just after the second chip"
+    );
+    session.select(0, 0);
+    assert_eq!(session.remote_image_at_caret(), None, "prose names none");
+}
+
+#[test]
+fn the_caret_says_which_code_block_it_is_in_and_its_language() {
+    let (mut session, _) =
+        opened("<p>prose</p><pre data-postio-lang=\"rust\"><code>let x;</code></pre>");
+    session.select(1, 1);
+    assert_eq!(
+        session.code_language_at_caret(),
+        None,
+        "prose is no code block"
+    );
+    let in_code = session.text().find("let").unwrap() as u32 + 1;
+    session.select(in_code, in_code);
+    assert_eq!(
+        session.code_language_at_caret(),
+        Some(postio_body::Language::parse("rust"))
+    );
+    session.edit(postio_body::EditIntent::SetLanguage(None), 0);
+    assert_eq!(session.code_language_at_caret(), Some(None));
+}
+
+#[test]
+fn the_caret_knows_its_cells_column_alignment() {
+    let mut session = EditorSession::new();
+    session.load(parse(
+        "<table><tr><th>Item</th><th align=\"right\">Qty</th></tr><tr><td>milk</td><td align=\"right\">2</td></tr></table>",
+    ));
+    let end = session.text().chars().count() as u32;
+    session.select(end, end);
+    assert_eq!(session.cell_at_caret(), Some((1, 1)));
+    assert_eq!(
+        session.alignment_at_caret(),
+        Some(postio_body::Alignment::Right)
+    );
+    session.command(CommandId::TableAlignRight, 1);
+    assert_eq!(
+        session.alignment_at_caret(),
+        Some(postio_body::Alignment::None),
+        "the same alignment again clears it"
+    );
+    session.select(0, 0);
+    assert_eq!(session.alignment_at_caret(), None, "outside the table");
+}

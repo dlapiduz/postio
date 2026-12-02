@@ -10,6 +10,9 @@ name: Full suite on request
 on:
   pull_request:
     types: [opened, synchronize, reopened, labeled, unlabeled]
+  # The queue's commit must report this required check too; it carries no label, so it passes in
+  # seconds there (ADR 0051).
+  merge_group:
   workflow_dispatch:
 
 permissions:

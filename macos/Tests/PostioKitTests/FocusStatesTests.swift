@@ -41,6 +41,15 @@ import Testing
         #expect(states.banner == nil)
     }
 
+    @Test func theSkeletonIsOnlyUpWhileTheControllerSaysSo() {
+        let states = FocusStates()
+        #expect(!states.skeleton, "a list with rows draws none")
+        #expect(states.apply(.focusSkeleton(shown: true)) == .skeleton)
+        #expect(states.skeleton)
+        #expect(states.apply(.focusSkeleton(shown: false)) == .skeleton)
+        #expect(!states.skeleton, "the rows, the failure page or offline take it away")
+    }
+
     @Test func theSyncLabelIsTheControllersWordsAndMark() {
         let states = FocusStates()
         #expect(states.syncLabel == nil, "nothing is said before the controller speaks")

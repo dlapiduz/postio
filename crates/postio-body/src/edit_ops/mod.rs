@@ -6,6 +6,7 @@ pub(crate) mod flat;
 mod lists;
 mod marks;
 mod paste;
+mod table;
 mod text;
 pub(crate) mod tree;
 
@@ -13,6 +14,7 @@ pub use convert::{Conversion, ConversionKind};
 pub use flat::MarkSet;
 pub use marks::marks_in_force;
 pub use paste::slice;
+pub use table::TableEdit;
 
 use crate::document::{Block, ContentId, Document, HeadingLevel, Href};
 use crate::position::{DocPosition, Selection};
@@ -32,8 +34,13 @@ pub enum EditIntent {
     Outdent,
     InsertRule,
     ToggleTask,
+    SetLanguage(Option<crate::Language>),
     NormalText,
     ClearFormatting,
+    InsertTable,
+    Table(TableEdit),
+    NextCell,
+    PreviousCell,
     Paste(Document),
     Convert(Conversion),
     CommitPreedit(String),
@@ -203,6 +210,8 @@ fn reach(document: &Document, selection: &Selection, intent: &EditIntent) -> (us
         match intent {
             EditIntent::DeleteBackward(_) if start.offset == 0 => lo = lo.saturating_sub(1),
             EditIntent::DeleteForward(_) => hi += 1,
+            // A setext heading or a table's header row is the block before the one typed in.
+            EditIntent::Convert(_) => lo = lo.saturating_sub(1),
             _ => {}
         }
     }
@@ -210,6 +219,17 @@ fn reach(document: &Document, selection: &Selection, intent: &EditIntent) -> (us
 }
 
 fn run(blocks: &mut Vec<Block>, selection: &Selection, intent: EditIntent) -> Option<Outcome> {
+    if table::touches(blocks, selection) {
+        return table::in_cell(blocks, selection, intent);
+    }
+    match intent {
+        EditIntent::InsertTable => table::insert(blocks, selection),
+        EditIntent::Table(_) | EditIntent::NextCell | EditIntent::PreviousCell => None,
+        intent => run_text(blocks, selection, intent),
+    }
+}
+
+fn run_text(blocks: &mut Vec<Block>, selection: &Selection, intent: EditIntent) -> Option<Outcome> {
     match intent {
         EditIntent::Insert(typed) => text::insert(blocks, selection, &typed),
         EditIntent::DeleteBackward(unit) => text::delete_backward(blocks, selection, unit),
@@ -226,6 +246,7 @@ fn run(blocks: &mut Vec<Block>, selection: &Selection, intent: EditIntent) -> Op
         EditIntent::Outdent => blocks::outdent(blocks, selection),
         EditIntent::InsertRule => blocks::insert_rule(blocks, selection),
         EditIntent::ToggleTask => lists::toggle_task(blocks, selection),
+        EditIntent::SetLanguage(language) => blocks::set_language(blocks, selection, language),
         EditIntent::NormalText => blocks::normal_text(blocks, selection),
         EditIntent::ClearFormatting => marks::clear(blocks, selection),
         EditIntent::Paste(pasted) => paste::paste(blocks, selection, pasted),
@@ -241,5 +262,9 @@ fn run(blocks: &mut Vec<Block>, selection: &Selection, intent: EditIntent) -> Op
             selection: without_preedit(selection),
             join: Join::New,
         }),
+        EditIntent::InsertTable
+        | EditIntent::Table(_)
+        | EditIntent::NextCell
+        | EditIntent::PreviousCell => None,
     }
 }

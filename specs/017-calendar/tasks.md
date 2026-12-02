@@ -327,7 +327,15 @@ tasks below. Each line says why.
   `Y` answer through the mail reply path. The popovers are overlaid boxes like the Calendars
   popover, so keys stay with the window. Still open: Related mail and the popover's In your mail
   (T059's read), Join, Reschedule and Propose (T060), and
-  answering an invitation that came only by sync, which says so for now.
+  answering an invitation that came only by sync (now built: `y`, `alt+y` and `Y` write the
+  answer into the event and queue the server's copy, and mail an iTIP REPLY to the organiser
+  unless the calendar's server schedules).
+
+  Related mail is built (T059's read): `CalendarRepository::related_mail` takes the invitation's
+  thread, then up to three threads with the event's subject that someone invited wrote in,
+  at most five statements however much mail shares the subject. Day's panel lists them under
+  Related mail and the invitation popover names the invitation under In your mail (GTK). Still
+  open: `Return` on one opens it in Mail.
 - [ ] T062 [US2] [US6] Mac: the same in `macos/Sources/PostioKit/` (`NSPopover`), with `macos/Tests/PostioKitTests/` cases. Compare screens 02, 06 and 10
 - [ ] T047 [P] [US2] Mac: the clash chips in `macos/Sources/PostioKit/`'s marker, from T051's clash read, with a `macos/Tests/PostioKitTests/` case
 

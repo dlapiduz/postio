@@ -134,6 +134,7 @@ pub enum EnvEvent {
     BackfillProgress,
     BodyArrived,
     Reply,
+    FirstSyncProgress,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -565,7 +566,7 @@ mod tests {
     }
 
     #[test]
-    fn event_accepts_only_the_seven_names() {
+    fn event_accepts_only_the_eight_names() {
         for name in [
             "new_mail",
             "mailboxes_changed",
@@ -574,6 +575,7 @@ mod tests {
             "backfill_progress",
             "body_arrived",
             "reply",
+            "first_sync_progress",
         ] {
             let board = ok(&format!("{HEAD}[[step]]\nevent = \"{name}\"\n"));
             assert!(matches!(board.steps[0].input, Input::Event(_)), "{name}");

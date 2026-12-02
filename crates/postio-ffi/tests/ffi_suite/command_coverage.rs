@@ -18,7 +18,16 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/011-focus-contacts",
     ),
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
-    (CommandId::PasteMarkdown, "#2438"),
+    (CommandId::TableRowBelow, "#2438"),
+    (CommandId::TableRowAbove, "#2438"),
+    (CommandId::TableColumnRight, "#2438"),
+    (CommandId::TableColumnLeft, "#2438"),
+    (CommandId::TableDeleteRow, "#2438"),
+    (CommandId::TableDeleteColumn, "#2438"),
+    (CommandId::TableAlignLeft, "#2438"),
+    (CommandId::TableAlignCenter, "#2438"),
+    (CommandId::TableAlignRight, "#2438"),
+    (CommandId::TableDelete, "#2438"),
 ];
 
 /// Whether Focus's controller answers `id`: on the list, with the command bar up, or over a surface

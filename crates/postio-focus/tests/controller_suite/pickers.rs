@@ -1216,3 +1216,184 @@ fn a_reminder_for_the_draft_is_handed_back_and_sends_nothing() {
         "{effects:?}"
     );
 }
+
+fn filing_folders(travel: u32) -> FoldersRead {
+    let mut travel_folder = folder(3, "Travel", MailboxRole::Regular);
+    travel_folder.counts.total = travel;
+    let mut receipts = folder(7, "Receipts", MailboxRole::Regular);
+    receipts.counts.total = 5;
+    FoldersRead {
+        folders: vec![
+            folder(1, "INBOX", MailboxRole::Inbox),
+            folder(2, "Archive", MailboxRole::Archive),
+            travel_folder,
+            receipts,
+        ],
+        recent: Vec::new(),
+    }
+}
+
+fn move_picker_on(focus: &mut FocusController, rows: &List, read: FoldersRead) -> PickerView {
+    focus.handle_on(Input::Point(0), rows);
+    let effects = run(focus, CommandId::Move, rows);
+    let effects = answer(focus, &effects, rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(read),
+    });
+    view(&effects)
+}
+
+fn posted(effects: &[Effect]) -> Vec<Command> {
+    asked(effects)
+        .into_iter()
+        .filter_map(|request| match request {
+            Request::Post(command) => Some(command),
+            _ => None,
+        })
+        .collect()
+}
+
+fn notice(effects: &[Effect]) -> Option<String> {
+    shown(effects).into_iter().find_map(|intent| match intent {
+        Intent::Toast {
+            text,
+            kind: ToastKind::Notice,
+        } => Some(text),
+        _ => None,
+    })
+}
+
+#[test]
+fn f2_on_a_folder_row_opens_its_name_and_the_picker_stays_up_on_the_renamed_row() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    let listed = move_picker_on(&mut focus, &rows, filing_folders(0));
+    let travel = token(&listed, "Travel");
+
+    let effects = focus.handle_on(
+        Input::PickerVerb {
+            token: travel,
+            verb: CommandId::RenameFolder,
+        },
+        &rows,
+    );
+    assert_eq!(
+        shown(&effects),
+        vec![Intent::RenamePickerRow {
+            token: travel,
+            name: "Travel".to_owned(),
+        }]
+    );
+
+    let effects = focus.handle_on(
+        Input::PickerRenameTo {
+            token: travel,
+            name: " Trips ".to_owned(),
+        },
+        &rows,
+    );
+    assert_eq!(
+        posted(&effects),
+        vec![Command::RenameFolder {
+            mailbox: Some(MailboxId::new(3)),
+            name: Some("Trips".to_owned()),
+        }]
+    );
+    assert!(!closes_the_picker(&effects));
+
+    let effects = focus.handle_on(
+        Input::Event(Event::MailboxesChanged {
+            account: AccountId::new(1),
+        }),
+        &rows,
+    );
+    let mut renamed = filing_folders(0);
+    renamed.folders[2].name = "Trips".to_owned();
+    let effects = answer(&mut focus, &effects, &rows, |stamp| Reply::Folders {
+        stamp,
+        answer: Ok(renamed),
+    });
+    let listed = view(&effects);
+    assert_eq!(listed.current, Some(token(&listed, "Trips")), "{listed:?}");
+}
+
+#[test]
+fn renaming_a_row_to_its_own_name_or_nothing_posts_nothing() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    let listed = move_picker_on(&mut focus, &rows, filing_folders(0));
+    let travel = token(&listed, "Travel");
+    for name in ["Travel", "  "] {
+        let effects = focus.handle_on(
+            Input::PickerRenameTo {
+                token: travel,
+                name: name.to_owned(),
+            },
+            &rows,
+        );
+        assert!(posted(&effects).is_empty(), "{name:?}: {effects:?}");
+    }
+}
+
+#[test]
+fn shift_f7_on_an_empty_folder_row_deletes_it() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    let listed = move_picker_on(&mut focus, &rows, filing_folders(0));
+    let effects = focus.handle_on(
+        Input::PickerVerb {
+            token: token(&listed, "Travel"),
+            verb: CommandId::DeleteFolder,
+        },
+        &rows,
+    );
+    assert_eq!(
+        posted(&effects),
+        vec![Command::DeleteFolder {
+            mailbox: Some(MailboxId::new(3)),
+        }]
+    );
+    assert!(!closes_the_picker(&effects));
+}
+
+#[test]
+fn shift_f7_on_a_folder_with_mail_says_so_and_deletes_nothing() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    let listed = move_picker_on(&mut focus, &rows, filing_folders(0));
+    let effects = focus.handle_on(
+        Input::PickerVerb {
+            token: token(&listed, "Receipts"),
+            verb: CommandId::DeleteFolder,
+        },
+        &rows,
+    );
+    assert!(posted(&effects).is_empty(), "{effects:?}");
+    assert_eq!(
+        notice(&effects).as_deref(),
+        Some(postio_ui::places::NOT_EMPTY)
+    );
+}
+
+#[test]
+fn the_archive_row_is_neither_renamed_nor_deleted() {
+    let rows = List::of(1);
+    let mut focus = mac();
+    let listed = move_picker_on(&mut focus, &rows, filing_folders(0));
+    let archive = token(&listed, "Archive");
+    for verb in [CommandId::RenameFolder, CommandId::DeleteFolder] {
+        let effects = focus.handle_on(
+            Input::PickerVerb {
+                token: archive,
+                verb,
+            },
+            &rows,
+        );
+        assert!(posted(&effects).is_empty(), "{verb:?}: {effects:?}");
+        assert_eq!(
+            notice(&effects).as_deref(),
+            Some(postio_ui::places::only_folders(verb)),
+            "{verb:?}"
+        );
+    }
+}

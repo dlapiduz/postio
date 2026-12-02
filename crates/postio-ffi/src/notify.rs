@@ -6,6 +6,7 @@
 use postio_model::{MailboxId, MessageId};
 
 use crate::MailboxRoleFfi;
+use crate::Session;
 use postio_ui::notify::{self, Attention, Decision, Suppressed, Wording};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -30,6 +31,7 @@ pub struct MailNotificationFfi {
     pub body: String,
     pub mailbox: i64,
     pub message: Option<i64>,
+    pub messages: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -80,6 +82,7 @@ pub fn decide_notification(
                 body: notification.body,
                 mailbox: notification.mailbox.get(),
                 message: notification.message.map(|message| message.get()),
+                messages: notification.messages.iter().map(|id| id.get()).collect(),
             },
         },
     }
@@ -112,6 +115,51 @@ pub fn reminder_actions() -> Vec<ReminderButtonFfi> {
         .collect()
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NewMailActionFfi {
+    Archive,
+    MarkRead,
+}
+
+impl From<NewMailActionFfi> for notify::NewMailAction {
+    fn from(action: NewMailActionFfi) -> Self {
+        match action {
+            NewMailActionFfi::Archive => notify::NewMailAction::Archive,
+            NewMailActionFfi::MarkRead => notify::NewMailAction::MarkRead,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NewMailButtonFfi {
+    pub label: String,
+    pub action: NewMailActionFfi,
+}
+
+#[uniffi::export]
+pub fn new_mail_actions() -> Vec<NewMailButtonFfi> {
+    notify::NEW_MAIL_ACTIONS
+        .iter()
+        .map(|(label, action)| NewMailButtonFfi {
+            label: (*label).to_owned(),
+            action: match action {
+                notify::NewMailAction::Archive => NewMailActionFfi::Archive,
+                notify::NewMailAction::MarkRead => NewMailActionFfi::MarkRead,
+            },
+        })
+        .collect()
+}
+
+#[uniffi::export]
+impl Session {
+    pub fn new_mail_pressed(&self, action: NewMailActionFfi, messages: Vec<i64>) {
+        let action: notify::NewMailAction = action.into();
+        self.focus_driver().input(postio_focus::Input::Post(
+            action.command(messages.into_iter().map(MessageId::new).collect()),
+        ));
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -138,6 +186,7 @@ mod tests {
                     body: "3 new messages".to_owned(),
                     mailbox: 7,
                     message: None,
+                    messages: vec![1, 2, 3],
                 }
             }
         );

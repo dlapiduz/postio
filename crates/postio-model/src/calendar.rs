@@ -234,6 +234,7 @@ pub struct EventDetail {
     pub writable: bool,
     pub role: EventRole,
     pub invitation: Option<crate::ids::MessageId>,
+    pub related: Vec<RelatedMail>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -375,4 +376,12 @@ pub enum ConflictResolution {
     KeepMine,
     KeepTheirs,
     Mix(Vec<(ConflictField, ConflictSide)>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelatedMail {
+    pub message: crate::ids::MessageId,
+    pub subject: String,
+    pub from: String,
+    pub at: jiff::Timestamp,
 }

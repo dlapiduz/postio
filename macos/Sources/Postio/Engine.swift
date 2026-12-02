@@ -145,6 +145,9 @@ final class Engine {
                 case .snooze: session.focusReminderSnooze(notice)
                 }
             }
+            notifications.newMailPressed = { [weak self] action, messages in
+                self?.session?.newMailPressed(action, messages: messages)
+            }
             consumeEvents(from: session)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
@@ -167,7 +170,7 @@ final class Engine {
                 }
             }
             refreshUndo()
-            openFocus(.inbox)
+            resumeFocus()
             // Keystrokes, resolved by the core (#656), only once there is a
             // keymap to ask: a monitor that swallowed keys to answer nothing
             // would make the unavailable screen unusable as well as empty.
@@ -178,6 +181,9 @@ final class Engine {
                 session.setHourCycle(ClockTicker.hourCycle())
                 session.focusClockTick()
             }
+            sleep.start(
+                slept: { [weak self] in self?.session?.systemWillSleep() },
+                woke: { [weak self] in self?.session?.systemDidWake() })
             // The boundary absorbs repeats; no debounce here.
             reachability.start { [weak self] offline in
                 Task { @MainActor in
@@ -322,6 +328,7 @@ final class Engine {
     private let notifications = MailNotifications()
     private let reachability = Reachability()
     private let clock = ClockTicker()
+    private let sleep = SleepWatcher()
     private var keys: KeyMonitor?
 
     /// The key monitor sees every key press in the app, compose windows included.
@@ -344,8 +351,6 @@ final class Engine {
     }
 
     private(set) var focusTable: FocusListTable?
-
-    private(set) var focusScope: FocusScopeFfi = .inbox
 
     private(set) var focusStrip: FocusStripFfi?
 
@@ -382,9 +387,8 @@ final class Engine {
 
     var actionBarWords: ActionBarWords? {
         _ = keymapVersion
-        // `vault: false`: the boundary does not say yet whether capture has
-        // a vault to write to (C9), and a Task button that can only fail is
-        // worse than none.
+        // `vault: false`: the boundary does not say yet whether capture has a vault to write to
+        // (C9), and a Task button that can only fail is worse than none.
         return ActionBarWords(
             summary: focus.summary, hasSelection: focus.hasSelection, vault: false
         ) { [weak self] command in self?.session?.binding(for: command) }
@@ -411,10 +415,9 @@ final class Engine {
         }
     }
 
-    func openFocus(_ scope: FocusScopeFfi) {
+    func resumeFocus() {
         guard let session else { return }
-        focusScope = scope
-        session.openFocus(scope)
+        session.resumeFocus()
         refreshCounts()
     }
 
@@ -955,6 +958,8 @@ final class Engine {
             pickerPopover?.reload()
         case .field:
             pickerPopover?.focusField()
+        case .renaming:
+            pickerPopover?.reload()
         case .close:
             pickerPopover?.close()
         }
@@ -1403,8 +1408,7 @@ final class Engine {
         }
         if let change = focus.apply(event) {
             focusTable?.apply(change)
-            // Every verb and every undo says a toast, and either may have
-            // moved the stack's top.
+            // Every verb and every undo says a toast, and either may have moved the stack's top.
             if change == .toast { refreshUndo() }
             return
         }
@@ -1769,13 +1773,18 @@ final class Engine {
         }
         // Space and Return in a picker are about the highlighted row, which only the popover knows.
         if let picker, picker.isOpen {
+            if id == Intercepted.back, picker.renameCancelled() {
+                pickerPopover?.reload()
+                return true
+            }
             if picker.run(id) { return true }
+            // The folder verbs are about the highlighted row, for the same reason.
+            if picker.verb(id) { return true }
             if id == Intercepted.back {
                 picker.back()
                 return true
             }
         }
-        // The folder verbs are about the highlighted place, for the same reason.
         if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
@@ -1840,13 +1849,14 @@ final class Engine {
             let session = session
             Task { await settingsActions.reindex(account, through: session) }
         case Intercepted.quit:
-            // Through AppKit, so the delegate's termination path runs as for
-            // `⌘Q`.
+            // Through AppKit, so the delegate's termination path runs as for `⌘Q`.
             NSApplication.shared.terminate(nil)
         default:
             if keyWindow.current == .compose,
                let composer = composer?.model,
-               ComposeCommands.run(id, on: composer, through: session)
+               ComposeCommands.run(
+                   id, on: composer, through: session,
+                   pasteboardText: { NSPasteboard.general.string(forType: .string) })
             {
                 if composer.sent { secondary.close(.composer) }
                 return true
