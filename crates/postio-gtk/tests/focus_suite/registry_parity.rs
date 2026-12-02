@@ -160,8 +160,6 @@ const NOT_YET: &[&str] = &[
     "picker_type_date",
     "picker_toggle",
     "picker_confirm",
-    // The Table picker's own keys: its rows are their controls, and the command bar lists what the
-    // list reaches. They act in the composer's picker, never through `FocusWindow::act`.
     "table_row_below",
     "table_row_above",
     "table_column_right",
