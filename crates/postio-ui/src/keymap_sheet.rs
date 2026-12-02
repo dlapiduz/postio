@@ -246,6 +246,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::SaveEvent
         | C::SaveAndSendEvent
         | C::EmailAttendees
+        | C::RescheduleEvent
         | C::CalendarsPopover
         | C::ToggleCalendar1
         | C::ToggleCalendar2

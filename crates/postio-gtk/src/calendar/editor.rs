@@ -27,6 +27,7 @@ pub struct EventEditor {
     guests_row: gtk::Box,
     guests_said: gtk::Label,
     guests: gtk::Switch,
+    free: gtk::Label,
     keys: gtk::Box,
     echo: Rc<Cell<bool>>,
     shown: RefCell<Option<EditorView>>,
@@ -176,6 +177,13 @@ impl EventEditor {
         guests_row.append(&guests);
         card.append(&guests_row);
 
+        let free = gtk::Label::new(None);
+        free.set_xalign(0.0);
+        free.set_wrap(true);
+        free.add_css_class("dim-label");
+        free.set_visible(false);
+        card.append(&free);
+
         let error = gtk::Label::new(None);
         error.set_xalign(0.0);
         error.set_wrap(true);
@@ -234,6 +242,7 @@ impl EventEditor {
             guests_row,
             guests_said,
             guests,
+            free,
             keys,
             echo,
             shown: RefCell::new(None),
@@ -254,6 +263,10 @@ impl EventEditor {
 
     pub fn shown(&self) -> Option<EditorView> {
         self.shown.borrow().clone()
+    }
+
+    pub fn free_said(&self) -> Option<String> {
+        self.free.is_visible().then(|| self.free.text().to_string())
     }
 
     pub fn scope_said(&self) -> Option<String> {
@@ -338,6 +351,9 @@ impl EventEditor {
             self.guests_said.set_text(&switch.said);
             self.guests.set_active(switch.on);
         }
+        self.free.set_visible(!view.suggestions.is_empty());
+        self.free
+            .set_text(&postio_ui::calendar::editor::free_said(&view.suggestions));
         self.error.set_visible(view.error.is_some());
         self.error
             .set_text(view.error.as_deref().unwrap_or_default());

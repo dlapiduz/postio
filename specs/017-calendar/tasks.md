@@ -313,7 +313,7 @@ tasks below. Each line says why.
 - [ ] T058 [P] **S5, iCloud's scheduling (gates T060's sending paths).** With a test iCloud account (never CI, `#[ignore]`), save an event with an attendee over CalDAV and see whether iCloud sends the invitation. Record it in plan R5. If it does not, the iCloud row says `schedules = false`, and Postio sends iMIP itself
 - [ ] T059 [US2] [US6] Write failing cases, then add `DetailPanel` and `InvitationPopover` in `crates/postio-ui/src/calendar/` (data-model): the roles (organiser, guest, invited, read-only), the countdown on a fake clock, Overlaps from T051's clash read, invited and going. Add the related-mail read in `crates/postio-host/src/calendar/` (the invitation's thread, then threads with the same participants and subject), counted
 - [ ] T060 [US2] Write failing cases in `crates/postio-host/tests/host_suite/calendar_verbs.rs` (`contracts/event-verbs.md`), then implement them:
-  - `reschedule_event`: free slots from local occurrences, no connection;
+  - `reschedule_event`: free slots from local occurrences, no connection; built: `r` opens the move prompt filled with the first free half hour of the event's length in working hours (`postio_ui::calendar::slots::free_slots`, from the loaded range), and lists it and the next two;
   - `propose_time`: an iTIP `COUNTER` built in `crates/postio-calendar/src/`, sent after the undo window;
   - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line;
   - `email_attendees` on `E`; a guest's writes to the organiser;

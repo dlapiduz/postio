@@ -2003,3 +2003,37 @@ fn a_reminder_s_snooze_asks_the_host_to_remind_again_later() {
     );
     assert!(sections(&asked).is_empty(), "snoozing opens nothing");
 }
+
+#[test]
+fn r_offers_the_next_free_slots_of_the_event_s_length_and_return_moves_it_to_the_first() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let mover = editor_of(&opened).expect("the move prompt, filled in");
+    let zone = jiff::tz::TimeZone::system();
+    let first = postio_ui::calendar::editor::start_text(local(9, 28, 11, 30), &zone);
+    assert!(
+        mover.fields.iter().any(|(field, text)| *field
+            == postio_ui::calendar::editor::EditorField::Starts
+            && *text == first),
+        "the first free half hour after now, with the 1:1 itself not in the way: {:?}",
+        mover.fields
+    );
+    assert_eq!(mover.suggestions.len(), 3, "{:?}", mover.suggestions);
+    assert!(
+        asks(&opened)
+            .iter()
+            .all(|(_, request)| !matches!(request, Request::Post(_))),
+        "nothing moves until it is confirmed"
+    );
+
+    let _ = read_as(
+        &mut focus,
+        &opened,
+        postio_model::calendar::EventRole::Alone,
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { start, .. }] = &posted(&effects)[..] else {
+        panic!("one move: {:?}", posted(&effects));
+    };
+    assert_eq!(*start, local(9, 28, 11, 30));
+}

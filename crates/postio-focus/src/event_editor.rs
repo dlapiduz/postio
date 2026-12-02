@@ -27,6 +27,7 @@ pub(crate) struct Editor {
     opened: Option<(String, jiff::Timestamp, String, jiff::Timestamp)>,
     scope: EditScope,
     guests: Option<Guests>,
+    offered: Vec<(String, jiff::Timestamp)>,
     error: Option<String>,
 }
 
@@ -63,6 +64,7 @@ impl Editor {
             opened: None,
             scope: EditScope::This,
             guests: None,
+            offered: Vec::new(),
             error: None,
         }
     }
@@ -96,6 +98,7 @@ impl Editor {
             opened: Some((starts, entry.start, ends, entry.end)),
             scope: EditScope::This,
             guests: None,
+            offered: Vec::new(),
             error: None,
         }
     }
@@ -112,6 +115,7 @@ impl Editor {
             opened: None,
             scope: EditScope::This,
             guests: None,
+            offered: Vec::new(),
             error: None,
         }
     }
@@ -128,6 +132,19 @@ impl Editor {
                 length: entry.end.duration_since(entry.start),
             },
         )
+    }
+
+    pub(crate) fn rescheduling(entry: &AgendaEntry, slots: &[jiff::Timestamp]) -> Self {
+        let zone = jiff::tz::TimeZone::system();
+        let mut mover = Editor::moving(entry);
+        mover.offered = slots
+            .iter()
+            .map(|start| (words::start_text(*start, &zone), *start))
+            .collect();
+        if let Some((first, _)) = mover.offered.first() {
+            mover.texts.insert(EditorField::Starts, first.clone());
+        }
+        mover
     }
 
     pub(crate) fn deleting(entry: &AgendaEntry) -> Self {
@@ -182,6 +199,9 @@ impl Editor {
         let typed = self.text(EditorField::Starts);
         if typed.trim().is_empty() {
             return Err(words::NO_MOVE_TIME.to_owned());
+        }
+        if let Some((_, start)) = self.offered.iter().find(|(label, _)| label == typed) {
+            return Ok((*start, *start + length));
         }
         let start = postio_search::date::parse_move(typed, now, keep)
             .map(|at| at.clone().timestamp())
@@ -296,6 +316,11 @@ impl FocusController {
                     said: words::guests_sentence(guests.count, editor.mode == Mode::Delete),
                     on: guests.tell,
                 }),
+            suggestions: editor
+                .offered
+                .iter()
+                .map(|(label, _)| label.clone())
+                .collect(),
             error: editor.error.clone(),
             keys,
         })

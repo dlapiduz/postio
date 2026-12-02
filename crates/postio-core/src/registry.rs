@@ -2672,6 +2672,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::RescheduleEvent,
+        title: "Reschedule",
+        default_binding: "r",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::CalendarsPopover,
         title: "Calendars\u{2026}",
         default_binding: "C",
@@ -3020,6 +3028,7 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::SaveEvent
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
+                        | C::RescheduleEvent
                         | C::CalendarsPopover
                         | C::ToggleCalendar1
                         | C::ToggleCalendar2
@@ -3114,7 +3123,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 30] = [
+    const NOT_ON_THE_MAC: [CommandId; 31] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
@@ -3127,6 +3136,7 @@ mod tests {
         CommandId::SaveEvent,
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
+        CommandId::RescheduleEvent,
         CommandId::CalendarsPopover,
         CommandId::ToggleCalendar1,
         CommandId::ToggleCalendar2,

@@ -1,0 +1,27 @@
+# `r` on the ringed event offers the next free times of its length, read from
+# the calendar already on this computer (spec 017 T060): the move prompt opens
+# filled with the first, lists the others, and `Esc` leaves the event where it
+# was.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T060" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "plan"
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+id      = "offered"
+key     = "r"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "The move prompt opens over Plan for the ringed event, its start already filled with the first free time of the same length in working hours, and a dim line under it says “Free:” followed by that time and the next two. Nothing has moved yet."
+
+[[step]]
+id      = "kept"
+key     = "Escape"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "The prompt closes and the event is where it was."
