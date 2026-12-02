@@ -1,0 +1,63 @@
+# Changing a shortcut from Settings by keyboard alone (#2427): search the
+# Shortcuts page, Down to the first key found, Return to record, then the new
+# keys. A bare key waits for a second so a sequence can be recorded; a key
+# another command holds is asked about, and moving it leaves that command
+# with none. Escape while recording cancels the recording, not Settings.
+#
+# Starts in the page's search field (the preset), where a click or Tab puts
+# it: the runner cannot play GTK's own Tab between widgets.
+source = { kind = "design", ref = "none" }
+apps   = ["focus"]
+preset = "settings/shortcuts-search"
+
+[[step]]
+id     = "opened"
+wait   = { ms = 100 }
+check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Shortcuts" }
+expect = "Settings is open on Shortcuts with the keyboard in its search field: commands under the cheat sheet's group headings, each with its key."
+
+[[step]]
+id     = "found"
+type   = "next message"
+check  = { keyboard.typing = true }
+expect = "The page narrows to the commands named Next message, each with its key: Next message with j."
+
+[[step]]
+id     = "on-key"
+key    = "Down"
+check  = { keyboard.typing = false, keyboard.reachable = true }
+expect = "Down leaves the search for Next message's key j, which wears the focus ring."
+
+[[step]]
+id     = "recording"
+key    = "Return"
+check  = { keyboard.reachable = true }
+expect = "Next message's key now reads Press a key…, marked as listening."
+
+[[step]]
+id     = "cancelled"
+key    = "Escape"
+check  = { keyboard.region = "settings", keyboard.reachable = true }
+expect = "Escape stops the recording and Settings stays open; Next message still has j, its key focused."
+
+[[step]]
+key    = "Return"
+expect = "Return listens again: Press a key…."
+
+[[step]]
+id     = "first-of-two"
+key    = "k"
+check  = { keyboard.reachable = true }
+expect = "k is held, shown in the key; the note under Next message says to press a second key for a sequence, or Return to keep k."
+
+[[step]]
+id     = "asked"
+key    = "Return"
+check  = { keyboard.reachable = true }
+expect = "k is Previous message's: the note asks \"k is used by Previous message. Move it to Next message?\" with Move and Cancel under it, the keyboard on Move. Next message still shows j."
+
+[[step]]
+id     = "declined"
+key    = "Escape"
+check  = { keyboard.region = "settings", keyboard.reachable = true }
+expect = "Escape declines: the question goes, Settings stays open, Next message keeps j with its key focused, and Previous message still has k."

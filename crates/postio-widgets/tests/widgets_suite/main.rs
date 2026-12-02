@@ -923,12 +923,16 @@ const CASES: &[(&str, fn())] = &[
         settings_keys::rows_render_one_per_command_with_its_current_binding as fn(),
     ),
     (
-        "settings_keys::capturing_a_free_key_writes_the_new_binding_to_the_buffer",
-        settings_keys::capturing_a_free_key_writes_the_new_binding_to_the_buffer as fn(),
+        "settings_keys::recording_a_sequence_writes_it_to_the_buffer",
+        settings_keys::recording_a_sequence_writes_it_to_the_buffer as fn(),
     ),
     (
-        "settings_keys::capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten",
-        settings_keys::capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten as fn(),
+        "settings_keys::a_taken_key_is_asked_about_and_moving_it_frees_its_holder",
+        settings_keys::a_taken_key_is_asked_about_and_moving_it_frees_its_holder as fn(),
+    ),
+    (
+        "settings_keys::reset_gives_one_command_its_default_back",
+        settings_keys::reset_gives_one_command_its_default_back as fn(),
     ),
     (
         "settings_privacy::allowed_senders_render_as_rows_and_hide_when_there_are_none",
