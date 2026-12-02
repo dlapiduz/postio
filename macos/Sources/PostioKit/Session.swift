@@ -427,6 +427,14 @@ public final class PostioSession {
     /// other side, and `NWPathMonitor` repeats itself.
     public func setOffline(_ offline: Bool) { inner.setOffline(offline: offline) }
 
+    @discardableResult
+    public func systemWillSleep() -> UInt32 { inner.systemWillSleep() }
+
+    /// Safe in a burst: an engine waits for the wake and network signals to settle, then checks
+    /// once.
+    @discardableResult
+    public func systemDidWake() -> UInt32 { inner.systemDidWake() }
+
     /// Read when a whole-view selection is made, not when a verb runs (#811). The default is the
     /// empty set, so `⌘A` in the unified list selects nothing until this is reported.
     public func setReachableAccounts(_ accounts: [Int64]) {

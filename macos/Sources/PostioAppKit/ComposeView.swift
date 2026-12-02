@@ -707,8 +707,7 @@ public struct ComposeView: View {
 
     private func insertImage() {
         // POSTIO-CONSENT: a picture leaves this machine only because somebody
-        // chose it in an open panel, and it leaves inside the message they
-        // are writing.
+        // chose it in an open panel, and it leaves inside the message they are writing.
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = false
         panel.canChooseDirectories = false
