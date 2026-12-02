@@ -1134,6 +1134,7 @@ impl FocusDriver {
             Intent::Empty(page) => self.say(UiEvent::FocusEmpty {
                 page: page.map(Into::into),
             }),
+            Intent::Skeleton(shown) => self.say(UiEvent::FocusSkeleton { shown }),
             Intent::OpenKeyMap => {
                 let sheet = crate::focus_keymap::sheet(&self.keymap());
                 self.say(UiEvent::FocusOpenKeyMap { sheet });

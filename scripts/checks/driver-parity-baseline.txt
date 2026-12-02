@@ -162,6 +162,7 @@ postio-tui Intent::RulesList # the terminal has its own rules screen (app/rules.
 postio-tui Intent::Run
 postio-tui Intent::Section # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::SingleHeading
+postio-tui Intent::Skeleton # the terminal draws neither the empty page nor the banner it stands beside (Intent::Empty, Intent::Banner)
 postio-tui Intent::Splice
 postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu

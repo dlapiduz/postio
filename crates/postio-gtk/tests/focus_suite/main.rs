@@ -36,6 +36,7 @@ mod empty;
 mod every_command;
 mod filtered;
 mod first_run;
+mod first_sync_skeleton;
 mod folder_sync;
 mod footers;
 mod forward_carried;
@@ -124,6 +125,10 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
+        first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
+    ),
     (
         "places_fit::the_places_fit_the_window_and_keep_their_footer_in_view",
         places_fit::the_places_fit_the_window_and_keep_their_footer_in_view as fn(),

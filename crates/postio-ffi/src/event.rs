@@ -324,6 +324,9 @@ pub enum UiEvent {
     FocusEmpty {
         page: Option<crate::focus_states::EmptyPageFfi>,
     },
+    FocusSkeleton {
+        shown: bool,
+    },
     /// How far filling in an account's message bodies has come.
     BackfillProgress {
         account: i64,

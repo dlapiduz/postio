@@ -71,6 +71,7 @@ const MAIL: &str = "mail";
 const LIST: &str = "list";
 const KEY_MAP: &str = "focus-key-map";
 const EMPTY: &str = "empty";
+const SKELETON: &str = "skeleton";
 
 mod imp {
     use super::*;
@@ -2268,6 +2269,7 @@ impl FocusWindow {
             }
             Intent::Counts(_) => self.show_counts(),
             Intent::Empty(page) => self.show_empty(page.as_ref()),
+            Intent::Skeleton(shown) => self.show_skeleton(*shown),
             Intent::Toast { text, kind } => self.show_toast(text, kind),
             Intent::Reader(verb) => self.show_reader_verb(*verb),
             Intent::OpenSource { message, .. } => self.view_source(*message),
@@ -2974,6 +2976,7 @@ impl FocusWindow {
         list_or_empty.set_vexpand(true);
         list_or_empty.add_named(pane.widget(), Some(LIST));
         list_or_empty.add_named(empty.widget(), Some(EMPTY));
+        list_or_empty.add_named(&crate::list::skeleton::skeleton(), Some(SKELETON));
         list_or_empty.set_visible_child_name(LIST);
         let bar = crate::bar::Bar::new(&self.keymap());
         bar.connect_input({
@@ -3279,6 +3282,40 @@ impl FocusWindow {
 
     fn show_empty(&self, page: Option<&postio_ui::focus_state::EmptyInbox>) {
         let imp = self.imp();
+        let name = match (page, imp.empty.borrow().as_ref()) {
+            (Some(page), Some(widget)) => {
+                widget.show(page);
+                EMPTY
+            }
+            _ => LIST,
+        };
+        self.show_list_page(name);
+    }
+
+    fn show_skeleton(&self, shown: bool) {
+        let showing = self
+            .imp()
+            .list_or_empty
+            .borrow()
+            .as_ref()
+            .and_then(gtk::Stack::visible_child_name);
+        match (shown, showing.as_deref()) {
+            (true, _) => self.show_list_page(SKELETON),
+            (false, Some(SKELETON)) => self.show_list_page(LIST),
+            (false, _) => {}
+        }
+    }
+
+    pub fn skeleton_showing(&self) -> bool {
+        self.imp()
+            .list_or_empty
+            .borrow()
+            .as_ref()
+            .is_some_and(|stack| stack.visible_child_name().as_deref() == Some(SKELETON))
+    }
+
+    fn show_list_page(&self, name: &str) {
+        let imp = self.imp();
         let Some(stack) = imp.list_or_empty.borrow().clone() else {
             return;
         };
@@ -3287,13 +3324,7 @@ impl FocusWindow {
         let was_home =
             gtk::prelude::GtkWindowExt::focus(self).is_none_or(|focus| focus.is_ancestor(&stack));
         let before = stack.visible_child_name();
-        match (page, imp.empty.borrow().as_ref()) {
-            (Some(page), Some(widget)) => {
-                widget.show(page);
-                stack.set_visible_child_name(EMPTY);
-            }
-            _ => stack.set_visible_child_name(LIST),
-        }
+        stack.set_visible_child_name(name);
         if was_home && before != stack.visible_child_name() && self.keyboard_is_free() {
             self.focus_list();
         }
@@ -6766,6 +6797,10 @@ impl FocusWindow {
         app.insert(
             "focus.sync".to_owned(),
             serde_json::Value::String(self.sync_said()),
+        );
+        app.insert(
+            "focus.skeleton".to_owned(),
+            serde_json::Value::Bool(self.skeleton_showing()),
         );
         app.insert(
             "focus.close_button".to_owned(),
