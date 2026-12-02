@@ -145,6 +145,9 @@ final class Engine {
                 case .snooze: session.focusReminderSnooze(notice)
                 }
             }
+            notifications.newMailPressed = { [weak self] action, messages in
+                self?.session?.newMailPressed(action, messages: messages)
+            }
             consumeEvents(from: session)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
