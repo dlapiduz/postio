@@ -25,6 +25,10 @@ key     = "k"
 check   = { app.focus.calendar.cursor = { changed = true } }
 
 [[step]]
+key     = "k"
+check   = { app.focus.calendar.panel = "Design review" }
+
+[[step]]
 id      = "day"
 key     = "k"
 check   = { app.focus.calendar.panel = "API review" }
