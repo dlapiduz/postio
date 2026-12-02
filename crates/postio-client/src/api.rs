@@ -921,7 +921,6 @@ impl Client {
             .await
     }
 
-    /// Posted, not awaited, so two places kept in turn reach the store in turn.
     pub fn keep_last_place(&self, place: postio_model::LastPlace) {
         let request = Req::SetLastPlace(place);
         self.counts.record(request.family());

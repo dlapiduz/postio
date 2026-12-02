@@ -49,15 +49,13 @@ struct Inner {
     asked_bodies: Arc<reading::AskedBodies>,
     links: Arc<reading::Links>,
     calendars: postio_session::calendar_sync::Polling,
-    places: Arc<Places>,
+    places: Arc<LatestPlaceWins>,
     #[cfg(test)]
     searches_in_flight: AtomicU64,
 }
 
-/// Where Focus was left, numbered as asked: the writes run one at a time and one older than a
-/// write already landed is dropped, so the place kept is the last one left.
 #[derive(Default)]
-struct Places {
+struct LatestPlaceWins {
     asked: AtomicU64,
     landed: tokio::sync::Mutex<u64>,
 }
