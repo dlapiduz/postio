@@ -125,7 +125,11 @@ pub fn subject_text(subject: Option<&str>) -> String {
 
 pub fn absolute_date(at: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
     let local = at.to_zoned_datetime(now.time_zone().clone());
-    local.strftime("%a, %-d %b %Y at %H:%M").to_string()
+    format!(
+        "{} at {}",
+        local.strftime("%a, %-d %b %Y"),
+        crate::times::time(local.time())
+    )
 }
 
 /// A verb the reader offers under the message; which verbs, in what order, is shared so frontends

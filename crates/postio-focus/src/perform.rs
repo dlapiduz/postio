@@ -377,6 +377,16 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .map_err(|error| error.to_string()),
         ),
         Request::RoleFolder(role) => Reply::RoleFolder(role_folder(client, role).await),
+        Request::LastPlace => Reply::LastPlace(client.last_place().await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "Focus could not read where it was left");
+            None
+        })),
+        Request::RememberPlace(place) => {
+            if let Err(error) = client.set_last_place(place).await {
+                tracing::warn!(%error, "Focus could not keep where it is");
+            }
+            Reply::Noted
+        }
         Request::Labels {
             message,
             account,
@@ -583,6 +593,12 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         Request::CalendarSync => Reply::CalendarSync(
             client
                 .calendar_sync()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::SnoozeReminder { event, starts, due } => Reply::Sent(
+            client
+                .snooze_reminder(event, starts, due)
                 .await
                 .map_err(|error| error.to_string()),
         ),

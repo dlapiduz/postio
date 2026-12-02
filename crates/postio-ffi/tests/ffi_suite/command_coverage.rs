@@ -18,6 +18,7 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/011-focus-contacts",
     ),
     (CommandId::ContactsToggleDeleted, "specs/011-focus-contacts"),
+    (CommandId::PasteMarkdown, "#2438"),
 ];
 
 /// Whether Focus's controller answers `id`: on the list, with the command bar up, or over a surface
@@ -67,6 +68,7 @@ fn the_controller_answers(id: CommandId) -> bool {
             SurfaceKind::Composer,
             SurfaceKind::ThreadMenu,
             SurfaceKind::Outline,
+            SurfaceKind::Proposal,
         ]
         .into_iter()
         .any(|kind| {

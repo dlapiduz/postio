@@ -269,6 +269,28 @@ fn every_registry_binding_resolves_in_every_context_it_claims() {
 }
 
 #[test]
+fn the_mac_resolves_pop_out_in_calendar_and_not_in_the_composer() {
+    let (keymap, problems) = Keymap::from_commands(&postio_core::Keymap::resolve_on(
+        &KeyBindings::default(),
+        Platform::Apple,
+    ));
+    assert!(problems.is_empty(), "{problems:?}");
+    let mut resolver = Resolver::new(keymap);
+    let binding = expand_mod("mod+shift+o", Platform::Apple);
+
+    assert_eq!(
+        press(&mut resolver, &binding, KeyContext::from(Context::Calendar)),
+        Outcome::Command(CommandId::PopOut.as_str().to_owned()),
+        "`{binding}` is how the Mac's Calendar pops out"
+    );
+    assert_eq!(
+        press(&mut resolver, &binding, KeyContext::Composer),
+        Outcome::Unhandled,
+        "`{binding}` in the compose window must not reach a command that does nothing there"
+    );
+}
+
+#[test]
 fn a_keys_override_reaches_the_resolver_and_frees_the_default() {
     let mut overrides = KeyBindings::default();
     overrides

@@ -14,17 +14,14 @@ postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are s
 postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
-postio-ffi Input::ClockTick # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-ffi Input::EditRule
 postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::EventEditorTellGuests # the Mac's move and delete pickers are PostioKit work (specs/017 T072), built on a Mac
 postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
-postio-ffi Input::PlaceVerb  # the Mac's sidebar takes the folder verbs in #2372
 postio-ffi Input::Post
 postio-ffi Input::QuickAddNextCalendar # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
 postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
-postio-ffi Input::RenameFolderTo  # the Mac's sidebar takes the folder verbs in #2372
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::AddMailAccount # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
@@ -32,16 +29,12 @@ postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9
 postio-ffi Intent::CalendarAccounts # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so the controller never pops it out (#2410)
+postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::OpenSettings # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Intent::ProposalReview # the Mac's cleanup review is PostioKit work (#2372), built on a Mac
-postio-ffi Intent::ProposalsWaiting # the Mac's cleanup review is PostioKit work (#2372), built on a Mac
 postio-ffi Intent::Quit
-postio-ffi Intent::RenameFolder  # the Mac's sidebar takes the folder verbs in #2372
-postio-ffi Intent::TimesChanged # the Mac's redraw is PostioKit work (#2356), built on a Mac
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
 postio-gtk Input::CaptureProject
@@ -171,3 +164,5 @@ postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
+postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
+postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only

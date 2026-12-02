@@ -181,6 +181,10 @@ const CASES: &[(&str, fn())] = &[
         composer_native_clipboard::plain_text_pastes_a_paragraph_per_line as fn(),
     ),
     (
+        "composer_native_clipboard::paste_as_markdown_brings_its_constructs_and_plain_paste_its_text",
+        composer_native_clipboard::paste_as_markdown_brings_its_constructs_and_plain_paste_its_text as fn(),
+    ),
+    (
         "composer_native_clipboard::cut_then_paste_gives_the_marks_back",
         composer_native_clipboard::cut_then_paste_gives_the_marks_back as fn(),
     ),

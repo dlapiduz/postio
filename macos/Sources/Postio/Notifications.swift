@@ -1,5 +1,6 @@
 import AppKit
 import PostioAppKit
+import PostioFFI
 import PostioKit
 import UserNotifications
 import os
@@ -9,9 +10,10 @@ import os
 @MainActor
 final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
     var open: ((Int64, Int64?) -> Void)?
+    /// A reminder's button: the action and the notice it was shown for.
+    var reminded: ((ReminderActionFfi, ReminderNotice) -> Void)?
 
-    /// Asked on the first arrival worth notifying about, not at launch: macOS remembers a refusal
-    /// permanently.
+    /// Asked on the first arrival worth notifying about, not at launch: macOS remembers a refusal permanently.
     private var asked = false
 
     /// `nil` when there is no bundle: `UNUserNotificationCenter.current()` traps in an unbundled
@@ -23,6 +25,7 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
 
     func start() {
         center?.delegate = self
+        registerReminders()
         // Read at launch and whenever Postio returns to the front: the person may turn badges off
         // in System Settings.
         offerTheBadge()
@@ -57,8 +60,7 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         Self.log.debug("dock badge \(label ?? "cleared", privacy: .public)")
     }
 
-    /// Earlier builds asked for alerts and sounds only, and the Dock draws no badge without
-    /// `.badge`.
+    /// Earlier builds asked for alerts and sounds only, and the Dock draws no badge without `.badge`.
     /// Asking again after the person has answered shows no prompt and registers the option; before
     /// an answer this asks nothing.
     private func offerTheBadge() {
@@ -95,6 +97,40 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    /// Registered before any reminder is due; registering asks for nothing, so costs no prompt.
+    private func registerReminders() {
+        guard let center else { return }
+        let actions = ReminderNotifier.buttons.map { button in
+            UNNotificationAction(
+                identifier: ReminderNotifier.identifier(of: button.action),
+                title: button.label,
+                options: button.action == .open ? [.foreground] : [])
+        }
+        center.setNotificationCategories([
+            UNNotificationCategory(
+                identifier: ReminderNotifier.category, actions: actions,
+                intentIdentifiers: [], options: [])
+        ])
+    }
+
+    func post(_ reminder: ReminderNotice) {
+        guard let center else { return }
+        let content = UNMutableNotificationContent()
+        content.title = reminder.title
+        content.body = reminder.body
+        content.categoryIdentifier = ReminderNotifier.category
+        content.userInfo = [
+            Self.eventKey: reminder.event,
+            Self.startsKey: reminder.startsMs,
+            Self.dueKey: reminder.dueMs,
+            Self.titleKey: reminder.title,
+            Self.bodyKey: reminder.body,
+        ]
+        add(
+            UNNotificationRequest(
+                identifier: reminder.identifier, content: content, trigger: nil))
+    }
+
     func post(_ notification: MailNotification) {
         guard let center else { return }
         let content = UNMutableNotificationContent()
@@ -115,6 +151,12 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
             trigger: nil
         )
 
+        add(request)
+    }
+
+    /// The first notification worth showing is what asks: macOS remembers a refusal for good.
+    private func add(_ request: UNNotificationRequest) {
+        guard let center else { return }
         guard asked else {
             asked = true
             // `.badge` too, so System Settings offers its badge switch, which `readSystemBadge`
@@ -135,6 +177,10 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         didReceive response: UNNotificationResponse
     ) async {
         let info = response.notification.request.content.userInfo
+        if response.notification.request.content.categoryIdentifier == ReminderNotifier.category {
+            await reminderPressed(response, info)
+            return
+        }
         guard let mailbox = info[Self.mailboxKey] as? Int64 else { return }
         let message = info[Self.messageKey] as? Int64
         await MainActor.run {
@@ -145,8 +191,35 @@ final class MailNotifications: NSObject, UNUserNotificationCenterDelegate {
         }
     }
 
+    nonisolated private func reminderPressed(
+        _ response: UNNotificationResponse, _ info: [AnyHashable: Any]
+    ) async {
+        guard let event = info[Self.eventKey] as? Int64,
+            let starts = info[Self.startsKey] as? Int64,
+            let due = info[Self.dueKey] as? Int64
+        else { return }
+        let notice = ReminderNotice(
+            identifier: response.notification.request.identifier,
+            title: info[Self.titleKey] as? String ?? "",
+            body: info[Self.bodyKey] as? String ?? "",
+            event: event, startsMs: starts, dueMs: due)
+        let action =
+            ReminderNotifier.action(of: response.actionIdentifier)
+            ?? (response.actionIdentifier == UNNotificationDefaultActionIdentifier ? .open : nil)
+        guard let action else { return }
+        await MainActor.run {
+            if action == .open { NSApp.activate(ignoringOtherApps: true) }
+            reminded?(action, notice)
+        }
+    }
+
     // `nonisolated` because the delegate callback is; hopping to the main actor to read constants
     // is waste.
     nonisolated private static let mailboxKey = "mailbox"
     nonisolated private static let messageKey = "message"
+    nonisolated private static let eventKey = "event"
+    nonisolated private static let startsKey = "starts"
+    nonisolated private static let dueKey = "due"
+    nonisolated private static let titleKey = "reminder-title"
+    nonisolated private static let bodyKey = "reminder-body"
 }

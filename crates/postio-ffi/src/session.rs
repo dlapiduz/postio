@@ -3432,22 +3432,17 @@ impl Session {
     }
 
     /// Whether `id` can run in `context`, given the open view: what a menu asks per item to grey
-    /// the ones it cannot run
-    /// (#1158), by the same rule as the palette.
+    /// the ones it cannot run (#1158), by the same rule as the palette.
     pub fn is_available(&self, id: &str, context: crate::UiContext) -> bool {
         let Ok(id) = id.parse::<postio_core::ActionId>() else {
             return false;
         };
-        // A command this platform does not offer is never available on it,
-        // whatever the context: see `postio_core::registry::offered_on`.
-        if !postio_core::registry::offered_on(id, crate::PLATFORM) {
+        let context = postio_core::Context::from(context);
+        // A command this platform withholds here is never available, whatever the view.
+        if !postio_core::registry::offered_in(id, context, crate::PLATFORM) {
             return false;
         }
-        postio_core::registry::reachable_in(
-            postio_core::Context::from(context),
-            self.availability(),
-        )
-        .any(|spec| spec.id == id)
+        postio_core::registry::reachable_in(context, self.availability()).any(|spec| spec.id == id)
     }
 
     /// Watch `source`'s file, if it has one, and follow it: `[keys]` reaches Focus's controller,

@@ -21,6 +21,7 @@ pub mod engine;
 mod extraction;
 pub mod focus;
 pub mod handoff;
+pub mod last_place;
 pub mod list_mail;
 pub mod logging;
 pub mod onboarding;

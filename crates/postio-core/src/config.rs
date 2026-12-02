@@ -113,8 +113,7 @@ impl Keymap {
             if keymap.binding(spec.id).is_some() || !registry::offered_on(spec.id, platform) {
                 continue;
             }
-            // Nor for a default the platform keeps for another command
-            // (`registry::binding_offered_on`).
+            // Nor for a default the platform keeps for another command.
             let Some(default) = spec
                 .default_binding
                 .filter(|binding| registry::binding_offered_on(spec.id, binding, platform))
@@ -198,9 +197,11 @@ impl Keymap {
     pub fn command_for(&self, context: Context, binding: &str) -> Option<ActionId> {
         registry::reachable(context)
             .find(|spec| {
-                self.bindings(spec.id)
-                    .iter()
-                    .any(|candidate| candidate == binding)
+                self.offers_in(spec.id, context)
+                    && self
+                        .bindings(spec.id)
+                        .iter()
+                        .any(|candidate| candidate == binding)
             })
             .map(|spec| spec.id)
     }
@@ -210,6 +211,20 @@ impl Keymap {
         let action = action.into();
         self.platform
             .is_none_or(|platform| registry::offered_on(action, platform))
+    }
+
+    pub fn offers_in(&self, action: impl Into<ActionId>, context: Context) -> bool {
+        let action = action.into();
+        self.platform
+            .is_none_or(|platform| registry::offered_in(action, context, platform))
+    }
+
+    pub fn contexts_offered(&self, action: impl Into<ActionId>) -> ContextSet {
+        let action = action.into();
+        match self.platform {
+            Some(platform) => registry::contexts_on(action, platform),
+            None => self.contexts_of(action),
+        }
     }
 
     pub fn problems(&self) -> &[String] {

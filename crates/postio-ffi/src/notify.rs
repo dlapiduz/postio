@@ -85,6 +85,34 @@ pub fn decide_notification(
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ReminderActionFfi {
+    Open,
+    Snooze,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReminderButtonFfi {
+    pub label: String,
+    pub action: ReminderActionFfi,
+}
+
+/// The buttons a reminder's notification carries, in order; free, so a category is registered
+/// before any session opens (ADR 0014).
+#[uniffi::export]
+pub fn reminder_actions() -> Vec<ReminderButtonFfi> {
+    notify::REMINDER_ACTIONS
+        .iter()
+        .map(|(label, action)| ReminderButtonFfi {
+            label: (*label).to_owned(),
+            action: match action {
+                notify::ReminderAction::Open => ReminderActionFfi::Open,
+                notify::ReminderAction::Snooze => ReminderActionFfi::Snooze,
+            },
+        })
+        .collect()
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -188,6 +216,31 @@ mod tests {
             NotificationDecisionFfi::Suppress {
                 reason: SuppressedFfi::AlreadyOnScreen
             }
+        );
+    }
+}
+
+#[cfg(test)]
+mod reminder_tests {
+    use super::*;
+
+    #[test]
+    fn the_reminders_buttons_cross_in_order_with_their_words() {
+        let buttons = reminder_actions();
+        assert_eq!(
+            buttons
+                .iter()
+                .map(|button| button.label.as_str())
+                .collect::<Vec<_>>(),
+            ["Open", "Snooze 5 min"],
+            "the words are `postio_ui::notify`'s, not a frontend's"
+        );
+        assert_eq!(
+            buttons
+                .iter()
+                .map(|button| button.action)
+                .collect::<Vec<_>>(),
+            [ReminderActionFfi::Open, ReminderActionFfi::Snooze]
         );
     }
 }

@@ -147,7 +147,7 @@ fn quoted(words: &str) -> String {
 }
 
 fn clock(at: &ZonedDateTime) -> String {
-    at.strftime("%H:%M").to_string()
+    crate::times::time(at.time())
 }
 
 fn strip(start: &ZonedDateTime, end: &ZonedDateTime, nearby: Nearby<'_>) -> String {
