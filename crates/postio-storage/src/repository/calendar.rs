@@ -527,6 +527,78 @@ impl CalendarRepository<'_> {
         .await
     }
 
+    pub async fn related_mail(
+        &self,
+        invitation: Option<MessageId>,
+        subject: &str,
+        people: &[String],
+        limit: u32,
+    ) -> Result<Vec<postio_model::calendar::RelatedMail>> {
+        let mut threads: Vec<i64> = Vec::new();
+        if let Some(invitation) = invitation {
+            let found: Option<Option<i64>> = sql::first(
+                self.connection,
+                "SELECT thread_id FROM messages WHERE id = ?1",
+                [invitation.get()],
+                |row| row.col(0),
+            )
+            .await?;
+            threads.extend(found.flatten());
+        }
+        let wanted: Vec<String> = people.iter().map(|person| person.to_lowercase()).collect();
+        if !wanted.is_empty() {
+            let mut arguments: Vec<turso::Value> = vec![
+                turso::Value::Text(postio_model::subject::normalize_subject(subject)),
+                turso::Value::Integer(threads.first().copied().unwrap_or(-1)),
+                turso::Value::Integer(i64::from(limit)),
+            ];
+            let marks = super::messages::placeholders(wanted.len(), arguments.len() + 1);
+            arguments.extend(wanted.into_iter().map(turso::Value::Text));
+            let others: Vec<i64> = sql::all(
+                self.connection,
+                &format!(
+                    "SELECT t.id FROM threads t
+                      WHERE t.subject = ?1 AND t.id <> ?2
+                        AND EXISTS (SELECT 1 FROM messages m
+                                      JOIN recipients r ON r.message_id = m.id
+                                      JOIN addresses a ON a.id = r.address_id
+                                     WHERE m.thread_id = t.id
+                                       AND a.address_normalized IN ({marks}))
+                      ORDER BY t.last_at DESC LIMIT ?3"
+                ),
+                arguments,
+                |row| row.col(0),
+            )
+            .await?;
+            threads.extend(others);
+        }
+        let mut found = Vec::new();
+        for thread in threads.into_iter().take(limit as usize) {
+            let newest = sql::first(
+                self.connection,
+                "SELECT m.id, coalesce(m.subject, ''), m.received_at,
+                        (SELECT coalesce(r.name, a.address) FROM recipients r
+                           JOIN addresses a ON a.id = r.address_id
+                          WHERE r.message_id = m.id AND r.kind = 'from'
+                          ORDER BY r.position LIMIT 1)
+                   FROM messages m WHERE m.thread_id = ?1 AND m.deleted_locally = 0
+                  ORDER BY m.received_at DESC, m.id DESC LIMIT 1",
+                [thread],
+                |row| {
+                    Ok(postio_model::calendar::RelatedMail {
+                        message: MessageId::new(row.col(0)?),
+                        subject: row.col(1)?,
+                        at: from_millis(row.col(2)?),
+                        from: row.col::<Option<String>>(3)?.unwrap_or_default(),
+                    })
+                },
+            )
+            .await?;
+            found.extend(newest);
+        }
+        Ok(found)
+    }
+
     pub async fn set_server(&self, server: &CalendarServer) -> Result<()> {
         sql::execute(
             self.connection,

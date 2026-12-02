@@ -8,8 +8,7 @@ use crate::session::{Session, SessionError};
 
 #[uniffi::export]
 impl Session {
-    /// A session over the demo store `seed` names ("small",
-    /// "thirty-threads", ...), in memory.
+    /// A session over the demo store `seed` names ("small", "thirty-threads", ...), in memory.
     #[uniffi::constructor]
     pub fn open_demo(seed: String) -> Result<Arc<Session>, SessionError> {
         open(&seed)
@@ -47,8 +46,7 @@ impl Session {
 #[uniffi::export]
 impl Session {
     /// `reply` files Ana's reply in the Harbor thread, then announces `NewMail` and
-    /// `ThreadChanged`;
-    /// `false` for any other word, and always without demos.
+    /// `ThreadChanged`; `false` for any other word, and always without demos.
     pub fn demo_arrive(&self, what: String) -> bool {
         arrive(self, &what)
     }

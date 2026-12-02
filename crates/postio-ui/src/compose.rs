@@ -77,6 +77,15 @@ pub fn remote_host(href: &str) -> String {
     host.split(':').next().unwrap_or(host).to_ascii_lowercase()
 }
 
+pub fn remote_chip(alt: &str, href: &str) -> String {
+    let host = remote_host(href);
+    if alt.trim().is_empty() {
+        format!("Image \u{b7} from {host}")
+    } else {
+        format!("{alt} \u{b7} from {host}")
+    }
+}
+
 pub fn source_strip(key: &str, narrow: bool) -> String {
     if narrow {
         format!("Markdown \u{b7} {key}")
@@ -153,6 +162,15 @@ mod remote_words {
             Some("1 image isn't attached and will be sent as a link \u{b7} ctrl+alt+i to attach")
         );
         assert_eq!(remote_host("https://example.com/x.png"), "example.com");
+        assert_eq!(
+            remote_chip("Q3 chart", "https://img.example.org/q3.png"),
+            "Q3 chart \u{b7} from img.example.org"
+        );
+        assert_eq!(
+            remote_chip("", "https://example.com/x.png"),
+            "Image \u{b7} from example.com",
+            "a chip with no alt still says what it is"
+        );
     }
 }
 

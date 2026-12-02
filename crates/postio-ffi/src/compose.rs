@@ -281,8 +281,7 @@ pub fn schedule_presets() -> Vec<SchedulePresetFfi> {
 pub struct QuoteFoldFfi {
     pub written: String,
     pub quote: String,
-    /// What the fold says: "On 2026-09-26, Lena Park wrote · 18 quoted
-    /// lines".
+    /// What the fold says: "On 2026-09-26, Lena Park wrote · 18 quoted lines".
     pub summary: String,
 }
 
@@ -326,8 +325,7 @@ pub fn draft_saved_words(at: i64) -> String {
 }
 
 /// What the reminder verb says in full: "Remind if no reply", and the day
-/// once one is chosen ("Remind if no reply · Tue 29 Sep"); `at` in epoch
-/// milliseconds.
+/// once one is chosen ("Remind if no reply · Tue 29 Sep"); `at` in epoch milliseconds.
 #[uniffi::export]
 pub fn remind_meaning(at: Option<i64>) -> String {
     postio_ui::compose::remind_meaning(
