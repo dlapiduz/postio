@@ -9,7 +9,7 @@ use crate::position::DocPosition;
 /// A list break inside a paragraph, which a text view lays out as a new line of the same paragraph.
 pub const LINE_BREAK: char = '\u{2029}';
 pub const OBJECT: char = '\u{FFFC}';
-/// Between two cells of a table row; a frontend sets its stops so the columns line up.
+/// Before each cell of a table row; a frontend sets its stops so the columns line up.
 pub const CELL_GAP: char = '\t';
 
 static SEPARATOR: Run = Run::Separator;
@@ -65,7 +65,7 @@ pub enum LineKind {
     Paragraph,
     Heading(HeadingLevel),
     Code,
-    /// Row 0 is the header. A row's cells share one buffer line, joined by [`CELL_GAP`].
+    /// Row 0 is the header. A row's cells share one buffer line, each after a [`CELL_GAP`].
     Cell {
         row: u32,
         column: u32,
@@ -546,9 +546,6 @@ fn block_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Op
             for row in 0..table.height() {
                 out.separate();
                 for (column, alignment) in table.alignments().iter().enumerate() {
-                    if column > 0 {
-                        out.push(&CELL_GAP.to_string(), 1, Run::CellGap);
-                    }
                     out.tail.extend([row as u32, column as u32]);
                     let cells = table
                         .cell(row, column)
@@ -559,7 +556,7 @@ fn block_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Op
                         column: column as u32,
                         alignment: *alignment,
                     };
-                    line_into(out, &cells, kind, context, None);
+                    line_into(out, &cells, kind, context, Lead::Gap);
                     out.tail.truncate(out.tail.len() - 2);
                 }
             }
@@ -581,7 +578,20 @@ fn leaf_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Opt
         _ => LineKind::Paragraph,
     };
     let cells = flat::of_block(block).unwrap_or_default();
-    line_into(out, &cells, kind, context, prefix);
+    line_into(
+        out,
+        &cells,
+        kind,
+        context,
+        prefix.map_or(Lead::None, Lead::Prefix),
+    );
+}
+
+/// What a line draws before its text, which has no position of its own.
+enum Lead {
+    None,
+    Prefix(PrefixKind),
+    Gap,
 }
 
 fn line_into(
@@ -589,13 +599,17 @@ fn line_into(
     cells: &[flat::Cell],
     kind: LineKind,
     context: Context,
-    prefix: Option<PrefixKind>,
+    lead: Lead,
 ) {
     let start = out.unit.len;
-    if let Some(kind) = prefix {
-        let text = prefix_text(kind);
-        let len = text.chars().count() as u32;
-        out.push(&text, len, Run::Prefix { kind, len });
+    match lead {
+        Lead::None => {}
+        Lead::Prefix(kind) => {
+            let text = prefix_text(kind);
+            let len = text.chars().count() as u32;
+            out.push(&text, len, Run::Prefix { kind, len });
+        }
+        Lead::Gap => out.push(&CELL_GAP.to_string(), 1, Run::CellGap),
     }
     let text_start = out.unit.len;
     let hole = match &out.preedit {

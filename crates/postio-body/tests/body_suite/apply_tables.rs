@@ -516,8 +516,8 @@ fn a_table_is_drawn_as_one_line_per_cell_in_rows() {
     let projection = project(&grid(), None);
     assert_eq!(
         projection.text(),
-        "Item\tQty\nmilk\t2\neggs\t6\nafter",
-        "a tab between cells, a new line between rows"
+        "\tItem\tQty\n\tmilk\t2\n\teggs\t6\nafter",
+        "a tab before each cell, a new line between rows"
     );
     let cells: Vec<_> = projection
         .lines()
@@ -543,8 +543,10 @@ fn a_table_is_drawn_as_one_line_per_cell_in_rows() {
     assert!(
         projection
             .runs()
-            .any(|(at, run)| at == 4 && *run == Run::CellGap),
-        "the gap is its own run, never text"
+            .filter(|(_, run)| **run == Run::CellGap)
+            .map(|(at, _)| at)
+            .eq([0, 5, 10, 15, 18, 23]),
+        "each gap is its own run, never text"
     );
     for (path, offset) in [(vec![0, 0, 1], 0), (vec![0, 1, 0], 4), (vec![0, 2, 1], 1)] {
         let position = DocPosition::new(path, offset);

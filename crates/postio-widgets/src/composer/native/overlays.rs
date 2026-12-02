@@ -25,10 +25,11 @@ pub(super) fn wire(inner: &Inner) {
 }
 
 pub(super) fn queue(inner: &Inner) {
-    let wanted = inner.session.borrow().projection().lines().any(|line| {
-        line.style.kind == LineKind::Code
-            || line.style.quote_depth > 0 && line.style.list_depth == 0
-    });
+    let wanted = !inner.tables.borrow().is_empty()
+        || inner.session.borrow().projection().lines().any(|line| {
+            line.style.kind == LineKind::Code
+                || line.style.quote_depth > 0 && line.style.list_depth == 0
+        });
     if !wanted && inner.overlays.borrow().is_empty() || inner.overlays_queued.replace(true) {
         return;
     }
@@ -50,6 +51,7 @@ fn place(inner: &Inner) {
     code_labels(&mut overlays);
     empty_code_grounds(&mut overlays);
     quote_rules(&mut overlays);
+    table_grids(&mut overlays);
     for spare in &overlays.spare {
         spare.set_visible(false);
     }
@@ -67,10 +69,16 @@ struct Overlays<'a> {
 }
 
 impl Overlays<'_> {
-    fn reuse<W: IsA<gtk::Widget>>(&mut self, make: impl FnOnce() -> W) -> W {
-        match self.spare.iter().position(|spare| spare.is::<W>()) {
+    /// A spare is reused only for what it was made as, which its class names.
+    fn reuse<W: IsA<gtk::Widget>>(&mut self, class: &str, make: impl FnOnce() -> W) -> W {
+        let same = |spare: &gtk::Widget| spare.is::<W>() && spare.has_css_class(class);
+        match self.spare.iter().position(same) {
             Some(at) => self.spare.remove(at).downcast().expect("checked its type"),
-            None => make(),
+            None => {
+                let made = make();
+                made.add_css_class(class);
+                made
+            }
         }
     }
 
@@ -109,10 +117,9 @@ fn code_labels(overlays: &mut Overlays) {
         .collect();
     let width = inner.view.visible_rect().width();
     for (start, language) in firsts {
-        let label = overlays.reuse(|| {
+        let label = overlays.reuse("postio-code-language", || {
             let label = gtk::Label::new(None);
             label.add_css_class("dim-label");
-            label.add_css_class("postio-code-language");
             label
         });
         label.set_label(&language);
@@ -137,7 +144,7 @@ fn empty_code_grounds(overlays: &mut Overlays) {
         loop {
             if row.ends_line() || row.is_end() {
                 let (y, height) = inner.view.line_yrange(&row);
-                let ground = overlays.reuse(|| {
+                let ground = overlays.reuse("postio-code-ground", || {
                     let ground = gtk::DrawingArea::new();
                     ground.set_can_target(false);
                     ground.set_draw_func(|_, cairo, width, height| {
@@ -185,12 +192,80 @@ fn quote_rules(overlays: &mut Overlays) {
         }
     }
     for (depth, top, bottom) in spans {
-        let rule = overlays.reuse(|| {
-            let rule = gtk::Separator::new(gtk::Orientation::Vertical);
-            rule.add_css_class("postio-quote-rule");
-            rule
+        let rule = overlays.reuse("postio-quote-rule", || {
+            gtk::Separator::new(gtk::Orientation::Vertical)
         });
         rule.set_size_request(-1, bottom - top);
         overlays.show(&rule, RULE_STEP * (depth as i32 - 1) + RULE_STEP / 2, top);
+    }
+}
+
+/// The rules around and between a table's cells, and the header's ground. Drawn over the text,
+/// so the ground is the faint one the code blocks use.
+fn table_grids(overlays: &mut Overlays) {
+    let inner = overlays.inner;
+    let grids = inner.tables.borrow().clone();
+    let buffer = &inner.buffer;
+    for grid in grids {
+        let Some(&first) = grid.rows.first() else {
+            continue;
+        };
+        let start = buffer.iter_at_offset(first as i32);
+        let left = inner.view.iter_location(&start).x();
+        let top = inner.view.line_yrange(&start).0;
+        let mut edges: Vec<i32> = grid
+            .rows
+            .iter()
+            .map(|row| {
+                inner
+                    .view
+                    .line_yrange(&buffer.iter_at_offset(*row as i32))
+                    .0
+                    - top
+            })
+            .collect();
+        let last = buffer.iter_at_offset(*grid.rows.last().expect("checked") as i32);
+        let words = inner.view.iter_location(&last);
+        edges.push(words.y() + words.height() + super::table::ROW_PAD - top);
+        let mut columns = vec![0];
+        for width in &grid.columns {
+            columns.push(columns.last().expect("one at least") + width);
+        }
+        let (width, height) = (
+            *columns.last().expect("one at least"),
+            *edges.last().expect("rows"),
+        );
+        let area = overlays.reuse("postio-table-grid", || {
+            let area = gtk::DrawingArea::new();
+            area.set_can_target(false);
+            area
+        });
+        area.set_draw_func(move |area, cairo, _, _| {
+            let ink = area.color();
+            let ground = super::render::GROUND_ON_EITHER_SCHEME;
+            cairo.set_source_rgba(
+                ground.red().into(),
+                ground.green().into(),
+                ground.blue().into(),
+                ground.alpha().into(),
+            );
+            cairo.rectangle(0.0, 0.0, width.into(), edges[1].into());
+            let _ = cairo.fill();
+            cairo.set_source_rgba(ink.red().into(), ink.green().into(), ink.blue().into(), 0.3);
+            cairo.set_line_width(1.0);
+            let last = |at: i32, end: i32| f64::from(at.min(end - 1)) + 0.5;
+            for y in &edges {
+                cairo.move_to(0.0, last(*y, height));
+                cairo.line_to(width.into(), last(*y, height));
+            }
+            for x in &columns {
+                cairo.move_to(last(*x, width), 0.0);
+                cairo.line_to(last(*x, width), height.into());
+            }
+            let _ = cairo.stroke();
+        });
+        area.set_size_request(width, height);
+        area.queue_draw();
+        overlays.show(&area, left, top);
     }
 }

@@ -64,6 +64,10 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .invisible(true)
         .build());
     add(gtk::TextTag::builder().name("rule").editable(false).build());
+    add(gtk::TextTag::builder()
+        .name("table-header")
+        .weight(700)
+        .build());
 
     add(gtk::TextTag::builder()
         .name("block-end")
@@ -152,6 +156,7 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
         match line.style.kind {
             LineKind::Heading(level) => tag(&format!("heading-{}", level.digit()), line.start, end),
             LineKind::Code => tag("code-block", line.start, end.max(line.start + 1)),
+            LineKind::Cell { row: 0, .. } => tag("table-header", line.start, end),
             LineKind::Paragraph | LineKind::Cell { .. } => {}
         }
         if line.style.list_depth > 0 {
@@ -168,6 +173,8 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
             );
         }
     }
+    drop(session);
+    super::table::refresh(inner);
     super::overlays::queue(inner);
     applied
 }

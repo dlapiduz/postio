@@ -41,6 +41,7 @@ mod composer_native_input;
 mod composer_native_patch;
 mod composer_native_quote;
 mod composer_native_render;
+mod composer_native_table;
 mod composer_pickers;
 mod composer_recipient_select;
 mod composer_recipients;
@@ -252,6 +253,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_input::a_composer_command_reaches_its_intent",
         composer_native_input::a_composer_command_reaches_its_intent as fn(),
+    ),
+    (
+        "composer_native_table::the_typed_rows_become_a_table_that_tab_walks",
+        composer_native_table::the_typed_rows_become_a_table_that_tab_walks as fn(),
+    ),
+    (
+        "composer_native_table::the_columns_line_up_and_qty_is_right_aligned",
+        composer_native_table::the_columns_line_up_and_qty_is_right_aligned as fn(),
+    ),
+    (
+        "composer_native_table::the_header_is_bold_and_a_grid_is_drawn_around_the_cells",
+        composer_native_table::the_header_is_bold_and_a_grid_is_drawn_around_the_cells as fn(),
     ),
     (
         "composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes",
@@ -693,8 +706,8 @@ const CASES: &[(&str, fn())] = &[
         composer_markdown_source::a_draft_saved_in_the_view_reopens_in_it as fn(),
     ),
     (
-        "composer_markdown_source::the_rich_view_says_where_a_waiting_command_is",
-        composer_markdown_source::the_rich_view_says_where_a_waiting_command_is as fn(),
+        "composer_markdown_source::the_rich_view_makes_a_table_at_the_caret",
+        composer_markdown_source::the_rich_view_makes_a_table_at_the_caret as fn(),
     ),
     (
         "composer_markdown_source::the_strip_says_markdown",

@@ -10,6 +10,7 @@ mod preedit;
 mod quoted;
 mod render;
 mod selection;
+mod table;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -49,6 +50,8 @@ pub(crate) struct Inner {
     quote_folded: Cell<bool>,
     overlays: RefCell<Vec<gtk::Widget>>,
     overlays_queued: Cell<bool>,
+    table_tags: RefCell<Vec<gtk::TextTag>>,
+    tables: RefCell<Vec<table::Grid>>,
     remote_press: RefCell<Option<(Option<String>, RemotePress)>>,
     me: std::rc::Weak<Inner>,
 }
@@ -87,6 +90,8 @@ impl NativeSurface {
             quote_folded: Cell::new(true),
             overlays: RefCell::default(),
             overlays_queued: Cell::new(false),
+            table_tags: RefCell::default(),
+            tables: RefCell::default(),
             remote_press: RefCell::default(),
             me: me.clone(),
         });
