@@ -370,6 +370,20 @@ impl Places {
         self.fit();
         self.popover.popup();
         self.entry.grab_focus();
+        self.fit_once_drawn();
+    }
+
+    fn fit_once_drawn(&self) {
+        let weak = self.me.borrow().clone();
+        self.popover.add_tick_callback(move |popover, _| {
+            if popover.height() == 0 {
+                return glib::ControlFlow::Continue;
+            }
+            if let Some(places) = weak.upgrade() {
+                places.fit();
+            }
+            glib::ControlFlow::Break
+        });
     }
 
     fn fit(&self) {
@@ -386,10 +400,15 @@ impl Places {
         let Some(content) = self.popover.child() else {
             return;
         };
-        let whole = content.measure(gtk::Orientation::Vertical, WIDTH).1;
-        let rows = self.scrolled.measure(gtk::Orientation::Vertical, WIDTH).1;
+        let drawn = self.popover.height();
+        let chrome = if drawn > 0 {
+            drawn - self.scrolled.height()
+        } else {
+            let whole = content.measure(gtk::Orientation::Vertical, WIDTH).1;
+            whole - self.scrolled.measure(gtk::Orientation::Vertical, WIDTH).1
+        };
         let room = window.height() - (bounds.y() + bounds.height()) as i32 - CLEAR_OF_THE_EDGE;
-        let fits = (room - (whole - rows)).clamp(SHORTEST, TALLEST);
+        let fits = (room - chrome).clamp(SHORTEST, TALLEST);
         self.scrolled.set_max_content_height(fits);
     }
 

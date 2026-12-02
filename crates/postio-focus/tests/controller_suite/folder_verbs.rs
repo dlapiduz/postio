@@ -34,6 +34,10 @@ fn read() -> PlacesRead {
 }
 
 fn with_places(rows: &List) -> FocusController {
+    with_places_asked(rows).0
+}
+
+fn with_places_asked(rows: &List) -> (FocusController, postio_focus::Ticket) {
     let mut focus = mac();
     let effects = run(&mut focus, CommandId::GoToFolders, rows);
     let (ticket, _) = asks(&effects)
@@ -41,7 +45,7 @@ fn with_places(rows: &List) -> FocusController {
         .find(|(_, request)| *request == Request::Places)
         .expect("the places are read");
     focus.handle_on(Input::Reply(ticket, Reply::Places(Ok(read()))), rows);
-    focus
+    (focus, ticket)
 }
 
 fn token(focus: &FocusController, name: &str) -> u64 {
@@ -264,4 +268,107 @@ fn undo_takes_a_folder_verb_back() {
     );
     let effects = run(&mut focus, CommandId::Undo, &rows);
     assert_eq!(asked(&effects), vec![Request::Post(Command::Undo)]);
+}
+
+fn read_again(
+    focus: &mut FocusController,
+    ticket: postio_focus::Ticket,
+    rows: &List,
+    again: PlacesRead,
+) {
+    focus.handle_on(Input::Reply(ticket, Reply::Places(Ok(again))), rows);
+}
+
+fn without_receipts() -> PlacesRead {
+    let mut again = read();
+    again.entries.retain(|entry| entry.name != "Receipts");
+    again.folders.retain(|(id, _)| *id != RECEIPTS);
+    again
+}
+
+#[test]
+fn a_verb_on_a_token_a_reread_replaced_acts_on_the_same_folder() {
+    let rows = List::of(1);
+    let (mut focus, ticket) = with_places_asked(&rows);
+    let stale = token(&focus, "Receipts");
+    read_again(&mut focus, ticket, &rows, read());
+    assert_ne!(
+        stale,
+        token(&focus, "Receipts"),
+        "the read moved the tokens on"
+    );
+
+    let effects = focus.handle_on(
+        Input::PlaceVerb {
+            token: stale,
+            verb: CommandId::DeleteFolder,
+        },
+        &rows,
+    );
+    assert_eq!(
+        asked(&effects),
+        vec![Request::Post(Command::DeleteFolder {
+            mailbox: Some(RECEIPTS)
+        })],
+        "a click is never lost to a read that landed first: {effects:?}"
+    );
+
+    let effects = focus.handle_on(
+        Input::PlaceVerb {
+            token: stale,
+            verb: CommandId::RenameFolder,
+        },
+        &rows,
+    );
+    assert_eq!(
+        shown(&effects),
+        vec![Intent::RenameFolder {
+            token: token(&focus, "Receipts"),
+            name: "Receipts".to_owned()
+        }],
+        "the field answers to the token the new list holds"
+    );
+}
+
+#[test]
+fn a_rename_on_a_replaced_token_renames_the_same_folder() {
+    let rows = List::of(1);
+    let (mut focus, ticket) = with_places_asked(&rows);
+    let stale = token(&focus, "Receipts");
+    read_again(&mut focus, ticket, &rows, read());
+    let effects = focus.handle_on(
+        Input::RenameFolderTo {
+            token: stale,
+            name: "Invoices".to_owned(),
+        },
+        &rows,
+    );
+    assert_eq!(
+        asked(&effects),
+        vec![Request::Post(Command::RenameFolder {
+            mailbox: Some(RECEIPTS),
+            name: Some("Invoices".to_owned()),
+        })]
+    );
+}
+
+#[test]
+fn a_verb_on_a_folder_the_reread_dropped_says_it_is_gone() {
+    let rows = List::of(1);
+    let (mut focus, ticket) = with_places_asked(&rows);
+    let stale = token(&focus, "Receipts");
+    read_again(&mut focus, ticket, &rows, without_receipts());
+    for verb in [CommandId::DeleteFolder, CommandId::RenameFolder] {
+        let effects = focus.handle_on(Input::PlaceVerb { token: stale, verb }, &rows);
+        assert!(asked(&effects).is_empty(), "{effects:?}");
+        assert_eq!(notice(&effects).as_deref(), Some(places::GONE), "{verb:?}");
+    }
+    let effects = focus.handle_on(
+        Input::RenameFolderTo {
+            token: stale,
+            name: "Invoices".to_owned(),
+        },
+        &rows,
+    );
+    assert_eq!(notice(&effects).as_deref(), Some(places::GONE));
 }

@@ -212,6 +212,67 @@ import Testing
         #expect(!ComposeCommands.run("next_message", on: composer, through: nil))
     }
 
+    @Test func pasteMarkdownInTheRichViewAsksTheSurface() {
+        let composer = model()
+        let before = composer.pasteMarkdownRequest?.serial ?? 0
+        #expect(ComposeCommands.run("paste_markdown", on: composer, through: nil) {
+            "a **bold** word"
+        })
+        #expect(composer.pasteMarkdownRequest?.text == "a **bold** word")
+        #expect((composer.pasteMarkdownRequest?.serial ?? 0) > before)
+        #expect(composer.sourceText.isEmpty, "the splice is the source view's, not taken here")
+    }
+
+    @Test func pasteMarkdownInTheMarkdownViewSplicesTheText() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        composer.sourceSelection = NSRange(location: 4, length: 0)
+        #expect(ComposeCommands.run("paste_markdown", on: composer, through: nil) {
+            " B"
+        })
+        #expect(composer.sourceText == "Plan B")
+        #expect(composer.sourceSelection == NSRange(location: 6, length: 0))
+        #expect(composer.pasteMarkdownRequest == nil, "the rich surface never hears it")
+    }
+
+    @Test func pasteMarkdownWithNothingOnThePasteboardStillClaimsTheKey() {
+        let composer = model()
+        #expect(ComposeCommands.run("paste_markdown", on: composer, through: nil) { nil })
+        #expect(composer.pasteMarkdownRequest == nil)
+    }
+
+    @Test func codeLanguageAsksTheCoordinatorToOpen() {
+        let composer = model()
+        let before = composer.codeLanguageRequest
+        #expect(ComposeCommands.run("code_language", on: composer, through: nil))
+        #expect(composer.codeLanguageRequest > before, "only the coordinator can see the caret")
+    }
+
+    @Test func codeLanguageInTheMarkdownViewRefusesAtOnce() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        let before = composer.codeLanguageRequest
+        #expect(ComposeCommands.run("code_language", on: composer, through: nil))
+        #expect(composer.codeLanguageRequest == before, "the source view has no code block to be in")
+        #expect(composer.editorNotice == codeLanguageWords().notInACodeBlock)
+    }
+
+    @Test func formattingAsksTheCoordinatorToOpen() {
+        let composer = model()
+        let before = composer.formattingRequest
+        #expect(ComposeCommands.run("formatting", on: composer, through: nil))
+        #expect(composer.formattingRequest > before, "only the coordinator can draw the picker")
+    }
+
+    @Test func formattingInTheMarkdownViewIsSilentlyNotMine() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        let before = composer.formattingRequest
+        #expect(ComposeCommands.run("formatting", on: composer, through: nil))
+        #expect(composer.formattingRequest == before, "the source view has no rich marks to pick")
+        #expect(composer.editorNotice == nil, "GTK's own formatting button is silent here too")
+    }
+
     @Test func everyClaimedIdIsAComposerCommand() {
         let specs = Dictionary(
             uniqueKeysWithValues: PostioRegistry.commands.map { ($0.id, $0) }

@@ -1728,6 +1728,18 @@ impl Actions {
                 scope,
                 tell_guests,
             } => self.delete_event(event, *scope, *tell_guests).await?,
+            Command::AcceptEvent { event } => {
+                self.answer_event(event, postio_calendar::Answer::Accept)
+                    .await?
+            }
+            Command::DeclineEvent { event } => {
+                self.answer_event(event, postio_calendar::Answer::Decline)
+                    .await?
+            }
+            Command::TentativeEvent { event } => {
+                self.answer_event(event, postio_calendar::Answer::Tentative)
+                    .await?
+            }
             Command::MoveEventTo {
                 event,
                 start,

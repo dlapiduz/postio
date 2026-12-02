@@ -19,9 +19,9 @@
 .specify/templates/spec-template.md 165
 .specify/templates/tasks-template.md 347
 CLAUDE.md 951
-docs/ARCHITECTURE.md 1182
+docs/ARCHITECTURE.md 1195
 docs/PERFORMANCE.md 840
-docs/PRODUCT.md 4337
+docs/PRODUCT.md 4343
 docs/config.md 2650
 docs/decisions/0001-imap-library.md 304
 docs/decisions/0002-extensible-command-vocabulary.md 331
@@ -72,11 +72,12 @@ docs/decisions/0047-one-feature-set-for-the-workspace.md 374
 docs/decisions/0048-per-contact-settings-are-the-one-home-of-sender-keyed-settings.md 451
 docs/decisions/0049-each-layer-asserts-its-own-question.md 386
 docs/decisions/0050-a-folder-is-created-locally-first.md 385
-docs/decisions/README.md 965
+docs/decisions/0051-ci-tests-what-a-change-reaches.md 315
+docs/decisions/README.md 983
 docs/field-report.md 1717
 docs/gotchas.md 110
 docs/gotchas/build.md 589
-docs/gotchas/composer.md 160
+docs/gotchas/composer.md 188
 docs/gotchas/gtk.md 323
 docs/gotchas/macos.md 339
 docs/gotchas/safety.md 247

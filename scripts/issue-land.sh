@@ -457,6 +457,19 @@ if [ "$GATES_GREEN" != 1 ]; then
     fi
 fi
 
+# A registry or gap-list change runs the registry's parity checks before the push (ADR 0051): one
+# that skipped them was main's most frequent nightly break. Guarded: the self-test sandboxes copy
+# this script alone.
+if [ "$GATES_GREEN" != 1 ] && [ -x "$TREE/scripts/registry-gate.sh" ]; then
+    CHANGED_FILES=$(git diff --name-only "origin/$BASE...HEAD"; git status --porcelain | sed 's/^...//')
+    if [ "$(printf '%s\n' "$CHANGED_FILES" | "$TREE/scripts/registry-gate.sh" --decide)" = yes ]; then
+        phase "registry gate"
+        PHASE_START=$(date +%s)
+        printf '%s\n' "$CHANGED_FILES" | UNBUILDABLE="$UNBUILDABLE" "$TREE/scripts/registry-gate.sh"
+        echo "[timing] registry gate: $(( $(date +%s) - PHASE_START ))s"
+    fi
+fi
+
 echo "--- repository invariants ---"
 phase "invariants"
 PHASE_START=$(date +%s)

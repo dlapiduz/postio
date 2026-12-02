@@ -296,7 +296,7 @@ pub(super) fn delete_forward(
         return Outcome::at(at, Join::New);
     }
     let at = selection.head.clone();
-    let len = text_len(block_at(blocks, &at.path)?)?;
+    let len = crate::position::leaf_len(blocks, &at.path)?;
     if at.offset == len {
         return join_forward(blocks, &at);
     }
@@ -336,6 +336,13 @@ fn join_backward(blocks: &mut Vec<Block>, at: &DocPosition) -> Option<Outcome> {
     }
     let previous = tree::join(&parent, index - 1);
     let target = tree::last_unit(blocks, previous.clone())?;
+    if let Block::Table(table) = block_at(blocks, &target)? {
+        let (row, column) = (table.height() - 1, table.width() - 1);
+        let len = crate::position::inlines_len(table.cell(row, column)?);
+        let mut cell = target;
+        cell.extend([row as u32, column as u32]);
+        return Outcome::at(DocPosition::new(cell, len), Join::New);
+    }
     if !tree::is_leaf(block_at(blocks, &target)?) {
         let before = tree::container(blocks, &parent)?.len();
         tree::remove_block(blocks, &target);
@@ -374,6 +381,11 @@ fn join_forward(blocks: &mut Vec<Block>, at: &DocPosition) -> Option<Outcome> {
     let siblings = tree::container(blocks, &parent)?.len();
     if index + 1 < siblings {
         let target = tree::first_unit(blocks, tree::join(&parent, index + 1))?;
+        if let Block::Table(_) = block_at(blocks, &target)? {
+            let mut cell = target;
+            cell.extend([0, 0]);
+            return Outcome::at(DocPosition::new(cell, 0), Join::New);
+        }
         if tree::is_leaf(block_at(blocks, &target)?) {
             let moved = tree::cells(blocks, &target)?;
             tree::edit_cells(blocks, &at.path, |cells| cells.extend(moved))?;
