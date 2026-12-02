@@ -124,6 +124,7 @@ pub enum Req {
     },
     /// Never fetched; a preview with no body keeps the excerpt.
     StoredBody(MessageId),
+    PrintMessages(MessageId),
     /// The first path that cannot be written ends the export: a drop of fewer files than were
     /// dragged must say so.
     ExportMessages(Vec<(MessageId, std::path::PathBuf)>),
@@ -570,6 +571,7 @@ pub enum Resp {
     DraftCounts(DraftCounts),
     Accounts(Vec<Account>),
     Body(Body),
+    PrintMessages(Box<PrintMessages>),
     Unsubscribed(String),
     ListMail(ListMailFound),
     Parts(Vec<postio_model::Attachment>),
@@ -968,4 +970,10 @@ mod tests {
 pub enum ImportFrom {
     File(std::path::PathBuf),
     Message(MessageId),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PrintMessages {
+    pub subject: String,
+    pub messages: Vec<postio_ui::reader::thread::ThreadMessage>,
 }

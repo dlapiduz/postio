@@ -1653,6 +1653,12 @@ impl Inner {
                 Err(error) => Resp::Failed(postio_model::listing::StoreError::from(error)),
             },
             Req::Body(message) => self.body(message).await,
+            Req::PrintMessages(message) => {
+                match printing::messages(&self.wiring.database, message).await {
+                    Ok(printed) => Resp::PrintMessages(Box::new(printed)),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::Conversation(thread) => self.conversation(thread).await,
             Req::Thread(thread) => match threads::view(&self.wiring.database, thread).await {
                 Ok(view) => Resp::Thread(view.map(Box::new)),
@@ -2826,6 +2832,7 @@ pub mod gnupg;
 pub mod maintenance;
 pub mod notify;
 pub mod parts;
+pub mod printing;
 pub mod proposals;
 pub mod reading;
 pub mod search;
