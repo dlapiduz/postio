@@ -6521,6 +6521,7 @@ impl FocusWindow {
         let small_dialog = [
             postio_widgets::source::DIALOG_NAME,
             crate::chooser::DIALOG_NAME,
+            CONFIRM_DIALOG,
         ]
         .into_iter()
         .find(|name| dialog_named(name));

@@ -129,8 +129,8 @@ pub fn deliver(window: &gtk::Window, key: gdk::Key, state: gdk::ModifierType) ->
     }
 }
 
-/// `GtkText` activates on `Return` through a class shortcut the chain walk never reaches,
-/// so this mirrors that one binding.
+/// `GtkText` and `GtkButton` (a dialog's default response) activate on `Return` through a class
+/// shortcut the chain walk never reaches, so this mirrors that one binding.
 fn activate_text(
     target: &gtk::Widget,
     key: gdk::Key,
@@ -143,10 +143,16 @@ fn activate_text(
     if !enter || !state.is_empty() {
         return None;
     }
-    let text = target.downcast_ref::<gtk::Text>()?;
-    text.emit_by_name::<()>("activate", &[]);
+    let name = if target.is::<gtk::Text>() {
+        "GtkText (activate)"
+    } else if target.is::<gtk::Button>() {
+        "GtkButton (activate)"
+    } else {
+        return None;
+    };
+    target.emit_by_name::<()>("activate", &[]);
     Some(Delivery::Delivered {
-        stopped_at: "GtkText (activate)".to_owned(),
+        stopped_at: name.to_owned(),
     })
 }
 
