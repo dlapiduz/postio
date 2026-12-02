@@ -682,3 +682,102 @@ async fn a_calendar_s_default_reminder_is_set_and_cleared() {
         None
     );
 }
+
+async fn mail(
+    connection: &postio_storage::Connection,
+    account: &postio_model::Account,
+    mailbox: postio_model::MailboxId,
+    subject: &str,
+    from: &str,
+    hours_ago: i64,
+) -> postio_model::MessageId {
+    let mut message = postio_model::Message::new(
+        account.id,
+        mailbox,
+        jiff::Timestamp::from_second(1_800_000_000).unwrap()
+            - jiff::SignedDuration::from_hours(hours_ago),
+    );
+    message.subject = Some(subject.to_owned());
+    message.from = vec![postio_model::EmailAddress::new(None::<String>, from)];
+    let id = postio_storage::repository::MessageRepository::new(connection)
+        .create(&mut message)
+        .await
+        .expect("a message");
+    message.id = id;
+    postio_storage::repository::ThreadingRepository::new(connection, account.id)
+        .thread(&message)
+        .await
+        .expect("threaded");
+    id
+}
+
+#[tokio::test]
+async fn related_mail_is_the_invitation_s_thread_then_threads_with_its_subject_and_people() {
+    let store = test_support::memory().await;
+    let connection = store.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let invitation = mail(
+        &connection,
+        &account,
+        inbox,
+        "Invitation: Roadmap review",
+        "ines@example.org",
+        30,
+    )
+    .await;
+    let agenda = mail(
+        &connection,
+        &account,
+        inbox,
+        "Roadmap review",
+        "ines@example.org",
+        5,
+    )
+    .await;
+    let _elsewhere = mail(&connection, &account, inbox, "Lunch", "ines@example.org", 1).await;
+
+    let people = ["ines@example.org".to_owned()];
+    let found = CalendarRepository::new(&connection)
+        .related_mail(Some(invitation), "Roadmap review", &people, 4)
+        .await
+        .expect("a read");
+
+    assert_eq!(
+        found.iter().map(|mail| mail.message).collect::<Vec<_>>(),
+        [invitation, agenda],
+        "the invitation first, then the same subject from someone invited; never another subject"
+    );
+    assert_eq!(found[1].subject, "Roadmap review");
+    assert_eq!(found[1].from, "ines@example.org");
+}
+
+#[tokio::test]
+async fn related_mail_costs_the_same_statements_however_much_mail_shares_the_subject() {
+    let store = test_support::memory().await;
+    let connection = store.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    for n in 0..40 {
+        mail(
+            &connection,
+            &account,
+            inbox,
+            &format!("Roadmap review {}", n % 2),
+            "ines@example.org",
+            n,
+        )
+        .await;
+    }
+    let people = ["ines@example.org".to_owned()];
+    let read = || async {
+        let _ = CalendarRepository::new(&connection)
+            .related_mail(None, "Roadmap review 0", &people, 4)
+            .await
+            .expect("a read");
+    };
+    let counts = test_support::counting::counted_async(read).await;
+    assert!(
+        counts.statements <= 5,
+        "related mail took {} statements",
+        counts.statements
+    );
+}

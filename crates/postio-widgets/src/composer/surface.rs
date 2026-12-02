@@ -34,6 +34,8 @@ pub trait ComposerSurface {
     fn command(&self, _id: postio_core::CommandId) -> bool {
         false
     }
+    fn remote_image_at_caret(&self) -> Option<postio_body::WebHref>;
+    fn set_remote_press(&self, key: Option<String>, pressed: Box<dyn Fn(postio_body::WebHref)>);
     fn apply(&self, intent: postio_body::EditIntent) -> bool;
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>>;
     fn caret_rect(&self) -> gtk::gdk::Rectangle;

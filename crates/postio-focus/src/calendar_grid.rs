@@ -1000,6 +1000,7 @@ impl FocusController {
             me: &me,
             now: now.timestamp(),
             today: now.date(),
+            zone: now.time_zone(),
         };
         let keymap = self.bar.keymap();
         if drawn.drawn == GridView::Day {
