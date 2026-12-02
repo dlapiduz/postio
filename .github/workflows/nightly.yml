@@ -38,11 +38,12 @@ permissions:
   contents: read
   actions: read
 
-# On main the newest push supersedes the one before it: the lock asks about the latest state. Other
-# triggers are never cancelled.
+# On main a running nightly finishes: cancelling it on every merge left `Nightly is green` with no
+# verdict. GitHub keeps only the newest pending push behind it, so main is judged at most an hour
+# late. Other triggers have a group of their own.
 concurrency:
   group: nightly-${{ github.event_name == 'push' && 'main' || github.run_id }}
-  cancel-in-progress: ${{ github.event_name == 'push' }}
+  cancel-in-progress: false
 
 env:
   CARGO_TERM_COLOR: always
