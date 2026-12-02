@@ -339,8 +339,24 @@ fn enter_moves_down_a_column_and_an_empty_last_row_leaves_the_table() {
     );
     assert_eq!(at, caret(&[0, 3, 1], 0));
     let (document, at) = run(&document, &at, EditIntent::SplitBlock);
-    assert_eq!(document, grid(), "the empty row is taken back");
-    assert_eq!(at, caret(&[1], 0), "and the caret is after the table");
+    assert_eq!(
+        document,
+        doc(vec![
+            plain(&["Item", "Qty"], &[&["milk", "2"], &["eggs", "6"]]),
+            p(""),
+            p("after")
+        ]),
+        "the empty row is taken back, and a new line opens before the words after the table"
+    );
+    assert_eq!(at, caret(&[1], 0));
+}
+
+#[test]
+fn leaving_a_table_onto_an_empty_line_uses_it() {
+    let document = doc(vec![plain(&["A"], &[&[""]]), p(""), p("after")]);
+    let (document, at) = run(&document, &caret(&[0, 1, 0], 0), EditIntent::SplitBlock);
+    assert_eq!(document, doc(vec![plain(&["A"], &[]), p(""), p("after")]));
+    assert_eq!(at, caret(&[1], 0));
 }
 
 #[test]

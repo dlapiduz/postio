@@ -139,8 +139,19 @@ fn down(blocks: &mut Vec<Block>, here: &Place) -> Option<Outcome> {
         return here.caret(here.row + 1, here.column, 0);
     }
     tree::table_mut(blocks, &here.table)?.remove_row(here.row);
-    let after = after_table(blocks, &here.table)?;
+    let after = line_after(blocks, &here.table)?;
     Outcome::at(DocPosition::new(after, 0), Join::New)
+}
+
+/// An empty line to leave a table onto: the one after it, or a new one, so the words after the
+/// table are never where the caret lands.
+fn line_after(blocks: &mut Vec<Block>, table: &[u32]) -> Option<Vec<u32>> {
+    let (parent, index) = tree::split(table)?;
+    let siblings = tree::container_mut(blocks, parent)?;
+    if !matches!(siblings.get(index + 1), Some(Block::Paragraph(inlines)) if inlines.is_empty()) {
+        siblings.insert(index + 1, Block::Paragraph(Vec::new()));
+    }
+    Some(tree::join(parent, index + 1))
 }
 
 /// The block after a table, opening an empty paragraph when the table ends its container: a
