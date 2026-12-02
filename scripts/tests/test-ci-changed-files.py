@@ -13,9 +13,13 @@ from __future__ import annotations
 
 import json
 import os
-import subprocess
+import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+import patience  # noqa: E402  -- enabled by the sys.path line above
 
 SCRIPT = Path(__file__).resolve().parents[1] / "ci-changed-files.sh"
 FAILURES: list[str] = []
@@ -26,7 +30,7 @@ def case(name: str, event: str, payload: dict, want: str) -> None:
         path = Path(raw) / "event.json"
         path.write_text(json.dumps(payload))
         env = {**os.environ, "GITHUB_EVENT_NAME": event, "GITHUB_EVENT_PATH": str(path)}
-        result = subprocess.run(["bash", str(SCRIPT), "--range"], env=env,
+        result = patience.run(["bash", str(SCRIPT), "--range"], env=env,
                                 capture_output=True, text=True, timeout=30)
         got = result.stdout.strip()
         ok = result.returncode == 0 and got == want

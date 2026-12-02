@@ -12,15 +12,19 @@ Exit status: 0 all cases behaved, 1 otherwise.
 
 from __future__ import annotations
 
-import subprocess
+import sys
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+import patience  # noqa: E402  -- enabled by the sys.path line above
 
 SCRIPT = Path(__file__).resolve().parents[1] / "registry-gate.sh"
 FAILURES: list[str] = []
 
 
 def case(name: str, files: list[str], want: str) -> None:
-    result = subprocess.run(["bash", str(SCRIPT), "--decide"], input="\n".join(files) + "\n",
+    result = patience.run(["bash", str(SCRIPT), "--decide"], input="\n".join(files) + "\n",
                             capture_output=True, text=True, timeout=30)
     got = result.stdout.strip()
     ok = result.returncode == 0 and got == want

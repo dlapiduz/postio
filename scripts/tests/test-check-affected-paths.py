@@ -9,10 +9,13 @@ Exit status: 0 all cases behaved, 1 otherwise.
 from __future__ import annotations
 
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+import patience  # noqa: E402  -- enabled by the sys.path line above
 
 ROOT = Path(__file__).resolve().parents[2]
 FAILURES: list[str] = []
@@ -43,7 +46,7 @@ def sandbox(tmp: Path, reader: str, literal: str, manifest_relative: bool = True
 def case(name: str, reader: str, literal: str, passes: bool, manifest_relative: bool = True) -> None:
     with tempfile.TemporaryDirectory() as raw:
         tmp = sandbox(Path(raw), reader, literal, manifest_relative)
-        result = subprocess.run(
+        result = patience.run(
             [sys.executable, str(tmp / "scripts" / "checks" / "check-affected-paths.py")],
             capture_output=True, text=True, timeout=30,
         )

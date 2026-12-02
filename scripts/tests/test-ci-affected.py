@@ -19,10 +19,13 @@ Exit status: 0 all cases behaved, 1 otherwise.
 from __future__ import annotations
 
 import shutil
-import subprocess
 import sys
 import tempfile
 from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).resolve().parent.parent / "lib"))
+
+import patience  # noqa: E402  -- enabled by the sys.path line above
 
 ROOT = Path(__file__).resolve().parents[2]
 SCRIPT = ROOT / "scripts" / "ci-affected.py"
@@ -52,7 +55,7 @@ def build(tmp: Path) -> Path:
 
 
 def affected(tmp: Path, files: list[str]) -> dict[str, str]:
-    result = subprocess.run(
+    result = patience.run(
         [sys.executable, str(SCRIPT), "--root", str(tmp)],
         input="\n".join(files) + ("\n" if files else ""),
         capture_output=True, text=True, timeout=30,
