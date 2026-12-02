@@ -171,3 +171,4 @@ postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
+postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)

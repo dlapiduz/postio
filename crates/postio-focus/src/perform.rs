@@ -580,18 +580,20 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             },
         },
-        Request::CalendarSync => Reply::CalendarSync(
-            client
+        Request::CalendarSync { stamp } => Reply::CalendarSync {
+            stamp,
+            answer: client
                 .calendar_sync()
                 .await
                 .map_err(|error| error.to_string()),
-        ),
-        Request::SyncCalendarsNow => Reply::CalendarSync(
-            client
+        },
+        Request::SyncCalendarsNow { stamp } => Reply::CalendarSync {
+            stamp,
+            answer: client
                 .sync_calendars_now()
                 .await
                 .map_err(|error| error.to_string()),
-        ),
+        },
         Request::SetCalendarReminder { calendar, minutes } => Reply::Calendars {
             stamp: 0,
             answer: match (
@@ -605,6 +607,12 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         Request::CalendarOffers => Reply::CalendarOffers(
             client
                 .calendar_offers()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::TurnOffCalendars(account) => Reply::TurnedOff(
+            client
+                .turn_off_calendars(account)
                 .await
                 .map_err(|error| error.to_string()),
         ),

@@ -25,6 +25,7 @@ pub(crate) struct Calendars {
     pub(crate) offers: Vec<postio_model::calendar::CalendarOffer>,
     pub(crate) adding: Option<crate::calendar_accounts::Adding>,
     sync_read_once: bool,
+    sync_stamp: u64,
     trouble: Option<String>,
     stamp: u64,
 }
@@ -37,15 +38,24 @@ impl FocusController {
             Step::Ask(Request::Calendars {
                 stamp: calendars.stamp,
             }),
-            Step::Ask(Request::CalendarSync),
+            Step::Ask(Request::CalendarSync {
+                stamp: self.next_sync_stamp(),
+            }),
         ]
+    }
+
+    pub(crate) fn next_sync_stamp(&mut self) -> u64 {
+        self.grids.calendars.sync_stamp += 1;
+        self.grids.calendars.sync_stamp
     }
 
     pub(crate) fn calendar_sync_first_read(&mut self) -> Vec<Step> {
         if std::mem::replace(&mut self.grids.calendars.sync_read_once, true) {
             return Vec::new();
         }
-        vec![Step::Ask(Request::CalendarSync)]
+        vec![Step::Ask(Request::CalendarSync {
+            stamp: self.next_sync_stamp(),
+        })]
     }
 
     pub(crate) fn calendar_sync_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
@@ -55,13 +65,19 @@ impl FocusController {
         if self.grids.calendars.read {
             return self.read_calendars();
         }
-        vec![Step::Ask(Request::CalendarSync)]
+        vec![Step::Ask(Request::CalendarSync {
+            stamp: self.next_sync_stamp(),
+        })]
     }
 
     pub(crate) fn calendar_sync_read(
         &mut self,
+        stamp: u64,
         answer: Result<Vec<CalendarSync>, String>,
     ) -> Vec<Step> {
+        if stamp < self.grids.calendars.sync_stamp {
+            return Vec::new();
+        }
         let sync = match answer {
             Ok(sync) => sync,
             Err(error) => {

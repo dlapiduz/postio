@@ -162,6 +162,7 @@ pub struct CalendarsHooks {
     pub opened: Rc<dyn Fn()>,
     pub sync_now: Rc<dyn Fn()>,
     pub turn_on: Rc<dyn Fn(postio_model::ids::AccountId)>,
+    pub turn_off: Rc<dyn Fn(postio_model::ids::AccountId)>,
     pub shown: Rc<dyn Fn(CalendarId, bool)>,
     pub default_for: Rc<dyn Fn(CalendarId, Option<CalendarDefault>)>,
     pub reminder: Rc<dyn Fn(CalendarId, Option<u32>)>,
@@ -442,6 +443,7 @@ mod imp {
         pub calendars_pane: gtk::Box,
         pub calendars_hooks: RefCell<Option<CalendarsHooks>>,
         pub calendars_view: RefCell<Option<postio_ui::calendar::settings::CalendarsSettings>>,
+        pub turn_off_dialog: RefCell<Option<adw::AlertDialog>>,
         pub agents_pane: gtk::Box,
         pub agents_list: gtk::ListBox,
         pub agents_scroller: gtk::ScrolledWindow,
@@ -599,6 +601,7 @@ mod imp {
                 calendars_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 calendars_hooks: RefCell::default(),
                 calendars_view: RefCell::default(),
+                turn_off_dialog: RefCell::default(),
                 contacts_view: RefCell::default(),
                 config_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 sync_controls: OnceCell::new(),
@@ -1915,6 +1918,9 @@ impl SettingsPanel {
         said.set_valign(gtk::Align::Center);
         line.append(&said);
         outer.append(&line);
+        if row.state != SyncState::Waiting {
+            line.append(&self.turn_off_button(row.account, hooks));
+        }
         let Some(action) = row.action else {
             return outer;
         };
@@ -1963,6 +1969,62 @@ impl SettingsPanel {
             }
         }
         outer
+    }
+
+    fn turn_off_button(
+        &self,
+        account: postio_model::ids::AccountId,
+        hooks: Option<&CalendarsHooks>,
+    ) -> gtk::Button {
+        use postio_ui::calendar::settings::TURN_OFF;
+        let button = gtk::Button::with_label(TURN_OFF);
+        crate::widgets::button::style(
+            &button,
+            crate::widgets::button::Kind::Secondary,
+            crate::widgets::button::Size::Small,
+        );
+        button.set_valign(gtk::Align::Center);
+        button.set_widget_name(&format!("calendar-sync:{TURN_OFF}"));
+        let turn_off = hooks.map(|hooks| Rc::clone(&hooks.turn_off));
+        button.connect_clicked(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| {
+                let rows = panel
+                    .imp()
+                    .calendars_view
+                    .borrow()
+                    .as_ref()
+                    .map(|view| view.accounts.clone())
+                    .unwrap_or_default();
+                let Some((heading, body)) =
+                    postio_ui::calendar::settings::turn_off_question(&rows, account)
+                else {
+                    return;
+                };
+                let dialog = adw::AlertDialog::new(Some(&heading), Some(&body));
+                dialog.add_response("cancel", "Cancel");
+                dialog.add_response("turn-off", TURN_OFF);
+                dialog.set_response_appearance("turn-off", adw::ResponseAppearance::Destructive);
+                dialog.set_default_response(Some("cancel"));
+                dialog.set_close_response("cancel");
+                let turn_off = turn_off.clone();
+                dialog.connect_response(None, move |_, response| {
+                    if response == "turn-off"
+                        && let Some(turn_off) = &turn_off
+                    {
+                        turn_off(account);
+                    }
+                });
+                dialog.present(Some(&panel));
+                panel.imp().turn_off_dialog.replace(Some(dialog));
+            }
+        ));
+        button
+    }
+
+    pub fn turn_off_dialog(&self) -> Option<adw::AlertDialog> {
+        self.imp().turn_off_dialog.borrow().clone()
     }
 
     pub fn test_press_calendar_sync(&self, label: &str) {

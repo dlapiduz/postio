@@ -185,6 +185,7 @@ pub enum Req {
     SyncCalendarsNow,
     CalendarOffers,
     TurnOnCalendars(postio_model::calendar::TurnOn),
+    TurnOffCalendars(postio_model::ids::AccountId),
     OccurrencesIn {
         from: jiff::Timestamp,
         to: jiff::Timestamp,

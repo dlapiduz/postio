@@ -211,6 +211,27 @@ pub fn sync_rows(
     rows
 }
 
+pub const TURN_OFF: &str = "Turn off";
+
+pub fn turn_off_question(rows: &[SyncRow], account: AccountId) -> Option<(String, String)> {
+    let mine = || rows.iter().filter(move |row| row.account == account);
+    let address = &mine().find(|row| row.state != SyncState::Waiting)?.title;
+    let losing: usize = mine()
+        .filter(|row| row.state == SyncState::Waiting)
+        .map(|row| row.changes.len())
+        .sum();
+    let mut body =
+        "Its calendars leave this computer. They stay on the server, and Turn on brings \
+                    them back."
+            .to_owned();
+    match losing {
+        0 => {}
+        1 => body.push_str(" 1 change not yet synced is lost."),
+        n => body.push_str(&format!(" {n} changes not yet synced are lost.")),
+    }
+    Some((format!("Turn off calendars for {address}?"), body))
+}
+
 pub fn trouble_line(
     accounts: &[CalendarSync],
     addresses: &[(AccountId, String)],

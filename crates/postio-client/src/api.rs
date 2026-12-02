@@ -120,6 +120,7 @@ impl Req {
             Req::SetCalendarReminder { .. } => "SetCalendarReminder",
             Req::CalendarOffers => "CalendarOffers",
             Req::TurnOnCalendars(_) => "TurnOnCalendars",
+            Req::TurnOffCalendars(_) => "TurnOffCalendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::EventConflict(_) => "EventConflict",
             Req::ResolveConflict { .. } => "ResolveConflict",
@@ -746,6 +747,21 @@ impl Client {
             Req::SetCalendarReminder { calendar, minutes },
             "a calendar's default reminder",
             only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn turn_off_calendars(
+        &self,
+        account: postio_model::ids::AccountId,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::TurnOffCalendars(account),
+            "turning an account's calendars off",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
         )
         .await
     }

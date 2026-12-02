@@ -1059,6 +1059,18 @@ impl Inner {
                 }
                 Resp::TurnedOn(turned)
             }
+            Req::TurnOffCalendars(account) => match self
+                .wiring
+                .calendars
+                .turn_off(&self.wiring.database, self.wiring.secrets.as_ref(), account)
+                .await
+            {
+                Ok(()) => {
+                    self.wiring.events.emit(postio_core::Event::CalendarChanged);
+                    Resp::Done
+                }
+                Err(error) => Resp::Failed(error),
+            },
             Req::CalendarSync => self.calendar_sync().await,
             Req::SyncCalendarsNow => {
                 self.calendars.sync_now();

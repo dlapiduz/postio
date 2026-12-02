@@ -1,4 +1,4 @@
-use gtk::prelude::*;
+use adw::prelude::*;
 use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
 
 use crate::support::{self, Fixture};
@@ -1176,5 +1176,79 @@ pub fn add_account_in_calendar_turns_on_a_mail_account_s_calendars() {
             view.grid().calendars_said()
         );
         assert_eq!(secrets.len(), 1, "the password went to the keyring");
+    });
+}
+
+pub fn settings_turns_an_account_s_calendars_off_after_asking() {
+    use postio_dav::{CalendarBackend, FakeCalendars};
+    use postio_session::calendar_servers::CalendarServers;
+    use std::sync::Arc;
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        let fake = Arc::new(FakeCalendars::new());
+        fake.calendar("work", "Work", true);
+        let account = fixture.account.id;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .set_server(&postio_model::calendar::CalendarServer {
+                    account,
+                    url: "https://dav.example.test/".to_owned(),
+                    username: "ada".to_owned(),
+                })
+                .await
+                .expect("a server");
+        }
+        let (window, _client) = fixture
+            .open_wired(move |mut wiring| {
+                let calendars = CalendarServers::new(Arc::new(move |_, _| {
+                    Ok(Arc::clone(&fake) as Arc<dyn CalendarBackend>)
+                }));
+                calendars.hold(account, Arc::new(FakeCalendars::new()));
+                wiring.calendars = Arc::new(calendars);
+                wiring
+            })
+            .await;
+        support::deliver_with(&window, "comma", gtk::gdk::ModifierType::CONTROL_MASK);
+        assert!(crate::settings::settings_shown(&window).await.is_some());
+        let panel = window.settings().expect("settings").panel().clone();
+        panel.show_section(postio_ui::settings::Section::Calendars);
+        let turn_off = postio_ui::calendar::settings::TURN_OFF.to_owned();
+        assert!(
+            crate::settle_until(async || panel.calendars_texts().contains(&turn_off)).await,
+            "an account with calendars offers Turn off: {:?}",
+            panel.calendars_texts()
+        );
+
+        panel.test_press_calendar_sync(&turn_off);
+        let dialog = panel.turn_off_dialog().expect("Turn off asks first");
+        assert_eq!(
+            dialog.heading().as_deref(),
+            Some(
+                format!(
+                    "Turn off calendars for {}?",
+                    fixture.account.address.address
+                )
+                .as_str()
+            )
+        );
+        dialog.emit_by_name::<()>("response", &[&"turn-off"]);
+
+        assert!(
+            crate::settle_until(async || !panel.calendars_texts().contains(&turn_off)).await,
+            "the account has no calendars left: {:?}",
+            panel.calendars_texts()
+        );
+        let connection = fixture.database.connect().await.expect("a connection");
+        assert!(
+            CalendarRepository::new(&connection)
+                .servers()
+                .await
+                .expect("servers")
+                .is_empty()
+        );
     });
 }

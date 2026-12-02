@@ -527,7 +527,6 @@ impl CalendarRepository<'_> {
         .await
     }
 
-    /// Its calendars' events, occurrences, reminders and queued changes go with them.
     pub async fn turn_off(&self, account: AccountId) -> Result<()> {
         sql::execute(
             self.connection,

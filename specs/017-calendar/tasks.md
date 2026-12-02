@@ -198,7 +198,9 @@ scenario 5.
   else a typed https address, else RFC 6764 from the address's domain; a typed password goes to
   the keyring as `<address>#calendar`, else the mail password serves. The terminal's pane reads
   the same model (Enter syncs now). The conflict state is T071's per-field dialog. Applying the
-  default reminder to new events is not built.
+  default reminder to new events is not built. An account's Turn off asks first (counting the changes not yet
+  synced it would lose), then forgets the server, the account's calendars and the calendar
+  password; the mail password stays. GTK here; the FFI has `focus_calendars_turn_off` for T050.
 
 ## Phase 9: User Story 5, reminders (P2)
 
