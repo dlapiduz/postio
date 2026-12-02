@@ -137,7 +137,7 @@ depends on and which has no code (ADR 0047).
 | Crate | Role |
 |---|---|
 | `postio-gtk` | The desktop app (Focus design, binary `postio`, app id `dev.postio.Postio`). A window, its rows and dialogs; each names a widget. No SQL, no protocol. |
-| `postio-widgets` | The GTK the app draws outside its window: message view, composer, keycaps, chips, pickers, settings. The composer is a `GtkTextView` that only `apply`'s patches write (`composer/native`); no crate takes `webkit6`. |
+| `postio-widgets` | The GTK the app draws outside its window: message view, composer, keycaps, chips, pickers, settings. Its composer is a `GtkTextView` only `apply` writes. |
 | `postio-focus` | The Focus controller: cursor, selection, surface stack, key resolver. Does no I/O. Frontends feed it inputs and draw its intents (ADR 0045). |
 | `postio-tui` | The terminal app (ratatui, crossterm). Drives the `postio-focus` controller like the GTK and macOS frontends. |
 | `postio-ffi`, `macos/` | The UniFFI boundary and the Swift app over it (ADR 0019). |
@@ -150,7 +150,7 @@ depends on and which has no code (ADR 0047).
 | `postio-core` | Commands, events, registry, undo, bridge. No GTK, no optional dependencies. |
 | `postio-config` | TOML schema, validation, live reload. |
 | `postio-search` | Query parser, highlighter, facets. Pure. |
-| `postio-body` | Document, HTML subset, quoting, sanitising (ammonia, both directions). The composer's algebra: `apply` (every edit, as a pure function of document, selection and intent) and `project` (the one text a native view draws, with its offset map). Pure leaf. |
+| `postio-body` | Document, HTML subset, quoting, sanitising (ammonia, both directions). The composer's `apply` and `project`. Pure leaf. |
 | `postio-model` | Domain types, JWZ threading. |
 | `postio-storage`, `postio-index` | The store (Turso, ADR 0038) and the search index. |
 | `postio-sync`, `postio-transport`, `postio-gmail`, `postio-jmap`, `postio-smtp` | Sync over the `MailBackend` trait; protocol crates. |
@@ -231,7 +231,7 @@ The numbered sections are cited from code; each is one line and a home.
 10. **§10.** Design tokens are generated from `Design/_ds` into `postio_ui::tokens` and checked in; drift tests fail on a stale copy. Colour comes from libadwaita's named colours. (`postio-ui`.)
 11. **§11.** Privacy is a feature, not a setting. Script never touches message content, in either direction. (constitution VI, ADR 0042, ADR 0010.)
 12. **§12.** No AI inside Postio; a user-run local model is optional. (constitution, ADR 0009.)
-13. **§13.** The composer's document (`postio_body::Document`) is not the toolkit's buffer; each platform's editor is a native view over its projection, and nothing writes the buffer but `apply`'s patch. Sanitisation is bidirectional. (ADR 0004, ADR 0039.)
+13. **§13.** The composer's document (`postio_body::Document`) is not the toolkit's buffer; each platform's editor is a view over it. Sanitisation is bidirectional. (ADR 0004, ADR 0039.)
 14. **§14.** Content identity is distinct from mailbox identity. (ADR 0046.)
 
 Also: [ADR 0020](decisions/0020-where-message-bodies-live.md) (where bodies
