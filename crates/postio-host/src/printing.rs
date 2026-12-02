@@ -1,5 +1,3 @@
-//! What a printed conversation holds, read from the store only (#2425).
-
 use postio_model::MessageId;
 use postio_model::listing::StoreError;
 use postio_storage::Store;

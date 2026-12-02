@@ -76,6 +76,7 @@ mod places;
 mod places_fit;
 mod places_folder_verbs;
 mod pointer_pairs;
+mod printing;
 mod proposals;
 mod read_on_dwell;
 mod reader_spawns_no_web_process;
@@ -304,6 +305,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves",
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
+    ),
+    (
+        "printing::ctrl_p_prints_the_row_s_conversation",
+        printing::ctrl_p_prints_the_row_s_conversation as fn(),
     ),
     (
         "contacts::i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_closes",

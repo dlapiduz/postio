@@ -34,6 +34,7 @@ postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::OpenSettings # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
+postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half of #2425 (ready-mac)
 postio-ffi Intent::Quit
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
@@ -154,6 +155,7 @@ postio-tui Intent::Outline
 postio-tui Intent::OutlineFocusFilter
 postio-tui Intent::Place
 postio-tui Intent::PresentWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::Print # the terminal has no print path in v1; it prints with the terminal's own tools
 postio-tui Intent::Quit
 postio-tui Intent::RulesList # the terminal has its own rules screen (app/rules.rs)
 postio-tui Intent::Run

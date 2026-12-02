@@ -558,6 +558,9 @@ pub enum Intent {
     OpenCapture(Box<CaptureView>),
     Capture(Box<CaptureView>),
     ContactPopover(Box<postio_ui::contact_popover::PopoverView>),
+    Print {
+        message: MessageId,
+    },
     ThreadMenu(Box<postio_ui::thread_outline::ThreadMenuView>),
     Outline(Box<postio_ui::thread_outline::OutlineView>),
     OutlineFocusFilter,
@@ -2225,6 +2228,13 @@ impl FocusController {
                     .map(|row| self.open_source(row.id, Over::List))
                     .unwrap_or_default();
             }
+            CommandId::Print => {
+                return self
+                    .cursor
+                    .row(rows)
+                    .map(|row| vec![feed::Step::Show(Intent::Print { message: row.id })])
+                    .unwrap_or_default();
+            }
             CommandId::MuteThread | CommandId::ThreadOutline => {
                 return self.thread_list_command(id, rows);
             }
@@ -2372,6 +2382,11 @@ impl FocusController {
             Some(SurfaceKind::Message) if id == CommandId::ViewSource => {
                 if let Some(message) = self.surfaces.reading() {
                     return Some(self.open_source(message, Over::Message));
+                }
+            }
+            Some(SurfaceKind::Message) if id == CommandId::Print => {
+                if let Some(message) = self.surfaces.reading() {
+                    return Some(vec![feed::Step::Show(Intent::Print { message })]);
                 }
             }
             _ => {}
@@ -2568,6 +2583,7 @@ impl FocusController {
                 | CommandId::CollapseThread
                 | CommandId::CheatSheet
                 | CommandId::ViewSource
+                | CommandId::Print
                 | CommandId::CaptureTask
                 | CommandId::CaptureNote
                 | CommandId::DigestRule

@@ -1738,8 +1738,6 @@ impl Client {
             .await
     }
 
-    /// Its whole conversation, oldest first; read from the store only, so a body not here prints as
-    /// still coming.
     pub async fn print_messages(
         &self,
         message: MessageId,
