@@ -1087,17 +1087,22 @@ impl FocusController {
             .filter(|other| other.event != entry.event && !other.all_day)
             .map(|other| (other.start, other.end))
             .collect();
+        let Some((first_day, past_the_end)) = grid.read else {
+            return Vec::new();
+        };
+        let (read_from, read_to) = (first_instant_of(first_day), first_instant_of(past_the_end));
+        let length = entry.end.duration_since(entry.start);
         let marks = postio_ui::calendar::quick_add::Marks::of(&self.grids.calendars.list);
         let slots = postio_ui::calendar::slots::free_slots(
             &busy,
-            entry.end.duration_since(entry.start),
-            self.zoned_now().timestamp(),
+            length,
+            self.zoned_now().timestamp().max(read_from),
             marks.work_hours,
             &jiff::tz::TimeZone::system(),
-            RESCHEDULE_OFFERS + 1,
+            usize::MAX,
         )
         .into_iter()
-        .filter(|start| *start != entry.start)
+        .filter(|start| *start != entry.start && *start + length <= read_to)
         .take(RESCHEDULE_OFFERS)
         .collect::<Vec<_>>();
         if slots.is_empty() {
