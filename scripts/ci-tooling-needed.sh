@@ -11,7 +11,8 @@ event=${1:-}
 
 # Anything but a pull request (a push to `main`, a dispatch) runs them: there is no base, and `main`
 # must not be wrong.
-if [ "$event" != "pull_request" ]; then
+# A merge group has a base like a pull request (ADR 0051).
+if [ "$event" != "pull_request" ] && [ "$event" != "merge_group" ]; then
     echo yes
     exit 0
 fi
