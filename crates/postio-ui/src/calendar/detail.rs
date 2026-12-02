@@ -209,7 +209,7 @@ fn related_rows(about: &About<'_>) -> Vec<RelatedRow> {
             let when = format!(
                 "{}, {}",
                 day_said(at.date(), about.today),
-                at.strftime("%H:%M")
+                crate::times::time(at.time())
             );
             RelatedRow {
                 message: mail.message,
