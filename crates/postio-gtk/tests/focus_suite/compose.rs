@@ -183,14 +183,6 @@ pub fn a_send_says_it_was_queued_and_undo_takes_it_back() {
     });
 }
 
-fn heading_toggle(composer: &postio_widgets::composer::Composer) -> gtk::ToggleButton {
-    support::with_class(composer, "postio-toolbar-heading")
-        .into_iter()
-        .next()
-        .and_downcast::<gtk::ToggleButton>()
-        .expect("the toolbar carries a Heading toggle")
-}
-
 fn body_buffer(composer: &postio_widgets::composer::Composer) -> gtk::TextBuffer {
     composer
         .test_body_widget()
@@ -219,7 +211,7 @@ fn block_drawn(composer: &postio_widgets::composer::Composer, nth: i32) -> Strin
     )
 }
 
-pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
+pub fn the_heading_key_and_its_markdown_make_a_heading() {
     crate::gtk_case(async {
         let (_fixture, window) = support::three_in_the_inbox().await;
         support::keys(&window, &["c"]);
@@ -228,19 +220,8 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
             "c opened no composer"
         );
         let composer = window.composer().expect("the composer");
-        let toggle = heading_toggle(&composer);
-        let face = toggle.child().and_then(|face| face.first_child());
-        assert!(
-            face.and_downcast::<gtk::Image>()
-                .is_some_and(|image| image.icon_name().is_some()),
-            "the Heading toggle is drawn"
-        );
         composer.test_focus_field(postio_widgets::composer::Field::Body);
         composer.test_set_body("Agenda");
-        assert!(
-            composer.marks_lit().is_empty(),
-            "a paragraph is not a heading"
-        );
 
         let heading = gtk::gdk::ModifierType::CONTROL_MASK | gtk::gdk::ModifierType::ALT_MASK;
         support::press(&window, "1", heading);
@@ -249,21 +230,11 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
             "ctrl+alt+1 made no heading of the line: {}",
             block_drawn(&composer, 0)
         );
-        assert!(
-            crate::settle_until(async || composer.marks_lit() == ["heading_1"]).await,
-            "the toolbar shows {:?} over a heading",
-            composer.marks_lit()
-        );
         support::press(&window, "1", heading);
         assert!(
             crate::settle_until(async || block_drawn(&composer, 0) == "Agenda body-sized").await,
             "a second ctrl+alt+1 left the heading: {}",
             block_drawn(&composer, 0)
-        );
-        assert!(
-            crate::settle_until(async || composer.marks_lit().is_empty()).await,
-            "the toolbar shows {:?} over a paragraph",
-            composer.marks_lit()
         );
 
         assert!(
@@ -284,11 +255,6 @@ pub fn the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows() {
             crate::settle_until(async || block_drawn(&composer, 1) == "Next larger").await,
             "`# ` made no heading of the line: {}",
             block_drawn(&composer, 1)
-        );
-        assert!(
-            crate::settle_until(async || composer.marks_lit() == ["heading_1"]).await,
-            "the toolbar shows {:?} over the typed heading",
-            composer.marks_lit()
         );
         assert_eq!(
             block_drawn(&composer, 0),

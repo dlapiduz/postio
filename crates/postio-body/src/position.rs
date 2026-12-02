@@ -21,9 +21,7 @@ impl DocPosition {
     }
 
     pub fn is_valid_in(&self, document: &Document) -> bool {
-        block_at(&document.blocks, &self.path)
-            .and_then(text_len)
-            .is_some_and(|len| self.offset <= len)
+        leaf_len(&document.blocks, &self.path).is_some_and(|len| self.offset <= len)
     }
 }
 
@@ -94,6 +92,7 @@ pub struct BlockContext {
     pub code: bool,
     pub list: Option<(crate::ListKind, bool)>,
     pub quoted: bool,
+    pub cell: Option<(u32, u32)>,
 }
 
 pub fn block_context(document: &Document, at: &DocPosition) -> BlockContext {
@@ -129,10 +128,44 @@ pub fn block_context(document: &Document, at: &DocPosition) -> BlockContext {
                 context.code = true;
                 break;
             }
+            Block::Table(table) => {
+                if let [row, column] = *rest
+                    && table.cell(row as usize, column as usize).is_some()
+                {
+                    context.cell = Some((row, column));
+                }
+                break;
+            }
             _ => break,
         }
     }
     context
+}
+
+pub(crate) fn cell_at<'a>(
+    blocks: &'a [Block],
+    path: &[u32],
+) -> Option<(&'a crate::Table, usize, usize)> {
+    let (table, cell) = path.split_at_checked(path.len().checked_sub(2)?)?;
+    let [row, column] = *cell else {
+        return None;
+    };
+    let Block::Table(table) = block_at(blocks, table)? else {
+        return None;
+    };
+    let (row, column) = (row as usize, column as usize);
+    table.cell(row, column)?;
+    Some((table, row, column))
+}
+
+pub(crate) fn leaf_len(blocks: &[Block], path: &[u32]) -> Option<u32> {
+    match block_at(blocks, path) {
+        Some(block) => text_len(block),
+        None => {
+            let (table, row, column) = cell_at(blocks, path)?;
+            Some(inlines_len(table.cell(row, column)?))
+        }
+    }
 }
 
 pub fn block_at<'a>(blocks: &'a [Block], path: &[u32]) -> Option<&'a Block> {

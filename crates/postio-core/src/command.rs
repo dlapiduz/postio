@@ -309,7 +309,18 @@ commands! {
     /// In the Markdown view and the terminal, a two-by-two template to type over.
     Table => "table",
     ClearFormatting => "clear_formatting",
+    TableRowBelow => "table_row_below",
+    TableRowAbove => "table_row_above",
+    TableColumnRight => "table_column_right",
+    TableColumnLeft => "table_column_left",
+    TableDeleteRow => "table_delete_row",
+    TableDeleteColumn => "table_delete_column",
+    TableAlignLeft => "table_align_left",
+    TableAlignCenter => "table_align_center",
+    TableAlignRight => "table_align_right",
+    TableDelete => "table_delete",
     PasteMarkdown => "paste_markdown",
+    Formatting => "formatting",
     ToggleMarkdownSource => "toggle_markdown_source",
     /// The one composer gesture that reaches the network, only on this press.
     AttachRemoteImage => "attach_remote_image",
@@ -659,6 +670,15 @@ commands! {
     RevertEventChange {
         change: EventChangeId,
     } => SaveEvent,
+    AcceptEvent {
+        event: EventTarget,
+    } => AcceptInvite,
+    DeclineEvent {
+        event: EventTarget,
+    } => DeclineInvite,
+    TentativeEvent {
+        event: EventTarget,
+    } => TentativeInvite,
 }
 
 impl fmt::Display for CommandId {

@@ -51,6 +51,7 @@ fn where_available(contexts: ContextSet) -> String {
             Context::CalendarsPopover => "the Calendars popover",
             Context::CalendarConflict => "the conflict dialog",
             Context::Proposal => "a cleanup proposal",
+            Context::TablePicker => "table picker",
         })
         .collect();
     let mut sentence = names.join(", ");
