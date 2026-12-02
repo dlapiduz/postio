@@ -9,7 +9,7 @@ use crate::widgets::pickers::{Field, Picked, Picker, Row};
 
 const FILTER: &str = "Filter formatting";
 const ESC_TO_CLOSE: &str = "Esc to close";
-const LIST_HEIGHT: i32 = 440;
+const LIST_HEIGHT: i32 = 300;
 const LEVELS: [CommandId; 7] = [
     CommandId::NormalText,
     CommandId::Heading1,
