@@ -5,10 +5,11 @@
 # attach on ctrl+alt+i, and a line before Send saying it would go as a link.
 # The press is the one request (FR-031); the picture then takes the
 # address's place and the row is gone. The demo answers the request itself,
-# so nothing here reaches the network. Red on the base, which has neither the
-# view nor the command.
+# so nothing here reaches the network. Red on the base, which drew the
+# picture 0x0 and named it "inline-image.png" (#2466).
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/014-compose-formatting US8" }
+proof  = "base"
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }
