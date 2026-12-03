@@ -755,10 +755,9 @@ jobs:
   # change runs both (`scripts/ci-changes.sh`).
   # `WindowServerRequiredTests` checks the Aqua session, so a window-server test cannot skip and
   # report success.
-  # A required check under this exact name: skipped by its `if:`, a job reports as passed, so every
-  # PR carries it.
+  # The required check `macOS build and Swift tests` is `macos-summary`, below.
   macos:
-    name: macOS build and Swift tests
+    name: macOS build
     runs-on: macos-latest
     needs: changes
     if: needs.changes.outputs.macos == 'yes'
@@ -808,17 +807,54 @@ jobs:
       - name: Assemble Postio.app
         run: scripts/macos-bundle.sh
 
-      # The bindings generator's self-test runs here: it builds `postio-ffi`, which this job just
-      # did (15 minutes among the tooling self-tests).
+      - name: Save the build cache
+        if: ${{ !cancelled() }}
+        uses: ./.github/actions/build-cache-save
+
+  # The bindings generator's self-test builds `postio-ffi` again (2.5 minutes after the app build);
+  # beside the build it costs the PR nothing. Restores `macos`'s cache and does not write one.
+  macos-bindgen:
+    name: macOS bindings self-test
+    runs-on: macos-latest
+    needs: changes
+    if: needs.changes.outputs.macos == 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - name: Install Rust toolchain
+        run: rustup show active-toolchain
+
+      - name: Install the linker and cc shims
+        run: scripts/install-shims.sh
+
+      - name: Restore the build cache
+        uses: ./.github/actions/build-cache
+        with:
+          name: macos-ffi
+
       - name: The bindings generator's self-test
         env:
           CI: "true"
           POSTIO_TEST_PATIENCE: "2"
         run: python3 scripts/tests/test-ffi-bindgen.py
 
-      - name: Save the build cache
-        if: ${{ !cancelled() }}
-        uses: ./.github/actions/build-cache-save
+  # The required check keeps its name: it passes when both halves passed or were skipped, and a
+  # skipped required check proves nothing while looking like it did.
+  macos-summary:
+    name: macOS build and Swift tests
+    needs: [changes, macos, macos-bindgen]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if a macOS job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
 
   # The tooling self-tests on macOS (#1151): `scripts/` is mostly shell, where portability breaks
   # live (BSD rejects `sleep infinity`). Its own job, not a step in `macos`: `ci-changes.sh` answers
