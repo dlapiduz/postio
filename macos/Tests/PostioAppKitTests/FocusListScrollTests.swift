@@ -37,7 +37,7 @@ struct FocusListScrollTests {
                 kind: .conversation, id: id, thread: id, threads: [id], sender: "Ada Moreno", fromAddress: "ada@example.org",
                 subject: "Atlas headcount numbers", preview: "Quick one.", time: "12:20",
                 dayHeading: "Today · Saturday 26 September", unread: id % 3 == 0,
-                countBadge: nil, hasAttachments: false, sendState: nil, pills: [],
+                countBadge: nil, blockedBadge: nil, hasAttachments: false, sendState: nil, pills: [],
                 marker: marked
                     ? MarkerLineFfi(
             chip: "Question", spoken: "Question", automated: false, date: nil, quote: "Do you have the numbers?",
