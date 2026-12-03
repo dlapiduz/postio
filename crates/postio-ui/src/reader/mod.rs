@@ -7,3 +7,4 @@ pub mod header;
 pub mod parts;
 pub mod rail;
 pub mod thread;
+pub mod zoom_saves;
