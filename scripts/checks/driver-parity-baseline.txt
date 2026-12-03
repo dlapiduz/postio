@@ -10,16 +10,9 @@ postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are s
 postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
 postio-ffi Input::EditRule
-postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
-postio-ffi Input::EventEditorTellGuests # the Mac's move and delete pickers are PostioKit work (specs/017 T072), built on a Mac
-postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
 postio-ffi Input::Follow
-postio-ffi Input::Post
-postio-ffi Input::QuickAddNextCalendar # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
-postio-ffi Input::QuickAddTyped # the Mac's quick add is PostioKit work (specs/017 T067), built on a Mac
 postio-ffi Input::Shown
 postio-ffi Input::Verb
-postio-ffi Intent::Calendar # the Mac draws the grids, never Agenda (spec 017 Q9)
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)

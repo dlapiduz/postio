@@ -237,6 +237,27 @@ fn each_view_s_footer_names_its_keys_and_the_period_s_load() {
 }
 
 #[test]
+fn plan_day_and_week_read_one_total_for_this_week() {
+    let mut events = week();
+    events.push(timed(
+        "next",
+        "Next week's review",
+        day(10, 5),
+        (10, 0),
+        (12, 0),
+    ));
+    let tuesday = day(9, 29);
+    let summary = |view| screen(&frame(view, tuesday, &events), &mac()).summary;
+    assert_eq!(summary(GridView::Week), "This week: 2h 45m meetings");
+    assert_eq!(
+        summary(GridView::Plan),
+        summary(GridView::Week),
+        "Plan's columns reach next Monday, but its footer counts this week"
+    );
+    assert_eq!(summary(GridView::Day), summary(GridView::Week));
+}
+
+#[test]
 fn an_empty_period_says_so_over_the_grid() {
     let screen = screen(&frame(GridView::Week, day(11, 16), &[]), &mac());
     assert_eq!(screen.empty.as_deref(), Some("Nothing on week 47."));

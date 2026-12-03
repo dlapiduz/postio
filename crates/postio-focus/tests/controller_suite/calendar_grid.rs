@@ -2114,6 +2114,24 @@ fn free_times_are_never_offered_before_the_days_that_were_read() {
 }
 
 #[test]
+fn return_in_the_invitation_popover_opens_its_message_in_mail() {
+    let mut focus = gtk_invited();
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let screen = drawn(&read_detail(&mut focus, &opened, Some(42))).expect("drawn");
+    assert!(screen.invitation.is_some(), "the popover first");
+
+    let mail = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    assert!(
+        asks(&mail).iter().any(
+            |(_, request)| matches!(request, Request::FindMessage(found) if found.get() == 42)
+        ),
+        "the invitation's message is found: {:?}",
+        asks(&mail)
+    );
+    assert_eq!(focus.section(), Section::Mail, "and shown in Mail");
+}
+
+#[test]
 fn turning_an_account_s_calendars_off_asks_the_host_then_reads_the_pane_again() {
     let mut focus = gtk();
     let _ = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);

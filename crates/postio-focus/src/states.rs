@@ -163,7 +163,7 @@ impl FocusController {
 
     fn show_state(&mut self) -> Vec<Step> {
         let statuses = self.states.trackers.statuses(&self.states.tracked);
-        let banner = focus_state::banner(&statuses, &self.states.facts);
+        let banner = focus_state::banner(&statuses, &self.states.facts, self.now().timestamp());
         let account = match banner {
             Some(Banner::SignIn { .. }) => refused(&statuses, &self.states.facts),
             _ => None,
@@ -177,6 +177,17 @@ impl FocusController {
         steps.extend(self.show_label(&statuses));
         steps.extend(self.show_empty());
         steps
+    }
+
+    pub(crate) fn throttle_tick(&mut self) -> Vec<Step> {
+        let statuses = self.states.trackers.statuses(&self.states.tracked);
+        if statuses
+            .iter()
+            .any(|(_, status)| status.throttled_since.is_some())
+        {
+            return self.show_state();
+        }
+        Vec::new()
     }
 
     pub(crate) fn relabel(&mut self) -> Vec<Step> {
