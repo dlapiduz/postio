@@ -1670,5 +1670,15 @@ pub fn question_mark_opens_the_key_map_from_the_calendar() {
             "the calendar's own keys are on it: {:?}",
             titles()
         );
+        let dialog = window.key_map().expect("the key map");
+        let groups: Vec<String> = support::with_class(&dialog, "focus-keymap-group-title")
+            .iter()
+            .map(|title| support::texts(title).join(" "))
+            .collect();
+        assert_eq!(
+            groups.first().map(String::as_str),
+            Some("Calendar"),
+            "the place the person is in comes first: {groups:?}"
+        );
     });
 }

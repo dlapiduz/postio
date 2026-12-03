@@ -6202,7 +6202,11 @@ impl FocusWindow {
     }
 
     fn show_key_map(&self) {
-        let dialog = crate::keymap_dialog::build(&self.keymap());
+        let lead = self
+            .calendar()
+            .is_some()
+            .then_some(postio_ui::keymap_sheet::Group::Calendar);
+        let dialog = crate::keymap_dialog::build_leading(&self.keymap(), lead);
         dialog.set_widget_name(KEY_MAP);
         crate::motion::keep_to_budget(&dialog);
         dialog.present(Some(self));

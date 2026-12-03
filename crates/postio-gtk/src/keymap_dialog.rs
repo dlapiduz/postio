@@ -13,6 +13,11 @@ const WIDTH: i32 = 1100;
 const HEIGHT: i32 = 760;
 
 pub fn build(keymap: &Keymap) -> adw::Dialog {
+    build_leading(keymap, None)
+}
+
+/// `lead` is the group of the place the person is in, so its keys come first.
+pub fn build_leading(keymap: &Keymap, lead: Option<keymap_sheet::Group>) -> adw::Dialog {
     let title = gtk::Label::new(Some(keymap_sheet::TITLE));
     title.add_css_class("focus-keymap-heading");
     let subtitle = gtk::Label::new(Some(keymap_sheet::SUBTITLE));
@@ -47,11 +52,12 @@ pub fn build(keymap: &Keymap) -> adw::Dialog {
 
     // Less what the registry keeps off Linux, so the sheet never teaches a key this app does not
     // answer.
-    let map = keymap_sheet::key_map_on(
+    let mut map = keymap_sheet::key_map_on(
         keymap,
         postio_core::Frontend::Focus,
         postio_config::paths::Platform::Freedesktop,
     );
+    map.sort_by_key(|(group, _)| Some(*group) != lead);
     let columns = gtk::Box::new(gtk::Orientation::Horizontal, S6);
     columns.set_homogeneous(true);
     columns.set_vexpand(true);
