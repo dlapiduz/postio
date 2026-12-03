@@ -1933,10 +1933,12 @@ impl SettingsPanel {
         said.set_valign(gtk::Align::Center);
         line.append(&said);
         outer.append(&line);
-        if row.state != SyncState::Waiting {
-            line.append(&self.turn_off_button(row.account, hooks));
-        }
+        let turn_off =
+            (row.state != SyncState::Waiting).then(|| self.turn_off_button(row.account, hooks));
         let Some(action) = row.action else {
+            if let Some(turn_off) = &turn_off {
+                line.append(turn_off);
+            }
             return outer;
         };
         let button = gtk::Button::with_label(action.label());
@@ -1952,6 +1954,9 @@ impl SettingsPanel {
         button.set_valign(gtk::Align::Center);
         button.set_widget_name(&format!("calendar-sync:{}", action.label()));
         line.append(&button);
+        if let Some(turn_off) = &turn_off {
+            line.append(turn_off);
+        }
         match action {
             SyncAction::SyncNow => {
                 let sync_now = hooks.map(|hooks| Rc::clone(&hooks.sync_now));

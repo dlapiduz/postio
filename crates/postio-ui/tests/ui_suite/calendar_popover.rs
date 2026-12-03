@@ -144,7 +144,7 @@ fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
             .map(|(_, label)| label.as_str())
             .collect::<Vec<_>>(),
         [
-            "Not for new events",
+            "Not chosen for a time",
             "New events 9:00\u{2013}18:00 on weekdays",
             "New events outside work hours"
         ]

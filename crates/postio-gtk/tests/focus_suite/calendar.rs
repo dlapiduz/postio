@@ -714,11 +714,15 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
             panel.calendars_texts()
         );
 
-        panel.test_choose_calendar("default", "On this computer", "Default outside work hours");
+        panel.test_choose_calendar(
+            "default",
+            "On this computer",
+            "New events outside work hours",
+        );
         assert!(
             crate::settle_until(async || panel
                 .calendars_texts()
-                .contains(&"default outside work hours".to_owned()))
+                .contains(&"New events outside work hours".to_owned()))
             .await,
             "the row says which default it is: {:?}",
             panel.calendars_texts()
