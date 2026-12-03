@@ -6,11 +6,18 @@ import SwiftUI
 @main
 struct PostioApp: App {
     @State private var engine = Engine()
-    @State private var settings = SettingsStore(path: (try? settingsPath()) ?? "")
+    @State private var settings: SettingsStore
+    @State private var shortcuts: ShortcutsSettingsModel
     @Environment(\.scenePhase) private var phase
     // `onOpenURL` only fires for an existing scene, and a `mailto:` click is how Postio is often
     // launched.
     @NSApplicationDelegateAdaptor(URLHandler.self) private var urls
+
+    init() {
+        let settings = SettingsStore(path: (try? settingsPath()) ?? "")
+        _settings = State(wrappedValue: settings)
+        _shortcuts = State(wrappedValue: ShortcutsSettingsModel(engine: settings))
+    }
 
     var body: some Scene {
         WindowGroup("Postio") {
@@ -23,6 +30,7 @@ struct PostioApp: App {
                     urls.write = { engine.write(mailto: $0) }
                     urls.follow = { engine.follow($0) }
                     urls.stop = { engine.shutdown() }
+                    engine.shortcutRecorderPress = { reduced in shortcuts.press(reduced) }
                 }
         }
         .onChange(of: phase) { _, now in
@@ -41,7 +49,7 @@ struct PostioApp: App {
         // `Window`, not the `Settings` scene: the scene opens only by a selector that reached no
         // handler here (#1261), while `openWindow` is a call.
         Window("Settings", id: WindowId.settings) {
-            SettingsWindow(engine: engine, settings: settings)
+            SettingsWindow(engine: engine, settings: settings, shortcuts: shortcuts)
         }
         .defaultSize(width: 900, height: 560)
         .windowResizability(.contentSize)
@@ -67,6 +75,7 @@ extension SessionPhase {
 private struct SettingsWindow: View {
     let engine: Engine
     let settings: SettingsStore
+    let shortcuts: ShortcutsSettingsModel
 
     var body: some View {
         SettingsPaneView(
@@ -80,6 +89,7 @@ private struct SettingsWindow: View {
             session: engine.session,
             contacts: engine.contactsSettings,
             section: engine.settingsSection,
+            shortcuts: shortcuts,
             run: engine.session == nil ? nil : { command in engine.runFromSettings(command) }
         )
         .preferredColorScheme(engine.colorScheme)

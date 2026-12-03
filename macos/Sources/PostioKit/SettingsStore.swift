@@ -160,6 +160,29 @@ public final class SettingsStore {
         write { try settingsAddFilter(text: $0, key: key, query: query) }
     }
 
+    public func shortcuts(query: String) -> [ShortcutSectionFfi] {
+        settingsShortcuts(text: text, query: query)
+    }
+
+    public func checkShortcut(command: String, binding: String) -> ShortcutVerdictFfi {
+        settingsShortcutCheck(text: text, command: command, binding: binding)
+    }
+
+    public func assignShortcut(command: String, binding: String) {
+        reload()
+        write { try settingsShortcutAssign(text: $0, command: command, binding: binding) }
+    }
+
+    public func resetShortcut(command: String) {
+        reload()
+        write { try settingsShortcutReset(text: $0, command: command) }
+    }
+
+    public func resetAllShortcuts() {
+        reload()
+        write { try settingsShortcutsResetAll(text: $0) }
+    }
+
     private func write(_ patch: (String) throws -> String) {
         do {
             try settingsSave(path: path, text: patch(text))
