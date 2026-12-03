@@ -260,6 +260,11 @@ impl BodyView {
         view
     }
 
+    #[cfg(feature = "test-hooks")]
+    pub fn set_deadline(&self, deadline: Duration) {
+        self.imp().deadline.set(deadline);
+    }
+
     /// Shows `content` from its top, with nothing of the last message drawn over it: a darkening is
     /// scoped to one message and a single message's scope is the empty string, so a kept one would
     /// darken every later one.
