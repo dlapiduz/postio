@@ -12,7 +12,7 @@ postio-core 556
 postio-dav 5
 postio-demo 37
 postio-extract 86
-postio-ffi 1238
+postio-ffi 1236
 postio-focus 561
 postio-gmail 43
 postio-gtk 1282

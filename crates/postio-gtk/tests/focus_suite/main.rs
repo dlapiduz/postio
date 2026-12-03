@@ -1718,6 +1718,20 @@ pub fn settle() {
     });
 }
 
+/// Layout waits on the frame clock, which `settle` cannot run: sizes read before it are stale.
+pub async fn settle_frames(widget: &impl gtk::prelude::IsA<gtk::Widget>, frames: i64) -> bool {
+    use gtk::prelude::*;
+    let Some(clock) = widget.frame_clock() else {
+        return false;
+    };
+    let wanted = clock.frame_counter() + frames;
+    settle_until(async || {
+        widget.queue_draw();
+        clock.frame_counter() >= wanted
+    })
+    .await
+}
+
 pub async fn settle_for(least: std::time::Duration) {
     let started = std::time::Instant::now();
     settle_until(async || started.elapsed() >= least).await;
