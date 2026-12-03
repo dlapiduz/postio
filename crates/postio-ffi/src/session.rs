@@ -2951,7 +2951,7 @@ impl Session {
     ) -> crate::RemoteAttachFfi {
         let refused =
             |refusal: &postio_ui::compose::RemoteRefusal| crate::RemoteAttachFfi::Refused {
-                words: postio_ui::compose::remote_refusal(
+                words: postio_ui::compose::remote_refusal_with_key(
                     refusal,
                     &postio_ui::compose::remote_host(&href),
                     &key,
