@@ -606,6 +606,10 @@ commands! {
     } => "save_and_send_event",
     EmailAttendees => "email_attendees",
     RescheduleEvent => "reschedule_event",
+    ProposeTime {
+        event: Option<EventTarget> = None,
+        start: Option<jiff::Timestamp> = None,
+    } => "propose_time",
     JoinCall => "join_call",
     CalendarsPopover => "calendars_popover",
     ToggleCalendar1 => "toggle_calendar_1",

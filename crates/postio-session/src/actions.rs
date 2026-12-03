@@ -89,6 +89,7 @@ pub const WIRED: &[CommandId] = &[
     CommandId::TentativeInvite,
     CommandId::SaveEvent,
     CommandId::SaveAndSendEvent,
+    CommandId::ProposeTime,
 ];
 
 /// How long `Command::Snooze` hides a message when it names no time.
@@ -1740,6 +1741,13 @@ impl Actions {
             Command::TentativeEvent { event } => {
                 self.answer_event(event, postio_calendar::Answer::Tentative)
                     .await?
+            }
+            Command::ProposeTime {
+                event: Some(event),
+                start: Some(start),
+            } => self.propose_time(event, *start).await?,
+            Command::ProposeTime { .. } => {
+                return Err(CommandError::rejected("Pick a time to propose"));
             }
             Command::MoveEventTo {
                 event,

@@ -741,7 +741,10 @@ impl FocusController {
             return Some(self.quick_open());
         }
         if id == C::RescheduleEvent {
-            return Some(self.reschedule());
+            return Some(self.reschedule(None));
+        }
+        if id == C::ProposeTime {
+            return Some(self.propose());
         }
         if id == C::CalendarsPopover {
             self.grids.popover = true;
@@ -990,8 +993,10 @@ impl FocusController {
             Err(error) => tracing::warn!(%error, "the ringed event's detail was not read"),
         }
         let mut steps = Vec::new();
-        if let Some(id) = grid.answer_when_read.take() {
-            steps.extend(self.grid_answer(id));
+        match grid.answer_when_read.take() {
+            Some(CommandId::ProposeTime) => steps.extend(self.propose()),
+            Some(id) => steps.extend(self.grid_answer(id)),
+            None => {}
         }
         steps.extend(self.draw_grid());
         steps
@@ -1089,7 +1094,31 @@ fn notice(text: String) -> Step {
 }
 
 impl FocusController {
-    fn reschedule(&mut self) -> Vec<Step> {
+    fn propose(&mut self) -> Vec<Step> {
+        let Some(grid) = self.grids.state.as_mut() else {
+            return Vec::new();
+        };
+        let Some(detail) = grid.detail_of_ring() else {
+            grid.answer_when_read = Some(CommandId::ProposeTime);
+            return self.want_detail();
+        };
+        match &detail.role {
+            postio_model::calendar::EventRole::Guest { organiser } => {
+                let to = organiser
+                    .name
+                    .clone()
+                    .filter(|name| !name.trim().is_empty())
+                    .unwrap_or_else(|| organiser.address.clone());
+                self.reschedule(Some(to))
+            }
+            _ => vec![Step::Show(Intent::Toast {
+                text: "This event is yours, so move it with v instead".to_owned(),
+                kind: crate::ToastKind::Notice,
+            })],
+        }
+    }
+
+    fn reschedule(&mut self, proposing_to: Option<String>) -> Vec<Step> {
         let Some(grid) = self.grids.state.as_ref() else {
             return Vec::new();
         };
@@ -1135,7 +1164,11 @@ impl FocusController {
             return Vec::new();
         };
         if let Some(calendar) = self.calendar.as_mut() {
-            let mut mover = crate::event_editor::Editor::rescheduling(&entry, &slots);
+            let mut mover = if let Some(to) = &proposing_to {
+                crate::event_editor::Editor::proposing(&entry, &slots, to)
+            } else {
+                crate::event_editor::Editor::rescheduling(&entry, &slots)
+            };
             if let Some(detail) = calendar.open.as_ref() {
                 mover.knowing(&detail.role);
             }

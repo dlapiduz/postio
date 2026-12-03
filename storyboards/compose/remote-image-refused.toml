@@ -26,8 +26,8 @@ expect  = "The body is Markdown."
 
 [[step]]
 type    = "The chart: ![sales](https://unreachable.example/sales.png)"
-check   = { app.focus.composer.not_attached = 1, app.focus.composer.image_rows = "unreachable.example" }
-expect  = "The picture is not fetched: a row under the body, \"Not attached yet\", names \"sales\" from unreachable.example, and a line before Send says it would go as a link."
+check   = { app.focus.composer.not_attached = 1, app.focus.composer.image_rows = "from unreachable.example" }
+expect  = "The picture is not fetched: a row under the body, \"Not attached yet\", says \"from unreachable.example\" beside \"sales\", the words the chip uses, and a line before Send says it would go as a link."
 
 [[step]]
 command = "toggle_markdown_source"
@@ -38,6 +38,6 @@ expect  = "In the rich view the address is a chip at its place in the line."
 command = "attach_remote_image"
 
 [[step]]
-wait    = { until = { app.focus.composer.image_rows = "Couldn't download from unreachable.example · it did not answer · Try again ctrl+alt+i" } }
+wait    = { until = { app.focus.composer.image_rows = "Couldn't download from unreachable.example · it did not answer" } }
 check   = { app.focus.composer.not_attached = 1, app.focus.composer.attachments = "", app.focus.composer.pictures = "" }
-expect  = "The row now reads \"Couldn't download from unreachable.example · it did not answer · Try again ctrl+alt+i\": the host, the reason and the key to try again, in the row's own place. No picture appeared, nothing is attached, and the address is still there as a link, so the message can still be sent."
+expect  = "The row now reads \"Couldn't download from unreachable.example · it did not answer\" in the label's own grey, a step darker than the dim host line it replaced, on one line, and its button says \"Try again\" with the key. No picture appeared, nothing is attached, and the address is still there as a link, so the message can still be sent."

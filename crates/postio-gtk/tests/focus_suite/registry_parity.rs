@@ -35,6 +35,7 @@ const NOT_YET: &[&str] = &[
     "save_and_send_event",
     "email_attendees",
     "reschedule_event",
+    "propose_time",
     "join_call",
     "calendars_popover",
     "toggle_calendar_1",

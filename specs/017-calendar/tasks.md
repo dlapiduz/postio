@@ -316,7 +316,7 @@ tasks below. Each line says why.
 - [ ] T059 [US2] [US6] Write failing cases, then add `DetailPanel` and `InvitationPopover` in `crates/postio-ui/src/calendar/` (data-model): the roles (organiser, guest, invited, read-only), the countdown on a fake clock, Overlaps from T051's clash read, invited and going. Add the related-mail read in `crates/postio-host/src/calendar/` (the invitation's thread, then threads with the same participants and subject), counted
 - [ ] T060 [US2] Write failing cases in `crates/postio-host/tests/host_suite/calendar_verbs.rs` (`contracts/event-verbs.md`), then implement them:
   - `reschedule_event`: free slots from local occurrences, no connection; built: `r` opens the move prompt filled with the first free half hour of the event's length in working hours (`postio_ui::calendar::slots::free_slots`, from the loaded range), and lists it and the next two;
-  - `propose_time`: an iTIP `COUNTER` built in `crates/postio-calendar/src/`, sent after the undo window;
+  - `propose_time`: an iTIP `COUNTER` built in `crates/postio-calendar/src/`, sent after the undo window; built: `p` opens the same prompt as Reschedule, headed Propose a time; Return queues one COUNTER to the organiser behind the undo window and leaves the event; on an event the person organises it says to move it instead. Day's panel offers it to a guest;
   - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line; built: the link is the first https link on a known meeting host in the location, then the notes (`postio_calendar::call_link`); Day's panel offers Join, and GTK opens it through its launcher. A `CONFERENCE` property is not read yet;
   - `email_attendees` on `E`; a guest's writes to the organiser;
   - a guest's edit: reply, reminders and `events.private_note`, which never reaches the object, a PUT or a message;
@@ -461,3 +461,14 @@ Phases 1-9 (built) ─▶ Phase 10: T051, T039 ─▶ T052 ─▶ T040, T042 ─
    accounts' surfaces and the per-field conflict (Phase 13).
 4. Then Google (Phase 14), after S4.
 5. Tasks wait for the maintainer (Phase 15).
+
+## Phase 17: Convergence
+
+Linux and shared Rust only. The Mac's tasks (T047, T048, T050, T062, T067, T072's picker, T071's dialog) keep their own lines above; Google (Phase 14) and Tasks (Phase 15) stay held.
+
+- [ ] T084 [US2] Land `propose_time`: the iTIP `COUNTER` builder, `p` on a guest's event opening a proposal prompt, the controller case and `storyboards/calendar/propose-time.toml`, from `feature/cal-propose-counter` per T060 (partial)
+- [ ] T085 [US2] Read the iCalendar `CONFERENCE` property as a call link in `postio_calendar::call_link`, ahead of the location and the notes, with a case in `crates/postio-calendar/` per T060 (partial)
+- [ ] T086 [US3] Tell a scheduling server not to notify the guests when the organiser turns "email the guests" off (`SCHEDULE-AGENT=NONE` on the attendees, or the server's header), with a case in `crates/postio-host/tests/host_suite/calendar_verbs.rs` per T072 (missing)
+- [ ] T087 [US3] On a guest's event, `v` and `#` offer Propose and Decline rather than the organiser's Move and Delete, with controller cases per T072 (partial)
+- [ ] T088 [US3] [US4] Choose a cell of the per-field conflict table with the pointer in `crates/postio-gtk/src/calendar/grid.rs`, with a GTK case per T071 (partial)
+- [ ] T089 [US6] `cheat_sheet` (`?`) opens the keyboard sheet in the Calendar contexts, with a controller case and the registry's contexts widened, per T052 (partial)

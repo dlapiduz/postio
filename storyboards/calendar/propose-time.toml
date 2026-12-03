@@ -1,0 +1,41 @@
+# `p` proposes a new time for an event the person was invited to (spec 017
+# T060). On their own event it says to move it instead. On an invitation the
+# prompt names the event and its organiser, is filled with the first free time
+# of the event's length with the others listed, and says Return sends it by
+# email. `Esc` sends nothing; the event never moves.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T060" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+id      = "own"
+key     = "p"
+check   = { notice.text = "This event is yours, so move it with v instead" }
+expect  = "Dentist is the person's own event, so no prompt opens: a notice says it is yours and to move it with v instead."
+
+[[step]]
+key     = "l"
+check   = { app.focus.calendar.anchor = { changed = true } }
+
+[[step]]
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+
+[[step]]
+id      = "asked"
+key     = "p"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "A prompt headed “Propose a new time for Design sync to Hollis Varga” opens over Plan, its start filled with the first free time of the same length, a dim “Free:” line naming it and the next two, and its keys teaching Tab for the next free time and Return to send by email."
+
+[[step]]
+id      = "nothing-sent"
+key     = "Escape"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "The prompt closes; nothing was proposed and Design sync is where it was."

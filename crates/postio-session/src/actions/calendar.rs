@@ -340,6 +340,25 @@ impl Actions {
         queue_notice(connection, &account, &identity, notice, now).await
     }
 
+    async fn quieted(
+        &self,
+        connection: &Connection,
+        before: &HeldEvent,
+        object: &[u8],
+        tell_guests: bool,
+    ) -> Result<Vec<u8>, CommandError> {
+        let schedules = CalendarRepository::new(connection)
+            .list()
+            .await
+            .map_err(store_failure)?
+            .into_iter()
+            .any(|known| known.id == before.calendar && known.schedules);
+        if tell_guests || !schedules {
+            return Ok(object.to_vec());
+        }
+        postio_calendar::quiet(object).map_err(refused)
+    }
+
     async fn tell_guests(
         &self,
         connection: &Connection,
@@ -404,6 +423,81 @@ impl Actions {
         let draft = queue_notice(connection, &account, &identity, notice, now).await?;
         tracing::info!(event = before.id.get(), "told an event's guests");
         Ok(Some(draft))
+    }
+
+    pub(super) async fn propose_time(
+        &self,
+        target: &EventTarget,
+        start: Timestamp,
+    ) -> Result<Changed, CommandError> {
+        let now = super::now();
+        let (connection, _permit) = self.connect().await?;
+        let before = held(&connection, target.occurrence.event).await?;
+        let invitation = postio_calendar::parse(&before.object).map_err(refused)?;
+        let organiser = invitation
+            .organizer
+            .clone()
+            .ok_or_else(|| CommandError::rejected("That event has no organiser to ask"))?;
+        let accounts = AccountRepository::new(&connection)
+            .list_enabled()
+            .await
+            .map_err(store_failure)?;
+        if accounts
+            .iter()
+            .any(|account| account.owns_address(&organiser))
+        {
+            return Err(CommandError::rejected(
+                "You organise this event, so move it instead",
+            ));
+        }
+        let (account, identity, attendee) = accounts
+            .iter()
+            .find_map(|account| {
+                invitation.attendees.iter().find_map(|listed| {
+                    if !account.owns_address(&listed.address) {
+                        return None;
+                    }
+                    let identity = account
+                        .identities
+                        .iter()
+                        .find(|identity| identity.address.same_address(&listed.address))
+                        .or_else(|| account.default_identity())?;
+                    Some((account, identity, listed.address.clone()))
+                })
+            })
+            .ok_or_else(|| {
+                CommandError::rejected(
+                    "That event does not invite an address you send from, so there is nobody \
+                     to propose as",
+                )
+            })?;
+        let occurrence = CalendarRepository::new(&connection)
+            .occurrence(target.occurrence)
+            .await
+            .map_err(store_failure)?
+            .ok_or_else(|| CommandError::rejected("That event has changed since"))?;
+        let length = occurrence.end.duration_since(occurrence.start);
+        let ics = postio_calendar::counter(&invitation, &attendee, start, start + length);
+        let title = invitation.summary.clone().unwrap_or_default();
+        let draft = queue_notice(
+            &connection,
+            account,
+            identity,
+            Notice {
+                to: vec![organiser],
+                subject: format!("New time proposed: {title}"),
+                text: format!("{} proposes a new time for {title}.", sender_name(identity)),
+                ics,
+            },
+            now,
+        )
+        .await?;
+        tracing::info!(event = before.id.get(), "proposed a new time");
+        Ok(Changed {
+            kind: UndoKind::ProposeTime,
+            inverse: vec![Command::CancelSend { draft: Some(draft) }],
+            lasts: Some(RSVP_WINDOW),
+        })
     }
 
     pub(super) async fn answer_event(
@@ -533,7 +627,12 @@ impl Actions {
         let scope = scope_of(target, scope, before.recurs)?;
         let rest = postio_calendar::remove(&before.object, &scope).map_err(refused)?;
         let mut inverse = match &rest {
-            Some(rest) => self.replace(&connection, &before, rest, None, now).await?,
+            Some(rest) => {
+                let rest = self
+                    .quieted(&connection, &before, rest, tell_guests)
+                    .await?;
+                self.replace(&connection, &before, &rest, None, now).await?
+            }
             None => {
                 let change = record(
                     &connection,
@@ -597,14 +696,11 @@ impl Actions {
             &jiff::tz::TimeZone::system(),
         )
         .map_err(refused)?;
+        let object = self
+            .quieted(&connection, &before, &edited.object, tell_guests)
+            .await?;
         let mut inverse = self
-            .replace(
-                &connection,
-                &before,
-                &edited.object,
-                edited.split.as_deref(),
-                now,
-            )
+            .replace(&connection, &before, &object, edited.split.as_deref(), now)
             .await?;
         let told = if tell_guests {
             self.tell_guests(

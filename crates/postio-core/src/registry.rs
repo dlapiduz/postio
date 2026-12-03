@@ -2777,6 +2777,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::ProposeTime,
+        title: "Propose a time",
+        default_binding: "p",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::JoinCall,
         title: "Join the call",
         default_binding: "mod+j",
@@ -3101,6 +3109,7 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
                         | C::RescheduleEvent
+                        | C::ProposeTime
                         | C::JoinCall
                         | C::CalendarsPopover
                         | C::ToggleCalendar1
@@ -3196,7 +3205,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 32] = [
+    const NOT_ON_THE_MAC: [CommandId; 33] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
@@ -3210,6 +3219,7 @@ mod tests {
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
         CommandId::RescheduleEvent,
+        CommandId::ProposeTime,
         CommandId::JoinCall,
         CommandId::CalendarsPopover,
         CommandId::ToggleCalendar1,

@@ -2237,3 +2237,73 @@ fn a_sync_read_answered_after_a_newer_one_is_not_drawn() {
         "the account turned off in between stays gone"
     );
 }
+
+#[test]
+fn the_keyboard_sheet_opens_over_the_grids() {
+    let mut focus = gtk();
+
+    let effects = run(&mut focus, CommandId::CheatSheet);
+
+    assert!(
+        shown(&effects)
+            .iter()
+            .any(|intent| matches!(intent, Intent::OpenKeyMap)),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn p_reads_the_event_then_offers_a_guest_free_times_and_return_proposes_the_first() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::ProposeTime), &NoRows);
+    assert!(
+        editor_of(&asked).is_none(),
+        "who organises it is read first"
+    );
+    let read = read_as(
+        &mut focus,
+        &asked,
+        postio_model::calendar::EventRole::Guest {
+            organiser: postio_model::EmailAddress::new(Some("Lena Park"), "lena@example.com"),
+        },
+    );
+    let prompt = editor_of(&read).expect("the prompt, filled in");
+    assert_eq!(
+        prompt.heading,
+        "Propose a new time for 1:1 Ada Moreno to Lena Park"
+    );
+    assert_eq!(prompt.suggestions.len(), 3, "{:?}", prompt.suggestions);
+    assert!(
+        prompt.keys.iter().any(|hint| hint.label == "send by email"),
+        "Return says it sends mail: {:?}",
+        prompt.keys
+    );
+
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [
+        postio_core::Command::ProposeTime {
+            event: Some(event),
+            start: Some(start),
+        },
+    ] = &posted(&effects)[..]
+    else {
+        panic!("one proposal and no move: {:?}", posted(&effects));
+    };
+    assert_eq!(event.occurrence.event, EventId::new(2));
+    assert_eq!(*start, local(9, 28, 11, 30));
+}
+
+#[test]
+fn p_on_the_person_s_own_event_says_to_move_it() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::ProposeTime), &NoRows);
+    let read = read_as(&mut focus, &asked, organises());
+    assert!(editor_of(&read).is_none(), "no proposal prompt");
+    assert!(
+        shown(&read).iter().any(|intent| matches!(
+            intent,
+            Intent::Toast { text, .. } if text == "This event is yours, so move it with v instead"
+        )),
+        "{read:?}"
+    );
+}

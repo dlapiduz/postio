@@ -71,9 +71,10 @@ impl WriteGate {
     /// worker.
     pub async fn acquire(&self, priority: WritePriority) -> WritePermit {
         // Registered before the first look, so a background writer checking in between sees us.
-        if priority == WritePriority::Interactive {
+        let mut queued = (priority == WritePriority::Interactive).then(|| {
             self.lock().interactive_waiting += 1;
-        }
+            LeavesTheLineWhenDropped(Arc::clone(&self.inner))
+        });
         #[cfg(feature = "test-support")]
         crate::test_support::gate_log::requested(priority);
         loop {
@@ -90,8 +91,9 @@ impl WriteGate {
                 };
                 if free {
                     state.held = true;
-                    if priority == WritePriority::Interactive {
+                    if let Some(queued) = queued.take() {
                         state.interactive_waiting -= 1;
+                        std::mem::forget(queued);
                     }
                     drop(state);
                     #[cfg(feature = "test-support")]
@@ -124,6 +126,17 @@ impl WriteGate {
             .state
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
+    }
+}
+
+struct LeavesTheLineWhenDropped(Arc<GateInner>);
+
+impl Drop for LeavesTheLineWhenDropped {
+    fn drop(&mut self) {
+        let mut state = self.0.state.lock().unwrap_or_else(PoisonError::into_inner);
+        state.interactive_waiting -= 1;
+        drop(state);
+        self.0.free.notify_waiters();
     }
 }
 
