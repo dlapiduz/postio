@@ -233,6 +233,13 @@ fn two_columns(left: &impl IsA<gtk::Widget>, right: &impl IsA<gtk::Widget>) -> g
 
 /// Removes rows only: a list can hold a popover too (the account rows' menu), which `remove_all`
 /// would try to remove as a row forever. Stops at a row the list no longer parents.
+#[derive(Debug, Clone)]
+pub(crate) enum KeyNote {
+    Second(String),
+    Invalid(String),
+    Ask { binding: String, question: String },
+}
+
 fn clear_rows(list: &gtk::ListBox) {
     while let Some(row) = list.row_at_index(0) {
         if row.parent().as_ref() != Some(list.upcast_ref::<gtk::Widget>()) {
@@ -564,7 +571,8 @@ mod imp {
         pub keys_list: gtk::ListBox,
         pub keys_scroller: gtk::ScrolledWindow,
         pub capturing: RefCell<Option<CommandId>>,
-        pub capture_conflict: RefCell<Option<(CommandId, String)>>,
+        pub recorder: RefCell<postio_ui::shortcuts::Recorder>,
+        pub(super) key_note: RefCell<Option<(CommandId, super::KeyNote)>>,
         pub capture_controller_installed: Cell<bool>,
     }
 
@@ -698,7 +706,8 @@ mod imp {
                 keys_list: gtk::ListBox::new(),
                 keys_scroller: gtk::ScrolledWindow::new(),
                 capturing: RefCell::new(None),
-                capture_conflict: RefCell::new(None),
+                recorder: RefCell::new(postio_ui::shortcuts::Recorder::default()),
+                key_note: RefCell::new(None),
                 capture_controller_installed: Cell::new(false),
             }
         }
@@ -3269,11 +3278,28 @@ impl SettingsPanel {
         let Ok(config) = Config::from_toml_str(&self.text()) else {
             return;
         };
+        if let Some(reset_all) = find_class(
+            imp.keyboard_pane.upcast_ref(),
+            "postio-settings-keys-reset-all",
+        ) {
+            reset_all.set_sensitive(!config.keys.is_empty());
+        }
         clear_rows(&imp.keys_list);
-        for spec in postio_core::registry::all()
-            .filter(|spec| spec.requires.offered_by(postio_core::Frontend::Focus))
-        {
-            imp.keys_list.append(&self.key_row(spec, &config.keys));
+        let page = postio_ui::shortcuts::page(
+            &config.keys,
+            postio_core::Frontend::Focus,
+            postio_config::paths::Platform::host(),
+            postio_ui::shortcuts::command_query(&imp.nav_query.borrow()),
+        );
+        if page.is_empty() {
+            imp.keys_list
+                .append(&keys_heading(postio_ui::shortcuts::NO_MATCHES));
+        }
+        for section in page {
+            imp.keys_list.append(&keys_heading(section.title));
+            for row in section.rows {
+                imp.keys_list.append(&self.key_row(&row));
+            }
         }
     }
 
@@ -3299,7 +3325,7 @@ impl SettingsPanel {
             glib::Propagation::Proceed,
             move |_, keyval, _, state| {
                 if panel.imp().capturing.borrow().is_none() {
-                    return glib::Propagation::Proceed;
+                    return panel.start_from_focused_keycap(keyval, state);
                 }
                 // Held one main-loop turn: this fires mid-propagation, and resolving synchronously
                 // makes `redraw_keys` tear down the widget
@@ -3315,62 +3341,61 @@ impl SettingsPanel {
         imp.keys_list.add_controller(capture);
     }
 
-    fn apply_keys_mutation(
-        &self,
-        mutate: impl FnOnce(&mut std::collections::BTreeMap<String, String>),
-    ) {
-        let original = self.text();
-        let Ok(mut config) = Config::from_toml_str(&original) else {
-            return;
-        };
-        let mut overrides = config.keys.overrides().clone();
-        mutate(&mut overrides);
-        *config.keys.overrides_mut() = overrides.clone();
-        match patch_keys(&original, &overrides) {
+    fn current_keys(&self) -> Option<postio_config::KeyBindings> {
+        Config::from_toml_str(&self.text())
+            .ok()
+            .map(|config| config.keys)
+    }
+
+    fn write_keys(&self, overrides: &postio_config::KeyBindings) {
+        match patch_keys(&self.text(), overrides) {
             Ok(patched) => self.imp().buffer.set_text(&patched),
             Err(error) => tracing::error!(%error, "could not patch [keys]: {error}"),
         }
     }
 
-    fn key_row(
-        &self,
-        spec: &postio_core::CommandSpec,
-        bindings: &postio_config::KeyBindings,
-    ) -> gtk::ListBoxRow {
-        let command = spec.id;
+    fn key_row(&self, shown: &postio_ui::shortcuts::Row) -> gtk::ListBoxRow {
+        use postio_ui::shortcuts as words;
+        let command = shown.command;
         let row = gtk::ListBoxRow::new();
         row.add_css_class("postio-settings-keys-row");
         row.set_selectable(false);
+        row.set_activatable(false);
 
-        let title = gtk::Label::new(Some(spec.title));
+        let title = gtk::Label::new(Some(shown.title));
         title.add_css_class("postio-settings-keys-title");
         title.set_xalign(0.0);
         title.set_hexpand(true);
 
-        let capturing = self
+        let capturing = *self.imp().capturing.borrow() == Some(command);
+        let note = self
             .imp()
-            .capturing
+            .key_note
             .borrow()
-            .is_some_and(|id| id == command);
-        let current = bindings
-            .binding(command.as_str())
-            .unwrap_or(spec.default_binding)
-            .to_owned();
-        // The keycap is the control (Design/screens/22), and while waiting it says `press a key…`
-        // in place of the key about to be lost.
-        let rebind = gtk::Button::with_label(if capturing {
-            "press a key…"
-        } else {
-            current.as_str()
+            .as_ref()
+            .filter(|(id, _)| *id == command)
+            .map(|(_, note)| note.clone());
+        let current = shown
+            .keys
+            .first()
+            .cloned()
+            .unwrap_or_else(|| words::NO_KEY.to_owned());
+        // The keycap is the control (Design/screens/22); while listening it says so in place of
+        // the key about to be lost.
+        let rebind = gtk::Button::with_label(match (&note, capturing) {
+            (Some(KeyNote::Second(first)), true) => first.as_str(),
+            (_, true) => words::RECORDING,
+            _ => current.as_str(),
         });
         rebind.add_css_class("postio-settings-keys-binding");
+        rebind.set_widget_name(command.as_str());
         rebind.set_valign(gtk::Align::Center);
         if capturing {
             rebind.add_css_class("postio-settings-keys-capturing");
         }
-        rebind.update_property(&[gtk::accessible::Property::Label(&format!(
-            "Rebind {}, currently {current}",
-            spec.title
+        rebind.update_property(&[gtk::accessible::Property::Label(&words::rebind_label(
+            shown.title,
+            &shown.keys,
         ))]);
         rebind.connect_clicked(glib::clone!(
             #[weak(rename_to = panel)]
@@ -3378,83 +3403,260 @@ impl SettingsPanel {
             move |_| panel.toggle_capture(command)
         ));
 
-        let conflict_text = self
-            .imp()
-            .capture_conflict
-            .borrow()
-            .as_ref()
-            .filter(|(id, _)| *id == command)
-            .map(|(_, message)| message.clone());
-        let conflict = gtk::Label::new(conflict_text.as_deref());
-        conflict.add_css_class("postio-settings-keys-conflict");
-        conflict.set_xalign(0.0);
-        conflict.set_wrap(true);
-        conflict.set_visible(conflict_text.is_some());
+        let reset = gtk::Button::with_label(words::RESET);
+        reset.add_css_class("postio-settings-keys-reset");
+        crate::widgets::button::style(
+            &reset,
+            crate::widgets::button::Kind::Ghost,
+            crate::widgets::button::Size::Small,
+        );
+        reset.set_valign(gtk::Align::Center);
+        reset.set_visible(shown.changed);
+        reset.update_property(&[gtk::accessible::Property::Label(&words::reset_label(
+            shown.title,
+        ))]);
+        reset.connect_clicked(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| panel.reset_key(command)
+        ));
+
+        let note_text = match &note {
+            Some(KeyNote::Second(first)) => Some(words::second_key_hint(first)),
+            Some(KeyNote::Invalid(reason)) => Some(reason.clone()),
+            Some(KeyNote::Ask { question, .. }) => Some(question.clone()),
+            None if capturing => Some(words::RECORD_HINT.to_owned()),
+            None => None,
+        };
+        let note_label = gtk::Label::new(note_text.as_deref());
+        note_label.add_css_class("postio-settings-keys-note");
+        if matches!(note, Some(KeyNote::Ask { .. } | KeyNote::Invalid(_))) {
+            note_label.add_css_class("postio-settings-keys-question");
+        }
+        note_label.set_xalign(0.0);
+        note_label.set_wrap(true);
+        note_label.set_visible(note_text.is_some());
 
         let lines = gtk::Box::new(gtk::Orientation::Vertical, 2);
         lines.set_hexpand(true);
         lines.append(&title);
-        lines.append(&conflict);
+        lines.append(&note_label);
+        if let Some(KeyNote::Ask { binding, .. }) = note {
+            lines.append(&self.ask_buttons(command, binding));
+        }
+
+        let others = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
+        others.add_css_class("postio-settings-keys-others");
+        others.set_valign(gtk::Align::Center);
+        for key in shown.keys.iter().skip(1) {
+            others.append(&crate::widgets::keyhint::cap(key));
+        }
 
         let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         box_.add_css_class("postio-settings-keys-line");
         box_.append(&lines);
+        box_.append(&reset);
+        box_.append(&others);
         box_.append(&rebind);
         row.set_child(Some(&box_));
         row
+    }
+
+    fn ask_buttons(&self, command: CommandId, binding: String) -> gtk::Box {
+        use postio_ui::shortcuts as words;
+        let move_key = gtk::Button::new();
+        crate::widgets::keyhint::dress(&move_key, words::MOVE, Some("Return"));
+        move_key.add_css_class("postio-settings-keys-move");
+        crate::widgets::button::style(
+            &move_key,
+            crate::widgets::button::Kind::Secondary,
+            crate::widgets::button::Size::Small,
+        );
+        move_key.connect_clicked(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| panel.move_key(command, &binding)
+        ));
+        let cancel = gtk::Button::new();
+        crate::widgets::keyhint::dress(&cancel, words::CANCEL, Some("Escape"));
+        cancel.add_css_class("postio-settings-keys-cancel");
+        crate::widgets::button::style(
+            &cancel,
+            crate::widgets::button::Kind::Ghost,
+            crate::widgets::button::Size::Small,
+        );
+        cancel.connect_clicked(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |_| {
+                *panel.imp().key_note.borrow_mut() = None;
+                panel.redraw_keys();
+                panel.refocus_keycap(command);
+            }
+        ));
+        let buttons = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S2);
+        buttons.add_css_class("postio-settings-keys-ask");
+        buttons.append(&move_key);
+        buttons.append(&cancel);
+        buttons
     }
 
     fn toggle_capture(&self, command: CommandId) {
         let imp = self.imp();
         let already = *imp.capturing.borrow() == Some(command);
         *imp.capturing.borrow_mut() = if already { None } else { Some(command) };
-        *imp.capture_conflict.borrow_mut() = None;
+        *imp.recorder.borrow_mut() = postio_ui::shortcuts::Recorder::default();
+        *imp.key_note.borrow_mut() = None;
         self.redraw_keys();
-        if !already {
-            imp.keys_list.grab_focus();
-        }
+        self.refocus_keycap(command);
     }
 
-    /// `Escape` always cancels rather than becoming the binding, so "get me out" is distinct from
-    /// "bind Escape here".
     fn resolve_capture(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
-        let Some(command) = *self.imp().capturing.borrow() else {
+        use postio_ui::shortcuts::{Recording, Verdict};
+        let imp = self.imp();
+        let Some(command) = *imp.capturing.borrow() else {
             return;
         };
-        if keyval == gtk::gdk::Key::Escape {
-            *self.imp().capturing.borrow_mut() = None;
-            self.redraw_keys();
-            return;
-        }
         let Some(chord) = crate::keys::chord(keyval, state) else {
             return;
         };
-        let proposed = chord.to_string();
-
-        let original = self.text();
-        let Ok(config) = Config::from_toml_str(&original) else {
-            *self.imp().capturing.borrow_mut() = None;
+        let recorded = imp.recorder.borrow_mut().press(chord);
+        let binding = match recorded {
+            Recording::Second(first) => {
+                *imp.key_note.borrow_mut() = Some((command, KeyNote::Second(first)));
+                self.redraw_keys();
+                self.refocus_keycap(command);
+                return;
+            }
+            Recording::Cancelled => {
+                *imp.capturing.borrow_mut() = None;
+                *imp.key_note.borrow_mut() = None;
+                self.redraw_keys();
+                self.refocus_keycap(command);
+                return;
+            }
+            Recording::Done(binding) => binding,
+        };
+        *imp.capturing.borrow_mut() = None;
+        *imp.key_note.borrow_mut() = None;
+        let Some(keys) = self.current_keys() else {
             self.redraw_keys();
             return;
         };
-        if let Some(other) = postio_core::registry::binding_conflict(
-            command,
-            &proposed,
-            &config.keys,
-            postio_config::paths::Platform::host(),
-        ) {
-            *self.imp().capturing.borrow_mut() = None;
-            *self.imp().capture_conflict.borrow_mut() =
-                Some((command, format!("Already used by {}", other.title)));
-            self.redraw_keys();
-            return;
+        let platform = postio_config::paths::Platform::host();
+        match postio_ui::shortcuts::check(command, &binding, &keys, platform) {
+            Verdict::Free => {
+                self.write_keys(&postio_ui::shortcuts::assign(
+                    &keys, command, &binding, platform,
+                ));
+            }
+            Verdict::Unchanged => {}
+            Verdict::Invalid(reason) => {
+                *imp.key_note.borrow_mut() = Some((command, KeyNote::Invalid(reason)));
+            }
+            Verdict::Taken { question, .. } => {
+                *imp.key_note.borrow_mut() = Some((command, KeyNote::Ask { binding, question }));
+            }
         }
-
-        *self.imp().capturing.borrow_mut() = None;
-        self.apply_keys_mutation(move |overrides| {
-            overrides.insert(command.as_str().to_owned(), proposed);
-        });
         self.redraw_keys();
+        self.refocus_keycap(command);
+    }
+
+    /// Not through the button's activation, which would also hand this press to the recorder.
+    fn start_from_focused_keycap(
+        &self,
+        keyval: gtk::gdk::Key,
+        state: gtk::gdk::ModifierType,
+    ) -> glib::Propagation {
+        let starts = matches!(
+            keyval,
+            gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter | gtk::gdk::Key::space
+        ) && state.is_empty();
+        let focused = self.root().and_then(|root| root.focus());
+        let Some(keycap) =
+            focused.filter(|widget| starts && widget.has_css_class("postio-settings-keys-binding"))
+        else {
+            return glib::Propagation::Proceed;
+        };
+        let Ok(command) = keycap.widget_name().parse::<CommandId>() else {
+            return glib::Propagation::Proceed;
+        };
+        // Rebuilding the rows now would destroy the widget GTK is still routing this event to.
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move || panel.toggle_capture(command)
+        ));
+        glib::Propagation::Stop
+    }
+
+    fn refocus_keycap(&self, command: CommandId) {
+        // A turn later: removing the focused row makes the dialog take the focus back after this
+        // returns, which would undo a grab made now.
+        glib::idle_add_local_once(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move || panel.grab_keycap(command)
+        ));
+    }
+
+    fn grab_keycap(&self, command: CommandId) {
+        let mut row = self.imp().keys_list.first_child();
+        while let Some(widget) = row {
+            if let Some(keycap) = find_class(&widget, "postio-settings-keys-binding")
+                && keycap.widget_name() == command.as_str()
+            {
+                find_class(&widget, "postio-settings-keys-move")
+                    .unwrap_or(keycap)
+                    .grab_focus();
+                return;
+            }
+            row = widget.next_sibling();
+        }
+    }
+
+    fn dismiss_key_note(&self) -> bool {
+        if self.is_capturing() {
+            return false;
+        }
+        let Some((command, _)) = self.imp().key_note.borrow_mut().take() else {
+            return false;
+        };
+        self.redraw_keys();
+        self.refocus_keycap(command);
+        true
+    }
+
+    fn first_keycap(&self) -> Option<gtk::Widget> {
+        let mut row = self.imp().keys_list.first_child();
+        while let Some(widget) = row {
+            if widget.has_css_class("postio-settings-keys-row") {
+                return find_class(&widget, "postio-settings-keys-binding");
+            }
+            row = widget.next_sibling();
+        }
+        None
+    }
+
+    fn move_key(&self, command: CommandId, binding: &str) {
+        *self.imp().key_note.borrow_mut() = None;
+        if let Some(keys) = self.current_keys() {
+            let platform = postio_config::paths::Platform::host();
+            self.write_keys(&postio_ui::shortcuts::assign(
+                &keys, command, binding, platform,
+            ));
+        }
+        self.redraw_keys();
+        self.refocus_keycap(command);
+    }
+
+    fn reset_key(&self, command: CommandId) {
+        *self.imp().key_note.borrow_mut() = None;
+        if let Some(keys) = self.current_keys() {
+            self.write_keys(&postio_ui::shortcuts::reset(&keys, command));
+        }
+        self.redraw_keys();
+        self.refocus_keycap(command);
     }
 
     /// Test seam: a window's own key handling resolves a synthetic keypress directly and never
@@ -4005,6 +4207,10 @@ impl SettingsPanel {
         imp.search.clone()
     }
 
+    pub fn holds_the_keyboard(&self) -> bool {
+        self.is_capturing() || self.imp().key_note.borrow().is_some()
+    }
+
     pub fn is_capturing(&self) -> bool {
         self.imp().capturing.borrow().is_some()
     }
@@ -4094,21 +4300,26 @@ impl SettingsPanel {
     fn apply_search(&self, query: &str) {
         *self.imp().nav_query.borrow_mut() = query.trim().to_lowercase();
         self.imp().nav.invalidate_filter();
+        if self.imp().keys_list.first_child().is_some() {
+            self.redraw_keys();
+        }
     }
 
     fn matches_search(&self, section: Section) -> bool {
         let query = self.imp().nav_query.borrow();
-        if query.is_empty() {
-            return true;
-        }
-        let haystack = format!(
-            "{} {} {}",
-            section.label(),
-            section.description(),
-            section.keywords()
-        )
-        .to_lowercase();
-        query.split_whitespace().all(|word| haystack.contains(word))
+        section.names(&query) || (section == Section::Keyboard && self.finds_a_command(&query))
+    }
+
+    fn finds_a_command(&self, query: &str) -> bool {
+        Config::from_toml_str(&self.text()).is_ok_and(|config| {
+            !postio_ui::shortcuts::page(
+                &config.keys,
+                postio_core::Frontend::Focus,
+                postio_config::paths::Platform::host(),
+                query,
+            )
+            .is_empty()
+        })
     }
 
     pub fn set_narrow(&self, narrow: bool) {
@@ -4298,7 +4509,7 @@ impl SettingsPanel {
         if section == Section::Keyboard
             && let Ok(config) = Config::from_toml_str(&self.text())
         {
-            let rebound = config.keys.overrides().len();
+            let rebound = config.keys.entries().count();
             if rebound > 0 {
                 target.push_str(&format!(" · {rebound} rebound"));
             }
@@ -4545,7 +4756,8 @@ impl SettingsPanel {
 
         // No `Import mutt bindings` or key-set switcher: this build has one set of defaults and no
         // importer.
-        let reset_keys = gtk::Button::with_label("Reset to defaults");
+        let reset_keys = gtk::Button::with_label(postio_ui::shortcuts::RESET_ALL);
+        reset_keys.add_css_class("postio-settings-keys-reset-all");
         crate::widgets::button::style(
             &reset_keys,
             crate::widgets::button::Kind::Secondary,
@@ -4635,7 +4847,11 @@ impl SettingsPanel {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, _| {
-                if key == gtk::gdk::Key::Escape {
+                // This ancestor sees Escape before the recorder, whose cancel it is while recording.
+                if key == gtk::gdk::Key::Escape && panel.dismiss_key_note() {
+                    return glib::Propagation::Stop;
+                }
+                if key == gtk::gdk::Key::Escape && !panel.is_capturing() {
                     panel.dismiss();
                     return glib::Propagation::Stop;
                 }
@@ -4668,6 +4884,26 @@ impl SettingsPanel {
             self,
             move |entry| panel.apply_search(&entry.text())
         ));
+        let to_keys = gtk::EventControllerKey::new();
+        to_keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, _| {
+                if key != gtk::gdk::Key::Down || panel.current_section() != Section::Keyboard {
+                    return glib::Propagation::Proceed;
+                }
+                match panel.first_keycap() {
+                    Some(keycap) => {
+                        keycap.grab_focus();
+                        glib::Propagation::Stop
+                    }
+                    None => glib::Propagation::Proceed,
+                }
+            }
+        ));
+        imp.search.add_controller(to_keys);
         imp.header_bar.pack_start(&imp.search);
     }
 
@@ -4881,8 +5117,39 @@ impl SettingsPanel {
     }
 
     fn reset_keys(&self) {
-        self.apply_keys_mutation(|keys| keys.clear());
+        *self.imp().key_note.borrow_mut() = None;
+        if let Some(keys) = self.current_keys() {
+            self.write_keys(&postio_ui::shortcuts::reset_all(&keys));
+        }
+        self.redraw_keys();
     }
+}
+
+fn find_class(root: &gtk::Widget, class: &str) -> Option<gtk::Widget> {
+    if root.has_css_class(class) {
+        return Some(root.clone());
+    }
+    let mut child = root.first_child();
+    while let Some(widget) = child {
+        if let Some(found) = find_class(&widget, class) {
+            return Some(found);
+        }
+        child = widget.next_sibling();
+    }
+    None
+}
+
+fn keys_heading(title: &str) -> gtk::ListBoxRow {
+    let label = gtk::Label::new(Some(title));
+    label.set_xalign(0.0);
+    label.add_css_class("postio-settings-keys-heading");
+    label.add_css_class("heading");
+    let row = gtk::ListBoxRow::new();
+    row.set_selectable(false);
+    row.set_activatable(false);
+    row.set_focusable(false);
+    row.set_child(Some(&label));
+    row
 }
 
 fn texts_under(root: gtk::Widget) -> Vec<String> {

@@ -37,6 +37,7 @@ mod every_command;
 mod filtered;
 mod first_run;
 mod first_sync_skeleton;
+mod folder_counts;
 mod folder_sync;
 mod footers;
 mod formatting_picker;
@@ -129,6 +130,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves",
         first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves as fn(),
+    ),
+    (
+        "folder_counts::the_move_picker_and_the_places_count_a_folder_alike",
+        folder_counts::the_move_picker_and_the_places_count_a_folder_alike as fn(),
     ),
     (
         "first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row",

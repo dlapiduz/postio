@@ -566,9 +566,7 @@ mod tests {
         assert!(top.contains("Compose c"), "{top}");
 
         let mut bindings = postio_config::KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert("compose".into(), "N".into());
+        bindings.set("compose", "N");
         let keymap = postio_core::Keymap::for_terminal(&bindings);
         let compose = postio_ui::terminal::deliverable_binding(
             &keymap,

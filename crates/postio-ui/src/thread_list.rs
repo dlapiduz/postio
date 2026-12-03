@@ -364,9 +364,7 @@ mod child_tests {
         assert_eq!(hint.label, "this one");
 
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert(CommandId::Reply.as_str().to_owned(), "w".to_owned());
+        overrides.set(CommandId::Reply.as_str().to_owned(), "w");
         let rebound = Keymap::resolve(&overrides);
         assert_eq!(
             focused_hint(&rebound).keys,

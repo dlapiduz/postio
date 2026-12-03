@@ -718,8 +718,8 @@ impl FocusWindow {
                 glib::Propagation::Proceed
             };
         }
-        // A Keyboard row in Settings waiting for its key takes every key, Escape included, until it
-        // has one.
+        // A Shortcuts row waiting for its key, or asking to move one, takes every key, Escape
+        // included, until it is answered.
         if self.settings_takes_every_key() {
             return glib::Propagation::Proceed;
         }

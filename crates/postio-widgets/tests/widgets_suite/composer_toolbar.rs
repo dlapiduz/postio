@@ -356,12 +356,8 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
     );
 
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("bold".to_owned(), "ctrl+j".to_owned());
-    overrides
-        .overrides_mut()
-        .insert("italic".to_owned(), "ctrl+alt+i".to_owned());
+    overrides.set("bold", "ctrl+j");
+    overrides.set("italic", "ctrl+alt+i");
     composer.set_keymap(&postio_core::Keymap::resolve(&overrides));
     let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
     assert_eq!(caps_in(&bold), ["ctrl+j"], "a rebind reaches the cap");

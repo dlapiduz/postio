@@ -1137,9 +1137,7 @@ mod tests {
         // Rebinding another command to plain `g` shadows `g g` (FirstMessage); the problem must
         // surface through `Resolver::from_commands`.
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("archive".to_string(), "g".to_string());
+        overrides.set("archive", "g");
 
         let (_, problems) = Resolver::from_commands(&postio_core::Keymap::resolve(&overrides));
 
