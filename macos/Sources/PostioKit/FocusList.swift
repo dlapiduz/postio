@@ -147,6 +147,7 @@ public struct FocusRowModel: Equatable, Sendable {
     public let marker: Marker?
     public let newBadge: String?
     public let mutedBadge: String?
+    public let blockedBadge: String?
     public let chevron: Chevron?
     public let child: Child?
     public var heading: String?
@@ -161,6 +162,7 @@ public struct FocusRowModel: Equatable, Sendable {
         preview = row.threadRow.map { $0.latestLine.isEmpty ? nil : $0.latestLine } ?? row.preview
         newBadge = row.threadRow?.new
         mutedBadge = row.threadRow?.mutedBadge
+        blockedBadge = row.blockedBadge
         chevron = row.threadRow?.chevron.map { $0 == .expanded ? Chevron.expanded : .collapsed }
         child = row.child.map {
             Child(
@@ -223,6 +225,7 @@ public struct FocusRowModel: Equatable, Sendable {
         if let count = countBadge, chevron != nil { parts.append("\(count) messages") }
         if let newBadge { parts.append(newBadge) }
         if let mutedBadge { parts.append(mutedBadge) }
+        if let blockedBadge { parts.append(blockedBadge) }
         if let preview, !preview.isEmpty { parts.append(preview) }
         if unread { parts.append("unread") }
         if let sendState { parts.append(sendState) }

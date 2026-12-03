@@ -612,6 +612,9 @@ final class FocusRowCell: NSView {
         if let muted = row.mutedBadge, let at = trailing.muted {
             Ink.draw(muted, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
         }
+        if let blocked = row.blockedBadge, let at = trailing.blocked {
+            Ink.draw(blocked, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
+        }
         if let state = row.sendState, let at = trailing.sendState {
             Ink.draw(state, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
         }
@@ -730,7 +733,7 @@ final class FocusRowCell: NSView {
 
     private func trailingColumn(of row: FocusRowModel, width: CGFloat) -> (
         timeFont: NSFont, time: CGFloat, badge: NSRect?, newPill: NSRect?, muted: CGFloat?,
-        sendState: CGFloat?, clip: CGFloat?, end: CGFloat
+        blocked: CGFloat?, sendState: CGFloat?, clip: CGFloat?, end: CGFloat
     ) {
         let gap = CGFloat(FocusRowMetrics.gap)
         let timeFont = row.bold || row.layout == .digest ? Ink.timeBold : Ink.time
@@ -757,13 +760,18 @@ final class FocusRowCell: NSView {
             x -= gap + Ink.width(badge, Ink.body)
             muted = x
         }
+        var blocked: CGFloat?
+        if let badge = row.blockedBadge {
+            x -= gap + Ink.width(badge, Ink.body)
+            blocked = x
+        }
         var newPill: NSRect?
         if let new = row.newBadge {
             let boxed = Ink.width(new, Ink.newPill) + 16
             x -= gap + boxed
             newPill = NSRect(x: x, y: firstLine - 9, width: boxed, height: 18)
         }
-        return (timeFont, time, badge, newPill, muted, sendState, clip, x - gap)
+        return (timeFont, time, badge, newPill, muted, blocked, sendState, clip, x - gap)
     }
 
     private func drawMarker(_ marker: FocusRowModel.Marker, width: CGFloat, x start: CGFloat) {
