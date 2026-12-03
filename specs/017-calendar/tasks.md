@@ -230,7 +230,7 @@ once.
   registered at launch, before any session is open. Permission is asked by the first notification
   worth showing, mail's or a reminder's, since macOS remembers a refusal for good. A press on the
   notification body opens, as Open does.
-- [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
+- [x] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
 
 ## What the focus-calendar handoff changes above
 

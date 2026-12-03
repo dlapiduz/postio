@@ -16,6 +16,7 @@ public struct SettingsPaneView: View {
     private let session: PostioSession?
 
     private let contacts: ContactsSettingsModel?
+    private let calendarsSettings: CalendarsSettingsModel?
     private let section: SettingsSectionRequest
     @Bindable private var shortcuts: ShortcutsSettingsModel
 
@@ -47,6 +48,7 @@ public struct SettingsPaneView: View {
         reloadAccounts: (() -> Void)? = nil,
         session: PostioSession? = nil,
         contacts: ContactsSettingsModel? = nil,
+        calendarsSettings: CalendarsSettingsModel? = nil,
         section: SettingsSectionRequest = SettingsSectionRequest(),
         shortcuts: ShortcutsSettingsModel,
         run: ((String) -> Void)? = nil
@@ -60,6 +62,7 @@ public struct SettingsPaneView: View {
         self.reloadAccounts = reloadAccounts
         self.session = session
         self.contacts = contacts
+        self.calendarsSettings = calendarsSettings
         self.section = section
         self.shortcuts = shortcuts
         self.run = run
@@ -193,11 +196,11 @@ public struct SettingsPaneView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if let section = store.current {
+        if let header = detailHeader {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(section.label).font(.system(size: 17, weight: .semibold))
-                    Text(section.description).font(.callout).foregroundStyle(.secondary)
+                    Text(header.label).font(.system(size: 17, weight: .semibold))
+                    Text(header.description).font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 20)
@@ -209,9 +212,29 @@ public struct SettingsPaneView: View {
         }
     }
 
+    private var detailHeader: (label: String, description: String)? {
+        if store.selected == "calendars" {
+            return (calendarsSettingsTitle(), calendarsSettingsDescription())
+        }
+        guard let section = store.current else { return nil }
+        return (section.label, section.description)
+    }
+
     @ViewBuilder private var contactsPane: some View {
         if let contacts {
             ContactsSettingsView(model: contacts)
+        } else {
+            unbuilt
+        }
+    }
+
+    @ViewBuilder private var calendarsPane: some View {
+        if let calendarsSettings {
+            CalendarsSettingsView(model: calendarsSettings) { account in
+                if let found = accounts.first(where: { $0.id == account }) {
+                    repair.ask(found)
+                }
+            }
         } else {
             unbuilt
         }
@@ -227,6 +250,7 @@ public struct SettingsPaneView: View {
         case "privacy": privacy
         case "mcp": agents
         case "contacts": contactsPane
+        case "calendars": calendarsPane
         case "saved_searches": filters
         case "": configFile
         default: unbuilt

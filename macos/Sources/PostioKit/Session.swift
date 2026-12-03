@@ -355,6 +355,28 @@ public final class PostioSession {
 
     public func focusContactsSettings() -> SuggestionsViewFfi? { inner.focusContactsSettings() }
 
+    public func focusCalendarsSettingsOpened() { inner.focusCalendarsSettingsOpened() }
+
+    public func focusCalendarsSettingsClosed() { inner.focusCalendarsSettingsClosed() }
+
+    public func focusCalendarsSettings() -> CalendarsSettingsFfi { inner.focusCalendarsSettings() }
+
+    public func focusCalendarsSyncNow() { inner.focusCalendarsSyncNow() }
+
+    public func focusCalendarsTurnOff(_ account: Int64) { inner.focusCalendarsTurnOff(account: account) }
+
+    public func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) {
+        inner.focusCalendarSetShown(calendar: calendar, shown: shown)
+    }
+
+    public func focusCalendarSetReminder(_ calendar: Int64, _ minutes: UInt32?) {
+        inner.focusCalendarSetReminder(calendar: calendar, minutes: minutes)
+    }
+
+    public func focusCalendarSetDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?) {
+        inner.focusCalendarSetDefaultFor(calendar: calendar, defaultFor: defaultFor)
+    }
+
     public func focusContactEdit() -> ContactEditViewFfi? { inner.focusContactEdit() }
 
     public func focusContactEditChange(_ change: EditChangeFfi) {
