@@ -2027,8 +2027,8 @@ pub fn settings_keyboard_lists_the_gmail_keys() {
             .expect("Settings opened");
         let (_, row) = crate::settings::section_rows(&dialog)
             .into_iter()
-            .find(|(name, _)| name == "Keyboard")
-            .expect("a Keyboard section");
+            .find(|(name, _)| name == "Shortcuts")
+            .expect("a Shortcuts section");
         support::click(&window, &row, 1);
         let list = || support::texts(&support::only(&dialog, "postio-settings-keys-list"));
         assert!(crate::settle_until(async || list().len() > 100).await);

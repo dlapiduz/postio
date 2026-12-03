@@ -79,7 +79,7 @@ import Testing
         let store = SettingsStore(path: tempPath("nav"))
         #expect(store.sections.map(\.label) == [
             "Accounts", "Contacts", "Filtering", "Saved searches", "Composing",
-            "Keyboard", "Sync & storage", "Privacy", "Agents", "Config file",
+            "Shortcuts", "Sync & storage", "Privacy", "Agents", "Config file",
         ])
         #expect(
             store.sections(in: .mail).map(\.label)

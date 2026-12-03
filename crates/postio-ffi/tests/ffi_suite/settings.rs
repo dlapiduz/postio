@@ -104,7 +104,7 @@ fn the_nav_is_focus_s_filtering_in_and_appearance_out() {
             "Filtering",
             "Saved searches",
             "Composing",
-            "Keyboard",
+            "Shortcuts",
             "Sync & storage",
             "Privacy",
             "Agents",

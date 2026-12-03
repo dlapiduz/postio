@@ -101,7 +101,7 @@ impl Section {
             Section::Filters => "Saved searches",
             Section::Composing => "Composing",
             Section::Appearance => "Appearance",
-            Section::Keyboard => "Keyboard",
+            Section::Keyboard => crate::shortcuts::TITLE,
             Section::Sync => "Sync & storage",
             Section::Privacy => "Privacy",
             Section::Agents => crate::agent_access::TITLE,
@@ -120,7 +120,7 @@ impl Section {
             }
             Section::Composing => "Signatures, and where one goes when a quote sits under it.",
             Section::Appearance => "How the message list is drawn, and how much of it fits.",
-            Section::Keyboard => "Every command and the key that runs it.",
+            Section::Keyboard => "Every command and its keys. Click a key to change it.",
             Section::Sync => "When mail syncs, and what the local store keeps.",
             Section::Privacy => "What Postio will not do without being asked.",
             Section::Agents => crate::agent_access::DESCRIPTION,
@@ -147,12 +147,26 @@ impl Section {
             Section::Filters => "saved search query pinned command bar filter",
             Section::Composing => "signature reply forward quote compose",
             Section::Appearance => "theme dark light density row height avatars hover font",
-            Section::Keyboard => "key binding shortcut rebind keys chord",
+            Section::Keyboard => "keyboard key binding shortcuts rebind keys chord sequence",
             Section::Sync => "sync idle poll interval storage index attachments notify size",
             Section::Privacy => "remote images trackers unsubscribe read receipts connections",
             Section::Agents => "agents ai mcp assistant model shared access revoke log activity",
             Section::ConfigFile => "toml file text editor raw",
         }
+    }
+
+    pub fn names(self, query: &str) -> bool {
+        let haystack = format!(
+            "{} {} {}",
+            self.label(),
+            self.description(),
+            self.keywords()
+        )
+        .to_lowercase();
+        query
+            .to_lowercase()
+            .split_whitespace()
+            .all(|word| haystack.contains(word))
     }
 
     /// Focus honours none of Appearance's `[ui]` keys, so a control there would change nothing

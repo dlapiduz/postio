@@ -426,9 +426,7 @@ mod tests {
     #[test]
     fn rebinding_a_key_changes_the_sheet() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("archive".to_owned(), "y".to_owned());
+        overrides.set("archive", "y");
 
         let archive = sections(
             &Keymap::resolve(&overrides),

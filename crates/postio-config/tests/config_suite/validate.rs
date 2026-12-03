@@ -103,9 +103,19 @@ fn an_unknown_key_name_is_named() {
 }
 
 #[test]
-fn an_empty_binding_is_an_error() {
-    let msg = first_message("[keys]\narchive = \"\"\n");
+fn an_empty_binding_in_a_list_is_an_error() {
+    let msg = first_message("[keys]\narchive = [\"e\", \"\"]\n");
     assert!(msg.contains("empty"), "{msg}");
+}
+
+#[test]
+fn an_empty_list_leaves_a_command_keyless_and_is_valid() {
+    let checked = check("[keys]\narchive = []\nreply = \"\"\n");
+    assert!(
+        checked.validation.is_valid(),
+        "{:?}",
+        checked.validation.errors()
+    );
 }
 
 #[test]
