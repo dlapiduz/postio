@@ -996,6 +996,22 @@ const CASES: &[(&str, fn())] = &[
         settings_keys::reset_gives_one_command_its_default_back as fn(),
     ),
     (
+        "settings_keys::the_key_a_rebind_changes_comes_first_and_its_alternates_follow_it",
+        settings_keys::the_key_a_rebind_changes_comes_first_and_its_alternates_follow_it as fn(),
+    ),
+    (
+        "settings_keys::backspace_on_a_changed_key_resets_it_and_the_reset_wears_backspace",
+        settings_keys::backspace_on_a_changed_key_resets_it_and_the_reset_wears_backspace as fn(),
+    ),
+    (
+        "settings_keys::a_held_first_key_still_says_escape_cancels",
+        settings_keys::a_held_first_key_still_says_escape_cancels as fn(),
+    ),
+    (
+        "settings_keys::the_footer_says_valid_once",
+        settings_keys::the_footer_says_valid_once as fn(),
+    ),
+    (
         "settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names",
         settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names as fn(),
     ),

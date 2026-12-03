@@ -3,7 +3,8 @@
 # reaches the first key found, Return records, then the new keys. A bare key
 # waits for a second so a sequence can be recorded; a key another command
 # holds is asked about, and moving it costs that command that key alone.
-# Escape while recording cancels the recording, not Settings.
+# Escape while recording cancels the recording, not Settings; Backspace on a
+# changed key resets it.
 #
 # Settings opens with the keyboard in "Find a setting" (screens.md,
 # "Settings"), so the typing lands there; the page has no search of its own.
@@ -15,13 +16,13 @@ preset = "settings/keyboard"
 id     = "opened"
 wait   = { ms = 100 }
 check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Shortcuts" }
-expect = "Settings is open on Shortcuts with the keyboard in Find a setting: commands under the cheat sheet's group headings, each with its keys, and no second search field on the page."
+expect = "Settings is open on Shortcuts with the keyboard in Find a setting: commands under the cheat sheet's group headings, each with its key in one column and any other keys after it under also, a scrollbar saying the list goes on, and no second search field on the page. The line under the title says a key changes by clicking it or pressing Return on it. The foot says valid once."
 
 [[step]]
 id     = "found"
 type   = "message"
 check  = { keyboard.typing = true, app.focus.settings.section = "Shortcuts", app.focus.settings.listed = "Shortcuts" }
-expect = "The sidebar narrows to Shortcuts, and the page to the commands with message in their names, each with its keys: Next message with j and Down, Previous message with k and Up."
+expect = "The sidebar narrows to Shortcuts, and the page to the commands with message in their names, each key first and its alternates after: Next message j, also Down; Previous message k, also Up."
 
 [[step]]
 id     = "on-key"
@@ -33,7 +34,7 @@ expect = "Down leaves Find a setting for Next message's key j, which wears the f
 id     = "recording"
 key    = "Return"
 check  = { keyboard.reachable = true }
-expect = "Next message's key now reads Press a key…, marked as listening, and the line under it says Escape cancels."
+expect = "Next message's key now reads Press a key… in a filled field that looks unlike a focused key, and the line under it says Escape cancels."
 
 [[step]]
 id     = "cancelled"
@@ -49,7 +50,7 @@ expect = "Return listens again: Press a key…."
 id     = "first-of-two"
 key    = "k"
 check  = { keyboard.reachable = true }
-expect = "k is held, shown in the key; the note under Next message says to press a second key for a sequence, or Return to keep k."
+expect = "k is held, shown in the key; the note under Next message says to press a second key for a sequence, or Return to keep k, and that Escape cancels."
 
 [[step]]
 id     = "asked"
@@ -61,4 +62,10 @@ expect = "k is Previous message's: the note asks \"k is used by Previous message
 id     = "moved"
 key    = "Return"
 check  = { keyboard.region = "settings", keyboard.reachable = true }
-expect = "Move: Next message's key reads k, with Down beside it, and Previous message keeps Up alone; its k is gone. The question is gone and the keyboard is on Next message's key."
+expect = "Move: Next message's key reads k, also Down, and Previous message keeps Up alone; its k is gone. The question is gone and the keyboard is on Next message's key. Next message now offers Reset, wearing its Backspace cap."
+
+[[step]]
+id     = "reset"
+key    = "BackSpace"
+check  = { keyboard.region = "settings", keyboard.reachable = true }
+expect = "Backspace resets Next message: its key reads j again, also Down, its Reset is gone, and Previous message has k back. The keyboard stays on Next message's key."
