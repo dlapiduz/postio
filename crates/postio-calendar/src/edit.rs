@@ -871,10 +871,44 @@ pub fn answered(ics: &[u8], me: &str, partstat: &str) -> Result<Vec<u8>, Calenda
     Ok(root.to_bytes())
 }
 
+pub fn quiet(ics: &[u8]) -> Result<Vec<u8>, CalendarError> {
+    let mut root = parse_owned(ics)?;
+    for item in &mut root.items {
+        let IcalItem::Component(child) = item else {
+            continue;
+        };
+        if !is_event(child) {
+            continue;
+        }
+        for item in &mut child.items {
+            let IcalItem::Prop(line) = item else { continue };
+            if !line.name.get().eq_ignore_ascii_case("ATTENDEE") {
+                continue;
+            }
+            line.params
+                .retain(|param| !param.name.get().eq_ignore_ascii_case("SCHEDULE-AGENT"));
+            let mut param = ical::tree::param::node::IcalParamNode::parse("SCHEDULE-AGENT=CLIENT");
+            param.values = vec![ical::tree::leaf::IcalLeaf::from("CLIENT".to_owned())];
+            line.params.push(param);
+        }
+    }
+    Ok(root.to_bytes())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::test_support::utc as at;
+
+    #[test]
+    fn a_quiet_copy_tells_a_scheduling_server_to_leave_every_guest_alone() {
+        let ics = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:q@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260602T090000Z\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:ada@example.test\r\nATTENDEE;SCHEDULE-AGENT=SERVER:mailto:bo@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+        let quiet = String::from_utf8(super::quiet(ics).expect("edits")).expect("utf-8");
+
+        assert_eq!(quiet.matches("SCHEDULE-AGENT=CLIENT").count(), 2, "{quiet}");
+        assert!(!quiet.contains("SCHEDULE-AGENT=SERVER"), "{quiet}");
+    }
 
     const DST: &[u8] = include_bytes!("../tests/fixtures/weekly-dst-exception.ics");
     const UNKNOWN: &[u8] = include_bytes!("../tests/fixtures/unknown-properties.ics");
