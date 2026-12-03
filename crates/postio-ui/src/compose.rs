@@ -63,6 +63,16 @@ pub fn remote_refusal(refusal: &RemoteRefusal, host: &str) -> String {
     }
 }
 
+/// For a frontend whose row has no button of its own to say "Try again": the key goes in the words.
+pub fn remote_refusal_with_key(refusal: &RemoteRefusal, host: &str, key: &str) -> String {
+    let words = remote_refusal(refusal, host);
+    if refusal.retryable() {
+        format!("{words} \u{b7} Try again {key}")
+    } else {
+        words
+    }
+}
+
 pub fn remote_images_warning(count: usize, key: &str) -> Option<String> {
     match count {
         0 => None,
@@ -141,6 +151,24 @@ pub fn narrowed_notice(lost: postio_body::markdown::Lost) -> Option<String> {
 #[cfg(test)]
 mod remote_words {
     use super::*;
+
+    #[test]
+    fn a_frontend_without_a_press_names_the_key_in_the_words() {
+        let key = "ctrl+alt+i";
+        assert_eq!(
+            remote_refusal_with_key(
+                &RemoteRefusal::Unreachable("it answered 404".into()),
+                "example.com",
+                key
+            ),
+            "Couldn't download from example.com \u{b7} it answered 404 \u{b7} Try again ctrl+alt+i"
+        );
+        assert_eq!(
+            remote_refusal_with_key(&RemoteRefusal::TooLarge, "example.com", key),
+            remote_refusal(&RemoteRefusal::TooLarge, "example.com"),
+            "nothing to try again"
+        );
+    }
 
     #[test]
     fn only_a_refusal_a_second_press_can_change_offers_to_try_again() {
