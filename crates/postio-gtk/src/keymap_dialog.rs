@@ -7,7 +7,7 @@ use postio_core::Keymap;
 use postio_ui::hints;
 use postio_ui::keymap_sheet::{self, KeyMapRow};
 use postio_widgets::widgets::keyhint;
-use postio_widgets::widgets::space::{S1, S2, S3, S4, S6};
+use postio_widgets::widgets::space::{S1, S2, S3, S4};
 
 const WIDTH: i32 = 1100;
 const HEIGHT: i32 = 760;
@@ -58,7 +58,7 @@ pub fn build_leading(keymap: &Keymap, lead: Option<keymap_sheet::Group>) -> adw:
         postio_config::paths::Platform::Freedesktop,
     );
     map.sort_by_key(|(group, _)| Some(*group) != lead);
-    let columns = gtk::Box::new(gtk::Orientation::Horizontal, S6);
+    let columns = gtk::Box::new(gtk::Orientation::Horizontal, S3);
     columns.set_homogeneous(true);
     columns.set_vexpand(true);
     let sizes: Vec<usize> = map.iter().map(|(_, rows)| rows.len()).collect();
