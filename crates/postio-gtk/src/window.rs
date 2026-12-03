@@ -2559,6 +2559,7 @@ impl FocusWindow {
             Intent::AddMailAccount => self.open_add_account(),
             Intent::OpenSettings(section) => self.open_settings_at(*section),
             Intent::OpenInBrowser(link) => self.launch(link),
+            Intent::OpenKeyMap => self.show_key_map(),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());
@@ -6201,7 +6202,11 @@ impl FocusWindow {
     }
 
     fn show_key_map(&self) {
-        let dialog = crate::keymap_dialog::build(&self.keymap());
+        let lead = self
+            .calendar()
+            .is_some()
+            .then_some(postio_ui::keymap_sheet::Group::Calendar);
+        let dialog = crate::keymap_dialog::build_leading(&self.keymap(), lead);
         dialog.set_widget_name(KEY_MAP);
         crate::motion::keep_to_budget(&dialog);
         dialog.present(Some(self));

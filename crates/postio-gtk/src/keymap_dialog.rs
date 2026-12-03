@@ -7,12 +7,17 @@ use postio_core::Keymap;
 use postio_ui::hints;
 use postio_ui::keymap_sheet::{self, KeyMapRow};
 use postio_widgets::widgets::keyhint;
-use postio_widgets::widgets::space::{S1, S2, S3, S4, S6};
+use postio_widgets::widgets::space::{S1, S2, S3, S4};
 
 const WIDTH: i32 = 1100;
 const HEIGHT: i32 = 760;
 
 pub fn build(keymap: &Keymap) -> adw::Dialog {
+    build_leading(keymap, None)
+}
+
+/// `lead` is the group of the place the person is in, so its keys come first.
+pub fn build_leading(keymap: &Keymap, lead: Option<keymap_sheet::Group>) -> adw::Dialog {
     let title = gtk::Label::new(Some(keymap_sheet::TITLE));
     title.add_css_class("focus-keymap-heading");
     let subtitle = gtk::Label::new(Some(keymap_sheet::SUBTITLE));
@@ -47,12 +52,13 @@ pub fn build(keymap: &Keymap) -> adw::Dialog {
 
     // Less what the registry keeps off Linux, so the sheet never teaches a key this app does not
     // answer.
-    let map = keymap_sheet::key_map_on(
+    let mut map = keymap_sheet::key_map_on(
         keymap,
         postio_core::Frontend::Focus,
         postio_config::paths::Platform::Freedesktop,
     );
-    let columns = gtk::Box::new(gtk::Orientation::Horizontal, S6);
+    map.sort_by_key(|(group, _)| Some(*group) != lead);
+    let columns = gtk::Box::new(gtk::Orientation::Horizontal, S3);
     columns.set_homogeneous(true);
     columns.set_vexpand(true);
     let sizes: Vec<usize> = map.iter().map(|(_, rows)| rows.len()).collect();
@@ -82,6 +88,7 @@ pub fn build(keymap: &Keymap) -> adw::Dialog {
     let scrolled = gtk::ScrolledWindow::builder()
         .child(&columns)
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .overlay_scrolling(false)
         .vexpand(true)
         .build();
     content.append(&scrolled);

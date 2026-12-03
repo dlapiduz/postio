@@ -15,10 +15,11 @@ pub enum Group {
     InSearch,
     DigestsAndFiltering,
     Obsidian,
+    Calendar,
 }
 
 impl Group {
-    pub const ALL: [Group; 8] = [
+    pub const ALL: [Group; 9] = [
         Group::MoveAndSelect,
         Group::Open,
         Group::Act,
@@ -27,6 +28,7 @@ impl Group {
         Group::InSearch,
         Group::DigestsAndFiltering,
         Group::Obsidian,
+        Group::Calendar,
     ];
 
     pub fn title(self) -> &'static str {
@@ -39,6 +41,7 @@ impl Group {
             Group::InSearch => "In search",
             Group::DigestsAndFiltering => "Digests and filtering",
             Group::Obsidian => "Obsidian",
+            Group::Calendar => "Calendar",
         }
     }
 }
@@ -54,6 +57,8 @@ pub const KEY_MAP_CONTEXTS: &[Context] = &[
     Context::Filtered,
     Context::Capture,
     Context::Results,
+    Context::Calendar,
+    Context::CalendarWindow,
 ];
 
 /// `None` for a command the key map does not show; each case is commented.
@@ -239,19 +244,21 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday
-        | C::PopIn
         | C::NewEvent
         | C::EditEvent
         | C::MoveEvent
         | C::DuplicateEvent
-        | C::SaveEvent
-        | C::SaveAndSendEvent
         | C::EmailAttendees
         | C::RescheduleEvent
         | C::ProposeTime
         | C::JoinCall
         | C::CalendarsPopover
-        | C::ToggleCalendar1
+        | C::PopOut
+        | C::PopIn
+        | C::SaveEvent
+        | C::SaveAndSendEvent => Some(G::Calendar),
+
+        C::ToggleCalendar1
         | C::ToggleCalendar2
         | C::ToggleCalendar3
         | C::ToggleCalendar4
@@ -310,7 +317,6 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::SaveDraft
         | C::DiscardDraft
         | C::AttachFile
-        | C::PopOut
         | C::CopyFields
         | C::InsertImage
         | C::Bold
