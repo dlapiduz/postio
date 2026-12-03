@@ -301,6 +301,16 @@ public final class PostioSession {
 
     public func focusQuickAddNextCalendar() { inner.focusQuickAddNextCalendar() }
 
+    public func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String) {
+        inner.focusEventEditorTyped(field: field, text: text)
+    }
+
+    public func focusEventEditorScope(_ scope: EditScopeFfi) { inner.focusEventEditorScope(scope: scope) }
+
+    public func focusEventEditorTellGuests(_ on: Bool) { inner.focusEventEditorTellGuests(on: on) }
+
+    public func focusEventEditorNextOffer() { inner.focusEventEditorNextOffer() }
+
     public func focusSections() -> [SectionTabFfi] { inner.focusSections() }
 
     public func focusContactsRow(_ index: UInt32) -> ContactRowViewFfi? {

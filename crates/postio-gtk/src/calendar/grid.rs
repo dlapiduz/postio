@@ -44,6 +44,7 @@ pub struct GridSurface {
     calendars: Rc<KeycapButton>,
     calendars_popover: gtk::Box,
     conflict: gtk::Box,
+    conflict_drawn: RefCell<Option<Option<postio_ui::calendar::conflict::ConflictTable>>>,
     screen: Rc<RefCell<Option<CalendarScreen>>>,
     sent_width: Cell<f32>,
     act: Act,
@@ -317,6 +318,7 @@ impl GridSurface {
             calendars,
             calendars_popover,
             conflict,
+            conflict_drawn: RefCell::default(),
             screen: Rc::new(RefCell::new(None)),
             sent_width: Cell::new(0.0),
             act,
@@ -828,6 +830,11 @@ impl GridSurface {
     }
 
     fn show_conflict(&self, table: Option<&postio_ui::calendar::conflict::ConflictTable>) {
+        let drawn = Some(table.cloned());
+        if *self.conflict_drawn.borrow() == drawn {
+            return;
+        }
+        self.conflict_drawn.replace(drawn);
         clear(&self.conflict);
         let Some(table) = table else {
             self.conflict.set_visible(false);
@@ -905,6 +912,14 @@ impl GridSurface {
         }
         self.conflict.append(&foot);
         self.conflict.set_visible(true);
+    }
+
+    #[doc(hidden)]
+    pub fn test_show_again(&self) {
+        let screen = self.screen.borrow().clone();
+        if let Some(screen) = screen {
+            self.show(&screen);
+        }
     }
 
     pub fn conflict_cell(&self, words: &str) -> Option<gtk::Label> {

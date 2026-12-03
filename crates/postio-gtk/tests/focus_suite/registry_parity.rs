@@ -300,6 +300,7 @@ pub fn every_offered_command_that_is_whole_reaches_a_handler() {
     crate::gtk_case(async {
         let (_fixture, window) = support::three_in_the_inbox().await;
         let mut unanswered = Vec::new();
+        window.print_to_file(std::env::temp_dir().join("postio-registry-parity.pdf"));
         for spec in focus_commands_on_linux() {
             let id: CommandId = spec.id;
             if NOT_YET.contains(&id.as_str()) || NOT_RUN.contains(&id) {

@@ -92,6 +92,8 @@ mod imp {
         pub pane: RefCell<Option<ListPane>>,
         pub chrome: RefCell<Option<Rc<Chrome>>>,
         pub client: RefCell<Option<Client>>,
+        pub print_export: RefCell<Option<std::path::PathBuf>>,
+        pub printed_pages: Cell<usize>,
         pub source: RefCell<Option<(MessageId, postio_widgets::source::SourceDialog)>>,
         pub waiting: Cell<Option<Waiting>>,
         pub waiting_since: Cell<Option<std::time::Instant>>,
@@ -202,6 +204,8 @@ mod imp {
                 pane: RefCell::default(),
                 chrome: RefCell::default(),
                 client: RefCell::default(),
+                print_export: RefCell::default(),
+                printed_pages: Cell::default(),
                 source: RefCell::default(),
                 waiting: Cell::default(),
                 waiting_since: Cell::default(),
@@ -1671,8 +1675,7 @@ impl FocusWindow {
             let mut last = None;
             for account in &enabled {
                 use postio_model::listing::MailStore as _;
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let read = client.mailboxes(account.id).await;
                 if let Ok(mailboxes) = read {
                     last = last.max(
@@ -1916,7 +1919,7 @@ impl FocusWindow {
                 None => self.open_message(),
             },
             CommandId::NextScope => self.next_scope(),
-            CommandId::ViewSource => self.run_in_controller(id),
+            CommandId::ViewSource | CommandId::Print => self.run_in_controller(id),
             CommandId::OpenContacts
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
@@ -2530,6 +2533,7 @@ impl FocusWindow {
             }
             Intent::Run(id) => self.act(*id),
             Intent::ContactPopover(view) => self.show_contact_popover(view),
+            Intent::Print { message } => self.print(*message),
             Intent::Confirm(question) => self.ask_controller(question),
             Intent::ContactsSettings(view) => {
                 if let Some(settings) = self.settings() {
@@ -2555,6 +2559,7 @@ impl FocusWindow {
             Intent::AddMailAccount => self.open_add_account(),
             Intent::OpenSettings(section) => self.open_settings_at(*section),
             Intent::OpenInBrowser(link) => self.launch(link),
+            Intent::OpenKeyMap => self.show_key_map(),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());
@@ -3829,6 +3834,47 @@ impl FocusWindow {
         dialog.present(Some(self));
     }
 
+    pub fn print_to_file(&self, path: std::path::PathBuf) {
+        self.imp().print_export.replace(Some(path));
+    }
+
+    pub fn printed_pages(&self) -> usize {
+        self.imp().printed_pages.get()
+    }
+
+    fn print(&self, message: MessageId) {
+        let Some(client) = self.imp().client.borrow().clone() else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
+                let printed = match client.print_messages(message).await {
+                    Ok(printed) => printed,
+                    Err(error) => {
+                        window.imp().toast.show_notice(&error.to_string());
+                        window.follow_toast();
+                        return;
+                    }
+                };
+                let allowed = postio_ui::allowlist::RemoteImageAllowList::load();
+                let document = postio_ui::reader::print::print_document(
+                    &printed.subject,
+                    &printed.messages,
+                    |address| allowed.is_allowed(address),
+                    &mut postio_ui::reader::document::RenderCache::default(),
+                );
+                let export = window.imp().print_export.borrow().clone();
+                let shown = window.clone();
+                postio_widgets::print::print(window.upcast_ref(), document, export, move |pages| {
+                    shown.imp().printed_pages.set(pages);
+                });
+            }
+        ));
+    }
+
     fn ask_controller(&self, question: &postio_focus::Confirm) {
         let dialog = adw::AlertDialog::new(Some(&question.heading), Some(&question.body));
         dialog.set_widget_name(CONFIRM_DIALOG);
@@ -4248,8 +4294,7 @@ impl FocusWindow {
             #[weak(rename_to = window)]
             self,
             async move {
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let counted = client.sweep_preview().await;
                 let count = match counted {
                     Ok(count) => count,
@@ -4881,8 +4926,7 @@ impl FocusWindow {
             self,
             async move {
                 use postio_model::listing::MailStore as _;
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let found = client.message_rows(vec![message]).await;
                 let Some(row) = found.ok().and_then(|rows| rows.into_iter().next()) else {
                     window.imp().toast.show_notice(postio_ui::links::GONE);
@@ -5520,8 +5564,7 @@ impl FocusWindow {
         let window = self.downgrade();
         self.pick_place(crate::chooser::SavePick::File { suggested }, move |to| {
             glib::spawn_future_local(async move {
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let saved = client.save_part(message, id, to).await;
                 let Some(window) = window.upgrade() else {
                     return;
@@ -6159,7 +6202,11 @@ impl FocusWindow {
     }
 
     fn show_key_map(&self) {
-        let dialog = crate::keymap_dialog::build(&self.keymap());
+        let lead = self
+            .calendar()
+            .is_some()
+            .then_some(postio_ui::keymap_sheet::Group::Calendar);
+        let dialog = crate::keymap_dialog::build_leading(&self.keymap(), lead);
         dialog.set_widget_name(KEY_MAP);
         crate::motion::keep_to_budget(&dialog);
         dialog.present(Some(self));

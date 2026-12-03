@@ -202,6 +202,7 @@ commands! {
     ViewSource {
         message: Option<MessageId> = None,
     } => "view_source",
+    Print => "print",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",
