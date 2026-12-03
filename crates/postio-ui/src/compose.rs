@@ -356,12 +356,21 @@ pub fn unquoted_note(source: &postio_model::Message) -> Option<&'static str> {
 }
 
 pub fn summary(draft: &postio_model::Draft) -> String {
-    let words = draft.body.text.as_deref().map_or(0, written_words);
     let kind = if draft.body.html.is_some() {
         "Rich text"
     } else {
         "Plain text"
     };
+    counted(draft, kind)
+}
+
+/// The Markdown view edits the same body, so the subtitle names the mode the person is typing in.
+pub fn markdown_summary(draft: &postio_model::Draft) -> String {
+    counted(draft, "Markdown")
+}
+
+fn counted(draft: &postio_model::Draft, kind: &str) -> String {
+    let words = draft.body.text.as_deref().map_or(0, written_words);
     let words = match words {
         1 => "1 word".to_owned(),
         count => format!("{count} words"),
@@ -1041,6 +1050,15 @@ mod frame_tests {
         ];
         assert_eq!(carried_sections(&attachments), vec!["2", "4"]);
         assert!(carried_sections(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_markdown_view_says_markdown_where_the_summary_says_the_kind() {
+        let mut draft = postio_model::Draft::new(postio_model::AccountId::new(1));
+        draft.body.text = Some("Two words".to_owned());
+        draft.body.html = Some("<p>Two words</p>".to_owned());
+        assert_eq!(summary(&draft), "Rich text \u{b7} 2 words");
+        assert_eq!(markdown_summary(&draft), "Markdown \u{b7} 2 words");
     }
 
     #[test]

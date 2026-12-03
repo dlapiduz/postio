@@ -1953,6 +1953,7 @@ impl Composer {
         imp.source_toggle.set_active(true);
         self.hide_source_notice();
         imp.source.text_view().grab_focus();
+        self.refresh();
     }
 
     fn close_source(&self) {
