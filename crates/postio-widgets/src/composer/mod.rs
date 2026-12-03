@@ -288,7 +288,7 @@ type RemoteImageHandler =
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum RemoteState {
     Downloading,
-    Refused(String),
+    Refused { words: String, retry: bool },
 }
 
 type BlobLookup = Rc<RefCell<Option<Box<dyn Fn(&str) -> Option<(Vec<u8>, String)>>>>>;
@@ -1686,17 +1686,23 @@ impl Composer {
         name.set_ellipsize(pango::EllipsizeMode::End);
         let meta = gtk::Label::new(Some(&match state {
             Some(RemoteState::Downloading) => postio_ui::compose::DOWNLOADING.to_owned(),
-            Some(RemoteState::Refused(words)) => words.clone(),
-            None => host.clone(),
+            Some(RemoteState::Refused { words, .. }) => words.clone(),
+            None => postio_ui::compose::remote_from(href),
         }));
         meta.add_css_class("postio-compose-label");
-        meta.add_css_class("dim-label");
+        if !matches!(state, Some(RemoteState::Refused { .. })) {
+            meta.add_css_class("dim-label");
+        }
         meta.set_hexpand(true);
         meta.set_xalign(0.0);
         meta.set_wrap(true);
         let download = gtk::Button::new();
+        let press = match state {
+            Some(RemoteState::Refused { retry: true, .. }) => postio_ui::focus_state::TRY_AGAIN,
+            _ => postio_ui::compose::DOWNLOAD_AND_ATTACH,
+        };
         download.set_child(Some(&keyhint::labelled(
-            postio_ui::compose::DOWNLOAD_AND_ATTACH,
+            press,
             (!key.is_empty()).then_some(key),
         )));
         download.add_css_class("postio-compose-remote-download");
@@ -1805,16 +1811,17 @@ impl Composer {
                 self.render_attachments();
             }
             Err(refusal) => {
-                let key = hints::key(&self.keymap_now(), CommandId::AttachRemoteImage)
-                    .unwrap_or_default();
                 let words = postio_ui::compose::remote_refusal(
                     &refusal,
                     &postio_ui::compose::remote_host(href.as_str()),
-                    &key,
                 );
-                imp.remote_state
-                    .borrow_mut()
-                    .insert(href.as_str().to_owned(), RemoteState::Refused(words));
+                imp.remote_state.borrow_mut().insert(
+                    href.as_str().to_owned(),
+                    RemoteState::Refused {
+                        words,
+                        retry: refusal.retryable(),
+                    },
+                );
             }
         }
         self.refresh();
@@ -1887,8 +1894,8 @@ impl Composer {
             .map(|(href, alt)| {
                 let words = match states.get(href.as_str()) {
                     Some(RemoteState::Downloading) => postio_ui::compose::DOWNLOADING.to_owned(),
-                    Some(RemoteState::Refused(words)) => words.clone(),
-                    None => postio_ui::compose::remote_host(href.as_str()),
+                    Some(RemoteState::Refused { words, .. }) => words.clone(),
+                    None => postio_ui::compose::remote_from(href.as_str()),
                 };
                 (alt, words)
             })
