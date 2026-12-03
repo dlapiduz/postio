@@ -729,13 +729,13 @@ pub fn settings_calendars_marks_the_calendar_new_events_go_to() {
         );
         panel.test_choose_calendar("reminder", "On this computer", "10 minutes before");
         let connection = fixture.database.connect().await.expect("a connection");
-        let local = CalendarRepository::new(&connection)
-            .local()
-            .await
-            .expect("local");
-        assert_eq!(
-            local.default_for,
-            Some(postio_model::calendar::CalendarDefault::OutsideWorkHours),
+        assert!(
+            crate::settle_until(async || CalendarRepository::new(&connection)
+                .local()
+                .await
+                .is_ok_and(|local| local.default_for
+                    == Some(postio_model::calendar::CalendarDefault::OutsideWorkHours)))
+            .await,
             "the choice is kept in the store"
         );
         assert!(
