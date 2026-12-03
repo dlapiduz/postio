@@ -740,14 +740,17 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Fail if a storyboard job failed or was cancelled
+      - name: Fail unless every storyboard job passed or was skipped
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "results: $RESULTS"
-          case " $RESULTS " in
-            *" failure "*|*" cancelled "*) exit 1 ;;
-          esac
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error::a job ended '$result'"; exit 1 ;;
+            esac
+          done
 
   # The macOS half (ADR 0019 Q7): `postio-ffi` proves the seam on Linux; macOS adds the Swift, the
   # bindings output and the link.
@@ -847,14 +850,17 @@ jobs:
     if: always()
     runs-on: ubuntu-latest
     steps:
-      - name: Fail if a macOS job failed or was cancelled
+      - name: Fail unless every macOS job passed or was skipped
         env:
           RESULTS: ${{ join(needs.*.result, ' ') }}
         run: |
           echo "results: $RESULTS"
-          case " $RESULTS " in
-            *" failure "*|*" cancelled "*) exit 1 ;;
-          esac
+          for result in $RESULTS; do
+            case "$result" in
+              success|skipped) ;;
+              *) echo "::error::a job ended '$result'"; exit 1 ;;
+            esac
+          done
 
   # The tooling self-tests on macOS (#1151): `scripts/` is mostly shell, where portability breaks
   # live (BSD rejects `sleep infinity`). Its own job, not a step in `macos`: `ci-changes.sh` answers
