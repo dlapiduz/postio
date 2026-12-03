@@ -837,10 +837,12 @@ impl SettingsPanel {
             imp.tag.add_css_class("invalid");
         }
 
-        let mut status = format!(
-            "{} · applied live · nothing to save",
+        let state = if valid {
+            format!("parsed in {}", checked.validation.timing())
+        } else {
             checked.validation.status_line()
-        );
+        };
+        let mut status = format!("{state} · nothing to save");
         let problems = imp.keymap_problems.borrow();
         if !problems.is_empty() {
             status.push_str(&format!(
@@ -855,6 +857,7 @@ impl SettingsPanel {
             ));
         }
         imp.status.set_label(&status);
+        imp.status.set_tooltip_text(Some(&status));
     }
 
     pub fn set_keymap_problems(&self, problems: &[String]) {
@@ -3313,6 +3316,7 @@ impl SettingsPanel {
             postio_config::paths::Platform::host(),
             postio_ui::shortcuts::command_query(&imp.nav_query.borrow()),
         );
+        let column = gtk::SizeGroup::new(gtk::SizeGroupMode::Horizontal);
         if page.is_empty() {
             imp.keys_list
                 .append(&keys_heading(postio_ui::shortcuts::NO_MATCHES));
@@ -3320,7 +3324,7 @@ impl SettingsPanel {
         for section in page {
             imp.keys_list.append(&keys_heading(section.title));
             for row in section.rows {
-                imp.keys_list.append(&self.key_row(&row));
+                imp.keys_list.append(&self.key_row(&row, &column));
             }
         }
     }
@@ -3376,7 +3380,11 @@ impl SettingsPanel {
         }
     }
 
-    fn key_row(&self, shown: &postio_ui::shortcuts::Row) -> gtk::ListBoxRow {
+    fn key_row(
+        &self,
+        shown: &postio_ui::shortcuts::Row,
+        column: &gtk::SizeGroup,
+    ) -> gtk::ListBoxRow {
         use postio_ui::shortcuts as words;
         let command = shown.command;
         let row = gtk::ListBoxRow::new();
@@ -3402,8 +3410,7 @@ impl SettingsPanel {
             .first()
             .cloned()
             .unwrap_or_else(|| words::NO_KEY.to_owned());
-        // The keycap is the control (Design/screens/22); while listening it says so in place of
-        // the key about to be lost.
+        // While listening the keycap says so in place of the key about to be lost.
         let rebind = gtk::Button::with_label(match (&note, capturing) {
             (Some(KeyNote::Second(first)), true) => first.as_str(),
             (_, true) => words::RECORDING,
@@ -3425,7 +3432,8 @@ impl SettingsPanel {
             move |_| panel.toggle_capture(command)
         ));
 
-        let reset = gtk::Button::with_label(words::RESET);
+        let reset = gtk::Button::new();
+        crate::widgets::keyhint::dress(&reset, words::RESET, Some(words::RESET_KEY));
         reset.add_css_class("postio-settings-keys-reset");
         crate::widgets::button::style(
             &reset,
@@ -3467,19 +3475,26 @@ impl SettingsPanel {
             lines.append(&self.ask_buttons(command, binding));
         }
 
-        let others = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
-        others.add_css_class("postio-settings-keys-others");
-        others.set_valign(gtk::Align::Center);
+        // Shared width, so every row's rebindable key starts in the same column.
+        let keys = gtk::Box::new(gtk::Orientation::Horizontal, crate::widgets::space::S1);
+        keys.add_css_class("postio-settings-keys-column");
+        keys.set_valign(gtk::Align::Center);
+        column.add_widget(&keys);
+        keys.append(&rebind);
+        if shown.keys.len() > 1 {
+            let also = gtk::Label::new(Some(words::ALSO));
+            also.add_css_class("postio-settings-keys-also");
+            keys.append(&also);
+        }
         for key in shown.keys.iter().skip(1) {
-            others.append(&crate::widgets::keyhint::cap(key));
+            keys.append(&crate::widgets::keyhint::cap(key));
         }
 
         let box_ = gtk::Box::new(gtk::Orientation::Horizontal, 10);
         box_.add_css_class("postio-settings-keys-line");
         box_.append(&lines);
         box_.append(&reset);
-        box_.append(&others);
-        box_.append(&rebind);
+        box_.append(&keys);
         row.set_child(Some(&box_));
         row
     }
@@ -3590,10 +3605,12 @@ impl SettingsPanel {
         keyval: gtk::gdk::Key,
         state: gtk::gdk::ModifierType,
     ) -> glib::Propagation {
-        let starts = matches!(
-            keyval,
-            gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter | gtk::gdk::Key::space
-        ) && state.is_empty();
+        let resets = keyval == gtk::gdk::Key::BackSpace && state.is_empty();
+        let starts = resets
+            || matches!(
+                keyval,
+                gtk::gdk::Key::Return | gtk::gdk::Key::KP_Enter | gtk::gdk::Key::space
+            ) && state.is_empty();
         let focused = self.root().and_then(|root| root.focus());
         let Some(keycap) =
             focused.filter(|widget| starts && widget.has_css_class("postio-settings-keys-binding"))
@@ -3607,7 +3624,13 @@ impl SettingsPanel {
         glib::idle_add_local_once(glib::clone!(
             #[weak(rename_to = panel)]
             self,
-            move || panel.toggle_capture(command)
+            move || {
+                if resets {
+                    panel.reset_key(command);
+                } else {
+                    panel.toggle_capture(command);
+                }
+            }
         ));
         glib::Propagation::Stop
     }
@@ -3686,6 +3709,11 @@ impl SettingsPanel {
     #[doc(hidden)]
     pub fn test_capture_key(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
         self.resolve_capture(keyval, state);
+    }
+
+    #[doc(hidden)]
+    pub fn test_press_on_focus(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
+        let _ = self.start_from_focused_keycap(keyval, state);
     }
 
     /// The host's count; `None` while unknown, and the line says nothing rather than a guess.
@@ -4772,6 +4800,7 @@ impl SettingsPanel {
         imp.keys_scroller
             .set_policy(gtk::PolicyType::Never, gtk::PolicyType::Automatic);
         imp.keys_scroller.set_vexpand(true);
+        imp.keys_scroller.set_overlay_scrolling(false);
         imp.keys_scroller.add_css_class("postio-settings-keys");
         imp.keys_scroller
             .update_property(&[gtk::accessible::Property::Label("Keybindings")]);
@@ -5091,8 +5120,7 @@ impl SettingsPanel {
         imp.status.set_xalign(0.0);
         imp.status.set_hexpand(true);
         imp.status.add_css_class("postio-settings-footer");
-        imp.status.set_wrap(true);
-        imp.status.set_wrap_mode(pango::WrapMode::WordChar);
+        imp.status.set_ellipsize(pango::EllipsizeMode::End);
 
         let editor = std::rc::Rc::new(crate::widgets::KeycapButton::new(
             Some(CommandId::EditConfig),

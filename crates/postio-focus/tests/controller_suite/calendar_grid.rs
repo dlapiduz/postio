@@ -2239,6 +2239,20 @@ fn a_sync_read_answered_after_a_newer_one_is_not_drawn() {
 }
 
 #[test]
+fn the_keyboard_sheet_opens_over_the_grids() {
+    let mut focus = gtk();
+
+    let effects = run(&mut focus, CommandId::CheatSheet);
+
+    assert!(
+        shown(&effects)
+            .iter()
+            .any(|intent| matches!(intent, Intent::OpenKeyMap)),
+        "{effects:?}"
+    );
+}
+
+#[test]
 fn p_reads_the_event_then_offers_a_guest_free_times_and_return_proposes_the_first() {
     let mut focus = gtk();
     let asked = focus.handle_on(Input::Command(CommandId::ProposeTime), &NoRows);

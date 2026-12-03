@@ -1070,6 +1070,104 @@ fn an_account_with_no_identity_rows_answers_as_its_own_address() {
 }
 
 #[test]
+fn a_scheduling_server_is_told_to_stay_quiet_only_when_the_switch_is_off() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let object_of = |entry: &AgendaEntry| {
+        world.rt.block_on(async {
+            let connection = world.database().connect().await.expect("a connection");
+            let held = CalendarRepository::new(&connection)
+                .held(entry.event)
+                .await
+                .expect("a read")
+                .expect("held");
+            String::from_utf8_lossy(&held.object).into_owned()
+        })
+    };
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendars = CalendarRepository::new(&connection);
+        let work = calendars
+            .create(&postio_model::calendar::NewCalendar {
+                account: Some(world.account),
+                href: Some("work".to_owned()),
+                name: "Work".to_owned(),
+                colour: None,
+                writable: true,
+                schedules: true,
+            })
+            .await
+            .expect("a calendar");
+        let ics = calendar(
+            "PUBLISH",
+            "harbor@example.com",
+            0,
+            jiff::Timestamp::now(),
+            &when(ahead(), 60),
+        )
+        .replace("SUMMARY:Roadmap review", "SUMMARY:Harbor review")
+        .replace(
+            "ORGANIZER;CN=Ines:mailto:ines@example.org\r\n\
+             ATTENDEE;CN=Test User;PARTSTAT=NEEDS-ACTION:mailto:test@example.com",
+            ORGANISED,
+        );
+        postio_session::calendar::store_object_on(
+            &connection,
+            postio_session::calendar::NewObject {
+                calendar: work,
+                ics: ics.as_bytes(),
+                href: Some("harbor.ics".to_owned()),
+                etag: Some("\"1\"".to_owned()),
+                my_partstat: None,
+                source_message: None,
+            },
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
+        )
+        .await
+        .expect("stored");
+    });
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&shown[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: false,
+        },
+    );
+    let quiet = object_of(&agenda(&world)[0]);
+    assert_eq!(
+        quiet.matches("SCHEDULE-AGENT=CLIENT").count(),
+        3,
+        "the server leaves every guest alone: {quiet}"
+    );
+
+    answer(&world, &client, &events, Command::Undo);
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&agenda(&world)[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+    let loud = object_of(&agenda(&world)[0]);
+    assert!(
+        !loud.contains("SCHEDULE-AGENT"),
+        "with the switch on the server does its job: {loud}"
+    );
+}
+
+#[test]
 fn proposing_a_time_queues_one_counter_to_the_organiser_and_leaves_the_event() {
     let world = World::new();
     crate::verbs_tests::sending(&world);

@@ -120,7 +120,9 @@ impl Section {
             }
             Section::Composing => "Signatures, and where one goes when a quote sits under it.",
             Section::Appearance => "How the message list is drawn, and how much of it fits.",
-            Section::Keyboard => "Every command and its keys. Click a key to change it.",
+            Section::Keyboard => {
+                "Every command and its keys. Click a key, or press Return on it, to change it."
+            }
             Section::Sync => "When mail syncs, and what the local store keeps.",
             Section::Privacy => "What Postio will not do without being asked.",
             Section::Agents => crate::agent_access::DESCRIPTION,

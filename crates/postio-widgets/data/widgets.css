@@ -1142,6 +1142,11 @@ button.postio-source-tab.postio-source-tab-on {
   color: var(--postio-dim);
 }
 
+.postio-settings-keys-also {
+  font-size: var(--postio-text-small);
+  color: var(--postio-dim);
+}
+
 .postio-settings-keys-ask {
   margin-top: 4px;
 }

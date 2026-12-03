@@ -18,6 +18,7 @@ pub struct Event {
     pub title: String,
     pub location: String,
     pub notes: String,
+    conference: Option<String>,
     pub organiser: Option<EmailAddress>,
     pub attendees: Vec<Attendee>,
     pub status: Status,
@@ -26,6 +27,15 @@ pub struct Event {
     pub zone: Option<String>,
     pub repeat: Option<Repeat>,
     pub alarms: Vec<Alarm>,
+}
+
+impl Event {
+    /// The `CONFERENCE` link on any host, else a meeting link in the location or the notes.
+    pub fn call(&self) -> Option<String> {
+        self.conference
+            .clone()
+            .or_else(|| crate::call_link(&self.location, &self.notes))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -88,6 +98,12 @@ fn event(component: &IcalComponent<'_>) -> Result<Event, CalendarError> {
         title: field(IcalPropKind::Summary),
         location: field(IcalPropKind::Location),
         notes: field(IcalPropKind::Description),
+        conference: ics::props(component, IcalPropKind::Conference)
+            .filter_map(|prop| match &prop.value {
+                IcalValue::Uri(uri) => Some(uri.0.trim().to_owned()),
+                _ => None,
+            })
+            .find(|uri| uri.starts_with("https://")),
         organiser: ics::props(component, IcalPropKind::Organizer)
             .next()
             .and_then(person),
@@ -389,6 +405,45 @@ mod due_tests {
             due,
             [utc("2026-11-12T14:45:00Z"), utc("2026-11-12T14:50:00Z"),],
             "the absolute audio alarm and ten minutes before; never the email alarm, which would send mail unasked"
+        );
+    }
+}
+
+#[cfg(test)]
+mod conference_tests {
+    fn event(extra: &str) -> super::Event {
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:call@example.test\r\n\
+             DTSTAMP:20260101T000000Z\r\nDTSTART:20260602T090000Z\r\nSUMMARY:Standup\r\n\
+             LOCATION:Room 3B\r\n{extra}END:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        crate::parse_object(ics.as_bytes())
+            .expect("parses")
+            .remove(0)
+    }
+
+    #[test]
+    fn a_conference_property_is_the_call_whatever_its_host() {
+        let event = event(
+            "CONFERENCE;VALUE=URI;FEATURE=VIDEO:https://calls.example.test/room/7\r\n\
+             DESCRIPTION:Or https://meet.google.com/abc-defg-hij\r\n",
+        );
+
+        assert_eq!(
+            event.call().as_deref(),
+            Some("https://calls.example.test/room/7")
+        );
+    }
+
+    #[test]
+    fn a_conference_that_is_not_https_is_no_call_and_the_notes_still_are() {
+        let event = event(
+            "CONFERENCE;VALUE=URI:tel:+15550100\r\nDESCRIPTION:https://meet.google.com/abc-defg-hij\r\n",
+        );
+
+        assert_eq!(
+            event.call().as_deref(),
+            Some("https://meet.google.com/abc-defg-hij")
         );
     }
 }
