@@ -231,7 +231,14 @@ fn render(args: &[String]) -> Result<String, String> {
         .tempdir_in("/tmp")
         .map_err(|error| format!("no scratch: {error}"))?;
     let config_path = config_dir.path().join("config.toml");
-    let started = demo::start(database, account, &text, &config_path, request.size)?;
+    let started = demo::start(
+        database,
+        account,
+        &text,
+        &config_path,
+        request.size,
+        postio_demo::Seed::Small,
+    )?;
     let (window, sink) = (&started.window, started.sink.clone());
 
     let outcome = stage(window, &request.screen, &sink, account).and_then(|()| {

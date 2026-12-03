@@ -774,6 +774,10 @@ const CASES: &[(&str, fn())] = &[
         composer_remote_image::the_key_attaches_the_chip_at_the_caret as fn(),
     ),
     (
+        "composer_remote_image::an_inline_picture_and_its_row_are_one_thing",
+        composer_remote_image::an_inline_picture_and_its_row_are_one_thing as fn(),
+    ),
+    (
         "composer_remote_image::a_press_with_no_image_says_so",
         composer_remote_image::a_press_with_no_image_says_so as fn(),
     ),

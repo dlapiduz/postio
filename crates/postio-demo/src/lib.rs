@@ -1236,6 +1236,19 @@ const SOURCE: &[u8] = include_bytes!("../../postio-model/tests/corpus/auth-resul
 const SIGNED: &[u8] = include_bytes!("../../postio-model/tests/corpus/pgp-signed-good.eml");
 const SIGNED_KEY: &[u8] = include_bytes!("../../postio-model/tests/corpus/keys/ada-a.asc");
 
+/// Writing and sealing a seed's files costs seconds, so a seed that names none stores none.
+pub fn store_blobs_for(
+    seed: Seed,
+    blobs: &postio_storage::BlobStore,
+) -> postio_storage::Result<()> {
+    match seed {
+        Seed::Search => store_search_blobs(blobs).map(|_| ()),
+        Seed::Threads => store_threads_blobs(blobs),
+        Seed::Source | Seed::Signed => store_source_blobs(blobs),
+        _ => Ok(()),
+    }
+}
+
 pub fn store_source_blobs(blobs: &postio_storage::BlobStore) -> postio_storage::Result<()> {
     blobs.put(SOURCE)?;
     blobs.put(SIGNED)?;
@@ -2178,6 +2191,38 @@ pub fn marker(message: MessageId, ask: &Ask, today: jiff::Timestamp) -> Marker {
 
 #[cfg(test)]
 mod tests {
+    fn blobs() -> (tempfile::TempDir, postio_storage::BlobStore) {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let blobs = postio_storage::BlobStore::open(
+            dir.path().to_path_buf(),
+            &postio_storage::test_support::blob_keys(),
+        )
+        .expect("a blob store");
+        (dir, blobs)
+    }
+
+    #[test]
+    fn a_seed_stores_only_the_files_it_names() {
+        let (_probe_dir, probe) = blobs();
+        let source = probe.put(super::SOURCE).expect("the source");
+        let sheet = probe
+            .put(&crate::files::search_files()[0].bytes)
+            .expect("a file");
+        let stored = |seed| {
+            let (_dir, blobs) = blobs();
+            super::store_blobs_for(seed, &blobs).expect("stored");
+            (blobs.contains(&source), blobs.contains(&sheet))
+        };
+        assert_eq!(
+            stored(super::Seed::Small),
+            (false, false),
+            "most seeds name none"
+        );
+        assert_eq!(stored(super::Seed::Source), (true, false));
+        assert_eq!(stored(super::Seed::Signed), (true, false));
+        assert_eq!(stored(super::Seed::Search), (false, true));
+    }
+
     #[tokio::test]
     async fn nobody_is_seeded_as_seen_after_the_frozen_clock() {
         use postio_storage::sql::scalar;

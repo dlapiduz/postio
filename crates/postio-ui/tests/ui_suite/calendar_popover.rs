@@ -144,9 +144,9 @@ fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
             .map(|(_, label)| label.as_str())
             .collect::<Vec<_>>(),
         [
-            "Not a default",
-            "Default 9:00\u{2013}18:00 on weekdays",
-            "Default outside work hours"
+            "Not chosen for a time",
+            "New events 9:00\u{2013}18:00 on weekdays",
+            "New events outside work hours"
         ]
     );
     let holidays = rows
@@ -164,7 +164,8 @@ fn the_settings_pane_offers_a_default_only_on_a_calendar_that_takes_events() {
             .iter()
             .map(|group| group.heading.as_str())
             .collect::<Vec<_>>(),
-        ["On this computer", "ada@example.com", "ada@example.net"]
+        ["", "ada@example.com", "ada@example.net"],
+        "the row already says On this computer, so its group needs no heading"
     );
 }
 
