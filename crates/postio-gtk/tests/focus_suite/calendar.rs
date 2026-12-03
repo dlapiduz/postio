@@ -1360,6 +1360,15 @@ pub fn settings_turns_an_account_s_calendars_off_after_asking() {
             panel.calendars_texts()
         );
 
+        assert!(
+            panel.calendar_button_is_destructive(&turn_off),
+            "Turn off removes calendars, so it looks like it does"
+        );
+        assert!(
+            !panel.calendar_button_is_destructive("Sync now"),
+            "Sync now is routine"
+        );
+
         panel.test_press_calendar_sync(&turn_off);
         let dialog = panel.turn_off_dialog().expect("Turn off asks first");
         assert_eq!(

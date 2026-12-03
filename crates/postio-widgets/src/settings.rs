@@ -1995,7 +1995,7 @@ impl SettingsPanel {
         let button = gtk::Button::with_label(TURN_OFF);
         crate::widgets::button::style(
             &button,
-            crate::widgets::button::Kind::Secondary,
+            crate::widgets::button::Kind::Destructive,
             crate::widgets::button::Size::Small,
         );
         button.set_valign(gtk::Align::Center);
@@ -2050,6 +2050,21 @@ impl SettingsPanel {
             {
                 button.emit_clicked();
                 return;
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        panic!("no {label:?} in the Calendars pane");
+    }
+
+    pub fn calendar_button_is_destructive(&self, label: &str) -> bool {
+        let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if widget.widget_name() == format!("calendar-sync:{label}") {
+                return widget.has_css_class("postio-button-destructive");
             }
             let mut child = widget.first_child();
             while let Some(next) = child {
