@@ -14,11 +14,11 @@ workspace = true
 [dependencies]
 jiff = { workspace = true }
 thiserror = { workspace = true }
-postio-body = { version = "0.6.2", path = "../postio-body" }
-postio-config = { version = "0.6.2", path = "../postio-config" }
-postio-core = { version = "0.6.2", path = "../postio-core" }
-postio-search = { version = "0.6.2", path = "../postio-search" }
-postio-model = { version = "0.6.2", path = "../postio-model" }
+postio-body = { version = "0.7.0", path = "../postio-body" }
+postio-config = { version = "0.7.0", path = "../postio-config" }
+postio-core = { version = "0.7.0", path = "../postio-core" }
+postio-search = { version = "0.7.0", path = "../postio-search" }
+postio-model = { version = "0.7.0", path = "../postio-model" }
 postio-contact-sync.workspace = true
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -28,5 +28,5 @@ psl = "2.1.255"
 [dev-dependencies]
 toml = { workspace = true }
 tempfile = { workspace = true }
-postio-model = { version = "0.6.2", path = "../postio-model", features = ["test-corpus"] }
-postio-config = { version = "0.6.2", path = "../postio-config" }
+postio-model = { version = "0.7.0", path = "../postio-model", features = ["test-corpus"] }
+postio-config = { version = "0.7.0", path = "../postio-config" }

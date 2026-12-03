@@ -5460,7 +5460,7 @@ dependencies = [
 
 [[package]]
 name = "postio-account"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "anyhow",
  "async-trait",
@@ -5498,7 +5498,7 @@ dependencies = [
 
 [[package]]
 name = "postio-ai"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "io-http",
  "jiff 1.0.2",
@@ -5514,7 +5514,7 @@ dependencies = [
 
 [[package]]
 name = "postio-bench"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "criterion",
  "futures-util",
@@ -5544,7 +5544,7 @@ dependencies = [
 
 [[package]]
 name = "postio-body"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "ammonia",
  "cssparser",
@@ -5559,7 +5559,7 @@ dependencies = [
 
 [[package]]
 name = "postio-calendar"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "calcard",
  "chrono",
@@ -5572,7 +5572,7 @@ dependencies = [
 
 [[package]]
 name = "postio-classify"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-body",
@@ -5585,7 +5585,7 @@ dependencies = [
 
 [[package]]
 name = "postio-client"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
@@ -5603,7 +5603,7 @@ dependencies = [
 
 [[package]]
 name = "postio-config"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "notify",
@@ -5618,7 +5618,7 @@ dependencies = [
 
 [[package]]
 name = "postio-contact-sync"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "postio-model",
  "postio-workspace-hack",
@@ -5626,7 +5626,7 @@ dependencies = [
 
 [[package]]
 name = "postio-core"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
@@ -5644,7 +5644,7 @@ dependencies = [
 
 [[package]]
 name = "postio-dav"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "io-http",
@@ -5658,7 +5658,7 @@ dependencies = [
 
 [[package]]
 name = "postio-demo"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-classify",
@@ -5675,7 +5675,7 @@ dependencies = [
 
 [[package]]
 name = "postio-extract"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "encoding_rs",
  "pdf-extract",
@@ -5688,7 +5688,7 @@ dependencies = [
 
 [[package]]
 name = "postio-ffi"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -5727,7 +5727,7 @@ dependencies = [
 
 [[package]]
 name = "postio-focus"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
@@ -5745,7 +5745,7 @@ dependencies = [
 
 [[package]]
 name = "postio-gmail"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "io-gmail",
@@ -5761,7 +5761,7 @@ dependencies = [
 
 [[package]]
 name = "postio-gtk"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -5807,7 +5807,7 @@ dependencies = [
 
 [[package]]
 name = "postio-host"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -5848,7 +5848,7 @@ dependencies = [
 
 [[package]]
 name = "postio-index"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-body",
@@ -5865,7 +5865,7 @@ dependencies = [
 
 [[package]]
 name = "postio-jmap"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "io-jmap",
@@ -5882,7 +5882,7 @@ dependencies = [
 
 [[package]]
 name = "postio-mcp"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-account",
@@ -5909,7 +5909,7 @@ dependencies = [
 
 [[package]]
 name = "postio-model"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "mail-builder 2.0.1",
@@ -5923,7 +5923,7 @@ dependencies = [
 
 [[package]]
 name = "postio-render"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "anyrender",
  "anyrender_vello_cpu",
@@ -5956,7 +5956,7 @@ dependencies = [
 
 [[package]]
 name = "postio-runtime"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -5985,7 +5985,7 @@ dependencies = [
 
 [[package]]
 name = "postio-search"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-model",
@@ -5994,7 +5994,7 @@ dependencies = [
 
 [[package]]
 name = "postio-session"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "blake3",
@@ -6037,7 +6037,7 @@ dependencies = [
 
 [[package]]
 name = "postio-signature"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "base64 0.23.1",
  "cms",
@@ -6057,7 +6057,7 @@ dependencies = [
 
 [[package]]
 name = "postio-smtp"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "bounded-static",
@@ -6074,7 +6074,7 @@ dependencies = [
 
 [[package]]
 name = "postio-storage"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "blake3",
  "chacha20poly1305",
@@ -6097,7 +6097,7 @@ dependencies = [
 
 [[package]]
 name = "postio-storyboard"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "blake3",
  "postio-config",
@@ -6113,7 +6113,7 @@ dependencies = [
 
 [[package]]
 name = "postio-sync"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
@@ -6136,7 +6136,7 @@ dependencies = [
 
 [[package]]
 name = "postio-test-support"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "png",
  "postio-workspace-hack",
@@ -6146,7 +6146,7 @@ dependencies = [
 
 [[package]]
 name = "postio-transport"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-trait",
  "flate2",
@@ -6162,7 +6162,7 @@ dependencies = [
 
 [[package]]
 name = "postio-tui"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "arboard",
  "async-channel",
@@ -6200,7 +6200,7 @@ dependencies = [
 
 [[package]]
 name = "postio-ui"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-body",
@@ -6220,7 +6220,7 @@ dependencies = [
 
 [[package]]
 name = "postio-vault"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "jiff 1.0.2",
  "postio-model",
@@ -6231,7 +6231,7 @@ dependencies = [
 
 [[package]]
 name = "postio-vcard"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "postio-model",
  "postio-workspace-hack",
@@ -6240,7 +6240,7 @@ dependencies = [
 
 [[package]]
 name = "postio-widgets"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "async-channel",
  "blake3",
@@ -6273,7 +6273,7 @@ dependencies = [
 
 [[package]]
 name = "postio-workspace-hack"
-version = "0.6.2"
+version = "0.7.0"
 dependencies = [
  "aead 0.5.2",
  "aho-corasick",
