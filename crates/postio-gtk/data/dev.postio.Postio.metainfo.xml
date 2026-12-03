@@ -75,7 +75,7 @@
         <ul>
           <li>Propose a time answers an invitation with a counter-proposal. On a guest's invitation, `v` proposes a time and `#` declines.</li>
           <li>A click chooses a side of a conflict, instead of picking field by field. An unchanged conflict keeps its cells as they were.</li>
-          <li>An event carries its conference link, and a quiet server no longer makes a sync look stuck.</li>
+          <li>Join the call finds the meeting link in an invitation's conference field first. When you choose not to email the guests, the calendar server is told not to email them either.</li>
           <li>The key map teaches the Calendar keys.</li>
           <li>On the Mac: the event editor opens with Cmd+E, quick add is a card, and Settings ▸ Calendars turns calendars on and off.</li>
         </ul>
@@ -86,7 +86,7 @@
         </ul>
         <p>**Mail**</p>
         <ul>
-          <li>A person you filtered out files as your choice, so their mail stays where you put it.</li>
+          <li>Mail from someone you set to Filtered out now goes to Filtered, and its row reads "Filtered out by you".</li>
           <li>An inline picture and its row are one thing: select, move and remove them together.</li>
           <li>The remote image row says what its chip says.</li>
           <li>Blocked senders' rows carry the small "blocked" word on the Mac too.</li>
