@@ -1,5 +1,5 @@
 use postio_model::calendar::EditScope;
-use postio_ui::calendar::editor::{EditorField, EditorView};
+use postio_ui::calendar::editor::{self as editor, EditorField, EditorView};
 use postio_ui::calendar::quick_add::QuickAddView;
 
 use crate::Session;
@@ -182,6 +182,26 @@ fn hints(keys: Vec<postio_ui::hints::Hint>) -> Vec<FocusHintFfi> {
 }
 
 #[uniffi::export]
+pub fn editor_field_label(field: EditorFieldFfi) -> String {
+    EditorField::from(field).label().to_owned()
+}
+
+#[uniffi::export]
+pub fn editor_field_placeholder(field: EditorFieldFfi) -> String {
+    EditorField::from(field).placeholder().to_owned()
+}
+
+#[uniffi::export]
+pub fn editor_scope_label(scope: EditScopeFfi) -> String {
+    editor::scope_label(scope.into()).to_owned()
+}
+
+#[uniffi::export]
+pub fn editor_free_said(suggestions: Vec<String>) -> String {
+    editor::free_said(&suggestions)
+}
+
+#[uniffi::export]
 impl Session {
     pub fn focus_event_editor_typed(&self, field: EditorFieldFfi, text: String) {
         self.focus_driver()
@@ -241,5 +261,19 @@ mod tests {
         assert_eq!(crossed.scope, Some(EditScopeFfi::This));
         assert_eq!(crossed.scopes[0].scope, EditScopeFfi::All);
         assert_eq!(crossed.suggestions, ["Tue 9 Jun, 10:00"]);
+    }
+
+    #[test]
+    fn the_words_cross_as_the_rule_crate_spells_them() {
+        assert_eq!(editor_field_label(EditorFieldFfi::Starts), "Starts");
+        assert_eq!(
+            editor_field_placeholder(EditorFieldFfi::Title),
+            "What is it?"
+        );
+        assert_eq!(editor_scope_label(EditScopeFfi::All), "All events");
+        assert_eq!(
+            editor_free_said(vec!["Tue 9 Jun, 10:00".to_owned()]),
+            "Free: Tue 9 Jun, 10:00"
+        );
     }
 }

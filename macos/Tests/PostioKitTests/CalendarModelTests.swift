@@ -15,11 +15,21 @@ struct CalendarModelTests {
         var asked = 0
         var quickAddTyped: [String] = []
         var quickAddNextCalendarCount = 0
+        var editorTyped: [(field: EditorFieldFfi, text: String)] = []
+        var editorScopes: [EditScopeFfi] = []
+        var editorGuests: [Bool] = []
+        var editorNextOfferCount = 0
         func focusCalendarWidth(_ width: Double) { widths.append(width) }
         func focusCalendarPick(_ id: String) { picks.append(id) }
         func focusCalendarPickDay(_ day: Int32) { days.append(day) }
         func focusQuickAddTyped(_ text: String) { quickAddTyped.append(text) }
         func focusQuickAddNextCalendar() { quickAddNextCalendarCount += 1 }
+        func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String) {
+            editorTyped.append((field, text))
+        }
+        func focusEventEditorScope(_ scope: EditScopeFfi) { editorScopes.append(scope) }
+        func focusEventEditorTellGuests(_ on: Bool) { editorGuests.append(on) }
+        func focusEventEditorNextOffer() { editorNextOfferCount += 1 }
         func focusSections() -> [SectionTabFfi] {
             asked += 1
             return [
@@ -170,5 +180,49 @@ struct CalendarModelTests {
         model.quickAddNextCalendar()
         #expect(engine.quickAddTyped == ["Lunch"])
         #expect(engine.quickAddNextCalendarCount == 1)
+    }
+
+    static func editor(
+        heading: String = "Edit event", scope: EditScopeFfi? = nil, guests: GuestSwitchFfi? = nil,
+        suggestions: [String] = []
+    ) -> EventEditorFfi {
+        EventEditorFfi(
+            heading: heading, fields: [EditorFieldValueFfi(field: .title, text: "Standup")],
+            when: "Today, 10:00", whenIsError: false, scope: scope, scopes: [], guests: guests,
+            error: nil, keys: [], suggestions: suggestions)
+    }
+
+    @Test func theEditorArrivesWithTheSheetsEventAndClearsOnAnEmptyOne() {
+        let model = CalendarModel(engine: Engine())
+        #expect(model.editor == nil)
+        let open = Self.editor()
+        #expect(model.apply(.focusCalendarSheets(editor: open, quickAdd: nil)))
+        #expect(model.editor == open)
+        #expect(model.apply(.focusCalendarSheets(editor: nil, quickAdd: nil)))
+        #expect(model.editor == nil)
+    }
+
+    @Test func editingReachesTheEngineOnlyWhileTheEditorIsOpen() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        model.editorTyped(.title, "Standup")
+        model.editorScope(.all)
+        model.editorTellGuests(true)
+        model.editorNextOffer()
+        #expect(engine.editorTyped.isEmpty, "nothing to type while no editor is open")
+        #expect(engine.editorScopes.isEmpty)
+        #expect(engine.editorGuests.isEmpty)
+        #expect(engine.editorNextOfferCount == 0)
+
+        model.apply(.focusCalendarSheets(editor: Self.editor(), quickAdd: nil))
+        model.editorTyped(.title, "Standup")
+        model.editorScope(.all)
+        model.editorTellGuests(true)
+        model.editorNextOffer()
+        #expect(engine.editorTyped.map(\.field) == [.title])
+        #expect(engine.editorTyped.map(\.text) == ["Standup"])
+        #expect(engine.editorScopes == [.all])
+        #expect(engine.editorGuests == [true])
+        #expect(engine.editorNextOfferCount == 1)
     }
 }
