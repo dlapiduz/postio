@@ -7144,6 +7144,17 @@ impl FocusWindow {
                 serde_json::json!(composer.not_attached()),
             );
             app.insert(
+                "focus.composer.image_rows".to_owned(),
+                serde_json::json!(
+                    composer
+                        .remote_row_notes()
+                        .into_iter()
+                        .chain(composer.attachment_notes())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                ),
+            );
+            app.insert(
                 "focus.composer.pictures".to_owned(),
                 serde_json::json!(composer.pictures_drawn().join(" ")),
             );

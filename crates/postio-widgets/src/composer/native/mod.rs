@@ -300,6 +300,11 @@ impl ComposerSurface for NativeSurface {
             .edit(|session, now| session.insert_image(content_id.clone(), alt, now));
     }
 
+    fn remove_image(&self, content_id: &ContentId) {
+        self.inner
+            .edit(|session, now| session.remove_image(content_id, now));
+    }
+
     fn place_caret_start(&self) {
         let at = start_of(self.inner.session.borrow().document()).head;
         self.inner.select_at(&at);

@@ -252,3 +252,34 @@ pub fn the_key_attaches_the_chip_at_the_caret() {
         "the chip beside the caret, before the first in reading order"
     );
 }
+
+pub fn an_inline_picture_and_its_row_are_one_thing() {
+    let Some((_window, composer, pending)) = ready() else {
+        return;
+    };
+    composer.connect_attachment_bytes(|part| {
+        (part.content_id.as_deref() == Some("x1@postio.invalid")).then(png)
+    });
+    with_chips(&composer, "See ![chart](https://example.com/x.png).");
+    composer.dispatch(CommandId::AttachRemoteImage);
+    settle();
+    let (_, then) = pending.borrow_mut().pop().expect("a request");
+    then(Ok(a_png_part()));
+    settle();
+    assert_eq!(
+        composer.attachment_notes(),
+        vec!["In the message \u{b7} 40 KB".to_owned()],
+        "the row says the picture is in the message"
+    );
+    assert_eq!(pictures_in(composer.upcast_ref()).len(), 1);
+
+    composer.test_remove_attachment(0);
+    settle();
+    assert!(
+        pictures_in(composer.upcast_ref()).is_empty(),
+        "the row went and the picture stayed, broken for whoever reads it"
+    );
+    let html = composer.draft().body.html.unwrap_or_default();
+    assert!(!html.contains("cid:x1@postio.invalid"), "{html}");
+    assert!(composer.draft().attachments.is_empty());
+}

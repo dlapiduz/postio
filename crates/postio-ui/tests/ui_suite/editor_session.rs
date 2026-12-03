@@ -361,3 +361,34 @@ fn the_caret_knows_its_cells_column_alignment() {
     session.select(0, 0);
     assert_eq!(session.alignment_at_caret(), None, "outside the table");
 }
+
+#[test]
+fn removing_a_picture_by_its_part_takes_it_out_of_the_line_and_nothing_else() {
+    let (mut session, mut buffer) = opened("<p>The chart: </p>");
+    session.select(11, 11);
+    let kept = postio_body::ContentId::parse("kept@postio.invalid").unwrap();
+    let gone = postio_body::ContentId::parse("gone@postio.invalid").unwrap();
+    session.insert_image(kept.clone(), "kept", 1);
+    session.insert_image(gone.clone(), "gone", 2);
+    buffer.take(&mut session);
+    let pictures = |session: &EditorSession| {
+        session
+            .projection()
+            .runs()
+            .filter_map(|(_, run)| match run {
+                postio_body::Run::Image { content_id, .. } => Some(content_id.clone()),
+                _ => None,
+            })
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(pictures(&session), vec![kept.clone(), gone.clone()]);
+
+    assert!(session.remove_image(&gone, 3));
+    buffer.take(&mut session);
+    assert_eq!(
+        pictures(&session),
+        vec![kept],
+        "only the named picture goes"
+    );
+    assert!(!session.remove_image(&gone, 4), "it is gone already");
+}

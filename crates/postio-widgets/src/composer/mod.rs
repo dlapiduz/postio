@@ -1870,6 +1870,14 @@ impl Composer {
     }
 
     #[doc(hidden)]
+    pub fn remote_row_notes(&self) -> Vec<String> {
+        self.test_remote_rows()
+            .into_iter()
+            .map(|(_, words)| words)
+            .collect()
+    }
+
+    #[doc(hidden)]
     pub fn test_remote_rows(&self) -> Vec<(String, String)> {
         let imp = self.imp();
         let states = imp.remote_state.borrow();
@@ -2393,7 +2401,15 @@ impl Composer {
     fn remove_attachment(&self, index: usize) {
         let imp = self.imp();
         if index < imp.draft.borrow().attachments.len() {
-            imp.draft.borrow_mut().attachments.remove(index);
+            let gone = imp.draft.borrow_mut().attachments.remove(index);
+            if let Some(content_id) = gone
+                .content_id
+                .as_deref()
+                .filter(|_| is_inline_picture(&gone))
+                .and_then(postio_body::ContentId::parse)
+            {
+                imp.body.remove_image(&content_id);
+            }
         }
         self.render_attachments();
         self.refresh();
@@ -2461,11 +2477,16 @@ impl Composer {
         name.set_hexpand(true);
         name.set_ellipsize(pango::EllipsizeMode::Middle);
 
-        let meta_text = postio_ui::compose::attachment_note(
-            &postio_ui::format::human_size(attachment.size),
-            attachment.size >= LARGE_ATTACHMENT_BYTES,
-            downloading,
-        );
+        let size = postio_ui::format::human_size(attachment.size);
+        let meta_text = if is_inline_picture(attachment) {
+            postio_ui::compose::inline_attachment_note(&size)
+        } else {
+            postio_ui::compose::attachment_note(
+                &size,
+                attachment.size >= LARGE_ATTACHMENT_BYTES,
+                downloading,
+            )
+        };
         let meta = gtk::Label::new(Some(&meta_text));
         meta.add_css_class("postio-compose-label");
         meta.add_css_class("dim-label");
@@ -3623,10 +3644,37 @@ impl Composer {
         self.imp().cc.set_text(text);
     }
 
+    pub fn attachment_notes(&self) -> Vec<String> {
+        let mut notes = Vec::new();
+        let mut row = self.imp().attachments_list.row_at_index(0);
+        let mut index = 0;
+        while let Some(this) = row {
+            if let Some(face) = this.child() {
+                let mut part = face.first_child();
+                while let Some(widget) = part {
+                    if widget.has_css_class("dim-label")
+                        && let Some(label) = widget.downcast_ref::<gtk::Label>()
+                    {
+                        notes.push(label.label().to_string());
+                    }
+                    part = widget.next_sibling();
+                }
+            }
+            index += 1;
+            row = self.imp().attachments_list.row_at_index(index);
+        }
+        notes
+    }
+
     #[doc(hidden)]
     pub fn test_remove_attachment(&self, index: usize) {
         self.remove_attachment(index);
     }
+}
+
+fn is_inline_picture(attachment: &Attachment) -> bool {
+    attachment.disposition == postio_model::attachment::Disposition::Inline
+        && attachment.content_id.is_some()
 }
 
 const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];

@@ -438,6 +438,11 @@ pub fn attachment_note(size: &str, large: bool, downloading: bool) -> String {
     }
 }
 
+/// An inline picture's row: the part is the picture the body shows, so removing one removes both.
+pub fn inline_attachment_note(size: &str) -> String {
+    format!("In the message \u{b7} {size}")
+}
+
 /// The full "if no reply" is the verb's tooltip and accessible name (`remind_meaning`); the row has
 /// room for the day only.
 pub fn remind_words(at: Option<jiff::Timestamp>) -> String {
@@ -1036,6 +1041,14 @@ mod frame_tests {
         ];
         assert_eq!(carried_sections(&attachments), vec!["2", "4"]);
         assert!(carried_sections(&[]).is_empty());
+    }
+
+    #[test]
+    fn an_inline_picture_says_where_it_is_before_its_size() {
+        assert_eq!(
+            inline_attachment_note("40 KB"),
+            "In the message \u{b7} 40 KB"
+        );
     }
 
     #[test]
