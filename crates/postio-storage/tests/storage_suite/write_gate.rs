@@ -214,3 +214,24 @@ async fn the_gate_records_what_it_did_for_the_load_gate_to_read() {
         "and the reading the load gate takes off it"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_interactive_writer_that_gave_up_does_not_hold_the_background_back() {
+    let gate = gate().await;
+    let blocking = gate.acquire(WritePriority::Interactive).await;
+    let given_up = tokio::spawn({
+        let gate = gate.clone();
+        async move { gate.acquire(WritePriority::Interactive).await }
+    });
+    until_interactive_is_waiting(&gate).await;
+    given_up.abort();
+    let _ = given_up.await;
+    drop(blocking);
+
+    tokio::time::timeout(
+        postio_test_support::scaled(Duration::from_secs(10)),
+        gate.acquire(WritePriority::Background),
+    )
+    .await
+    .expect("a writer whose caller was dropped must not stand a background writer aside forever");
+}
