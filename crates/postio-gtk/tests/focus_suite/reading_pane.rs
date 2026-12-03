@@ -392,7 +392,10 @@ pub fn opening_a_conversation_costs_the_same_however_long_it_is() {
                 "the conversation was never listed: {:?}",
                 support::subjects(&window)
             );
-            crate::settle();
+            assert!(
+                crate::store_quiet().await,
+                "the store never went quiet after the window opened"
+            );
             let connections = postio_storage::test_support::counting::checkouts();
             let bodies = postio_storage::test_support::counting::body_loads();
             support::deliver(&window, "Return");
