@@ -30,7 +30,12 @@ pub enum Banner {
         done: u32,
         total: u32,
     },
+    Throttled {
+        server: String,
+    },
 }
+
+pub const THROTTLE_SAID_AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(2);
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum BannerAction {
@@ -45,6 +50,7 @@ impl Banner {
             Banner::Failing { account, .. } => format!("{account} can't sync"),
             Banner::Offline => "You're offline".to_owned(),
             Banner::FirstSync { .. } => "First sync".to_owned(),
+            Banner::Throttled { .. } => "First sync is waiting".to_owned(),
         }
     }
 
@@ -73,6 +79,9 @@ impl Banner {
                 count(*done),
                 count(*total)
             ),
+            Banner::Throttled { server } => format!(
+                "{server} asked Postio to slow down. The sync carries on by itself once the server allows."
+            ),
         }
     }
 
@@ -86,7 +95,7 @@ impl Banner {
                 Some(("Update password\u{2026}", BannerAction::UpdatePassword))
             }
             Banner::Failing { .. } | Banner::Offline => Some(("Retry now", BannerAction::Retry)),
-            Banner::FirstSync { .. } => None,
+            Banner::FirstSync { .. } | Banner::Throttled { .. } => None,
         }
     }
 
@@ -119,7 +128,11 @@ fn count(value: u32) -> String {
 /// Only a refused or missing password is a sign-in banner: retrying a rejected credential is
 /// how an account gets locked. Only no network is offline (`Connecting` is backoff that
 /// retries itself). Only a pass with no sync behind it is a first sync.
-pub fn banner(statuses: &[(AccountId, SyncStatus)], accounts: &[AccountFacts]) -> Option<Banner> {
+pub fn banner(
+    statuses: &[(AccountId, SyncStatus)],
+    accounts: &[AccountFacts],
+    now: jiff::Timestamp,
+) -> Option<Banner> {
     let refused = statuses.iter().find_map(|(account, status)| {
         let ConnectionState::Failing { reason } = status.state else {
             return None;
@@ -159,6 +172,18 @@ pub fn banner(statuses: &[(AccountId, SyncStatus)], accounts: &[AccountFacts]) -
         .any(|(_, status)| status.state == ConnectionState::Offline)
     {
         return Some(Banner::Offline);
+    }
+    let throttled = statuses.iter().find_map(|(account, status)| {
+        let since = status.throttled_since?;
+        (status.last_sync.is_none() && now - since >= THROTTLE_SAID_AFTER)
+            .then(|| accounts.iter().find(|facts| facts.id == *account))
+            .flatten()
+            .map(|facts| Banner::Throttled {
+                server: facts.server.clone(),
+            })
+    });
+    if throttled.is_some() {
+        return throttled;
     }
     statuses.iter().find_map(|(_, status)| {
         let (done, total) = running(status)?;
@@ -237,7 +262,12 @@ pub fn sync_label(
             "emblem-ok-symbolic",
         );
     }
-    let text = if states().any(|state| state == ConnectionState::Connecting) {
+    let text = if statuses
+        .iter()
+        .any(|(_, status)| status.throttled_since.is_some())
+    {
+        "Waiting on the server"
+    } else if states().any(|state| state == ConnectionState::Connecting) {
         "Connecting"
     } else {
         "Not synced yet"
@@ -630,6 +660,50 @@ mod tests {
         }
     }
 
+    fn noon() -> jiff::Timestamp {
+        jiff::Timestamp::from_second(1_780_401_600).unwrap()
+    }
+
+    #[test]
+    fn a_first_sync_throttled_past_the_threshold_says_the_server_asked_to_slow_down() {
+        let accounts = [facts(1)];
+        let throttled = SyncStatus {
+            throttled_since: Some(noon()),
+            ..status(ConnectionState::Connecting, None)
+        };
+        let statuses = [(account(1), throttled.clone())];
+        let shortly = noon() + jiff::SignedDuration::from_secs(30);
+        assert_eq!(
+            banner(&statuses, &accounts, shortly),
+            None,
+            "a short wait says nothing"
+        );
+        let long = noon() + THROTTLE_SAID_AFTER;
+        let said = banner(&statuses, &accounts, long).expect("a long wait says why");
+        assert_eq!(
+            said,
+            Banner::Throttled {
+                server: "imap1.example.com".into()
+            }
+        );
+        assert!(said.sentence().contains("slow down"), "{}", said.sentence());
+        assert_eq!(
+            said.action(),
+            None,
+            "nothing to press: it carries on by itself"
+        );
+
+        let synced = SyncStatus {
+            last_sync: Some(std::time::Instant::now()),
+            ..throttled
+        };
+        assert_eq!(
+            banner(&[(account(1), synced)], &accounts, long),
+            None,
+            "only a first sync's wait is news"
+        );
+    }
+
     const AUTH: ConnectionState = ConnectionState::Failing {
         reason: FailureReason::Auth,
     };
@@ -652,16 +726,19 @@ mod tests {
             (account(3), status(AUTH, None)),
         ];
         assert_eq!(
-            banner(&everything, &accounts),
+            banner(&everything, &accounts, noon()),
             Some(Banner::SignIn {
                 server: "imap3.example.com".into(),
                 address: "ada3@example.com".into(),
                 missing: false,
             })
         );
-        assert_eq!(banner(&everything[..2], &accounts), Some(Banner::Offline));
         assert_eq!(
-            banner(&everything[..1], &accounts),
+            banner(&everything[..2], &accounts, noon()),
+            Some(Banner::Offline)
+        );
+        assert_eq!(
+            banner(&everything[..1], &accounts, noon()),
             Some(Banner::FirstSync {
                 done: 12_408,
                 total: 18_204
@@ -685,7 +762,7 @@ mod tests {
             (account(1), status(ConnectionState::Online, None)),
             (account(2), failing),
         ];
-        let shown = banner(&statuses, &accounts).expect("a failing account is said");
+        let shown = banner(&statuses, &accounts, noon()).expect("a failing account is said");
         assert_eq!(
             shown,
             Banner::Failing {
@@ -718,7 +795,7 @@ mod tests {
             statuses[1].clone(),
         ];
         assert!(matches!(
-            banner(&both, &accounts),
+            banner(&both, &accounts, noon()),
             Some(Banner::SignIn { .. })
         ));
     }
@@ -735,7 +812,7 @@ mod tests {
                 None,
             ),
         )];
-        let Some(Banner::Failing { reason, .. }) = banner(&silent, &accounts) else {
+        let Some(Banner::Failing { reason, .. }) = banner(&silent, &accounts, noon()) else {
             panic!("a failing account is said");
         };
         assert_eq!(
@@ -748,9 +825,9 @@ mod tests {
     fn nothing_to_say_says_nothing() {
         let accounts = [facts(1)];
         let calm = [(account(1), status(ConnectionState::Online, None))];
-        assert_eq!(banner(&calm, &accounts), None);
+        assert_eq!(banner(&calm, &accounts, noon()), None);
         let connecting = [(account(1), status(ConnectionState::Connecting, None))];
-        assert_eq!(banner(&connecting, &accounts), None);
+        assert_eq!(banner(&connecting, &accounts, noon()), None);
     }
 
     #[test]
@@ -760,7 +837,7 @@ mod tests {
             last_sync: Some(std::time::Instant::now()),
             ..status(ConnectionState::Online, Some((3, 40)))
         };
-        assert_eq!(banner(&[(account(1), again)], &accounts), None);
+        assert_eq!(banner(&[(account(1), again)], &accounts, noon()), None);
     }
 
     #[test]
@@ -776,7 +853,7 @@ mod tests {
             ),
         )];
         assert!(!matches!(
-            banner(&config, &accounts),
+            banner(&config, &accounts, noon()),
             Some(Banner::SignIn { .. })
         ));
     }
@@ -830,7 +907,7 @@ mod tests {
         let none = ConnectionState::Failing {
             reason: FailureReason::NoPassword,
         };
-        let shown = banner(&[(account(1), status(none, None))], &accounts)
+        let shown = banner(&[(account(1), status(none, None))], &accounts, noon())
             .expect("a missing password shows the sign-in banner");
         assert_eq!(
             shown.sentence(),
@@ -842,7 +919,8 @@ mod tests {
             shown.action(),
             Some(("Update password\u{2026}", BannerAction::UpdatePassword))
         );
-        let refused = banner(&[(account(1), status(AUTH, None))], &accounts).expect("a banner");
+        let refused =
+            banner(&[(account(1), status(AUTH, None))], &accounts, noon()).expect("a banner");
         assert!(
             refused
                 .sentence()
@@ -915,6 +993,15 @@ mod tests {
             &zone,
         );
         assert_eq!(never.text, "Connecting");
+        let throttled = SyncStatus {
+            throttled_since: Some(noon()),
+            ..status(ConnectionState::Connecting, None)
+        };
+        assert_eq!(
+            sync_label(&[(account(1), throttled)], None, &[], &zone).text,
+            "Waiting on the server",
+            "the corner agrees with the banner: the wait is the server's"
+        );
         let idle = sync_label(
             &[(account(1), status(ConnectionState::Online, None))],
             None,

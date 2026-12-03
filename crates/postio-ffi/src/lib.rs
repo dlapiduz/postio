@@ -19,6 +19,7 @@ mod focus;
 mod focus_bar;
 mod focus_calendar;
 mod focus_calendar_accounts;
+mod focus_calendar_editor;
 mod focus_compose;
 mod focus_contact_edit;
 mod focus_contact_merge;

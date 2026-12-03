@@ -209,6 +209,30 @@ fn opened_wide() -> (Window, postio_widgets::composer::Composer) {
         gdk::ModifierType::empty(),
     );
     pump();
+    let toolbar = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-bullet-list",
+    )
+    .and_then(|button| button.parent())
+    .expect("the toolbar");
+    let allocated = || {
+        let mut child = toolbar.first_child();
+        while let Some(button) = child {
+            if button.is_visible() && button.width() == 0 {
+                return false;
+            }
+            child = button.next_sibling();
+        }
+        toolbar.width() > 0
+    };
+    let give_up =
+        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(5));
+    while !allocated() && std::time::Instant::now() < give_up {
+        toolbar.queue_draw();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        pump();
+    }
+    assert!(allocated(), "the toolbar was never laid out");
     (window, composer)
 }
 

@@ -877,7 +877,14 @@ impl FocusController {
                 };
                 self.calendar_verb(id, Some(mine))
             }
-            C::CheatSheet | C::OpenMessage => None,
+            C::OpenMessage => {
+                let message = grid.detail_of_ring().and_then(|detail| detail.invitation)?;
+                grid.invitation = false;
+                let mut steps = self.close_calendar();
+                steps.push(Step::Ask(Request::FindMessage(message)));
+                Some(steps)
+            }
+            C::CheatSheet => None,
             _ => {
                 grid.invitation = false;
                 None

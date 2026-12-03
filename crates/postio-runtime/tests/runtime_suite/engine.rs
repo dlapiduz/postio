@@ -1014,6 +1014,27 @@ async fn a_failing_connection_says_which_account_the_error_is_about() {
 }
 
 #[tokio::test]
+async fn a_server_rate_limit_is_announced_as_a_throttle_on_its_account() {
+    let (engine, _database, report, events, _backend, _directory) =
+        engine_with(|backend| backend.fail_all(Fault::RateLimited(None))).await;
+
+    let _ = engine.drain().await;
+
+    let throttles: Vec<_> = announced(&events)
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::SyncThrottled { account, .. } => Some(account),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        throttles.contains(&report.account.id),
+        "a rate limit read as an ordinary reconnect wait: {:?}",
+        announced(&events)
+    );
+}
+
+#[tokio::test]
 async fn a_refused_password_blocks_and_a_new_one_unblocks() {
     // Only `retry_now` retries a refused password. The fault is persistent and pre-spawn: the
     // engine's own calls interleave, and a late fault races the supervisor (#210, #330).
