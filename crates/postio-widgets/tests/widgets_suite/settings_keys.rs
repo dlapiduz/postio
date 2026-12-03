@@ -11,74 +11,161 @@ pub fn rows_render_one_per_command_with_its_current_binding() {
 
     let row = row_for(&panel, "Next message");
     assert_eq!(binding_in(&row), "j", "the built-in default, unoverridden");
+    let others: Vec<String> = collect(row.upcast_ref::<gtk::Widget>(), "postio-keyhint")
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .map(|label| label.text().to_string())
+        .collect();
+    assert_eq!(
+        others,
+        ["Down"],
+        "every key it answers to, not only the one a rebind changes"
+    );
 
     window.destroy();
 }
 
-pub fn capturing_a_free_key_writes_the_new_binding_to_the_buffer() {
+pub fn recording_a_sequence_writes_it_to_the_buffer() {
     let Some((window, panel)) = panel_with_text("") else {
         return;
     };
 
-    let row = row_for(&panel, "Next message");
-    rebind_button_in(&row).emit_clicked();
+    rebind_button_in(&row_for(&panel, "Next message")).emit_clicked();
     pump();
-    // Re-found rather than reused: `toggle_capture` rebuilds every row, so the row fetched before
-    // the click is detached.
-    let row = row_for(&panel, "Next message");
-    assert_eq!(binding_in(&row), "press a key…");
+    assert_eq!(binding_in(&row_for(&panel, "Next message")), "Press a key…");
 
-    panel.test_capture_key(
-        // `n` was taken by Focus's capture_note; no app binds `q`.
-        gdk::Key::from_name("q").unwrap(),
-        gdk::ModifierType::empty(),
+    press(&panel, "q");
+    assert!(
+        note_in(&row_for(&panel, "Next message")).is_some_and(|note| note.contains("second key")),
+        "a bare key waits for a second"
     );
+    press(&panel, "w");
+
+    assert_eq!(binding_in(&row_for(&panel, "Next message")), "q w");
+    assert!(
+        panel.text().contains("next_message = [\"q w\"]"),
+        "the recording must reach the buffer: {}",
+        panel.text()
+    );
+
+    window.destroy();
+}
+
+pub fn a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys() {
+    let Some((window, panel)) = panel_with_text("") else {
+        return;
+    };
+
+    rebind_button_in(&row_for(&panel, "Next message")).emit_clicked();
     pump();
+    // `k` is Previous message's and shares its contexts.
+    press(&panel, "k");
+    press(&panel, "Return");
+
+    let row = row_for(&panel, "Next message");
+    assert_eq!(binding_in(&row), "j", "nothing moves before the answer");
+    assert_eq!(
+        note_in(&row).as_deref(),
+        Some("k is used by Previous message. Move k to Next message? Previous message keeps Up.")
+    );
+    assert!(!panel.text().contains("next_message"), "{}", panel.text());
+
+    button_in(&row, "postio-settings-keys-move").emit_clicked();
+    pump();
+
+    assert_eq!(binding_in(&row_for(&panel, "Next message")), "k");
+    assert_eq!(binding_in(&row_for(&panel, "Previous message")), "Up");
+    assert!(
+        panel.text().contains("next_message = [\"k\"]")
+            && panel.text().contains("prev_message = [\"Up\"]"),
+        "{}",
+        panel.text()
+    );
+
+    window.destroy();
+}
+
+pub fn reset_gives_one_command_its_default_back() {
+    let Some((window, panel)) = panel_with_text("[keys]\nnext_message = \"q\"\narchive = \"y\"\n")
+    else {
+        return;
+    };
 
     let row = row_for(&panel, "Next message");
     assert_eq!(binding_in(&row), "q");
+    button_in(&row, "postio-settings-keys-reset").emit_clicked();
+    pump();
+
+    assert_eq!(binding_in(&row_for(&panel, "Next message")), "j");
     assert!(
-        panel.text().contains("next_message = \"q\""),
-        "the capture must reach the buffer: {}",
+        !panel.text().contains("next_message") && panel.text().contains("archive = [\"y\"]"),
+        "only the reset command's override goes: {}",
         panel.text()
+    );
+    assert!(
+        !button_in(
+            &row_for(&panel, "Next message"),
+            "postio-settings-keys-reset"
+        )
+        .is_visible(),
+        "a default has nothing to reset"
     );
 
     window.destroy();
 }
 
-pub fn capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten() {
+pub fn find_a_setting_narrows_the_shortcuts_to_the_commands_it_names() {
     let Some((window, panel)) = panel_with_text("") else {
         return;
     };
-
-    let row = row_for(&panel, "Next message");
-    rebind_button_in(&row).emit_clicked();
-    pump();
-
-    // `k` is PrevMessage's default and shares its contexts: a real collision.
-    panel.test_capture_key(
-        gdk::Key::from_name("k").unwrap(),
-        gdk::ModifierType::empty(),
+    panel.show_section(postio_ui::settings::Section::Keyboard);
+    let every = rows(&panel).len();
+    assert!(
+        collect(
+            panel.upcast_ref::<gtk::Widget>(),
+            "postio-settings-keys-search"
+        )
+        .is_empty(),
+        "one search field: the page has none of its own"
     );
-    pump();
 
-    let row = row_for(&panel, "Next message");
+    panel.search_field().set_text("next message");
+    pump();
+    let titles: Vec<String> = rows(&panel).iter().map(title_in).collect();
+    assert!(titles.contains(&"Next message".to_owned()), "{titles:?}");
+    assert!(
+        titles
+            .iter()
+            .all(|title| title.to_lowercase().contains("next message")),
+        "{titles:?}"
+    );
+    assert!(
+        panel
+            .listed_sections()
+            .contains(&postio_ui::settings::Section::Keyboard),
+        "a command found keeps its page listed"
+    );
+
+    panel.search_field().set_text("shortcuts");
+    pump();
     assert_eq!(
-        binding_in(&row),
-        "j",
-        "a conflicting capture must not overwrite the existing binding"
-    );
-    assert!(
-        conflict_message_in(&row).is_some_and(|message| message.contains("Previous message")),
-        "the conflict must name what it collides with"
-    );
-    assert!(
-        !panel.text().contains("next_message"),
-        "a rejected capture must never reach the buffer: {}",
-        panel.text()
+        rows(&panel).len(),
+        every,
+        "the page's own name lists every command"
     );
 
     window.destroy();
+}
+
+fn press(panel: &SettingsPanel, chord: &str) {
+    let chord: postio_ui::keymap::Chord = chord.parse().expect("a chord");
+    let mut state = gdk::ModifierType::empty();
+    if chord.modifiers.contains(postio_ui::keymap::Modifiers::CTRL) {
+        state |= gdk::ModifierType::CONTROL_MASK;
+    }
+    let key = gdk::Key::from_name(chord.key.keysym_name()).expect("a keysym");
+    panel.test_capture_key(key, state);
+    pump();
 }
 
 fn panel_with_text(text: &str) -> Option<(gtk::Window, SettingsPanel)> {
@@ -140,15 +227,12 @@ fn binding_in(row: &gtk::ListBoxRow) -> String {
         .expect("every keys row has a keycap")
 }
 
-fn conflict_message_in(row: &gtk::ListBoxRow) -> Option<String> {
-    collect(
-        row.upcast_ref::<gtk::Widget>(),
-        "postio-settings-keys-conflict",
-    )
-    .into_iter()
-    .find_map(|w| w.downcast::<gtk::Label>().ok())
-    .filter(|label| label.is_visible())
-    .map(|label| label.text().to_string())
+fn note_in(row: &gtk::ListBoxRow) -> Option<String> {
+    collect(row.upcast_ref::<gtk::Widget>(), "postio-settings-keys-note")
+        .into_iter()
+        .find_map(|w| w.downcast::<gtk::Label>().ok())
+        .filter(|label| label.is_visible())
+        .map(|label| label.text().to_string())
 }
 
 fn rebind_button_in(row: &gtk::ListBoxRow) -> gtk::Button {
@@ -159,4 +243,11 @@ fn rebind_button_in(row: &gtk::ListBoxRow) -> gtk::Button {
     .into_iter()
     .find_map(|w| w.downcast::<gtk::Button>().ok())
     .expect("every keys row has a keycap to press")
+}
+
+fn button_in(row: &gtk::ListBoxRow, class: &str) -> gtk::Button {
+    collect(row.upcast_ref::<gtk::Widget>(), class)
+        .into_iter()
+        .find_map(|w| w.downcast::<gtk::Button>().ok())
+        .unwrap_or_else(|| panic!("no `{class}` button in the row"))
 }

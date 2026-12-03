@@ -125,28 +125,32 @@ pub fn deliver(window: &gtk::Window, key: gdk::Key, state: gdk::ModifierType) ->
         .or_else(|| first(gtk::PropagationPhase::Bubble, chain.iter().collect()));
     match stopped {
         Some(stopped_at) => Delivery::Delivered { stopped_at },
-        None => activate_text(&target, key, state).unwrap_or(Delivery::Dropped),
+        None => activate(&target, key, state).unwrap_or(Delivery::Dropped),
     }
 }
 
-/// `GtkText` activates on `Return` through a class shortcut the chain walk never reaches,
-/// so this mirrors that one binding.
-fn activate_text(
-    target: &gtk::Widget,
-    key: gdk::Key,
-    state: gdk::ModifierType,
-) -> Option<Delivery> {
+/// `GtkText` (`Return`) and `GtkButton` (`Return`, `space`) activate through class shortcuts the
+/// chain walk never reaches, so this mirrors those bindings.
+fn activate(target: &gtk::Widget, key: gdk::Key, state: gdk::ModifierType) -> Option<Delivery> {
     let enter = matches!(
         key,
         gdk::Key::Return | gdk::Key::KP_Enter | gdk::Key::ISO_Enter
     );
-    if !enter || !state.is_empty() {
+    if !state.is_empty() {
         return None;
     }
-    let text = target.downcast_ref::<gtk::Text>()?;
-    text.emit_by_name::<()>("activate", &[]);
+    if let Some(text) = target.downcast_ref::<gtk::Text>().filter(|_| enter) {
+        text.emit_by_name::<()>("activate", &[]);
+        return Some(Delivery::Delivered {
+            stopped_at: "GtkText (activate)".to_owned(),
+        });
+    }
+    let button = target
+        .downcast_ref::<gtk::Button>()
+        .filter(|_| enter || matches!(key, gdk::Key::space | gdk::Key::KP_Space))?;
+    button.emit_clicked();
     Some(Delivery::Delivered {
-        stopped_at: "GtkText (activate)".to_owned(),
+        stopped_at: "GtkButton (activate)".to_owned(),
     })
 }
 

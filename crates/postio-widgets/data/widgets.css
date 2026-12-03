@@ -1127,3 +1127,26 @@ button.postio-source-tab.postio-source-tab-on {
 .postio-source-quiet {
   color: var(--postio-ink-secondary);
 }
+
+/* ── The Shortcuts page's group headings, search and notes ───────────
+   A heading row is not a command: it takes no focus and wears the
+   cheat sheet's group title. The note under a title says what the
+   recording is waiting for, why a key was refused, or asks to move it. */
+.postio-settings-keys-heading {
+  padding: 14px 14px 4px;
+  color: var(--postio-dim);
+}
+
+.postio-settings-keys-note {
+  font-size: var(--postio-text-small);
+  color: var(--postio-dim);
+}
+
+.postio-settings-keys-ask {
+  margin-top: 4px;
+}
+
+.postio-settings-keys-note.postio-settings-keys-question {
+  font-size: var(--postio-text-ui);
+  color: var(--postio-ink);
+}

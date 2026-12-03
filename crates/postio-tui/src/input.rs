@@ -128,9 +128,7 @@ mod tests {
     fn keys(overrides: &[(&str, &str)]) -> Keys {
         let mut bindings = postio_config::KeyBindings::default();
         for (command, binding) in overrides {
-            bindings
-                .overrides_mut()
-                .insert((*command).to_owned(), (*binding).to_owned());
+            bindings.set(*command, *binding);
         }
         Keys::new(&postio_core::Keymap::for_terminal(&bindings)).0
     }

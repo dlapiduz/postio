@@ -70,6 +70,7 @@ pub mod selection;
 pub mod sender_treatments;
 pub mod sending;
 pub mod settings;
+pub mod shortcuts;
 pub mod sidebar;
 pub mod source;
 pub mod status;

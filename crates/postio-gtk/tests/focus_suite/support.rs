@@ -714,6 +714,16 @@ impl Fixture {
         authors: &[(&str, &str)],
         minutes: i64,
     ) -> Vec<MessageId> {
+        self.thread_in(self.inbox, subject, authors, minutes).await
+    }
+
+    pub async fn thread_in(
+        &self,
+        mailbox: MailboxId,
+        subject: &str,
+        authors: &[(&str, &str)],
+        minutes: i64,
+    ) -> Vec<MessageId> {
         let count = authors.len();
         let connection = self.database.connect().await.expect("a connection");
         static THREADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -722,7 +732,7 @@ impl Fixture {
         let mut ids = Vec::new();
         for (n, (name, address)) in (1..=count).zip(authors) {
             let at = now() - jiff::SignedDuration::from_mins(minutes + 60 * (count - n) as i64);
-            let mut message = Message::new(self.account.id, self.inbox, at);
+            let mut message = Message::new(self.account.id, mailbox, at);
             message.from = vec![EmailAddress::new(Some(*name), *address)];
             message.subject = Some(if n == 1 {
                 subject.to_owned()

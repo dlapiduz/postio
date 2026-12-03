@@ -149,9 +149,7 @@ fn the_four_selection_keys_are_in_the_registry_and_overridable() {
 #[test]
 fn an_explicit_binding_outranks_a_built_in_default_that_wants_the_same_key() {
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("archive".to_string(), "x".to_string());
+    overrides.set("archive", "x");
     let keymap = postio_core::Keymap::resolve(&overrides);
 
     assert_eq!(keymap.binding(CommandId::Archive), Some("x"));

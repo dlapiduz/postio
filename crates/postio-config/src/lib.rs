@@ -256,9 +256,7 @@ mod tests {
         let path = dir.join("config.toml");
         let mut cfg = Config::default();
         cfg.ui.density = Density::Compact;
-        cfg.keys
-            .overrides_mut()
-            .insert("archive".into(), "x".into());
+        cfg.keys.set("archive", "x");
         Config::write_text_to_path(&cfg.to_toml_string().unwrap(), &path).unwrap();
 
         assert_eq!(Config::load_from_path(&path).unwrap(), cfg);

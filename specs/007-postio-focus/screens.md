@@ -50,7 +50,7 @@ row by row:
 | 25 Obsidian capture | (a) Task and Note are a linked pair of toggle buttons, the chosen one grey, not a white segment on a grey track; (b) Add task is the shared primary button, raised and bold, not a dark fill; (c) the text is a plain entry, with no accent-ringed card; (d) "Due" has no "from “by Wednesday”"; (e) the quick picks are Today and the coming Monday, Wednesday and Friday in date order, then None, the chosen day ringed; (f) the suggestion reads "the subject names Harbor", not "… is linked from 23 notes in Harbor"; (g) the project line gives the note, with no "› ## Inbox" heading; (h) the Inbox row reads "Tasks.md (no project)", and "N open" counts only the tasks Postio captured; (i) the preview wraps at the dialog's width, and the footnote is below the fold; (j) the footnote says where the task goes, not what the row will show; (k) the preview puts the link before the date (C21) | (a), (b) the shared toggle and button kinds, and FR-091; (c) the entry is GTK's own; (d) a marker keeps the day it read, not the words (data-model.md, markers); (e) quick picks are relative to the day the sheet opens, and the mail's own day is always among them; (f) `postio-vault` suggests from the subject's words alone (`Reason::NamedInSubject`); (g) FR-180: a capture is appended to the end of the note; (h) `Vault::tasks` reads back only lines with a `postio://` link; (i) the dialog scrolls rather than grow past the window; (j) the row's "Task in … · due …" is not drawn yet (FR-181); (k) C21 |
 | 40 Settings, Accounts | No reference: the handoff draws no Settings. Compared with the message dialog it borrows its frame from ("Settings", below). (a) the account's fields are the shared panel's, full-width entries and short port fields; (b) the find field takes the keyboard on open, so its focus ring is the one accent on screen; (c) the account's switch is the ink, not the accent | (a) the shared panel; (b) a person opening Settings is often looking for one thing; (c) FR-091 |
 | 41 Settings, Sync & storage | One column, the rule running across; "Back up locally" lists each folder under Local store, below the fold at 1024x768 | The dialog is at most 820 wide ("Settings", below); ADR 0016's per-folder control |
-| 42 Settings, Keyboard | Focus's commands only | Keyboard lists what Focus offers (`Section::shown_in`, `set_frontend`) |
+| 42 Settings, Shortcuts | Focus's commands only, grouped as the cheat sheet groups them | Shortcuts lists what Focus offers (`Section::shown_in`, `set_frontend`) |
 | 43 Settings, Privacy | Every list says it is empty in its own words; the foot strip shows the shot's scratch path where a person's reads `~/.config/postio/config.toml` | The demo store; the strip names the file it writes |
 
 ## Interaction rules
@@ -514,9 +514,13 @@ the current section, a checked box and a key being rebound are drawn in the
 neutral selection and the ink.
 
 **What Focus shows.** Accounts, Filtering, Saved searches, Composing,
-Keyboard, Sync & storage, Privacy and Config file. Appearance is not shown: every key it sets
+Shortcuts, Sync & storage, Privacy and Config file. Appearance is not shown: every key it sets
 (`[ui]` theme, density, hover actions, avatars) is one Focus does not honour.
-Keyboard lists the commands Focus offers, with their keys. Sync & storage
+Shortcuts lists the commands Focus offers, grouped as the cheat sheet groups them, with
+their keys and a Reset on each changed one; "Find a setting" narrows it to the commands it
+names. Clicking a key records a new one (a bare key waits for a second to make a sequence); a
+key already taken asks before moving it, and the command it moves from keeps its other keys.
+Sync & storage
 has "Back up locally": a check per folder, under its account's address when
 there is more than one, cleared to skip that folder's backfill (ADR 0016).
 
