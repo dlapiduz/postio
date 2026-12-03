@@ -155,8 +155,9 @@ pub fn invitation(about: &About<'_>, events: &[Occurrence], keymap: &Keymap) -> 
     let people = people(detail, about.me);
     let going = going(detail);
     let mut when = day_and_time(about.event, about.today);
-    if !detail.entry.location.trim().is_empty() {
-        when.push_str(&format!(" \u{b7} {}", detail.entry.location.trim()));
+    let place = super::place_of(&detail.entry.location);
+    if !place.is_empty() {
+        when.push_str(&format!(" \u{b7} {place}"));
     }
     if let Some(organiser) = &detail.organiser {
         when.push_str(&format!(" \u{b7} from {}", name_of(organiser)));
@@ -280,7 +281,12 @@ fn panel_verbs(role: &Role, detail: &EventDetail, keymap: &Keymap) -> Vec<Verb> 
         primary,
     };
     let has_people = detail.organiser.is_some() || !detail.attendees.is_empty();
-    let mut verbs = match role {
+    let join = detail
+        .call
+        .is_some()
+        .then(|| verb(CommandId::JoinCall, "Join", true));
+    let mut verbs: Vec<Verb> = join.into_iter().collect();
+    verbs.extend(match role {
         Role::Invited => answer_verbs(keymap, role),
         Role::Guest { organiser } => {
             let first = organiser.split_whitespace().next().unwrap_or(organiser);
@@ -293,11 +299,14 @@ fn panel_verbs(role: &Role, detail: &EventDetail, keymap: &Keymap) -> Vec<Verb> 
                 Some("DECLINED") => verb(CommandId::AcceptInvite, "Accept", false),
                 _ => verb(CommandId::DeclineInvite, "Decline", false),
             });
-            return verbs;
+            verbs
         }
         Role::Organiser => vec![verb(CommandId::EditEvent, "Edit", false)],
         Role::ReadOnly => Vec::new(),
-    };
+    });
+    if matches!(role, Role::Guest { .. }) {
+        return verbs;
+    }
     if has_people {
         verbs.push(verb(CommandId::EmailAttendees, "Email attendees", false));
     }
@@ -423,16 +432,9 @@ fn going(detail: &EventDetail) -> usize {
     accepted + usize::from(detail.organiser.is_some() && !organiser_listed)
 }
 
-fn call_link(text: &str) -> Option<String> {
-    text.split_whitespace()
-        .map(|word| word.trim_matches(|c: char| matches!(c, '<' | '>' | '(' | ')' | ',' | ';')))
-        .find(|word| word.starts_with("https://") || word.starts_with("http://"))
-        .map(str::to_owned)
-}
-
 fn where_rows(detail: &EventDetail) -> Vec<WhereRow> {
     let location = detail.entry.location.trim();
-    let link = call_link(location).or_else(|| call_link(&detail.notes));
+    let link = detail.call.clone();
     let mut rows = Vec::new();
     if let Some(link) = &link {
         rows.push(WhereRow {

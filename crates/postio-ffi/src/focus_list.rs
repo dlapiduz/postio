@@ -1210,6 +1210,7 @@ impl FocusDriver {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::OpenInBrowser(url) => self.say(UiEvent::FocusOpenInBrowser { url }),
             Intent::Calendar(view) => self.say(UiEvent::FocusCalendarSheets {
                 editor: view.editor.map(Into::into),
                 quick_add: view.quick.map(Into::into),

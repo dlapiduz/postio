@@ -521,6 +521,7 @@ fn detail_as(role: postio_model::calendar::EventRole) -> postio_model::calendar:
         role,
         invitation: None,
         related: Vec::new(),
+        call: None,
     }
 }
 
@@ -984,6 +985,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
         related: Vec::new(),
+        call: None,
     };
     let written = focus.handle_on(
         Input::Reply(
@@ -1379,6 +1381,7 @@ fn detail_of(
         role: postio_model::calendar::EventRole::Alone,
         invitation: invitation.map(postio_model::ids::MessageId::new),
         related: Vec::new(),
+        call: None,
     }
 }
 
@@ -2031,6 +2034,47 @@ fn a_reminder_s_snooze_asks_the_host_to_remind_again_later() {
         "one snooze, for that alarm"
     );
     assert!(sections(&asked).is_empty(), "snoozing opens nothing");
+}
+
+#[test]
+fn mod_j_opens_the_ringed_event_s_call_in_the_browser_and_says_when_there_is_none() {
+    let mut focus = gtk();
+    let joined = |focus: &mut FocusController, call: Option<&str>| {
+        let asked = focus.handle_on(Input::Command(CommandId::JoinCall), &NoRows);
+        let [(ticket, Request::EventDetail { stamp, .. })] = asks(&asked)[..] else {
+            panic!("the event is read first: {asked:?}");
+        };
+        let mut detail = detail_as(postio_model::calendar::EventRole::Alone);
+        detail.call = call.map(str::to_owned);
+        focus.handle_on(
+            Input::Reply(
+                ticket,
+                Reply::EventDetail {
+                    stamp,
+                    answer: Ok(Some(Box::new(detail))),
+                },
+            ),
+            &NoRows,
+        )
+    };
+
+    let opened = joined(&mut focus, Some("https://meet.google.com/abc-defg-hij"));
+    assert!(
+        shown(&opened).iter().any(|intent| matches!(
+            intent,
+            Intent::OpenInBrowser(url) if url == "https://meet.google.com/abc-defg-hij"
+        )),
+        "{opened:?}"
+    );
+
+    let none = joined(&mut focus, None);
+    assert!(
+        shown(&none).iter().any(|intent| matches!(
+            intent,
+            Intent::Toast { text, .. } if text == "This event has no call link"
+        )),
+        "{none:?}"
+    );
 }
 
 #[test]

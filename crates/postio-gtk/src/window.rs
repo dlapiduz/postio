@@ -2548,6 +2548,7 @@ impl FocusWindow {
             }
             Intent::AddMailAccount => self.open_add_account(),
             Intent::OpenSettings(section) => self.open_settings_at(*section),
+            Intent::OpenInBrowser(link) => self.launch(link),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());
@@ -5305,9 +5306,9 @@ impl FocusWindow {
         match launch {
             Some(launch) => launch(uri),
             None => {
-                // POSTIO-CONSENT: runs only when the person chooses a link or
-                // a part in the open-with chooser (`A`, then a row), one at a
-                // time; nothing opens on render, on arrival or from a setting.
+                // POSTIO-CONSENT: runs only when the person chooses a link, a part in the open-with
+                // chooser (`A`, then a row) or an event's call (`join_call`), one at a time;
+                // nothing opens on render, on arrival or from a setting.
                 gtk::UriLauncher::new(uri).launch(Some(self), None::<&gio::Cancellable>, |_| {})
             }
         }

@@ -317,7 +317,7 @@ tasks below. Each line says why.
 - [ ] T060 [US2] Write failing cases in `crates/postio-host/tests/host_suite/calendar_verbs.rs` (`contracts/event-verbs.md`), then implement them:
   - `reschedule_event`: free slots from local occurrences, no connection;
   - `propose_time`: an iTIP `COUNTER` built in `crates/postio-calendar/src/`, sent after the undo window;
-  - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line;
+  - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line; built: the link is the first https link on a known meeting host in the location, then the notes (`postio_calendar::call_link`); Day's panel offers Join, and GTK opens it through its launcher. A `CONFERENCE` property is not read yet;
   - `email_attendees` on `E`; a guest's writes to the organiser;
   - a guest's edit: reply, reminders and `events.private_note`, which never reaches the object, a PUT or a message;
   - `Return` in the popover opens the invitation's message in Mail (O3).

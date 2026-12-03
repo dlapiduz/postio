@@ -238,6 +238,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::mod_e_on_a_guest_s_event_says_what_a_guest_may_change as fn(),
     ),
     (
+        "calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser",
+        calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser as fn(),
+    ),
+    (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),

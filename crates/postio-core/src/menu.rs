@@ -93,6 +93,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::SaveEvent
         | C::SaveAndSendEvent
         | C::EmailAttendees
+        | C::JoinCall
         | C::ToggleCalendar1
         | C::ToggleCalendar2
         | C::ToggleCalendar3

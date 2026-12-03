@@ -470,3 +470,27 @@ pub fn open_keys(keymap: &postio_core::Keymap, writable: bool) -> Vec<crate::hin
         .chain(crate::hints::hint(keymap, CommandId::Back, "close"))
         .collect()
 }
+
+pub fn place_of(location: &str) -> String {
+    location
+        .split('\u{b7}')
+        .map(str::trim)
+        .filter(|part| {
+            !part.is_empty() && !part.starts_with("https://") && !part.starts_with("http://")
+        })
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
+#[cfg(test)]
+mod place_tests {
+    #[test]
+    fn a_location_s_links_are_not_its_place() {
+        assert_eq!(
+            super::place_of("https://meet.google.com/abc-defg-hij \u{b7} Room 3B"),
+            "Room 3B"
+        );
+        assert_eq!(super::place_of("https://zoom.us/j/1"), "");
+        assert_eq!(super::place_of("Harbor Caf\u{e9}"), "Harbor Caf\u{e9}");
+    }
+}
