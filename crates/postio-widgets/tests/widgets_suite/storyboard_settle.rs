@@ -20,11 +20,20 @@ fn quick() -> Settings {
     }
 }
 
+// `max` bounds only a window that never settles: on a loaded machine six captures alone ran past
+// 1.2 s, and a settled one returns as soon as it settles.
+fn patient() -> Settings {
+    Settings {
+        max: postio_test_support::scaled(Duration::from_secs(10)),
+        ..Settings::default()
+    }
+}
+
 pub fn a_static_window_settles() {
     let label = gtk::Label::new(Some("nothing moves here"));
     let window = window_with(&label);
 
-    let settled = settle(&window, &quick());
+    let settled = settle(&window, &patient());
 
     assert!(
         matches!(settled.verdict, Verdict::Settled { .. }),
@@ -55,7 +64,7 @@ pub fn a_change_after_settling_is_a_jump_with_both_frames() {
         &window,
         &Settings {
             watch: postio_test_support::scaled(Duration::from_millis(3000)),
-            ..quick()
+            ..patient()
         },
     );
 
