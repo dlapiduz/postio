@@ -849,6 +849,16 @@ fn deliver_input(
                         total: 8_400,
                     })
                 }
+                EnvEvent::FirstSyncThrottled => {
+                    acting.sink.emit(Event::ConnectionChanged {
+                        account,
+                        state: ConnectionState::Connecting,
+                    }) && acting.sink.emit(Event::SyncThrottled {
+                        account,
+                        since: postio_ui::clock::now().timestamp()
+                            - jiff::SignedDuration::from_mins(5),
+                    })
+                }
                 EnvEvent::BackfillProgress => acting.sink.emit(Event::BackfillProgress {
                     account,
                     done: 12_400,

@@ -563,3 +563,39 @@ fn an_empty_place_says_why() {
         .collect();
     assert_eq!(footers, vec![postio_ui::scope::FooterView::default()]);
 }
+
+#[test]
+fn a_first_sync_the_server_slows_says_why_only_past_the_threshold() {
+    let mut focus = focus();
+    let first = focus.handle(connection(ConnectionState::Online));
+    let _ = read_accounts(&mut focus, &first, None);
+    let _ = focus.handle(progress(40, 8400));
+    let _ = focus.handle(connection(ConnectionState::Connecting));
+    let effects = focus.handle(Input::Event(Event::SyncThrottled {
+        account: ADA,
+        since: at().timestamp(),
+    }));
+    assert!(
+        !banners(&effects)
+            .iter()
+            .flatten()
+            .any(|banner| banner.heading == "First sync is waiting"),
+        "a short wait says nothing: {effects:?}"
+    );
+
+    let later = at() + jiff::SignedDuration::from_mins(3);
+    let _ = focus.handle(Input::Clock(Some(later.clone())));
+    let effects = focus.handle(Input::ClockTick(later));
+    let said = banners(&effects)
+        .into_iter()
+        .flatten()
+        .next()
+        .expect("past the threshold the banner says why");
+    assert_eq!(said.heading, "First sync is waiting");
+    assert!(
+        said.sentence.contains("imap.example.com"),
+        "{}",
+        said.sentence
+    );
+    assert_eq!(said.button, None);
+}

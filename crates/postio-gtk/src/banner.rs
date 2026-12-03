@@ -94,13 +94,21 @@ impl StateBanner {
         } else {
             self.banner.remove_css_class("focus-banner-error");
         }
+        let holding = matches!(banner, Banner::Throttled { .. });
         match banner.progress() {
             Some(fraction) => {
                 self.progress.set_fraction(fraction);
+                self.progress.set_opacity(1.0);
+                self.progress.set_visible(true);
+            }
+            None if holding => {
+                self.progress.set_opacity(0.0);
                 self.progress.set_visible(true);
             }
             None => self.progress.set_visible(false),
         }
+        self.progress
+            .update_state(&[gtk::accessible::State::Hidden(banner.progress().is_none())]);
         self.root.set_visible(true);
     }
 
@@ -115,7 +123,8 @@ impl StateBanner {
                 .as_ref()?
                 .action()
                 .map(|(label, _)| label.to_owned()),
-            self.progress.is_visible().then(|| self.progress.fraction()),
+            (self.progress.is_visible() && self.progress.opacity() > 0.0)
+                .then(|| self.progress.fraction()),
         ))
     }
 }
