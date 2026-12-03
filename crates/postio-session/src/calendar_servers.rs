@@ -155,6 +155,35 @@ impl CalendarServers {
     }
 }
 
+impl CalendarServers {
+    pub async fn turn_off(
+        &self,
+        database: &Store,
+        secrets: &dyn SecretStore,
+        account: AccountId,
+    ) -> Result<(), postio_model::listing::StoreError> {
+        let failed = |error: postio_storage::Error| {
+            postio_model::listing::StoreError::new(error.to_string())
+        };
+        self.held.lock().expect("never poisoned").remove(&account);
+        let connection = database.connect().await.map_err(failed)?;
+        CalendarRepository::new(&connection)
+            .turn_off(account)
+            .await
+            .map_err(failed)?;
+        if let Some(found) = self::account(database, account).await {
+            match secrets.delete(&calendar_key(&found)).await {
+                Ok(()) | Err(SecretError::NotFound { .. }) => {}
+                Err(error) => {
+                    tracing::warn!(account = account.get(), %error, "the calendar password stayed in the keyring")
+                }
+            }
+        }
+        tracing::info!(account = account.get(), "calendars turned off");
+        Ok(())
+    }
+}
+
 async fn server_url(
     account: &Account,
     row: Option<&CalendarRow>,
