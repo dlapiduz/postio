@@ -72,6 +72,7 @@
           <li>Plan, Day, Week and Month replace the Agenda, on Linux and on the Mac. Calendar can pop out into its own window and reopens that way.</li>
           <li>Events edit and sync over CalDAV. Turn calendars on from Settings ▸ Calendars or Add account, turn an account's calendars off again, and see each calendar's sync state. A new event takes its calendar's reminder.</li>
           <li>Quick add on Linux, a per-field conflict when two edits disagree, and a banner in Day's panel for invitations. Answer an invitation that arrived by sync, and tell the guests or say you are one.</li>
+          <li>Reschedule offers the next free times.</li>
           <li>Related mail shows beside an event in Day's panel and the popover, and one search finds mail and events together.</li>
           <li>Reminders have Open and Snooze, on Linux and on the Mac, and follow the 12-hour or 24-hour clock.</li>
           <li>Times can be shown in 12 or 24 hours everywhere, and redraw when the zone or the day moves.</li>
