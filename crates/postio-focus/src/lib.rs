@@ -1982,7 +1982,7 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::ContactArrival(arrival) => {
-                let steps = self.contact_arrival_picked(arrival);
+                let steps = self.contact_arrival_picked(arrival, rows);
                 self.effects(steps)
             }
             Input::ComposerEdited => {

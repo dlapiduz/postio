@@ -26,7 +26,6 @@ postio-gtk Input::CaptureProject
 postio-gtk Input::CaptureTyped
 postio-gtk Input::Clock
 postio-gtk Input::ComposerEdited
-postio-gtk Input::Confirmed
 postio-gtk Input::ContactPopoverAt
 postio-gtk Input::DigestPoint
 postio-gtk Input::DigestReference
@@ -45,7 +44,6 @@ postio-gtk Input::SearchForget
 postio-gtk Input::SendQueued
 postio-gtk Intent::Banner
 postio-gtk Intent::Capture
-postio-gtk Intent::Confirm
 postio-gtk Intent::Digest
 postio-gtk Intent::DraftReminder
 postio-gtk Intent::KeyboardHome

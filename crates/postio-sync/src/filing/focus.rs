@@ -68,6 +68,7 @@ pub struct FocusFiling {
     classifier: Arc<dyn Classifier>,
     filtering: bool,
     filter: FocusFilter,
+    blocked: BTreeSet<String>,
 }
 
 impl Default for FocusFiling {
@@ -86,13 +87,23 @@ impl FocusFiling {
             classifier,
             filtering: true,
             filter: FocusFilter::default(),
+            blocked: BTreeSet::new(),
         }
     }
 
     pub fn configured(mut self, config: &FocusConfig) -> Self {
         self.filtering = config.filtering;
         self.filter = config.filter.clone();
+        self.blocked = config.blocked_addresses();
         self
+    }
+
+    fn blocks(&self, message: &postio_model::Message) -> bool {
+        !self.blocked.is_empty()
+            && message
+                .from
+                .iter()
+                .any(|sender| self.blocked.contains(&sender.address.to_lowercase()))
     }
 
     fn acts(&self, outcome: &Outcome) -> bool {
@@ -171,6 +182,7 @@ async fn written_to(
 
 #[derive(Default)]
 struct Plan<'m> {
+    blocks: Vec<&'m postio_model::Message>,
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(
         &'m postio_model::Message,
@@ -180,12 +192,14 @@ struct Plan<'m> {
 }
 
 impl FocusFiling {
-    /// A sweep of the inbox: filtering with every guard and no digest rule, since a rule holds
-    /// later arrivals, not mail already there.
+    /// A sweep of the inbox: filtering with every guard, and no digest rule or block, since those
+    /// act on later arrivals; a block offers its own move (`Command::BlockSweep`).
     pub fn sweeping(config: &FocusConfig) -> Self {
         let mut config = config.clone();
         config.digests.clear();
-        FocusFiling::from_config(&config)
+        let mut pass = FocusFiling::from_config(&config);
+        pass.blocked.clear();
+        pass
     }
 
     /// Which of `filed` this pass would file away, writing nothing; decides exactly as `file_away`,
@@ -197,9 +211,10 @@ impl FocusFiling {
     ) -> Result<Vec<MessageId>, SyncError> {
         let plan = self.plan(connection, filed).await?;
         Ok(plan
-            .filings
+            .blocks
             .iter()
-            .map(|(message, _, _)| message.id)
+            .map(|message| message.id)
+            .chain(plan.filings.iter().map(|(message, _, _)| message.id))
             .collect())
     }
 
@@ -235,6 +250,10 @@ impl FocusFiling {
         let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
         let mut plan = Plan::default();
         for message in filed {
+            if self.blocks(message.message) {
+                plan.blocks.push(message.message);
+                continue;
+            }
             let outcome = self.decide(transaction, message, &mut own).await?;
             // A user-written rule wins over a guessed reason (FR-121).
             if let Some(rule) = outcome.hold {
@@ -276,6 +295,32 @@ impl FocusFiling {
         now: jiff::Timestamp,
     ) -> Result<FilingEffects, SyncError> {
         let mut effects = FilingEffects::default();
+        let mut blocking: BTreeMap<AccountId, BTreeMap<MailboxId, Vec<MessageId>>> =
+            BTreeMap::new();
+        for message in plan.blocks {
+            blocking
+                .entry(message.account_id)
+                .or_default()
+                .entry(message.mailbox_id)
+                .or_default()
+                .push(message.id);
+            effects.blocked.push(message.id);
+        }
+        for (account, mut by_source) in blocking {
+            let folder = actions::blocked_folder(transaction, account, now).await?;
+            by_source.remove(&folder);
+            if !by_source.is_empty() {
+                actions::relocate(
+                    transaction,
+                    account,
+                    &by_source,
+                    folder,
+                    Relocation::Move,
+                    now,
+                )
+                .await?;
+            }
+        }
         if holding {
             for (message, rule) in plan.holds {
                 DigestRepository::new(transaction)
@@ -341,9 +386,10 @@ impl FilingPass for FocusFiling {
         let plan = self.plan(transaction, filed).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
-        if !effects.filtered.is_empty() || !effects.held.is_empty() {
+        if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
             tracing::debug!(
                 arrivals = filed.len(),
+                blocked = effects.blocked.len(),
                 filtered = effects.filtered.len(),
                 held = effects.held.len(),
                 "Focus filed arrivals"

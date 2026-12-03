@@ -768,8 +768,33 @@ CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
     },
     Migration {
         from: stamp(0x15dd_cfe1),
-        to: FINGERPRINT,
+        to: stamp(0x4750_5746),
         statements: include_str!("schema/kept-count.sql"),
+    },
+    Migration {
+        from: stamp(0x4750_5746),
+        to: FINGERPRINT,
+        statements: r#"
+CREATE TABLE contact_settings_rows AS SELECT * FROM contact_settings;
+DROP TABLE contact_settings;
+CREATE TABLE contact_settings (
+    contact_id         INTEGER PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
+    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered',
+                                                  'blocked')),
+    digest_name        TEXT,
+    digest_cadence     TEXT,
+    digest_day         TEXT,
+    digest_at          TEXT,
+    stop_markers       INTEGER NOT NULL DEFAULT 0,
+    notify             INTEGER NOT NULL DEFAULT 0,
+    html_treatment     TEXT    CHECK (html_treatment IN ('app', 'paper')),
+    remind_days        INTEGER,
+    archive_after_days INTEGER,
+    ignored            INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO contact_settings SELECT * FROM contact_settings_rows;
+DROP TABLE contact_settings_rows;
+"#,
     },
 ];
 
@@ -981,8 +1006,10 @@ CREATE TABLE contact_settings (
     -- What the user decided about a correspondent (specs/011-focus-contacts
     -- S3, ADR 0048). A person with nothing decided has no row.
     contact_id         INTEGER PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
-    -- Where their mail arrives; NULL is by the default rules.
-    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered')),
+    -- Where their mail arrives; NULL is by the default rules. `blocked` moves
+    -- it to the Blocked folder.
+    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered',
+                                                  'blocked')),
     -- The digest `arrival = 'digest'` names, as a `[[focus.digests]]` rule
     -- with one `from:` query per address would write it. The name is the one
     -- the held mail and the deliveries are filed under.

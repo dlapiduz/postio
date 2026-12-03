@@ -144,6 +144,14 @@ impl FocusConfig {
         merged
     }
 
+    pub fn blocked_addresses(&self) -> std::collections::BTreeSet<String> {
+        self.contacts
+            .iter()
+            .filter(|rule| rule.settings.arrival == Some(postio_model::ContactArrival::Blocked))
+            .flat_map(|rule| rule.addresses.iter().map(|address| address.to_lowercase()))
+            .collect()
+    }
+
     pub fn contacts(&self) -> &[ContactRule] {
         &self.contacts
     }

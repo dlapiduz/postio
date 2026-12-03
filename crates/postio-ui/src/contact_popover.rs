@@ -226,18 +226,14 @@ pub fn view(facts: &Facts<'_>, keymap: &Keymap, now: jiff::ZonedDateTime) -> Pop
         })
         .collect();
     let in_force = facts.arrival.unwrap_or(facts.default_arrival);
-    let arrival = [
-        ("Inbox", ContactArrival::Inbox),
-        ("Digest", ContactArrival::Digest),
-        ("Filtered out", ContactArrival::Filtered),
-    ]
-    .into_iter()
-    .map(|(label, arrival)| ArrivalOption {
-        label: label.to_owned(),
-        arrival,
-        on: arrival == in_force,
-    })
-    .collect();
+    let arrival = ARRIVALS
+        .into_iter()
+        .map(|(label, arrival)| ArrivalOption {
+            label: label.to_owned(),
+            arrival,
+            on: arrival == in_force,
+        })
+        .collect();
     let action = |label: &str, command: CommandId, primary: bool, enabled: bool| Action {
         label: label.to_owned(),
         command,
@@ -364,18 +360,20 @@ pub fn intro_view(
     }
 }
 
+pub const ARRIVALS: [(&str, ContactArrival); 4] = [
+    ("Inbox", ContactArrival::Inbox),
+    ("Digest", ContactArrival::Digest),
+    ("Filtered out", ContactArrival::Filtered),
+    ("Blocked", ContactArrival::Blocked),
+];
+
 /// Stops at the ends rather than wrapping: a segmented control is a line.
 pub fn step_arrival(from: Option<ContactArrival>, by: i32) -> ContactArrival {
-    const ORDER: [ContactArrival; 3] = [
-        ContactArrival::Inbox,
-        ContactArrival::Digest,
-        ContactArrival::Filtered,
-    ];
-    let at = ORDER
+    let at = ARRIVALS
         .iter()
-        .position(|arrival| Some(*arrival) == from)
+        .position(|(_, arrival)| Some(*arrival) == from)
         .unwrap_or(0) as i32;
-    ORDER[(at + by).clamp(0, 2) as usize]
+    ARRIVALS[(at + by).clamp(0, ARRIVALS.len() as i32 - 1) as usize].1
 }
 
 #[cfg(test)]
@@ -649,6 +647,7 @@ mod tests {
         assert_eq!(on(None), ["Inbox"]);
         assert_eq!(on(Some(ContactArrival::Digest)), ["Digest"]);
         assert_eq!(on(Some(ContactArrival::Filtered)), ["Filtered out"]);
+        assert_eq!(on(Some(ContactArrival::Blocked)), ["Blocked"]);
     }
 
     #[test]
@@ -790,11 +789,16 @@ mod tests {
 
     #[test]
     fn the_arrival_steps_along_the_line_and_stops_at_its_ends() {
-        use ContactArrival::{Digest, Filtered, Inbox};
+        use ContactArrival::{Blocked, Digest, Filtered, Inbox};
         assert_eq!(step_arrival(None, 1), Digest);
         assert_eq!(step_arrival(Some(Inbox), -1), Inbox);
         assert_eq!(step_arrival(Some(Digest), 1), Filtered);
-        assert_eq!(step_arrival(Some(Filtered), 1), Filtered);
+        assert_eq!(step_arrival(Some(Filtered), 1), Blocked);
+        assert_eq!(
+            step_arrival(Some(Blocked), 1),
+            Blocked,
+            "the strongest is the line's end"
+        );
         assert_eq!(step_arrival(Some(Filtered), -1), Digest);
     }
 }

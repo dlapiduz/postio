@@ -10,6 +10,7 @@ pub enum ContactArrival {
     Inbox,
     Digest,
     Filtered,
+    Blocked,
 }
 
 impl ContactArrival {
@@ -18,6 +19,7 @@ impl ContactArrival {
             Self::Inbox => "inbox",
             Self::Digest => "digest",
             Self::Filtered => "filtered",
+            Self::Blocked => "blocked",
         }
     }
 
@@ -26,6 +28,7 @@ impl ContactArrival {
             "inbox" => Some(Self::Inbox),
             "digest" => Some(Self::Digest),
             "filtered" => Some(Self::Filtered),
+            "blocked" => Some(Self::Blocked),
             _ => None,
         }
     }
@@ -265,6 +268,7 @@ mod tests {
             ContactArrival::Inbox,
             ContactArrival::Digest,
             ContactArrival::Filtered,
+            ContactArrival::Blocked,
         ] {
             assert_eq!(ContactArrival::from_name(arrival.as_str()), Some(arrival));
         }
