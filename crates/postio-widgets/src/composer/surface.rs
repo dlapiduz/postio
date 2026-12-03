@@ -45,6 +45,7 @@ pub trait ComposerSurface {
     fn format_picker(&self) -> postio_ui::format_picker::FormatPicker;
     fn create_link(&self, href: &str) -> bool;
     fn insert_image(&self, content_id: &ContentId, alt: &str);
+    fn remove_image(&self, content_id: &ContentId);
     fn place_caret_start(&self);
     fn place_caret_resumed(&self);
     fn caret(&self, done: Box<dyn FnOnce(Option<DocPosition>)>);

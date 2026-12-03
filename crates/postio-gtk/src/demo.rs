@@ -59,6 +59,7 @@ pub fn start(
     config: &str,
     config_path: &std::path::Path,
     size: (i32, i32),
+    seed: postio_demo::Seed,
 ) -> Result<Started, String> {
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("no config folder: {error}"))?;
@@ -72,12 +73,8 @@ pub fn start(
         &postio_storage::test_support::blob_keys(),
     )
     .map_err(|error| format!("no blob store: {error}"))?;
-    // The search seed's files have their bytes on this machine, so the attachment indexer reads
-    // them; another seed names none of them.
-    postio_demo::store_search_blobs(&blobs).map_err(|error| format!("no search files: {error}"))?;
-    postio_demo::store_threads_blobs(&blobs)
-        .map_err(|error| format!("no thread sources: {error}"))?;
-    postio_demo::store_source_blobs(&blobs).map_err(|error| format!("no source: {error}"))?;
+    postio_demo::store_blobs_for(seed, &blobs)
+        .map_err(|error| format!("no seed files: {error}"))?;
     let store = database.clone();
     let files = blobs.clone();
     let sink = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -87,8 +84,7 @@ pub fn start(
             sink.replace(Some(wiring.events.clone()));
             // Download and attach answers from here: a storyboard must not
             // reach the network (spec 014 US8).
-            wiring.images =
-                std::sync::Arc::new(postio_session::attaching::LocalImage(DEMO_PICTURE.to_vec()));
+            wiring.images = std::sync::Arc::new(DemoImages);
             wiring
         }
     })
@@ -133,6 +129,26 @@ pub fn start(
 /// What the demo's Download and attach answers with: a bar chart large enough to see in a
 /// storyboard frame.
 const DEMO_PICTURE: &[u8] = include_bytes!("../data/demo-chart.png");
+
+/// The one address a storyboard can fail on: it is never dialled either.
+pub const DEMO_UNREACHABLE_HOST: &str = "unreachable.example";
+
+#[derive(Debug)]
+struct DemoImages;
+
+impl postio_session::attaching::Fetcher for DemoImages {
+    fn get(
+        &self,
+        href: &postio_body::WebHref,
+    ) -> Result<postio_session::attaching::Download, postio_session::attaching::FetchError> {
+        if href.as_str().contains(DEMO_UNREACHABLE_HOST) {
+            return Err(postio_session::attaching::FetchError::Unreachable(
+                "it did not answer".to_owned(),
+            ));
+        }
+        postio_session::attaching::LocalImage(DEMO_PICTURE.to_vec()).get(href)
+    }
+}
 
 #[cfg(test)]
 mod tests {

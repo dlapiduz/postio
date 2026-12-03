@@ -1,0 +1,43 @@
+# Spec 014 US8, the failure: a download that cannot be made says why and
+# leaves the picture a link (#2492).
+#
+# Pressing Download and attach on an address nothing answers does not make a
+# blank or a dead end: the row under the body names the host and the reason
+# in its own words and offers the same key again, and the message keeps its
+# link, to be sent as one. The demo refuses the one reserved host and never
+# dials it. Red on the base, whose demo answered every address with the chart.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2492" }
+proof  = "base"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body" }
+expect  = "A reply opens with the caret in the body, above the quote."
+
+[[step]]
+command = "toggle_markdown_source"
+check   = { app.focus.composer.view = "markdown" }
+expect  = "The body is Markdown."
+
+[[step]]
+type    = "The chart: ![sales](https://unreachable.example/sales.png)"
+check   = { app.focus.composer.not_attached = 1, app.focus.composer.image_rows = "unreachable.example" }
+expect  = "The picture is not fetched: a row under the body, \"Not attached yet\", names \"sales\" from unreachable.example, and a line before Send says it would go as a link."
+
+[[step]]
+command = "toggle_markdown_source"
+check   = { app.focus.composer.view = "rich", app.focus.composer.not_attached = 1 }
+expect  = "In the rich view the address is a chip at its place in the line."
+
+[[step]]
+command = "attach_remote_image"
+
+[[step]]
+wait    = { until = { app.focus.composer.image_rows = "Couldn't download from unreachable.example · it did not answer · Try again ctrl+alt+i" } }
+check   = { app.focus.composer.not_attached = 1, app.focus.composer.attachments = "", app.focus.composer.pictures = "" }
+expect  = "The row now reads \"Couldn't download from unreachable.example · it did not answer · Try again ctrl+alt+i\": the host, the reason and the key to try again, in the row's own place. No picture appeared, nothing is attached, and the address is still there as a link, so the message can still be sent."

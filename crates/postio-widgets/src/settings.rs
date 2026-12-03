@@ -1781,7 +1781,9 @@ impl SettingsPanel {
             }
         }
         for heading in &view.groups {
-            group.section(&heading.heading);
+            if !heading.heading.is_empty() {
+                group.section(&heading.heading);
+            }
             for row in &heading.rows {
                 let line = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
                 line.add_css_class("postio-settings-switch-row");
@@ -1931,10 +1933,12 @@ impl SettingsPanel {
         said.set_valign(gtk::Align::Center);
         line.append(&said);
         outer.append(&line);
-        if row.state != SyncState::Waiting {
-            line.append(&self.turn_off_button(row.account, hooks));
-        }
+        let turn_off =
+            (row.state != SyncState::Waiting).then(|| self.turn_off_button(row.account, hooks));
         let Some(action) = row.action else {
+            if let Some(turn_off) = &turn_off {
+                line.append(turn_off);
+            }
             return outer;
         };
         let button = gtk::Button::with_label(action.label());
@@ -1950,6 +1954,9 @@ impl SettingsPanel {
         button.set_valign(gtk::Align::Center);
         button.set_widget_name(&format!("calendar-sync:{}", action.label()));
         line.append(&button);
+        if let Some(turn_off) = &turn_off {
+            line.append(turn_off);
+        }
         match action {
             SyncAction::SyncNow => {
                 let sync_now = hooks.map(|hooks| Rc::clone(&hooks.sync_now));
@@ -1993,7 +2000,7 @@ impl SettingsPanel {
         let button = gtk::Button::with_label(TURN_OFF);
         crate::widgets::button::style(
             &button,
-            crate::widgets::button::Kind::Secondary,
+            crate::widgets::button::Kind::Destructive,
             crate::widgets::button::Size::Small,
         );
         button.set_valign(gtk::Align::Center);
@@ -2048,6 +2055,21 @@ impl SettingsPanel {
             {
                 button.emit_clicked();
                 return;
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                child = next.next_sibling();
+                stack.push(next);
+            }
+        }
+        panic!("no {label:?} in the Calendars pane");
+    }
+
+    pub fn calendar_button_is_destructive(&self, label: &str) -> bool {
+        let mut stack = vec![self.imp().calendars_pane.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = stack.pop() {
+            if widget.widget_name() == format!("calendar-sync:{label}") {
+                return widget.has_css_class("postio-button-destructive");
             }
             let mut child = widget.first_child();
             while let Some(next) = child {
