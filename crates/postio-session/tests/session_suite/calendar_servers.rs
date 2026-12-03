@@ -346,3 +346,79 @@ async fn a_typed_address_wins_over_discovery_which_is_not_asked() {
         "nothing leaves the machine for an address the person gave"
     );
 }
+
+#[tokio::test]
+async fn turning_off_forgets_the_server_its_calendars_and_their_password_but_not_the_mail_s() {
+    let world = world().await;
+    let account = mail_account(&world.database, "ada@example.com", "imap.example.com").await;
+    let mail = AccountKey::new("ada@example.com");
+    world
+        .secrets
+        .store(&mail, &Password::new("mail-secret"))
+        .await
+        .expect("the mail password");
+    world
+        .servers
+        .turn_on(
+            &world.database,
+            &world.secrets,
+            &finds(None),
+            TurnOn {
+                address: Some("https://dav.example.com/".to_owned()),
+                password: Some("app-secret".to_owned()),
+                ..turn_on(&account)
+            },
+        )
+        .await
+        .expect("turned on");
+    {
+        let connection = world.database.connect().await.expect("checkout");
+        CalendarRepository::new(&connection)
+            .create(&postio_model::calendar::NewCalendar {
+                account: Some(account.id),
+                href: Some("/home/".to_owned()),
+                name: "Home".to_owned(),
+                colour: None,
+                writable: true,
+                schedules: false,
+            })
+            .await
+            .expect("a synced calendar");
+    }
+
+    world
+        .servers
+        .turn_off(&world.database, &world.secrets, account.id)
+        .await
+        .expect("turned off");
+
+    assert!(servers(&world.database).await.is_empty());
+    let connection = world.database.connect().await.expect("checkout");
+    let left: Vec<_> = CalendarRepository::new(&connection)
+        .list()
+        .await
+        .expect("calendars")
+        .into_iter()
+        .filter(|calendar| calendar.account == Some(account.id))
+        .collect();
+    assert!(left.is_empty(), "{left:?}");
+    assert!(
+        world
+            .secrets
+            .retrieve(&AccountKey::new("ada@example.com#calendar"))
+            .await
+            .is_err(),
+        "the calendar password leaves the keyring"
+    );
+    assert_eq!(
+        world.secrets.retrieve(&mail).await.expect("kept").expose(),
+        "mail-secret"
+    );
+    let offer = calendar_servers::offers(&world.database)
+        .await
+        .expect("offers")
+        .into_iter()
+        .find(|offer| offer.account == account.id)
+        .expect("offered again");
+    assert!(!offer.on);
+}
