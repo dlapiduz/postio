@@ -48,7 +48,6 @@ pub enum Event {
         account: AccountId,
         messages: Vec<MessageId>,
     },
-    /// Sent with `MessagesChanged` when a key decision moved a header card's trust mark (#2542).
     AuthenticityChanged {
         account: AccountId,
         messages: Vec<MessageId>,
