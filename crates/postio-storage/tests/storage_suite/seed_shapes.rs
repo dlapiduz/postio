@@ -190,3 +190,34 @@ async fn dressing_a_store_for_a_picture_leaves_what_a_picture_shows() {
             .any(|draft| draft.subject.starts_with("Re: maildir index"))
     );
 }
+
+#[tokio::test]
+async fn a_copy_of_a_seeded_store_is_the_same_mail_and_its_own() {
+    let template = test_support::memory().await;
+    seed_conversations(&template, 3, LONG_THREAD).await;
+    let copy = test_support::copy_of(&template).await;
+
+    let kept = |store: &postio_storage::Store| {
+        let store = store.clone();
+        async move {
+            let connection = store.connect().await.expect("checkout");
+            count(&connection, "SELECT count(*) FROM messages").await
+        }
+    };
+    let held = kept(&template).await;
+    assert_eq!(
+        kept(&copy).await,
+        held,
+        "the copy holds what the template did"
+    );
+
+    let connection = copy.connect().await.expect("checkout");
+    postio_storage::sql::execute(&connection, "DELETE FROM messages", ())
+        .await
+        .expect("a write");
+    assert_eq!(
+        kept(&template).await,
+        held,
+        "a write to the copy leaves the template alone"
+    );
+}

@@ -146,6 +146,7 @@ pub fn the_window_walks_its_thread() {
             )
             .await
         );
+        stop_the_read_clock_so_a_slow_walk_leaves_message_5_unread(&window);
         support::keys(&window, &["Return"]);
         assert!(
             crate::settle_until(
@@ -520,4 +521,10 @@ pub fn the_forward_chooser_answers_its_number_keys_only_while_it_has_the_keyboar
             "1 in To is a character of an address, not the chooser's"
         );
     });
+}
+
+fn stop_the_read_clock_so_a_slow_walk_leaves_message_5_unread(
+    window: &postio_gtk::window::FocusWindow,
+) {
+    window.focus_changed(false);
 }

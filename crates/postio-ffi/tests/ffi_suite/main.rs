@@ -24,6 +24,7 @@ mod first_run;
 mod focus;
 mod focus_bar;
 mod focus_calendar;
+mod focus_calendar_settings;
 mod focus_compose;
 mod focus_keymap;
 mod focus_last_place;

@@ -496,8 +496,13 @@ async fn acting(
     name: &str,
     hold_body: bool,
     vault: bool,
+    reuse_seed: bool,
 ) -> Result<Started, String> {
-    let (database, account) = super::seeded(seed).await;
+    let (database, account) = if reuse_seed {
+        seeded_once_then_copied(seed).await
+    } else {
+        super::seeded(seed).await
+    };
     if hold_body {
         super::hold_back_body(&database, account).await?;
     }
@@ -548,6 +553,37 @@ async fn acting(
         wait_for_attachment_text(&started.store).await?;
     }
     Ok(started)
+}
+
+async fn seeded_once_then_copied(seed: Seed) -> (postio_storage::Store, postio_model::AccountId) {
+    thread_local! {
+        static TEMPLATES: std::cell::RefCell<Vec<(Seed, postio_storage::Store, postio_model::AccountId)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if !matches!(seed, Seed::Small | Seed::LongThread) {
+        return super::seeded(seed).await;
+    }
+    let held = TEMPLATES.with(|all| {
+        all.borrow()
+            .iter()
+            .find(|(each, ..)| *each == seed)
+            .map(|(_, store, account)| (store.clone(), *account))
+    });
+    let (template, account) = match held {
+        Some(held) => held,
+        None => {
+            let (store, account) = super::seeded(seed).await;
+            postio_session::index_local_bodies(&store)
+                .await
+                .expect("the demo's mail is indexed");
+            TEMPLATES.with(|all| all.borrow_mut().push((seed, store.clone(), account)));
+            (store, account)
+        }
+    };
+    (
+        postio_storage::test_support::copy_of(&template).await,
+        account,
+    )
 }
 
 const PROPOSED: &str = "from:pim@example.net";
@@ -1182,7 +1218,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let started = match acting(base, size, &board.name, hold_body, vault).await {
+    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1565,7 +1601,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false)
+    let started = acting(seed, size, "every-command", false, false, true)
         .await
         .ok()?;
     deliver::drain();

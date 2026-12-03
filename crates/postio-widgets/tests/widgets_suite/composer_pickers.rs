@@ -109,9 +109,15 @@ pub fn the_code_language_picker_names_the_block_and_keeps_the_last_four() {
 fn formatting(composer: &Composer) -> std::rc::Rc<postio_widgets::widgets::pickers::Picker> {
     composer.dispatch(CommandId::Formatting);
     drain();
-    composer
+    let picker = composer
         .open_picker()
-        .expect("mod+alt+f opened the formatting picker")
+        .expect("mod+alt+f opened the formatting picker");
+    let deadline = std::time::Instant::now() + postio_test_support::patience();
+    while !picker.is_shown() && std::time::Instant::now() < deadline {
+        gtk::glib::MainContext::default().iteration(true);
+    }
+    assert!(picker.is_shown(), "the formatting picker was never drawn");
+    picker
 }
 
 pub fn the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level() {

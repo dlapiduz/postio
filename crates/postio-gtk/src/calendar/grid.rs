@@ -874,6 +874,14 @@ impl GridSurface {
                 if row.here {
                     cell.add_css_class("focus-grid-conflict-here");
                 }
+                if row.differs {
+                    let feed = self.feed.clone();
+                    let click = gtk::GestureClick::new();
+                    click.connect_released(move |_, _, _, _| {
+                        feed.input(Input::ConflictPick(at, side));
+                    });
+                    cell.add_controller(click);
+                }
                 grid.attach(&cell, column, line, 1, 1);
             }
         }
@@ -897,6 +905,24 @@ impl GridSurface {
         }
         self.conflict.append(&foot);
         self.conflict.set_visible(true);
+    }
+
+    pub fn conflict_cell(&self, words: &str) -> Option<gtk::Label> {
+        let mut walk = vec![self.conflict.clone().upcast::<gtk::Widget>()];
+        while let Some(widget) = walk.pop() {
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                walk.push(next.clone());
+                child = next.next_sibling();
+            }
+            if let Ok(label) = widget.downcast::<gtk::Label>()
+                && label.has_css_class("focus-grid-conflict-cell")
+                && label.label() == words
+            {
+                return Some(label);
+            }
+        }
+        None
     }
 
     pub fn conflict_said(&self) -> Option<Vec<String>> {

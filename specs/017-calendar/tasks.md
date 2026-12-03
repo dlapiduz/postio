@@ -230,7 +230,7 @@ once.
   registered at launch, before any session is open. Permission is asked by the first notification
   worth showing, mail's or a reminder's, since macOS remembers a refusal for good. A press on the
   notification body opens, as Open does.
-- [ ] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
+- [x] T050 [P] [US4] Mac: T036's calendar settings in `macos/Sources/PostioKit/`, with a case
 
 ## What the focus-calendar handoff changes above
 
@@ -357,7 +357,11 @@ tasks below. Each line says why.
   Built as a card over the dimmed grid, beside the editor's, not an `AdwDialog`: the window's keys
   and the storyboard harness reach it as they reach the editor. No `mod+Return` case yet: a name
   typed after "with" has no address until Contacts matching lands, so there is no one to send to.
-- [ ] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
+- [x] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
+
+  Built as a card over the Calendar grid, matching GTK's. Two cases: typing and
+  Return, and Tab to change the calendar. No `mod+Return` case, for the same
+  reason T066 has none: a name typed after "with" has no address yet.
 - [ ] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
 
 ## Phase 13: Accounts and calendars (US4)
@@ -472,3 +476,9 @@ Linux and shared Rust only. The Mac's tasks (T047, T048, T050, T062, T067, T072'
 - [ ] T087 [US3] On a guest's event, `v` and `#` offer Propose and Decline rather than the organiser's Move and Delete, with controller cases per T072 (partial)
 - [ ] T088 [US3] [US4] Choose a cell of the per-field conflict table with the pointer in `crates/postio-gtk/src/calendar/grid.rs`, with a GTK case per T071 (partial)
 - [ ] T089 [US6] `cheat_sheet` (`?`) opens the keyboard sheet in the Calendar contexts, with a controller case and the registry's contexts widened, per T052 (partial)
+
+## Phase 18: Convergence
+
+Checked against `main` after T084 and T085 landed. T086 is built for moves and for deleting one occurrence.
+
+- [ ] T090 [US3] Deleting a whole event on a scheduling server with "email the guests" off sends the `Schedule-Reply: F` header on the DELETE (the dav trait and the queued change carry it), with a case in `crates/postio-dav/` and one in the host, per T086 (partial)

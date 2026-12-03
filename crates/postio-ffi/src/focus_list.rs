@@ -766,6 +766,13 @@ impl FocusDriver {
         self.focus.lock().expect("focus lock").contacts_settings()
     }
 
+    pub(crate) fn calendars_settings(&self) -> postio_ui::calendar::settings::CalendarsSettings {
+        self.focus
+            .lock()
+            .expect("focus lock")
+            .calendars_settings_view()
+    }
+
     pub(crate) fn contact_edit(&self) -> Option<postio_ui::contact_edit::EditView> {
         self.focus.lock().expect("focus lock").contact_edit()
     }
@@ -922,8 +929,7 @@ impl FocusDriver {
                 self.list.lock().expect("list lock").abandon(stamp, page);
             }
             Intent::RefreshList => {
-                // Re-read the pages held in place: each keeps drawing until its page returns;
-                // blanking them first made the list collapse and regrow on every delete.
+                // Re-read in place: blanking first made the list collapse and regrow on every delete.
                 let (held, stamp) = {
                     let mut list = self.list.lock().expect("list lock");
                     let held: Vec<u32> = list
@@ -1146,8 +1152,7 @@ impl FocusDriver {
                 let sheet = crate::focus_keymap::sheet(&self.keymap());
                 self.say(UiEvent::FocusOpenKeyMap { sheet });
             }
-            // The digest's window draws its own email via `FocusDigest`, so a message hosted there
-            // has no event.
+            // The digest's window draws its own email via `FocusDigest`, so hosted there has none.
             Intent::OpenMessage {
                 host: postio_focus::Host::Digest,
                 ..
@@ -1211,6 +1216,9 @@ impl FocusDriver {
                 view: view.map(|view| (*view).into()),
             }),
             Intent::ContactsSettings(view) => self.say(UiEvent::FocusContactsSettings {
+                view: (*view).into(),
+            }),
+            Intent::CalendarsSettings(view) => self.say(UiEvent::FocusCalendarsSettings {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),

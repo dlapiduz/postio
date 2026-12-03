@@ -3096,16 +3096,14 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // AppKit's own Close takes ⌘W; the Mac's Calendar is the grids, read-only so far.
+            // AppKit's own Close takes ⌘W; the rest still has no Mac surface to draw it.
             | (
                 ActionId::Builtin(
                     C::CloseWindow
-                        | C::NewEvent
                         | C::EditEvent
                         | C::MoveEvent
                         | C::DuplicateEvent
                         | C::TentativeInvite
-                        | C::SaveEvent
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
                         | C::RescheduleEvent
@@ -3205,17 +3203,15 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 33] = [
+    const NOT_ON_THE_MAC: [CommandId; 31] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
         CommandId::CloseWindow,
-        CommandId::NewEvent,
         CommandId::EditEvent,
         CommandId::MoveEvent,
         CommandId::DuplicateEvent,
         CommandId::TentativeInvite,
-        CommandId::SaveEvent,
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
         CommandId::RescheduleEvent,

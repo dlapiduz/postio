@@ -18,7 +18,10 @@ pub fn the_places_fit_the_window_and_keep_their_footer_in_view() {
             "the places never listed: {:?}",
             places.names()
         );
-        crate::settle();
+        assert!(
+            crate::settle_frames(&window, 3).await,
+            "the window drew no frames, so the popover never refit"
+        );
         let bottom = places.bottom_in(&window).expect("the popover is placed");
         assert!(
             bottom <= window.height() as f32,

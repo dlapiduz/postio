@@ -281,6 +281,18 @@ impl FocusController {
         self.grids.conflict.is_some() && self.grid_shown()
     }
 
+    pub(crate) fn conflict_pick(
+        &mut self,
+        row: usize,
+        side: postio_model::calendar::ConflictSide,
+    ) -> Vec<Step> {
+        let Some((conflict, choosing)) = self.grids.conflict.as_mut() else {
+            return Vec::new();
+        };
+        choosing.pick(conflict, row, side);
+        self.draw_grid()
+    }
+
     fn conflict_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
         use CommandId as C;
         use postio_model::calendar::{ConflictResolution, ConflictSide};
@@ -1119,6 +1131,14 @@ impl FocusController {
     }
 
     fn reschedule(&mut self, proposing_to: Option<String>) -> Vec<Step> {
+        self.reschedule_knowing(proposing_to, None)
+    }
+
+    pub(crate) fn reschedule_knowing(
+        &mut self,
+        proposing_to: Option<String>,
+        known: Option<postio_model::calendar::EventRole>,
+    ) -> Vec<Step> {
         let Some(grid) = self.grids.state.as_ref() else {
             return Vec::new();
         };
@@ -1160,8 +1180,13 @@ impl FocusController {
                 kind: crate::ToastKind::Notice,
             })];
         }
-        let Some(mut steps) = self.calendar_verb(CommandId::MoveEvent, Some(entry.clone())) else {
-            return Vec::new();
+        let mut steps = if known.is_some() {
+            Vec::new()
+        } else {
+            let Some(steps) = self.calendar_verb(CommandId::MoveEvent, Some(entry.clone())) else {
+                return Vec::new();
+            };
+            steps
         };
         if let Some(calendar) = self.calendar.as_mut() {
             let mut mover = if let Some(to) = &proposing_to {
@@ -1169,7 +1194,9 @@ impl FocusController {
             } else {
                 crate::event_editor::Editor::rescheduling(&entry, &slots)
             };
-            if let Some(detail) = calendar.open.as_ref() {
+            if let Some(role) = known.as_ref() {
+                mover.knowing(role);
+            } else if let Some(detail) = calendar.open.as_ref() {
                 mover.knowing(&detail.role);
             }
             calendar.editor = Some(mover);

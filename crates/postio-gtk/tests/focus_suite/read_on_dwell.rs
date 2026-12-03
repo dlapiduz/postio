@@ -176,14 +176,14 @@ pub fn a_message_in_a_window_that_lost_focus_stays_unread() {
         let (window, _client) = fixture.five().await;
         all_bold(&window).await;
 
+        // The headless compositor grants no focus to take away, so say what GTK's `is-active`
+        // notification would. Before the open: the read clock starts as the message shows.
+        window.focus_changed(false);
         support::deliver(&window, "Return");
         assert!(
             crate::settle_until(async || showing(&window).as_deref() == Some("First")).await,
             "Return opened nothing"
         );
-        // The headless compositor grants no focus to take away, so say what GTK's `is-active`
-        // notification would.
-        window.focus_changed(false);
         crate::settle_for(DWELL_TO_READ * 2).await;
         assert_eq!(
             bold(&window, "First"),

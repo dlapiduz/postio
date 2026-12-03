@@ -297,6 +297,10 @@ public final class PostioSession {
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
 
+    public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
+
+    public func focusQuickAddNextCalendar() { inner.focusQuickAddNextCalendar() }
+
     public func focusSections() -> [SectionTabFfi] { inner.focusSections() }
 
     public func focusContactsRow(_ index: UInt32) -> ContactRowViewFfi? {
@@ -354,6 +358,28 @@ public final class PostioSession {
     public func focusContactsSuggestion(_ index: UInt32) { inner.focusContactsSuggestion(index: index) }
 
     public func focusContactsSettings() -> SuggestionsViewFfi? { inner.focusContactsSettings() }
+
+    public func focusCalendarsSettingsOpened() { inner.focusCalendarsSettingsOpened() }
+
+    public func focusCalendarsSettingsClosed() { inner.focusCalendarsSettingsClosed() }
+
+    public func focusCalendarsSettings() -> CalendarsSettingsFfi { inner.focusCalendarsSettings() }
+
+    public func focusCalendarsSyncNow() { inner.focusCalendarsSyncNow() }
+
+    public func focusCalendarsTurnOff(_ account: Int64) { inner.focusCalendarsTurnOff(account: account) }
+
+    public func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) {
+        inner.focusCalendarSetShown(calendar: calendar, shown: shown)
+    }
+
+    public func focusCalendarSetReminder(_ calendar: Int64, _ minutes: UInt32?) {
+        inner.focusCalendarSetReminder(calendar: calendar, minutes: minutes)
+    }
+
+    public func focusCalendarSetDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?) {
+        inner.focusCalendarSetDefaultFor(calendar: calendar, defaultFor: defaultFor)
+    }
 
     public func focusContactEdit() -> ContactEditViewFfi? { inner.focusContactEdit() }
 

@@ -1,20 +1,14 @@
 # A gap without a why predates this check; a new one needs `# why`.
 postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
-postio-ffi Input::CalendarDefaultSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 017 Q9)
-postio-ffi Input::CalendarReminderSet # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarShownSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
+postio-ffi Input::ConflictPick # the Mac's conflict dialog is T071's Mac part, built on a Mac
 postio-ffi Input::EditRule
 postio-ffi Input::Follow
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
-postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
@@ -151,6 +145,7 @@ postio-tui Intent::ThreadMenu
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
+postio-tui Input::ConflictPick # the terminal has no pointer
 postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)

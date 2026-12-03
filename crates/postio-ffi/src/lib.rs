@@ -20,6 +20,7 @@ mod focus_bar;
 mod focus_calendar;
 mod focus_calendar_accounts;
 mod focus_calendar_editor;
+mod focus_calendar_settings;
 mod focus_compose;
 mod focus_contact_edit;
 mod focus_contact_merge;
@@ -102,6 +103,14 @@ pub use focus_calendar::{
     CalendarDayPopoverFfi, CalendarHourFfi, CalendarMonthCellFfi, CalendarMonthFfi,
     CalendarMonthItemFfi, CalendarNowFfi, CalendarPopoverLineFfi, CalendarScreenFfi,
     CalendarViewFfi, CalendarViewTabFfi, SectionFfi, SectionTabFfi, WindowFfi,
+};
+pub use focus_calendar_settings::{
+    CalendarDefaultChoiceFfi, CalendarDefaultFfi, CalendarOffRowFfi, CalendarReminderChoiceFfi,
+    CalendarSettingsGroupFfi, CalendarSettingsRowFfi, CalendarSyncRowFfi, CalendarsSettingsFfi,
+    CalendarsTurnOffQuestionFfi, SyncActionFfi, SyncStateFfi, calendars_reminders_note,
+    calendars_settings_description, calendars_settings_stored_in, calendars_settings_title,
+    calendars_sync_action_label, calendars_sync_heading, calendars_sync_note,
+    calendars_turn_off_label, calendars_turn_off_question,
 };
 pub use focus_compose::{
     BarActionFfi, ChooserCardFfi, ChooserFfi, ComposerKindFfi, DraftEditFfi, ForwardFormFfi,
