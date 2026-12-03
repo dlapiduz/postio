@@ -64,6 +64,42 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.8.0" date="2026-12-03" type="development">
+      <description>
+        <p>Postio 0.8.0 is an alpha. It adds printing, a fuller Calendar on both platforms, and a Mac that catches up on the event editor, quick add and shortcuts.</p>
+        <p>**Print**</p>
+        <ul>
+          <li>Print a message or a whole thread from the thread menu or with Ctrl+P. The thread prints as it reads.</li>
+        </ul>
+        <p>**Calendar**</p>
+        <ul>
+          <li>Propose a time answers an invitation with a counter-proposal. On a guest's invitation, `v` proposes a time and `#` declines.</li>
+          <li>A click chooses a side of a conflict, instead of picking field by field. An unchanged conflict keeps its cells as they were.</li>
+          <li>Join the call finds the meeting link in an invitation's conference field first. When you choose not to email the guests, the calendar server is told not to email them either.</li>
+          <li>The key map teaches the Calendar keys.</li>
+          <li>On the Mac: the event editor opens with Cmd+E, quick add is a card, and Settings ▸ Calendars turns calendars on and off.</li>
+        </ul>
+        <p>**Shortcuts**</p>
+        <ul>
+          <li>On the Mac, Settings ▸ Shortcuts rebinds a key, as it does on Linux.</li>
+          <li>Shortcuts lists its keys in one column.</li>
+        </ul>
+        <p>**Mail**</p>
+        <ul>
+          <li>Mail from someone you set to Filtered out now goes to Filtered, and its row reads "Filtered out by you".</li>
+          <li>An inline picture and its row are one thing: select, move and remove them together.</li>
+          <li>The remote image row says what its chip says.</li>
+          <li>Blocked senders' rows carry the small "blocked" word on the Mac too.</li>
+        </ul>
+        <p>**Smaller things**</p>
+        <ul>
+          <li>Opening a message reads its body once, so it appears faster.</li>
+          <li>A zoom set after a slow read is not undone by it.</li>
+          <li>A first open starts from the window's own focus, and a late read no longer undoes the last arrow press.</li>
+          <li>"Turn off" looks like the destructive choice it is.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.7.0" date="2026-12-03" type="development">
       <description>
         <p>Postio 0.7.0 is an alpha. It adds a calendar, a native composer, folder management, blocking a sender, and a large round of Mac parity.</p>

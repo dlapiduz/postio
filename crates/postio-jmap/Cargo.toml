@@ -21,8 +21,8 @@ pimalaya-stream = { workspace = true }
 
 # The MailBackend seam only: `default-features = false` leaves io-imap and its TLS stack out of the
 # tree.
-postio-account = { version = "0.7.0", path = "../postio-account", default-features = false }
-postio-model = { version = "0.7.0", path = "../postio-model" }
+postio-account = { version = "0.8.0", path = "../postio-account", default-features = false }
+postio-model = { version = "0.8.0", path = "../postio-model" }
 
 secrecy = { workspace = true }
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
