@@ -1,13 +1,7 @@
 # A gap without a why predates this check; a new one needs `# why`.
 postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
-postio-ffi Input::CalendarDefaultSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 017 Q9)
-postio-ffi Input::CalendarReminderSet # PostioKit's Add account from Calendar and Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarShownSet # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
-postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
 postio-ffi Input::ConflictPick # the Mac's conflict dialog is T071's Mac part, built on a Mac
 postio-ffi Input::EditRule
@@ -15,7 +9,6 @@ postio-ffi Input::Follow
 postio-ffi Input::Shown
 postio-ffi Input::Verb
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
-postio-ffi Intent::CalendarsSettings # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder

@@ -104,6 +104,7 @@ public final class SettingsStore {
     public var footer: String {
         guard status.valid else { return status.statusLine }
         if let failure { return failure }
+        if selected == "calendars" { return calendarsSettingsStoredIn() }
         // Accounts and privacy state do not live in this file, so a footer naming `config.toml`
         // would send someone to edit a file that does not describe them.
         guard let section = current else { return status.statusLine }

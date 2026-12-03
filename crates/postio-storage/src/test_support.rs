@@ -45,6 +45,25 @@ pub async fn memory() -> Store {
     store
 }
 
+/// A scratch store holding what `template` holds, apart from it. Cheaper than migrating and seeding
+/// again, for a run that opens the same seeded store many times.
+pub async fn copy_of(template: &Store) -> Store {
+    template
+        .truncate_log()
+        .await
+        .expect("the template's log folds into its file");
+    let source = template.path().expect("a template that is a file");
+    let root = scratch_root();
+    let directory = new_scratch_dir(&root).expect("a scratch directory must always open");
+    let path = directory.path().join("postio.db");
+    std::fs::copy(source, &path).expect("the template's file copies");
+    let store = Store::open(&path, &key())
+        .await
+        .expect("a copy of a scratch database opens");
+    std::mem::forget(directory);
+    store
+}
+
 /// `/dev/shm` where it exists, so scratch costs RAM rather than disk, else the system temp
 /// directory. Both are swept.
 fn scratch_root() -> std::path::PathBuf {

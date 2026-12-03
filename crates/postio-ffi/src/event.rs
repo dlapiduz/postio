@@ -218,6 +218,9 @@ pub enum UiEvent {
         view: crate::focus_contacts_settings::SuggestionsViewFfi,
     },
     FocusContactsFocusFilter,
+    FocusCalendarsSettings {
+        view: crate::focus_calendar_settings::CalendarsSettingsFfi,
+    },
     /// Open a composer to this address, as a `mailto:` link would, and say
     /// `focus_surface_opened(Composer)` once it shows.
     FocusWriteTo {
