@@ -87,8 +87,7 @@ pub fn start(
             sink.replace(Some(wiring.events.clone()));
             // Download and attach answers from here: a storyboard must not
             // reach the network (spec 014 US8).
-            wiring.images =
-                std::sync::Arc::new(postio_session::attaching::LocalImage(DEMO_PICTURE.to_vec()));
+            wiring.images = std::sync::Arc::new(DemoImages);
             wiring
         }
     })
@@ -133,6 +132,26 @@ pub fn start(
 /// What the demo's Download and attach answers with: a bar chart large enough to see in a
 /// storyboard frame.
 const DEMO_PICTURE: &[u8] = include_bytes!("../data/demo-chart.png");
+
+/// The one address a storyboard can fail on: it is never dialled either.
+pub const DEMO_UNREACHABLE_HOST: &str = "unreachable.example";
+
+#[derive(Debug)]
+struct DemoImages;
+
+impl postio_session::attaching::Fetcher for DemoImages {
+    fn get(
+        &self,
+        href: &postio_body::WebHref,
+    ) -> Result<postio_session::attaching::Download, postio_session::attaching::FetchError> {
+        if href.as_str().contains(DEMO_UNREACHABLE_HOST) {
+            return Err(postio_session::attaching::FetchError::Unreachable(
+                "it did not answer".to_owned(),
+            ));
+        }
+        postio_session::attaching::LocalImage(DEMO_PICTURE.to_vec()).get(href)
+    }
+}
 
 #[cfg(test)]
 mod tests {

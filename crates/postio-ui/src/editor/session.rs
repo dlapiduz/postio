@@ -321,6 +321,22 @@ impl EditorSession {
         );
     }
 
+    /// `false` when the body holds no picture for the part, so nothing was changed.
+    pub fn remove_image(&mut self, content_id: &ContentId, now: u64) -> bool {
+        let at = self.projection().runs().find_map(|(at, run)| match run {
+            postio_body::Run::Image {
+                content_id: held, ..
+            } if held == content_id => Some(at),
+            _ => None,
+        });
+        let Some(at) = at else {
+            return false;
+        };
+        self.select(at, at + 1);
+        self.dispatch(EditIntent::DeleteForward(postio_body::Unit::Char), now);
+        true
+    }
+
     pub fn paste_html(&mut self, html: &str, now: u64) {
         self.dispatch(EditIntent::Paste(parse(html)), now);
     }

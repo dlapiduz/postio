@@ -7143,6 +7143,29 @@ impl FocusWindow {
                 "focus.composer.not_attached".to_owned(),
                 serde_json::json!(composer.not_attached()),
             );
+            if let Some(compose) = self.compose() {
+                app.insert(
+                    "focus.composer.kind".to_owned(),
+                    serde_json::json!(
+                        compose
+                            .subtitle_text()
+                            .split(" \u{b7} ")
+                            .next()
+                            .unwrap_or_default()
+                    ),
+                );
+            }
+            app.insert(
+                "focus.composer.image_rows".to_owned(),
+                serde_json::json!(
+                    composer
+                        .remote_row_notes()
+                        .into_iter()
+                        .chain(composer.attachment_notes())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                ),
+            );
             app.insert(
                 "focus.composer.pictures".to_owned(),
                 serde_json::json!(composer.pictures_drawn().join(" ")),

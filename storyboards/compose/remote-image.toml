@@ -40,5 +40,5 @@ command = "attach_remote_image"
 
 [[step]]
 wait    = { until = { app.focus.composer.not_attached = 0 } }
-check   = { app.focus.composer.not_attached = 0, app.focus.composer.attachments = "chart.png", app.focus.composer.pictures = "320x160" }
-expect  = "The press downloads it once: a bar chart is in the message where the link was, the row and the warning line are gone, and the attachment list holds it as \"chart.png\", the name its address gave it."
+check   = { app.focus.composer.not_attached = 0, app.focus.composer.attachments = "chart.png", app.focus.composer.pictures = "320x160", app.focus.composer.image_rows = "In the message · 837 B" }
+expect  = "The press downloads it once: a bar chart is in the message where the link was, the row and the warning line are gone, and the attachment list holds it as \"chart.png\", the name its address gave it, and says it is \"In the message\" with its size, so the row and the picture read as one thing."

@@ -202,6 +202,10 @@ impl Compose {
         }
     }
 
+    pub fn subtitle_text(&self) -> String {
+        self.frame.subtitle_text()
+    }
+
     pub fn composer(&self) -> &Composer {
         &self.composer
     }
