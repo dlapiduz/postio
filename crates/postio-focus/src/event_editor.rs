@@ -161,6 +161,10 @@ impl Editor {
         Editor::on(entry, Mode::Delete)
     }
 
+    pub(crate) fn is_moving(&self) -> bool {
+        matches!(self.mode, Mode::Move { .. })
+    }
+
     pub(crate) fn knowing(&mut self, role: &EventRole) {
         self.guests = match role {
             EventRole::Organiser { guests } => Some(Guests {

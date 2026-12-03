@@ -573,6 +573,17 @@ impl FocusController {
                 let when_open = calendar.when_open.take();
                 if when_open == Some(WhenOpen::KnowGuests) {
                     if let (Ok(Some(detail)), Some(editor)) = (answer, calendar.editor.as_mut()) {
+                        if editor.is_moving()
+                            && let EventRole::Guest { organiser } = &detail.role
+                        {
+                            let to = organiser
+                                .name
+                                .clone()
+                                .filter(|name| !name.trim().is_empty())
+                                .unwrap_or_else(|| organiser.address.clone());
+                            calendar.editor = None;
+                            return self.reschedule_knowing(Some(to), Some(detail.role));
+                        }
                         editor.knowing(&detail.role);
                     }
                     return self.draw_calendar();
@@ -736,6 +747,15 @@ impl FocusController {
         let Some(calendar) = self.calendar.as_mut() else {
             return Vec::new();
         };
+        if matches!(role, EventRole::Guest { .. }) && entry.recurrence_id.is_none() {
+            calendar.open = None;
+            return self.verbs.post(postio_core::Command::DeclineEvent {
+                event: postio_model::calendar::EventTarget {
+                    occurrence: entry.cursor(),
+                    recurrence_id: None,
+                },
+            });
+        }
         let guests = matches!(role, EventRole::Organiser { .. });
         if entry.recurrence_id.is_some() || guests {
             let mut picker = crate::event_editor::Editor::deleting(entry);
