@@ -697,6 +697,16 @@ impl crate::window::FocusWindow {
     }
 
     pub fn set_reader_config(&self, reader: &postio_config::ReaderConfig) {
+        {
+            let mut written = self.imp().zooms_written_not_read_back.borrow_mut();
+            if let Some(at) = written.iter().position(|zoom| *zoom == reader.zoom) {
+                let overtaken = at + 1 < written.len();
+                written.drain(..=at);
+                if overtaken {
+                    return;
+                }
+            }
+        }
         self.imp().zoom.set(Some(reader.zoom));
         if let Some(reading) = self.reading() {
             reading.reader().set_zoom(reader.zoom);

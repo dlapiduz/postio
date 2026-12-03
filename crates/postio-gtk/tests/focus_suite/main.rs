@@ -1352,6 +1352,10 @@ const CASES: &[(&str, fn())] = &[
         reader_zoom::the_zoom_keys_work_in_the_dialog_and_the_pane_and_the_level_is_kept as fn(),
     ),
     (
+        "reader_zoom::a_late_read_back_of_an_older_zoom_does_not_undo_a_newer_one",
+        reader_zoom::a_late_read_back_of_an_older_zoom_does_not_undo_a_newer_one as fn(),
+    ),
+    (
         "open_layout::paper_fit_multiplies_under_the_zoom",
         open_layout::paper_fit_multiplies_under_the_zoom as fn(),
     ),

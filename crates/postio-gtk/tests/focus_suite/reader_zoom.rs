@@ -1,4 +1,5 @@
 use gtk::gdk::ModifierType;
+use gtk::prelude::*;
 
 use crate::support::{self, Fixture};
 
@@ -73,5 +74,62 @@ pub fn the_zoom_keys_work_in_the_dialog_and_the_pane_and_the_level_is_kept() {
                 std::fs::read_to_string(&path)
             );
         }
+    });
+}
+
+pub fn a_late_read_back_of_an_older_zoom_does_not_undo_a_newer_one() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        let (message, _) = fixture
+            .file(("Lena Park", "lena@example.org"), "First", "x", 10)
+            .await;
+        fixture.write_body(message, "A body to read.").await;
+        let directory = tempfile::tempdir().expect("a config directory");
+        let path = directory.path().join("config.toml");
+        let text = "[reader]\nzoom = 100\n";
+        std::fs::write(&path, text).expect("the config");
+        let config = postio_config::Config::from_toml_str(text).expect("a config");
+        let window = postio_gtk::window::FocusWindow::new(None);
+        window.present();
+        support::keep(postio_gtk::startup::adopt_at(
+            &window,
+            fixture.host(),
+            &config,
+            Some(&path),
+        ));
+        assert!(
+            crate::settle_until(async || !window.rows_on_screen().is_empty()).await,
+            "the inbox never reached the screen"
+        );
+        support::keys(&window, &["j"]);
+        support::press(&window, "Return", ModifierType::empty());
+        let reading = window.reading().expect("open");
+        assert!(
+            crate::settle_until(async || reading.body_text().contains("A body")).await,
+            "the body never arrived"
+        );
+
+        support::press(&window, "plus", CONTROL);
+        support::press(&window, "minus", CONTROL);
+        assert_eq!(reading.reader().zoom(), 100);
+        window.set_reader_config(&postio_config::ReaderConfig {
+            zoom: 110,
+            ..postio_config::ReaderConfig::default()
+        });
+        assert_eq!(
+            reading.reader().zoom(),
+            100,
+            "the watcher's read-back of the 110 written before the 100 put it back"
+        );
+
+        window.set_reader_config(&postio_config::ReaderConfig {
+            zoom: 150,
+            ..postio_config::ReaderConfig::default()
+        });
+        assert_eq!(
+            reading.reader().zoom(),
+            150,
+            "a zoom set in the file by hand still applies"
+        );
     });
 }
