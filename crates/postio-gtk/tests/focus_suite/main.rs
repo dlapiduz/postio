@@ -242,6 +242,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::r_offers_free_times_and_fills_the_first as fn(),
     ),
     (
+        "calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser",
+        calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser as fn(),
+    ),
+    (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),
@@ -338,6 +342,11 @@ const CASES: &[(&str, fn())] = &[
     (
         "contacts::i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_closes",
         contacts::i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_closes
+            as fn(),
+    ),
+    (
+        "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows",
+        contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows
             as fn(),
     ),
     (
@@ -1749,6 +1758,22 @@ pub async fn settle_frames(widget: &impl gtk::prelude::IsA<gtk::Widget>, frames:
     settle_until(async || {
         widget.queue_draw();
         clock.frame_counter() >= wanted
+    })
+    .await
+}
+
+/// The store's counters are process-wide, and the app's startup work opens connections and reads
+/// bodies on worker threads: a reading taken before it ends counts it. False if it never ends.
+pub async fn store_quiet() -> bool {
+    use postio_storage::test_support::counting::{body_loads, checkouts};
+    let seen = std::cell::Cell::new(((checkouts(), body_loads()), std::time::Instant::now()));
+    settle_until_within(std::time::Duration::from_secs(30), async || {
+        let (counts, since) = seen.get();
+        if (checkouts(), body_loads()) != counts {
+            seen.set(((checkouts(), body_loads()), std::time::Instant::now()));
+            return false;
+        }
+        since.elapsed() >= std::time::Duration::from_secs(2)
     })
     .await
 }

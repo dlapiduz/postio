@@ -466,6 +466,7 @@ impl Actions {
                 self.rules_follow_people().await;
                 vec![applied]
             }
+            Command::BlockSweep { address } => self.block_sweep(address).await?,
             Command::ContactDelete { person, group } => match (person, group) {
                 (Some(person), _) => {
                     let applied = self.delete_contact(*person).await?;
@@ -2768,6 +2769,50 @@ impl Actions {
                 arrival: prior,
             }],
         ))
+    }
+
+    async fn block_sweep(&self, address: &str) -> Result<Vec<Applied>, CommandError> {
+        let by_account = {
+            let (connection, _permit) = self.connect().await?;
+            let contacts = ContactRepository::new(&connection);
+            let person = contacts
+                .by_address(address.trim())
+                .await
+                .map_err(contact_failure)?
+                .ok_or_else(|| CommandError::rejected("That is not someone in your mail"))?
+                .id;
+            contacts
+                .inbox_mail_from(person)
+                .await
+                .map_err(store_failure)?
+        };
+        let mut applied = Vec::new();
+        for (account, messages) in by_account {
+            let folder = {
+                let (mut connection, _permit) = self.connect().await?;
+                let transaction = connection.transaction().await.map_err(store_failure)?;
+                let folder = postio_storage::actions::blocked_folder(&transaction, account, now())
+                    .await
+                    .map_err(store_failure)?;
+                transaction.commit().await.map_err(store_failure)?;
+                folder
+            };
+            let mut moved = self
+                .relocate(
+                    &MessageTarget::Messages(messages),
+                    Destination::Mailbox(folder),
+                    UndoKind::Move,
+                )
+                .await?;
+            for one in &mut moved {
+                one.mailboxes_changed = true;
+            }
+            applied.extend(moved);
+        }
+        if applied.is_empty() {
+            return Err(CommandError::rejected("Nothing from them is in the inbox"));
+        }
+        Ok(applied)
     }
 
     async fn delete_contact(&self, person: ContactId) -> Result<Applied, CommandError> {
@@ -7088,6 +7133,87 @@ mod tests {
                 })
                 .await;
             assert!(stranger.is_err(), "an address the mail never saw is no one");
+        }
+
+        #[tokio::test]
+        async fn blocking_offers_their_inbox_mail_to_blocked_and_each_step_undoes() {
+            use postio_model::ContactArrival;
+            let world = world().await;
+            person(&world, "Pest", &["pest@example.org"]).await;
+            let theirs = {
+                let connection = world.database.connect().await.expect("a connection");
+                let mut message = Message::new(world.account.id, world.inbox, Timestamp::now());
+                message.from = vec![EmailAddress::new(Some("Pest"), "Pest@Example.org")];
+                MessageRepository::new(&connection)
+                    .create(&mut message)
+                    .await
+                    .expect("a message")
+            };
+            let other = world.message(world.inbox, &[]).await;
+            let folder_of = |id: MessageId| {
+                let database = world.database.clone();
+                async move {
+                    let reader = database.read().await.expect("a reader");
+                    let message = MessageRepository::new(&reader)
+                        .get(id)
+                        .await
+                        .expect("a read")
+                        .expect("the message");
+                    MailboxRepository::new(&reader)
+                        .get(message.mailbox_id)
+                        .await
+                        .expect("a read")
+                        .expect("its folder")
+                        .path
+                }
+            };
+
+            world
+                .run(Command::ContactSetArrival {
+                    address: "pest@example.org".into(),
+                    arrival: Some(ContactArrival::Blocked),
+                })
+                .await
+                .expect("block");
+            assert_eq!(
+                folder_of(theirs).await,
+                "INBOX",
+                "blocking alone moves nothing"
+            );
+            world
+                .run(Command::BlockSweep {
+                    address: "pest@example.org".into(),
+                })
+                .await
+                .expect("the offer taken");
+            assert_eq!(folder_of(theirs).await, "Blocked");
+            assert_eq!(folder_of(other).await, "INBOX", "only theirs moves");
+
+            world.run(Command::Undo).await.expect("undo the move");
+            assert_eq!(folder_of(theirs).await, "INBOX");
+            world.run(Command::Undo).await.expect("undo the block");
+            let reader = world.database.read().await.expect("a reader");
+            let pest = ContactRepository::new(&reader)
+                .by_address("pest@example.org")
+                .await
+                .expect("a read")
+                .expect("pest");
+            assert_eq!(
+                postio_storage::repository::ContactSettingsRepository::new(&reader)
+                    .get(pest.id)
+                    .await
+                    .expect("settings")
+                    .arrival,
+                None,
+                "unblocked"
+            );
+            drop(reader);
+            let nothing = world
+                .run(Command::BlockSweep {
+                    address: "nobody@example.org".into(),
+                })
+                .await;
+            assert!(nothing.is_err(), "an address the mail never saw is no one");
         }
 
         #[tokio::test]

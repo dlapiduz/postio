@@ -605,6 +605,7 @@ commands! {
     } => "save_and_send_event",
     EmailAttendees => "email_attendees",
     RescheduleEvent => "reschedule_event",
+    JoinCall => "join_call",
     CalendarsPopover => "calendars_popover",
     ToggleCalendar1 => "toggle_calendar_1",
     ToggleCalendar2 => "toggle_calendar_2",
@@ -647,6 +648,9 @@ commands! {
     UnsweepInbox {
         target: MessageTarget,
     } => SweepInbox,
+    BlockSweep {
+        address: String,
+    } => ContactSetArrival,
     RestoreFolder {
         mailbox: MailboxId,
         account: AccountId,

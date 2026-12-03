@@ -726,9 +726,10 @@ impl RowWidget {
             );
             trailing_texts.push(new);
         }
-        if let Some(badge) = thread
-            .as_ref()
-            .and_then(|thread| thread.muted_badge.clone())
+        for badge in thread
+            .iter()
+            .filter_map(|thread| thread.muted_badge.clone())
+            .chain(postio_ui::focus_row::blocked_badge(summary))
         {
             let layout = self.layout(&badge, false, 0.9);
             let (width, _) = layout.pixel_size();

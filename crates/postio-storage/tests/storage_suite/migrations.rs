@@ -497,3 +497,44 @@ async fn the_markers_take_a_notice_and_keep_every_dismissal() {
     .await
     .expect("a notice's to-do is a marker source");
 }
+
+#[tokio::test]
+async fn a_decision_about_a_sender_survives_the_step_that_lets_them_be_blocked() {
+    let before = recorded()
+        .into_iter()
+        .find(|(file, _)| file == "15ddcfe1.sql")
+        .expect("the schema before blocking is recorded")
+        .1;
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("postio.db");
+    Store::create_at_schema(
+        &path,
+        &test_support::key(),
+        &before,
+        "INSERT INTO contacts (id, name, created_at, updated_at) VALUES (1, 'Ada', 1, 1), (2, 'Pest', 1, 1);
+         INSERT INTO contact_settings (contact_id, arrival, digest_name, stop_markers, remind_days)
+              VALUES (1, 'digest', 'Ledger', 2, 3);",
+    )
+    .await
+    .expect("a store at the earlier schema is written");
+    let store = Store::open(&path, &test_support::key())
+        .await
+        .expect("it migrates");
+    let connection = store.connect().await.expect("a connection");
+    let kept = sql::first(
+        &connection,
+        "SELECT arrival, digest_name, stop_markers, remind_days FROM contact_settings WHERE contact_id = 1",
+        (),
+        |row| Ok((row.text(0)?, row.text(1)?, row.int(2)?, row.int(3)?)),
+    )
+    .await
+    .unwrap();
+    assert_eq!(kept, Some(("digest".to_owned(), "Ledger".to_owned(), 2, 3)));
+    sql::execute(
+        &connection,
+        "INSERT INTO contact_settings (contact_id, arrival) VALUES (2, 'blocked')",
+        (),
+    )
+    .await
+    .expect("a sender can be blocked");
+}

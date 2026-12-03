@@ -29,7 +29,7 @@ struct FocusListThreadsTests {
             kind: .conversation, id: id, thread: id, threads: [id], sender: "Ben Adeyemi",
             fromAddress: "ben@example.org", subject: "Harbor API draft v3",
             preview: "Looks good.", time: "16:40", dayHeading: "Today", unread: thread,
-            countBadge: thread ? "6" : nil, hasAttachments: false, sendState: nil, pills: [],
+            countBadge: thread ? "6" : nil, blockedBadge: nil, hasAttachments: false, sendState: nil, pills: [],
             marker: nil, writes: false,
             threadRow: thread
                 ? ThreadRowFfi(
@@ -43,7 +43,7 @@ struct FocusListThreadsTests {
         FocusRowFfi(
             kind: .child, id: 2, thread: 2, threads: [], sender: draft ? "Draft \u{b7} you" : "Ana Ruiz",
             fromAddress: nil, subject: "", preview: line, time: "Mon", dayHeading: "Today",
-            unread: unread, countBadge: nil, hasAttachments: false, sendState: nil, pills: [],
+            unread: unread, countBadge: nil, blockedBadge: nil, hasAttachments: false, sendState: nil, pills: [],
             marker: nil, writes: false, threadRow: nil,
             child: ChildRowFfi(
                 initials: "AR", sender: draft ? "Draft \u{b7} you" : "Ana Ruiz", bold: unread,

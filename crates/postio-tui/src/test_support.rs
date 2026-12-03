@@ -168,6 +168,7 @@ pub fn conversation(
         marker: None,
         copies: Vec::new(),
         muted: None,
+        blocked: false,
     }
 }
 

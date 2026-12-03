@@ -583,6 +583,7 @@ pub enum Intent {
     ContactsSettings(Box<postio_ui::contacts_settings::SuggestionsView>),
     CalendarsSettings(Box<postio_ui::calendar::settings::CalendarsSettings>),
     CalendarTrouble(Option<String>),
+    OpenInBrowser(String),
     CalendarAccounts(Option<Box<postio_ui::calendar::accounts::AddAccountView>>),
     AddMailAccount,
     OpenSettings(postio_ui::settings::Section),
@@ -1986,7 +1987,7 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::ContactArrival(arrival) => {
-                let steps = self.contact_arrival_picked(arrival);
+                let steps = self.contact_arrival_picked(arrival, rows);
                 self.effects(steps)
             }
             Input::ComposerEdited => {

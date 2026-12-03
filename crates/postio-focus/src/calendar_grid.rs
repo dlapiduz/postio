@@ -761,6 +761,7 @@ impl FocusController {
                 | C::MoveEvent
                 | C::DuplicateEvent
                 | C::EmailAttendees
+                | C::JoinCall
         ) {
             return None;
         }

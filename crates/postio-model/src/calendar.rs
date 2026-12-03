@@ -235,6 +235,7 @@ pub struct EventDetail {
     pub role: EventRole,
     pub invitation: Option<crate::ids::MessageId>,
     pub related: Vec<RelatedMail>,
+    pub call: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]

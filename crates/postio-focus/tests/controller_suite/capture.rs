@@ -78,6 +78,7 @@ impl Rows for List {
                 }),
                 copies: Vec::new(),
                 muted: None,
+                blocked: false,
             })
         })
     }

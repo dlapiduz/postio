@@ -143,6 +143,7 @@ pub fn letter_of(sort_key: &str) -> char {
 pub fn tag_of(row: &ContactListRow) -> Option<String> {
     match row.arrival {
         Some(ContactArrival::Filtered) => Some("filtered".to_owned()),
+        Some(ContactArrival::Blocked) => Some("blocked".to_owned()),
         Some(ContactArrival::Digest) => Some(match &row.digest_cadence {
             Some(cadence) => format!("digest {cadence}"),
             None => "digest".to_owned(),
@@ -558,18 +559,14 @@ pub fn card(card: &ContactCardRead, keymap: &Keymap, now: jiff::ZonedDateTime) -
         )),
     };
     let in_force = card.settings.arrival.unwrap_or(card.default_arrival);
-    let arrival = [
-        ("Inbox", ContactArrival::Inbox),
-        ("Digest", ContactArrival::Digest),
-        ("Filtered out", ContactArrival::Filtered),
-    ]
-    .into_iter()
-    .map(|(label, each)| crate::contact_popover::ArrivalOption {
-        label: label.to_owned(),
-        arrival: each,
-        on: each == in_force,
-    })
-    .collect();
+    let arrival = crate::contact_popover::ARRIVALS
+        .into_iter()
+        .map(|(label, each)| crate::contact_popover::ArrivalOption {
+            label: label.to_owned(),
+            arrival: each,
+            on: each == in_force,
+        })
+        .collect();
     let html_on = card.settings.html_treatment.as_deref() == Some("paper");
     let switches = if correspondent {
         vec![

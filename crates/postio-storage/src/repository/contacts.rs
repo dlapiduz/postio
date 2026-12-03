@@ -10,10 +10,10 @@ const CARD_KEY_ROWS: u32 = 64;
 
 use postio_model::card::{ImportSummary, Member, ParsedCard, ParsedGroup, ParsedPerson};
 use postio_model::{
-    AddressId, AddressMove, Contact, ContactAddress, ContactDetail, ContactId, ContactKind,
-    ContactListRow, ContactSource, ContactState, ContactView, EmailAddress, JoinReceipt,
-    JoinSuggestion, KindSignals, KindSource, Message, PersonEdit, PersonFields, ShowAs,
-    SuggestionReason,
+    AccountId, AddressId, AddressMove, Contact, ContactAddress, ContactDetail, ContactId,
+    ContactKind, ContactListRow, ContactSource, ContactState, ContactView, EmailAddress,
+    JoinReceipt, JoinSuggestion, KindSignals, KindSource, Message, MessageId, PersonEdit,
+    PersonFields, ShowAs, SuggestionReason,
 };
 
 use super::{from_millis, to_millis};
@@ -162,6 +162,29 @@ impl<'a> ContactRepository<'a> {
             Some(person) => Ok(self.with_addresses(vec![person]).await?.pop()),
             None => Ok(None),
         }
+    }
+
+    pub async fn inbox_mail_from(
+        &self,
+        person: ContactId,
+    ) -> Result<BTreeMap<AccountId, Vec<MessageId>>> {
+        let rows = sql::all_unbounded(
+            self.connection,
+            "SELECT m.account_id, m.id FROM addresses a
+               JOIN recipients r ON r.address_id = a.id AND r.kind = 'from'
+               JOIN messages m ON m.id = r.message_id
+               JOIN mailboxes b ON b.id = m.mailbox_id
+              WHERE a.contact_id = ?1 AND b.role = 'inbox' AND m.deleted_locally = 0
+              ORDER BY m.account_id, m.id",
+            [person.get()],
+            |row| Ok((AccountId::new(row.int(0)?), MessageId::new(row.int(1)?))),
+        )
+        .await?;
+        let mut by_account: BTreeMap<AccountId, Vec<MessageId>> = BTreeMap::new();
+        for (account, message) in rows {
+            by_account.entry(account).or_default().push(message);
+        }
+        Ok(by_account)
     }
 
     /// Banded, never ranked across: a person the user made or imported outranks every person known

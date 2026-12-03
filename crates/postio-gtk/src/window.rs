@@ -56,6 +56,7 @@ type ReminderSink = Rc<dyn Fn(&postio_ui::notify::ReminderNotice)>;
 const STOP_DIALOG: &str = "focus-stop-digesting";
 
 const SWEEP_DIALOG: &str = "focus-sweep";
+const CONFIRM_DIALOG: &str = "focus-confirm";
 
 const RULES: &str = "rules";
 
@@ -2525,6 +2526,7 @@ impl FocusWindow {
             }
             Intent::Run(id) => self.act(*id),
             Intent::ContactPopover(view) => self.show_contact_popover(view),
+            Intent::Confirm(question) => self.ask_controller(question),
             Intent::ContactsSettings(view) => {
                 if let Some(settings) = self.settings() {
                     settings.panel().show_suggestions(view);
@@ -2548,6 +2550,7 @@ impl FocusWindow {
             }
             Intent::AddMailAccount => self.open_add_account(),
             Intent::OpenSettings(section) => self.open_settings_at(*section),
+            Intent::OpenInBrowser(link) => self.launch(link),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());
@@ -3818,6 +3821,40 @@ impl FocusWindow {
             ),
         );
         dialog.present(Some(self));
+    }
+
+    fn ask_controller(&self, question: &postio_focus::Confirm) {
+        let dialog = adw::AlertDialog::new(Some(&question.heading), Some(&question.body));
+        dialog.set_widget_name(CONFIRM_DIALOG);
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("yes", &question.confirm);
+        if question.destructive {
+            dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+        }
+        dialog.set_default_response(Some("yes"));
+        dialog.set_close_response("cancel");
+        let token = question.token;
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| {
+                    if response == "yes"
+                        && let Some(pane) = window.pane()
+                    {
+                        pane.feed().input(postio_focus::Input::Confirmed(token));
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    pub fn controller_confirmation(&self) -> Option<adw::AlertDialog> {
+        self.visible_dialog()
+            .filter(|dialog| dialog.widget_name() == CONFIRM_DIALOG)
+            .and_then(|dialog| dialog.downcast().ok())
     }
 
     pub fn stop_digesting_confirmation(&self) -> Option<adw::AlertDialog> {
@@ -5305,9 +5342,9 @@ impl FocusWindow {
         match launch {
             Some(launch) => launch(uri),
             None => {
-                // POSTIO-CONSENT: runs only when the person chooses a link or
-                // a part in the open-with chooser (`A`, then a row), one at a
-                // time; nothing opens on render, on arrival or from a setting.
+                // POSTIO-CONSENT: runs only when the person chooses a link, a part in the open-with
+                // chooser (`A`, then a row) or an event's call (`join_call`), one at a time;
+                // nothing opens on render, on arrival or from a setting.
                 gtk::UriLauncher::new(uri).launch(Some(self), None::<&gio::Cancellable>, |_| {})
             }
         }
@@ -6580,6 +6617,7 @@ impl FocusWindow {
         let small_dialog = [
             postio_widgets::source::DIALOG_NAME,
             crate::chooser::DIALOG_NAME,
+            CONFIRM_DIALOG,
         ]
         .into_iter()
         .find(|name| dialog_named(name));
@@ -7376,6 +7414,10 @@ impl FocusWindow {
                 .muted
                 .map(postio_ui::thread_outline::muted_badge);
             app.insert("focus.row.muted".to_owned(), serde_json::json!(badge));
+            app.insert(
+                "focus.row.blocked".to_owned(),
+                serde_json::json!(postio_ui::focus_row::blocked_badge(&conversation.summary)),
+            );
             if conversation.summary.message_count > 1 {
                 let me = pane
                     .as_ref()

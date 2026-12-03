@@ -97,6 +97,7 @@ impl FocusRow {
             }),
             copies: Vec::new(),
             muted: None,
+            blocked: false,
             representative: representative.clone(),
         };
         Some(FocusRow::Reminder {
@@ -224,6 +225,7 @@ pub fn lone(message: MessageSummary) -> ThreadSummary {
         marker: None,
         copies: Vec::new(),
         muted: None,
+        blocked: false,
         representative: message,
     }
 }
@@ -274,6 +276,7 @@ mod tests {
             marker: None,
             copies: Vec::new(),
             muted: None,
+            blocked: false,
         }
     }
 
