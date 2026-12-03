@@ -21,6 +21,7 @@ mod key_import;
 mod measurement;
 mod oauth;
 mod oauth_signin;
+mod printing;
 mod reclaim;
 mod search_index;
 mod source_view;

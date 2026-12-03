@@ -211,6 +211,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::DigestRule
         | C::StopDigestingSender
         | C::ViewSource
+        | C::Print
         | C::OpenAttachmentOrLink
         | C::DismissMarker
         | C::MoreActions

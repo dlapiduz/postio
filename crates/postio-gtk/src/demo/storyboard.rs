@@ -1382,6 +1382,7 @@ pub const NEVER_PRESSED: &[(&str, &str)] = &[
     ("edit_externally", "opens an external editor"),
     ("attach_file", "opens a file chooser"),
     ("insert_image", "opens a file chooser"),
+    ("print", "opens the system print dialog"),
     ("add_account", "may open a browser to sign in"),
     ("update_credential", "may open a browser to sign in"),
 ];
