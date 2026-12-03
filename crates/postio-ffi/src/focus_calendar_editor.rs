@@ -97,6 +97,7 @@ pub struct EventEditorFfi {
     pub guests: Option<GuestSwitchFfi>,
     pub error: Option<String>,
     pub keys: Vec<FocusHintFfi>,
+    pub suggestions: Vec<String>,
 }
 
 impl From<EditorView> for EventEditorFfi {
@@ -132,6 +133,7 @@ impl From<EditorView> for EventEditorFfi {
             }),
             error: view.error,
             keys: hints(view.keys),
+            suggestions: view.suggestions,
         }
     }
 }
@@ -199,6 +201,11 @@ impl Session {
             .input(postio_focus::Input::EventEditorTellGuests(on));
     }
 
+    pub fn focus_event_editor_next_offer(&self) {
+        self.focus_driver()
+            .input(postio_focus::Input::EventEditorNextOffer);
+    }
+
     pub fn focus_quick_add_typed(&self, text: String) {
         self.focus_driver()
             .input(postio_focus::Input::QuickAddTyped(text));
@@ -225,6 +232,7 @@ mod tests {
             guests: None,
             error: None,
             keys: Vec::new(),
+            suggestions: vec!["Tue 9 Jun, 10:00".to_owned()],
         };
         let crossed = EventEditorFfi::from(view);
         assert_eq!(crossed.fields[0].field, EditorFieldFfi::Title);
@@ -232,5 +240,6 @@ mod tests {
         assert_eq!(crossed.when, "An event cannot end before it starts");
         assert_eq!(crossed.scope, Some(EditScopeFfi::This));
         assert_eq!(crossed.scopes[0].scope, EditScopeFfi::All);
+        assert_eq!(crossed.suggestions, ["Tue 9 Jun, 10:00"]);
     }
 }
