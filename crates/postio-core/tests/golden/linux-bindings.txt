@@ -41,6 +41,7 @@ decline_invite	Y
 digest_rule	d
 stop_digesting_sender	D
 view_source	V
+print	ctrl+p
 open_attachment_or_link	A
 dismiss_marker	-
 more_actions	.
