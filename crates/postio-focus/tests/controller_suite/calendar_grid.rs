@@ -1580,10 +1580,15 @@ fn trouble_shown(effects: &[Effect]) -> Option<Option<String>> {
         })
 }
 
-fn sync_asked(effects: &[Effect]) -> Option<Ticket> {
-    asks(effects).into_iter().find_map(|(ticket, request)| {
-        matches!(request, Request::CalendarSync | Request::SyncCalendarsNow).then_some(ticket)
-    })
+fn sync_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::CalendarSync { stamp } | Request::SyncCalendarsNow { stamp } => {
+                Some((ticket, stamp))
+            }
+            _ => None,
+        })
 }
 
 fn broken_sync(account: postio_model::AccountId) -> postio_model::calendar::CalendarSync {
@@ -1610,9 +1615,15 @@ fn settings_shows_each_account_s_sync_and_sync_now_asks_the_host() {
     let mut focus = gtk();
     let account = postio_model::AccountId::new(7);
     let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
-    let ticket = sync_asked(&opened).expect("the pane reads each account's sync");
+    let (ticket, sync_stamp) = sync_asked(&opened).expect("the pane reads each account's sync");
     let answered = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![broken_sync(account)]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
         &NoRows,
     );
     let pane = settings_shown(&answered).expect("the pane is drawn");
@@ -1629,7 +1640,7 @@ fn settings_shows_each_account_s_sync_and_sync_now_asks_the_host() {
 
     let asked = focus.handle_on(Input::CalendarsSyncNow, &NoRows);
     assert!(
-        matches!(&asks(&asked)[..], [(_, Request::SyncCalendarsNow)]),
+        matches!(&asks(&asked)[..], [(_, Request::SyncCalendarsNow { .. })]),
         "Sync now is one request, never a wait: {:?}",
         asks(&asked)
     );
@@ -1640,9 +1651,15 @@ fn a_broken_account_is_named_in_the_toolbar_until_a_round_fixes_it() {
     let mut focus = gtk();
     let account = postio_model::AccountId::new(7);
     let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
-    let ticket = sync_asked(&heard).expect("a change reads the sync again");
+    let (ticket, sync_stamp) = sync_asked(&heard).expect("a change reads the sync again");
     let read = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![broken_sync(account)]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
         &NoRows,
     );
     assert_eq!(
@@ -1672,7 +1689,13 @@ fn a_broken_account_is_named_in_the_toolbar_until_a_round_fixes_it() {
     );
 
     let again = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![broken_sync(account)]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
         &NoRows,
     );
     assert_eq!(trouble_shown(&again), None, "said once, not every round");
@@ -1682,7 +1705,13 @@ fn a_broken_account_is_named_in_the_toolbar_until_a_round_fixes_it() {
         ..broken_sync(account)
     };
     let told = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![fixed]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![fixed]),
+            },
+        ),
         &NoRows,
     );
     assert_eq!(trouble_shown(&told), Some(None));
@@ -2002,4 +2031,67 @@ fn a_reminder_s_snooze_asks_the_host_to_remind_again_later() {
         "one snooze, for that alarm"
     );
     assert!(sections(&asked).is_empty(), "snoozing opens nothing");
+}
+
+#[test]
+fn turning_an_account_s_calendars_off_asks_the_host_then_reads_the_pane_again() {
+    let mut focus = gtk();
+    let _ = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let account = postio_model::AccountId::new(3);
+
+    let asked = focus.handle_on(Input::CalendarsTurnOff(account), &NoRows);
+    let (ticket, turned) = asks(&asked)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::TurnOffCalendars(turned) => Some((ticket, turned)),
+            _ => None,
+        })
+        .expect("the host is asked");
+    assert_eq!(turned, account);
+
+    let done = focus.handle_on(Input::Reply(ticket, Reply::TurnedOff(Ok(()))), &NoRows);
+    assert!(
+        offers_asked(&done).is_some(),
+        "the account goes back among those without calendars"
+    );
+    assert!(
+        calendars_asked(&done).is_some(),
+        "its calendars leave the list"
+    );
+}
+
+#[test]
+fn a_sync_read_answered_after_a_newer_one_is_not_drawn() {
+    let mut focus = gtk();
+    let account = postio_model::AccountId::new(7);
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let (older, older_stamp) = sync_asked(&opened).expect("the pane reads the sync");
+    let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+    let (newer, newer_stamp) = sync_asked(&heard).expect("a change reads it again");
+
+    let _ = focus.handle_on(
+        Input::Reply(
+            newer,
+            Reply::CalendarSync {
+                stamp: newer_stamp,
+                answer: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let late = focus.handle_on(
+        Input::Reply(
+            older,
+            Reply::CalendarSync {
+                stamp: older_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        settings_shown(&late),
+        None,
+        "the account turned off in between stays gone"
+    );
 }

@@ -320,6 +320,7 @@ pub enum Input {
         due: jiff::Timestamp,
     },
     CalendarAccountsOpened(Option<postio_model::ids::AccountId>),
+    CalendarsTurnOff(postio_model::ids::AccountId),
     CalendarAccountsClosed,
     CalendarAccountPicked(usize),
     CalendarAccountTyped {
@@ -843,10 +844,15 @@ pub enum Request {
         starts: jiff::Timestamp,
         due: jiff::Timestamp,
     },
-    CalendarSync,
-    SyncCalendarsNow,
+    CalendarSync {
+        stamp: u64,
+    },
+    SyncCalendarsNow {
+        stamp: u64,
+    },
     CalendarOffers,
     TurnOnCalendars(postio_model::calendar::TurnOn),
+    TurnOffCalendars(postio_model::ids::AccountId),
     EventConflict(postio_model::ids::EventId),
     ResolveConflict {
         event: postio_model::ids::EventId,
@@ -1122,9 +1128,13 @@ pub enum Reply {
             String,
         >,
     },
-    CalendarSync(Result<Vec<postio_model::calendar::CalendarSync>, String>),
+    CalendarSync {
+        stamp: u64,
+        answer: Result<Vec<postio_model::calendar::CalendarSync>, String>,
+    },
     CalendarOffers(Result<Vec<postio_model::calendar::CalendarOffer>, String>),
     TurnedOn(Result<Result<usize, postio_model::calendar::TurnOnRefusal>, String>),
+    TurnedOff(Result<(), String>),
     EventSearch {
         stamp: u64,
         answer: Result<(Vec<postio_model::calendar::AgendaEntry>, Vec<String>), String>,
@@ -1533,9 +1543,10 @@ impl FocusController {
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
-                | Reply::CalendarSync(_)
+                | Reply::CalendarSync { .. }
                 | Reply::CalendarOffers(_)
                 | Reply::TurnedOn(_)
+                | Reply::TurnedOff(_)
                 | Reply::ContactsPage { .. }
                 | Reply::ContactsFiltered { .. }
                 | Reply::ContactCard { .. }
@@ -1910,6 +1921,9 @@ impl FocusController {
                     minutes,
                 })])
             }
+            Input::CalendarsTurnOff(account) => {
+                self.effects(vec![feed::Step::Ask(Request::TurnOffCalendars(account))])
+            }
             Input::CalendarAccountsOpened(account) => {
                 let steps = self.calendar_accounts_opened(account);
                 self.effects(steps)
@@ -1939,7 +1953,8 @@ impl FocusController {
                 Vec::new()
             }
             Input::CalendarsSyncNow => {
-                self.effects(vec![feed::Step::Ask(Request::SyncCalendarsNow)])
+                let stamp = self.next_sync_stamp();
+                self.effects(vec![feed::Step::Ask(Request::SyncCalendarsNow { stamp })])
             }
             Input::CalendarShownSet { calendar, shown } => {
                 self.effects(vec![feed::Step::Ask(Request::SetCalendarShown {
@@ -2862,9 +2877,10 @@ impl FocusController {
             | Reply::EventConflict(_)
             | Reply::ConflictResolved(_)) => self.grid_reply(reply),
             reply @ Reply::Calendars { .. } => self.calendars_read(reply),
-            Reply::CalendarSync(answer) => self.calendar_sync_read(answer),
+            Reply::CalendarSync { stamp, answer } => self.calendar_sync_read(stamp, answer),
             Reply::CalendarOffers(answer) => self.calendar_offers_read(answer),
             Reply::TurnedOn(answer) => self.calendars_turned_on(answer),
+            Reply::TurnedOff(answer) => self.calendars_turned_off(answer),
             reply @ Reply::EventDetail { stamp, .. }
                 if stamp & calendar_grid::DETAIL_STAMP != 0 =>
             {
