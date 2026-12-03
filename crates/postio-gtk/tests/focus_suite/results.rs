@@ -280,20 +280,38 @@ pub fn the_tabs_hold_still_when_the_sort_changes() {
         let (window, _fixture) = budgets().await;
         let results = show_all(&window).await;
         let tabs = support::only(results.widget(), "focus-results-tabs");
-        let at = || tabs.compute_bounds(&window).map(|bounds| bounds.x());
-        assert!(
-            crate::settle_until(async || at().is_some_and(|x| x > 0.0)).await,
-            "the tabs never drew"
-        );
-        let before = at();
+        let placed = || {
+            let x = tabs.compute_bounds(&window)?.x();
+            let mut widths = Vec::new();
+            let mut tab = tabs.first_child();
+            while let Some(widget) = tab {
+                widths.push(Some(widget.width()).filter(|width| *width > 0)?);
+                tab = widget.next_sibling();
+            }
+            (x > 0.0 && !widths.is_empty()).then_some((x, widths))
+        };
+        let steady = async || {
+            let seen = placed();
+            crate::settle_frames(&window, 2).await;
+            seen.is_some() && seen == placed()
+        };
+        assert!(crate::settle_until(steady).await, "the tabs never settled");
+        let before = placed();
         let said = results.sort_said();
         window.press_command(postio_core::CommandId::ToggleResultOrder);
         assert!(
             crate::settle_until(async || results.sort_said() != said).await,
             "Sort did not change"
         );
-        crate::settle();
-        assert_eq!(at(), before, "the tabs moved with Sort's words");
+        assert!(
+            crate::settle_until(steady).await,
+            "the tabs never settled again"
+        );
+        assert_eq!(
+            placed().map(|(x, _)| x),
+            before.map(|(x, _)| x),
+            "the tabs moved with Sort's words"
+        );
     });
 }
 
