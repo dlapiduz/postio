@@ -132,13 +132,27 @@ impl<'a> ContactSettingsRepository<'a> {
           ORDER BY c.id, a.id"
     }
 
-    pub async fn blocked_addresses(&self) -> Result<std::collections::HashSet<String>> {
-        let found: Vec<String> = sql::all_unbounded(
+    /// The normalised `addresses` that belong to a blocked person: one statement, and rows only for
+    /// those asked about, however many people are blocked.
+    pub async fn blocked_among(
+        &self,
+        addresses: &[String],
+    ) -> Result<std::collections::HashSet<String>> {
+        if addresses.is_empty() {
+            return Ok(Default::default());
+        }
+        let asked = serde_json::to_string(addresses).map_err(|error| Error::ColumnType {
+            column: "addresses".to_owned(),
+            reason: error.to_string(),
+        })?;
+        let found: Vec<String> = sql::all(
             self.connection,
-            "SELECT a.address_normalized FROM contact_settings s
-               CROSS JOIN addresses a ON a.contact_id = s.contact_id
+            "SELECT a.address_normalized
+               FROM json_each(?1) j
+               CROSS JOIN addresses a ON a.address_normalized = j.value
+               JOIN contact_settings s ON s.contact_id = a.contact_id
               WHERE s.arrival = 'blocked'",
-            (),
+            [asked],
             |row| row.col(0),
         )
         .await?;

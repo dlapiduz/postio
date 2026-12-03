@@ -838,8 +838,17 @@ async fn with_blocked(
     connection: &postio_storage::Connection,
     mut rows: Vec<ThreadSummary>,
 ) -> Result<Vec<ThreadSummary>, StoreError> {
+    let senders: Vec<String> = rows
+        .iter()
+        .filter_map(|row| {
+            row.representative
+                .from
+                .as_ref()
+                .map(|from| from.normalized())
+        })
+        .collect();
     let blocked = ContactSettingsRepository::new(connection)
-        .blocked_addresses()
+        .blocked_among(&senders)
         .await?;
     if !blocked.is_empty() {
         for row in &mut rows {
