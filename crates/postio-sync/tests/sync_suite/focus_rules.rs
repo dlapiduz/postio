@@ -555,3 +555,97 @@ async fn a_blocked_sender_s_mail_goes_to_blocked_made_offline_never_counted_or_a
         "the folder is made on the server before the move reaches it: {queued:?}"
     );
 }
+
+#[tokio::test]
+async fn a_correspondent_set_to_filtered_out_is_filed_to_filtered_as_their_choice() {
+    let backend = MockBackend::builder()
+        .mailbox(MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY)))
+        .build();
+    backend.connect().await.expect("connect");
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let account = test_support::account(&connection).await;
+    let inbox = test_support::mailbox(&connection, &account, INBOX).await;
+    let archive = test_support::mailbox(&connection, &account, "Archive").await;
+    sync_mailbox(&connection, &backend, &inbox, &CancelToken::new(), |_| {})
+        .await
+        .expect("the first sync");
+    for (n, subject, from) in [
+        (0, "Lunch on Thursday?", "Tove <Tove@Example.org>"),
+        (1, "Lunch on Friday?", "Ada <ada@example.org>"),
+    ] {
+        backend
+            .append(
+                INBOX,
+                &AppendMessage::new(raw(n, &case(subject, from, "", Fate::Inbox))),
+            )
+            .await
+            .expect("deliver");
+    }
+
+    let config = postio_config::Config::from_toml_str("[focus]\nfiltering = false\n")
+        .expect("a config")
+        .focus
+        .with_contacts(&[postio_config::ContactRule {
+            contact: 1,
+            name: "Tove Jansson".into(),
+            addresses: vec!["tove@example.org".into()],
+            settings: postio_model::ContactSettings {
+                arrival: Some(postio_model::ContactArrival::Filtered),
+                ..postio_model::ContactSettings::default()
+            },
+        }]);
+    let outcome = resync_mailbox_filing(
+        &connection,
+        &backend,
+        &inbox,
+        Some(&FocusFiling::from_config(&config)),
+        &CancelToken::new(),
+        |_| {},
+    )
+    .await
+    .expect("an incremental pass");
+
+    let stored = |subject: &'static str| {
+        let connection = &connection;
+        async move {
+            postio_storage::sql::first(
+                connection,
+                "SELECT id, mailbox_id FROM messages WHERE subject = ?1",
+                [subject],
+                |row| {
+                    use postio_storage::sql::RowExt as _;
+                    Ok((row.int(0)?, row.int(1)?))
+                },
+            )
+            .await
+            .expect("a read")
+            .unwrap_or_else(|| panic!("`{subject}` was not stored"))
+        }
+    };
+    let (tove, place) = stored("Lunch on Thursday?").await;
+    assert_eq!(
+        place,
+        archive.id.get(),
+        "filed even with filtering off: the person chose it"
+    );
+    assert_eq!(stored("Lunch on Friday?").await.1, inbox.id.get());
+    let decision = FilterDecisionRepository::new(&connection)
+        .get(MessageId::new(tove))
+        .await
+        .expect("a read")
+        .expect("a decision the Filtered view can show");
+    assert_eq!(
+        (
+            decision.reason,
+            decision.layer.as_str(),
+            decision.source.as_deref()
+        ),
+        (FilterReason::Chosen, "contact", Some("Tove Jansson")),
+        "the person's own choice, not a Notification, named for the correspondent"
+    );
+    let Outcome::Incremental { filed_away, .. } = outcome else {
+        panic!("an incremental pass");
+    };
+    assert_eq!(filed_away, [MessageId::new(tove)], "never announced");
+}

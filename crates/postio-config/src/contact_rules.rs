@@ -152,6 +152,18 @@ impl FocusConfig {
             .collect()
     }
 
+    pub fn filtered_out_addresses(&self) -> std::collections::BTreeMap<String, String> {
+        self.contacts
+            .iter()
+            .filter(|rule| rule.settings.arrival == Some(postio_model::ContactArrival::Filtered))
+            .flat_map(|rule| {
+                rule.addresses
+                    .iter()
+                    .map(|address| (address.to_lowercase(), rule.name.clone()))
+            })
+            .collect()
+    }
+
     pub fn contacts(&self) -> &[ContactRule] {
         &self.contacts
     }

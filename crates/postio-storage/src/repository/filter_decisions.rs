@@ -23,6 +23,7 @@ pub enum FilterReason {
     Receipt,
     Shipping,
     Social,
+    Chosen,
 }
 
 impl FilterReason {
@@ -34,6 +35,7 @@ impl FilterReason {
             FilterReason::Receipt => "receipt",
             FilterReason::Shipping => "shipping",
             FilterReason::Social => "social",
+            FilterReason::Chosen => "chosen",
         }
     }
 
@@ -52,13 +54,14 @@ impl FilterReason {
             .find(|reason| flags.contains(&reason.keyword()))
     }
 
-    pub const ALL: [FilterReason; 6] = [
+    pub const ALL: [FilterReason; 7] = [
         FilterReason::Spam,
         FilterReason::Promotion,
         FilterReason::Notification,
         FilterReason::Receipt,
         FilterReason::Shipping,
         FilterReason::Social,
+        FilterReason::Chosen,
     ];
 }
 
@@ -69,6 +72,7 @@ pub enum FilterLayer {
     /// Its own verdict, `$Junk`, or the reason keyword another machine's filing put on the message.
     Server,
     Model,
+    Contact,
 }
 
 impl FilterLayer {
@@ -78,6 +82,7 @@ impl FilterLayer {
             FilterLayer::Senders => "senders",
             FilterLayer::Server => "server",
             FilterLayer::Model => "model",
+            FilterLayer::Contact => "contact",
         }
     }
 
@@ -85,11 +90,12 @@ impl FilterLayer {
         Self::ALL.into_iter().find(|layer| layer.as_str() == name)
     }
 
-    pub const ALL: [FilterLayer; 4] = [
+    pub const ALL: [FilterLayer; 5] = [
         FilterLayer::Header,
         FilterLayer::Senders,
         FilterLayer::Server,
         FilterLayer::Model,
+        FilterLayer::Contact,
     ];
 }
 
