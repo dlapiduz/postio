@@ -472,3 +472,9 @@ Linux and shared Rust only. The Mac's tasks (T047, T048, T050, T062, T067, T072'
 - [ ] T087 [US3] On a guest's event, `v` and `#` offer Propose and Decline rather than the organiser's Move and Delete, with controller cases per T072 (partial)
 - [ ] T088 [US3] [US4] Choose a cell of the per-field conflict table with the pointer in `crates/postio-gtk/src/calendar/grid.rs`, with a GTK case per T071 (partial)
 - [ ] T089 [US6] `cheat_sheet` (`?`) opens the keyboard sheet in the Calendar contexts, with a controller case and the registry's contexts widened, per T052 (partial)
+
+## Phase 18: Convergence
+
+Checked against `main` after T084 and T085 landed. T086 is built for moves and for deleting one occurrence.
+
+- [ ] T090 [US3] Deleting a whole event on a scheduling server with "email the guests" off sends the `Schedule-Reply: F` header on the DELETE (the dav trait and the queued change carry it), with a case in `crates/postio-dav/` and one in the host, per T086 (partial)
