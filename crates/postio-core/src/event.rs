@@ -48,6 +48,10 @@ pub enum Event {
         account: AccountId,
         messages: Vec<MessageId>,
     },
+    AuthenticityChanged {
+        account: AccountId,
+        messages: Vec<MessageId>,
+    },
     MessagesRemoved {
         account: AccountId,
         mailbox: MailboxId,
@@ -272,6 +276,10 @@ mod tests {
             Event::MailboxesChanged { account },
             Event::MessageListChanged { account, mailbox },
             Event::MessagesChanged {
+                account,
+                messages: vec![message],
+            },
+            Event::AuthenticityChanged {
                 account,
                 messages: vec![message],
             },

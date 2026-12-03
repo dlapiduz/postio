@@ -3416,6 +3416,8 @@ impl FocusWindow {
                 if let Some(shown) = self.source_of().filter(|shown| messages.contains(shown)) {
                     self.refresh_source(shown);
                 }
+            }
+            Event::AuthenticityChanged { messages, .. } => {
                 if let Some(reading) = self.reading() {
                     for message in messages {
                         reading.header_changed(*message);

@@ -88,6 +88,7 @@ private struct SettingsWindow: View {
             reloadAccounts: { engine.refreshAccounts() },
             session: engine.session,
             contacts: engine.contactsSettings,
+            calendarsSettings: engine.calendarsSettings,
             section: engine.settingsSection,
             shortcuts: shortcuts,
             run: engine.session == nil ? nil : { command in engine.runFromSettings(command) }
