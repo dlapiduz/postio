@@ -1749,6 +1749,22 @@ pub async fn settle_frames(widget: &impl gtk::prelude::IsA<gtk::Widget>, frames:
     .await
 }
 
+/// The store's counters are process-wide, and the app's startup work opens connections and reads
+/// bodies on worker threads: a reading taken before it ends counts it. False if it never ends.
+pub async fn store_quiet() -> bool {
+    use postio_storage::test_support::counting::{body_loads, checkouts};
+    let seen = std::cell::Cell::new(((checkouts(), body_loads()), std::time::Instant::now()));
+    settle_until_within(std::time::Duration::from_secs(30), async || {
+        let (counts, since) = seen.get();
+        if (checkouts(), body_loads()) != counts {
+            seen.set(((checkouts(), body_loads()), std::time::Instant::now()));
+            return false;
+        }
+        since.elapsed() >= std::time::Duration::from_secs(2)
+    })
+    .await
+}
+
 pub async fn settle_for(least: std::time::Duration) {
     let started = std::time::Instant::now();
     settle_until(async || started.elapsed() >= least).await;
