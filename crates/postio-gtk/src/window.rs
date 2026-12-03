@@ -182,6 +182,7 @@ mod imp {
         pub editor: RefCell<Option<super::Editor>>,
         pub compose_config: RefCell<postio_config::ComposeConfig>,
         pub zoom: Cell<Option<u16>>,
+        pub zoom_saves: RefCell<postio_ui::reader::zoom_saves::ZoomSaves>,
     }
 
     impl Default for FocusWindow {
@@ -281,6 +282,7 @@ mod imp {
                 editor: RefCell::default(),
                 compose_config: RefCell::default(),
                 zoom: Cell::default(),
+                zoom_saves: RefCell::default(),
             }
         }
     }
@@ -5130,10 +5132,11 @@ impl FocusWindow {
                     #[weak(rename_to = window)]
                     self,
                     move |percent| {
-                        if let Some(path) = window.config_path()
-                            && let Err(error) = postio_config::save_zoom(&path, percent)
-                        {
-                            tracing::warn!(%error, "could not save the zoom");
+                        if let Some(path) = window.config_path() {
+                            match postio_config::save_zoom(&path, percent) {
+                                Ok(()) => window.imp().zoom_saves.borrow_mut().saved(percent),
+                                Err(error) => tracing::warn!(%error, "could not save the zoom"),
+                            }
                         }
                     }
                 ));
