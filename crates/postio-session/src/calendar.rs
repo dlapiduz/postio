@@ -268,7 +268,7 @@ pub async fn event_detail(
             })
             .collect(),
         writable: held.writable,
-        call: postio_calendar::call_link(&event.location, &event.notes),
+        call: event.call(),
         related: calendars
             .related_mail(
                 held.source_message,
