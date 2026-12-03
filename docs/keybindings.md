@@ -328,6 +328,7 @@ command from inside a text field.
 | `ctrl+s` | Save | Calendar, calendar window | Undoable | `save_event` |
 | `ctrl+Return` or `alt+Return` | Save and send | Calendar, calendar window | Undo briefly | `save_and_send_event` |
 | `E` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `r` | Reschedule | Calendar, calendar window (not the terminal) |  | `reschedule_event` |
 | `ctrl+j` | Join the call | Calendar, calendar window (not the terminal) |  | `join_call` |
 | `C` | Calendars… | Calendar, calendar window (not the terminal) |  | `calendars_popover` |
 | `1` | Show or hide calendar 1 | The Calendars popover (not the terminal) |  | `toggle_calendar_1` |

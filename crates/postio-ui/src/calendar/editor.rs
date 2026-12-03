@@ -54,6 +54,7 @@ pub struct EditorView {
     pub scope: Option<EditScope>,
     pub scope_sentences: Vec<(EditScope, String)>,
     pub guests: Option<GuestSwitch>,
+    pub suggestions: Vec<String>,
     pub error: Option<String>,
     pub keys: Vec<Hint>,
 }
@@ -141,6 +142,10 @@ pub fn scope_sentence(change: &ScopeChange, scope: EditScope) -> String {
 
 pub fn heading(editing: bool) -> &'static str {
     if editing { "Edit event" } else { "New event" }
+}
+
+pub fn free_said(suggestions: &[String]) -> String {
+    format!("Free: {}", suggestions.join(" \u{b7} "))
 }
 
 pub fn start_text(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> String {
