@@ -264,9 +264,11 @@ button.postio-settings-keys-binding:hover {
   background-color: var(--postio-hover-bg);
 }
 
+/* Listening is a mode, so it is filled rather than outlined like focus. */
 button.postio-settings-keys-binding.postio-settings-keys-capturing {
   border-color: var(--postio-ink);
-  color: var(--postio-ink);
+  background-color: var(--postio-ink);
+  color: var(--postio-ground);
 }
 
 .postio-check check:hover {

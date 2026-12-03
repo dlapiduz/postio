@@ -17,6 +17,8 @@ pub const MOVE: &str = "Move";
 pub const CANCEL: &str = "Cancel";
 pub const RESET: &str = "Reset";
 pub const RESET_ALL: &str = "Reset all";
+pub const ALSO: &str = "also";
+pub const RESET_KEY: &str = "Backspace";
 pub const OTHER_GROUP: &str = "Everything else";
 
 pub fn command_query(find: &str) -> &str {
@@ -28,7 +30,9 @@ pub fn command_query(find: &str) -> &str {
 }
 
 pub fn second_key_hint(first: &str) -> String {
-    format!("{first} then… Press a second key for a sequence, or Return to keep {first}.")
+    format!(
+        "{first} then… Press a second key for a sequence, or Return to keep {first}. Escape cancels."
+    )
 }
 
 pub fn rebind_label(title: &str, keys: &[String]) -> String {

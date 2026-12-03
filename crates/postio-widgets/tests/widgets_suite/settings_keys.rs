@@ -11,11 +11,15 @@ pub fn rows_render_one_per_command_with_its_current_binding() {
 
     let row = row_for(&panel, "Next message");
     assert_eq!(binding_in(&row), "j", "the built-in default, unoverridden");
-    let others: Vec<String> = collect(row.upcast_ref::<gtk::Widget>(), "postio-keyhint")
-        .into_iter()
-        .filter_map(|w| w.downcast::<gtk::Label>().ok())
-        .map(|label| label.text().to_string())
-        .collect();
+    let others: Vec<String> = collect(
+        row.upcast_ref::<gtk::Widget>(),
+        "postio-settings-keys-column",
+    )
+    .iter()
+    .flat_map(|column| collect(column, "postio-keyhint"))
+    .filter_map(|w| w.downcast::<gtk::Label>().ok())
+    .map(|label| label.text().to_string())
+    .collect();
     assert_eq!(
         others,
         ["Down"],
@@ -152,6 +156,106 @@ pub fn find_a_setting_narrows_the_shortcuts_to_the_commands_it_names() {
         rows(&panel).len(),
         every,
         "the page's own name lists every command"
+    );
+
+    window.destroy();
+}
+
+pub fn the_key_a_rebind_changes_comes_first_and_its_alternates_follow_it() {
+    let Some((window, panel)) = panel_with_text("") else {
+        return;
+    };
+    panel.show_section(postio_ui::settings::Section::Keyboard);
+    pump();
+
+    let next = row_for(&panel, "Next message");
+    let at = |widget: &gtk::Widget| {
+        widget
+            .compute_point(&next, &gtk::graphene::Point::zero())
+            .expect("laid out in the row")
+            .x()
+    };
+    let keycap = rebind_button_in(&next).upcast::<gtk::Widget>();
+    let also = collect(next.upcast_ref(), "postio-settings-keys-also")
+        .into_iter()
+        .find_map(|w| w.downcast::<gtk::Label>().ok())
+        .expect("the alternates are introduced");
+    let down = collect(next.upcast_ref(), "postio-settings-keys-column")
+        .iter()
+        .flat_map(|column| collect(column, "postio-keyhint"))
+        .next()
+        .expect("Down is drawn");
+    assert_eq!(also.text(), "also");
+    assert!(
+        at(&keycap) < at(also.upcast_ref()) && at(also.upcast_ref()) < at(&down),
+        "j, then also Down"
+    );
+    let previous = rebind_button_in(&row_for(&panel, "Previous message"));
+    assert_eq!(
+        at(&keycap),
+        previous
+            .compute_point(&next, &gtk::graphene::Point::zero())
+            .unwrap()
+            .x(),
+        "the keys a rebind changes stay in one column"
+    );
+
+    window.destroy();
+}
+
+pub fn backspace_on_a_changed_key_resets_it_and_the_reset_wears_backspace() {
+    let Some((window, panel)) = panel_with_text("[keys]\nnext_message = \"q\"\n") else {
+        return;
+    };
+
+    let row = row_for(&panel, "Next message");
+    let reset = button_in(&row, "postio-settings-keys-reset");
+    let worn: Vec<String> = collect(reset.upcast_ref(), "postio-keyhint")
+        .into_iter()
+        .filter_map(|w| w.downcast::<gtk::Label>().ok())
+        .map(|label| label.text().to_string())
+        .collect();
+    assert_eq!(worn, ["Backspace"], "the reset says its key");
+
+    rebind_button_in(&row).grab_focus();
+    panel.test_press_on_focus(gdk::Key::BackSpace, gdk::ModifierType::empty());
+    pump();
+
+    assert_eq!(binding_in(&row_for(&panel, "Next message")), "j");
+    assert!(!panel.text().contains("next_message"), "{}", panel.text());
+
+    window.destroy();
+}
+
+pub fn a_held_first_key_still_says_escape_cancels() {
+    let Some((window, panel)) = panel_with_text("") else {
+        return;
+    };
+
+    rebind_button_in(&row_for(&panel, "Next message")).emit_clicked();
+    pump();
+    press(&panel, "q");
+
+    let note = note_in(&row_for(&panel, "Next message")).unwrap_or_default();
+    assert!(note.contains("Escape cancels"), "{note}");
+
+    window.destroy();
+}
+
+pub fn the_footer_says_valid_once() {
+    let Some((window, panel)) = panel_with_text("") else {
+        return;
+    };
+
+    let line = collect(panel.upcast_ref(), "postio-settings-footer")
+        .into_iter()
+        .find_map(|w| w.downcast::<gtk::Label>().ok())
+        .expect("the footer's line")
+        .text()
+        .to_string();
+    assert!(
+        line.starts_with("parsed in") && !line.contains("valid") && !line.contains("applied live"),
+        "the chip says valid and the target says applied live: {line}"
     );
 
     window.destroy();
