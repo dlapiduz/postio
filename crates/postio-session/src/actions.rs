@@ -163,6 +163,17 @@ struct Applied {
 }
 
 impl Applied {
+    /// What an open message's header card shows (a signature's trust) moves with these only.
+    fn changes_authenticity(kind: UndoKind) -> bool {
+        matches!(
+            kind,
+            UndoKind::AcceptKey
+                | UndoKind::UnacceptKey
+                | UndoKind::ForgetKey
+                | UndoKind::RestoreKey
+        )
+    }
+
     fn changed_one(
         kind: UndoKind,
         account: AccountId,
@@ -1634,6 +1645,12 @@ impl Actions {
                 account,
                 messages: applied.changed.clone(),
             });
+            if Applied::changes_authenticity(applied.kind) {
+                events.emit(Event::AuthenticityChanged {
+                    account,
+                    messages: applied.changed.clone(),
+                });
+            }
         }
         if applied.mailboxes_changed {
             events.emit(Event::MailboxesChanged { account });
@@ -4690,6 +4707,48 @@ mod tests {
             "the server has to hear about it, or the message is unread again \
              on the next device"
         );
+    }
+
+    #[tokio::test]
+    async fn a_dwell_mark_changes_the_row_and_leaves_the_authenticity_alone() {
+        // The open pane re-reads a message (body and all) when its authenticity changes; a flag is
+        // not that, so reading by dwell must not announce it (#2542).
+        let world = world().await;
+        let message = world.message(world.inbox, &[]).await;
+        world.drained().await;
+
+        world
+            .run(Command::MarkReadOnDwell { message })
+            .await
+            .expect("the dwell mark applies");
+
+        let heard = world.drained().await;
+        assert!(
+            heard.iter().any(|event| matches!(
+                event,
+                Event::MessagesChanged { messages, .. } if messages == &vec![message]
+            )),
+            "the row is told: {heard:?}"
+        );
+        assert!(
+            !heard
+                .iter()
+                .any(|event| matches!(event, Event::AuthenticityChanged { .. })),
+            "a flag is not an authenticity change: {heard:?}"
+        );
+    }
+
+    #[test]
+    fn a_key_decision_is_an_authenticity_change_and_a_flag_is_not() {
+        for kind in [
+            UndoKind::AcceptKey,
+            UndoKind::UnacceptKey,
+            UndoKind::ForgetKey,
+            UndoKind::RestoreKey,
+        ] {
+            assert!(Applied::changes_authenticity(kind), "{kind:?}");
+        }
+        assert!(!Applied::changes_authenticity(UndoKind::Flag));
     }
 
     #[tokio::test]

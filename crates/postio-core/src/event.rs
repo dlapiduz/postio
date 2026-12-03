@@ -48,6 +48,12 @@ pub enum Event {
         account: AccountId,
         messages: Vec<MessageId>,
     },
+    /// Sent with `MessagesChanged` when a key decision moved what an open message's header card
+    /// shows, so the pane that holds the body need not re-read it for a flag (#2542).
+    AuthenticityChanged {
+        account: AccountId,
+        messages: Vec<MessageId>,
+    },
     MessagesRemoved {
         account: AccountId,
         mailbox: MailboxId,
@@ -272,6 +278,10 @@ mod tests {
             Event::MailboxesChanged { account },
             Event::MessageListChanged { account, mailbox },
             Event::MessagesChanged {
+                account,
+                messages: vec![message],
+            },
+            Event::AuthenticityChanged {
                 account,
                 messages: vec![message],
             },
