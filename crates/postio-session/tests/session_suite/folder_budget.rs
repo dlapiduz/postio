@@ -14,7 +14,6 @@ struct Store {
     inbox: MailboxId,
 }
 
-/// `messages` in the inbox and `folders` siblings beside it: what a long-lived account grows.
 async fn store(messages: usize, folders: usize) -> Store {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("a connection");
@@ -52,7 +51,6 @@ impl Store {
             .id
     }
 
-    /// What `command` costs in statements, which counts its writes along with its reads.
     async fn statements(&self, command: Command) -> usize {
         let (sink, _events) = event_channel();
         let mut outcome = Ok(());
