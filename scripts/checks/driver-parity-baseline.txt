@@ -9,6 +9,7 @@ postio-ffi Input::CalendarsSettingsClosed # PostioKit's Calendars settings are s
 postio-ffi Input::CalendarsSettingsOpened # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::CalendarsSyncNow # PostioKit's Calendars settings are specs/017 T050, built on a Mac
 postio-ffi Input::Clock
+postio-ffi Input::ConflictPick # the Mac's conflict dialog is T071's Mac part, built on a Mac
 postio-ffi Input::EditRule
 postio-ffi Input::Follow
 postio-ffi Input::Shown
@@ -149,6 +150,7 @@ postio-tui Intent::ThreadMenu
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
+postio-tui Input::ConflictPick # the terminal has no pointer
 postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)

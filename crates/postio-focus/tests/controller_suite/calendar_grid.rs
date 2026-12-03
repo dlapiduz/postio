@@ -2307,3 +2307,25 @@ fn p_on_the_person_s_own_event_says_to_move_it() {
         "{read:?}"
     );
 }
+
+#[test]
+fn clicking_a_cell_of_the_table_chooses_that_side_for_that_field() {
+    use postio_model::calendar::{ConflictField, ConflictResolution, ConflictSide};
+    let (mut focus, _) = conflict_opened();
+
+    let _ = focus.handle_on(Input::ConflictPick(2, ConflictSide::Theirs), &NoRows);
+    let unchanged = focus.handle_on(Input::ConflictPick(1, ConflictSide::Theirs), &NoRows);
+    let saved = focus.handle_on(Input::Command(CommandId::SaveMix), &NoRows);
+
+    assert!(
+        drawn(&unchanged).is_some_and(|screen| screen.conflict.is_some()),
+        "a field both sides agree on offers nothing to choose"
+    );
+    assert_eq!(
+        resolution(&saved),
+        Some(ConflictResolution::Mix(vec![
+            (ConflictField::Title, ConflictSide::Mine),
+            (ConflictField::Notes, ConflictSide::Theirs),
+        ]))
+    );
+}
