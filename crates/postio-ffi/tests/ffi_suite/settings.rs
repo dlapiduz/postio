@@ -1,10 +1,13 @@
 use postio_ffi::{
-    AppearanceFfi, DensityFfi, GroupFfi, ThemeFfi, row_metrics, settings_add_filter,
-    settings_appearance, settings_composing, settings_filters, settings_group_label,
-    settings_handoff_label, settings_handoff_target, settings_humanize_interval, settings_load,
-    settings_patch_appearance, settings_patch_composing, settings_patch_filter,
-    settings_patch_syncing, settings_path, settings_remove_filter, settings_save,
-    settings_sections, settings_status, settings_syncing,
+    AppearanceFfi, DensityFfi, GroupFfi, ModifiersFfi, ShortcutRecorderFfi, ShortcutRecordingFfi,
+    ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi, ThemeFfi, row_metrics,
+    settings_add_filter, settings_appearance, settings_composing, settings_filters,
+    settings_group_label, settings_handoff_label, settings_handoff_target,
+    settings_humanize_interval, settings_load, settings_patch_appearance, settings_patch_composing,
+    settings_patch_filter, settings_patch_syncing, settings_path, settings_remove_filter,
+    settings_save, settings_sections, settings_shortcut_assign, settings_shortcut_check,
+    settings_shortcut_reset, settings_shortcuts, settings_shortcuts_reset_all, settings_status,
+    settings_syncing,
 };
 
 const SAMPLE: &str = "\
@@ -801,4 +804,167 @@ async fn a_person_s_digest_counts_as_a_digest_rule_in_the_strip() {
         "one rule, though the file has none"
     );
     session.shutdown();
+}
+
+fn row<'a>(sections: &'a [ShortcutSectionFfi], title: &str) -> &'a ShortcutRowFfi {
+    sections
+        .iter()
+        .flat_map(|section| &section.rows)
+        .find(|row| row.title == title)
+        .unwrap_or_else(|| panic!("no row titled `{title}`"))
+}
+
+fn no_modifiers() -> ModifiersFfi {
+    ModifiersFfi {
+        control: false,
+        option: false,
+        shift: false,
+        command: false,
+    }
+}
+
+#[test]
+fn the_shortcuts_page_shows_a_commands_default_key_until_the_file_overrides_it() {
+    let page = settings_shortcuts(SAMPLE.to_owned(), String::new());
+
+    let next = row(&page, "Next message");
+    assert_eq!(next.keys, ["j", "Down"]);
+    assert!(!next.changed);
+}
+
+#[test]
+fn a_query_matches_a_title_or_a_key_and_drops_empty_sections() {
+    let page = settings_shortcuts(SAMPLE.to_owned(), "archiv".to_owned());
+
+    let titles: Vec<&str> = page
+        .iter()
+        .flat_map(|section| section.rows.iter().map(|row| row.title.as_str()))
+        .collect();
+    assert!(titles.contains(&"Archive"), "{titles:?}");
+    assert!(!titles.contains(&"Next message"), "{titles:?}");
+}
+
+#[test]
+fn a_free_binding_is_assigned_and_the_page_shows_it_changed() {
+    assert_eq!(
+        settings_shortcut_check(
+            SAMPLE.to_owned(),
+            "next_message".to_owned(),
+            "f9".to_owned()
+        ),
+        ShortcutVerdictFfi::Free
+    );
+
+    let written = settings_shortcut_assign(
+        SAMPLE.to_owned(),
+        "next_message".to_owned(),
+        "f9".to_owned(),
+    )
+    .expect("assigns");
+    let page = settings_shortcuts(written, String::new());
+    let next = row(&page, "Next message");
+    assert_eq!(next.keys[0], "F9");
+    assert!(next.changed);
+}
+
+#[test]
+fn a_taken_binding_names_its_holder_and_a_move_question() {
+    match settings_shortcut_check(SAMPLE.to_owned(), "archive".to_owned(), "j".to_owned()) {
+        ShortcutVerdictFfi::Taken { holder, question } => {
+            assert_eq!(holder, "next_message");
+            assert!(question.contains("Archive"), "{question}");
+        }
+        other => panic!("expected Taken, got {other:?}"),
+    }
+}
+
+#[test]
+fn resetting_a_changed_command_restores_its_default() {
+    let changed = settings_shortcut_assign(
+        SAMPLE.to_owned(),
+        "next_message".to_owned(),
+        "f9".to_owned(),
+    )
+    .expect("assigns");
+    assert!(
+        row(
+            &settings_shortcuts(changed.clone(), String::new()),
+            "Next message"
+        )
+        .changed
+    );
+
+    let reset = settings_shortcut_reset(changed, "next_message".to_owned()).expect("resets");
+    let page = settings_shortcuts(reset, String::new());
+    let next = row(&page, "Next message");
+    assert_eq!(next.keys, ["j", "Down"]);
+    assert!(!next.changed);
+}
+
+#[test]
+fn reset_all_clears_every_override() {
+    let changed = settings_shortcut_assign(
+        SAMPLE.to_owned(),
+        "next_message".to_owned(),
+        "f9".to_owned(),
+    )
+    .expect("assigns");
+    let cleared = settings_shortcuts_reset_all(changed).expect("resets all");
+    assert!(!row(&settings_shortcuts(cleared, String::new()), "Next message").changed);
+}
+
+#[test]
+fn an_unknown_command_is_invalid_rather_than_a_panic() {
+    assert!(matches!(
+        settings_shortcut_check(
+            SAMPLE.to_owned(),
+            "not_a_real_command".to_owned(),
+            "n".to_owned()
+        ),
+        ShortcutVerdictFfi::Invalid { .. }
+    ));
+    assert!(
+        settings_shortcut_assign(
+            SAMPLE.to_owned(),
+            "not_a_real_command".to_owned(),
+            "n".to_owned()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn the_recorder_turns_two_presses_into_a_sequence_and_escape_cancels_it() {
+    let recorder = ShortcutRecorderFfi::new();
+    assert_eq!(
+        recorder.press(Some("g".to_owned()), None, no_modifiers()),
+        ShortcutRecordingFfi::Second {
+            first: "g".to_owned()
+        }
+    );
+    assert_eq!(
+        recorder.press(Some("i".to_owned()), None, no_modifiers()),
+        ShortcutRecordingFfi::Done {
+            binding: "g i".to_owned()
+        }
+    );
+
+    let recorder = ShortcutRecorderFfi::new();
+    assert_eq!(
+        recorder.press(None, Some("escape".to_owned()), no_modifiers()),
+        ShortcutRecordingFfi::Cancelled
+    );
+}
+
+#[test]
+fn the_recorder_ignores_a_grapheme_cluster_it_cannot_name() {
+    let recorder = ShortcutRecorderFfi::new();
+    assert_eq!(
+        recorder.press(
+            Some("\u{1F469}\u{200D}\u{1F4BB}".to_owned()),
+            None,
+            no_modifiers()
+        ),
+        ShortcutRecordingFfi::Unrecognized
+    );
 }

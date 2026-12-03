@@ -331,6 +331,9 @@ final class Engine {
     private let sleep = SleepWatcher()
     private var keys: KeyMonitor?
 
+    /// Set once Settings' Shortcuts page exists, which the key monitor predates.
+    var shortcutRecorderPress: ((KeyEvent.Reduced) -> Bool)?
+
     /// The key monitor sees every key press in the app, compose windows included.
     let keyWindow = KeyWindowTracker()
 
@@ -1736,7 +1739,8 @@ final class Engine {
             },
             run: { [weak self] id in self?.run(id) ?? false },
             pending: { [weak self] description in self?.pendingChord = description },
-            context: { [weak self] in self?.context ?? .list }
+            context: { [weak self] in self?.context ?? .list },
+            recording: { [weak self] reduced in self?.shortcutRecorderPress?(reduced) ?? false }
         )
         monitor.start()
         keys = monitor

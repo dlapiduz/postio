@@ -3,13 +3,18 @@
 //! A patch takes the file text back so it can re-read `[ui]`; `UiConfig::extra` (unknown keys)
 //! cannot cross as typed fields and must not be dropped.
 
+use std::sync::Mutex;
+
 use postio_config::Config;
 use postio_config::compose::{ComposeConfig, SignaturePlacement, patch_compose};
 use postio_config::filters::{FilterConfig, patch_filters};
+use postio_config::keys::patch_keys;
 use postio_config::sync::{AttachmentFetch, BodyFetch, CheckForMail, SyncConfig, patch_sync};
 use postio_config::ui::{Density, Theme, UiConfig, patch_ui};
 use postio_config::validate;
+use postio_core::CommandId;
 use postio_ui::settings::Section;
+use postio_ui::shortcuts;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct SettingsSectionFfi {
@@ -204,6 +209,237 @@ pub fn settings_group_label(group: GroupFfi) -> String {
 #[uniffi::export]
 pub fn settings_humanize_interval(seconds: u64) -> String {
     postio_ui::settings::humanize_interval(seconds)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ShortcutRowFfi {
+    pub command: String,
+    pub title: String,
+    pub keys: Vec<String>,
+    pub changed: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ShortcutSectionFfi {
+    pub title: String,
+    pub rows: Vec<ShortcutRowFfi>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ShortcutVerdictFfi {
+    Free,
+    Unchanged,
+    Invalid { reason: String },
+    Taken { holder: String, question: String },
+}
+
+/// `Vec`, not `Option`: a broken file still shows the registry's defaults, never a blank page.
+#[uniffi::export]
+pub fn settings_shortcuts(text: String, query: String) -> Vec<ShortcutSectionFfi> {
+    let bindings = Config::from_toml_str(&text)
+        .map(|config| config.keys)
+        .unwrap_or_default();
+    shortcuts::page(&bindings, crate::FRONTEND, crate::PLATFORM, &query)
+        .into_iter()
+        .map(|section| ShortcutSectionFfi {
+            title: section.title.to_owned(),
+            rows: section
+                .rows
+                .into_iter()
+                .map(|row| ShortcutRowFfi {
+                    command: row.command.as_str().to_owned(),
+                    title: row.title.to_owned(),
+                    keys: row.keys,
+                    changed: row.changed,
+                })
+                .collect(),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn settings_shortcut_check(
+    text: String,
+    command: String,
+    binding: String,
+) -> ShortcutVerdictFfi {
+    let Ok(id) = command.parse::<CommandId>() else {
+        return ShortcutVerdictFfi::Invalid {
+            reason: "not a command this build knows".to_owned(),
+        };
+    };
+    let bindings = Config::from_toml_str(&text)
+        .map(|config| config.keys)
+        .unwrap_or_default();
+    match shortcuts::check(id, &binding, &bindings, crate::PLATFORM) {
+        shortcuts::Verdict::Free => ShortcutVerdictFfi::Free,
+        shortcuts::Verdict::Unchanged => ShortcutVerdictFfi::Unchanged,
+        shortcuts::Verdict::Invalid(reason) => ShortcutVerdictFfi::Invalid { reason },
+        shortcuts::Verdict::Taken { holder, question } => ShortcutVerdictFfi::Taken {
+            holder: holder.as_str().to_owned(),
+            question,
+        },
+    }
+}
+
+#[uniffi::export]
+pub fn settings_shortcut_assign(
+    text: String,
+    command: String,
+    binding: String,
+) -> Result<String, SettingsError> {
+    let id = command_id(&command)?;
+    let bindings = Config::from_toml_str(&text)
+        .map_err(|err| SettingsError::Invalid {
+            message: err.to_string(),
+        })?
+        .keys;
+    let written = shortcuts::assign(&bindings, id, &binding, crate::PLATFORM);
+    patch_keys(&text, &written).map_err(|err| SettingsError::Invalid {
+        message: err.to_string(),
+    })
+}
+
+#[uniffi::export]
+pub fn settings_shortcut_reset(text: String, command: String) -> Result<String, SettingsError> {
+    let id = command_id(&command)?;
+    let bindings = Config::from_toml_str(&text)
+        .map_err(|err| SettingsError::Invalid {
+            message: err.to_string(),
+        })?
+        .keys;
+    let written = shortcuts::reset(&bindings, id);
+    patch_keys(&text, &written).map_err(|err| SettingsError::Invalid {
+        message: err.to_string(),
+    })
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_reset_all(text: String) -> Result<String, SettingsError> {
+    let bindings = Config::from_toml_str(&text)
+        .map_err(|err| SettingsError::Invalid {
+            message: err.to_string(),
+        })?
+        .keys;
+    let written = shortcuts::reset_all(&bindings);
+    patch_keys(&text, &written).map_err(|err| SettingsError::Invalid {
+        message: err.to_string(),
+    })
+}
+
+fn command_id(command: &str) -> Result<CommandId, SettingsError> {
+    command.parse().map_err(|_| SettingsError::Invalid {
+        message: format!("{command} is not a command this build knows"),
+    })
+}
+
+/// `postio_ui::shortcuts`'s words, crossed so the page never drifts from the cheat sheet's wording.
+#[uniffi::export]
+pub fn settings_shortcuts_no_matches() -> String {
+    shortcuts::NO_MATCHES.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_recording() -> String {
+    shortcuts::RECORDING.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_record_hint() -> String {
+    shortcuts::RECORD_HINT.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_no_key() -> String {
+    shortcuts::NO_KEY.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_move() -> String {
+    shortcuts::MOVE.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_cancel() -> String {
+    shortcuts::CANCEL.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_reset_word() -> String {
+    shortcuts::RESET.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_reset_all_word() -> String {
+    shortcuts::RESET_ALL.to_owned()
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_second_key_hint(first: String) -> String {
+    shortcuts::second_key_hint(&first)
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_rebind_label(title: String, keys: Vec<String>) -> String {
+    shortcuts::rebind_label(&title, &keys)
+}
+
+#[uniffi::export]
+pub fn settings_shortcuts_reset_label(title: String) -> String {
+    shortcuts::reset_label(&title)
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum ShortcutRecordingFfi {
+    Second { first: String },
+    Done { binding: String },
+    Cancelled,
+    Unrecognized,
+}
+
+/// One recorder per capture (#2427), fresh like GTK's own `Recorder::default()` on `toggle_capture`.
+#[derive(uniffi::Object)]
+pub struct ShortcutRecorderFfi {
+    inner: Mutex<shortcuts::Recorder>,
+}
+
+#[uniffi::export]
+impl ShortcutRecorderFfi {
+    #[uniffi::constructor]
+    pub fn new() -> std::sync::Arc<Self> {
+        std::sync::Arc::new(Self {
+            inner: Mutex::new(shortcuts::Recorder::default()),
+        })
+    }
+
+    /// Same reduction as `Session::key` (ADR 0019 Q4): Swift owns no keymap, so the chord is built here.
+    pub fn press(
+        &self,
+        character: Option<String>,
+        name: Option<String>,
+        modifiers: crate::ModifiersFfi,
+    ) -> ShortcutRecordingFfi {
+        let character = match character.map(|text| {
+            let mut characters = text.chars();
+            (characters.next(), characters.next())
+        }) {
+            Some((Some(one), None)) => Some(one),
+            Some(_) => return ShortcutRecordingFfi::Unrecognized,
+            None => None,
+        };
+        let Some(chord) = postio_ui::keymap::Chord::from_platform_key(
+            character,
+            name.as_deref(),
+            modifiers.into(),
+        ) else {
+            return ShortcutRecordingFfi::Unrecognized;
+        };
+        match self.inner.lock().expect("recorder lock").press(chord) {
+            shortcuts::Recording::Second(first) => ShortcutRecordingFfi::Second { first },
+            shortcuts::Recording::Done(binding) => ShortcutRecordingFfi::Done { binding },
+            shortcuts::Recording::Cancelled => ShortcutRecordingFfi::Cancelled,
+        }
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
