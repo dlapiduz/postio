@@ -1746,6 +1746,9 @@ impl Actions {
                 event: Some(event),
                 start: Some(start),
             } => self.propose_time(event, *start).await?,
+            Command::ProposeTime { .. } => {
+                return Err(CommandError::rejected("Pick a time to propose"));
+            }
             Command::MoveEventTo {
                 event,
                 start,
