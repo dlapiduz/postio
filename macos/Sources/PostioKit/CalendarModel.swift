@@ -5,6 +5,8 @@ public protocol CalendarEngine: AnyObject {
     func focusCalendarWidth(_ width: Double)
     func focusCalendarPick(_ id: String)
     func focusCalendarPickDay(_ day: Int32)
+    func focusQuickAddTyped(_ text: String)
+    func focusQuickAddNextCalendar()
     func focusSections() -> [SectionTabFfi]
     func invoke(_ id: String)
 }
@@ -16,6 +18,8 @@ extension PostioSession: CalendarEngine {}
 public final class CalendarModel {
     public private(set) var screen: CalendarScreenFfi?
     public private(set) var sections: [SectionTabFfi]
+    public private(set) var quickAdd: QuickAddFfi?
+    public private(set) var editor: EventEditorFfi?
 
     @ObservationIgnored private let engine: CalendarEngine
     @ObservationIgnored private var width: Double?
@@ -44,6 +48,10 @@ public final class CalendarModel {
         case .focusCloseSurface(.calendar):
             screen = nil
             return true
+        case let .focusCalendarSheets(editor: nextEditor, quickAdd: nextQuickAdd):
+            editor = nextEditor
+            quickAdd = nextQuickAdd
+            return true
         default:
             return false
         }
@@ -70,6 +78,16 @@ public final class CalendarModel {
     public func pick(day: Int32) {
         guard screen != nil else { return }
         engine.focusCalendarPickDay(day)
+    }
+
+    public func quickAddTyped(_ text: String) {
+        guard quickAdd != nil else { return }
+        engine.focusQuickAddTyped(text)
+    }
+
+    public func quickAddNextCalendar() {
+        guard quickAdd != nil else { return }
+        engine.focusQuickAddNextCalendar()
     }
 
     public func run(_ command: String) {

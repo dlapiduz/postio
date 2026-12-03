@@ -70,6 +70,13 @@ impl Choosing {
         }
     }
 
+    pub fn pick(&mut self, conflict: &EventConflict, row: usize, side: ConflictSide) {
+        if differs(conflict).contains(&row) {
+            self.at = row;
+            self.choose(conflict, side);
+        }
+    }
+
     pub fn mix(&self, conflict: &EventConflict) -> Vec<(ConflictField, ConflictSide)> {
         differs(conflict)
             .into_iter()

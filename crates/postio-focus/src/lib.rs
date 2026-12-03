@@ -280,6 +280,7 @@ pub enum Input {
     CalendarWidth(f32),
     CalendarPick(String),
     CalendarPickDay(i32),
+    ConflictPick(usize, postio_model::calendar::ConflictSide),
     WindowFocused(Window),
     QuickAddTyped(String),
     QuickAddNextCalendar,
@@ -1881,6 +1882,10 @@ impl FocusController {
             }
             Input::CalendarPickDay(day) => {
                 let steps = self.grid_pick_day(day);
+                self.effects(steps)
+            }
+            Input::ConflictPick(row, side) => {
+                let steps = self.conflict_pick(row, side);
                 self.effects(steps)
             }
             Input::ContactsPoint(index) => {

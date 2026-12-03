@@ -84,7 +84,7 @@ async fn a_blocked_sender_is_kept() {
 }
 
 #[tokio::test]
-async fn every_address_of_a_blocked_person_is_listed_and_no_one_else_s() {
+async fn a_blocked_persons_addresses_are_found_among_those_asked_and_no_one_else_s() {
     let database = test_support::memory().await;
     let connection = database.connect().await.unwrap();
     let contacts = ContactRepository::new(&connection);
@@ -112,12 +112,45 @@ async fn every_address_of_a_blocked_person_is_listed_and_no_one_else_s() {
         .put(bob, &blocked(ContactArrival::Filtered))
         .await
         .unwrap();
+    let asked = ["ada@work.example", "bob@example.org", "eve@example.org"].map(String::from);
     assert_eq!(
-        settings.blocked_addresses().await.unwrap(),
-        ["ada@home.example", "ada@work.example"]
-            .map(String::from)
-            .into_iter()
-            .collect()
+        settings.blocked_among(&asked).await.unwrap(),
+        ["ada@work.example"].map(String::from).into_iter().collect()
+    );
+    assert!(settings.blocked_among(&[]).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn naming_the_blocked_among_a_page_is_one_statement_whoever_else_is_blocked() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.unwrap();
+    let settings = ContactSettingsRepository::new(&connection);
+    for n in 0..200 {
+        let who = person(&connection, &format!("blocked{n}@example.org")).await;
+        let decided = ContactSettings {
+            arrival: Some(ContactArrival::Blocked),
+            ..ContactSettings::default()
+        };
+        settings.put(who, &decided).await.unwrap();
+    }
+    let page: Vec<String> = [
+        "blocked7@example.org",
+        "blocked9@example.org",
+        "fine@example.org",
+    ]
+    .map(String::from)
+    .into();
+    let _ = settings.blocked_among(&page).await.unwrap();
+    let mut found = 0;
+    let counts = counted_async(|| async {
+        found = settings.blocked_among(&page).await.unwrap().len();
+    })
+    .await;
+    assert_eq!(found, 2);
+    assert_eq!(counts.statements, 1, "{counts:?}");
+    assert_eq!(
+        counts.rows, 2,
+        "the rows are the page's blocked senders, not everyone blocked: {counts:?}"
     );
 }
 
