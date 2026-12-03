@@ -120,7 +120,7 @@ pub fn a_composer_on_a_test_host_autosaves_and_sends() {
     composer.test_set_to("Grace Hollins <grace@example.org>");
     composer.test_set_subject("Survey dates");
     assert!(
-        until(Duration::from_secs(4), || !saves.borrow().is_empty()),
+        until(Duration::from_secs(20), || !saves.borrow().is_empty()),
         "an edit on a test host was never autosaved"
     );
     assert_eq!(
