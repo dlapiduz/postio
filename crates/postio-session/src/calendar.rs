@@ -327,6 +327,8 @@ fn participation(partstat: postio_calendar::PartStat) -> Participation {
     }
 }
 
+const WIDEN_PAGE: u32 = 100;
+
 async fn widen(
     connection: &Connection,
     window: Expanded,
@@ -337,25 +339,32 @@ async fn widen(
         from: window.from.min(at - BEHIND),
         until: window.until.max(at + AHEAD),
     };
-    let recurring = CalendarRepository::new(connection)
-        .recurring()
-        .await
-        .map_err(failed)?;
-    let count = recurring.len();
-    postio_storage::sql::in_scope(connection, |scope| async move {
+    let count = postio_storage::sql::in_scope(connection, |scope| async move {
         let calendars = CalendarRepository::new(&scope);
-        for (event, ics) in &recurring {
-            let mut rows = Vec::new();
-            if wider.from < window.from {
-                rows.extend(occurrences(ics, wider.from..window.from, zone).unwrap_or_default());
+        let mut count = 0;
+        let mut after = postio_model::ids::EventId::new(0);
+        loop {
+            let page = calendars.recurring_after(after, WIDEN_PAGE).await?;
+            let Some((last, _)) = page.last() else { break };
+            after = *last;
+            count += page.len();
+            for (event, ics) in &page {
+                let mut rows = Vec::new();
+                if wider.from < window.from {
+                    rows.extend(
+                        occurrences(ics, wider.from..window.from, zone).unwrap_or_default(),
+                    );
+                }
+                if wider.until > window.until {
+                    rows.extend(
+                        occurrences(ics, window.until..wider.until, zone).unwrap_or_default(),
+                    );
+                }
+                calendars.add_occurrences(*event, &rows).await?;
             }
-            if wider.until > window.until {
-                rows.extend(occurrences(ics, window.until..wider.until, zone).unwrap_or_default());
-            }
-            calendars.add_occurrences(*event, &rows).await?;
         }
         set_expanded(&scope, wider).await?;
-        Ok::<_, StoreError>(())
+        Ok::<_, StoreError>(count)
     })
     .await?;
     tracing::info!(events = count, "widened the calendar window");

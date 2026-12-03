@@ -1100,11 +1100,17 @@ impl CalendarRepository<'_> {
         .await
     }
 
-    pub async fn recurring(&self) -> Result<Vec<(EventId, Vec<u8>)>> {
-        sql::all_unbounded(
+    /// Up to `limit` recurring events with an id above `after`, oldest id first; the next page
+    /// starts after the last one returned, and an empty page ends the walk.
+    pub async fn recurring_after(
+        &self,
+        after: EventId,
+        limit: u32,
+    ) -> Result<Vec<(EventId, Vec<u8>)>> {
+        sql::all(
             self.connection,
-            "SELECT id, object FROM events WHERE recurs = 1 ORDER BY id",
-            (),
+            "SELECT id, object FROM events WHERE recurs = 1 AND id > ?1 ORDER BY id LIMIT ?2",
+            bind![after.get(), limit],
             |row| Ok((EventId::new(row.col(0)?), row.col(1)?)),
         )
         .await
