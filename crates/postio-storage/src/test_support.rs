@@ -36,9 +36,7 @@ pub async fn memory() -> Store {
     sweep_orphaned_scratch_dirs(&root);
     let directory = new_scratch_dir(&root).expect("a scratch directory must always open");
     let path = directory.path().join("postio.db");
-    let store = Store::open(&path, &key())
-        .await
-        .expect("a scratch database must always open");
+    let store = open_from_the_schema_file(&path).await;
     // Leaked deliberately: `Store` has no guard slot, and the sweep keeps the leak from
     // accumulating.
     std::mem::forget(directory);
@@ -61,6 +59,35 @@ pub async fn copy_of(template: &Store) -> Store {
         .await
         .expect("a copy of a scratch database opens");
     std::mem::forget(directory);
+    store
+}
+
+/// Where a migrated, empty store is kept for this schema, so a test process copies a file and does
+/// not apply the schema (most of a scratch store's cost, and every test is its own process).
+pub fn schema_file() -> std::path::PathBuf {
+    scratch_root().join(format!("postio-schema-{}.db", crate::schema::FINGERPRINT))
+}
+
+async fn open_from_the_schema_file(path: &Path) -> Store {
+    let kept = schema_file();
+    if std::fs::copy(&kept, path).is_ok() {
+        match Store::open(path, &key()).await {
+            Ok(store) => return store,
+            Err(_) => {
+                let _ = std::fs::remove_file(&kept);
+                let _ = std::fs::remove_file(path);
+            }
+        }
+    }
+    let store = Store::open(path, &key())
+        .await
+        .expect("a scratch database must always open");
+    if !kept.exists() && store.truncate_log().await.is_ok() {
+        let partial = kept.with_extension(format!("{}.part", std::process::id()));
+        if std::fs::copy(path, &partial).is_ok() && std::fs::rename(&partial, &kept).is_err() {
+            let _ = std::fs::remove_file(&partial);
+        }
+    }
     store
 }
 
