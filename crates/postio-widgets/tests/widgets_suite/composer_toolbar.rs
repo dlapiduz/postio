@@ -225,7 +225,8 @@ fn opened_wide() -> (Window, postio_widgets::composer::Composer) {
         }
         toolbar.width() > 0
     };
-    let give_up = std::time::Instant::now() + std::time::Duration::from_secs(5);
+    let give_up =
+        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(5));
     while !allocated() && std::time::Instant::now() < give_up {
         toolbar.queue_draw();
         std::thread::sleep(std::time::Duration::from_millis(10));
