@@ -74,7 +74,20 @@ def case(tmp: Path, name: str, files: list[str], **want: str) -> None:
         FAILURES.append(f"{name}: {key} want {value!r}, got {actual!r}")
 
 
+def empty_selection_is_not_a_failure() -> None:
+    """A GTK-only change selects no test for the Tests job (`test_args=""`), and nextest fails on none."""
+    workflow = (Path(__file__).resolve().parents[2] / ".github/workflows/ci.yml").read_text()
+    job = workflow.split("\n  test:\n", 1)[1].split("\n  gtk:\n", 1)[0]
+    runs = [line for line in job.splitlines() if "cargo nextest run" in line and "$ARGS" in line]
+    name = "the Tests job's nextest lines pass on an empty selection"
+    bad = [line.strip() for line in runs if "--no-tests=pass" not in line]
+    print(f"{'ok   ' if runs and not bad else 'FAIL '} {name}")
+    if not runs or bad:
+        FAILURES.append(f"{name}: {bad or 'no nextest line found'}")
+
+
 def main() -> int:
+    empty_selection_is_not_a_failure()
     with tempfile.TemporaryDirectory() as raw:
         tmp = build(Path(raw))
 
