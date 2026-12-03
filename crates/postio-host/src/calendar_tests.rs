@@ -1166,3 +1166,72 @@ fn a_scheduling_server_is_told_to_stay_quiet_only_when_the_switch_is_off() {
         "with the switch on the server does its job: {loud}"
     );
 }
+
+#[test]
+fn proposing_a_time_queues_one_counter_to_the_organiser_and_leaves_the_event() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let start = ahead();
+    stored(
+        &world,
+        &format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio tests//EN\r\nBEGIN:VEVENT\r\n\
+             UID:design@example.org\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDTEND:{}\r\n\
+             SUMMARY:Design sync\r\nORGANIZER;CN=Hollis Varga:mailto:hollis@example.org\r\n\
+             ATTENDEE;PARTSTAT=ACCEPTED:mailto:test@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            crate::tests::ics_utc(start),
+            crate::tests::ics_utc(start + jiff::SignedDuration::from_mins(30)),
+        ),
+    );
+    let shown = agenda(&world);
+    let later = start + jiff::SignedDuration::from_hours(2);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::ProposeTime {
+            event: Some(target(&shown[0])),
+            start: Some(later),
+        },
+    );
+
+    let drafts = told(&world);
+    assert_eq!(drafts.len(), 1, "one proposal");
+    assert_eq!(drafts[0].to[0].address, "hollis@example.org");
+    let ics = drafts[0].calendar_reply.clone().expect("a calendar part");
+    assert!(ics.contains("METHOD:COUNTER"), "{ics}");
+    assert!(
+        ics.contains(&format!("DTSTART:{}", crate::tests::ics_utc(later))),
+        "{ics}"
+    );
+    assert_eq!(
+        agenda(&world)[0].start,
+        start,
+        "the event stays where it is"
+    );
+    assert!(egress(&world).is_empty(), "queued, nothing sent yet");
+}
+
+#[test]
+fn proposing_on_an_event_the_person_organises_says_to_move_it_instead() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    organised_event(&world, "Harbor review", ahead());
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let shown = agenda(&world);
+
+    let reason = refused(
+        &world,
+        &client,
+        &events,
+        Command::ProposeTime {
+            event: Some(target(&shown[0])),
+            start: Some(shown[0].start + jiff::SignedDuration::from_hours(1)),
+        },
+    );
+
+    assert_eq!(reason, "You organise this event, so move it instead");
+    assert!(told(&world).is_empty());
+}

@@ -45,6 +45,7 @@ pub enum CalendarMethod {
     Reply,
     Request,
     Cancel,
+    Counter,
 }
 
 impl CalendarMethod {
@@ -53,6 +54,7 @@ impl CalendarMethod {
             CalendarMethod::Reply => "REPLY",
             CalendarMethod::Request => "REQUEST",
             CalendarMethod::Cancel => "CANCEL",
+            CalendarMethod::Counter => "COUNTER",
         }
     }
 
@@ -65,6 +67,7 @@ impl CalendarMethod {
         match method {
             Some(method) if method.eq_ignore_ascii_case("REQUEST") => CalendarMethod::Request,
             Some(method) if method.eq_ignore_ascii_case("CANCEL") => CalendarMethod::Cancel,
+            Some(method) if method.eq_ignore_ascii_case("COUNTER") => CalendarMethod::Counter,
             _ => CalendarMethod::Reply,
         }
     }
@@ -1027,5 +1030,19 @@ mod tests {
             !head.lines().any(|line| line.starts_with("Bcc:")),
             "an address started a header line:\n{head}"
         );
+    }
+}
+
+#[cfg(test)]
+mod calendar_method_tests {
+    use super::CalendarMethod;
+
+    #[test]
+    fn a_counter_is_sent_as_one_not_as_a_reply() {
+        assert_eq!(
+            CalendarMethod::of(b"BEGIN:VCALENDAR\r\nMETHOD:COUNTER\r\nEND:VCALENDAR\r\n"),
+            CalendarMethod::Counter
+        );
+        assert_eq!(CalendarMethod::Counter.as_str(), "COUNTER");
     }
 }

@@ -72,6 +72,7 @@ pub enum UndoKind {
     MoveEvent,
     DuplicateEvent,
     InviteToEvent,
+    ProposeTime,
 }
 
 impl UndoKind {
@@ -126,6 +127,7 @@ impl UndoKind {
             UndoKind::MoveEvent => "Event moved".to_owned(),
             UndoKind::DuplicateEvent => "Event duplicated".to_owned(),
             UndoKind::InviteToEvent => "Invitations on their way".to_owned(),
+            UndoKind::ProposeTime => "Proposal on its way".to_owned(),
             UndoKind::Unsplit => "Joined the thread again".to_owned(),
             UndoKind::AcceptKey => "Accepted the key".to_owned(),
             UndoKind::UnacceptKey => "Took back accepting the key".to_owned(),

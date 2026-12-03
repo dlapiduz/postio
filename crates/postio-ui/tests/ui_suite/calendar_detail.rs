@@ -195,6 +195,7 @@ fn day_s_panel_says_where_when_who_and_the_verbs_a_guest_has() {
         [
             ("Join", Some("ctrl+j")),
             ("Email Lena", Some("E")),
+            ("Propose a time", Some("p")),
             ("Decline", Some("Y"))
         ]
     );

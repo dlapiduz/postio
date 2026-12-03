@@ -425,6 +425,81 @@ impl Actions {
         Ok(Some(draft))
     }
 
+    pub(super) async fn propose_time(
+        &self,
+        target: &EventTarget,
+        start: Timestamp,
+    ) -> Result<Changed, CommandError> {
+        let now = super::now();
+        let (connection, _permit) = self.connect().await?;
+        let before = held(&connection, target.occurrence.event).await?;
+        let invitation = postio_calendar::parse(&before.object).map_err(refused)?;
+        let organiser = invitation
+            .organizer
+            .clone()
+            .ok_or_else(|| CommandError::rejected("That event has no organiser to ask"))?;
+        let accounts = AccountRepository::new(&connection)
+            .list_enabled()
+            .await
+            .map_err(store_failure)?;
+        if accounts
+            .iter()
+            .any(|account| account.owns_address(&organiser))
+        {
+            return Err(CommandError::rejected(
+                "You organise this event, so move it instead",
+            ));
+        }
+        let (account, identity, attendee) = accounts
+            .iter()
+            .find_map(|account| {
+                invitation.attendees.iter().find_map(|listed| {
+                    if !account.owns_address(&listed.address) {
+                        return None;
+                    }
+                    let identity = account
+                        .identities
+                        .iter()
+                        .find(|identity| identity.address.same_address(&listed.address))
+                        .or_else(|| account.default_identity())?;
+                    Some((account, identity, listed.address.clone()))
+                })
+            })
+            .ok_or_else(|| {
+                CommandError::rejected(
+                    "That event does not invite an address you send from, so there is nobody \
+                     to propose as",
+                )
+            })?;
+        let occurrence = CalendarRepository::new(&connection)
+            .occurrence(target.occurrence)
+            .await
+            .map_err(store_failure)?
+            .ok_or_else(|| CommandError::rejected("That event has changed since"))?;
+        let length = occurrence.end.duration_since(occurrence.start);
+        let ics = postio_calendar::counter(&invitation, &attendee, start, start + length);
+        let title = invitation.summary.clone().unwrap_or_default();
+        let draft = queue_notice(
+            &connection,
+            account,
+            identity,
+            Notice {
+                to: vec![organiser],
+                subject: format!("New time proposed: {title}"),
+                text: format!("{} proposes a new time for {title}.", sender_name(identity)),
+                ics,
+            },
+            now,
+        )
+        .await?;
+        tracing::info!(event = before.id.get(), "proposed a new time");
+        Ok(Changed {
+            kind: UndoKind::ProposeTime,
+            inverse: vec![Command::CancelSend { draft: Some(draft) }],
+            lasts: Some(RSVP_WINDOW),
+        })
+    }
+
     pub(super) async fn answer_event(
         &self,
         target: &EventTarget,
