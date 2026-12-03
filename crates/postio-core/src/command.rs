@@ -604,6 +604,7 @@ commands! {
         scope: Option<EditScope> = None,
     } => "save_and_send_event",
     EmailAttendees => "email_attendees",
+    RescheduleEvent => "reschedule_event",
     JoinCall => "join_call",
     CalendarsPopover => "calendars_popover",
     ToggleCalendar1 => "toggle_calendar_1",

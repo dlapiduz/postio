@@ -1516,3 +1516,49 @@ pub fn mod_j_joins_the_ringed_event_s_call_in_the_browser() {
         assert_eq!(*opened.borrow(), ["https://meet.google.com/abc-defg-hij"]);
     });
 }
+
+pub fn r_offers_free_times_and_fills_the_first() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+
+        support::keys(&window, &["r"]);
+
+        let editor = view.editor();
+        assert!(
+            crate::settle_until(async || editor.free_said().is_some()).await,
+            "r lists the free times"
+        );
+        let shown = editor.shown().expect("the move prompt");
+        let said = editor.free_said().expect("said");
+        assert!(said.starts_with("Free: "), "{said}");
+        let starts = shown
+            .fields
+            .iter()
+            .find(|(field, _)| *field == postio_ui::calendar::editor::EditorField::Starts)
+            .map(|(_, text)| text.clone())
+            .expect("a start");
+        assert_eq!(
+            Some(&starts),
+            shown.suggestions.first(),
+            "filled with the first"
+        );
+
+        support::keys(&window, &["Tab"]);
+        let second = shown.suggestions.get(1).cloned().expect("a second offer");
+        assert!(
+            crate::settle_until(async || editor
+                .shown()
+                .is_some_and(|now| now.fields.iter().any(|(field, text)| *field
+                    == postio_ui::calendar::editor::EditorField::Starts
+                    && *text == second)))
+            .await,
+            "Tab takes the next free time"
+        );
+    });
+}

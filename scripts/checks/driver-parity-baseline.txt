@@ -151,3 +151,4 @@ postio-tui Intent::WriteTo
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
 postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
+postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)

@@ -2030,20 +2030,33 @@ pub fn settings_keyboard_lists_the_gmail_keys() {
             .find(|(name, _)| name == "Shortcuts")
             .expect("a Shortcuts section");
         support::click(&window, &row, 1);
-        let list = || support::texts(&support::only(&dialog, "postio-settings-keys-list"));
-        assert!(crate::settle_until(async || list().len() > 100).await);
-        let texts = list();
+        let list = support::only(&dialog, "postio-settings-keys-list");
+        assert!(crate::settle_until(async || support::texts(&list).len() > 100).await);
+        let rows: Vec<(String, String)> = support::with_class(&list, "postio-settings-keys-row")
+            .iter()
+            .map(|row| {
+                let only_text = |class| {
+                    support::texts(&support::only(row, class))
+                        .into_iter()
+                        .next()
+                        .unwrap_or_default()
+                };
+                (
+                    only_text("postio-settings-keys-title"),
+                    only_text("postio-settings-keys-binding"),
+                )
+            })
+            .collect();
         let mut problems = Vec::new();
         let mut checked = 0;
         for command in GMAIL {
             let spec = registry::all()
                 .find(|spec| spec.id == *command)
                 .expect("a registered command");
-            let Some(at) = texts.iter().position(|text| text == spec.title) else {
+            let Some((_, shown)) = rows.iter().find(|(title, _)| title == spec.title) else {
                 continue;
             };
             checked += 1;
-            let shown = texts.get(at + 1).cloned().unwrap_or_default();
             if shown != spec.default_binding {
                 problems.push(format!(
                     "{}: Settings shows {shown:?}, the registry's key is {:?}",

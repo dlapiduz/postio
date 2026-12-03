@@ -740,6 +740,9 @@ impl FocusController {
         if id == C::NewEvent {
             return Some(self.quick_open());
         }
+        if id == C::RescheduleEvent {
+            return Some(self.reschedule());
+        }
         if id == C::CalendarsPopover {
             self.grids.popover = true;
             let mut steps = self.read_calendars();
@@ -1084,3 +1087,63 @@ fn notice(text: String) -> Step {
         kind: crate::ToastKind::Notice,
     })
 }
+
+impl FocusController {
+    fn reschedule(&mut self) -> Vec<Step> {
+        let Some(grid) = self.grids.state.as_ref() else {
+            return Vec::new();
+        };
+        let Some(entry) = grid.cursor.as_deref().and_then(|key| {
+            grid.found
+                .iter()
+                .find(|entry| screen::occurrence_key(entry) == key)
+                .cloned()
+        }) else {
+            return Vec::new();
+        };
+        let busy: Vec<_> = grid
+            .found
+            .iter()
+            .filter(|other| other.event != entry.event && !other.all_day)
+            .map(|other| (other.start, other.end))
+            .collect();
+        let Some((first_day, past_the_end)) = grid.read else {
+            return Vec::new();
+        };
+        let (read_from, read_to) = (first_instant_of(first_day), first_instant_of(past_the_end));
+        let length = entry.end.duration_since(entry.start);
+        let marks = postio_ui::calendar::quick_add::Marks::of(&self.grids.calendars.list);
+        let slots = postio_ui::calendar::slots::free_slots(
+            &busy,
+            length,
+            self.zoned_now().timestamp().max(read_from),
+            marks.work_hours,
+            &jiff::tz::TimeZone::system(),
+            usize::MAX,
+        )
+        .into_iter()
+        .filter(|start| *start != entry.start && *start + length <= read_to)
+        .take(RESCHEDULE_OFFERS)
+        .collect::<Vec<_>>();
+        if slots.is_empty() {
+            return vec![Step::Show(Intent::Toast {
+                text: "No free time of that length in the next two weeks".to_owned(),
+                kind: crate::ToastKind::Notice,
+            })];
+        }
+        let Some(mut steps) = self.calendar_verb(CommandId::MoveEvent, Some(entry.clone())) else {
+            return Vec::new();
+        };
+        if let Some(calendar) = self.calendar.as_mut() {
+            let mut mover = crate::event_editor::Editor::rescheduling(&entry, &slots);
+            if let Some(detail) = calendar.open.as_ref() {
+                mover.knowing(&detail.role);
+            }
+            calendar.editor = Some(mover);
+        }
+        steps.extend(self.draw_calendar());
+        steps
+    }
+}
+
+const RESCHEDULE_OFFERS: usize = 3;

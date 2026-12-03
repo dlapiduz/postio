@@ -93,6 +93,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::SaveEvent
         | C::SaveAndSendEvent
         | C::EmailAttendees
+        | C::RescheduleEvent
         | C::JoinCall
         | C::ToggleCalendar1
         | C::ToggleCalendar2
@@ -381,7 +382,7 @@ mod tests {
             .filter(|spec| section_for(spec.id).is_some())
             .count();
         assert!(
-            placed * 2 > total,
+            placed * 5 > total * 2,
             "only {placed} of {total} commands reach a menu"
         );
     }

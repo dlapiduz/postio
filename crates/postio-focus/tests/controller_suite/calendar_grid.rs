@@ -2037,6 +2037,86 @@ fn a_reminder_s_snooze_asks_the_host_to_remind_again_later() {
 }
 
 #[test]
+fn r_offers_the_next_free_slots_of_the_event_s_length_and_return_moves_it_to_the_first() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let mover = editor_of(&opened).expect("the move prompt, filled in");
+    let zone = jiff::tz::TimeZone::system();
+    let first = postio_ui::calendar::editor::start_text(local(9, 28, 11, 30), &zone);
+    assert!(
+        mover.fields.iter().any(|(field, text)| *field
+            == postio_ui::calendar::editor::EditorField::Starts
+            && *text == first),
+        "the first free half hour after now, with the 1:1 itself not in the way: {:?}",
+        mover.fields
+    );
+    assert_eq!(mover.suggestions.len(), 3, "{:?}", mover.suggestions);
+    assert!(
+        asks(&opened)
+            .iter()
+            .all(|(_, request)| !matches!(request, Request::Post(_))),
+        "nothing moves until it is confirmed"
+    );
+
+    let _ = read_as(
+        &mut focus,
+        &opened,
+        postio_model::calendar::EventRole::Alone,
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { start, .. }] = &posted(&effects)[..] else {
+        panic!("one move: {:?}", posted(&effects));
+    };
+    assert_eq!(*start, local(9, 28, 11, 30));
+}
+
+#[test]
+fn r_never_offers_the_event_s_own_time_and_tab_steps_through_the_offers() {
+    let mut focus = gtk();
+    let zone = jiff::tz::TimeZone::system();
+    let _ = focus.handle_on(Input::Command(CommandId::NextMessage), &NoRows);
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let offers = editor_of(&opened).expect("the prompt").suggestions;
+    let own = postio_ui::calendar::editor::start_text(local(9, 28, 14, 0), &zone);
+    assert!(!offers.contains(&own), "{offers:?}");
+
+    let starts = |effects: &[Effect]| {
+        editor_of(effects)
+            .and_then(|view| {
+                view.fields
+                    .into_iter()
+                    .find(|(field, _)| *field == postio_ui::calendar::editor::EditorField::Starts)
+            })
+            .map(|(_, text)| text)
+    };
+    let second = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    assert_eq!(starts(&second).as_ref(), offers.get(1));
+    let _ = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    let wrapped = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    assert_eq!(starts(&wrapped).as_ref(), offers.first(), "and round again");
+    assert!(
+        editor_of(&wrapped)
+            .is_some_and(|view| view.keys.iter().any(|hint| hint.label == "next free time")),
+        "Tab is taught"
+    );
+}
+
+#[test]
+fn free_times_are_never_offered_before_the_days_that_were_read() {
+    let mut focus = gtk();
+    let moved = run(&mut focus, CommandId::CalendarNextDay);
+    let _ = moved;
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let offers = editor_of(&opened).expect("the prompt").suggestions;
+    let zone = jiff::tz::TimeZone::system();
+    let today = postio_ui::calendar::editor::start_text(local(9, 28, 11, 30), &zone);
+    assert!(
+        !offers.iter().any(|offer| offer.starts_with("28 Sep")),
+        "today was not read, so none of its times is offered as free: {offers:?} (not {today})"
+    );
+}
+
+#[test]
 fn mod_j_opens_the_ringed_event_s_call_in_the_browser_and_says_when_there_is_none() {
     let mut focus = gtk();
     let joined = |focus: &mut FocusController, call: Option<&str>| {
