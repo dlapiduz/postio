@@ -1608,7 +1608,7 @@ pub fn p_opens_propose_a_time_with_free_times() {
     });
 }
 
-pub fn clicking_a_cell_of_the_table_chooses_that_side() {
+pub fn clicking_a_cell_chooses_that_side_after_the_same_screen_is_shown_again() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -1625,6 +1625,11 @@ pub fn clicking_a_cell_of_the_table_chooses_that_side() {
             .calendar()
             .and_then(|calendar| calendar.grid().conflict_cell("Next one"))
             .expect("their title is a cell");
+        window
+            .calendar()
+            .expect("the calendar")
+            .grid()
+            .test_show_again();
         support::click(&window, &theirs, 1);
 
         assert!(
