@@ -11,6 +11,7 @@ mod blob_encryption;
 mod body_failures;
 mod bulk;
 mod calendar;
+mod calendar_view_cost;
 mod cold_jump_cost;
 mod concurrent_open;
 mod connections;
