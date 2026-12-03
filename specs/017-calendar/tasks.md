@@ -357,7 +357,11 @@ tasks below. Each line says why.
   Built as a card over the dimmed grid, beside the editor's, not an `AdwDialog`: the window's keys
   and the storyboard harness reach it as they reach the editor. No `mod+Return` case yet: a name
   typed after "with" has no address until Contacts matching lands, so there is no one to send to.
-- [ ] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
+- [x] T067 [US8] Mac: quick add as a sheet in `macos/Sources/PostioKit/`, with the same three cases. Compare screen 05
+
+  Built as a card over the Calendar grid, matching GTK's. Two cases: typing and
+  Return, and Tab to change the calendar. No `mod+Return` case, for the same
+  reason T066 has none: a name typed after "with" has no address yet.
 - [ ] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
 
 ## Phase 13: Accounts and calendars (US4)
