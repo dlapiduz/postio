@@ -1,6 +1,8 @@
 use postio_model::calendar::{CalendarSync, QueuedChange, QueuedKind, SyncTrouble, TroubleKind};
 use postio_model::ids::AccountId;
-use postio_ui::calendar::settings::{SyncAction, SyncRow, SyncState, sync_rows, trouble_line};
+use postio_ui::calendar::settings::{
+    SyncAction, SyncRow, SyncState, sync_rows, trouble_line, turn_off_question,
+};
 
 fn zoned(hour: i8, minute: i8) -> jiff::ZonedDateTime {
     jiff::civil::date(2026, 9, 28)
@@ -152,4 +154,21 @@ fn an_account_never_synced_says_so() {
         sync_rows(&[fresh], &addresses(), &zoned(11, 20))[0].said,
         "not synced yet"
     );
+}
+
+#[test]
+fn turning_off_asks_first_and_counts_the_changes_it_would_lose() {
+    let rows = sync_rows(&[healthy(), broken()], &addresses(), &zoned(11, 20));
+    let (heading, body) = turn_off_question(&rows, AccountId::new(1)).expect("an account row asks");
+    assert_eq!(heading, "Turn off calendars for you@example.com?");
+    assert_eq!(
+        body,
+        "Its calendars leave this computer. They stay on the server, and Turn on brings them back."
+    );
+    let (_, losing) = turn_off_question(&rows, AccountId::new(2)).expect("asks");
+    assert!(
+        losing.ends_with(" 3 changes not yet synced are lost."),
+        "{losing}"
+    );
+    assert_eq!(turn_off_question(&rows, AccountId::new(9)), None);
 }

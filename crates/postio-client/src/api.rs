@@ -121,6 +121,7 @@ impl Req {
             Req::SnoozeReminder { .. } => "SnoozeReminder",
             Req::CalendarOffers => "CalendarOffers",
             Req::TurnOnCalendars(_) => "TurnOnCalendars",
+            Req::TurnOffCalendars(_) => "TurnOffCalendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::EventConflict(_) => "EventConflict",
             Req::ResolveConflict { .. } => "ResolveConflict",
@@ -762,6 +763,21 @@ impl Client {
         self.read(
             Req::SnoozeReminder { event, starts, due },
             "snoozing a reminder",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
+    pub async fn turn_off_calendars(
+        &self,
+        account: postio_model::ids::AccountId,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::TurnOffCalendars(account),
+            "turning an account's calendars off",
             |answer| match answer {
                 Resp::Done => Some(()),
                 _ => None,

@@ -538,6 +538,10 @@ impl crate::window::FocusWindow {
                             }
                         }
                     }),
+                    turn_off: Rc::new({
+                        let feed = feed.clone();
+                        move |account| feed(postio_focus::Input::CalendarsTurnOff(account))
+                    }),
                     reminder: Rc::new({
                         let feed = feed.clone();
                         move |calendar, minutes| {
