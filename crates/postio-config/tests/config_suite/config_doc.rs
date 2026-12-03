@@ -575,14 +575,14 @@ fn render() -> String {
     out.push_str(
         "## `[keys]`\n\
          \n\
-         Overrides a command's binding, keyed by the command id. See the\n\
-         [keyboard reference](keybindings.md) for every id and its default.\n\
+         A command's keys, replacing its default; `[]` is none. The\n\
+         [keyboard reference](keybindings.md) lists every id and default.\n\
          \n\
          ```toml\n\
          [keys]\n\
-         archive = \"w\"\n\
-         first_message = \"g g\"\n\
-         command_palette = \"mod+p\"\n\
+         archive = [\"w\"]\n\
+         prev_message = [\"k\", \"p\"]\n\
+         command_palette = [\"mod+p\"]\n\
          ```\n\
          \n\
          `mod` is the primary accelerator -- Control on Linux, Command on macOS --\n\

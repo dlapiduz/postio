@@ -1006,8 +1006,21 @@ async fn folders(client: &Client) -> Result<crate::FoldersRead, String> {
     for account in accounts.iter().filter(|account| account.enabled) {
         folders.extend(client.mailboxes(account.id).await.unwrap_or_default());
     }
+    let mut conversations = Vec::new();
+    for folder in folders
+        .iter()
+        .filter(|folder| postio_ui::pickers::is_destination(folder))
+    {
+        if let Ok(held) = client.list_count(ListScope::Mailbox(folder.id)).await {
+            conversations.push((folder.id, held));
+        }
+    }
     let recent = client.move_recent().await.unwrap_or_default();
-    Ok(crate::FoldersRead { folders, recent })
+    Ok(crate::FoldersRead {
+        folders,
+        conversations,
+        recent,
+    })
 }
 
 /// A role, not a name: what a provider calls its sent mail does not matter.

@@ -471,11 +471,11 @@ mod tests {
             "Message 4 of 6 \u{b7} ] newer \u{b7} [ older"
         );
         let mut overrides = postio_config::KeyBindings::default();
-        overrides.overrides_mut().insert(
+        overrides.set(
             postio_core::CommandId::NextInConversation
                 .as_str()
                 .to_owned(),
-            "L".to_owned(),
+            "L",
         );
         let rebound = Keymap::resolve(&overrides);
         assert_eq!(kicker(0, 2, &rebound), "Message 1 of 2 \u{b7} L newer");

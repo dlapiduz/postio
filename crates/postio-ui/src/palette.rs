@@ -308,9 +308,7 @@ mod tests {
     #[test]
     fn a_rebound_command_shows_its_new_key() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("archive".to_owned(), "y".to_owned());
+        overrides.set("archive", "y");
         let keymap = Keymap::resolve(&overrides);
 
         let listed = entries(&keymap, Context::List, an_account(), "archive");

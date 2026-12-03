@@ -1,0 +1,64 @@
+# Changing a shortcut from Settings by keyboard alone (#2427): Settings'
+# one find field narrows the Shortcuts page to the commands it names, Down
+# reaches the first key found, Return records, then the new keys. A bare key
+# waits for a second so a sequence can be recorded; a key another command
+# holds is asked about, and moving it costs that command that key alone.
+# Escape while recording cancels the recording, not Settings.
+#
+# Settings opens with the keyboard in "Find a setting" (screens.md,
+# "Settings"), so the typing lands there; the page has no search of its own.
+source = { kind = "design", ref = "none" }
+apps   = ["focus"]
+preset = "settings/keyboard"
+
+[[step]]
+id     = "opened"
+wait   = { ms = 100 }
+check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Shortcuts" }
+expect = "Settings is open on Shortcuts with the keyboard in Find a setting: commands under the cheat sheet's group headings, each with its keys, and no second search field on the page."
+
+[[step]]
+id     = "found"
+type   = "message"
+check  = { keyboard.typing = true, app.focus.settings.section = "Shortcuts", app.focus.settings.listed = "Shortcuts" }
+expect = "The sidebar narrows to Shortcuts, and the page to the commands with message in their names, each with its keys: Next message with j and Down, Previous message with k and Up."
+
+[[step]]
+id     = "on-key"
+key    = "Down"
+check  = { keyboard.typing = false, keyboard.reachable = true }
+expect = "Down leaves Find a setting for Next message's key j, which wears the focus ring."
+
+[[step]]
+id     = "recording"
+key    = "Return"
+check  = { keyboard.reachable = true }
+expect = "Next message's key now reads Press a key…, marked as listening, and the line under it says Escape cancels."
+
+[[step]]
+id     = "cancelled"
+key    = "Escape"
+check  = { keyboard.region = "settings", keyboard.reachable = true }
+expect = "Escape stops the recording and Settings stays open; Next message still has j, its key focused."
+
+[[step]]
+key    = "Return"
+expect = "Return listens again: Press a key…."
+
+[[step]]
+id     = "first-of-two"
+key    = "k"
+check  = { keyboard.reachable = true }
+expect = "k is held, shown in the key; the note under Next message says to press a second key for a sequence, or Return to keep k."
+
+[[step]]
+id     = "asked"
+key    = "Return"
+check  = { keyboard.reachable = true }
+expect = "k is Previous message's: the note asks \"k is used by Previous message. Move k to Next message? Previous message keeps Up.\" in the page's reading type, with Move and Cancel under it wearing their Return and Escape caps, the keyboard on Move. Next message still shows j."
+
+[[step]]
+id     = "moved"
+key    = "Return"
+check  = { keyboard.region = "settings", keyboard.reachable = true }
+expect = "Move: Next message's key reads k, with Down beside it, and Previous message keeps Up alone; its k is gone. The question is gone and the keyboard is on Next message's key."

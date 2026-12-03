@@ -64,7 +64,7 @@ const SCREENS: &[(&str, &str)] = &[
     ("36", "reply to all in the reading pane, beside the inbox"),
     ("40", "Settings: Accounts, the account's detail open"),
     ("41", "Settings: Sync & storage, each folder's backfill"),
-    ("42", "Settings: Keyboard"),
+    ("42", "Settings: Shortcuts"),
     ("43", "Settings: Privacy"),
     (
         "50",

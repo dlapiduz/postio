@@ -308,6 +308,7 @@ pub fn folders_arrive(
         };
         let read = postio_focus::FoldersRead {
             folders: folders.clone(),
+            conversations: Vec::new(),
             recent: recent.clone(),
         };
         let answer = postio_focus::Reply::Folders {

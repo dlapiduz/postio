@@ -107,7 +107,7 @@ pub fn finding_a_setting_narrows_the_sidebar_to_the_panes_that_have_it() {
     );
     assert!(
         !nav_row(&panel, Section::Keyboard).is_child_visible(),
-        "and Keyboard is not"
+        "and Shortcuts is not"
     );
 
     search.set_text("");

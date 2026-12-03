@@ -238,9 +238,7 @@ mod tests {
     #[test]
     fn a_rebound_key_is_hinted_as_rebound() {
         let mut bindings = postio_config::KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert("compose".into(), "N".into());
+        bindings.set("compose", "N");
         let mut app = crate::test_support::app_with_keys((120, 20), &bindings);
         seed_places(&mut app, places());
         let drawn = screen(120, 20, &app);
