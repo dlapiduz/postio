@@ -281,6 +281,18 @@ impl FocusController {
         self.grids.conflict.is_some() && self.grid_shown()
     }
 
+    pub(crate) fn conflict_pick(
+        &mut self,
+        row: usize,
+        side: postio_model::calendar::ConflictSide,
+    ) -> Vec<Step> {
+        let Some((conflict, choosing)) = self.grids.conflict.as_mut() else {
+            return Vec::new();
+        };
+        choosing.pick(conflict, row, side);
+        self.draw_grid()
+    }
+
     fn conflict_command(&mut self, id: CommandId) -> Option<Vec<Step>> {
         use CommandId as C;
         use postio_model::calendar::{ConflictResolution, ConflictSide};

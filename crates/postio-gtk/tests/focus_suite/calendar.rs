@@ -1607,3 +1607,30 @@ pub fn p_opens_propose_a_time_with_free_times() {
         );
     });
 }
+
+pub fn clicking_a_cell_of_the_table_chooses_that_side() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        conflicted(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let _ = plan_on(&window).await;
+        support::keys(&window, &["Return"]);
+        assert!(crate::settle_until(async || says(&window, "[Next up]")).await);
+
+        let theirs = window
+            .calendar()
+            .and_then(|calendar| calendar.grid().conflict_cell("Next one"))
+            .expect("their title is a cell");
+        support::click(&window, &theirs, 1);
+
+        assert!(
+            crate::settle_until(async || says(&window, "[Next one]")).await,
+            "a click chooses their title: {:?}",
+            conflict_said(&window)
+        );
+    });
+}
