@@ -163,7 +163,6 @@ struct Applied {
 }
 
 impl Applied {
-    /// What an open message's header card shows (a signature's trust) moves with these only.
     fn changes_authenticity(kind: UndoKind) -> bool {
         matches!(
             kind,
@@ -4711,8 +4710,6 @@ mod tests {
 
     #[tokio::test]
     async fn a_dwell_mark_changes_the_row_and_leaves_the_authenticity_alone() {
-        // The open pane re-reads a message (body and all) when its authenticity changes; a flag is
-        // not that, so reading by dwell must not announce it (#2542).
         let world = world().await;
         let message = world.message(world.inbox, &[]).await;
         world.drained().await;

@@ -48,8 +48,7 @@ pub enum Event {
         account: AccountId,
         messages: Vec<MessageId>,
     },
-    /// Sent with `MessagesChanged` when a key decision moved what an open message's header card
-    /// shows, so the pane that holds the body need not re-read it for a flag (#2542).
+    /// Sent with `MessagesChanged` when a key decision moved a header card's trust mark (#2542).
     AuthenticityChanged {
         account: AccountId,
         messages: Vec<MessageId>,
