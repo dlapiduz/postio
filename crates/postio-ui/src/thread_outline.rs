@@ -188,6 +188,11 @@ pub fn menu(keymap: &Keymap, muted: bool, can_split: bool) -> ThreadMenuView {
                         None,
                     ),
                     mute,
+                    entry(
+                        CommandId::Print,
+                        "Print the thread",
+                        Some("The whole thread, as it reads"),
+                    ),
                 ],
             },
             MenuGroup {
@@ -333,6 +338,7 @@ mod tests {
         let delete_this = keymap
             .binding(CommandId::DeleteThisMessage)
             .map(str::to_owned);
+        let print = keymap.binding(CommandId::Print).map(str::to_owned);
         let menu = menu(keymap, false, true);
         let groups: Vec<_> = menu.groups.iter().map(|g| g.title.as_str()).collect();
         assert_eq!(groups, ["Whole thread", "This message only"]);
@@ -350,6 +356,7 @@ mod tests {
                 ("Forward the whole thread", Some("f, 2")),
                 ("Reply to the latest message", Some("alt+e")),
                 ("Mute thread", Some("m")),
+                ("Print the thread", print.as_deref()),
             ]
         );
         assert_eq!(

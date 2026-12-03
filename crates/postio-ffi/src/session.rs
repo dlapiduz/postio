@@ -1860,79 +1860,18 @@ impl Session {
         let Ok(connection) = database.connect().await else {
             return empty;
         };
-        let repository = postio_storage::repository::MessageRepository::new(&connection);
-        let accounts = postio_storage::repository::AccountRepository::new(&connection);
         let offline = self.offline.load(std::sync::atomic::Ordering::SeqCst);
-        let mut own: std::collections::HashMap<postio_model::ids::AccountId, Vec<String>> =
-            std::collections::HashMap::new();
-        let newest = rows.last().map(|row| row.id);
-        let many = rows.len() > 1;
-
-        let mut messages = Vec::with_capacity(rows.len());
-        let mut caveats: Vec<Option<String>> = Vec::with_capacity(rows.len());
-        for row in &rows {
-            let id = postio_model::ids::MessageId::new(row.id);
-            let Ok(Some(stored)) = repository.get(id).await else {
-                continue;
-            };
-            if let std::collections::hash_map::Entry::Vacant(slot) = own.entry(stored.account_id) {
-                let addresses = match accounts.get(stored.account_id).await {
-                    Ok(Some(account)) => std::iter::once(account.address.address.to_lowercase())
-                        .chain(
-                            account
-                                .identities
-                                .iter()
-                                .map(|identity| identity.address.address.to_lowercase()),
-                        )
-                        .collect(),
-                    _ => Vec::new(),
-                };
-                slot.insert(addresses);
-            }
-            let from = stored.from.first();
-            let address = from.map(|from| from.address.clone()).unwrap_or_default();
-            let mine = own
-                .get(&stored.account_id)
-                .is_some_and(|own| own.contains(&address.to_lowercase()));
-            let (body, broken) = match postio_session::reading::load_body_or_reason(
-                &connection,
-                id,
-                offline,
-            )
-            .await
-            {
-                postio_session::reading::Body::Ready {
-                    body,
-                    encoding_problems,
-                    ..
-                } => (Some(body), encoding_problems),
-                _ => (None, false),
-            };
-            caveats.push(postio_ui::reader::document::decode_caveat(broken).map(str::to_owned));
-            let absent = body.is_none();
-            let latest = newest == Some(row.id);
-            messages.push(postio_ui::reader::thread::ThreadMessage {
-                scope: row.id.to_string(),
-                sender: from.and_then(|from| from.name.clone()).unwrap_or_else(|| {
-                    if address.is_empty() {
-                        "Unknown sender".to_owned()
-                    } else {
-                        address.clone()
-                    }
-                }),
-                address,
-                when: postio_ui::row::timestamp(stored.received_at, now.clone()),
-                recipients: postio_ui::reader::header::recipient_line(&stored.to),
-                cc: postio_ui::reader::header::recipient_line(&stored.cc),
-                preview: stored.preview.clone().unwrap_or_default(),
-                expanded: !absent || latest,
-                absent,
-                latest: latest && many,
-                draft: row.send_state.is_some(),
-                mine,
-                body: body.unwrap_or_default(),
-            });
-        }
+        let ids: Vec<(postio_model::ids::MessageId, bool)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    postio_model::ids::MessageId::new(row.id),
+                    row.send_state.is_some(),
+                )
+            })
+            .collect();
+        let postio_session::thread_messages::Gathered { messages, caveats } =
+            postio_session::thread_messages::gather(&connection, &ids, offline, now).await;
 
         let chosen: std::collections::HashMap<String, postio_ui::reader::document::Rendering> =
             reduced

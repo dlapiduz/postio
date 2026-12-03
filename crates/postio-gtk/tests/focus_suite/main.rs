@@ -78,6 +78,7 @@ mod places;
 mod places_fit;
 mod places_folder_verbs;
 mod pointer_pairs;
+mod printing;
 mod proposals;
 mod read_on_dwell;
 mod reader_spawns_no_web_process;
@@ -275,8 +276,8 @@ const CASES: &[(&str, fn())] = &[
         calendar::deleting_one_of_a_series_says_what_each_choice_does as fn(),
     ),
     (
-        "calendar::clicking_a_cell_of_the_table_chooses_that_side",
-        calendar::clicking_a_cell_of_the_table_chooses_that_side as fn(),
+        "calendar::clicking_a_cell_chooses_that_side_after_the_same_screen_is_shown_again",
+        calendar::clicking_a_cell_chooses_that_side_after_the_same_screen_is_shown_again as fn(),
     ),
     (
         "calendar::return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs",
@@ -346,6 +347,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves",
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
+    ),
+    (
+        "printing::ctrl_p_prints_the_row_s_conversation",
+        printing::ctrl_p_prints_the_row_s_conversation as fn(),
     ),
     (
         "contacts::i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_closes",

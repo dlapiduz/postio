@@ -36,7 +36,10 @@ public struct CalendarScreen: View {
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
             .overlay(alignment: .top) {
-                if let quickAdd = model.quickAdd {
+                if let editor = model.editor {
+                    EventEditorCardView(model: model, view: editor)
+                        .padding(.top, 40)
+                } else if let quickAdd = model.quickAdd {
                     QuickAddCardView(model: model, view: quickAdd)
                         .padding(.top, 40)
                 }

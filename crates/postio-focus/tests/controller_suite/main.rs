@@ -32,6 +32,7 @@ mod keys;
 mod last_place;
 mod live_reply;
 mod pickers;
+mod print;
 mod proposals;
 mod results;
 mod search_support;
