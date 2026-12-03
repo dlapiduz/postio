@@ -714,6 +714,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::Print,
+        title: "Print…",
+        default_binding: "mod+p",
+        contexts: ctx(MESSAGE_SURFACES),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::OpenAttachmentOrLink,
         title: "Open attachment or link…",
         default_binding: "A",

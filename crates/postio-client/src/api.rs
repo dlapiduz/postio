@@ -180,6 +180,7 @@ impl Req {
             Req::SavedCounts { .. } => "SavedCounts",
             Req::MarkSeen(_) => "MarkSeen",
             Req::StoredBody(_) => "StoredBody",
+            Req::PrintMessages(_) => "PrintMessages",
             Req::ExportMessages(_) => "ExportMessages",
             Req::Account(_) => "Account",
             Req::Discover { .. } => "Discover",
@@ -1750,6 +1751,19 @@ impl Client {
     ) -> Result<postio_model::MessageBody, StoreError> {
         self.read(Req::StoredBody(message), "a body", only!(Resp::StoredBody))
             .await
+    }
+
+    pub async fn print_messages(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::PrintMessages, StoreError> {
+        self.read(
+            Req::PrintMessages(message),
+            "a conversation to print",
+            only!(Resp::PrintMessages),
+        )
+        .await
+        .map(|printed| *printed)
     }
 
     pub async fn export_messages(
