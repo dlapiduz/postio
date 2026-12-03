@@ -731,6 +731,23 @@ jobs:
           --archive-file "$RUNNER_TEMP/storyboard-tests.tar.zst"
           --workspace-remap "$GITHUB_WORKSPACE"
 
+  # A skipped matrix job reports under its literal name, so the shards cannot be required; this
+  # one can. `always()`: a skipped required check proves nothing while looking like it did.
+  storyboards-summary:
+    name: Storyboards
+    needs: [changes, storyboards-build, storyboards]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if a storyboard job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
+
   # The macOS half (ADR 0019 Q7): `postio-ffi` proves the seam on Linux; macOS adds the Swift, the
   # bindings output and the link.
   # Gated on `macos`, not `rust`: a Swift-only change skips the workspace suite, and a `postio-ffi`
