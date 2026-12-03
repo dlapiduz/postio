@@ -639,8 +639,9 @@ jobs:
           -E 'test(/^registry_parity::/)'
 
   # Focus's two storyboard passes (`every_command`, `storyboard_catalogue`), for a diff to the
-  # registry, the GTK crates or `storyboards/` (ADR 0051): one build, four shards, as the nightly
-  # runs them. `profile.ci-storyboards` is the one definition of what they select; the steps mirror
+  # registry, the GTK crates or `storyboards/` (ADR 0051): one build, eight shards. A shard is its
+  # setup plus its share of the cases, and the PR waits for the slowest; the nightly keeps four.
+  # `profile.ci-storyboards` is the one definition of what they select; the steps mirror
   # `nightly.yml`'s, so change both.
   storyboards-build:
     name: Build the storyboard passes
@@ -685,14 +686,14 @@ jobs:
           if-no-files-found: error
 
   storyboards:
-    name: Storyboard passes (${{ matrix.shard }}/4)
+    name: Storyboard passes (${{ matrix.shard }}/8)
     needs: [changes, storyboards-build]
     if: needs.changes.outputs.storyboards == 'yes'
     runs-on: ubuntu-26.04
     strategy:
       fail-fast: false
       matrix:
-        shard: [1, 2, 3, 4]
+        shard: [1, 2, 3, 4, 5, 6, 7, 8]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/python
@@ -725,7 +726,7 @@ jobs:
       - name: cargo nextest run --profile ci-storyboards
         env:
           POSTIO_TEST_PATIENCE: "3"
-          POSTIO_STORYBOARD_SHARD: ${{ matrix.shard }}/4
+          POSTIO_STORYBOARD_SHARD: ${{ matrix.shard }}/8
         run: >-
           dbus-run-session -- cargo nextest run --profile ci-storyboards
           --archive-file "$RUNNER_TEMP/storyboard-tests.tar.zst"
