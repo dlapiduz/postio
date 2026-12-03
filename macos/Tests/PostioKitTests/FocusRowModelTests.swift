@@ -21,7 +21,8 @@ import Testing
         heading: String = "Today · Saturday 26 September",
         time: String = "15:51",
         pills: [LabelPillFfi] = [],
-        marker: MarkerLineFfi? = nil
+        marker: MarkerLineFfi? = nil,
+        blockedBadge: String? = nil
     ) -> FocusRowFfi {
         FocusRowFfi(
             kind: kind,
@@ -35,7 +36,7 @@ import Testing
             dayHeading: heading,
             unread: unread,
             countBadge: nil,
-            blockedBadge: nil,
+            blockedBadge: blockedBadge,
             hasAttachments: false,
             sendState: nil,
             pills: pills,
@@ -198,6 +199,13 @@ import Testing
         #expect(model.marker?.automated == true)
         #expect(model.accessibilityLabel.contains("To-do from an automated sender Fri 2 Oct"))
         #expect(!model.accessibilityLabel.contains(", To-do Fri"))
+    }
+
+    @Test func aBlockedSendersRowWearsTheBlockedWordAndNoOtherRowDoes() {
+        let blocked = FocusRowModel(Self.row(blockedBadge: "blocked"), binding: Self.binding)
+        #expect(blocked.blockedBadge == "blocked")
+        #expect(blocked.accessibilityLabel.contains("blocked"))
+        #expect(FocusRowModel(Self.row(), binding: Self.binding).blockedBadge == nil)
     }
 
     @Test func unreadIsBold() {
