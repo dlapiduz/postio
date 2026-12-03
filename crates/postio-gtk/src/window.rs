@@ -126,6 +126,7 @@ mod imp {
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
         pub reading: RefCell<Option<Rc<crate::open::OpenMessage>>>,
+        pub last_heard_active: Cell<bool>,
         pub reading_pane: RefCell<Option<Rc<crate::reading_pane::ReadingPane>>>,
         pub split: RefCell<Option<gtk::Box>>,
         pub placement: Cell<postio_ui::focus_dialog::Placement>,
@@ -228,6 +229,7 @@ mod imp {
                 list_or_empty: RefCell::default(),
                 empty: RefCell::default(),
                 reading: RefCell::default(),
+                last_heard_active: Cell::new(true),
                 reading_pane: RefCell::default(),
                 split: RefCell::default(),
                 placement: Cell::default(),
@@ -5110,6 +5112,7 @@ impl FocusWindow {
                     move |_| window.focus_cursor_soon()
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
+                reading.set_window_active(self.imp().last_heard_active.get());
                 reading.set_accounts(
                     self.imp()
                         .facts
@@ -6137,6 +6140,7 @@ impl FocusWindow {
     }
 
     pub fn focus_changed(&self, active: bool) {
+        self.imp().last_heard_active.set(active);
         if active && let Some(pane) = self.pane() {
             pane.feed().input(postio_focus::Input::WindowFocused(
                 postio_focus::Window::Main,
