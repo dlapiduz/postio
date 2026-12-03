@@ -297,6 +297,10 @@ public final class PostioSession {
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
 
+    public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
+
+    public func focusQuickAddNextCalendar() { inner.focusQuickAddNextCalendar() }
+
     public func focusSections() -> [SectionTabFfi] { inner.focusSections() }
 
     public func focusContactsRow(_ index: UInt32) -> ContactRowViewFfi? {
