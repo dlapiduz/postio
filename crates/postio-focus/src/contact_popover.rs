@@ -186,6 +186,7 @@ impl FocusController {
         arrival: Option<ContactArrival>,
         rows: &dyn Rows,
     ) -> Vec<Step> {
+        let stamp = self.stamp();
         let Some(popover) = self.contact_popover.as_mut() else {
             return Vec::new();
         };
@@ -196,6 +197,7 @@ impl FocusController {
             return Vec::new();
         }
         glance.arrival = arrival;
+        popover.stamp = stamp;
         let address = popover.address.clone();
         let command = Command::ContactSetArrival {
             address: address.clone(),
