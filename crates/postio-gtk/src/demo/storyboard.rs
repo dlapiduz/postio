@@ -518,7 +518,7 @@ async fn acting(
     } else {
         config
     };
-    let mut started = super::start(database, account, &config, &config_path(name), size)?;
+    let mut started = super::start(database, account, &config, &config_path(name), size, seed)?;
     if seed == Seed::Proposal {
         started
             .session
