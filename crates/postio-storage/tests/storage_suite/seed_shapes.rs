@@ -221,3 +221,27 @@ async fn a_copy_of_a_seeded_store_is_the_same_mail_and_its_own() {
         "a write to the copy leaves the template alone"
     );
 }
+
+#[tokio::test]
+async fn a_scratch_store_starts_from_the_kept_schema_file_and_stays_its_own() {
+    let first = test_support::memory().await;
+    assert!(
+        test_support::schema_file().is_file(),
+        "the first store leaves its migrated file for the next"
+    );
+    let second = test_support::memory().await;
+    let connection = first.connect().await.expect("checkout");
+    postio_storage::sql::execute(&connection, "CREATE TABLE only_in_first (x)", ())
+        .await
+        .expect("a write");
+    let other = second.connect().await.expect("checkout");
+    let tables = count(
+        &other,
+        "SELECT count(*) FROM sqlite_schema WHERE name = 'only_in_first'",
+    )
+    .await;
+    assert_eq!(
+        tables, 0,
+        "a write to one scratch store never reaches another"
+    );
+}

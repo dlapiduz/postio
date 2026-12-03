@@ -306,3 +306,16 @@ fn the_results_tabs_move_off_the_section_keys() {
         assert_eq!(registry::get(id).default_binding, key, "{id}");
     }
 }
+
+#[test]
+fn the_keyboard_sheet_opens_from_both_calendar_contexts() {
+    let keymap = Keymap::resolve_on(&KeyBindings::default(), Platform::Freedesktop);
+
+    for context in CALENDAR {
+        assert_eq!(
+            keymap.command_for(*context, "?"),
+            Some(postio_core::ActionId::Builtin(CommandId::CheatSheet)),
+            "? in {context:?}"
+        );
+    }
+}

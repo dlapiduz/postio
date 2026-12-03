@@ -17,6 +17,7 @@ mod delete_folder;
 mod drag_reclaim;
 mod event_fanout;
 mod focus_contacts;
+mod folder_budget;
 mod formatted_send;
 mod handoff;
 mod header_index_pass;

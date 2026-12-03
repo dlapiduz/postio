@@ -7,6 +7,10 @@ public protocol CalendarEngine: AnyObject {
     func focusCalendarPickDay(_ day: Int32)
     func focusQuickAddTyped(_ text: String)
     func focusQuickAddNextCalendar()
+    func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String)
+    func focusEventEditorScope(_ scope: EditScopeFfi)
+    func focusEventEditorTellGuests(_ on: Bool)
+    func focusEventEditorNextOffer()
     func focusSections() -> [SectionTabFfi]
     func invoke(_ id: String)
 }
@@ -88,6 +92,26 @@ public final class CalendarModel {
     public func quickAddNextCalendar() {
         guard quickAdd != nil else { return }
         engine.focusQuickAddNextCalendar()
+    }
+
+    public func editorTyped(_ field: EditorFieldFfi, _ text: String) {
+        guard editor != nil else { return }
+        engine.focusEventEditorTyped(field, text)
+    }
+
+    public func editorScope(_ scope: EditScopeFfi) {
+        guard editor != nil else { return }
+        engine.focusEventEditorScope(scope)
+    }
+
+    public func editorTellGuests(_ on: Bool) {
+        guard editor != nil else { return }
+        engine.focusEventEditorTellGuests(on)
+    }
+
+    public func editorNextOffer() {
+        guard editor != nil else { return }
+        engine.focusEventEditorNextOffer()
     }
 
     public func run(_ command: String) {

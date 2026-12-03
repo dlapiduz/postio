@@ -1608,7 +1608,7 @@ pub fn p_opens_propose_a_time_with_free_times() {
     });
 }
 
-pub fn clicking_a_cell_of_the_table_chooses_that_side() {
+pub fn clicking_a_cell_chooses_that_side_after_the_same_screen_is_shown_again() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -1625,12 +1625,60 @@ pub fn clicking_a_cell_of_the_table_chooses_that_side() {
             .calendar()
             .and_then(|calendar| calendar.grid().conflict_cell("Next one"))
             .expect("their title is a cell");
+        window
+            .calendar()
+            .expect("the calendar")
+            .grid()
+            .test_show_again();
         support::click(&window, &theirs, 1);
 
         assert!(
             crate::settle_until(async || says(&window, "[Next one]")).await,
             "a click chooses their title: {:?}",
             conflict_said(&window)
+        );
+    });
+}
+
+pub fn question_mark_opens_the_key_map_from_the_calendar() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        plan_on(&window).await;
+
+        support::press(&window, "question", gtk::gdk::ModifierType::SHIFT_MASK);
+
+        assert!(
+            crate::settle_until(async || window.key_map().is_some()).await,
+            "? teaches the keys wherever the person is"
+        );
+        let titles = || -> Vec<String> {
+            let Some(dialog) = window.key_map() else {
+                return Vec::new();
+            };
+            support::with_class(&dialog, "focus-keymap-row")
+                .iter()
+                .map(|row| support::texts(&support::only(row, "focus-keymap-title")).join(" "))
+                .collect()
+        };
+        assert!(
+            crate::settle_until(async || titles().iter().any(|title| title == "Reschedule")).await,
+            "the calendar's own keys are on it: {:?}",
+            titles()
+        );
+        let dialog = window.key_map().expect("the key map");
+        let groups: Vec<String> = support::with_class(&dialog, "focus-keymap-group-title")
+            .iter()
+            .map(|title| support::texts(title).join(" "))
+            .collect();
+        assert_eq!(
+            groups.first().map(String::as_str),
+            Some("Calendar"),
+            "the place the person is in comes first: {groups:?}"
         );
     });
 }
