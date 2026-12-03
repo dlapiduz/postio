@@ -13,9 +13,13 @@ struct CalendarModelTests {
         var invoked: [String] = []
         var calendarShown = false
         var asked = 0
+        var quickAddTyped: [String] = []
+        var quickAddNextCalendarCount = 0
         func focusCalendarWidth(_ width: Double) { widths.append(width) }
         func focusCalendarPick(_ id: String) { picks.append(id) }
         func focusCalendarPickDay(_ day: Int32) { days.append(day) }
+        func focusQuickAddTyped(_ text: String) { quickAddTyped.append(text) }
+        func focusQuickAddNextCalendar() { quickAddNextCalendarCount += 1 }
         func focusSections() -> [SectionTabFfi] {
             asked += 1
             return [
@@ -140,5 +144,31 @@ struct CalendarModelTests {
         #expect(model.isOpen)
         model.apply(.focusCalendarWindow(open: false))
         #expect(model.shownInMain)
+    }
+
+    @Test func quickAddArrivesWithTheSheetsEventAndClearsOnAnEmptyOne() {
+        let model = CalendarModel(engine: Engine())
+        #expect(model.quickAdd == nil)
+        let open = QuickAddFfi(text: "Lunch", rows: [], strip: nil, keys: [])
+        #expect(model.apply(.focusCalendarSheets(editor: nil, quickAdd: open)))
+        #expect(model.quickAdd == open)
+        #expect(model.apply(.focusCalendarSheets(editor: nil, quickAdd: nil)))
+        #expect(model.quickAdd == nil)
+    }
+
+    @Test func typingAndTabReachTheEngineOnlyWhileQuickAddIsOpen() {
+        let engine = Engine()
+        let model = CalendarModel(engine: engine)
+        model.quickAddTyped("Lunch")
+        model.quickAddNextCalendar()
+        #expect(engine.quickAddTyped.isEmpty, "nothing to type while quick add is not open")
+        #expect(engine.quickAddNextCalendarCount == 0)
+
+        model.apply(.focusCalendarSheets(
+            editor: nil, quickAdd: QuickAddFfi(text: "", rows: [], strip: nil, keys: [])))
+        model.quickAddTyped("Lunch")
+        model.quickAddNextCalendar()
+        #expect(engine.quickAddTyped == ["Lunch"])
+        #expect(engine.quickAddNextCalendarCount == 1)
     }
 }
