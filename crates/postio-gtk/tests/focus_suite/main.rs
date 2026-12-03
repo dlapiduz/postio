@@ -37,8 +37,10 @@ mod every_command;
 mod filtered;
 mod first_run;
 mod first_sync_skeleton;
+mod folder_counts;
 mod folder_sync;
 mod footers;
+mod formatting_picker;
 mod forward_carried;
 mod gmail_keys;
 mod harness;
@@ -125,6 +127,18 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves",
+        first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves as fn(),
+    ),
+    (
+        "folder_counts::the_move_picker_and_the_places_count_a_folder_alike",
+        folder_counts::the_move_picker_and_the_places_count_a_folder_alike as fn(),
+    ),
+    (
+        "first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row",
+        first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row as fn(),
+    ),
     (
         "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
         first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
@@ -224,6 +238,14 @@ const CASES: &[(&str, fn())] = &[
         calendar::mod_e_on_a_guest_s_event_says_what_a_guest_may_change as fn(),
     ),
     (
+        "calendar::r_offers_free_times_and_fills_the_first",
+        calendar::r_offers_free_times_and_fills_the_first as fn(),
+    ),
+    (
+        "calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser",
+        calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser as fn(),
+    ),
+    (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),
@@ -269,12 +291,24 @@ const CASES: &[(&str, fn())] = &[
         calendar::the_invitation_popover_names_the_mail_it_came_in as fn(),
     ),
     (
+        "calendar::return_twice_on_an_invitation_opens_its_mail",
+        calendar::return_twice_on_an_invitation_opens_its_mail as fn(),
+    ),
+    (
+        "calendar::y_answers_an_invitation_that_came_only_by_sync",
+        calendar::y_answers_an_invitation_that_came_only_by_sync as fn(),
+    ),
+    (
         "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
         calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
     ),
     (
         "calendar::settings_calendars_marks_the_calendar_new_events_go_to",
         calendar::settings_calendars_marks_the_calendar_new_events_go_to as fn(),
+    ),
+    (
+        "calendar::settings_turns_an_account_s_calendars_off_after_asking",
+        calendar::settings_turns_an_account_s_calendars_off_after_asking as fn(),
     ),
     (
         "calendar::add_account_in_calendar_turns_on_a_mail_account_s_calendars",
@@ -311,8 +345,8 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
-        "contacts::blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list",
-        contacts::blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list
+        "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows",
+        contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows
             as fn(),
     ),
     (
@@ -687,8 +721,8 @@ const CASES: &[(&str, fn())] = &[
         compose::a_send_says_it_was_queued_and_undo_takes_it_back as fn(),
     ),
     (
-        "compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows",
-        compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows as fn(),
+        "compose::the_heading_key_and_its_markdown_make_a_heading",
+        compose::the_heading_key_and_its_markdown_make_a_heading as fn(),
     ),
     (
         "invitations::the_open_invitation_s_card_answers_with_its_keys",
@@ -1229,6 +1263,10 @@ const CASES: &[(&str, fn())] = &[
         offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once as fn(),
     ),
     (
+        "formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2",
+        formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2 as fn(),
+    ),
+    (
         "remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps",
         remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps as fn(),
     ),
@@ -1708,6 +1746,36 @@ pub fn settle() {
             );
         }
     });
+}
+
+/// Layout waits on the frame clock, which `settle` cannot run: sizes read before it are stale.
+pub async fn settle_frames(widget: &impl gtk::prelude::IsA<gtk::Widget>, frames: i64) -> bool {
+    use gtk::prelude::*;
+    let Some(clock) = widget.frame_clock() else {
+        return false;
+    };
+    let wanted = clock.frame_counter() + frames;
+    settle_until(async || {
+        widget.queue_draw();
+        clock.frame_counter() >= wanted
+    })
+    .await
+}
+
+/// The store's counters are process-wide, and the app's startup work opens connections and reads
+/// bodies on worker threads: a reading taken before it ends counts it. False if it never ends.
+pub async fn store_quiet() -> bool {
+    use postio_storage::test_support::counting::{body_loads, checkouts};
+    let seen = std::cell::Cell::new(((checkouts(), body_loads()), std::time::Instant::now()));
+    settle_until_within(std::time::Duration::from_secs(30), async || {
+        let (counts, since) = seen.get();
+        if (checkouts(), body_loads()) != counts {
+            seen.set(((checkouts(), body_loads()), std::time::Instant::now()));
+            return false;
+        }
+        since.elapsed() >= std::time::Duration::from_secs(2)
+    })
+    .await
 }
 
 pub async fn settle_for(least: std::time::Duration) {

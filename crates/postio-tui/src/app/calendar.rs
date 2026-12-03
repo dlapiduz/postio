@@ -229,12 +229,15 @@ mod tests {
                 stamp: *stamp,
                 answer: Ok((vec![work.clone()], vec![account.clone()])),
             }),
-            Request::CalendarSync => Some(Reply::CalendarSync(Ok(vec![CalendarSync {
-                account: account.id,
-                synced_at: None,
-                trouble: None,
-                queued: Vec::new(),
-            }]))),
+            Request::CalendarSync { stamp } => Some(Reply::CalendarSync {
+                stamp: *stamp,
+                answer: Ok(vec![CalendarSync {
+                    account: account.id,
+                    synced_at: None,
+                    trouble: None,
+                    queued: Vec::new(),
+                }]),
+            }),
             Request::CalendarOffers => Some(Reply::CalendarOffers(Ok(vec![other.clone()]))),
             _ => None,
         });
@@ -250,7 +253,7 @@ mod tests {
             synced.iter().any(|effect| matches!(
                 effect,
                 crate::app::Effect::Focus {
-                    request: Request::SyncCalendarsNow,
+                    request: Request::SyncCalendarsNow { .. },
                     ..
                 }
             )),
@@ -276,7 +279,10 @@ mod tests {
         let serve = |app: &mut App, sync: CalendarSync| {
             let heard = update(app, Input::Host(postio_core::Event::CalendarChanged));
             serve_focus(app, heard, |request| match request {
-                Request::CalendarSync => Some(Reply::CalendarSync(Ok(vec![sync.clone()]))),
+                Request::CalendarSync { stamp } => Some(Reply::CalendarSync {
+                    stamp: *stamp,
+                    answer: Ok(vec![sync.clone()]),
+                }),
                 Request::Calendars { stamp } => Some(Reply::Calendars {
                     stamp: *stamp,
                     answer: Ok((Vec::new(), vec![account.clone()])),
@@ -331,6 +337,7 @@ mod tests {
                     role: postio_model::calendar::EventRole::Alone,
                     invitation: None,
                     related: Vec::new(),
+                    call: None,
                 }))),
             }),
             _ => None,
@@ -386,6 +393,7 @@ mod tests {
                     role: postio_model::calendar::EventRole::Alone,
                     invitation: None,
                     related: Vec::new(),
+                    call: None,
                 }))),
             }),
             _ => None,
@@ -496,6 +504,7 @@ mod tests {
                     role: role.clone(),
                     invitation: None,
                     related: Vec::new(),
+                    call: None,
                 }))),
             }),
             _ => None,

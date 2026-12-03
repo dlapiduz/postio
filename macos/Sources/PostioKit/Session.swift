@@ -287,6 +287,12 @@ public final class PostioSession {
             event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
     }
 
+    /// Writes the store and enqueues through the controller, as a key would: works offline, needs
+    /// no open window.
+    public func newMailPressed(_ action: NewMailActionFfi, messages: [Int64]) {
+        inner.newMailPressed(action: action, messages: messages)
+    }
+
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
@@ -426,6 +432,14 @@ public final class PostioSession {
     /// Safe to call repeatedly with the same answer: coming back online nudges a reconnect on the
     /// other side, and `NWPathMonitor` repeats itself.
     public func setOffline(_ offline: Bool) { inner.setOffline(offline: offline) }
+
+    @discardableResult
+    public func systemWillSleep() -> UInt32 { inner.systemWillSleep() }
+
+    /// Safe in a burst: an engine waits for the wake and network signals to settle, then checks
+    /// once.
+    @discardableResult
+    public func systemDidWake() -> UInt32 { inner.systemDidWake() }
 
     /// Read when a whole-view selection is made, not when a verb runs (#811). The default is the
     /// empty set, so `⌘A` in the unified list selects nothing until this is reported.

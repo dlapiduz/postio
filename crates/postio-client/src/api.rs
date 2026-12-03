@@ -121,6 +121,7 @@ impl Req {
             Req::SnoozeReminder { .. } => "SnoozeReminder",
             Req::CalendarOffers => "CalendarOffers",
             Req::TurnOnCalendars(_) => "TurnOnCalendars",
+            Req::TurnOffCalendars(_) => "TurnOffCalendars",
             Req::OccurrencesIn { .. } => "OccurrencesIn",
             Req::EventConflict(_) => "EventConflict",
             Req::ResolveConflict { .. } => "ResolveConflict",
@@ -770,6 +771,21 @@ impl Client {
         .await
     }
 
+    pub async fn turn_off_calendars(
+        &self,
+        account: postio_model::ids::AccountId,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::TurnOffCalendars(account),
+            "turning an account's calendars off",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
     pub async fn calendar_offers(
         &self,
     ) -> Result<Vec<postio_model::calendar::CalendarOffer>, StoreError> {
@@ -921,11 +937,10 @@ impl Client {
             .await
     }
 
-    pub async fn set_last_place(&self, place: postio_model::LastPlace) -> Result<(), StoreError> {
-        self.read(Req::SetLastPlace(place), "the last place", |resp| {
-            matches!(resp, Resp::Done).then_some(())
-        })
-        .await
+    pub fn keep_last_place(&self, place: postio_model::LastPlace) {
+        let request = Req::SetLastPlace(place);
+        self.counts.record(request.family());
+        self.transport.post(request);
     }
 
     pub async fn contacts_filtered(

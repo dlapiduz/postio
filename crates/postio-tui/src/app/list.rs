@@ -113,6 +113,7 @@ impl App {
                 self.counts = Some(counts);
                 vec![Effect::Redraw]
             }
+            Intent::OpenInBrowser(link) => vec![Effect::OpenLink(link)],
             Intent::CalendarTrouble(line) => {
                 self.calendar_trouble = line;
                 vec![Effect::Redraw]

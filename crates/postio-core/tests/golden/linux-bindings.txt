@@ -110,7 +110,18 @@ divider	ctrl+alt+minus | alt+minus
 line_break	shift+Return
 table	ctrl+shift+t | alt+bar
 clear_formatting	ctrl+backslash | alt+backslash
+table_row_below	1
+table_row_above	2
+table_column_right	3
+table_column_left	4
+table_delete_row	5
+table_delete_column	6
+table_align_left	l
+table_align_center	c
+table_align_right	r
+table_delete	Delete
 paste_markdown	ctrl+alt+v | alt+V
+formatting	ctrl+alt+f | alt+F
 toggle_markdown_source	ctrl+alt+s
 attach_remote_image	ctrl+alt+i | alt+I
 undo	z | ctrl+z
@@ -267,6 +278,8 @@ tentative_invite	alt+y
 save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
 email_attendees	E
+reschedule_event	r
+join_call	ctrl+j
 calendars_popover	C
 toggle_calendar_1	1
 toggle_calendar_2	2

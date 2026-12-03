@@ -17,12 +17,16 @@ the registry.
 ## Rebinding
 
 Every binding is overridable from the `[keys]` section of
-`config.toml`, keyed by the command id in the last column:
+`config.toml`, keyed by the command id in the last column. A list
+replaces the command's default key, and may hold several; `[]` leaves
+the command with no key:
 
 ```toml
 [keys]
-archive = "w"
-first_message = "g g"
+archive = ["w"]
+first_message = ["g g"]
+prev_message = ["k", "p"]
+flag = []
 ```
 
 A chord joins modifiers to a key with `+` (`ctrl+k`); a sequence
@@ -157,7 +161,18 @@ command from inside a text field.
 | `shift+Return` | Line break | Composer (not the terminal) |  | `line_break` |
 | `ctrl+shift+t` or `alt+bar` | Table | Composer |  | `table` |
 | `ctrl+backslash` or `alt+backslash` | Clear formatting | Composer |  | `clear_formatting` |
+| `1` | Add row below | Table picker (not the terminal) |  | `table_row_below` |
+| `2` | Add row above | Table picker (not the terminal) |  | `table_row_above` |
+| `3` | Add column right | Table picker (not the terminal) |  | `table_column_right` |
+| `4` | Add column left | Table picker (not the terminal) |  | `table_column_left` |
+| `5` | Delete row | Table picker (not the terminal) |  | `table_delete_row` |
+| `6` | Delete column | Table picker (not the terminal) |  | `table_delete_column` |
+| `l` | Align column left | Table picker (not the terminal) |  | `table_align_left` |
+| `c` | Align column center | Table picker (not the terminal) |  | `table_align_center` |
+| `r` | Align column right | Table picker (not the terminal) |  | `table_align_right` |
+| `Delete` | Delete table | Table picker (not the terminal) |  | `table_delete` |
 | `ctrl+alt+v` or `alt+V` | Paste as Markdown | Composer (not the terminal) |  | `paste_markdown` |
+| `ctrl+alt+f` or `alt+F` | Formatting | Composer (not the terminal) |  | `formatting` |
 | `ctrl+alt+s` | Edit as Markdown or rich text | Composer (not the terminal) |  | `toggle_markdown_source` |
 | `ctrl+alt+i` or `alt+I` | Download and attach image | Composer |  | `attach_remote_image` |
 | `z` or `ctrl+z` | Undo | List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window |  | `undo` |
@@ -313,6 +328,8 @@ command from inside a text field.
 | `ctrl+s` | Save | Calendar, calendar window | Undoable | `save_event` |
 | `ctrl+Return` or `alt+Return` | Save and send | Calendar, calendar window | Undo briefly | `save_and_send_event` |
 | `E` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `r` | Reschedule | Calendar, calendar window (not the terminal) |  | `reschedule_event` |
+| `ctrl+j` | Join the call | Calendar, calendar window (not the terminal) |  | `join_call` |
 | `C` | Calendars… | Calendar, calendar window (not the terminal) |  | `calendars_popover` |
 | `1` | Show or hide calendar 1 | The Calendars popover (not the terminal) |  | `toggle_calendar_1` |
 | `2` | Show or hide calendar 2 | The Calendars popover (not the terminal) |  | `toggle_calendar_2` |

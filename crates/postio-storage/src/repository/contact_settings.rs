@@ -132,6 +132,19 @@ impl<'a> ContactSettingsRepository<'a> {
           ORDER BY c.id, a.id"
     }
 
+    pub async fn blocked_addresses(&self) -> Result<std::collections::HashSet<String>> {
+        let found: Vec<String> = sql::all_unbounded(
+            self.connection,
+            "SELECT a.address_normalized FROM contact_settings s
+               CROSS JOIN addresses a ON a.contact_id = s.contact_id
+              WHERE s.arrival = 'blocked'",
+            (),
+            |row| row.col(0),
+        )
+        .await?;
+        Ok(found.into_iter().collect())
+    }
+
     /// `app` or `paper`, if the person decided.
     pub async fn treatment_for(&self, address: &str) -> Result<Option<String>> {
         sql::first(

@@ -740,6 +740,9 @@ impl FocusController {
         if id == C::NewEvent {
             return Some(self.quick_open());
         }
+        if id == C::RescheduleEvent {
+            return Some(self.reschedule());
+        }
         if id == C::CalendarsPopover {
             self.grids.popover = true;
             let mut steps = self.read_calendars();
@@ -758,6 +761,7 @@ impl FocusController {
                 | C::MoveEvent
                 | C::DuplicateEvent
                 | C::EmailAttendees
+                | C::JoinCall
         ) {
             return None;
         }
@@ -877,7 +881,14 @@ impl FocusController {
                 };
                 self.calendar_verb(id, Some(mine))
             }
-            C::CheatSheet | C::OpenMessage => None,
+            C::OpenMessage => {
+                let message = grid.detail_of_ring().and_then(|detail| detail.invitation)?;
+                grid.invitation = false;
+                let mut steps = self.close_calendar();
+                steps.push(Step::Ask(Request::FindMessage(message)));
+                Some(steps)
+            }
+            C::CheatSheet => None,
             _ => {
                 grid.invitation = false;
                 None
@@ -903,14 +914,26 @@ impl FocusController {
             grid.answer_when_read = Some(id);
             return self.want_detail();
         };
-        let Some(answer) = postio_core::command::answer_invite(id, detail.invitation) else {
+        let answer = match detail.invitation {
+            Some(message) => postio_core::command::answer_invite(id, Some(message)),
+            None => {
+                let event = postio_model::calendar::EventTarget {
+                    occurrence: detail.entry.cursor(),
+                    recurrence_id: detail.entry.recurrence_id.clone(),
+                };
+                match id {
+                    CommandId::AcceptInvite => Some(postio_core::Command::AcceptEvent { event }),
+                    CommandId::DeclineInvite => Some(postio_core::Command::DeclineEvent { event }),
+                    CommandId::TentativeInvite => {
+                        Some(postio_core::Command::TentativeEvent { event })
+                    }
+                    _ => None,
+                }
+            }
+        };
+        let Some(answer) = answer else {
             return Vec::new();
         };
-        if detail.invitation.is_none() {
-            return vec![notice(
-                "That invitation came without its email, so Postio cannot answer it yet".to_owned(),
-            )];
-        }
         grid.invitation = false;
         let mut steps = self.verbs.post(answer);
         steps.extend(self.draw_grid());
@@ -1064,3 +1087,63 @@ fn notice(text: String) -> Step {
         kind: crate::ToastKind::Notice,
     })
 }
+
+impl FocusController {
+    fn reschedule(&mut self) -> Vec<Step> {
+        let Some(grid) = self.grids.state.as_ref() else {
+            return Vec::new();
+        };
+        let Some(entry) = grid.cursor.as_deref().and_then(|key| {
+            grid.found
+                .iter()
+                .find(|entry| screen::occurrence_key(entry) == key)
+                .cloned()
+        }) else {
+            return Vec::new();
+        };
+        let busy: Vec<_> = grid
+            .found
+            .iter()
+            .filter(|other| other.event != entry.event && !other.all_day)
+            .map(|other| (other.start, other.end))
+            .collect();
+        let Some((first_day, past_the_end)) = grid.read else {
+            return Vec::new();
+        };
+        let (read_from, read_to) = (first_instant_of(first_day), first_instant_of(past_the_end));
+        let length = entry.end.duration_since(entry.start);
+        let marks = postio_ui::calendar::quick_add::Marks::of(&self.grids.calendars.list);
+        let slots = postio_ui::calendar::slots::free_slots(
+            &busy,
+            length,
+            self.zoned_now().timestamp().max(read_from),
+            marks.work_hours,
+            &jiff::tz::TimeZone::system(),
+            usize::MAX,
+        )
+        .into_iter()
+        .filter(|start| *start != entry.start && *start + length <= read_to)
+        .take(RESCHEDULE_OFFERS)
+        .collect::<Vec<_>>();
+        if slots.is_empty() {
+            return vec![Step::Show(Intent::Toast {
+                text: "No free time of that length in the next two weeks".to_owned(),
+                kind: crate::ToastKind::Notice,
+            })];
+        }
+        let Some(mut steps) = self.calendar_verb(CommandId::MoveEvent, Some(entry.clone())) else {
+            return Vec::new();
+        };
+        if let Some(calendar) = self.calendar.as_mut() {
+            let mut mover = crate::event_editor::Editor::rescheduling(&entry, &slots);
+            if let Some(detail) = calendar.open.as_ref() {
+                mover.knowing(&detail.role);
+            }
+            calendar.editor = Some(mover);
+        }
+        steps.extend(self.draw_calendar());
+        steps
+    }
+}
+
+const RESCHEDULE_OFFERS: usize = 3;

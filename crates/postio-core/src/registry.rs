@@ -1322,10 +1322,99 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::TableRowBelow,
+        title: "Add row below",
+        default_binding: "1",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableRowAbove,
+        title: "Add row above",
+        default_binding: "2",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableColumnRight,
+        title: "Add column right",
+        default_binding: "3",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableColumnLeft,
+        title: "Add column left",
+        default_binding: "4",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDeleteRow,
+        title: "Delete row",
+        default_binding: "5",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDeleteColumn,
+        title: "Delete column",
+        default_binding: "6",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignLeft,
+        title: "Align column left",
+        default_binding: "l",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignCenter,
+        title: "Align column center",
+        default_binding: "c",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignRight,
+        title: "Align column right",
+        default_binding: "r",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDelete,
+        title: "Delete table",
+        default_binding: "Delete",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::PasteMarkdown,
         title: "Paste as Markdown",
         default_binding: "mod+alt+v",
         alternate_bindings: &["alt+V"],
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::Formatting,
+        title: "Formatting",
+        default_binding: "mod+alt+f",
+        alternate_bindings: &["alt+F"],
         contexts: Context::Composer.as_set(),
         requires: GRAPHICAL_MAIL,
         ..BASE
@@ -2672,6 +2761,22 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::RescheduleEvent,
+        title: "Reschedule",
+        default_binding: "r",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::JoinCall,
+        title: "Join the call",
+        default_binding: "mod+j",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::CalendarsPopover,
         title: "Calendars\u{2026}",
         default_binding: "C",
@@ -2918,39 +3023,6 @@ pub fn lookup_binding_on(
     })
 }
 
-/// `Some` names the command the rebind would silently shadow in a context the two share (#881).
-/// Scoped by context: commands may share a binding in disjoint contexts.
-pub fn binding_conflict(
-    command: CommandId,
-    proposed: &str,
-    bindings: &postio_config::KeyBindings,
-    platform: Platform,
-) -> Option<&'static CommandSpec> {
-    let mine = get(command);
-    let expanded = postio_config::keys::expand_mod(proposed, platform);
-    all().find(|other| {
-        other.id != command
-            && mine.contexts.intersects(other.contexts)
-            && binding_in_force(other, bindings, platform) == expanded
-    })
-}
-
-/// Built here, not asked of `postio-config`'s `KeyBindings`: it cannot see this registry and
-/// answered
-/// from a short table, so most commands read as unbound (#1227).
-fn binding_in_force(
-    spec: &CommandSpec,
-    bindings: &postio_config::KeyBindings,
-    platform: Platform,
-) -> String {
-    let raw = bindings
-        .overrides()
-        .get(spec.id.as_str())
-        .map(String::as_str)
-        .unwrap_or(spec.default_binding);
-    postio_config::keys::expand_mod(raw, platform)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionSpec {
     pub id: ActionId,
@@ -3020,6 +3092,8 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
                         | C::SaveEvent
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
+                        | C::RescheduleEvent
+                        | C::JoinCall
                         | C::CalendarsPopover
                         | C::ToggleCalendar1
                         | C::ToggleCalendar2
@@ -3114,7 +3188,7 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 30] = [
+    const NOT_ON_THE_MAC: [CommandId; 32] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
@@ -3127,6 +3201,8 @@ mod tests {
         CommandId::SaveEvent,
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
+        CommandId::RescheduleEvent,
+        CommandId::JoinCall,
         CommandId::CalendarsPopover,
         CommandId::ToggleCalendar1,
         CommandId::ToggleCalendar2,
@@ -3248,89 +3324,6 @@ mod tests {
                  serving different surfaces is what this issue found"
             );
         }
-    }
-
-    #[test]
-    fn rebinding_over_another_commands_binding_in_a_shared_context_is_a_conflict() {
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "k",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict.map(|spec| spec.id), Some(CommandId::PrevMessage));
-    }
-
-    #[test]
-    fn the_same_binding_in_disjoint_contexts_is_not_a_conflict() {
-        // Reusing a key across disjoint contexts is deliberate (`j` is three commands).
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "mod+i",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict, None);
-    }
-
-    #[test]
-    fn a_binding_nothing_else_uses_is_not_a_conflict() {
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "ctrl+shift+9",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict, None);
-    }
-
-    #[test]
-    fn a_command_config_has_no_default_for_still_holds_its_key() {
-        // #1227: the check asked a table that lacked `Flag`, so its key read as free.
-        let bindings = postio_config::KeyBindings::default();
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "s",
-                &bindings,
-                Platform::Freedesktop
-            )
-            .map(|spec| spec.id),
-            Some(CommandId::Flag),
-            "`s` is Flag's default and Flag shares a context with NextMessage"
-        );
-    }
-
-    #[test]
-    fn the_check_sees_overrides_not_just_defaults() {
-        let mut bindings = postio_config::KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert(CommandId::PrevMessage.as_str().to_owned(), "p".to_owned());
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "k",
-                &bindings,
-                Platform::Freedesktop
-            ),
-            None,
-            "k is free now that PrevMessage moved off it"
-        );
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "p",
-                &bindings,
-                Platform::Freedesktop
-            )
-            .map(|spec| spec.id),
-            Some(CommandId::PrevMessage),
-            "p is where PrevMessage actually lives now"
-        );
     }
 
     #[test]
@@ -3745,6 +3738,19 @@ mod tests {
     }
 
     #[test]
+    fn formatting_opens_the_picker_in_the_graphical_composer() {
+        let spec = get(CommandId::Formatting);
+        assert_eq!(spec.title, "Formatting");
+        assert_eq!(spec.default_binding, "mod+alt+f");
+        assert_eq!(spec.alternate_bindings, &["alt+F"]);
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "a picker the terminal cannot draw"
+        );
+    }
+
+    #[test]
     fn code_language_opens_its_picker_in_the_graphical_composer() {
         let spec = get(CommandId::CodeLanguage);
         assert_eq!(spec.title, "Code language");
@@ -3754,6 +3760,35 @@ mod tests {
             spec.requires, GRAPHICAL_MAIL,
             "a picker the terminal cannot draw"
         );
+    }
+
+    #[test]
+    fn the_table_pickers_ten_live_only_in_its_context() {
+        for (id, title, key) in [
+            (CommandId::TableRowBelow, "Add row below", "1"),
+            (CommandId::TableRowAbove, "Add row above", "2"),
+            (CommandId::TableColumnRight, "Add column right", "3"),
+            (CommandId::TableColumnLeft, "Add column left", "4"),
+            (CommandId::TableDeleteRow, "Delete row", "5"),
+            (CommandId::TableDeleteColumn, "Delete column", "6"),
+            (CommandId::TableAlignLeft, "Align column left", "l"),
+            (CommandId::TableAlignCenter, "Align column center", "c"),
+            (CommandId::TableAlignRight, "Align column right", "r"),
+            (CommandId::TableDelete, "Delete table", "Delete"),
+        ] {
+            let spec = get(id);
+            assert_eq!((spec.title, spec.default_binding), (title, key), "{id}");
+            assert_eq!(spec.contexts, Context::TablePicker.as_set(), "{id}");
+            assert_eq!(
+                spec.requires, GRAPHICAL_MAIL,
+                "{id}: a picker the terminal cannot draw"
+            );
+            assert_eq!(
+                lookup_binding(Context::TablePicker, key).map(|spec| spec.id),
+                Some(id),
+                "{key} in the table picker"
+            );
+        }
     }
 
     #[test]
@@ -3783,15 +3818,6 @@ mod tests {
             assert_eq!(spec.default_binding, digit);
             assert_eq!(spec.contexts, Context::Picker.as_set());
             assert_eq!(spec.requires, FOCUS_MAIL);
-        }
-    }
-
-    #[test]
-    fn no_held_formatting_command_is_registered() {
-        // Held for ADR 0039's native composer (spec 014 D8): a row nothing
-        // runs is a key that does nothing.
-        for held in ["formatting", "table_row_below", "table_delete"] {
-            assert!(held.parse::<CommandId>().is_err(), "`{held}` is registered");
         }
     }
 }

@@ -521,6 +521,7 @@ fn detail_as(role: postio_model::calendar::EventRole) -> postio_model::calendar:
         role,
         invitation: None,
         related: Vec::new(),
+        call: None,
     }
 }
 
@@ -984,6 +985,7 @@ fn capital_e_writes_to_the_ringed_event_s_people_once_each() {
         role: postio_model::calendar::EventRole::Alone,
         invitation: None,
         related: Vec::new(),
+        call: None,
     };
     let written = focus.handle_on(
         Input::Reply(
@@ -1379,6 +1381,7 @@ fn detail_of(
         role: postio_model::calendar::EventRole::Alone,
         invitation: invitation.map(postio_model::ids::MessageId::new),
         related: Vec::new(),
+        call: None,
     }
 }
 
@@ -1527,15 +1530,15 @@ fn toasts(effects: &[Effect]) -> Vec<String> {
 }
 
 #[test]
-fn an_invitation_that_came_without_mail_says_why_it_is_not_answered() {
+fn an_invitation_that_came_without_mail_is_answered_through_its_event() {
     let mut focus = gtk_invited();
     let asked = focus.handle_on(Input::Command(CommandId::AcceptInvite), &NoRows);
     let answered = read_detail(&mut focus, &asked, None);
-    assert!(posted(&answered).is_empty());
-    assert_eq!(
-        toasts(&answered),
-        ["That invitation came without its email, so Postio cannot answer it yet"]
-    );
+    let [postio_core::Command::AcceptEvent { event }] = &posted(&answered)[..] else {
+        panic!("one answer, through the event: {:?}", posted(&answered));
+    };
+    assert_eq!(event.occurrence.event, EventId::new(3));
+    assert!(toasts(&answered).is_empty(), "{:?}", toasts(&answered));
 }
 
 #[test]
@@ -1580,10 +1583,15 @@ fn trouble_shown(effects: &[Effect]) -> Option<Option<String>> {
         })
 }
 
-fn sync_asked(effects: &[Effect]) -> Option<Ticket> {
-    asks(effects).into_iter().find_map(|(ticket, request)| {
-        matches!(request, Request::CalendarSync | Request::SyncCalendarsNow).then_some(ticket)
-    })
+fn sync_asked(effects: &[Effect]) -> Option<(Ticket, u64)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::CalendarSync { stamp } | Request::SyncCalendarsNow { stamp } => {
+                Some((ticket, stamp))
+            }
+            _ => None,
+        })
 }
 
 fn broken_sync(account: postio_model::AccountId) -> postio_model::calendar::CalendarSync {
@@ -1610,9 +1618,15 @@ fn settings_shows_each_account_s_sync_and_sync_now_asks_the_host() {
     let mut focus = gtk();
     let account = postio_model::AccountId::new(7);
     let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
-    let ticket = sync_asked(&opened).expect("the pane reads each account's sync");
+    let (ticket, sync_stamp) = sync_asked(&opened).expect("the pane reads each account's sync");
     let answered = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![broken_sync(account)]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
         &NoRows,
     );
     let pane = settings_shown(&answered).expect("the pane is drawn");
@@ -1629,7 +1643,7 @@ fn settings_shows_each_account_s_sync_and_sync_now_asks_the_host() {
 
     let asked = focus.handle_on(Input::CalendarsSyncNow, &NoRows);
     assert!(
-        matches!(&asks(&asked)[..], [(_, Request::SyncCalendarsNow)]),
+        matches!(&asks(&asked)[..], [(_, Request::SyncCalendarsNow { .. })]),
         "Sync now is one request, never a wait: {:?}",
         asks(&asked)
     );
@@ -1640,9 +1654,15 @@ fn a_broken_account_is_named_in_the_toolbar_until_a_round_fixes_it() {
     let mut focus = gtk();
     let account = postio_model::AccountId::new(7);
     let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
-    let ticket = sync_asked(&heard).expect("a change reads the sync again");
+    let (ticket, sync_stamp) = sync_asked(&heard).expect("a change reads the sync again");
     let read = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![broken_sync(account)]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
         &NoRows,
     );
     assert_eq!(
@@ -1672,7 +1692,13 @@ fn a_broken_account_is_named_in_the_toolbar_until_a_round_fixes_it() {
     );
 
     let again = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![broken_sync(account)]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
         &NoRows,
     );
     assert_eq!(trouble_shown(&again), None, "said once, not every round");
@@ -1682,7 +1708,13 @@ fn a_broken_account_is_named_in_the_toolbar_until_a_round_fixes_it() {
         ..broken_sync(account)
     };
     let told = focus.handle_on(
-        Input::Reply(ticket, Reply::CalendarSync(Ok(vec![fixed]))),
+        Input::Reply(
+            ticket,
+            Reply::CalendarSync {
+                stamp: sync_stamp,
+                answer: Ok(vec![fixed]),
+            },
+        ),
         &NoRows,
     );
     assert_eq!(trouble_shown(&told), Some(None));
@@ -2002,4 +2034,206 @@ fn a_reminder_s_snooze_asks_the_host_to_remind_again_later() {
         "one snooze, for that alarm"
     );
     assert!(sections(&asked).is_empty(), "snoozing opens nothing");
+}
+
+#[test]
+fn r_offers_the_next_free_slots_of_the_event_s_length_and_return_moves_it_to_the_first() {
+    let mut focus = gtk();
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let mover = editor_of(&opened).expect("the move prompt, filled in");
+    let zone = jiff::tz::TimeZone::system();
+    let first = postio_ui::calendar::editor::start_text(local(9, 28, 11, 30), &zone);
+    assert!(
+        mover.fields.iter().any(|(field, text)| *field
+            == postio_ui::calendar::editor::EditorField::Starts
+            && *text == first),
+        "the first free half hour after now, with the 1:1 itself not in the way: {:?}",
+        mover.fields
+    );
+    assert_eq!(mover.suggestions.len(), 3, "{:?}", mover.suggestions);
+    assert!(
+        asks(&opened)
+            .iter()
+            .all(|(_, request)| !matches!(request, Request::Post(_))),
+        "nothing moves until it is confirmed"
+    );
+
+    let _ = read_as(
+        &mut focus,
+        &opened,
+        postio_model::calendar::EventRole::Alone,
+    );
+    let effects = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let [postio_core::Command::MoveEventTo { start, .. }] = &posted(&effects)[..] else {
+        panic!("one move: {:?}", posted(&effects));
+    };
+    assert_eq!(*start, local(9, 28, 11, 30));
+}
+
+#[test]
+fn r_never_offers_the_event_s_own_time_and_tab_steps_through_the_offers() {
+    let mut focus = gtk();
+    let zone = jiff::tz::TimeZone::system();
+    let _ = focus.handle_on(Input::Command(CommandId::NextMessage), &NoRows);
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let offers = editor_of(&opened).expect("the prompt").suggestions;
+    let own = postio_ui::calendar::editor::start_text(local(9, 28, 14, 0), &zone);
+    assert!(!offers.contains(&own), "{offers:?}");
+
+    let starts = |effects: &[Effect]| {
+        editor_of(effects)
+            .and_then(|view| {
+                view.fields
+                    .into_iter()
+                    .find(|(field, _)| *field == postio_ui::calendar::editor::EditorField::Starts)
+            })
+            .map(|(_, text)| text)
+    };
+    let second = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    assert_eq!(starts(&second).as_ref(), offers.get(1));
+    let _ = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    let wrapped = focus.handle_on(Input::EventEditorNextOffer, &NoRows);
+    assert_eq!(starts(&wrapped).as_ref(), offers.first(), "and round again");
+    assert!(
+        editor_of(&wrapped)
+            .is_some_and(|view| view.keys.iter().any(|hint| hint.label == "next free time")),
+        "Tab is taught"
+    );
+}
+
+#[test]
+fn free_times_are_never_offered_before_the_days_that_were_read() {
+    let mut focus = gtk();
+    let moved = run(&mut focus, CommandId::CalendarNextDay);
+    let _ = moved;
+    let opened = focus.handle_on(Input::Command(CommandId::RescheduleEvent), &NoRows);
+    let offers = editor_of(&opened).expect("the prompt").suggestions;
+    let zone = jiff::tz::TimeZone::system();
+    let today = postio_ui::calendar::editor::start_text(local(9, 28, 11, 30), &zone);
+    assert!(
+        !offers.iter().any(|offer| offer.starts_with("28 Sep")),
+        "today was not read, so none of its times is offered as free: {offers:?} (not {today})"
+    );
+}
+
+#[test]
+fn mod_j_opens_the_ringed_event_s_call_in_the_browser_and_says_when_there_is_none() {
+    let mut focus = gtk();
+    let joined = |focus: &mut FocusController, call: Option<&str>| {
+        let asked = focus.handle_on(Input::Command(CommandId::JoinCall), &NoRows);
+        let [(ticket, Request::EventDetail { stamp, .. })] = asks(&asked)[..] else {
+            panic!("the event is read first: {asked:?}");
+        };
+        let mut detail = detail_as(postio_model::calendar::EventRole::Alone);
+        detail.call = call.map(str::to_owned);
+        focus.handle_on(
+            Input::Reply(
+                ticket,
+                Reply::EventDetail {
+                    stamp,
+                    answer: Ok(Some(Box::new(detail))),
+                },
+            ),
+            &NoRows,
+        )
+    };
+
+    let opened = joined(&mut focus, Some("https://meet.google.com/abc-defg-hij"));
+    assert!(
+        shown(&opened).iter().any(|intent| matches!(
+            intent,
+            Intent::OpenInBrowser(url) if url == "https://meet.google.com/abc-defg-hij"
+        )),
+        "{opened:?}"
+    );
+
+    let none = joined(&mut focus, None);
+    assert!(
+        shown(&none).iter().any(|intent| matches!(
+            intent,
+            Intent::Toast { text, .. } if text == "This event has no call link"
+        )),
+        "{none:?}"
+    );
+}
+
+#[test]
+fn return_in_the_invitation_popover_opens_its_message_in_mail() {
+    let mut focus = gtk_invited();
+    let opened = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    let screen = drawn(&read_detail(&mut focus, &opened, Some(42))).expect("drawn");
+    assert!(screen.invitation.is_some(), "the popover first");
+
+    let mail = focus.handle_on(Input::Command(CommandId::OpenMessage), &NoRows);
+    assert!(
+        asks(&mail).iter().any(
+            |(_, request)| matches!(request, Request::FindMessage(found) if found.get() == 42)
+        ),
+        "the invitation's message is found: {:?}",
+        asks(&mail)
+    );
+    assert_eq!(focus.section(), Section::Mail, "and shown in Mail");
+}
+
+#[test]
+fn turning_an_account_s_calendars_off_asks_the_host_then_reads_the_pane_again() {
+    let mut focus = gtk();
+    let _ = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let account = postio_model::AccountId::new(3);
+
+    let asked = focus.handle_on(Input::CalendarsTurnOff(account), &NoRows);
+    let (ticket, turned) = asks(&asked)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::TurnOffCalendars(turned) => Some((ticket, turned)),
+            _ => None,
+        })
+        .expect("the host is asked");
+    assert_eq!(turned, account);
+
+    let done = focus.handle_on(Input::Reply(ticket, Reply::TurnedOff(Ok(()))), &NoRows);
+    assert!(
+        offers_asked(&done).is_some(),
+        "the account goes back among those without calendars"
+    );
+    assert!(
+        calendars_asked(&done).is_some(),
+        "its calendars leave the list"
+    );
+}
+
+#[test]
+fn a_sync_read_answered_after_a_newer_one_is_not_drawn() {
+    let mut focus = gtk();
+    let account = postio_model::AccountId::new(7);
+    let opened = focus.handle_on(Input::CalendarsSettingsOpened, &NoRows);
+    let (older, older_stamp) = sync_asked(&opened).expect("the pane reads the sync");
+    let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
+    let (newer, newer_stamp) = sync_asked(&heard).expect("a change reads it again");
+
+    let _ = focus.handle_on(
+        Input::Reply(
+            newer,
+            Reply::CalendarSync {
+                stamp: newer_stamp,
+                answer: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let late = focus.handle_on(
+        Input::Reply(
+            older,
+            Reply::CalendarSync {
+                stamp: older_stamp,
+                answer: Ok(vec![broken_sync(account)]),
+            },
+        ),
+        &NoRows,
+    );
+    assert_eq!(
+        settings_shown(&late),
+        None,
+        "the account turned off in between stays gone"
+    );
 }

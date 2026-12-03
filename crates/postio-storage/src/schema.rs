@@ -768,7 +768,12 @@ CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
     },
     Migration {
         from: stamp(0x15dd_cfe1),
-        to: stamp(0x0886_b5dc),
+        to: stamp(0x4750_5746),
+        statements: include_str!("schema/kept-count.sql"),
+    },
+    Migration {
+        from: stamp(0x4750_5746),
+        to: stamp(0xc716_7eb1),
         statements: r#"
 CREATE TABLE contact_settings_rows AS SELECT * FROM contact_settings;
 DROP TABLE contact_settings;
@@ -792,7 +797,7 @@ DROP TABLE contact_settings_rows;
 "#,
     },
     Migration {
-        from: stamp(0x0886_b5dc),
+        from: stamp(0xc716_7eb1),
         to: FINGERPRINT,
         statements: r#"
 CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
@@ -1930,7 +1935,8 @@ CREATE TABLE threads (
     has_attachments  INTEGER NOT NULL DEFAULT 0,
     is_flagged       INTEGER NOT NULL DEFAULT 0,
     first_at         INTEGER NOT NULL DEFAULT 0,
-    last_at          INTEGER NOT NULL DEFAULT 0
+    last_at          INTEGER NOT NULL DEFAULT 0,
+    kept_count       INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE unsubscribe_activations (

@@ -22,6 +22,10 @@ pub fn perform_now(client: &Client, request: Request) -> Result<Reply, Request> 
             client.note_removed(mailbox, messages);
             Ok(Reply::Noted)
         }
+        Request::RememberPlace(place) => {
+            client.keep_last_place(place);
+            Ok(Reply::Noted)
+        }
         // Only ever one of `file_copies`' own: a path from anywhere else is left alone.
         Request::RemoveCopy(path) => {
             crate::results::remove_copy(&path);
@@ -122,6 +126,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         }
         Request::Surfaced => {
             Reply::Surfaced(client.surfaced().await.map_err(|error| error.to_string()))
+        }
+        Request::RememberPlace(place) => {
+            client.keep_last_place(place);
+            Reply::Noted
         }
         Request::NoteRemoved { mailbox, messages } => {
             client.note_removed(mailbox, messages);
@@ -381,12 +389,6 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
             tracing::warn!(%error, "Focus could not read where it was left");
             None
         })),
-        Request::RememberPlace(place) => {
-            if let Err(error) = client.set_last_place(place).await {
-                tracing::warn!(%error, "Focus could not keep where it is");
-            }
-            Reply::Noted
-        }
         Request::Labels {
             message,
             account,
@@ -590,24 +592,26 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
             },
         },
-        Request::CalendarSync => Reply::CalendarSync(
-            client
+        Request::CalendarSync { stamp } => Reply::CalendarSync {
+            stamp,
+            answer: client
                 .calendar_sync()
                 .await
                 .map_err(|error| error.to_string()),
-        ),
+        },
         Request::SnoozeReminder { event, starts, due } => Reply::Sent(
             client
                 .snooze_reminder(event, starts, due)
                 .await
                 .map_err(|error| error.to_string()),
         ),
-        Request::SyncCalendarsNow => Reply::CalendarSync(
-            client
+        Request::SyncCalendarsNow { stamp } => Reply::CalendarSync {
+            stamp,
+            answer: client
                 .sync_calendars_now()
                 .await
                 .map_err(|error| error.to_string()),
-        ),
+        },
         Request::SetCalendarReminder { calendar, minutes } => Reply::Calendars {
             stamp: 0,
             answer: match (
@@ -621,6 +625,12 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         Request::CalendarOffers => Reply::CalendarOffers(
             client
                 .calendar_offers()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::TurnOffCalendars(account) => Reply::TurnedOff(
+            client
+                .turn_off_calendars(account)
                 .await
                 .map_err(|error| error.to_string()),
         ),
@@ -996,8 +1006,21 @@ async fn folders(client: &Client) -> Result<crate::FoldersRead, String> {
     for account in accounts.iter().filter(|account| account.enabled) {
         folders.extend(client.mailboxes(account.id).await.unwrap_or_default());
     }
+    let mut conversations = Vec::new();
+    for folder in folders
+        .iter()
+        .filter(|folder| postio_ui::pickers::is_destination(folder))
+    {
+        if let Ok(held) = client.list_count(ListScope::Mailbox(folder.id)).await {
+            conversations.push((folder.id, held));
+        }
+    }
     let recent = client.move_recent().await.unwrap_or_default();
-    Ok(crate::FoldersRead { folders, recent })
+    Ok(crate::FoldersRead {
+        folders,
+        conversations,
+        recent,
+    })
 }
 
 /// A role, not a name: what a provider calls its sent mail does not matter.
@@ -1144,6 +1167,27 @@ mod tests {
         for left_out in [MailboxRole::Drafts, MailboxRole::Junk, MailboxRole::Trash] {
             assert_eq!(held(left_out), 0, "{left_out:?} is not searched (#1523)");
         }
+    }
+
+    #[test]
+    fn places_are_kept_now_in_the_order_they_were_left() {
+        use postio_model::{FocusScope, LastPlace, ListScope};
+        let (client, transport) = client(Vec::new());
+        let inbox = LastPlace::Scope(ListScope::Focus(FocusScope::Inbox));
+        let flagged = LastPlace::Scope(ListScope::Focus(FocusScope::Flagged));
+        for place in [&inbox, &flagged] {
+            assert!(
+                matches!(
+                    perform_now(&client, Request::RememberPlace(place.clone())),
+                    Ok(Reply::Noted)
+                ),
+                "spawned, two places race and the earlier can land last"
+            );
+        }
+        assert_eq!(
+            *transport.asked.lock().unwrap(),
+            vec![Req::SetLastPlace(inbox), Req::SetLastPlace(flagged)]
+        );
     }
 
     #[test]

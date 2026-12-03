@@ -212,6 +212,7 @@ pub struct FocusRowFfi {
     pub day_heading: String,
     pub unread: bool,
     pub count_badge: Option<String>,
+    pub blocked_badge: Option<String>,
     pub has_attachments: bool,
     pub send_state: Option<String>,
     /// The label pills, at most two.
@@ -259,6 +260,7 @@ impl FocusRowFfi {
                     day_heading,
                     unread: false,
                     count_badge: focus_row::count_badge(digest.count),
+                    blocked_badge: None,
                     has_attachments: false,
                     send_state: None,
                     pills: Vec::new(),
@@ -322,6 +324,7 @@ fn conversation_row(
         day_heading,
         unread: summary.has_unread(),
         count_badge: focus_row::count_badge(summary.message_count),
+        blocked_badge: focus_row::blocked_badge(summary),
         has_attachments: summary.has_attachments,
         send_state: message
             .send_state
@@ -578,6 +581,7 @@ impl FocusDriver {
             day_heading,
             unread: child.bold,
             count_badge: None,
+            blocked_badge: None,
             has_attachments: child.attachment,
             send_state: None,
             pills: Vec::new(),
@@ -1210,6 +1214,18 @@ impl FocusDriver {
                 view: (*view).into(),
             }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::OpenInBrowser(url) => self.say(UiEvent::FocusOpenInBrowser { url }),
+            Intent::Calendar(view) => self.say(UiEvent::FocusCalendarSheets {
+                editor: view.editor.map(Into::into),
+                quick_add: view.quick.map(Into::into),
+            }),
+            Intent::CalendarAccounts(view) => self.say(UiEvent::FocusAddCalendarAccount {
+                view: view.map(|view| (*view).into()),
+            }),
+            Intent::AddMailAccount => self.say(UiEvent::FocusAddMailAccount),
+            Intent::OpenSettings(section) => self.say(UiEvent::FocusOpenSettings {
+                key: section.key().to_string(),
+            }),
             Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
                 screen: (*screen).into(),
             }),

@@ -344,7 +344,7 @@ check_for_mail = "idle"   # idle (push) | poll
 attachment_fetch = "on_open"
 
 [keys]
-archive = "w"             # overrides the default binding for `archive`
+archive = ["w"]           # replaces the default key for `archive`
 
 [saved_searches.needs-reply]
 query  = "is:unread from:team"

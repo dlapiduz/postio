@@ -445,6 +445,13 @@ impl Session {
             });
     }
 
+    pub fn focus_calendars_turn_off(&self, account: i64) {
+        self.focus_driver()
+            .input(postio_focus::Input::CalendarsTurnOff(
+                postio_model::ids::AccountId::new(account),
+            ));
+    }
+
     pub fn focus_calendar_pick_day(&self, day: i32) {
         self.focus_driver()
             .input(postio_focus::Input::CalendarPickDay(day));

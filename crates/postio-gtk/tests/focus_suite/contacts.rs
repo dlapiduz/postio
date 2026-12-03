@@ -247,7 +247,7 @@ pub fn i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_close
     });
 }
 
-pub fn blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_of_the_list() {
+pub fn blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         fixture
@@ -273,24 +273,48 @@ pub fn blocking_from_the_popover_offers_their_mail_to_blocked_and_takes_it_out_o
         assert!(blocked(&window), "Blocked ends the arrival line");
         support::keys(&window, &["Right", "Right", "Right"]);
         assert!(
-            crate::settle_until(async || window.controller_confirmation().is_some()).await,
-            "the move of what they sent is offered"
+            crate::settle_until(async || support::subjects(&window) == ["Lunch"]).await,
+            "their mail leaves the inbox at once: {:?}",
+            support::subjects(&window)
         );
         assert!(
             window.contact_popover().is_none(),
             "the popover is put away"
         );
-        use adw::prelude::*;
-        let dialog = window.controller_confirmation().expect("the offer");
-        assert_eq!(
-            dialog.heading().as_deref(),
-            Some("Move mail from Ada Moreno to Blocked?")
-        );
-        dialog.emit_by_name::<()>("response", &[&"yes"]);
         assert!(
-            crate::settle_until(async || support::subjects(&window) == ["Lunch"]).await,
-            "their mail leaves the inbox: {:?}",
+            window.controller_confirmation().is_none(),
+            "nothing is asked"
+        );
+        let said = |window: &postio_gtk::window::FocusWindow| {
+            window
+                .pane()
+                .map(|pane| {
+                    pane.rows_on_screen()
+                        .iter()
+                        .flat_map(|row| row.drawn().texts)
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default()
+        };
+        assert!(
+            !said(&window).iter().any(|text| text == "blocked"),
+            "Ben is not blocked: {:?}",
+            said(&window)
+        );
+        support::keys(&window, &["g", "l"]);
+        support::click_row_saying(&window, &window, "Blocked");
+        assert!(
+            crate::settle_until(async || {
+                window.place_name() == "Blocked" && support::subjects(&window) == ["Buy now"]
+            })
+            .await,
+            "the Blocked folder lists {:?}",
             support::subjects(&window)
+        );
+        assert!(
+            crate::settle_until(async || said(&window).iter().any(|text| text == "blocked")).await,
+            "Ada's row does not say blocked: {:?}",
+            said(&window)
         );
     });
 }

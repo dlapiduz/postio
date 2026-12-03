@@ -402,6 +402,7 @@ pub enum KeyContext {
     CalendarConflict,
     ComposerWindow,
     Proposal,
+    TablePicker,
 }
 
 impl KeyContext {
@@ -453,6 +454,7 @@ impl KeyContext {
             Self::CalendarConflict => &[Self::CalendarConflict, Self::Global],
             Self::ComposerWindow => &[Self::ComposerWindow, Self::Composer, Self::Global],
             Self::Proposal => &[Self::Proposal, Self::Global],
+            Self::TablePicker => &[Self::TablePicker, Self::Picker, Self::Global],
         }
     }
 }
@@ -488,6 +490,7 @@ impl From<Context> for KeyContext {
             Context::CalendarConflict => Self::CalendarConflict,
             Context::ComposerWindow => Self::ComposerWindow,
             Context::Proposal => Self::Proposal,
+            Context::TablePicker => Self::TablePicker,
         }
     }
 }
@@ -1134,9 +1137,7 @@ mod tests {
         // Rebinding another command to plain `g` shadows `g g` (FirstMessage); the problem must
         // surface through `Resolver::from_commands`.
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("archive".to_string(), "g".to_string());
+        overrides.set("archive", "g");
 
         let (_, problems) = Resolver::from_commands(&postio_core::Keymap::resolve(&overrides));
 

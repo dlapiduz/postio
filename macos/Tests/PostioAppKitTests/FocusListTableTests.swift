@@ -23,7 +23,7 @@ struct FocusListTableTests {
         FocusRowFfi(
             kind: .conversation, id: id, thread: id, threads: [id], sender: "Ada Moreno", fromAddress: "ada@example.org",
             subject: "Atlas headcount numbers", preview: "Quick one.", time: "12:20",
-            dayHeading: "Today · Saturday 26 September", unread: false, countBadge: nil,
+            dayHeading: "Today · Saturday 26 September", unread: false, countBadge: nil, blockedBadge: nil,
             hasAttachments: false, sendState: nil, pills: [],
             marker: marked
                 ? MarkerLineFfi(

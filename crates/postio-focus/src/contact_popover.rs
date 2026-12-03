@@ -2,7 +2,7 @@
 //! keyboard until put away; a change of arrival is a command, sent and shown at once.
 
 use postio_core::{Command, CommandId};
-use postio_model::{ContactArrival, ContactGlance};
+use postio_model::{ContactArrival, ContactGlance, MessageId};
 use postio_ui::contact_popover::{self as words, Facts};
 
 use crate::bar::BarMode;
@@ -112,9 +112,9 @@ impl FocusController {
                 };
                 let to =
                     words::step_arrival(Some(glance.arrival.unwrap_or(glance.default_arrival)), by);
-                Some(self.set_contact_arrival(Some(to)))
+                Some(self.set_contact_arrival(Some(to), rows))
             }
-            CommandId::ContactSetArrival => Some(self.set_contact_arrival(None)),
+            CommandId::ContactSetArrival => Some(self.set_contact_arrival(None, rows)),
             CommandId::ContactAdd | CommandId::ContactIgnore => {
                 let Some(introduction) = glance.introduction.as_ref() else {
                     return Some(Vec::new());
@@ -166,7 +166,11 @@ impl FocusController {
         }
     }
 
-    pub(crate) fn contact_arrival_picked(&mut self, arrival: ContactArrival) -> Vec<Step> {
+    pub(crate) fn contact_arrival_picked(
+        &mut self,
+        arrival: ContactArrival,
+        rows: &dyn Rows,
+    ) -> Vec<Step> {
         if self
             .contact_popover
             .as_ref()
@@ -174,10 +178,14 @@ impl FocusController {
         {
             return Vec::new();
         }
-        self.set_contact_arrival(Some(arrival))
+        self.set_contact_arrival(Some(arrival), rows)
     }
 
-    fn set_contact_arrival(&mut self, arrival: Option<ContactArrival>) -> Vec<Step> {
+    fn set_contact_arrival(
+        &mut self,
+        arrival: Option<ContactArrival>,
+        rows: &dyn Rows,
+    ) -> Vec<Step> {
         let Some(popover) = self.contact_popover.as_mut() else {
             return Vec::new();
         };
@@ -188,7 +196,6 @@ impl FocusController {
             return Vec::new();
         }
         glance.arrival = arrival;
-        let name = glance.person.display_name().to_owned();
         let address = popover.address.clone();
         let command = Command::ContactSetArrival {
             address: address.clone(),
@@ -199,15 +206,20 @@ impl FocusController {
             steps.extend(self.verbs.post(command));
             return steps;
         }
+        let swept: Vec<MessageId> = (0..rows.len())
+            .filter_map(|at| rows.row(at))
+            .filter_map(|row| {
+                let summary = &row.as_conversation()?.summary;
+                let from = summary.representative.from.as_ref()?;
+                from.address
+                    .eq_ignore_ascii_case(&address)
+                    .then_some(summary.representative.id)
+            })
+            .collect();
+        self.verbs.remember(swept);
         let mut steps = self.close_contact_popover();
         steps.extend(self.verbs.post(command));
-        steps.push(self.ask_first(
-            words::block_sweep_heading(&name),
-            words::BLOCK_SWEEP_BODY.to_owned(),
-            words::BLOCK_SWEEP_ACTION.to_owned(),
-            false,
-            Command::BlockSweep { address },
-        ));
+        steps.extend(self.verbs.post(Command::BlockSweep { address }));
         steps
     }
 

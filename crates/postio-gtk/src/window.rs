@@ -719,8 +719,8 @@ impl FocusWindow {
                 glib::Propagation::Proceed
             };
         }
-        // A Keyboard row in Settings waiting for its key takes every key, Escape included, until it
-        // has one.
+        // A Shortcuts row waiting for its key, or asking to move one, takes every key, Escape
+        // included, until it is answered.
         if self.settings_takes_every_key() {
             return glib::Propagation::Proceed;
         }
@@ -2550,6 +2550,7 @@ impl FocusWindow {
             }
             Intent::AddMailAccount => self.open_add_account(),
             Intent::OpenSettings(section) => self.open_settings_at(*section),
+            Intent::OpenInBrowser(link) => self.launch(link),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());
@@ -4773,7 +4774,11 @@ impl FocusWindow {
     fn show_state(&self) {
         let imp = self.imp();
         let statuses = imp.trackers.borrow().statuses(&imp.tracked.borrow());
-        let banner = postio_ui::focus_state::banner(&statuses, &imp.facts.borrow());
+        let banner = postio_ui::focus_state::banner(
+            &statuses,
+            &imp.facts.borrow(),
+            postio_ui::clock::now().timestamp(),
+        );
         if let Some(slot) = imp.state_banner.borrow().as_ref() {
             let key = banner
                 .as_ref()
@@ -4819,7 +4824,11 @@ impl FocusWindow {
         };
         let statuses = imp.trackers.borrow().statuses(&imp.tracked.borrow());
         let Some(postio_ui::focus_state::Banner::SignIn { address, .. }) =
-            postio_ui::focus_state::banner(&statuses, &imp.facts.borrow())
+            postio_ui::focus_state::banner(
+                &statuses,
+                &imp.facts.borrow(),
+                postio_ui::clock::now().timestamp(),
+            )
         else {
             return;
         };
@@ -5333,9 +5342,9 @@ impl FocusWindow {
         match launch {
             Some(launch) => launch(uri),
             None => {
-                // POSTIO-CONSENT: runs only when the person chooses a link or
-                // a part in the open-with chooser (`A`, then a row), one at a
-                // time; nothing opens on render, on arrival or from a setting.
+                // POSTIO-CONSENT: runs only when the person chooses a link, a part in the open-with
+                // chooser (`A`, then a row) or an event's call (`join_call`), one at a time;
+                // nothing opens on render, on arrival or from a setting.
                 gtk::UriLauncher::new(uri).launch(Some(self), None::<&gio::Cancellable>, |_| {})
             }
         }
@@ -6468,6 +6477,7 @@ impl FocusWindow {
     }
 
     pub fn tick_clock(&self) {
+        self.show_state();
         if let Some(pane) = self.pane() {
             pane.feed()
                 .input(postio_focus::Input::ClockTick(postio_ui::clock::now()));
@@ -7133,6 +7143,22 @@ impl FocusWindow {
                 "focus.composer.not_attached".to_owned(),
                 serde_json::json!(composer.not_attached()),
             );
+            app.insert(
+                "focus.composer.pictures".to_owned(),
+                serde_json::json!(composer.pictures_drawn().join(" ")),
+            );
+            app.insert(
+                "focus.composer.attachments".to_owned(),
+                serde_json::json!(
+                    composer
+                        .draft()
+                        .attachments
+                        .iter()
+                        .filter_map(|attachment| attachment.filename.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
             if let Some(drawn) = self
                 .compose_dialog()
                 .and_then(|dialog| dialog.child())
@@ -7388,6 +7414,10 @@ impl FocusWindow {
                 .muted
                 .map(postio_ui::thread_outline::muted_badge);
             app.insert("focus.row.muted".to_owned(), serde_json::json!(badge));
+            app.insert(
+                "focus.row.blocked".to_owned(),
+                serde_json::json!(postio_ui::focus_row::blocked_badge(&conversation.summary)),
+            );
             if conversation.summary.message_count > 1 {
                 let me = pane
                     .as_ref()

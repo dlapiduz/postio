@@ -258,6 +258,10 @@ pub fn range(view: GridView, anchor: Date) -> (Date, Date) {
     }
 }
 
+fn calendar_week(anchor: Date) -> (Date, Date) {
+    range(GridView::Week, anchor)
+}
+
 pub fn shown_days(view: GridView, anchor: Date) -> Vec<Date> {
     let (from, to) = match view {
         GridView::Day => (anchor, days_after(anchor, 1)),
@@ -331,7 +335,7 @@ pub fn occurrences(found: &[RangeOccurrence], zone: &TimeZone) -> Vec<Occurrence
             event.calendar_name = entry.calendar_name.clone();
             event.colour = entry.colour.clone().unwrap_or_default();
             event.reply = reply_of(entry.my_partstat.as_deref());
-            event.detail = entry.location.clone();
+            event.detail = super::place_of(&entry.location);
             event.conflict = entry.conflict;
             event
         })
@@ -499,7 +503,7 @@ pub fn screen(frame: &Frame<'_>, keymap: &Keymap) -> CalendarScreen {
             y: line.y,
             label: line.label,
         });
-        let (from, to) = range(drawn, frame.anchor);
+        let (from, to) = calendar_week(frame.anchor);
         let week: Vec<load::DayLoad> = days_from(from, to)
             .into_iter()
             .map(|day| load::day_load(day, frame.events, &work))

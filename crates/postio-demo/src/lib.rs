@@ -550,14 +550,17 @@ pub const TODAY: &[Row] = &[
     },
 ];
 
-/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
-/// "came due" agree.
-pub fn config() -> String {
-    let day = today()
+fn digest_day() -> String {
+    today()
         .to_zoned_datetime(jiff::tz::TimeZone::system())
         .strftime("%A")
         .to_string()
-        .to_lowercase();
+}
+
+/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
+/// "came due" agree.
+pub fn config() -> String {
+    let day = digest_day().to_lowercase();
     format!(
         "[focus]\nfiltering = true\n\n[[focus.digests]]\nname = \"Newsletters\"\n\
 match = [\"from:news@ledger.example\", \"from:hello@soil.example\", \"from:notes@crate.example\", \"from:tides@tide.example\", \"from:digest@harbor.example\"]\ncadence = \"weekly\"\nday = \"{day}\"\nat = \"16:00\"\n\n\
@@ -725,7 +728,7 @@ const WEEK: [Planned; 24] = [
         ..at("Lunch with Ana", 2, 0, 12 * 60 + 30, 45)
     },
     Planned {
-        place: "meet.example.com \u{b7} Room 3B",
+        place: "https://meet.google.com/abc-defg-hij \u{b7} Room 3B",
         ..at("API review", 1, 0, 14 * 60, 60)
     },
     at("Interview debrief", 0, 0, 15 * 60 + 15, 30),
@@ -737,7 +740,7 @@ const WEEK: [Planned; 24] = [
                  ATTENDEE;CN=Hollis Varga;PARTSTAT=ACCEPTED:mailto:hollis@example.com\r\n\
                  ATTENDEE;CN=Marisol Quint;PARTSTAT=ACCEPTED:mailto:marisol@example.com\r\n\
                  ATTENDEE;CN=Tobias Wren;PARTSTAT=TENTATIVE:mailto:tobias@example.net\r\n\
-                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:you@example.com\r\n",
+                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:test@example.com\r\n",
         ..at("Design sync", 0, 1, 10 * 60, 45)
     },
     at("Platform sync", 0, 1, 10 * 60 + 30, 30),
@@ -1843,9 +1846,9 @@ async fn people(connection: &postio_storage::Connection) {
                 connection,
                 "INSERT INTO contact_settings
                    (contact_id, arrival, digest_name, digest_cadence, digest_day, digest_at)
-                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', 'Saturday', '16:00'
+                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', ?2, '16:00'
                    FROM addresses WHERE address_normalized = ?1",
-                postio_storage::sql::bind![address.as_str()],
+                postio_storage::sql::bind![address.as_str(), digest_day()],
             )
             .await
             .expect("a digest setting");

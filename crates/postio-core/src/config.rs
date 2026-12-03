@@ -69,7 +69,7 @@ impl Keymap {
         }
         // Bind every parseable id even before its command exists, so a binding written before its
         // extension loads survives.
-        for command in overrides.overrides().keys() {
+        for (command, _) in overrides.entries() {
             if let Ok(action) = command.parse::<ActionId>() {
                 keymap.bindings.entry(action).or_default();
             }
@@ -77,10 +77,22 @@ impl Keymap {
 
         // Two passes: an explicit `[keys]` entry outranks a built-in default, else registry order
         // would decide a contested key. Within each pass, registry order decides.
-        for spec in keymap.known_actions() {
-            let Some(binding) = overrides.overrides().get(spec.as_str()).cloned() else {
-                continue;
-            };
+        let deliberately_keyless: Vec<ActionId> = keymap
+            .known_actions()
+            .into_iter()
+            .filter(|spec| {
+                overrides
+                    .binding(spec.as_str())
+                    .is_some_and(<[String]>::is_empty)
+            })
+            .collect();
+        for (spec, binding) in keymap.known_actions().into_iter().flat_map(|spec| {
+            overrides
+                .binding(spec.as_str())
+                .unwrap_or_default()
+                .iter()
+                .map(move |binding| (spec, binding.clone()))
+        }) {
             if !registry::offered_on(spec, platform) {
                 // Said, not dropped: the user would press the key and be ignored.
                 keymap.problems.push(format!(
@@ -99,6 +111,9 @@ impl Keymap {
             }
             let binding = binding.trim().to_string();
             if let Some(taken) = keymap.holder_of(&binding, contexts) {
+                if taken == spec {
+                    continue;
+                }
                 keymap.problems.push(format!(
                     "`{binding}` is already bound to `{taken}`, so `{spec}` keeps its default"
                 ));
@@ -110,7 +125,10 @@ impl Keymap {
         for spec in registry::every_action() {
             // No key for a command this platform does not offer: it would claim the key and hold
             // `g` open as a prefix.
-            if keymap.binding(spec.id).is_some() || !registry::offered_on(spec.id, platform) {
+            if keymap.binding(spec.id).is_some()
+                || !registry::offered_on(spec.id, platform)
+                || deliberately_keyless.contains(&spec.id)
+            {
                 continue;
             }
             // Nor for a default the platform keeps for another command.
@@ -137,7 +155,7 @@ impl Keymap {
         // Alternates last, only where nothing else wanted them: a second way must not cost another
         // command its first.
         for spec in registry::every_action() {
-            if !registry::offered_on(spec.id, platform) {
+            if !registry::offered_on(spec.id, platform) || deliberately_keyless.contains(&spec.id) {
                 continue;
             }
             for alternate in spec.alternate_bindings {
@@ -151,7 +169,7 @@ impl Keymap {
             }
         }
 
-        for command in overrides.overrides().keys() {
+        for (command, _) in overrides.entries() {
             // An id that does not parse is reported; an unregistered extension id is the expected
             // startup state.
             if command.parse::<ActionId>().is_err() {
@@ -449,8 +467,7 @@ mod tests {
     #[test]
     fn an_override_for_a_command_the_platform_does_not_offer_says_so() {
         let mut keys = KeyBindings::default();
-        keys.overrides_mut()
-            .insert("next_scope".to_owned(), "g x".to_owned());
+        keys.set("next_scope", "g x");
         let mac = Keymap::resolve_on(&keys, Platform::Apple);
         assert_eq!(mac.binding(CommandId::NextScope), None);
         assert!(

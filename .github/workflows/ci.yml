@@ -7,10 +7,13 @@ name: CI
 # The `changes` job decides what to build, not a workflow-level `paths-ignore`: a workflow that does
 # not run reports no check, so a required check would never merge (#1107). A skipped job counts as
 # passed.
+# `merge_group` reports every required check on the queue's commit, which is a pull request rebased
+# on what merges ahead of it: two that pass alone and break together are caught there (ADR 0051).
 on:
   push:
     branches: [main]
   pull_request:
+  merge_group:
   workflow_dispatch:
 
 # Least-privilege default: no job pushes a commit, opens a PR or touches an issue (#145).
@@ -52,6 +55,15 @@ jobs:
       # `boundaries` decides for itself; both callers run `ci-tooling-needed.sh` (#1151).
       tooling: ${{ steps.tooling.outputs.run }}
       flatpak: ${{ steps.flatpak.outputs.run }}
+      # Which tests the diff reaches (`scripts/ci-affected.py`, ADR 0051).
+      tests: ${{ steps.affected.outputs.tests }}
+      filter: ${{ steps.affected.outputs.filter }}
+      test_args: ${{ steps.affected.outputs.test_args }}
+      doc_args: ${{ steps.affected.outputs.doc_args }}
+      gtk: ${{ steps.affected.outputs.gtk }}
+      gtk_args: ${{ steps.affected.outputs.gtk_args }}
+      gtk_packages: ${{ steps.affected.outputs.gtk_packages }}
+      storyboards: ${{ steps.affected.outputs.storyboards }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/python
@@ -64,19 +76,16 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "${{ github.event_name }}" in
-            pull_request) range="${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}" ;;
-            push)         range="${{ github.event.before }}...${{ github.sha }}" ;;
-            *)            range="" ;;
-          esac
-          files=""
-          if [ -n "$range" ]; then
-            files=$(gh api --paginate "repos/${{ github.repository }}/compare/$range" \
-                      --jq '.files[].filename' 2>/dev/null || true)
-          fi
+          files=$(scripts/ci-changed-files.sh)
           printf '%s\n' "$files" | scripts/ci-changes.sh "${{ github.event_name }}" | tee -a "$GITHUB_OUTPUT"
           printf '%s\n' "$files" | sed 's/^/  changed: /'
           printf '%s\n' "$files" > "$RUNNER_TEMP/changed-files"
+
+      # A crate's tests run when it or anything below it changed; a file outside the crates runs the
+      # crates whose tests read it. A dispatch has no diff, so it runs everything.
+      - name: Select the tests the diff reaches
+        id: affected
+        run: scripts/ci-affected.py < "$RUNNER_TEMP/changed-files" | tee -a "$GITHUB_OUTPUT"
 
       # Asked here too so a macOS runner (billed at ten times Linux) starts only when the answer is
       # yes.
@@ -222,9 +231,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          files=$(gh api --paginate \
-            "repos/${{ github.repository }}/compare/${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}" \
-            --jq '.files[].filename' 2>/dev/null) || files=""
+          files=$(scripts/ci-changed-files.sh)
           answer=$(printf '%s\n' "$files" \
             | scripts/ci-tooling-needed.sh "${{ github.event_name }}")
           echo "run=$answer" >> "$GITHUB_OUTPUT"
@@ -238,7 +245,9 @@ jobs:
           # any self-test that passed one case (#1257).
           # `--skip test-ffi-bindgen.py`: it builds `postio-ffi` (900 of this step's 919 s); the
           # `macos` job runs it.
-          scripts/run-self-tests.sh --logs /tmp/self-test-logs --skip test-ffi-bindgen.py
+          # `test-review-bundle-paths.py` builds `postio-storyboard` and runs in `test`.
+          scripts/run-self-tests.sh --logs /tmp/self-test-logs --skip test-ffi-bindgen.py \
+            --skip test-review-bundle-paths.py
 
       - name: Assert CI never runs the network-touching tests
         run: |
@@ -321,6 +330,7 @@ jobs:
           URL: ${{ needs.nightly-status.outputs.url }}
           EVENT: ${{ github.event_name }}
           PR: ${{ github.event.pull_request.number }}
+          MERGE_GROUP_REF: ${{ github.event.merge_group.head_ref }}
           GH_TOKEN: ${{ github.token }}
         run: scripts/ci-nightly-gate.sh
 
@@ -436,16 +446,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          case "${{ github.event_name }}" in
-            pull_request) range="${{ github.event.pull_request.base.sha }}...${{ github.event.pull_request.head.sha }}" ;;
-            push)         range="${{ github.event.before }}...${{ github.sha }}" ;;
-            *)            range="" ;;
-          esac
-          files=""
-          if [ -n "$range" ]; then
-            files=$(gh api --paginate "repos/${{ github.repository }}/compare/$range" \
-                      --jq '.files[].filename' 2>/dev/null || true)
-          fi
+          files=$(scripts/ci-changed-files.sh)
           crates=$(printf '%s\n' "$files" \
             | sed -n 's|^crates/\([^/]*\)/.*|\1|p' | sort -u \
             | while read -r c; do [ -d "crates/$c" ] && echo "$c"; done)
@@ -525,46 +526,51 @@ jobs:
       # The default suite never touches the network. `dbus-run-session` is required: mutter dies on
       # a runner without a session bus (`set_gnome_env: assertion failed: (session_bus)`). A shared
       # runner is slower than the workstation, so `POSTIO_TEST_PATIENCE` is raised here, costing
-      # nothing when tests pass (#842). `--no-fail-fast`: plain cargo abandons the remaining targets
-      # at the first failure. `--profile ci` also sets the retry override (#957). One process per
-      # test and binaries in parallel: 3,462 tests in 118s against ~500s for `cargo test
-      # --workspace`. Everything but the two GTK crates, which run with the full suite on `main`
-      # after each merge, so a landing never waits on a compositor. The sanity tier: unit tests
-      # plus the integration suites whose tests enumerate a vocabulary (golden binding tables,
-      # `[keys]`, `docs/keybindings.md`, `docs/config.md`), which neither `--lib` nor clippy can
-      # fail (#1047). The rest run on `main` and as the release gate; the `nightly` job below
-      # refuses to go green while the last run failed.
-      - name: cargo nextest run (sanity tier)
+      # nothing when tests pass (#842). `--profile ci` keeps fail-fast off and writes the report.
+      # What runs is the crates the diff reaches and every crate above them (ADR 0051): unit tests
+      # and integration suites, minus the two GTK crates, which the `gtk` job runs beside this one.
+      # `-p` narrows the build; the `rdeps` filterset is the selection. The whole workspace when the
+      # diff changes how everything builds (Cargo.lock, the toolchain, the workspace-hack).
+      - name: cargo nextest run (unit tests of the affected crates)
+        if: needs.changes.outputs.test_args != ''
         env:
           POSTIO_TEST_PATIENCE: "3"
-        run: >-
-          dbus-run-session -- cargo nextest run --workspace --profile ci --lib
-          -E 'not (package(postio-widgets) + package(postio-gtk))'
+          ARGS: ${{ needs.changes.outputs.test_args }}
+          FILTER: ${{ needs.changes.outputs.filter }}
+        run: dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $ARGS -E "$FILTER"
 
       # No test on the merge path waits on the clock (CLAUDE.md, Tests). Each nextest run leaves a
       # report and this refuses any case over the tier's budget: 10 s here, 20 s for a case that
-      # opens a GTK window (`nightly.yml`).
+      # opens a GTK window (`nightly.yml`). The integration run below has no budget yet: six of its
+      # cases take 10-15 s on a loaded runner.
       - name: Every test under its budget
-        if: ${{ !cancelled() }}
+        if: ${{ !cancelled() && needs.changes.outputs.test_args != '' }}
         run: scripts/ci-test-budget.py target/nextest/ci/junit.xml 10
 
-      - name: cargo nextest run (the suites a vocabulary change breaks)
+      - name: cargo nextest run (integration suites of the affected crates)
+        if: needs.changes.outputs.test_args != ''
         env:
           POSTIO_TEST_PATIENCE: "3"
+          ARGS: ${{ needs.changes.outputs.test_args }}
+          FILTER: ${{ needs.changes.outputs.filter }}
         run: >-
-          dbus-run-session -- cargo nextest run --profile ci
-          -p postio-core -p postio-config
-
-      - name: Every test under its budget
-        if: ${{ !cancelled() }}
-        run: scripts/ci-test-budget.py target/nextest/ci/junit.xml 10
+          dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $ARGS
+          -E "($FILTER) & not kind(lib)"
 
       # **nextest does not run doctests**, and does not say so: delete this step and ~20 doctests
       # silently stop.
       - name: cargo test --doc
+        if: needs.changes.outputs.doc_args != ''
         env:
           POSTIO_TEST_PATIENCE: "3"
-        run: dbus-run-session -- cargo test --workspace --doc
+          ARGS: ${{ needs.changes.outputs.doc_args }}
+        run: dbus-run-session -- cargo test --doc $ARGS
+
+      # The review bundle's self-test builds `postio-storyboard`, whose crates this job has compiled.
+      - name: The review bundle's self-test
+        env:
+          CI: "true"
+        run: python3 scripts/tests/test-review-bundle-paths.py
 
       # Drop the workspace's own artifacts before the save, keeping the ~400 third-party crates:
       # `actions/cache` cannot overwrite a key, so kept artifacts went stale within hours and cost
@@ -577,6 +583,170 @@ jobs:
       - name: Save the build cache
         if: ${{ !cancelled() }}
         uses: ./.github/actions/build-cache-save
+
+  # The two GTK crates' merge-path suites, for a diff that reaches them (ADR 0051), beside `test` and
+  # the macOS job. `registry_parity` is held off `profile.default` as a sweep, but it is a few
+  # seconds and it is what a registry change breaks, so it runs here under `ci-full`.
+  gtk:
+    name: GTK suites
+    runs-on: ubuntu-26.04
+    needs: changes
+    if: needs.changes.outputs.gtk == 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      # The app's cache, which the nightly's storyboard build writes from `main`.
+      - uses: ./.github/actions/rust-workspace
+        with:
+          cache-name: build-app
+
+      - name: Restore mtimes from commit history
+        run: scripts/restore-mtimes.py
+
+      - name: Give the GTK suites a runtime directory
+        run: |
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: cargo nextest run (the GTK crates' merge path)
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          ARGS: ${{ needs.changes.outputs.gtk_args }}
+          FILTER: ${{ needs.changes.outputs.filter }}
+        run: dbus-run-session -- cargo nextest run --profile ci $ARGS -E "$FILTER"
+
+      - name: Every frontend test under its budget
+        if: ${{ !cancelled() }}
+        run: scripts/ci-test-budget.py target/nextest/ci/junit.xml 20
+
+      - name: cargo nextest run (registry parity)
+        if: ${{ !cancelled() && contains(needs.changes.outputs.gtk_packages, 'postio-gtk') }}
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+        run: >-
+          dbus-run-session -- cargo nextest run --profile ci-full -p postio-gtk --test focus_suite
+          -E 'test(/^registry_parity::/)'
+
+  # Focus's two storyboard passes (`every_command`, `storyboard_catalogue`), for a diff to the
+  # registry, the GTK crates or `storyboards/` (ADR 0051): one build, four shards, as the nightly
+  # runs them. `profile.ci-storyboards` is the one definition of what they select; the steps mirror
+  # `nightly.yml`'s, so change both.
+  storyboards-build:
+    name: Build the storyboard passes
+    runs-on: ubuntu-26.04
+    needs: changes
+    if: needs.changes.outputs.storyboards == 'yes'
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          cache-name: build-app
+
+      - name: Restore mtimes from commit history
+        run: scripts/restore-mtimes.py
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: cargo build (postio-extract-helper)
+        run: cargo build -p postio-session --bin postio-extract-helper
+
+      - name: cargo nextest archive (focus_suite)
+        run: >-
+          cargo nextest archive -p postio-gtk --test focus_suite
+          --profile ci-storyboards
+          --archive-file "$RUNNER_TEMP/storyboard-tests.tar.zst"
+
+      - name: Ship the archive to the shards
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: storyboard-tests
+          path: ${{ runner.temp }}/storyboard-tests.tar.zst
+          retention-days: 1
+          if-no-files-found: error
+
+  storyboards:
+    name: Storyboard passes (${{ matrix.shard }}/4)
+    needs: [changes, storyboards-build]
+    if: needs.changes.outputs.storyboards == 'yes'
+    runs-on: ubuntu-26.04
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [1, 2, 3, 4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          build-cache: "false"
+
+      - name: Give the GTK suites a runtime directory
+        run: |
+          runtime="${RUNNER_TEMP:-/tmp}/xdg"
+          mkdir -p "$runtime" && chmod 700 "$runtime"
+          echo "XDG_RUNTIME_DIR=$runtime" >> "$GITHUB_ENV"
+
+      - name: Cache cargo-nextest
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.cargo/bin/cargo-nextest
+          key: ${{ runner.os }}-cargo-nextest-${{ hashFiles('scripts/install-nextest.sh') }}
+
+      - name: Install cargo-nextest
+        run: scripts/install-nextest.sh
+
+      - name: Fetch the archive
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: storyboard-tests
+          path: ${{ runner.temp }}
+
+      - name: cargo nextest run --profile ci-storyboards
+        env:
+          POSTIO_TEST_PATIENCE: "3"
+          POSTIO_STORYBOARD_SHARD: ${{ matrix.shard }}/4
+        run: >-
+          dbus-run-session -- cargo nextest run --profile ci-storyboards
+          --archive-file "$RUNNER_TEMP/storyboard-tests.tar.zst"
+          --workspace-remap "$GITHUB_WORKSPACE"
+
+  # A skipped matrix job reports under its literal name, so the shards cannot be required; this
+  # one can. `always()`: a skipped required check proves nothing while looking like it did.
+  storyboards-summary:
+    name: Storyboards
+    needs: [changes, storyboards-build, storyboards]
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Fail if a storyboard job failed or was cancelled
+        env:
+          RESULTS: ${{ join(needs.*.result, ' ') }}
+        run: |
+          echo "results: $RESULTS"
+          case " $RESULTS " in
+            *" failure "*|*" cancelled "*) exit 1 ;;
+          esac
 
   # The macOS half (ADR 0019 Q7): `postio-ffi` proves the seam on Linux; macOS adds the Swift, the
   # bindings output and the link.
@@ -709,7 +879,9 @@ jobs:
         env:
           CI: "true"
           POSTIO_TEST_PATIENCE: "2"
-        run: scripts/run-self-tests.sh --logs "$RUNNER_TEMP/self-test-logs" --skip test-ffi-bindgen.py
+        run: >-
+          scripts/run-self-tests.sh --logs "$RUNNER_TEMP/self-test-logs" --skip test-ffi-bindgen.py
+          --skip test-review-bundle-paths.py
 
       - name: Save the build cache
         if: ${{ !cancelled() }}

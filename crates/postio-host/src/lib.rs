@@ -49,8 +49,15 @@ struct Inner {
     asked_bodies: Arc<reading::AskedBodies>,
     links: Arc<reading::Links>,
     calendars: postio_session::calendar_sync::Polling,
+    places: Arc<LatestPlaceWins>,
     #[cfg(test)]
     searches_in_flight: AtomicU64,
+}
+
+#[derive(Default)]
+struct LatestPlaceWins {
+    asked: AtomicU64,
+    landed: tokio::sync::Mutex<u64>,
 }
 
 #[cfg(test)]
@@ -462,6 +469,7 @@ impl Host {
             sign_ins: Mutex::new(HashMap::new()),
             links: Arc::default(),
             calendars,
+            places: Arc::default(),
             #[cfg(test)]
             searches_in_flight: AtomicU64::new(0),
         });
@@ -847,6 +855,22 @@ impl Inner {
                 self.wiring.store.note_removed(mailbox, messages);
                 InOrder::Answered(Resp::Done)
             }
+            Req::SetLastPlace(place) => {
+                let turn = self.places.asked.fetch_add(1, Ordering::SeqCst) + 1;
+                let places = Arc::clone(&self.places);
+                let database = self.wiring.database.clone();
+                InOrder::Pending(Box::pin(async move {
+                    let mut landed = places.landed.lock().await;
+                    if *landed > turn {
+                        return Resp::Done;
+                    }
+                    *landed = turn;
+                    match postio_session::last_place::set_last_place(&database, place).await {
+                        Ok(()) => Resp::Done,
+                        Err(error) => Resp::Failed(error),
+                    }
+                }))
+            }
             Req::SaveDraft { generation, draft } => {
                 let Some(entry) = self.entry(client) else {
                     return InOrder::Answered(Resp::Stopped);
@@ -975,6 +999,7 @@ impl Inner {
             | Req::SendTracked(..)
             | Req::SendMatching { .. }
             | Req::NoteRemoved(..)
+            | Req::SetLastPlace(..)
             | Req::SaveDraft { .. }
             | Req::QueueSend { .. }
             | Req::DiscardDraft { .. } => {
@@ -1059,6 +1084,18 @@ impl Inner {
                 }
                 Resp::TurnedOn(turned)
             }
+            Req::TurnOffCalendars(account) => match self
+                .wiring
+                .calendars
+                .turn_off(&self.wiring.database, self.wiring.secrets.as_ref(), account)
+                .await
+            {
+                Ok(()) => {
+                    self.wiring.events.emit(postio_core::Event::CalendarChanged);
+                    Resp::Done
+                }
+                Err(error) => Resp::Failed(error),
+            },
             Req::CalendarSync => self.calendar_sync().await,
             Req::SnoozeReminder { event, starts, due } => {
                 let reminder = postio_storage::repository::DueReminder {
@@ -1157,13 +1194,6 @@ impl Inner {
             Req::LastPlace => {
                 match postio_session::last_place::last_place(&self.wiring.database).await {
                     Ok(place) => Resp::LastPlace(place),
-                    Err(error) => Resp::Failed(error),
-                }
-            }
-            Req::SetLastPlace(place) => {
-                match postio_session::last_place::set_last_place(&self.wiring.database, place).await
-                {
-                    Ok(()) => Resp::Done,
                     Err(error) => Resp::Failed(error),
                 }
             }

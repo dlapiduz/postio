@@ -225,10 +225,8 @@ CREATE TABLE contact_settings (
     -- What the user decided about a correspondent (specs/011-focus-contacts
     -- S3, ADR 0048). A person with nothing decided has no row.
     contact_id         INTEGER PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
-    -- Where their mail arrives; NULL is by the default rules. `blocked` moves
-    -- it to the Blocked folder.
-    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered',
-                                                  'blocked')),
+    -- Where their mail arrives; NULL is by the default rules.
+    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered')),
     -- The digest `arrival = 'digest'` names, as a `[[focus.digests]]` rule
     -- with one `from:` query per address would write it. The name is the one
     -- the held mail and the deliveries are filed under.
@@ -1125,7 +1123,8 @@ CREATE TABLE threads (
     has_attachments  INTEGER NOT NULL DEFAULT 0,
     is_flagged       INTEGER NOT NULL DEFAULT 0,
     first_at         INTEGER NOT NULL DEFAULT 0,
-    last_at          INTEGER NOT NULL DEFAULT 0
+    last_at          INTEGER NOT NULL DEFAULT 0,
+    kept_count       INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE unsubscribe_activations (

@@ -258,11 +258,14 @@ impl Compose {
         commands.extend([
             CommandId::Bold,
             CommandId::Italic,
-            CommandId::Heading1,
+            CommandId::Strikethrough,
             CommandId::BulletList,
             CommandId::NumberedList,
+            CommandId::TaskList,
             CommandId::QuoteBlock,
+            CommandId::InlineCode,
             CommandId::InsertLink,
+            CommandId::Formatting,
             // The source view's toggle, at the toolbar's right end.
             CommandId::ToggleMarkdownSource,
             CommandId::InsertImage,

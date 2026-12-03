@@ -1,6 +1,7 @@
 # The arrival control in the popover (specs/011-focus-contacts S6, handoff
 # screen 04): → and ← move along Inbox, Digest and Filtered out (Blocked, the
-# line's end, is its own storyboard: popover-block-offers-the-move); the choice applies at once, with a toast and its Undo; and ⌘Z
+# line's end, is its own storyboard: popover-block-moves-their-mail); the choice applies at once, with a
+# toast and its Undo; and ⌘Z
 # puts the earlier choice back, drawn in the popover if it is still up.
 apps   = ["focus", "macos"]
 source = { kind = "spec", ref = "specs/011-focus-contacts S6" }

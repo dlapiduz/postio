@@ -495,6 +495,7 @@ menubutton.postio-icon-button > button:checked {
 /* ── The pickers (Focus's screens 11-14): a 380 px popover at the row ── */
 .postio-picker {
   padding: var(--postio-space-2);
+  font-family: var(--postio-font-body);
 }
 
 .postio-picker-head {
@@ -530,6 +531,10 @@ menubutton.postio-icon-button > button:checked {
   color: var(--postio-ink-secondary);
   font-size: var(--postio-text-label);
   font-variant-numeric: tabular-nums;
+}
+
+.postio-format-picker .postio-picker-detail {
+  font-family: var(--postio-font-mono);
 }
 
 /* The cap column keeps its width with or without a cap, so details line
@@ -1121,4 +1126,27 @@ button.postio-source-tab.postio-source-tab-on {
 /* A colour, not dim-label: opacity compounds when a quiet row holds a mono line. */
 .postio-source-quiet {
   color: var(--postio-ink-secondary);
+}
+
+/* ── The Shortcuts page's group headings, search and notes ───────────
+   A heading row is not a command: it takes no focus and wears the
+   cheat sheet's group title. The note under a title says what the
+   recording is waiting for, why a key was refused, or asks to move it. */
+.postio-settings-keys-heading {
+  padding: 14px 14px 4px;
+  color: var(--postio-dim);
+}
+
+.postio-settings-keys-note {
+  font-size: var(--postio-text-small);
+  color: var(--postio-dim);
+}
+
+.postio-settings-keys-ask {
+  margin-top: 4px;
+}
+
+.postio-settings-keys-note.postio-settings-keys-question {
+  font-size: var(--postio-text-ui);
+  color: var(--postio-ink);
 }

@@ -1,4 +1,4 @@
-use gtk::prelude::*;
+use adw::prelude::*;
 use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
 
 use crate::support::{self, Fixture};
@@ -11,6 +11,11 @@ async fn with_events_where(fixture: &Fixture, next_up_people: &str) {
     let connection = fixture.database.connect().await.expect("a connection");
     let calendars = CalendarRepository::new(&connection);
     let local = calendars.local().await.expect("local").id;
+    postio_model::clock::freeze(
+        jiff::civil::datetime(2026, 6, 2, 12, 0, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .expect("noon"),
+    );
     let now: jiff::Timestamp = (postio_model::clock::now()).clone().timestamp();
     for (n, (title, from_now)) in [
         ("Earlier", -120),
@@ -1264,5 +1269,296 @@ pub fn the_invitation_popover_names_the_mail_it_came_in() {
             texts()
         );
         assert!(texts().contains(&"In your mail".to_owned()));
+    });
+}
+
+pub fn return_twice_on_an_invitation_opens_its_mail() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        let (message, _) = fixture
+            .file(
+                ("Hollis Varga", "hollis@example.com"),
+                "Invitation: Design sync",
+                "Join us.",
+                30,
+            )
+            .await;
+        with_events(&fixture).await;
+        with_invitation(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            postio_storage::sql::execute(
+                &connection,
+                "UPDATE events SET source_message_id = ?1 WHERE uid = 'invited@example.test'",
+                [message.get()],
+            )
+            .await
+            .expect("the invitation's mail");
+        }
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Design sync ?")).await);
+        support::keys(&window, &["Return"]);
+        assert!(
+            crate::settle_until(async || view.grid().invitation_said().is_some()).await,
+            "the popover first"
+        );
+
+        support::keys(&window, &["Return"]);
+
+        assert!(
+            crate::settle_until(async || window.reading().is_some_and(|reading| reading.is_open()))
+                .await,
+            "Return in the popover opens the invitation's message"
+        );
+        assert!(window.calendar().is_none(), "in Mail");
+    });
+}
+
+pub fn settings_turns_an_account_s_calendars_off_after_asking() {
+    use postio_dav::{CalendarBackend, FakeCalendars};
+    use postio_session::calendar_servers::CalendarServers;
+    use std::sync::Arc;
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        let fake = Arc::new(FakeCalendars::new());
+        fake.calendar("work", "Work", true);
+        let account = fixture.account.id;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .set_server(&postio_model::calendar::CalendarServer {
+                    account,
+                    url: "https://dav.example.test/".to_owned(),
+                    username: "ada".to_owned(),
+                })
+                .await
+                .expect("a server");
+        }
+        let (window, _client) = fixture
+            .open_wired(move |mut wiring| {
+                let calendars = CalendarServers::new(Arc::new(move |_, _| {
+                    Ok(Arc::clone(&fake) as Arc<dyn CalendarBackend>)
+                }));
+                calendars.hold(account, Arc::new(FakeCalendars::new()));
+                wiring.calendars = Arc::new(calendars);
+                wiring
+            })
+            .await;
+        support::deliver_with(&window, "comma", gtk::gdk::ModifierType::CONTROL_MASK);
+        assert!(crate::settings::settings_shown(&window).await.is_some());
+        let panel = window.settings().expect("settings").panel().clone();
+        panel.show_section(postio_ui::settings::Section::Calendars);
+        let turn_off = postio_ui::calendar::settings::TURN_OFF.to_owned();
+        assert!(
+            crate::settle_until(async || panel.calendars_texts().contains(&turn_off)).await,
+            "an account with calendars offers Turn off: {:?}",
+            panel.calendars_texts()
+        );
+
+        panel.test_press_calendar_sync(&turn_off);
+        let dialog = panel.turn_off_dialog().expect("Turn off asks first");
+        assert_eq!(
+            dialog.heading().as_deref(),
+            Some(
+                format!(
+                    "Turn off calendars for {}?",
+                    fixture.account.address.address
+                )
+                .as_str()
+            )
+        );
+        dialog.emit_by_name::<()>("response", &[&"turn-off"]);
+
+        assert!(
+            crate::settle_until(async || !panel.calendars_texts().contains(&turn_off)).await,
+            "the account has no calendars left: {:?}",
+            panel.calendars_texts()
+        );
+        let connection = fixture.database.connect().await.expect("a connection");
+        assert!(
+            CalendarRepository::new(&connection)
+                .servers()
+                .await
+                .expect("servers")
+                .is_empty()
+        );
+    });
+}
+
+pub fn y_answers_an_invitation_that_came_only_by_sync() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        with_invitation(&fixture).await;
+        let address = fixture.account.address.address.clone();
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let mut identity =
+                postio_model::Identity::new(fixture.account.id, fixture.account.address.clone());
+            identity.is_default = true;
+            postio_storage::repository::IdentityRepository::new(&connection)
+                .create(&mut identity)
+                .await
+                .expect("an identity");
+            let held = CalendarRepository::new(&connection)
+                .held_uid(
+                    CalendarRepository::new(&connection)
+                        .local()
+                        .await
+                        .expect("local")
+                        .id,
+                    "invited@example.test",
+                )
+                .await
+                .expect("a read")
+                .expect("the invitation");
+            let object = String::from_utf8(held.object.clone())
+                .expect("utf-8")
+                .replace(
+                    "END:VEVENT",
+                    &format!("ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:{address}\r\nEND:VEVENT"),
+                );
+            postio_storage::sql::execute(
+                &connection,
+                "UPDATE events SET object = ?1 WHERE id = ?2",
+                (object.into_bytes(), held.id.get()),
+            )
+            .await
+            .expect("the person is invited");
+        }
+        let (window, _client) = fixture.open().await;
+        plan_on(&window).await;
+        support::keys(&window, &["j"]);
+        assert!(crate::settle_until(async || rings(&window, "Design sync ?")).await);
+
+        support::keys(&window, &["y"]);
+
+        let accepted = || async {
+            let connection = fixture.database.connect().await.expect("a connection");
+            CalendarRepository::new(&connection)
+                .agenda(
+                    postio_model::calendar::AgendaAnchor::From(
+                        (postio_model::clock::now()).clone().timestamp(),
+                    ),
+                    10,
+                )
+                .await
+                .expect("the agenda")
+                .into_iter()
+                .any(|entry| {
+                    entry.title == "Design sync" && entry.my_partstat.as_deref() == Some("ACCEPTED")
+                })
+        };
+        assert!(
+            crate::settle_until(async || accepted().await).await,
+            "y answers it though no mail brought it"
+        );
+    });
+}
+
+pub fn mod_j_joins_the_ringed_event_s_call_in_the_browser() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        {
+            let connection = fixture.database.connect().await.expect("a connection");
+            let held = CalendarRepository::new(&connection)
+                .held_uid(
+                    CalendarRepository::new(&connection)
+                        .local()
+                        .await
+                        .expect("local")
+                        .id,
+                    "case-1@example.test",
+                )
+                .await
+                .expect("a read")
+                .expect("Next up");
+            let object = String::from_utf8(held.object.clone())
+                .expect("utf-8")
+                .replace(
+                    "SUMMARY:Next up\r\n",
+                    "SUMMARY:Next up\r\nLOCATION:https://meet.google.com/abc-defg-hij\r\n",
+                );
+            postio_storage::sql::execute(
+                &connection,
+                "UPDATE events SET object = ?1 WHERE id = ?2",
+                (object.into_bytes(), held.id.get()),
+            )
+            .await
+            .expect("the call link");
+        }
+        let (window, _client) = fixture.open().await;
+        let opened: std::rc::Rc<std::cell::RefCell<Vec<String>>> = std::rc::Rc::default();
+        window.set_launcher({
+            let opened = std::rc::Rc::clone(&opened);
+            move |uri| opened.borrow_mut().push(uri.to_owned())
+        });
+        plan_on(&window).await;
+
+        support::press(&window, "j", gtk::gdk::ModifierType::CONTROL_MASK);
+
+        assert!(
+            crate::settle_until(async || !opened.borrow().is_empty()).await,
+            "mod+j opens the call"
+        );
+        assert_eq!(*opened.borrow(), ["https://meet.google.com/abc-defg-hij"]);
+    });
+}
+
+pub fn r_offers_free_times_and_fills_the_first() {
+    crate::gtk_case(async {
+        let fixture = Fixture::empty().await;
+        fixture
+            .file(("Ada Moreno", "ada@example.test"), "Hello", "Hi.", 5)
+            .await;
+        with_events(&fixture).await;
+        let (window, _client) = fixture.open().await;
+        let view = plan_on(&window).await;
+
+        support::keys(&window, &["r"]);
+
+        let editor = view.editor();
+        assert!(
+            crate::settle_until(async || editor.free_said().is_some()).await,
+            "r lists the free times"
+        );
+        let shown = editor.shown().expect("the move prompt");
+        let said = editor.free_said().expect("said");
+        assert!(said.starts_with("Free: "), "{said}");
+        let starts = shown
+            .fields
+            .iter()
+            .find(|(field, _)| *field == postio_ui::calendar::editor::EditorField::Starts)
+            .map(|(_, text)| text.clone())
+            .expect("a start");
+        assert_eq!(
+            Some(&starts),
+            shown.suggestions.first(),
+            "filled with the first"
+        );
+
+        support::keys(&window, &["Tab"]);
+        let second = shown.suggestions.get(1).cloned().expect("a second offer");
+        assert!(
+            crate::settle_until(async || editor
+                .shown()
+                .is_some_and(|now| now.fields.iter().any(|(field, text)| *field
+                    == postio_ui::calendar::editor::EditorField::Starts
+                    && *text == second)))
+            .await,
+            "Tab takes the next free time"
+        );
     });
 }

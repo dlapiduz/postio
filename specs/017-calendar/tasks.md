@@ -199,7 +199,9 @@ scenario 5.
   the keyring as `<address>#calendar`, else the mail password serves. The terminal's pane reads
   the same model (Enter syncs now). The conflict state is T071's per-field dialog. Applying the
   default reminder to a new event that names no reminder of its own is built in the session's
-  save, so every frontend has it.
+  save, so every frontend has it. An account's Turn off asks first (counting the changes not yet
+  synced it would lose), then forgets the server, the account's calendars and the calendar
+  password; the mail password stays. GTK here; the FFI has `focus_calendars_turn_off` for T050.
 
 ## Phase 9: User Story 5, reminders (P2)
 
@@ -313,9 +315,9 @@ tasks below. Each line says why.
 - [ ] T058 [P] **S5, iCloud's scheduling (gates T060's sending paths).** With a test iCloud account (never CI, `#[ignore]`), save an event with an attendee over CalDAV and see whether iCloud sends the invitation. Record it in plan R5. If it does not, the iCloud row says `schedules = false`, and Postio sends iMIP itself
 - [ ] T059 [US2] [US6] Write failing cases, then add `DetailPanel` and `InvitationPopover` in `crates/postio-ui/src/calendar/` (data-model): the roles (organiser, guest, invited, read-only), the countdown on a fake clock, Overlaps from T051's clash read, invited and going. Add the related-mail read in `crates/postio-host/src/calendar/` (the invitation's thread, then threads with the same participants and subject), counted
 - [ ] T060 [US2] Write failing cases in `crates/postio-host/tests/host_suite/calendar_verbs.rs` (`contracts/event-verbs.md`), then implement them:
-  - `reschedule_event`: free slots from local occurrences, no connection;
+  - `reschedule_event`: free slots from local occurrences, no connection; built: `r` opens the move prompt filled with the first free half hour of the event's length in working hours (`postio_ui::calendar::slots::free_slots`, from the loaded range), and lists it and the next two;
   - `propose_time`: an iTIP `COUNTER` built in `crates/postio-calendar/src/`, sent after the undo window;
-  - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line;
+  - `join_call`: the link in the system browser, with a `POSTIO-CONSENT:` line; built: the link is the first https link on a known meeting host in the location, then the notes (`postio_calendar::call_link`); Day's panel offers Join, and GTK opens it through its launcher. A `CONFERENCE` property is not read yet;
   - `email_attendees` on `E`; a guest's writes to the organiser;
   - a guest's edit: reply, reminders and `events.private_note`, which never reaches the object, a PUT or a message;
   - `Return` in the popover opens the invitation's message in Mail (O3).
@@ -327,7 +329,9 @@ tasks below. Each line says why.
   `Y` answer through the mail reply path. The popovers are overlaid boxes like the Calendars
   popover, so keys stay with the window. Still open: Related mail and the popover's In your mail
   (T059's read), Join, Reschedule and Propose (T060), and
-  answering an invitation that came only by sync, which says so for now.
+  answering an invitation that came only by sync (now built: `y`, `alt+y` and `Y` write the
+  answer into the event and queue the server's copy, and mail an iTIP REPLY to the organiser
+  unless the calendar's server schedules).
 
   Related mail is built (T059's read): `CalendarRepository::related_mail` takes the invitation's
   thread, then up to three threads with the event's subject that someone invited wrote in,

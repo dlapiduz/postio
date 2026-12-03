@@ -376,13 +376,6 @@ pub fn step_arrival(from: Option<ContactArrival>, by: i32) -> ContactArrival {
     ARRIVALS[(at + by).clamp(0, ARRIVALS.len() as i32 - 1) as usize].1
 }
 
-pub fn block_sweep_heading(name: &str) -> String {
-    format!("Move mail from {name} to Blocked?")
-}
-pub const BLOCK_SWEEP_BODY: &str =
-    "Their new mail goes to Blocked from now on. What they already sent can go there too.";
-pub const BLOCK_SWEEP_ACTION: &str = "Move to Blocked";
-
 #[cfg(test)]
 mod tests {
     use postio_model::{AddressId, ContactAddress, EmailAddress, MessageId};

@@ -35,6 +35,7 @@ import Testing
             dayHeading: heading,
             unread: unread,
             countBadge: nil,
+            blockedBadge: nil,
             hasAttachments: false,
             sendState: nil,
             pills: pills,

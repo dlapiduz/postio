@@ -406,6 +406,121 @@ impl Actions {
         Ok(Some(draft))
     }
 
+    pub(super) async fn answer_event(
+        &self,
+        target: &EventTarget,
+        answer: postio_calendar::Answer,
+    ) -> Result<Changed, CommandError> {
+        let (kind, partstat, subject, said) = match answer {
+            postio_calendar::Answer::Accept => {
+                (UndoKind::Accept, "ACCEPTED", "Accepted", "accepted")
+            }
+            postio_calendar::Answer::Decline => {
+                (UndoKind::Decline, "DECLINED", "Declined", "declined")
+            }
+            postio_calendar::Answer::Tentative => (
+                UndoKind::Tentative,
+                "TENTATIVE",
+                "Tentative",
+                "tentatively accepted",
+            ),
+        };
+        let now = super::now();
+        let (connection, _permit) = self.connect().await?;
+        let before = held(&connection, target.occurrence.event).await?;
+        let invitation = postio_calendar::parse(&before.object).map_err(refused)?;
+        let organiser = invitation
+            .organizer
+            .clone()
+            .ok_or_else(|| CommandError::rejected("That event names no organiser to answer"))?;
+        let accounts = AccountRepository::new(&connection)
+            .list_enabled()
+            .await
+            .map_err(store_failure)?;
+        let (account, identity, attendee) = accounts
+            .iter()
+            .find_map(|account| {
+                invitation.attendees.iter().find_map(|listed| {
+                    if !account.owns_address(&listed.address) {
+                        return None;
+                    }
+                    let identity = account
+                        .identities
+                        .iter()
+                        .find(|identity| identity.address.same_address(&listed.address))
+                        .or_else(|| account.default_identity())
+                        .cloned()
+                        .unwrap_or_else(|| Identity::new(account.id, account.address.clone()));
+                    Some((account, identity, listed.address.clone()))
+                })
+            })
+            .ok_or_else(|| {
+                CommandError::rejected(
+                    "That invitation does not name any address you send from, so there is \
+                     nobody to answer as",
+                )
+            })?;
+        let ics = postio_calendar::answered(&before.object, &attendee.address, partstat)
+            .map_err(|_| CommandError::rejected("Postio could not write that answer"))?;
+        store_object_on(
+            &connection,
+            NewObject {
+                calendar: before.calendar,
+                ics: &ics,
+                href: before.href.clone(),
+                etag: before.etag.clone(),
+                my_partstat: Some(partstat.to_owned()),
+                source_message: before.source_message,
+            },
+            &jiff::tz::TimeZone::system(),
+            now,
+        )
+        .await
+        .map_err(|error| CommandError::rejected(error.to_string()))?;
+        let change = record(
+            &connection,
+            Some(before.id),
+            before.calendar,
+            ChangeKind::Update,
+            Some(&before),
+            now,
+        )
+        .await?;
+        let mut inverse = vec![revert(change)];
+        let schedules = CalendarRepository::new(&connection)
+            .list()
+            .await
+            .map_err(store_failure)?
+            .into_iter()
+            .any(|calendar| calendar.id == before.calendar && calendar.schedules);
+        let told = if schedules {
+            None
+        } else {
+            let title = invitation.summary.clone().unwrap_or_default();
+            Some(
+                queue_notice(
+                    &connection,
+                    account,
+                    &identity,
+                    Notice {
+                        to: vec![organiser],
+                        subject: format!("{subject}: {title}"),
+                        text: format!("{} has {said} this invitation.", sender_name(&identity)),
+                        ics: postio_calendar::reply(&invitation, &attendee, answer),
+                    },
+                    now,
+                )
+                .await?,
+            )
+        };
+        tracing::info!(
+            event = before.id.get(),
+            schedules,
+            "answered an invitation from sync"
+        );
+        Ok(told_too(kind, &mut inverse, told))
+    }
+
     pub(super) async fn delete_event(
         &self,
         target: &EventTarget,

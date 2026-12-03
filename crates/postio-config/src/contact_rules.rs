@@ -97,6 +97,17 @@ pub fn rule_of(setting: &DigestSetting, addresses: &[String]) -> DigestRule {
     }
 }
 
+fn held_by(digests: &[DigestRule], name: &str, address: &str) -> bool {
+    let query = format!("from:{address}");
+    digests.iter().any(|rule| {
+        rule.name.trim() == name.trim()
+            && rule
+                .queries
+                .iter()
+                .any(|q| q.trim().eq_ignore_ascii_case(&query))
+    })
+}
+
 impl FocusConfig {
     /// `rules` is remembered, so a page can name the correspondent behind an entry.
     #[must_use]
@@ -118,7 +129,15 @@ impl FocusConfig {
             if rule.settings.arrival == Some(postio_model::ContactArrival::Digest)
                 && let Some(setting) = &rule.settings.digest
             {
-                merged.digests.push(rule_of(setting, &rule.addresses));
+                let addresses: Vec<String> = rule
+                    .addresses
+                    .iter()
+                    .filter(|address| !held_by(&merged.digests, &setting.name, address))
+                    .cloned()
+                    .collect();
+                if !addresses.is_empty() {
+                    merged.digests.push(rule_of(setting, &addresses));
+                }
             }
         }
         merged.contacts = rules.to_vec();
@@ -314,6 +333,43 @@ at = "07:00"
             merged.contact_pinned("@example.net").is_none(),
             "that one is the file's"
         );
+    }
+
+    #[test]
+    fn a_contact_already_held_by_its_digest_adds_no_second_rule() {
+        let held = |contact: i64, address: &str| ContactRule {
+            contact,
+            name: address.into(),
+            addresses: vec![address.into()],
+            settings: ContactSettings {
+                arrival: Some(ContactArrival::Digest),
+                digest: Some(DigestSetting {
+                    name: "Newsletters".into(),
+                    cadence: "weekly".into(),
+                    day: Some("saturday".into()),
+                    at: "16:00".into(),
+                }),
+                ..ContactSettings::default()
+            },
+        };
+        let merged = focus(
+            "[[focus.digests]]\nname = \"Newsletters\"\n\
+             match = [\"from:news@ledger.example\", \"from:hello@soil.example\"]\n\
+             cadence = \"weekly\"\nday = \"saturday\"\nat = \"16:00\"\n",
+        )
+        .with_contacts(&[
+            held(1, "news@ledger.example"),
+            held(2, "hello@soil.example"),
+            held(3, "tides@tide.example"),
+        ]);
+
+        let names: Vec<&str> = merged.digests.iter().map(|r| r.name.as_str()).collect();
+        assert_eq!(
+            names,
+            ["Newsletters", "Newsletters"],
+            "the file's rule, and one for the sender it does not hold"
+        );
+        assert_eq!(merged.digests[1].queries, ["from:tides@tide.example"]);
     }
 
     #[test]

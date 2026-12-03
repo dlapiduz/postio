@@ -27,6 +27,7 @@ pub(crate) struct Editor {
     opened: Option<(String, jiff::Timestamp, String, jiff::Timestamp)>,
     scope: EditScope,
     guests: Option<Guests>,
+    offered: Vec<(String, jiff::Timestamp)>,
     error: Option<String>,
 }
 
@@ -63,6 +64,7 @@ impl Editor {
             opened: None,
             scope: EditScope::This,
             guests: None,
+            offered: Vec::new(),
             error: None,
         }
     }
@@ -96,6 +98,7 @@ impl Editor {
             opened: Some((starts, entry.start, ends, entry.end)),
             scope: EditScope::This,
             guests: None,
+            offered: Vec::new(),
             error: None,
         }
     }
@@ -112,6 +115,7 @@ impl Editor {
             opened: None,
             scope: EditScope::This,
             guests: None,
+            offered: Vec::new(),
             error: None,
         }
     }
@@ -128,6 +132,19 @@ impl Editor {
                 length: entry.end.duration_since(entry.start),
             },
         )
+    }
+
+    pub(crate) fn rescheduling(entry: &AgendaEntry, slots: &[jiff::Timestamp]) -> Self {
+        let zone = jiff::tz::TimeZone::system();
+        let mut mover = Editor::moving(entry);
+        mover.offered = slots
+            .iter()
+            .map(|start| (words::start_text(*start, &zone), *start))
+            .collect();
+        if let Some((first, _)) = mover.offered.first() {
+            mover.texts.insert(EditorField::Starts, first.clone());
+        }
+        mover
     }
 
     pub(crate) fn deleting(entry: &AgendaEntry) -> Self {
@@ -182,6 +199,9 @@ impl Editor {
         let typed = self.text(EditorField::Starts);
         if typed.trim().is_empty() {
             return Err(words::NO_MOVE_TIME.to_owned());
+        }
+        if let Some((_, start)) = self.offered.iter().find(|(label, _)| label == typed) {
+            return Ok((*start, *start + length));
         }
         let start = postio_search::date::parse_move(typed, now, keep)
             .map(|at| at.clone().timestamp())
@@ -253,7 +273,10 @@ impl FocusController {
                     .title
                     .to_owned(),
                 vec![EditorField::Starts],
-                words::verb_keys(keymap, CommandId::OpenMessage, "move"),
+                offer_keys(
+                    words::verb_keys(keymap, CommandId::OpenMessage, "move"),
+                    &editor.offered,
+                ),
             ),
             Mode::Delete => (
                 postio_core::registry::title_in(CommandId::Delete, postio_core::Context::Calendar)
@@ -296,9 +319,34 @@ impl FocusController {
                     said: words::guests_sentence(guests.count, editor.mode == Mode::Delete),
                     on: guests.tell,
                 }),
+            suggestions: editor
+                .offered
+                .iter()
+                .map(|(label, _)| label.clone())
+                .collect(),
             error: editor.error.clone(),
             keys,
         })
+    }
+
+    pub(crate) fn editor_next_offer(&mut self) -> Vec<Step> {
+        let Some(editor) = self
+            .calendar
+            .as_mut()
+            .and_then(|calendar| calendar.editor.as_mut())
+            .filter(|editor| !editor.offered.is_empty())
+        else {
+            return Vec::new();
+        };
+        let at = editor
+            .offered
+            .iter()
+            .position(|(label, _)| label == editor.text(EditorField::Starts))
+            .map_or(0, |at| (at + 1) % editor.offered.len());
+        let next = editor.offered[at].0.clone();
+        editor.texts.insert(EditorField::Starts, next);
+        editor.error = None;
+        self.draw_calendar()
     }
 
     pub(crate) fn editor_typed(&mut self, field: EditorField, text: String) -> Vec<Step> {
@@ -430,4 +478,20 @@ impl FocusController {
         steps.extend(self.draw_calendar());
         Some(steps)
     }
+}
+
+fn offer_keys(
+    mut keys: Vec<postio_ui::hints::Hint>,
+    offered: &[(String, jiff::Timestamp)],
+) -> Vec<postio_ui::hints::Hint> {
+    if !offered.is_empty() {
+        keys.insert(
+            0,
+            postio_ui::hints::Hint {
+                key: "Tab".to_owned(),
+                label: "next free time".to_owned(),
+            },
+        );
+    }
+    keys
 }

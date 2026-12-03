@@ -538,6 +538,10 @@ impl crate::window::FocusWindow {
                             }
                         }
                     }),
+                    turn_off: Rc::new({
+                        let feed = feed.clone();
+                        move |account| feed(postio_focus::Input::CalendarsTurnOff(account))
+                    }),
                     reminder: Rc::new({
                         let feed = feed.clone();
                         move |calendar, minutes| {
@@ -675,7 +679,7 @@ impl crate::window::FocusWindow {
 
     pub(crate) fn settings_takes_every_key(&self) -> bool {
         self.settings()
-            .is_some_and(|settings| settings.is_open() && settings.panel().is_capturing())
+            .is_some_and(|settings| settings.is_open() && settings.panel().holds_the_keyboard())
     }
 
     /// What Settings' "Revert file" goes back to.

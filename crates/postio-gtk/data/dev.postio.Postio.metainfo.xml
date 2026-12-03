@@ -64,6 +64,57 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.7.0" date="2026-12-03" type="development">
+      <description>
+        <p>Postio 0.7.0 is an alpha. It adds a calendar, a native composer, folder management, blocking a sender, and a large round of Mac parity.</p>
+        <p>**Calendar**</p>
+        <ul>
+          <li>Plan, Day, Week and Month replace the Agenda, on Linux and on the Mac. Calendar can pop out into its own window and reopens that way.</li>
+          <li>Events edit and sync over CalDAV. Turn calendars on from Settings ▸ Calendars or Add account, turn an account's calendars off again, and see each calendar's sync state. A new event takes its calendar's reminder.</li>
+          <li>Quick add on Linux, a per-field conflict when two edits disagree, and a banner in Day's panel for invitations. Answer an invitation that arrived by sync, and tell the guests or say you are one.</li>
+          <li>Reschedule offers the next free times.</li>
+          <li>Related mail shows beside an event in Day's panel and the popover, and one search finds mail and events together.</li>
+          <li>Reminders have Open and Snooze, on Linux and on the Mac, and follow the 12-hour or 24-hour clock.</li>
+          <li>Times can be shown in 12 or 24 hours everywhere, and redraw when the zone or the day moves.</li>
+        </ul>
+        <p>**Writing**</p>
+        <ul>
+          <li>The composer is native on Linux and on the Mac. It composes every Markdown construct: headings, tables, code blocks with a language, line breaks, and images. A saved draft reopens unchanged.</li>
+          <li>Paste as Markdown in the rich view and on the Mac. The Mac edits a draft as Markdown and attaches its remote images.</li>
+          <li>The formatting picker, with its toolbar row, is on Linux and on the Mac.</li>
+        </ul>
+        <p>**Shortcuts**</p>
+        <ul>
+          <li>Settings ▸ Shortcuts rebinds a key. A command can hold several keys, and moving a key leaves the old command its others. One search field finds settings and commands.</li>
+        </ul>
+        <p>**Block a sender**</p>
+        <ul>
+          <li>Blocking a sender from their popover moves their mail to Blocked at once, with no question first. Undo takes it back. Blocked senders' rows carry a small "blocked" word in any list.</li>
+        </ul>
+        <p>**Folders**</p>
+        <ul>
+          <li>Create, rename and delete a folder from the move picker, the bar and the sidebar, on Linux, in the terminal and on the Mac. Gmail and JMAP accounts create the folder on the server.</li>
+          <li>The move picker counts a folder the way the places do, and a move's toast names the folder.</li>
+          <li>A review queue for cleanup proposals, and the places remember where you were: Postio opens on the place you left.</li>
+        </ul>
+        <p>**Mail**</p>
+        <ul>
+          <li>First sync draws skeleton rows instead of a blank list, and the window can shrink while it does. When the provider rate-limits, it says why it waits.</li>
+          <li>Mail is checked when the computer wakes.</li>
+          <li>Archive or mark read straight from a new-mail notification.</li>
+          <li>Message authenticity shows on the Mac too. A downloaded picture is seen and named. The remote image chip sits where the image would be.</li>
+          <li>Postio says why a message was not filed, and one rule covers a sender whose mail the digest holds.</li>
+          <li>Counts are honest: a deleted message no longer counts in its row, and a seeded thread counts the messages it keeps.</li>
+        </ul>
+        <p>**Smaller things**</p>
+        <ul>
+          <li>The places popover counts its own padding, so its footer stays in view on a short window.</li>
+          <li>The Mac opens a result by naming its row, redraws the list when a thread moves, and opens links and saves parts from `A`.</li>
+          <li>The app says "thread", never "conversation".</li>
+          <li>Dependencies are current.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.6.2" date="2026-11-16" type="development">
       <description>
         <p>Postio 0.6.2 is an alpha. It fixes messages being left behind in an expanded thread, gives the open message the dialog's full width, and shows in About which build you are running.</p>

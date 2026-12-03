@@ -47,15 +47,15 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
 
     let bold = toggle(&composer, "postio-toolbar-bold");
     let italic = toggle(&composer, "postio-toolbar-italic");
-    let heading = toggle(&composer, "postio-toolbar-heading");
-    // Postio's own glyph (#1485): Adwaita draws no heading, and a name the theme cannot find shows
+    let code = toggle(&composer, "postio-toolbar-inline-code");
+    // Postio's own glyph: Adwaita draws no code icon, and a name the theme cannot find shows
     // the missing-image icon.
-    let glyph = heading
+    let glyph = code
         .child()
         .and_then(|face| face.first_child())
         .and_downcast::<gtk::Image>()
         .and_then(|image| image.icon_name())
-        .expect("the Heading toggle has an icon");
+        .expect("the Inline code toggle has an icon");
     assert!(
         gtk::IconTheme::for_display(&display).has_icon(&glyph),
         "the icon theme cannot find {glyph}"
@@ -71,7 +71,7 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     for button in [
         bold.clone().upcast::<gtk::Widget>(),
         italic.clone().upcast(),
-        heading.clone().upcast(),
+        code.clone().upcast(),
         bullet.clone().upcast(),
         numbered.clone().upcast(),
         quote.clone().upcast(),
@@ -101,7 +101,7 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
         )
     });
     assert!(!italic.is_active(), "italic was never applied");
-    assert!(!heading.is_active());
+    assert!(!code.is_active());
     assert!(!bullet.is_active());
     assert!(!numbered.is_active());
     assert!(!quote.is_active());
@@ -209,6 +209,30 @@ fn opened_wide() -> (Window, postio_widgets::composer::Composer) {
         gdk::ModifierType::empty(),
     );
     pump();
+    let toolbar = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-bullet-list",
+    )
+    .and_then(|button| button.parent())
+    .expect("the toolbar");
+    let allocated = || {
+        let mut child = toolbar.first_child();
+        while let Some(button) = child {
+            if button.is_visible() && button.width() == 0 {
+                return false;
+            }
+            child = button.next_sibling();
+        }
+        toolbar.width() > 0
+    };
+    let give_up =
+        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(5));
+    while !allocated() && std::time::Instant::now() < give_up {
+        toolbar.queue_draw();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        pump();
+    }
+    assert!(allocated(), "the toolbar was never laid out");
     (window, composer)
 }
 
@@ -324,7 +348,9 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
         ("postio-toolbar-strikethrough", CommandId::Strikethrough),
         ("postio-toolbar-bullet-list", CommandId::BulletList),
         ("postio-toolbar-numbered-list", CommandId::NumberedList),
+        ("postio-toolbar-task-list", CommandId::TaskList),
         ("postio-toolbar-quote-block", CommandId::QuoteBlock),
+        ("postio-toolbar-inline-code", CommandId::InlineCode),
         ("postio-toolbar-link", CommandId::InsertLink),
         ("postio-toolbar-image", CommandId::InsertImage),
     ];
@@ -338,28 +364,24 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
             "{class} teaches its key inside it"
         );
     }
-    let heading = find(
+    let formatting = find(
         composer.upcast_ref::<gtk::Widget>(),
-        "postio-toolbar-heading",
+        "postio-toolbar-formatting",
     )
     .unwrap();
     assert!(
-        caps_in(&heading).is_empty(),
-        "ctrl+alt+1 is too long for a cap"
+        caps_in(&formatting).is_empty(),
+        "ctrl+alt+f is too long for a cap"
     );
     assert_eq!(
-        heading.tooltip_text().as_deref(),
-        Some("Heading 1 (Ctrl+Alt+1)"),
+        formatting.tooltip_text().as_deref(),
+        Some("Formatting (Ctrl+Alt+F)"),
         "the tooltip teaches a key the cap cannot"
     );
 
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("bold".to_owned(), "ctrl+j".to_owned());
-    overrides
-        .overrides_mut()
-        .insert("italic".to_owned(), "ctrl+alt+i".to_owned());
+    overrides.set("bold", "ctrl+j");
+    overrides.set("italic", "ctrl+alt+i");
     composer.set_keymap(&postio_core::Keymap::resolve(&overrides));
     let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
     assert_eq!(caps_in(&bold), ["ctrl+j"], "a rebind reaches the cap");

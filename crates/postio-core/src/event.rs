@@ -142,6 +142,10 @@ pub enum Event {
         account: AccountId,
         state: ConnectionState,
     },
+    SyncThrottled {
+        account: AccountId,
+        since: jiff::Timestamp,
+    },
     SyncProgress {
         account: AccountId,
         done: u32,
