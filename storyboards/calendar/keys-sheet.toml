@@ -15,7 +15,7 @@ check   = { app.focus.calendar.view = "plan" }
 [[step]]
 id      = "open"
 key     = "?"
-expect  = "The keyboard sheet opens over Plan. Among its groups is one titled Calendar listing the grids' keys with their key caps: the four views, previous and next day, Today, New event, Move, Reschedule, Propose a time and Join the call, each with its key."
+expect  = "The keyboard sheet opens over Plan with its Calendar group first, in the first column: the four views, Earlier and Later, Previous and Next day, Today, New event, Move and Reschedule, each with its key cap. The sheet has a visible scrollbar, since Propose a time, Join the call and the mail groups continue below the fold."
 
 [[step]]
 id      = "closed"

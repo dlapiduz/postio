@@ -88,6 +88,7 @@ pub fn build_leading(keymap: &Keymap, lead: Option<keymap_sheet::Group>) -> adw:
     let scrolled = gtk::ScrolledWindow::builder()
         .child(&columns)
         .hscrollbar_policy(gtk::PolicyType::Never)
+        .overlay_scrolling(false)
         .vexpand(true)
         .build();
     content.append(&scrolled);
