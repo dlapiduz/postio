@@ -41,10 +41,17 @@ pub enum RemoteRefusal {
     Offline,
 }
 
-pub fn remote_refusal(refusal: &RemoteRefusal, host: &str, key: &str) -> String {
+impl RemoteRefusal {
+    /// Whether pressing again could come out differently; the row's button says so.
+    pub fn retryable(&self) -> bool {
+        matches!(self, RemoteRefusal::Unreachable(_) | RemoteRefusal::Offline)
+    }
+}
+
+pub fn remote_refusal(refusal: &RemoteRefusal, host: &str) -> String {
     match refusal {
         RemoteRefusal::Unreachable(reason) => {
-            format!("Couldn't download from {host} \u{b7} {reason} \u{b7} Try again {key}")
+            format!("Couldn't download from {host} \u{b7} {reason}")
         }
         RemoteRefusal::TooLarge => {
             "Larger than 10 MB \u{b7} not attached \u{b7} it will be sent as a link".to_owned()
@@ -78,12 +85,17 @@ pub fn remote_host(href: &str) -> String {
 }
 
 pub fn remote_chip(alt: &str, href: &str) -> String {
-    let host = remote_host(href);
+    let from = remote_from(href);
     if alt.trim().is_empty() {
-        format!("Image \u{b7} from {host}")
+        format!("Image \u{b7} {from}")
     } else {
-        format!("{alt} \u{b7} from {host}")
+        format!("{alt} \u{b7} {from}")
     }
+}
+
+/// The chip's and the row's one way of saying where an image would come from.
+pub fn remote_from(href: &str) -> String {
+    format!("from {}", remote_host(href))
 }
 
 pub fn source_strip(key: &str, narrow: bool) -> String {
@@ -131,25 +143,41 @@ mod remote_words {
     use super::*;
 
     #[test]
+    fn only_a_refusal_a_second_press_can_change_offers_to_try_again() {
+        assert!(RemoteRefusal::Unreachable("it answered 404".into()).retryable());
+        assert!(RemoteRefusal::Offline.retryable());
+        assert!(!RemoteRefusal::TooLarge.retryable());
+        assert!(!RemoteRefusal::NotAnImage.retryable());
+    }
+
+    #[test]
+    fn the_row_and_the_chip_say_where_the_image_is_from_in_the_same_words() {
+        assert_eq!(remote_from("https://example.com/x.png"), "from example.com");
+        assert_eq!(
+            remote_chip("chart", "https://example.com/x.png"),
+            format!("chart \u{b7} {}", remote_from("https://example.com/x.png"))
+        );
+    }
+
+    #[test]
     fn each_outcome_says_what_happens_to_the_image() {
         assert_eq!(
-            remote_refusal(&RemoteRefusal::TooLarge, "example.com", "ctrl+alt+i"),
+            remote_refusal(&RemoteRefusal::TooLarge, "example.com"),
             "Larger than 10 MB \u{b7} not attached \u{b7} it will be sent as a link"
         );
         assert_eq!(
-            remote_refusal(&RemoteRefusal::NotAnImage, "example.com", "ctrl+alt+i"),
+            remote_refusal(&RemoteRefusal::NotAnImage, "example.com"),
             "example.com sent something that isn't a picture \u{b7} it will be sent as a link"
         );
         assert_eq!(
             remote_refusal(
                 &RemoteRefusal::Unreachable("it answered 404".into()),
-                "example.com",
-                "ctrl+alt+i"
+                "example.com"
             ),
-            "Couldn't download from example.com \u{b7} it answered 404 \u{b7} Try again ctrl+alt+i"
+            "Couldn't download from example.com \u{b7} it answered 404"
         );
         assert_eq!(
-            remote_refusal(&RemoteRefusal::Offline, "example.com", "ctrl+alt+i"),
+            remote_refusal(&RemoteRefusal::Offline, "example.com"),
             "You're offline \u{b7} press again when you're online"
         );
     }

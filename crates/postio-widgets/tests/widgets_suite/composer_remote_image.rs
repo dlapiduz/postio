@@ -57,7 +57,7 @@ pub fn a_remote_image_is_a_row_and_nothing_is_fetched_until_the_press() {
     with_chips(&composer, "See ![chart](https://example.com/x.png).");
     assert_eq!(
         composer.test_remote_rows(),
-        vec![("chart".to_owned(), "example.com".to_owned())]
+        vec![("chart".to_owned(), "from example.com".to_owned())]
     );
     assert_eq!(
         composer.test_remote_warning().as_deref(),
@@ -145,7 +145,7 @@ pub fn a_refusal_says_why_and_the_image_stays_a_link() {
         ),
         (
             RemoteRefusal::Unreachable("it answered 404".into()),
-            "Couldn't download from example.com \u{b7} it answered 404 \u{b7} Try again ctrl+alt+i",
+            "Couldn't download from example.com \u{b7} it answered 404",
         ),
     ] {
         composer.dispatch(CommandId::AttachRemoteImage);
@@ -154,6 +154,23 @@ pub fn a_refusal_says_why_and_the_image_stays_a_link() {
         then(Err(refusal));
         settle();
         assert_eq!(composer.test_remote_rows()[0].1, words);
+        let press = crate::support_compose::label_texts(
+            &crate::support_compose::find_all(
+                composer.upcast_ref(),
+                "postio-compose-remote-download",
+            )[0],
+        );
+        let retry = words.starts_with("Couldn't");
+        assert_eq!(
+            press.iter().any(|w| w.starts_with("Try again")),
+            retry,
+            "the press reads {press:?}"
+        );
+        assert_eq!(
+            press.iter().any(|w| w.starts_with("Download and attach")),
+            !retry,
+            "the press reads {press:?}"
+        );
         let html = composer.draft().body.html.expect("an HTML body");
         assert!(
             html.contains("<a href=\"https://example.com/x.png\""),
