@@ -65,7 +65,7 @@ pub fn reminder_label(minutes: Option<u32>) -> String {
         Some(minutes) => format!("{minutes} minutes before"),
     }
 }
-pub const SYNC_NOTE: &str = "Postio keeps working from what's on this computer. Changes wait here \
+pub const SYNC_NOTE: &str = "Postio keeps working offline. Changes wait here \
                              until an account is reachable. Calendars are checked every minute \
                              while Postio is open.";
 
@@ -286,8 +286,8 @@ pub fn settings(
     .into_iter()
     .map(|default_for| {
         let label = match default_for {
-            None => "Not a default".to_owned(),
-            Some(default_for) => format!("Default {}", marks.said(default_for)),
+            None => "Not chosen for a time".to_owned(),
+            Some(default_for) => format!("New events {}", marks.said(default_for)),
         };
         (default_for, label)
     })
@@ -302,7 +302,11 @@ pub fn settings(
         groups: grouped(calendars, addresses)
             .into_iter()
             .map(|(heading, rows)| SettingsGroup {
-                heading,
+                heading: if rows.iter().all(|calendar| calendar.account.is_none()) {
+                    String::new()
+                } else {
+                    heading
+                },
                 rows: rows
                     .into_iter()
                     .map(|calendar| SettingsRow {
@@ -323,8 +327,9 @@ pub fn settings(
                     .collect(),
             })
             .collect(),
-        footer: "A new event goes on the calendar for its time, unless someone you invite shares \
-                 a domain with one of your accounts. Quick add says which, and why."
+        footer: "A new event goes on the calendar chosen for its time, or On this computer when \
+                 none is, unless someone you invite shares a domain with one of your accounts. \
+                 Quick add says which, and why."
             .to_owned(),
     }
 }
