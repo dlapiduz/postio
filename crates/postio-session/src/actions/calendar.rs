@@ -340,6 +340,25 @@ impl Actions {
         queue_notice(connection, &account, &identity, notice, now).await
     }
 
+    async fn quieted(
+        &self,
+        connection: &Connection,
+        before: &HeldEvent,
+        object: &[u8],
+        tell_guests: bool,
+    ) -> Result<Vec<u8>, CommandError> {
+        let schedules = CalendarRepository::new(connection)
+            .list()
+            .await
+            .map_err(store_failure)?
+            .into_iter()
+            .any(|known| known.id == before.calendar && known.schedules);
+        if tell_guests || !schedules {
+            return Ok(object.to_vec());
+        }
+        postio_calendar::quiet(object).map_err(refused)
+    }
+
     async fn tell_guests(
         &self,
         connection: &Connection,
@@ -533,7 +552,12 @@ impl Actions {
         let scope = scope_of(target, scope, before.recurs)?;
         let rest = postio_calendar::remove(&before.object, &scope).map_err(refused)?;
         let mut inverse = match &rest {
-            Some(rest) => self.replace(&connection, &before, rest, None, now).await?,
+            Some(rest) => {
+                let rest = self
+                    .quieted(&connection, &before, rest, tell_guests)
+                    .await?;
+                self.replace(&connection, &before, &rest, None, now).await?
+            }
             None => {
                 let change = record(
                     &connection,
@@ -597,14 +621,11 @@ impl Actions {
             &jiff::tz::TimeZone::system(),
         )
         .map_err(refused)?;
+        let object = self
+            .quieted(&connection, &before, &edited.object, tell_guests)
+            .await?;
         let mut inverse = self
-            .replace(
-                &connection,
-                &before,
-                &edited.object,
-                edited.split.as_deref(),
-                now,
-            )
+            .replace(&connection, &before, &object, edited.split.as_deref(), now)
             .await?;
         let told = if tell_guests {
             self.tell_guests(

@@ -2237,3 +2237,17 @@ fn a_sync_read_answered_after_a_newer_one_is_not_drawn() {
         "the account turned off in between stays gone"
     );
 }
+
+#[test]
+fn the_keyboard_sheet_opens_over_the_grids() {
+    let mut focus = gtk();
+
+    let effects = run(&mut focus, CommandId::CheatSheet);
+
+    assert!(
+        shown(&effects)
+            .iter()
+            .any(|intent| matches!(intent, Intent::OpenKeyMap)),
+        "{effects:?}"
+    );
+}
