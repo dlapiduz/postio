@@ -38,8 +38,7 @@ fn scroll_to(view: &BodyView, y: f64) {
     wait_drawn(view, |document, top| document.text.char_at_top(top));
 }
 
-// The view draws only the window it shows, so its snapshot holds a character once a redraw
-// at the current scroll has landed.
+// The view draws only the window it shows: its snapshot lags the scroll until a redraw lands.
 fn wait_drawn(view: &BodyView, offset: impl Fn(&postio_render::RenderedDocument, f64) -> usize) {
     let adjustment = view.vadjustment().expect("the view scrolls");
     let deadline = std::time::Instant::now() + postio_test_support::patience();
