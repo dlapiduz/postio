@@ -32,23 +32,36 @@ fn wait_laid_out(view: &BodyView, ready: impl Fn(&str) -> bool) {
     panic!("the document never laid out tall enough to scroll");
 }
 
-fn scroll_to(view: &BodyView, y: f64) -> f64 {
+fn scroll_to(view: &BodyView, y: f64) {
     let adjustment = view.vadjustment().expect("the view scrolls");
     adjustment.set_value(y);
-    // The view draws only the window it shows; wait for the redraw rather than pausing.
+    wait_drawn(view, |document, top| document.text.char_at_top(top));
+}
+
+// The view draws only the window it shows: its snapshot lags the scroll until a redraw lands.
+fn wait_drawn(view: &BodyView, offset: impl Fn(&postio_render::RenderedDocument, f64) -> usize) {
+    let adjustment = view.vadjustment().expect("the view scrolls");
     let deadline = std::time::Instant::now() + postio_test_support::patience();
-    loop {
+    while std::time::Instant::now() < deadline {
         settle_for(std::time::Duration::from_millis(10));
         let top = adjustment.value();
-        let covered = view.document().is_some_and(|document| {
-            let offset = document.text.char_at_top(top);
+        if view.document().is_some_and(|document| {
+            let offset = offset(&document, top);
             document.text.clusters.iter().any(|c| c.range.end > offset)
-        });
-        if covered || std::time::Instant::now() >= deadline {
-            break;
+        }) {
+            return;
         }
     }
-    adjustment.value()
+    panic!(
+        "the view never drew the place being read: top {}, snapshot {:?}",
+        adjustment.value(),
+        view.document().map(|d| (
+            d.generation,
+            d.text.clusters.first().map(|c| c.range.clone()),
+            d.text.clusters.last().map(|c| c.range.clone()),
+            d.size.height
+        ))
+    );
 }
 
 fn reading(view: &BodyView) -> usize {
@@ -115,6 +128,7 @@ pub fn showing_a_messages_images_keeps_its_place() {
         settle_for(std::time::Duration::from_millis(10));
     }
     assert!(reader.loads() > loads, "showing the images never redrew");
+    wait_drawn(&view, |_, _| offset);
 
     let after = on_screen(&view, offset);
     assert!(
