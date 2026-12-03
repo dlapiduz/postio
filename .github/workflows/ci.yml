@@ -537,7 +537,7 @@ jobs:
           POSTIO_TEST_PATIENCE: "3"
           ARGS: ${{ needs.changes.outputs.test_args }}
           FILTER: ${{ needs.changes.outputs.filter }}
-        run: dbus-run-session -- cargo nextest run --profile ci --lib $ARGS -E "$FILTER"
+        run: dbus-run-session -- cargo nextest run --profile ci --no-tests=pass --lib $ARGS -E "$FILTER"
 
       # No test on the merge path waits on the clock (CLAUDE.md, Tests). Each nextest run leaves a
       # report and this refuses any case over the tier's budget: 10 s here, 20 s for a case that
@@ -554,7 +554,7 @@ jobs:
           ARGS: ${{ needs.changes.outputs.test_args }}
           FILTER: ${{ needs.changes.outputs.filter }}
         run: >-
-          dbus-run-session -- cargo nextest run --profile ci $ARGS
+          dbus-run-session -- cargo nextest run --profile ci --no-tests=pass $ARGS
           -E "($FILTER) & not kind(lib)"
 
       # **nextest does not run doctests**, and does not say so: delete this step and ~20 doctests
