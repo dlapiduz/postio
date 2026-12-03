@@ -60,6 +60,7 @@ fn the_groups_are_the_ones_the_design_draws() {
             "In search",
             "Digests and filtering",
             "Obsidian",
+            "Calendar",
         ]
     );
 }

@@ -1389,6 +1389,10 @@ const CASES: &[(&str, fn())] = &[
         registry_parity::every_focus_command_has_a_key_a_bar_row_and_a_control as fn(),
     ),
     (
+        "calendar::question_mark_opens_the_key_map_from_the_calendar",
+        calendar::question_mark_opens_the_key_map_from_the_calendar as fn(),
+    ),
+    (
         "keymap::every_key_the_key_map_shows_runs_its_command",
         keymap::every_key_the_key_map_shows_runs_its_command as fn(),
     ),

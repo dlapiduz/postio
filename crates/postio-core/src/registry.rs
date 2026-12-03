@@ -211,6 +211,13 @@ const FOCUS_GRAPHICAL_MAIL: RequirementSet = needs(&[
 const CHROME: RequirementSet = RequirementSet::NONE;
 
 const MESSAGE_SURFACES: &[Context] = &[Context::List, Context::Conversation, Context::Reader];
+const SHEET_SURFACES: &[Context] = &[
+    Context::List,
+    Context::Conversation,
+    Context::Reader,
+    Context::Calendar,
+    Context::CalendarWindow,
+];
 const CAPTURE_SURFACES: &[Context] = &[
     Context::List,
     Context::Conversation,
@@ -1481,7 +1488,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Keyboard shortcuts",
         default_binding: "?",
         // Not while composing or searching: there `?` is a character.
-        contexts: ctx(MESSAGE_SURFACES),
+        contexts: ctx(SHEET_SURFACES),
         requires: CHROME,
         ..BASE
     },

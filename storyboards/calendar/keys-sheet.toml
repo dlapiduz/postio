@@ -1,0 +1,24 @@
+# `?` opens the keyboard sheet from the Calendar too, and the sheet has a
+# Calendar group naming the grids' own keys (spec 017 T052), so the person is
+# taught where they are. Esc closes it back to Plan.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T052" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+id      = "open"
+key     = "?"
+expect  = "The keyboard sheet opens over Plan. Among its groups is one titled Calendar listing the grids' keys with their key caps: the four views, previous and next day, Today, New event, Move, Reschedule, Propose a time and Join the call, each with its key."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "The sheet closes and Plan is as it was."

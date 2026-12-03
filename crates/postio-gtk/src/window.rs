@@ -2559,6 +2559,7 @@ impl FocusWindow {
             Intent::AddMailAccount => self.open_add_account(),
             Intent::OpenSettings(section) => self.open_settings_at(*section),
             Intent::OpenInBrowser(link) => self.launch(link),
+            Intent::OpenKeyMap => self.show_key_map(),
             Intent::CalendarTrouble(line) => {
                 if let Some(chrome) = self.chrome() {
                     chrome.set_calendar_trouble(line.as_deref());

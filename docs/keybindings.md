@@ -178,7 +178,7 @@ command from inside a text field.
 | `ctrl+alt+i` or `alt+I` | Download and attach image | Composer |  | `attach_remote_image` |
 | `z` or `ctrl+z` | Undo | List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window |  | `undo` |
 | `ctrl+k` | Command palette | Everywhere |  | `command_palette` |
-| `?` | Keyboard shortcuts | List, thread, reader |  | `cheat_sheet` |
+| `?` | Keyboard shortcuts | List, thread, reader, calendar, calendar window |  | `cheat_sheet` |
 | `ctrl+comma` or `alt+comma` | Settings | Everywhere |  | `settings` |
 | `ctrl+shift+n` or `alt+n` | Add account | Everywhere |  | `add_account` |
 | `ctrl+e` | Edit configuration | List, thread, reader |  | `edit_config` |
