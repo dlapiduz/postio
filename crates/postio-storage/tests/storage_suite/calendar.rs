@@ -781,3 +781,52 @@ async fn related_mail_costs_the_same_statements_however_much_mail_shares_the_sub
         counts.statements
     );
 }
+
+#[tokio::test]
+async fn recurring_events_are_read_a_page_at_a_time_however_many_the_calendar_holds() {
+    use postio_model::calendar::EventStatus;
+    use postio_model::ids::EventId;
+    use postio_storage::repository::StoredEvent;
+
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let calendars = CalendarRepository::new(&connection);
+    let local = calendars.local().await.expect("local").id;
+    let at = jiff::Timestamp::UNIX_EPOCH;
+    for n in 0..250 {
+        calendars
+            .put_event(&StoredEvent {
+                calendar: local,
+                uid: format!("weekly{n}@example.com"),
+                href: None,
+                etag: None,
+                object: b"ours".to_vec(),
+                title: format!("Weekly {n}"),
+                location: String::new(),
+                starts_at: at,
+                recurs: true,
+                status: EventStatus::Confirmed,
+                my_partstat: None,
+                source_message: None,
+            })
+            .await
+            .expect("stored");
+    }
+
+    let mut seen = 0;
+    let mut after = EventId::new(0);
+    loop {
+        let mut page = Vec::new();
+        let counts = test_support::counting::counted_async(|| async {
+            page = calendars.recurring_after(after, 100).await.expect("a page");
+        })
+        .await;
+        assert_eq!(counts.statements, 1, "{counts:?}");
+        assert!(page.len() <= 100, "a page holds at most its limit");
+        assert_eq!(counts.rows, page.len(), "{counts:?}");
+        let Some((last, _)) = page.last() else { break };
+        after = *last;
+        seen += page.len();
+    }
+    assert_eq!(seen, 250, "every recurring event, once");
+}
