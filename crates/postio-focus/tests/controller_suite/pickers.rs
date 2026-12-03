@@ -1229,6 +1229,7 @@ fn filing_folders(travel: u32) -> FoldersRead {
             travel_folder,
             receipts,
         ],
+        conversations: vec![(MailboxId::new(3), travel), (MailboxId::new(7), 5)],
         recent: Vec::new(),
     }
 }
