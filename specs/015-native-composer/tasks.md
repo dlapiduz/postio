@@ -212,3 +212,7 @@ T005 projection.rs      (after T004: T006, T007, T008 are sequential in apply.rs
    maintainer sees is unchanged).
 3. Phase 4 behind the switch; the maintainer tries it; Phase 5 on their word.
 4. The Mac and spec 014's held tasks in parallel on their dependencies.
+
+## Phase 9: Convergence
+
+- [ ] T081 Attach `libspelling`'s `SpellingTextBufferAdapter` to the native buffer in `native/spelling.rs` and ship `native-spellcheck.toml`, red on `main` then green, per FR-019 and research R8 (partial: Q3 = B deferred it to its own task, and no issue tracks it). Needs the maintainer to install `libspelling-devel` and the Flatpak manifest to bundle libspelling. Closes T046's remaining storyboard
