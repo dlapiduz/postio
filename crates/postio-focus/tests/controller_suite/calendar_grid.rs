@@ -2307,3 +2307,56 @@ fn p_on_the_person_s_own_event_says_to_move_it() {
         "{read:?}"
     );
 }
+
+#[test]
+fn v_on_a_guest_s_event_proposes_a_time_rather_than_moving_it() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    let read = read_as(
+        &mut focus,
+        &asked,
+        postio_model::calendar::EventRole::Guest {
+            organiser: postio_model::EmailAddress::new(Some("Lena Park"), "lena@example.com"),
+        },
+    );
+
+    let prompt = editor_of(&read).expect("the prompt");
+
+    assert_eq!(
+        prompt.heading,
+        "Propose a new time for 1:1 Ada Moreno to Lena Park"
+    );
+}
+
+#[test]
+fn v_on_the_person_s_own_event_still_moves_it() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::MoveEvent), &NoRows);
+    let read = read_as(&mut focus, &asked, organises());
+
+    let prompt = editor_of(&read).expect("the move prompt");
+
+    assert!(!prompt.heading.starts_with("Propose"), "{}", prompt.heading);
+}
+
+#[test]
+fn delete_on_a_guest_s_event_declines_it_so_the_organiser_hears() {
+    let mut focus = gtk();
+    let asked = focus.handle_on(Input::Command(CommandId::Delete), &NoRows);
+    let read = read_as(
+        &mut focus,
+        &asked,
+        postio_model::calendar::EventRole::Guest {
+            organiser: postio_model::EmailAddress::new(Some("Lena Park"), "lena@example.com"),
+        },
+    );
+
+    assert!(
+        matches!(
+            &posted(&read)[..],
+            [postio_core::Command::DeclineEvent { .. }]
+        ),
+        "{:?}",
+        posted(&read)
+    );
+}

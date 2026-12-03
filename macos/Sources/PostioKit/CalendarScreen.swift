@@ -35,6 +35,12 @@ public struct CalendarScreen: View {
             .background(Color(nsColor: .textBackgroundColor))
             .accessibilityElement(children: .contain)
             .accessibilityLabel("Calendar, \(screen.title)")
+            .overlay(alignment: .top) {
+                if let quickAdd = model.quickAdd {
+                    QuickAddCardView(model: model, view: quickAdd)
+                        .padding(.top, 40)
+                }
+            }
         }
     }
 }

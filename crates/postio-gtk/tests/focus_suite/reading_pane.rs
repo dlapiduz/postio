@@ -414,7 +414,10 @@ pub fn opening_a_conversation_costs_the_same_however_long_it_is() {
                 reading.thread_known(),
                 reading.body_text()
             );
-            crate::settle();
+            assert!(
+                crate::store_quiet().await,
+                "the store never went quiet after the conversation opened"
+            );
             costs.push((
                 postio_storage::test_support::counting::checkouts() - connections,
                 postio_storage::test_support::counting::body_loads() - bodies,

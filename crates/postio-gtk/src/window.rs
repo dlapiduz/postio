@@ -126,6 +126,7 @@ mod imp {
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
         pub reading: RefCell<Option<Rc<crate::open::OpenMessage>>>,
+        pub last_heard_active: Cell<bool>,
         pub reading_pane: RefCell<Option<Rc<crate::reading_pane::ReadingPane>>>,
         pub split: RefCell<Option<gtk::Box>>,
         pub placement: Cell<postio_ui::focus_dialog::Placement>,
@@ -181,6 +182,7 @@ mod imp {
         pub editor: RefCell<Option<super::Editor>>,
         pub compose_config: RefCell<postio_config::ComposeConfig>,
         pub zoom: Cell<Option<u16>>,
+        pub zoom_saves: RefCell<postio_ui::reader::zoom_saves::ZoomSaves>,
     }
 
     impl Default for FocusWindow {
@@ -228,6 +230,7 @@ mod imp {
                 list_or_empty: RefCell::default(),
                 empty: RefCell::default(),
                 reading: RefCell::default(),
+                last_heard_active: Cell::new(true),
                 reading_pane: RefCell::default(),
                 split: RefCell::default(),
                 placement: Cell::default(),
@@ -279,6 +282,7 @@ mod imp {
                 editor: RefCell::default(),
                 compose_config: RefCell::default(),
                 zoom: Cell::default(),
+                zoom_saves: RefCell::default(),
             }
         }
     }
@@ -3416,6 +3420,8 @@ impl FocusWindow {
                 if let Some(shown) = self.source_of().filter(|shown| messages.contains(shown)) {
                     self.refresh_source(shown);
                 }
+            }
+            Event::AuthenticityChanged { messages, .. } => {
                 if let Some(reading) = self.reading() {
                     for message in messages {
                         reading.header_changed(*message);
@@ -5108,6 +5114,7 @@ impl FocusWindow {
                     move |_| window.focus_cursor_soon()
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
+                reading.set_window_active(self.imp().last_heard_active.get());
                 reading.set_accounts(
                     self.imp()
                         .facts
@@ -5125,10 +5132,11 @@ impl FocusWindow {
                     #[weak(rename_to = window)]
                     self,
                     move |percent| {
-                        if let Some(path) = window.config_path()
-                            && let Err(error) = postio_config::save_zoom(&path, percent)
-                        {
-                            tracing::warn!(%error, "could not save the zoom");
+                        if let Some(path) = window.config_path() {
+                            match postio_config::save_zoom(&path, percent) {
+                                Ok(()) => window.imp().zoom_saves.borrow_mut().saved(percent),
+                                Err(error) => tracing::warn!(%error, "could not save the zoom"),
+                            }
                         }
                     }
                 ));
@@ -6135,6 +6143,7 @@ impl FocusWindow {
     }
 
     pub fn focus_changed(&self, active: bool) {
+        self.imp().last_heard_active.set(active);
         if active && let Some(pane) = self.pane() {
             pane.feed().input(postio_focus::Input::WindowFocused(
                 postio_focus::Window::Main,

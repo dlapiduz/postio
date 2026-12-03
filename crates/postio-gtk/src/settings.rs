@@ -697,6 +697,10 @@ impl crate::window::FocusWindow {
     }
 
     pub fn set_reader_config(&self, reader: &postio_config::ReaderConfig) {
+        let read_back = self.imp().zoom_saves.borrow_mut().read_back(reader.zoom);
+        if read_back == postio_ui::reader::zoom_saves::ReadBack::Overtaken {
+            return;
+        }
         self.imp().zoom.set(Some(reader.zoom));
         if let Some(reading) = self.reading() {
             reading.reader().set_zoom(reader.zoom);

@@ -105,6 +105,7 @@ final class Engine {
             calendar = CalendarModel(engine: session)
             rulesList = RulesListModel(engine: session)
             sectionsChanged?()
+            calendarsSettings = CalendarsSettingsModel(engine: session)
             contactsSettings = ContactsSettingsModel(
                 engine: session,
                 makeBook: {
@@ -748,6 +749,7 @@ final class Engine {
     }
 
     @ObservationIgnored private(set) var contactsSettings: ContactsSettingsModel?
+    @ObservationIgnored private(set) var calendarsSettings: CalendarsSettingsModel?
 
     let settingsSection = SettingsSectionRequest()
 
@@ -1342,6 +1344,7 @@ final class Engine {
             return
         }
         if contactsSettings?.apply(event) == true { return }
+        if calendarsSettings?.apply(event) == true { return }
         if rulesList?.apply(event) == true { return }
         if case let .focusPresentWindow(window) = event {
             switch window {
@@ -1461,6 +1464,9 @@ final class Engine {
             keycapsChanged?()
             if menuPlan.apply(event) { mountMenuBar() }
             if keyMap.isOpen, let session { keyMap.refresh(session.focusKeyMap()) }
+        case let .focusOpenSettings(key):
+            settingsSection.ask(key)
+            settingsWindow.raise()
         case .noticesChanged:
             notifications.unread(focusStrip?.unread, badge: session?.notices().badge ?? true)
         case .surfacedChanged:
