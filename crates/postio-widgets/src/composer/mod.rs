@@ -4684,12 +4684,8 @@ mod tests {
     #[test]
     fn a_rebind_in_keys_reaches_the_action_row() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("send".to_string(), "mod+Return".to_string());
-        overrides
-            .overrides_mut()
-            .insert("save_draft".to_string(), "mod+w".to_string());
+        overrides.set("send", "mod+Return");
+        overrides.set("save_draft", "mod+w");
 
         let keys = keys_of(&Keymap::resolve(&overrides));
         assert_eq!(keys[2], Some("ctrl+w".to_string()), "Save draft rebound");
@@ -4706,9 +4702,7 @@ mod tests {
         // emptied, but `save_draft` has one key.
         // An explicit `[keys]` entry outranks a default.
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("send".to_string(), "mod+s".to_string());
+        overrides.set("send", "mod+s");
 
         let keys = keys_of(&Keymap::resolve(&overrides));
         assert_eq!(

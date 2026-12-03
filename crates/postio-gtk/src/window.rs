@@ -718,8 +718,8 @@ impl FocusWindow {
                 glib::Propagation::Proceed
             };
         }
-        // A Keyboard row in Settings waiting for its key takes every key, Escape included, until it
-        // has one.
+        // A Shortcuts row waiting for its key, or asking to move one, takes every key, Escape
+        // included, until it is answered.
         if self.settings_takes_every_key() {
             return glib::Propagation::Proceed;
         }
@@ -4738,7 +4738,11 @@ impl FocusWindow {
     fn show_state(&self) {
         let imp = self.imp();
         let statuses = imp.trackers.borrow().statuses(&imp.tracked.borrow());
-        let banner = postio_ui::focus_state::banner(&statuses, &imp.facts.borrow());
+        let banner = postio_ui::focus_state::banner(
+            &statuses,
+            &imp.facts.borrow(),
+            postio_ui::clock::now().timestamp(),
+        );
         if let Some(slot) = imp.state_banner.borrow().as_ref() {
             let key = banner
                 .as_ref()
@@ -4784,7 +4788,11 @@ impl FocusWindow {
         };
         let statuses = imp.trackers.borrow().statuses(&imp.tracked.borrow());
         let Some(postio_ui::focus_state::Banner::SignIn { address, .. }) =
-            postio_ui::focus_state::banner(&statuses, &imp.facts.borrow())
+            postio_ui::focus_state::banner(
+                &statuses,
+                &imp.facts.borrow(),
+                postio_ui::clock::now().timestamp(),
+            )
         else {
             return;
         };
@@ -6433,6 +6441,7 @@ impl FocusWindow {
     }
 
     pub fn tick_clock(&self) {
+        self.show_state();
         if let Some(pane) = self.pane() {
             pane.feed()
                 .input(postio_focus::Input::ClockTick(postio_ui::clock::now()));

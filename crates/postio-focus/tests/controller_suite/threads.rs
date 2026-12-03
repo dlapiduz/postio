@@ -781,6 +781,7 @@ fn move_only_this_on_a_child_opens_the_picker_aimed_at_that_message() {
                 stamp,
                 answer: Ok(postio_focus::FoldersRead {
                     folders: vec![travel],
+                    conversations: Vec::new(),
                     recent: vec![postio_model::MailboxId::new(3)],
                 }),
             },
@@ -945,9 +946,7 @@ fn the_footer_s_keycaps_and_note_are_the_keymaps_not_the_designs() {
     );
 
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("reply".to_owned(), "alt+q".to_owned());
+    overrides.set("reply", "alt+q");
     let rebound = postio_core::Keymap::resolve_on(&overrides, Platform::Apple);
     assert_eq!(rebound.binding(CommandId::Reply), Some("alt+q"));
     let _ = focus.handle_on(Input::Keymap(rebound), &rows);

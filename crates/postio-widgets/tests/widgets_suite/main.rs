@@ -497,6 +497,10 @@ const CASES: &[(&str, fn())] = &[
         storyboard_chain_delivery::return_in_a_text_field_activates_it as fn(),
     ),
     (
+        "storyboard_chain_delivery::return_or_space_on_a_button_presses_it",
+        storyboard_chain_delivery::return_or_space_on_a_button_presses_it as fn(),
+    ),
+    (
         "jank::a_blocked_main_loop_is_reported_with_the_action_before_it",
         jank::a_blocked_main_loop_is_reported_with_the_action_before_it as fn(),
     ),
@@ -976,12 +980,20 @@ const CASES: &[(&str, fn())] = &[
         settings_keys::rows_render_one_per_command_with_its_current_binding as fn(),
     ),
     (
-        "settings_keys::capturing_a_free_key_writes_the_new_binding_to_the_buffer",
-        settings_keys::capturing_a_free_key_writes_the_new_binding_to_the_buffer as fn(),
+        "settings_keys::recording_a_sequence_writes_it_to_the_buffer",
+        settings_keys::recording_a_sequence_writes_it_to_the_buffer as fn(),
     ),
     (
-        "settings_keys::capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten",
-        settings_keys::capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten as fn(),
+        "settings_keys::a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys",
+        settings_keys::a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys as fn(),
+    ),
+    (
+        "settings_keys::reset_gives_one_command_its_default_back",
+        settings_keys::reset_gives_one_command_its_default_back as fn(),
+    ),
+    (
+        "settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names",
+        settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names as fn(),
     ),
     (
         "settings_privacy::allowed_senders_render_as_rows_and_hide_when_there_are_none",

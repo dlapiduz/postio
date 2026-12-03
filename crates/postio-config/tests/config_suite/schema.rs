@@ -101,28 +101,59 @@ fn an_untouched_file_binds_nothing_of_its_own() {
 
 #[test]
 fn an_override_is_stored_and_nothing_else_is() {
-    let cfg = Config::from_toml_str("[keys]\narchive = \"x\"\n").unwrap();
-    assert_eq!(cfg.keys.binding("archive"), Some("x"));
+    let cfg = Config::from_toml_str("[keys]\narchive = [\"x\"]\n").unwrap();
+    assert_eq!(cfg.keys.binding("archive"), Some(&["x".to_owned()][..]));
     assert_eq!(
         cfg.keys.binding("undo"),
         None,
         "undo keeps its registry default, which this crate does not hold"
     );
-    assert_eq!(cfg.keys.overrides().len(), 1, "only the override is stored");
+    assert_eq!(cfg.keys.entries().count(), 1, "only the override is stored");
 }
 
 #[test]
 fn bindings_for_unknown_commands_are_kept() {
-    let cfg = Config::from_toml_str("[keys]\nsummarize_thread = \"g s\"\n").unwrap();
-    assert_eq!(cfg.keys.binding("summarize_thread"), Some("g s"));
+    let cfg = Config::from_toml_str("[keys]\nsummarize_thread = [\"g s\"]\n").unwrap();
+    assert_eq!(
+        cfg.keys.binding("summarize_thread"),
+        Some(&["g s".to_owned()][..])
+    );
 }
 
 #[test]
-fn the_override_table_holds_exactly_what_the_file_said() {
-    let cfg = Config::from_toml_str("[keys]\nreply = \"r\"\n").unwrap();
-    let overrides = cfg.keys.overrides();
-    assert_eq!(overrides.get("reply").map(String::as_str), Some("r"));
-    assert_eq!(overrides.len(), 1);
+fn a_command_holds_every_key_its_list_names_in_order() {
+    let cfg = Config::from_toml_str("[keys]\nprev_message = [\"Up\", \"p\"]\n").unwrap();
+    assert_eq!(
+        cfg.keys.binding("prev_message"),
+        Some(&["Up".to_owned(), "p".to_owned()][..])
+    );
+}
+
+#[test]
+fn an_empty_list_leaves_a_command_without_a_key() {
+    let cfg = Config::from_toml_str("[keys]\narchive = []\n").unwrap();
+    assert_eq!(cfg.keys.binding("archive"), Some(&[][..]));
+}
+
+#[test]
+fn a_single_key_from_an_older_file_reads_as_a_list_of_one() {
+    let cfg = Config::from_toml_str("[keys]\narchive = \"x\"\n").unwrap();
+    assert_eq!(cfg.keys.binding("archive"), Some(&["x".to_owned()][..]));
+}
+
+#[test]
+fn an_empty_string_from_an_older_file_reads_as_no_key() {
+    let cfg = Config::from_toml_str("[keys]\nprev_message = \"\"\n").unwrap();
+    assert_eq!(cfg.keys.binding("prev_message"), Some(&[][..]));
+}
+
+#[test]
+fn an_older_file_is_written_back_in_the_list_form() {
+    let cfg = Config::from_toml_str("[keys]\narchive = \"x\"\nprev_message = \"\"\n").unwrap();
+    let written = postio_config::patch_keys("[keys]\narchive = \"x\"\n", &cfg.keys).unwrap();
+    assert!(written.contains("archive = [\"x\"]"), "{written}");
+    assert!(written.contains("prev_message = []"), "{written}");
+    assert_eq!(Config::from_toml_str(&written).unwrap().keys, cfg.keys);
 }
 
 const ICLOUD: &str = r#"

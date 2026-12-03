@@ -1843,8 +1843,7 @@ mod tests {
         // Space given to another command leaves Quick Look no key: its button is dropped and later
         // ones must not shift onto the wrong command.
         let mut keys = postio_config::KeyBindings::default();
-        keys.overrides_mut()
-            .insert("next_match".to_owned(), "space".to_owned());
+        keys.set("next_match", "space");
         let keymap =
             postio_core::Keymap::resolve_on(&keys, postio_config::paths::Platform::Freedesktop);
         assert_eq!(keymap.binding(CommandId::QuickLook), None, "space is taken");

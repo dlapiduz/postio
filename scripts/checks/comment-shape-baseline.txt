@@ -499,7 +499,7 @@ macos/Sources/PostioAppKit/PickerPopover.swift 1
 macos/Sources/PostioAppKit/PostioUndoManager.swift 2
 macos/Sources/PostioAppKit/ReaderPolicy.swift 1
 macos/Sources/PostioAppKit/SecondaryWindowController.swift 1
-macos/Sources/PostioAppKit/SettingsPaneView.swift 3
+macos/Sources/PostioAppKit/SettingsPaneView.swift 2
 macos/Sources/PostioAppKit/ToolbarSearchBox.swift 1
 macos/Sources/PostioAppKit/TypingResponder.swift 1
 macos/Sources/PostioAppKit/ViewTreeFocus.swift 1

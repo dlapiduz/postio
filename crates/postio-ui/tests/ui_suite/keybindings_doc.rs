@@ -97,12 +97,16 @@ fn render() -> String {
          ## Rebinding\n\
          \n\
          Every binding is overridable from the `[keys]` section of\n\
-         `config.toml`, keyed by the command id in the last column:\n\
+         `config.toml`, keyed by the command id in the last column. A list\n\
+         replaces the command's default key, and may hold several; `[]` leaves\n\
+         the command with no key:\n\
          \n\
          ```toml\n\
          [keys]\n\
-         archive = \"w\"\n\
-         first_message = \"g g\"\n\
+         archive = [\"w\"]\n\
+         first_message = [\"g g\"]\n\
+         prev_message = [\"k\", \"p\"]\n\
+         flag = []\n\
          ```\n\
          \n\
          A chord joins modifiers to a key with `+` (`ctrl+k`); a sequence\n\

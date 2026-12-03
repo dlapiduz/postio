@@ -377,10 +377,7 @@ mod tests {
     #[test]
     fn a_rebound_key_shows_in_the_menu() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides.overrides_mut().insert(
-            CommandId::MuteThread.as_str().to_owned(),
-            "ctrl+m".to_owned(),
-        );
+        overrides.set(CommandId::MuteThread.as_str().to_owned(), "ctrl+m");
         let keymap = Keymap::resolve(&overrides);
         let menu = menu(&keymap, false, true);
         assert_eq!(menu.groups[0].entries[3].keycap.as_deref(), Some("ctrl+m"));

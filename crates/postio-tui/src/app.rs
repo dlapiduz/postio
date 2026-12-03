@@ -1749,7 +1749,11 @@ impl App {
                 },
             })
             .collect();
-        postio_ui::focus_state::banner(&self.trackers.statuses(&self.tracked), &facts)
+        postio_ui::focus_state::banner(
+            &self.trackers.statuses(&self.tracked),
+            &facts,
+            postio_ui::clock::now().timestamp(),
+        )
     }
 
     pub fn empty_inbox(

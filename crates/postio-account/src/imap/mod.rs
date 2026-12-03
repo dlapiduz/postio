@@ -507,6 +507,7 @@ fn reads_as_throttling(reason: &str) -> bool {
         "[unavailable]",
         "[inuse]",
         "[limit]",
+        "[throttled]",
     ];
     let lowered = reason.to_ascii_lowercase();
     PHRASES.iter().any(|phrase| lowered.contains(phrase))
@@ -713,6 +714,7 @@ mod throttling_is_not_refusal {
             "NO Too many simultaneous connections",
             "NO please try again later",
             "NO [INUSE] Mailbox in use",
+            "NO [THROTTLED] Account exceeded command or bandwidth limits",
         ] {
             assert!(
                 reads_as_throttling(reason),

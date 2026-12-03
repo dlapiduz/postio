@@ -123,3 +123,32 @@ pub fn return_in_a_text_field_activates_it() {
     let _ = press(&window, &chord("j")).expect("a key");
     assert_eq!(activated.get(), 1, "only Return activates");
 }
+
+pub fn return_or_space_on_a_button_presses_it() {
+    let window = adw::Window::new();
+    let button = gtk::Button::with_label("Move");
+    window.set_content(Some(&button));
+    window.set_default_size(300, 80);
+    let clicked = Rc::new(Cell::new(0));
+    let counted = clicked.clone();
+    button.connect_clicked(move |_| counted.set(counted.get() + 1));
+    let window: gtk::Window = window.upcast();
+    show(&window);
+    button.grab_focus();
+    assert!(until(|| GtkWindowExt::focus(&window).is_some()));
+
+    let delivery = press(&window, &chord("Return")).expect("a key");
+    assert!(
+        matches!(&delivery, Delivery::Delivered { .. }),
+        "Return on a focused button was {delivery:?}"
+    );
+    let _ = press(&window, &chord("space")).expect("a key");
+    assert_eq!(
+        clicked.get(),
+        2,
+        "Return and Space each press it, as GTK's own binding does"
+    );
+
+    let _ = press(&window, &chord("j")).expect("a key");
+    assert_eq!(clicked.get(), 2, "no other key presses it");
+}

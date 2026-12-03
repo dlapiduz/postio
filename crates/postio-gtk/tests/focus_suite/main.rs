@@ -37,6 +37,7 @@ mod every_command;
 mod filtered;
 mod first_run;
 mod first_sync_skeleton;
+mod folder_counts;
 mod folder_sync;
 mod footers;
 mod formatting_picker;
@@ -126,6 +127,14 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves",
+        first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves as fn(),
+    ),
+    (
+        "folder_counts::the_move_picker_and_the_places_count_a_folder_alike",
+        folder_counts::the_move_picker_and_the_places_count_a_folder_alike as fn(),
+    ),
     (
         "first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row",
         first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row as fn(),
@@ -276,6 +285,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "calendar::the_invitation_popover_names_the_mail_it_came_in",
         calendar::the_invitation_popover_names_the_mail_it_came_in as fn(),
+    ),
+    (
+        "calendar::return_twice_on_an_invitation_opens_its_mail",
+        calendar::return_twice_on_an_invitation_opens_its_mail as fn(),
     ),
     (
         "calendar::y_answers_an_invitation_that_came_only_by_sync",
@@ -1724,6 +1737,20 @@ pub fn settle() {
             );
         }
     });
+}
+
+/// Layout waits on the frame clock, which `settle` cannot run: sizes read before it are stale.
+pub async fn settle_frames(widget: &impl gtk::prelude::IsA<gtk::Widget>, frames: i64) -> bool {
+    use gtk::prelude::*;
+    let Some(clock) = widget.frame_clock() else {
+        return false;
+    };
+    let wanted = clock.frame_counter() + frames;
+    settle_until(async || {
+        widget.queue_draw();
+        clock.frame_counter() >= wanted
+    })
+    .await
 }
 
 pub async fn settle_for(least: std::time::Duration) {

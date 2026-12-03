@@ -17,12 +17,16 @@ the registry.
 ## Rebinding
 
 Every binding is overridable from the `[keys]` section of
-`config.toml`, keyed by the command id in the last column:
+`config.toml`, keyed by the command id in the last column. A list
+replaces the command's default key, and may hold several; `[]` leaves
+the command with no key:
 
 ```toml
 [keys]
-archive = "w"
-first_message = "g g"
+archive = ["w"]
+first_message = ["g g"]
+prev_message = ["k", "p"]
+flag = []
 ```
 
 A chord joins modifiers to a key with `+` (`ctrl+k`); a sequence

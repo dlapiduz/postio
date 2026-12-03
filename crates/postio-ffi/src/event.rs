@@ -541,6 +541,10 @@ pub enum UiEvent {
     FocusOpenInBrowser {
         url: String,
     },
+    FocusCalendarSheets {
+        editor: Option<crate::focus_calendar_editor::EventEditorFfi>,
+        quick_add: Option<crate::focus_calendar_editor::QuickAddFfi>,
+    },
     FocusAddCalendarAccount {
         view: Option<crate::focus_calendar_accounts::AddCalendarAccountFfi>,
     },

@@ -293,9 +293,7 @@ mod hint_tests {
     #[test]
     fn a_rebinding_reaches_the_footer() {
         let mut overrides = postio_config::keys::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("save_search".to_owned(), "mod+shift+k".to_owned());
+        overrides.set("save_search", "mod+shift+k");
         let keymap = postio_core::Keymap::resolve(&overrides);
 
         let hints = hints(&keymap);

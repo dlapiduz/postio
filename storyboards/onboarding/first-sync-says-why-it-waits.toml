@@ -1,0 +1,25 @@
+# A first sync the server has slowed for a long while says why (#2450).
+#
+# The account was just added and its first pass started. Then the server
+# asks Postio to slow down, and keeps asking. A short throttle is ordinary
+# backoff and says nothing. Past two minutes, the banner names the server
+# and says the wait is the server's, and that the sync carries on by
+# itself. Nothing to press. The list stays skeleton rows.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2450" }
+proof  = "pinned"
+seed   = "first-sync"
+
+[[step]]
+id     = "started"
+event  = "first_sync_progress"
+settle = { watch_ms = 400 }
+check  = { rows.count = 0, app.focus.skeleton = true }
+expect = "The First sync banner is up over skeleton rows."
+
+[[step]]
+id     = "throttled"
+event  = "first_sync_throttled"
+settle = { watch_ms = 400 }
+check  = { rows.count = 0, app.focus.skeleton = true }
+expect = "The banner now says the first sync is waiting because the account's server asked Postio to slow down, and that it carries on by itself. It names the server and offers no button. The skeleton rows stay exactly as they were; nothing in the list moves."
