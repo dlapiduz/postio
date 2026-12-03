@@ -1690,7 +1690,6 @@ impl Composer {
             None => postio_ui::compose::remote_from(href),
         }));
         meta.add_css_class("postio-compose-label");
-        // A refusal is news, so it is the row's ordinary ink and not the dim host line it replaces.
         if !matches!(state, Some(RemoteState::Refused { .. })) {
             meta.add_css_class("dim-label");
         }
