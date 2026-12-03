@@ -137,6 +137,18 @@ impl FocusController {
         })
     }
 
+    pub(crate) fn calendars_turned_off(&mut self, answer: Result<(), String>) -> Vec<Step> {
+        if let Err(error) = answer {
+            return vec![Step::Show(Intent::Toast {
+                text: format!("The calendars stayed on: {error}"),
+                kind: crate::ToastKind::Notice,
+            })];
+        }
+        let mut steps = vec![Step::Ask(Request::CalendarOffers)];
+        steps.extend(self.read_calendars());
+        steps
+    }
+
     pub(crate) fn calendar_accounts_closed(&mut self) -> Vec<Step> {
         self.grids.calendars.adding = None;
         Vec::new()
