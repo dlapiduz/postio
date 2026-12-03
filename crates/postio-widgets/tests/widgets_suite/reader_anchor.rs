@@ -95,6 +95,9 @@ pub fn showing_a_messages_images_keeps_its_place() {
     window.set_child(Some(&reader.widget()));
     window.present();
 
+    reader
+        .view()
+        .set_deadline(crate::support_reader::reader_deadline());
     let paragraph = "<p>A paragraph of a message that goes on and on. </p>".repeat(300);
     reader.render(
         &MessageBody {
