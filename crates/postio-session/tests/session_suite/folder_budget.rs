@@ -24,7 +24,7 @@ async fn store(messages: usize, folders: usize) -> Store {
     inbox.role = MailboxRole::Inbox;
     let inbox = mailboxes.create(&mut inbox).await.expect("the inbox");
     for n in 0..folders {
-        let mut folder = Mailbox::new(account.id, &format!("Folder {n:03}"), Some('/'));
+        let mut folder = Mailbox::new(account.id, format!("Folder {n:03}"), Some('/'));
         folder.role = MailboxRole::Regular;
         mailboxes.create(&mut folder).await.expect("a folder");
     }
