@@ -781,6 +781,7 @@ fn move_only_this_on_a_child_opens_the_picker_aimed_at_that_message() {
                 stamp,
                 answer: Ok(postio_focus::FoldersRead {
                     folders: vec![travel],
+                    conversations: Vec::new(),
                     recent: vec![postio_model::MailboxId::new(3)],
                 }),
             },

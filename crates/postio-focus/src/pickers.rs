@@ -87,6 +87,7 @@ pub struct LabelsRead {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FoldersRead {
     pub folders: Vec<Mailbox>,
+    pub conversations: Vec<(MailboxId, u32)>,
     pub recent: Vec<MailboxId>,
 }
 
@@ -146,6 +147,7 @@ struct Open {
     pending: Option<(String, bool)>,
     making: Option<(postio_core::InvocationId, AccountId, String)>,
     folders: Vec<Mailbox>,
+    conversations: Vec<(MailboxId, u32)>,
     taken: Vec<String>,
     recent: Vec<MailboxId>,
     renamed: Option<MailboxId>,
@@ -357,7 +359,12 @@ impl Pickers {
                     open.shown = shown;
                     return rows;
                 }
-                for folder in words::move_rows(&open.folders, &open.recent, &open.typed) {
+                for folder in words::move_rows(
+                    &open.folders,
+                    &open.conversations,
+                    &open.recent,
+                    &open.typed,
+                ) {
                     let line = PickerRow {
                         section: folder.section.map(str::to_owned),
                         name: folder.name,
@@ -659,6 +666,7 @@ impl FocusController {
             pending: None,
             making: None,
             folders: Vec::new(),
+            conversations: Vec::new(),
             taken: Vec::new(),
             recent: Vec::new(),
             renamed: None,
@@ -1085,6 +1093,7 @@ impl FocusController {
                 folders.retain(words::is_destination);
                 words::order_destinations(&mut folders);
                 open.folders = folders;
+                open.conversations = read.conversations;
                 let moved = &self.pickers.moved;
                 open.recent = moved
                     .iter()
