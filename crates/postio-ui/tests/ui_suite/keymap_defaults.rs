@@ -293,9 +293,7 @@ fn the_mac_resolves_pop_out_in_calendar_and_not_in_the_composer() {
 #[test]
 fn a_keys_override_reaches_the_resolver_and_frees_the_default() {
     let mut overrides = KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("archive".to_owned(), "y".to_owned());
+    overrides.set("archive", "y");
 
     let (keymap, problems) = Keymap::from_commands(&postio_core::Keymap::resolve_on(
         &overrides,
@@ -318,9 +316,7 @@ fn a_keys_override_reaches_the_resolver_and_frees_the_default() {
 #[test]
 fn an_unusable_override_leaves_the_command_its_default() {
     let mut overrides = KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("archive".to_owned(), "ctrl+".to_owned());
+    overrides.set("archive", "ctrl+");
 
     let resolved = postio_core::Keymap::resolve_on(&overrides, Platform::Freedesktop);
     assert!(

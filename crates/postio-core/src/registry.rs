@@ -3015,39 +3015,6 @@ pub fn lookup_binding_on(
     })
 }
 
-/// `Some` names the command the rebind would silently shadow in a context the two share (#881).
-/// Scoped by context: commands may share a binding in disjoint contexts.
-pub fn binding_conflict(
-    command: CommandId,
-    proposed: &str,
-    bindings: &postio_config::KeyBindings,
-    platform: Platform,
-) -> Option<&'static CommandSpec> {
-    let mine = get(command);
-    let expanded = postio_config::keys::expand_mod(proposed, platform);
-    all().find(|other| {
-        other.id != command
-            && mine.contexts.intersects(other.contexts)
-            && binding_in_force(other, bindings, platform) == expanded
-    })
-}
-
-/// Built here, not asked of `postio-config`'s `KeyBindings`: it cannot see this registry and
-/// answered
-/// from a short table, so most commands read as unbound (#1227).
-fn binding_in_force(
-    spec: &CommandSpec,
-    bindings: &postio_config::KeyBindings,
-    platform: Platform,
-) -> String {
-    let raw = bindings
-        .overrides()
-        .get(spec.id.as_str())
-        .map(String::as_str)
-        .unwrap_or(spec.default_binding);
-    postio_config::keys::expand_mod(raw, platform)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionSpec {
     pub id: ActionId,
@@ -3347,89 +3314,6 @@ mod tests {
                  serving different surfaces is what this issue found"
             );
         }
-    }
-
-    #[test]
-    fn rebinding_over_another_commands_binding_in_a_shared_context_is_a_conflict() {
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "k",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict.map(|spec| spec.id), Some(CommandId::PrevMessage));
-    }
-
-    #[test]
-    fn the_same_binding_in_disjoint_contexts_is_not_a_conflict() {
-        // Reusing a key across disjoint contexts is deliberate (`j` is three commands).
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "mod+i",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict, None);
-    }
-
-    #[test]
-    fn a_binding_nothing_else_uses_is_not_a_conflict() {
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "ctrl+shift+9",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict, None);
-    }
-
-    #[test]
-    fn a_command_config_has_no_default_for_still_holds_its_key() {
-        // #1227: the check asked a table that lacked `Flag`, so its key read as free.
-        let bindings = postio_config::KeyBindings::default();
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "s",
-                &bindings,
-                Platform::Freedesktop
-            )
-            .map(|spec| spec.id),
-            Some(CommandId::Flag),
-            "`s` is Flag's default and Flag shares a context with NextMessage"
-        );
-    }
-
-    #[test]
-    fn the_check_sees_overrides_not_just_defaults() {
-        let mut bindings = postio_config::KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert(CommandId::PrevMessage.as_str().to_owned(), "p".to_owned());
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "k",
-                &bindings,
-                Platform::Freedesktop
-            ),
-            None,
-            "k is free now that PrevMessage moved off it"
-        );
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "p",
-                &bindings,
-                Platform::Freedesktop
-            )
-            .map(|spec| spec.id),
-            Some(CommandId::PrevMessage),
-            "p is where PrevMessage actually lives now"
-        );
     }
 
     #[test]

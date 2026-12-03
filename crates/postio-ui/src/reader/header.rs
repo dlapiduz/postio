@@ -512,9 +512,7 @@ mod tests {
     #[test]
     fn a_rebind_reaches_the_buttons_hint() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("reply".to_string(), "w".to_string());
+        overrides.set("reply", "w");
         let keymap = Keymap::resolve(&overrides);
         let keys: Vec<_> = actions(&keymap).into_iter().map(|(_, key)| key).collect();
         assert_eq!(keys[0], Some("w".to_string()));
@@ -525,9 +523,7 @@ mod tests {
     fn a_key_lost_to_another_command_is_never_shown_as_still_working() {
         // Archive loses `e` to undo; its alternate shows, never `e`.
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("undo".to_string(), "e".to_string());
+        overrides.set("undo", "e");
         let keymap = Keymap::resolve(&overrides);
         let keys: Vec<_> = actions(&keymap).into_iter().map(|(_, key)| key).collect();
 
@@ -542,12 +538,8 @@ mod tests {
     #[test]
     fn a_verb_with_no_binding_left_shows_no_hint_at_all() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("undo".to_string(), "e".to_string());
-        overrides
-            .overrides_mut()
-            .insert("flag".to_string(), "mod+shift+a".to_string());
+        overrides.set("undo", "e");
+        overrides.set("flag", "mod+shift+a");
         let keymap = Keymap::resolve(&overrides);
         let keys: Vec<_> = actions(&keymap).into_iter().map(|(_, key)| key).collect();
         assert_eq!(keys[3], None);

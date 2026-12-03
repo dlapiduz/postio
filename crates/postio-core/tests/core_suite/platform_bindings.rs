@@ -136,9 +136,7 @@ fn no_binding_reaches_the_resolver_still_saying_mod() {
 #[test]
 fn a_literal_ctrl_override_still_means_control_on_a_mac() {
     let mut overrides = KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("archive".to_string(), "ctrl+shift+z".to_string());
+    overrides.set("archive", "ctrl+shift+z");
     let keymap = Keymap::resolve_on(&overrides, Platform::Apple);
     assert_eq!(keymap.binding(CommandId::Archive), Some("ctrl+shift+z"));
 }
@@ -146,9 +144,7 @@ fn a_literal_ctrl_override_still_means_control_on_a_mac() {
 #[test]
 fn a_mod_override_beats_a_default_it_would_otherwise_collide_with() {
     let mut overrides = KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("archive".to_string(), "mod+k".to_string());
+    overrides.set("archive", "mod+k");
     let keymap = Keymap::resolve_on(&overrides, Platform::Freedesktop);
     assert_eq!(keymap.binding(CommandId::Archive), Some("ctrl+k"));
     assert_ne!(
