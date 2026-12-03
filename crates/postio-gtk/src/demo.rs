@@ -59,6 +59,7 @@ pub fn start(
     config: &str,
     config_path: &std::path::Path,
     size: (i32, i32),
+    seed: postio_demo::Seed,
 ) -> Result<Started, String> {
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("no config folder: {error}"))?;
@@ -72,12 +73,8 @@ pub fn start(
         &postio_storage::test_support::blob_keys(),
     )
     .map_err(|error| format!("no blob store: {error}"))?;
-    // The search seed's files have their bytes on this machine, so the attachment indexer reads
-    // them; another seed names none of them.
-    postio_demo::store_search_blobs(&blobs).map_err(|error| format!("no search files: {error}"))?;
-    postio_demo::store_threads_blobs(&blobs)
-        .map_err(|error| format!("no thread sources: {error}"))?;
-    postio_demo::store_source_blobs(&blobs).map_err(|error| format!("no source: {error}"))?;
+    postio_demo::store_blobs_for(seed, &blobs)
+        .map_err(|error| format!("no seed files: {error}"))?;
     let store = database.clone();
     let files = blobs.clone();
     let sink = std::rc::Rc::new(std::cell::RefCell::new(None));
