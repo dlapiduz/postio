@@ -599,6 +599,22 @@ impl CalendarRepository<'_> {
         Ok(found)
     }
 
+    pub async fn turn_off(&self, account: AccountId) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "DELETE FROM calendar_servers WHERE account_id = ?1",
+            [account.get()],
+        )
+        .await?;
+        sql::execute(
+            self.connection,
+            "DELETE FROM calendars WHERE account_id = ?1",
+            [account.get()],
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn set_server(&self, server: &CalendarServer) -> Result<()> {
         sql::execute(
             self.connection,

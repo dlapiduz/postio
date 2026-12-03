@@ -291,6 +291,10 @@ const CASES: &[(&str, fn())] = &[
         calendar::settings_calendars_marks_the_calendar_new_events_go_to as fn(),
     ),
     (
+        "calendar::settings_turns_an_account_s_calendars_off_after_asking",
+        calendar::settings_turns_an_account_s_calendars_off_after_asking as fn(),
+    ),
+    (
         "calendar::add_account_in_calendar_turns_on_a_mail_account_s_calendars",
         calendar::add_account_in_calendar_turns_on_a_mail_account_s_calendars as fn(),
     ),
