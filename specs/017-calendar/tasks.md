@@ -362,7 +362,13 @@ tasks below. Each line says why.
   Built as a card over the Calendar grid, matching GTK's. Two cases: typing and
   Return, and Tab to change the calendar. No `mod+Return` case, for the same
   reason T066 has none: a name typed after "with" has no address yet.
-- [ ] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
+- [x] T048 [P] [US3] Mac: the event editor for `mod+e` in `macos/Sources/PostioKit/`, with `macos/Tests/PostioKitTests/` cases for `mod+e`, `v` "Next week", and `#` then `z`
+
+  The "`#` then `z`" wording predates #2535/#2549: there is no `z` keystroke.
+  `v` on a guest's event now shows the same editor as a "Propose a new time"
+  heading; `#` on a guest's event sends DeclineEvent instead of deleting.
+  Built as a card over the grid like T067's, with the same field set, scope
+  and guest-notice rows, and free-time suggestions as GTK's editor has.
 
 ## Phase 13: Accounts and calendars (US4)
 

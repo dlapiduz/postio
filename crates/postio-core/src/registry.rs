@@ -3092,8 +3092,6 @@ pub fn offered_on(action: ActionId, platform: Platform) -> bool {
             | (
                 ActionId::Builtin(
                     C::CloseWindow
-                        | C::EditEvent
-                        | C::MoveEvent
                         | C::DuplicateEvent
                         | C::TentativeInvite
                         | C::SaveAndSendEvent
@@ -3195,13 +3193,11 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 31] = [
+    const NOT_ON_THE_MAC: [CommandId; 29] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
         CommandId::NextScope,
         CommandId::CloseWindow,
-        CommandId::EditEvent,
-        CommandId::MoveEvent,
         CommandId::DuplicateEvent,
         CommandId::TentativeInvite,
         CommandId::SaveAndSendEvent,
