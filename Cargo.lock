@@ -6140,6 +6140,7 @@ dependencies = [
  "base64 0.23.1",
  "jiff 1.0.2",
  "postio-account",
+ "postio-body",
  "postio-calendar",
  "postio-classify",
  "postio-config",

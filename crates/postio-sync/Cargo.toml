@@ -14,6 +14,8 @@ jiff = { workspace = true }
 # `default-features = false` drops `io-imap` and its TLS stack (ADR 0001). A path, not the workspace
 # entry: an inherited dependency cannot turn default features off.
 postio-account = { version = "0.8.1", path = "../postio-account", default-features = false }
+# Detection runs where a body lands, on the parsed body (spec 018).
+postio-body.workspace = true
 postio-calendar.workspace = true
 postio-classify.workspace = true
 postio-dav.workspace = true
