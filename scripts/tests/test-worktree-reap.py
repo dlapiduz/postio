@@ -70,7 +70,11 @@ def quiet_for_hours(tree: Path, hours: float) -> None:
 
 def main() -> int:
     with tempfile.TemporaryDirectory() as raw:
-        box = Path(raw)
+        # Reached through a symlink, as macOS's /var is: every path the script resolves must still
+        # match the ones it does not.
+        (Path(raw) / "real").mkdir()
+        (Path(raw) / "link").symlink_to(Path(raw) / "real")
+        box = Path(raw) / "link"
         origin = box / "origin.git"
         subprocess.run(["git", "init", "-q", "--bare", str(origin)], check=True)
         repo = box / "repo"

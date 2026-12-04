@@ -280,6 +280,8 @@ case "$BUILD_ROOT" in "" | / | "$HOME") BUILD_ROOT="" ;; esac
 if [ -n "$BLIND" ] && [ -n "$BUILD_ROOT" ]; then
     echo "keep    build directories: cargo could not read $BLIND, so which are orphaned is unknown"
 elif [ -n "$BUILD_ROOT" ] && [ -d "$BUILD_ROOT" ]; then
+    # Resolved as each directory is: macOS's /var is /private/var, and the label would keep the path.
+    BUILD_ROOT="$(cd "$BUILD_ROOT" && pwd -P)"
     for dir in "$BUILD_ROOT"/*/*; do
         [ -f "$dir/CACHEDIR.TAG" ] || continue
         ls -d "$dir"/*/build/postio-* >/dev/null 2>&1 || continue
