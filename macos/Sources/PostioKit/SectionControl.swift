@@ -10,6 +10,10 @@ public struct SectionControl: View {
         self.run = run
     }
 
+    static let segmentHeight: CGFloat = 24
+    static var segmentRadius: CGFloat { ToolbarGlass.isDrawn ? segmentHeight / 2 : 6 }
+    static var drawsTrack: Bool { !ToolbarGlass.isDrawn }
+
     public var body: some View {
         HStack(spacing: 2) {
             ForEach(Array(tabs.enumerated()), id: \.offset) { _, tab in
@@ -24,9 +28,9 @@ public struct SectionControl: View {
                         }
                     }
                     .padding(.horizontal, 12)
-                    .frame(height: 24)
+                    .frame(height: Self.segmentHeight)
                     .background(
-                        RoundedRectangle(cornerRadius: 6)
+                        RoundedRectangle(cornerRadius: Self.segmentRadius, style: .continuous)
                             .fill(tab.selected ? Color(nsColor: .controlBackgroundColor) : .clear)
                             .shadow(color: .black.opacity(tab.selected ? 0.15 : 0), radius: 1, y: 0.5)
                     )
@@ -38,7 +42,7 @@ public struct SectionControl: View {
             }
         }
         .padding(2)
-        .background(RoundedRectangle(cornerRadius: 8).fill(.quaternary))
+        .background(RoundedRectangle(cornerRadius: 8).fill(Self.drawsTrack ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sections")
     }
