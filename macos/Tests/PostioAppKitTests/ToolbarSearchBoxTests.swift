@@ -47,7 +47,7 @@ import Testing
         static let search = NSToolbarItem.Identifier("test.search")
 
         func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-            [Self.compose, .flexibleSpace, Self.sections, .flexibleSpace, Self.sync, Self.search]
+            [Self.compose, .flexibleSpace, Self.sections, .flexibleSpace, Self.sync, .space, Self.search]
         }
 
         func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -194,7 +194,7 @@ import Testing
     static func growCycle(toolbar: NSToolbar, box: ToolbarSearchBox, windowWidth: CGFloat) {
         func rebuildLeading(withSync: Bool) {
             let leading = toolbar.items.dropLast().map(\.itemIdentifier)
-                .filter { withSync || $0 != GroupedDelegate.sync }
+                .filter { withSync || ($0 != GroupedDelegate.sync && $0 != .space) }
             while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
             for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
@@ -269,7 +269,7 @@ import Testing
 
         func rebuildLeading(withSync: Bool) {
             let leading = toolbar.items.dropLast().map(\.itemIdentifier)
-                .filter { withSync || $0 != GroupedDelegate.sync }
+                .filter { withSync || ($0 != GroupedDelegate.sync && $0 != .space) }
             while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
             for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
@@ -285,5 +285,17 @@ import Testing
         rebuildLeading(withSync: true)
         box.open(false, windowWidth: 1024)
         #expect(window.firstResponder === editor, "still editing right after the bar closes")
+    }
+
+    @Test func aSpaceSitsBetweenSyncAndSearchSoTheyDoNotShareAGlassBackground() {
+        let items = MainToolbarLayout.inboxItems
+        guard let syncAt = items.firstIndex(of: MainToolbarLayout.sync),
+              let searchAt = items.firstIndex(of: MainToolbarLayout.search)
+        else {
+            Issue.record("sync or search missing from the inbox toolbar's items")
+            return
+        }
+        #expect(searchAt == syncAt + 2, "exactly one item, the space, sits between them")
+        #expect(items[syncAt + 1] == .space, "macOS 26+ only groups items with nothing between them")
     }
 }

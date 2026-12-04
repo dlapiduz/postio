@@ -324,18 +324,16 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     private var barOpen = false
 
-    static let compose = NSToolbarItem.Identifier("postio.compose")
-    static let sync = NSToolbarItem.Identifier("postio.sync")
-    static let search = NSToolbarItem.Identifier("postio.search")
+    static let compose = MainToolbarLayout.compose
+    static let sync = MainToolbarLayout.sync
+    static let search = MainToolbarLayout.search
     static let back = NSToolbarItem.Identifier("postio.results.back")
     static let query = NSToolbarItem.Identifier("postio.results.query")
     static let save = NSToolbarItem.Identifier("postio.results.save")
 
-    static let sections = NSToolbarItem.Identifier("postio.sections")
+    static let sections = MainToolbarLayout.sections
 
-    static let inboxItems: [NSToolbarItem.Identifier] = [
-        compose, .flexibleSpace, sections, .flexibleSpace, sync, search,
-    ]
+    static let inboxItems = MainToolbarLayout.inboxItems
     static let resultsItems: [NSToolbarItem.Identifier] = [back, query, save]
 
     private var showingResults = false
@@ -447,7 +445,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let leading = Self.inboxItems.dropLast().filter { !shown || $0 != Self.sync }
+        let leading = Self.inboxItems.dropLast().filter { !shown || ($0 != Self.sync && $0 != .space) }
         while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
         for (index, identifier) in leading.enumerated() {
             toolbar.insertItem(withItemIdentifier: identifier, at: index)

@@ -4,8 +4,8 @@ import SwiftUI
 public struct ToolbarSyncLabel: View {
     let label: SyncLabel
 
-    /// From macOS 26 the toolbar puts the label and search field on one glass capsule that the
-    /// label starts, so its symbol sat on the rounded end.
+    /// From macOS 26 the toolbar can still draw its own glass capsule around the label alone,
+    /// so this keeps its symbol off the rounded end.
     public static let leading: CGFloat = 10
     public static let trailing: CGFloat = 4
 
