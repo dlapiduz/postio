@@ -46,8 +46,10 @@ FEATURE_ARGS=""
 if [ -n "${POSTIO_FFI_FEATURES:-}" ]; then
     FEATURE_ARGS="--features $POSTIO_FFI_FEATURES"
 fi
+# The crate types the app links and the generator reads, asked for here rather than in the manifest,
+# so a workspace build elsewhere does not write them.
 # shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo build -p postio-ffi $CARGO_PROFILE_ARGS $FEATURE_ARGS
+cargo rustc -p postio-ffi --lib --crate-type staticlib,cdylib $CARGO_PROFILE_ARGS $FEATURE_ARGS
 
 # The attachment indexer runs in a process of its own beside the executable; without it the app
 # refuses to read PDFs.
