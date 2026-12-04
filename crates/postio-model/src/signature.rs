@@ -44,9 +44,8 @@ pub fn apply(body: &str, signature: Option<&str>) -> String {
     }
 }
 
-/// The composer inserts a signature before anything is typed; counting it as content would make
-/// every abandoned composer permanent.
-pub fn is_only_signature(body: &str) -> bool {
+#[cfg(test)]
+fn is_only_signature(body: &str) -> bool {
     split(body).0.trim().is_empty()
 }
 

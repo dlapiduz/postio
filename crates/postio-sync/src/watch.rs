@@ -157,8 +157,8 @@ impl Watcher {
         }
     }
 
-    /// A server may come back with less (a failover to a node without `IDLE`).
-    pub fn set_capabilities(&mut self, capabilities: &Capabilities) {
+    #[cfg(test)]
+    fn set_capabilities(&mut self, capabilities: &Capabilities) {
         self.can_idle = self.policy.idle && capabilities.contains(Capability::Idle);
     }
 

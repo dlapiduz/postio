@@ -18,7 +18,6 @@
 # Add a line only for genuinely public API with no in-workspace caller, and
 # say why on the same line.
 add_member                        # crates/postio-storage/src/repository/contact_groups.rs:95
-advertises_special_use            # crates/postio-account/src/imap/dispatch.rs:215
 as_sent                           # crates/postio-ui/src/reader/header.rs:178 -- the "As sent" line of the reader header (FR-032); the Mac window arrives with the Contacts surface
 backfill_policy_at                # crates/postio-session/src/lib.rs:92
 check_budget                      # crates/postio-core/src/perf_budget.rs:65
@@ -26,7 +25,6 @@ closing_after                     # crates/postio-account/src/imap/transport.rs:
 conformance_cases                 # crates/postio-core/src/aim.rs:346
 dry_run                           # crates/postio-contact-sync/src/lib.rs:664 -- the gate's read-only entry; the host plans through `plan` today, and the confirmed write path that would call it is off (CONTACT_SYNC_WRITES) until the maintainer reviews a dry run
 extend_selection_to               # crates/postio-core/src/state.rs:562
-extensions_to_enable              # crates/postio-account/src/imap/dispatch.rs:197
 failing_tls                       # crates/postio-account/src/imap/transport.rs:618
 granting                          # crates/postio-contact-sync/src/lib.rs:738 -- the fake address book's answer to the permission prompt, for the gate's tests and the Swift fakes' Rust twin
 group_mail_query                  # crates/postio-ui/src/contacts.rs:27 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
@@ -45,16 +43,10 @@ is_destructive                    # crates/postio-core/src/command.rs:832
 is_discarded                      # crates/postio-account/src/imap/pool.rs:719
 is_everything                     # crates/postio-core/src/state.rs:127
 is_from                           # crates/postio-core/src/invocation.rs:163
-is_full                           # crates/postio-model/src/sync.rs:193
-is_highlighted                    # crates/postio-search/src/highlight.rs:59
 is_known_to_server                # crates/postio-model/src/message.rs:102
 is_made                           # crates/postio-ui/src/contacts.rs:37 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 is_miss                           # crates/postio-account/src/discovery/mod.rs:203
-is_only_signature                 # crates/postio-model/src/signature.rs:99
-is_over                           # crates/postio-config/src/storage.rs:59
 is_paused                         # crates/postio-sync/src/backfill.rs:507
-is_reversible                     # crates/postio-model/src/operation.rs:351
-is_settled                        # crates/postio-model/src/operation.rs:172
 join_name_choices                 # crates/postio-ui/src/contacts.rs:201 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 latest_message_id                 # crates/postio-model/src/thread.rs:91
 lookup_binding                    # crates/postio-core/src/registry.rs:1067
@@ -65,23 +57,19 @@ normalized_subject                # crates/postio-model/src/message.rs:313
 on_data_body                      # crates/postio-smtp/src/transport.rs:436
 on_generated                      # crates/postio-account/src/imap/transport.rs:498
 open_composer                     # crates/postio-core/src/state.rs:620
-open_flagged                      # crates/postio-core/src/state.rs:522
 organization_conflict             # crates/postio-ui/src/contacts.rs:195 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 preset_for                        # crates/postio-account/src/imap/settings.rs:74
 record_seen                       # crates/postio-model/src/contact.rs:95
 recount_account                   # crates/postio-storage/src/repository/mailboxes.rs:303
-recovers_on_its_own               # crates/postio-sync/src/connect.rs:209
 refresh_capabilities              # crates/postio-account/src/imap/mod.rs:300
 rejected_recipient                # crates/postio-smtp/src/error.rs:255
 remove_member                     # crates/postio-storage/src/repository/contact_groups.rs:105
-reports_destination_uid           # crates/postio-account/src/imap/dispatch.rs:181
 requeue_in_flight                 # crates/postio-storage/src/repository/operations.rs:510
 resync_strategy                   # crates/postio-account/src/imap/dispatch.rs:144
 root_message_id                   # crates/postio-model/src/thread.rs:86
 secondary_line                    # crates/postio-ui/src/contacts.rs:43 -- the Contacts surface for Focus (specs/011-focus-contacts) is its caller
 section_spec                      # crates/postio-account/src/backend/message.rs:585
 seed_backfill                     # crates/postio-runtime/src/engine.rs:671 -- a test lever: the runtime suite drives the body queue through it; the app seeds nothing itself since #1593
-set_capabilities                  # crates/postio-sync/src/watch.rs:280
 set_disk_full                     # crates/postio-sync/src/backfill.rs:499
 set_metered                       # crates/postio-sync/src/backfill.rs:478
 set_thread                        # crates/postio-storage/src/repository/messages.rs:1136

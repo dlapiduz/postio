@@ -112,7 +112,8 @@ impl OperationState {
         }
     }
 
-    pub fn is_settled(self) -> bool {
+    #[cfg(test)]
+    fn is_settled(self) -> bool {
         matches!(self, Self::Done | Self::Failed)
     }
 }
@@ -247,7 +248,8 @@ impl Operation {
         }
     }
 
-    pub fn is_reversible(&self) -> bool {
+    #[cfg(test)]
+    fn is_reversible(&self) -> bool {
         self.inverse().is_some()
     }
 
