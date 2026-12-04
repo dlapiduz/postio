@@ -13,13 +13,15 @@ platforms = [
     "aarch64-apple-darwin",
 ]
 
-[traversal-excludes]
-# `postio-uniffi-bindgen`'s `uniffi` takes the `cli` feature (`uniffi_bindgen`, `clap`,
-# `cargo_metadata`); unified, every crate would build them (#1306).
-workspace-members = ["postio-uniffi-bindgen"]
-
 [final-excludes]
 third-party = [
+    # `postio-uniffi-bindgen` is traversed, so the features it turns on in shared crates (`indexmap`'s
+    # `serde`, `winnow`'s `simd`) are in every crate's set and a `-p` build matches a `--workspace`
+    # one; untraversed, stylo and the GTK stack were built twice. Its `uniffi` `cli` stays out:
+    # unified, every crate would build `uniffi_bindgen`, `clap` and `cargo_metadata` (#1306).
+    { name = "uniffi" },
+    { name = "clap" },
+    { name = "clap_builder" },
     # GLib's C bindings reach the workspace only through GTK and a `postio-storage` dev-dependency;
     # unified, every Linux crate would link system libraries the Flatpak runtime omits.
     { name = "glib-sys" },
