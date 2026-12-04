@@ -372,7 +372,7 @@ jobs:
       # The attachment text helper rides in the archive to the shards
       # (`profile.ci-storyboards.archive`); without it a PDF's words are found nowhere (#2178).
       - name: cargo build (postio-extract-helper)
-        run: cargo build -p postio-session --bin postio-extract-helper
+        run: cargo build -p postio-extract-helper --bin postio-extract-helper
 
       - name: cargo nextest archive (focus_suite)
         run: >-
@@ -440,3 +440,107 @@ jobs:
           dbus-run-session -- scripts/test-with-flake-retry.sh ci-storyboards ""
           --archive-file "$RUNNER_TEMP/storyboard-tests.tar.zst"
           --workspace-remap "$GITHUB_WORKSPACE"
+  build-metrics:
+    name: Build timings & binary sizes
+    needs: changed
+    if: needs.changed.outputs.run == 'true'
+    runs-on: ubuntu-26.04
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: ./.github/actions/python
+
+      - uses: ./.github/actions/rust-workspace
+        with:
+          cache-name: build-app
+
+      - name: Restore mtimes from commit history
+        run: scripts/restore-mtimes.py
+
+      - name: Build release binaries with Cargo timings
+        run: |
+          cargo build --release --timings \
+            -p postio-gtk --bin postio \
+            -p postio-mcp --bin postio-mcp \
+            -p postio-extract-helper --bin postio-extract-helper
+          cargo build --profile release-tui -p postio-tui --bin postio-tui
+
+      - name: Cache cargo-bloat and cargo-llvm-lines
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-bloat
+            ~/.cargo/bin/cargo-llvm-lines
+          key: ${{ runner.os }}-build-metrics-tools-v1
+
+      - name: Install cargo-bloat and cargo-llvm-lines
+        run: |
+          command -v cargo-bloat >/dev/null 2>&1 || cargo install --locked cargo-bloat
+          command -v cargo-llvm-lines >/dev/null 2>&1 || cargo install --locked cargo-llvm-lines
+
+      - name: Measure crate bloat and monomorphization
+        run: |
+          set -euo pipefail
+          mkdir -p target/build-metrics
+          cargo bloat --release --crates -n 40 -p postio-gtk --bin postio > target/build-metrics/bloat-postio.txt
+          cargo bloat --release --crates -n 40 -p postio-mcp --bin postio-mcp > target/build-metrics/bloat-postio-mcp.txt
+          cargo bloat --profile release-tui --crates -n 40 -p postio-tui --bin postio-tui > target/build-metrics/bloat-postio-tui.txt
+          cargo llvm-lines -p postio-session --lib | head -n 60 > target/build-metrics/llvm-lines-postio-session.txt
+          cargo llvm-lines -p postio-gtk --lib | head -n 60 > target/build-metrics/llvm-lines-postio-gtk.txt
+
+      - name: Record binary sizes and dependency count
+        run: |
+          python3 - <<'PY'
+          import json
+          import os
+          import tomllib
+          from collections import Counter
+          from pathlib import Path
+
+          bins = {
+              "postio": Path("target/release/postio"),
+              "postio-mcp": Path("target/release/postio-mcp"),
+              "postio-extract-helper": Path("target/release/postio-extract-helper"),
+              "postio-tui": Path("target/release-tui/postio-tui"),
+          }
+          sizes = {name: path.stat().st_size for name, path in bins.items() if path.is_file()}
+          lock = tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8"))
+          pkgs = lock.get("package", [])
+          lock_pkgs = len(pkgs)
+          counts = Counter(p["name"] for p in pkgs)
+          duplicates = sorted(name for name, n in counts.items() if n > 1)
+          report = {
+              "cargo_lock_packages": lock_pkgs,
+              "cargo_lock_duplicate_crates": len(duplicates),
+              "duplicate_crates": duplicates,
+              "binary_bytes": sizes,
+          }
+          Path("target/build-metrics/build-metrics.json").write_text(
+              json.dumps(report, indent=2) + "\n", encoding="utf-8"
+          )
+
+          lines = [
+              "## Build metrics",
+              "",
+              f"- `Cargo.lock` packages: **{lock_pkgs}** ({len(duplicates)} duplicate crate names)",
+              "",
+              "| Binary | Size (MiB) | Bytes |",
+              "|---|---:|---:|",
+          ]
+          for name, size in sizes.items():
+              lines.append(f"| `{name}` | {size / (1024 * 1024):.2f} | {size:,} |")
+          summary = os.environ.get("GITHUB_STEP_SUMMARY")
+          if summary:
+              with open(summary, "a", encoding="utf-8") as fh:
+                  fh.write("\n".join(lines) + "\n")
+          print("\n".join(lines))
+          PY
+
+      - name: Upload build timings and metrics
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: build-metrics
+          path: |
+            target/build-metrics/
+            target/cargo-timings/cargo-timing.html
+          retention-days: 30
+          if-no-files-found: warn

@@ -8,9 +8,10 @@ use std::time::{Duration, Instant};
 
 pub use postio_search::results::Location;
 
-pub mod helper;
 mod limits;
+#[cfg(feature = "ooxml")]
 mod ooxml;
+#[cfg(feature = "pdf")]
 mod pdf;
 mod text;
 pub mod wire;
@@ -121,12 +122,30 @@ pub fn extract(bytes: &[u8], mime_type: &str, name: Option<&str>, limits: &Limit
 
     let mut budget = Budget::new(limits, started);
     let read = match format {
-        Format::Pdf => pdf::extract(bytes, &mut budget),
+        Format::Pdf => {
+            #[cfg(feature = "pdf")]
+            {
+                pdf::extract(bytes, &mut budget)
+            }
+            #[cfg(not(feature = "pdf"))]
+            {
+                Err(Stop::Skip(Skip::Unavailable))
+            }
+        }
         // A panic is a failure here, never an unwind into the indexer.
-        Format::Ooxml(kind) => catch_unwind(AssertUnwindSafe(|| {
-            ooxml::extract(std::io::Cursor::new(bytes), kind, &mut budget)
-        }))
-        .unwrap_or(Err(Stop::Failed)),
+        Format::Ooxml(_kind) => {
+            #[cfg(feature = "ooxml")]
+            {
+                catch_unwind(AssertUnwindSafe(|| {
+                    ooxml::extract(std::io::Cursor::new(bytes), _kind, &mut budget)
+                }))
+                .unwrap_or(Err(Stop::Failed))
+            }
+            #[cfg(not(feature = "ooxml"))]
+            {
+                Err(Stop::Skip(Skip::Unavailable))
+            }
+        }
         Format::Text => catch_unwind(AssertUnwindSafe(|| {
             text::extract(bytes, charset.as_deref(), &mut budget)
         }))
@@ -145,17 +164,29 @@ pub fn extract(bytes: &[u8], mime_type: &str, name: Option<&str>, limits: &Limit
     }
 }
 
-/// The one format whose reader is a third-party parser that recurses on the
-/// file, so the indexer never reads it in its own process.
-pub fn is_pdf(mime_type: &str, name: Option<&str>, bytes: &[u8]) -> bool {
+/// Whether this attachment must be extracted by `postio-extract-helper` rather
+/// than in process: PDFs always (their parser can overflow the stack) and OOXML
+/// whenever this binary omits the `ooxml` parser feature.
+pub fn requires_helper(mime_type: &str, name: Option<&str>, bytes: &[u8]) -> bool {
     let (essence, _) = parse_mime(mime_type);
-    Format::of(&essence, name, bytes) == Some(Format::Pdf)
+    match Format::of(&essence, name, bytes) {
+        Some(Format::Pdf) => true,
+        Some(Format::Ooxml(_)) => cfg!(not(feature = "ooxml")),
+        Some(Format::Text) | None => false,
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum OoxmlKind {
+    Docx,
+    Xlsx,
+    Pptx,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Format {
     Pdf,
-    Ooxml(ooxml::Kind),
+    Ooxml(OoxmlKind),
     Text,
 }
 
@@ -181,9 +212,9 @@ impl Format {
     fn of(essence: &str, name: Option<&str>, bytes: &[u8]) -> Option<Self> {
         match essence {
             "application/pdf" | "application/x-pdf" => return Some(Self::Pdf),
-            DOCX => return Some(Self::Ooxml(ooxml::Kind::Docx)),
-            XLSX => return Some(Self::Ooxml(ooxml::Kind::Xlsx)),
-            PPTX => return Some(Self::Ooxml(ooxml::Kind::Pptx)),
+            DOCX => return Some(Self::Ooxml(OoxmlKind::Docx)),
+            XLSX => return Some(Self::Ooxml(OoxmlKind::Xlsx)),
+            PPTX => return Some(Self::Ooxml(OoxmlKind::Pptx)),
             text if text.starts_with("text/") && !MARKUP.contains(&text) => {
                 return Some(Self::Text);
             }
@@ -195,9 +226,9 @@ impl Format {
             .map(|(_, extension)| extension.to_ascii_lowercase());
         match extension.as_deref() {
             Some("pdf") => Some(Self::Pdf),
-            Some("docx") => Some(Self::Ooxml(ooxml::Kind::Docx)),
-            Some("xlsx") => Some(Self::Ooxml(ooxml::Kind::Xlsx)),
-            Some("pptx") => Some(Self::Ooxml(ooxml::Kind::Pptx)),
+            Some("docx") => Some(Self::Ooxml(OoxmlKind::Docx)),
+            Some("xlsx") => Some(Self::Ooxml(OoxmlKind::Xlsx)),
+            Some("pptx") => Some(Self::Ooxml(OoxmlKind::Pptx)),
             Some("txt" | "text" | "csv" | "tsv" | "md" | "markdown" | "log") => Some(Self::Text),
             _ if bytes.starts_with(b"%PDF-") => Some(Self::Pdf),
             _ => None,
@@ -243,7 +274,7 @@ mod tests {
     fn a_generic_type_falls_back_to_the_name_then_the_signature() {
         assert_eq!(
             Format::of("application/octet-stream", Some("Budget.XLSX"), b""),
-            Some(Format::Ooxml(ooxml::Kind::Xlsx))
+            Some(Format::Ooxml(OoxmlKind::Xlsx))
         );
         assert_eq!(
             Format::of("application/octet-stream", Some("scan"), b"%PDF-1.7"),
@@ -254,14 +285,25 @@ mod tests {
 
     #[test]
     fn a_pdf_is_known_by_its_type_its_name_or_its_signature() {
-        assert!(is_pdf("Application/PDF; name=x", None, b""));
-        assert!(is_pdf("application/octet-stream", Some("scan.PDF"), b""));
-        assert!(is_pdf("application/octet-stream", None, b"%PDF-1.7"));
-        assert!(!is_pdf("text/plain", Some("notes.pdf"), b"%PDF-1.7"));
-        assert!(!is_pdf(
+        assert!(requires_helper("Application/PDF; name=x", None, b""));
+        assert!(requires_helper(
             "application/octet-stream",
-            Some("budget.xlsx"),
-            b"PK"
+            Some("scan.PDF"),
+            b""
         ));
+        assert!(requires_helper(
+            "application/octet-stream",
+            None,
+            b"%PDF-1.7"
+        ));
+        assert!(!requires_helper(
+            "text/plain",
+            Some("notes.pdf"),
+            b"%PDF-1.7"
+        ));
+        assert_eq!(
+            requires_helper("application/octet-stream", Some("budget.xlsx"), b"PK"),
+            cfg!(not(feature = "ooxml"))
+        );
     }
 }

@@ -53,7 +53,7 @@ TARBALL = {
     "readme": "docs/terminal.md",
     "also": [
         {
-            "package": "postio-session",
+            "package": "postio-extract-helper",
             "bin": "postio-extract-helper",
             "profile": "release",
         }
@@ -93,10 +93,13 @@ def world(base: Path, variants: list[dict]) -> Path:
         '[package]\nname = "postio-tui"\n\n[[bin]]\nname = "postio-tui"\npath = "src/main.rs"\n',
         encoding="utf-8",
     )
-    session = root / "crates" / "postio-session"
-    (session / "src" / "bin").mkdir(parents=True)
-    (session / "Cargo.toml").write_text("[package]\nname = \"postio-session\"\n", encoding="utf-8")
-    (session / "src" / "bin" / "postio-extract-helper.rs").write_text("fn main() {}\n", encoding="utf-8")
+    helper = root / "crates" / "postio-extract-helper"
+    (helper / "src").mkdir(parents=True)
+    (helper / "Cargo.toml").write_text(
+        '[package]\nname = "postio-extract-helper"\n\n[[bin]]\nname = "postio-extract-helper"\npath = "src/main.rs"\n',
+        encoding="utf-8",
+    )
+    (helper / "src" / "main.rs").write_text("fn main() {}\n", encoding="utf-8")
     (root / "Cargo.toml").write_text(
         '[workspace]\nmembers = ["crates/*"]\n\n[profile.release-tui]\ninherits = "release"\n',
         encoding="utf-8",

@@ -5,6 +5,7 @@ members = [
     "crates/postio-storage",
     "crates/postio-search",
     "crates/postio-extract",
+    "crates/postio-extract-helper",
     "crates/postio-body",
     "crates/postio-index",
     "crates/postio-config",
@@ -20,6 +21,7 @@ members = [
     "crates/postio-runtime",
     "crates/postio-session",
     "crates/postio-ffi",
+    "crates/postio-uniffi-bindgen",
     "crates/postio-bench",
     "crates/postio-test-support",
     "crates/postio-client",
@@ -42,8 +44,8 @@ members = [
     "crates/postio-contact-sync",
 ]
 
-# What a bare `cargo build` compiles: everything except `postio-ffi`, whose `uniffi` `cli` feature
-# pulls `uniffi_bindgen`, `clap` and `cargo_metadata` (#1306).
+# What a bare `cargo build` compiles: everything except `postio-uniffi-bindgen`, whose `uniffi`
+# `cli` feature pulls `uniffi_bindgen`, `clap` and `cargo_metadata` (#1306).
 # `--workspace` ignores this list. A new member belongs in both lists, or bare cargo silently stops
 # building it (#1500).
 default-members = [
@@ -51,6 +53,7 @@ default-members = [
     "crates/postio-storage",
     "crates/postio-search",
     "crates/postio-extract",
+    "crates/postio-extract-helper",
     "crates/postio-body",
     "crates/postio-index",
     "crates/postio-config",
@@ -65,6 +68,7 @@ default-members = [
     "crates/postio-core",
     "crates/postio-runtime",
     "crates/postio-session",
+    "crates/postio-ffi",
     "crates/postio-bench",
     "crates/postio-test-support",
     "crates/postio-client",
@@ -189,12 +193,14 @@ toml = "1.2.1"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["fmt"] }
 turso = { version = "=0.8.4", default-features = false, features = ["fts"] }
+uniffi = "0.32"
 url = "2.5.8"
 zeroize = "1.9.1"
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
 
 # The terminal build must be under half its desktop counterpart (docs/archive/specs/005-tui-frontend
 # SC-004): LTO, `s`, no unwinding tables, no symbols.

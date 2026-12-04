@@ -1,0 +1,5 @@
+# Keep default agent searches (`rg` / `Grep`) focused on live code and live docs.
+# Files here remain readable directly by path when cited from an ADR or commit.
+docs/archive/
+docs/notes/
+Design/*/source/
