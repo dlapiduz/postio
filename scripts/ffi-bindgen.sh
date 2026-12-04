@@ -45,7 +45,7 @@ if [ -z "$LIB" ]; then
 fi
 
 mkdir -p "$OUT"
-cargo run -q -p postio-ffi ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} ${FEATURE_ARGS[@]+"${FEATURE_ARGS[@]}"} --bin uniffi-bindgen -- \
+cargo run -q -p postio-uniffi-bindgen ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} --bin uniffi-bindgen -- \
     generate --library "$LIB" --language swift --out-dir "$OUT"
 
 echo "swift bindings -> $OUT"

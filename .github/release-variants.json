@@ -23,7 +23,7 @@
       "readme": "docs/book/src/terminal.md",
       "also": [
         {
-          "package": "postio-session",
+          "package": "postio-extract-helper",
           "bin": "postio-extract-helper",
           "profile": "release"
         }

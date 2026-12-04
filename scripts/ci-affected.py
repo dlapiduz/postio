@@ -49,11 +49,12 @@ PATH_RULES: list[tuple[str, object]] = [
     (r"^scripts/checks/", ["postio-storyboard"]),
     # Nothing here reaches a Rust test: prose, design, the Swift half (the macOS job's), CI that is
     # not this tier, and the tooling, which has its own self-tests.
+    (r"^crates/[^/]+/CLAUDE\.md$", []),
     (r"^(docs|Design|specs|\.specify|\.claude|macos|flatpak|fuzz)/", []),
     (r"^\.github/", []),
     (r"^scripts/", []),
     (r"^[^/]*\.md$", []),
-    (r"^(LICENSE[^/]*|\.gitignore|\.gitmessage|\.gitattributes|mise\.toml|deny\.toml"
+    (r"^(LICENSE[^/]*|\.gitignore|\.rgignore|\.gitmessage|\.gitattributes|mise\.toml|deny\.toml"
      r"|\.editorconfig|rustfmt\.toml|clippy\.toml)$", []),
 ]
 

@@ -195,7 +195,7 @@ subject:invoice -in:archive
 
 - **Braces take any of several values:** `from:{ada tomas}`,
   `label:{"Q3 close" atlas}`, `-from:{ada tomas}` (neither). Two clauses still
-  mean both ([spec 010](../specs/010-focus-search/spec.md), D26).
+  mean both ([spec 010](archive/specs/010-focus-search/spec.md), D26).
 - **`with:a@x.example,b@y.example`** is mail from, to or copied to any of those
   addresses, matched exactly. It names addresses, not a person, so a pinned
   search keeps meaning the addresses it named (`specs/005-contacts`).
@@ -533,7 +533,7 @@ this machine that the user did not ask for** (constitution VI). The mechanisms:
   none, nothing is shown. A pass draws nothing: a lookalike domain passes its
   own checks.
 - **A valid signature shows the word "Signed"** ("Signed · accepted" for the
-  key the person accepted; [spec 016](../specs/016-message-authenticity/spec.md)),
+  key the person accepted; [spec 016](archive/specs/016-message-authenticity/spec.md)),
   never a lock. A bad signature or an unaccepted key is the warning line. Keys
   come only from this machine; DKIM is never re-checked.
 - No telemetry, crash reporting or update ping.

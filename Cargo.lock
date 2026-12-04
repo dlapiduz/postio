@@ -5679,11 +5679,31 @@ version = "0.8.1"
 dependencies = [
  "encoding_rs",
  "pdf-extract",
+ "postio-extract",
  "postio-search",
  "postio-workspace-hack",
  "quick-xml 0.42.0",
- "rustix 1.1.6",
  "zip",
+]
+
+[[package]]
+name = "postio-extract-helper"
+version = "0.8.1"
+dependencies = [
+ "jiff 1.0.2",
+ "postio-demo",
+ "postio-extract",
+ "postio-index",
+ "postio-model",
+ "postio-session",
+ "postio-storage",
+ "postio-test-support",
+ "postio-workspace-hack",
+ "rustix 1.1.6",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
 ]
 
 [[package]]
@@ -5715,6 +5735,7 @@ dependencies = [
  "postio-test-support",
  "postio-ui",
  "postio-vault",
+ "postio-workspace-hack",
  "serde",
  "stacker",
  "tempfile",
@@ -6219,6 +6240,13 @@ dependencies = [
 ]
 
 [[package]]
+name = "postio-uniffi-bindgen"
+version = "0.8.1"
+dependencies = [
+ "uniffi",
+]
+
+[[package]]
 name = "postio-vault"
 version = "0.8.1"
 dependencies = [
@@ -6282,6 +6310,7 @@ dependencies = [
  "block-buffer 0.12.1",
  "bounded-static",
  "bytemuck",
+ "camino",
  "cc",
  "chacha20",
  "chrono",
@@ -6363,6 +6392,7 @@ dependencies = [
  "rustls-pki-types",
  "rustls-webpki",
  "secrecy",
+ "semver",
  "serde",
  "serde_core",
  "serde_json",

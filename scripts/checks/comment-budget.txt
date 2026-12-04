@@ -11,8 +11,9 @@ postio-contact-sync 24
 postio-core 551
 postio-dav 5
 postio-demo 37
-postio-extract 86
-postio-ffi 1236
+postio-extract 80
+postio-extract-helper 6
+postio-ffi 1235
 postio-focus 561
 postio-gmail 43
 postio-gtk 1276
@@ -24,7 +25,7 @@ postio-model 437
 postio-render 261
 postio-runtime 816
 postio-search 154
-postio-session 705
+postio-session 701
 postio-signature 19
 postio-smtp 167
 postio-storage 1426
@@ -34,6 +35,7 @@ postio-test-support 50
 postio-transport 51
 postio-tui 401
 postio-ui 709
+postio-uniffi-bindgen 1
 postio-vault 10
 postio-vcard 7
 postio-widgets 1421

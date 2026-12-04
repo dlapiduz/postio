@@ -53,7 +53,7 @@ cargo build -p postio-ffi $CARGO_PROFILE_ARGS $FEATURE_ARGS
 # refuses to read PDFs.
 echo "--- cargo: postio-extract-helper ---"
 # shellcheck disable=SC2086  # deliberate: see CARGO_PROFILE_ARGS above
-cargo build -p postio-session --bin postio-extract-helper $CARGO_PROFILE_ARGS
+cargo build -p postio-extract-helper --bin postio-extract-helper $CARGO_PROFILE_ARGS
 
 # The agent's entry point (ADR 0010): an MCP client launches `postio-mcp`, which hands the call to
 # the app over agents/mcp.sock (#1845).

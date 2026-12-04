@@ -126,6 +126,17 @@ deny = [
     { crate = "cssparser", deny-multiple-versions = true },
     { crate = "selectors", deny-multiple-versions = true },
     { crate = "stylo", deny-multiple-versions = true },
+    # Browser engines are forbidden across the workspace (ADR 0042).
+    { crate = "webkit6", reason = "ADR 0042: Blitz replaces WebKit; no browser engine in the graph" },
+    { crate = "webkit6-sys", reason = "ADR 0042: Blitz replaces WebKit; no browser engine in the graph" },
+    { crate = "webkit2gtk", reason = "ADR 0042: Blitz replaces WebKit; no browser engine in the graph" },
+    { crate = "webkit2gtk-sys", reason = "ADR 0042: Blitz replaces WebKit; no browser engine in the graph" },
+    { crate = "javascriptcore6", reason = "ADR 0042: no browser JS runtime in the graph" },
+    { crate = "javascriptcore6-sys", reason = "ADR 0042: no browser JS runtime in the graph" },
+    # Single-crate wrappers enforced at the direct-dependency level.
+    { crate = "pgp", wrappers = ["postio-signature"], reason = "OpenPGP verification stays confined to postio-signature" },
+    { crate = "calcard", wrappers = ["postio-calendar"], reason = "iCalendar parsing stays confined to postio-calendar" },
+    { crate = "pdf-extract", wrappers = ["postio-extract"], reason = "PDF parsing stays confined to postio-extract" },
 ]
 wildcards = "deny"
 # ...except between Postio's own crates. `postio-config.workspace = true`

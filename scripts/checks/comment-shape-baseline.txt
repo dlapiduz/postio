@@ -297,7 +297,6 @@ crates/postio-session/src/actions/focus.rs 8
 crates/postio-session/src/attaching.rs 8
 crates/postio-session/src/attachment_text.rs 4
 crates/postio-session/src/bin/postio-diag.rs 1
-crates/postio-session/src/bin/postio-extract-helper.rs 1
 crates/postio-session/src/bin/postio-provision.rs 1
 crates/postio-session/src/bin/postio-store.rs 1
 crates/postio-session/src/engine.rs 1
