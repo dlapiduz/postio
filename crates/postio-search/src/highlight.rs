@@ -22,7 +22,8 @@ pub struct Highlighted {
 }
 
 impl Highlighted {
-    pub fn is_highlighted(&self) -> bool {
+    #[cfg(test)]
+    fn is_highlighted(&self) -> bool {
         !self.matches.is_empty()
     }
 

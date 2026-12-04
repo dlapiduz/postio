@@ -43,7 +43,6 @@ postio-gtk Intent::Digest
 postio-gtk Intent::DraftReminder
 postio-gtk Intent::KeyboardHome
 postio-gtk Intent::OpenCapture
-postio-gtk Intent::OpenKeyMap
 postio-gtk Intent::OpenRule
 postio-gtk Intent::PickerField
 postio-gtk Intent::Quit

@@ -111,19 +111,18 @@ impl Dispatch {
         }
     }
 
-    /// Without UIDPLUS the destination UID must be found by searching.
-    pub fn reports_destination_uid(&self) -> bool {
+    #[cfg(test)]
+    fn reports_destination_uid(&self) -> bool {
         self.supports(Capability::UidPlus)
     }
 
-    /// Sending `ENABLE` to a server that does not advertise it is a protocol error (RFC 5161).
-    pub fn can_enable_extensions(&self) -> bool {
+    #[cfg(test)]
+    fn can_enable_extensions(&self) -> bool {
         self.supports(Capability::Enable)
     }
 
-    /// QRESYNC implies CONDSTORE (RFC 7162 §3.2.5), but both are named: a server may enable only
-    /// what was asked.
-    pub fn extensions_to_enable(&self) -> Vec<&'static str> {
+    #[cfg(test)]
+    fn extensions_to_enable(&self) -> Vec<&'static str> {
         if !self.can_enable_extensions() {
             return Vec::new();
         }
@@ -137,8 +136,8 @@ impl Dispatch {
         wanted
     }
 
-    /// iCloud does not, so folder roles fall back to matching names.
-    pub fn advertises_special_use(&self) -> bool {
+    #[cfg(test)]
+    fn advertises_special_use(&self) -> bool {
         self.supports(Capability::SpecialUse)
     }
 }
