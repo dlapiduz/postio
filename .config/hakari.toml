@@ -14,9 +14,9 @@ platforms = [
 ]
 
 [traversal-excludes]
-# `postio-ffi`'s `uniffi` takes the `cli` feature (`uniffi_bindgen`, `clap`, `cargo_metadata`);
-# unified, every crate would build them (#1306).
-workspace-members = ["postio-ffi"]
+# `postio-uniffi-bindgen`'s `uniffi` takes the `cli` feature (`uniffi_bindgen`, `clap`,
+# `cargo_metadata`); unified, every crate would build them (#1306).
+workspace-members = ["postio-uniffi-bindgen"]
 
 [final-excludes]
 third-party = [

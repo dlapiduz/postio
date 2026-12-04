@@ -8,9 +8,9 @@ use std::time::{Duration, Instant};
 
 pub use postio_search::results::Location;
 
-pub mod helper;
 mod limits;
 mod ooxml;
+#[cfg(feature = "pdf")]
 mod pdf;
 mod text;
 pub mod wire;
@@ -121,7 +121,16 @@ pub fn extract(bytes: &[u8], mime_type: &str, name: Option<&str>, limits: &Limit
 
     let mut budget = Budget::new(limits, started);
     let read = match format {
-        Format::Pdf => pdf::extract(bytes, &mut budget),
+        Format::Pdf => {
+            #[cfg(feature = "pdf")]
+            {
+                pdf::extract(bytes, &mut budget)
+            }
+            #[cfg(not(feature = "pdf"))]
+            {
+                Err(Stop::Skip(Skip::Unavailable))
+            }
+        }
         // A panic is a failure here, never an unwind into the indexer.
         Format::Ooxml(kind) => catch_unwind(AssertUnwindSafe(|| {
             ooxml::extract(std::io::Cursor::new(bytes), kind, &mut budget)

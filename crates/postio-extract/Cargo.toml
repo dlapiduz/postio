@@ -8,11 +8,16 @@ license.workspace = true
 publish.workspace = true
 repository.workspace = true
 
+[features]
+# Off by default so app binaries never link `pdf-extract`; enabled by `postio-extract-helper`
+# (spec 010 D28) and this crate's own tests.
+pdf = ["dep:pdf-extract"]
+
 # A pure leaf (`check-crate-boundaries.py`): bytes in, located text out; no store, runtime, network
 # or toolkit.
 [dependencies]
 # Panics on some malformed files, hence every call is under `catch_unwind` (research R5).
-pdf-extract = "0.12.1"
+pdf-extract = { version = "0.12.1", optional = true }
 postio-search = { workspace = true }
 # No default features: they pull bzip2, zstd, lzma and AES, which an Office file does not use.
 zip = { version = "9.6.0", default-features = false, features = ["deflate-flate2"] }
@@ -21,11 +26,8 @@ quick-xml = "0.42.0"
 encoding_rs = "0.8.44"
 postio-workspace-hack.workspace = true
 
-# Platform sections at the foot (`check-target-sections-last.py`).
-# rustix's safe `setrlimit` lets the helper lower its ceilings while the workspace's
-# `forbid(unsafe_code)` holds.
-[target.'cfg(unix)'.dependencies]
-rustix = { version = "1.1.6", default-features = false, features = ["std", "process"] }
+[dev-dependencies]
+postio-extract = { path = ".", features = ["pdf"] }
 
 [lints]
 workspace = true
