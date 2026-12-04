@@ -1,6 +1,6 @@
 # postio-ffi
 
-UniFFI boundary for the native Swift macOS app (`macos/`, ADR 0019). Builds and tests on Linux and macOS; `postio-uniffi-bindgen` generates Swift bindings from its `cdylib` metadata.
+UniFFI boundary for the native Swift macOS app (`macos/`, ADR 0019). Builds and tests on Linux and macOS; `postio-uniffi-bindgen` generates Swift bindings from its `cdylib` metadata; the `staticlib` and `cdylib` are built only by `scripts/macos-build.sh` and `scripts/ffi-bindgen.sh`.
 
 ## Key files
 - `src/session.rs`: exported `Session`, lifecycle, store open, agent socket
