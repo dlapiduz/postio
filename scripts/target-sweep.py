@@ -27,6 +27,10 @@ is still fresh: a sweep that made the next build rebuild something has
 deleted something live, and says so rather than leaving it to be noticed as
 slowness.
 
+Where `build-dir` puts a tree's units outside it (the Linux box's
+`~/.cargo/config.toml`), that directory is swept too: `target/debug` there
+holds only the uplifted copies, about 15% of the tree's bytes.
+
 A crate this host cannot build (`scripts/unbuildable-crates.sh`: the GTK
 crates on a Mac) is left out of the measuring builds, so its artifacts go
 too -- on this host nothing can use them.
@@ -71,7 +75,7 @@ class MeasureFailed(Exception):
     """A measuring build failed, so the live set is unknown."""
 
 
-def measure(tree: Path, excludes: list[str]) -> tuple[set[str], int]:
+def measure(tree: Path, excludes: list[str], debugs: list[Path]) -> tuple[set[str], int]:
     """Every unit hash the commands use, and how many units were not fresh."""
     live: set[str] = set()
     uplifted: list[Path] = []
@@ -104,11 +108,11 @@ def measure(tree: Path, excludes: list[str]) -> tuple[set[str], int]:
                 live.update(hashes)
                 if not hashes:
                     uplifted.append(Path(path))
-    live |= uplifted_hashes(tree / "target" / "debug", uplifted)
+    live |= uplifted_hashes(debugs, uplifted)
     return live, stale_units
 
 
-def uplifted_hashes(debug: Path, uplifted: list[Path]) -> set[str]:
+def uplifted_hashes(debugs: list[Path], uplifted: list[Path]) -> set[str]:
     """The hashes of the files cargo reported under an unhashed name.
 
     A binary or an example is reported as its uplifted copy --
@@ -128,7 +132,7 @@ def uplifted_hashes(debug: Path, uplifted: list[Path]) -> set[str]:
     hashes: set[str] = set()
     found: set[str] = set()
     by_name: dict[str, set[str]] = {}
-    for unit in unit_dirs(debug):
+    for unit in (unit for debug in debugs for unit in unit_dirs(debug)):
         out = unit / "out"
         if not out.is_dir():
             continue
@@ -140,7 +144,7 @@ def uplifted_hashes(debug: Path, uplifted: list[Path]) -> set[str]:
             if (st.st_dev, st.st_ino) in wanted:
                 hashes.add(unit.name)
                 found.add(wanted[(st.st_dev, st.st_ino)])
-    for root in (debug / "deps", debug / "examples"):
+    for root in (root for debug in debugs for root in (debug / "deps", debug / "examples")):
         if not root.is_dir():
             continue
         for entry in root.iterdir():
@@ -209,6 +213,24 @@ def sweep(debug: Path, live: set[str], dry_run: bool) -> tuple[int, int]:
     return count, freed
 
 
+def build_debug(tree: Path) -> Path | None:
+    """The `debug` directory of the tree's `build-dir`, when that lies outside the tree."""
+    proc = subprocess.run(
+        ["cargo", "metadata", "--no-deps", "--offline", "--format-version", "1"],
+        cwd=tree, capture_output=True, text=True, check=False,
+    )
+    if proc.returncode != 0:
+        return None
+    found = json.loads(proc.stdout).get("build_directory")
+    if not found:
+        return None
+    build = Path(found).resolve()
+    # The tag is cargo's own mark on a directory it made: never sweep one without it.
+    if build == tree or tree in build.parents or build in tree.parents or not (build / "CACHEDIR.TAG").is_file():
+        return None
+    return build / "debug"
+
+
 def unbuildable(tree: Path) -> set[str]:
     """What the tree's own `unbuildable-crates.sh` says this host cannot build.
 
@@ -245,20 +267,25 @@ def main(argv: list[str] | None = None) -> int:
         print(f"target-sweep: this host cannot build {', '.join(sorted(crates - set(opts.exclude)))}; "
               "measuring without them, so their artifacts go too.")
     excludes = [arg for crate in sorted(crates) for arg in ("--exclude", crate)]
+    debugs = [debug] + [found for found in [build_debug(tree)] if found and found.is_dir()]
 
     try:
-        live, _ = measure(tree, excludes)
+        live, _ = measure(tree, excludes, debugs)
     except MeasureFailed as failure:
         print(f"target-sweep: {failure}; nothing was deleted.")
         return 2
-    count, freed = sweep(debug, live, opts.dry_run)
+    count = freed = 0
+    for each in debugs:
+        swept, bytes_freed = sweep(each, live, opts.dry_run)
+        count += swept
+        freed += bytes_freed
     verb = "would free" if opts.dry_run else "freed"
     print(f"target-sweep: {len(live)} live units; {count} unused entries, {verb} {freed / (1 << 30):.1f} GB.")
     if opts.dry_run or opts.no_verify:
         return 0
 
     try:
-        _, rebuilt = measure(tree, excludes)
+        _, rebuilt = measure(tree, excludes, debugs)
     except MeasureFailed as failure:
         print(f"target-sweep: FAILED -- the verifying build failed after the sweep: {failure}.")
         return 1
