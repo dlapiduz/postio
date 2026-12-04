@@ -116,9 +116,13 @@ BUILD_TESTS=()
 if [ "$WITH_TESTS" = 1 ]; then
     BUILD_TESTS=(--build-tests)
 fi
+# `swift build` alone stamps the linked SDK version as the deployment target (14.0, Package.swift's
+# `.v14`), not the SDK actually used, which crash reports and some AppKit behaviour key off.
+SDK_VERSION=$(xcrun --show-sdk-version)
 (cd macos && swift build -c "$SWIFT_CONFIG" ${BUILD_TESTS[@]+"${BUILD_TESTS[@]}"} \
     -Xlinker -L"$LIB_DIR" \
-    -Xlinker -lpostio_ffi)
+    -Xlinker -lpostio_ffi \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$SDK_VERSION")
 
 echo
 echo "built. Next:"
