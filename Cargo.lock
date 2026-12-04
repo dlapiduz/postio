@@ -6243,6 +6243,7 @@ dependencies = [
 name = "postio-uniffi-bindgen"
 version = "0.8.1"
 dependencies = [
+ "postio-workspace-hack",
  "uniffi",
 ]
 
@@ -6347,6 +6348,7 @@ dependencies = [
  "icu_properties",
  "icu_provider",
  "idna",
+ "indexmap",
  "inout 0.1.4",
  "inout 0.2.6",
  "io-http",
