@@ -41,7 +41,9 @@
 # about, and such a tree is kept.
 #
 # "Its build" is target/ and, where `build-dir` keeps the units outside the tree (the Linux box),
-# that directory too: target/ there is about 15% of it.
+# that directory too: target/ there is about 15% of it. A build directory holding postio units that
+# no worktree (or its `fuzz/` workspace) builds into goes too, once an hour quiet: a tree removed
+# other than by rule 4 (`issue-release.sh`, `git worktree remove`) leaves 3 to 30 GB there.
 #
 # Quiet means nothing has touched the tree's git index, HEAD or landing log
 # for --days. A session between commits touches those every few minutes, so
@@ -251,6 +253,56 @@ while IFS= read -r tree; do
         going=$((going + 1))
     fi
 done < <(git -C "$REPO_ROOT" worktree list --porcelain | awk '/^worktree /{ print substr($0, 10) }')
+
+# Matched by the full path cargo reports, two levels deep as `{workspace-path-hash}` lays them out;
+# only directories with postio units, since `build-dir` is machine-wide and other projects' builds
+# sit beside these. One tree cargo cannot read leaves every directory alone: its own is unknown.
+LIVE_BUILDS=""
+BLIND=""
+while IFS= read -r tree; do
+    for workspace in "$tree" "$tree/fuzz"; do
+        [ -f "$workspace/Cargo.toml" ] || continue
+        if dir=$(cargo_build_directory "$workspace"); then
+            [ -z "$dir" ] || LIVE_BUILDS="$LIVE_BUILDS$(cd "$dir" 2>/dev/null && pwd -P || echo "$dir")
+"
+        else
+            BLIND="$workspace"
+        fi
+    done
+done < <(git -C "$REPO_ROOT" worktree list --porcelain | awk '/^worktree /{ print substr($0, 10) }')
+BUILD_ROOT=""
+ROOT_BUILD=$(cargo_build_directory "$REPO_ROOT" || true)
+case "$ROOT_BUILD" in
+    "" | "$REPO_ROOT" | "$REPO_ROOT"/*) ;;
+    *) BUILD_ROOT=$(dirname "$(dirname "$ROOT_BUILD")") ;;
+esac
+case "$BUILD_ROOT" in "" | / | "$HOME") BUILD_ROOT="" ;; esac
+if [ -n "$BLIND" ] && [ -n "$BUILD_ROOT" ]; then
+    echo "keep    build directories: cargo could not read $BLIND, so which are orphaned is unknown"
+elif [ -n "$BUILD_ROOT" ] && [ -d "$BUILD_ROOT" ]; then
+    # Resolved as each directory is: macOS's /var is /private/var, and the label would keep the path.
+    BUILD_ROOT="$(cd "$BUILD_ROOT" && pwd -P)"
+    for dir in "$BUILD_ROOT"/*/*; do
+        [ -f "$dir/CACHEDIR.TAG" ] || continue
+        ls -d "$dir"/*/build/postio-* >/dev/null 2>&1 || continue
+        dir="$(cd "$dir" && pwd -P)"
+        if printf '%s' "$LIVE_BUILDS" | grep -qxF "$dir"; then continue; fi
+        label="${dir#"$BUILD_ROOT"/}"
+        if [ -n "$(find "$dir" -mindepth 1 -maxdepth 4 -mmin -60 -print -quit 2>/dev/null)" ]; then
+            echo "keep    $label: no worktree builds here, but it was written within the hour"
+            kept=$((kept + 1))
+        elif [ "$REAP" = 1 ]; then
+            size=$(size_of "$dir")
+            rm -rf "$dir"
+            rmdir "$(dirname "$dir")" 2>/dev/null || true
+            echo "removed $label ($size): no worktree builds here"
+            gone=$((gone + 1))
+        else
+            echo "orphan  $label: no worktree builds here; would remove ($(size_of "$dir"))"
+            going=$((going + 1))
+        fi
+    done
+fi
 
 if [ "$REAP" = 1 ]; then
     echo "reaped $gone, kept $kept"
