@@ -101,12 +101,3 @@ impl From<Mailbox> for MailboxFfi {
         }
     }
 }
-
-/// What Postio calls a role, with no folder in hand; empty for an ordinary folder. For sentences
-/// like "this account has no Drafts folder", where there is no folder to ask.
-#[uniffi::export]
-pub fn mailbox_role_name(role: MailboxRoleFfi) -> String {
-    postio_ui::sidebar::role_name(role.into())
-        .unwrap_or_default()
-        .to_owned()
-}

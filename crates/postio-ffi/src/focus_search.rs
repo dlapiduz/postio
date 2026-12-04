@@ -1214,10 +1214,6 @@ impl Session {
             });
     }
 
-    pub fn focus_search_row_count(&self) -> u64 {
-        self.focus_driver().result_count()
-    }
-
     /// The result at `position`, or `None` while its page is on its way: a miss asks for it, and
     /// `FocusResultsPage` says when. Synchronous.
     pub fn focus_search_row(&self, position: u64) -> Option<ResultRowFfi> {
@@ -1247,5 +1243,11 @@ impl Session {
 
     pub fn focus_search_resting_placeholder(&self) -> String {
         postio_ui::search_view::RESTING_PLACEHOLDER.to_owned()
+    }
+}
+
+impl Session {
+    pub fn focus_search_row_count(&self) -> u64 {
+        self.focus_driver().result_count()
     }
 }

@@ -74,8 +74,7 @@ pub use compose::{
 pub use contacts::{ContactFfi, ContactKindFfi, ExternalContactFfi, RecipientSuggestionFfi};
 pub use conversation::{
     ConversationFfi, ThreadAnchorFfi, ThreadDocumentFfi, ThreadVerbFfi, ThreadVerbKindFfi,
-    message_when, thread_expand_all_script, thread_observer_script, thread_scroll_script,
-    thread_toggle_script, thread_verb,
+    thread_expand_all_script, thread_scroll_script, thread_toggle_script, thread_verb,
 };
 pub use cost::{
     note_reader_render, note_reader_surface_created, note_reader_surface_released,
@@ -194,7 +193,7 @@ pub use keys::{KeyOutcomeFfi, ModifiersFfi};
 pub use links::{link_gone, link_unknown, message_link, parse_message_link};
 pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
-pub use mailbox::{MailboxFfi, MailboxRoleFfi, mailbox_role_name};
+pub use mailbox::{MailboxFfi, MailboxRoleFfi};
 pub use markdown_source::{
     MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteAttachFfi, RemoteImageFfi,
     RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
@@ -220,7 +219,7 @@ pub use reader::{
 };
 pub use registry::{CommandSpecFfi, MenuFfi, MenuSectionFfi, UiContext, UiRecovery, menus};
 pub use saved_search::{SavedSearchEditFfi, SavedSearchFfi, save_search, saved_searches};
-pub use search::{ChipFfi, MatchRangeFfi, SnippetFfi, query_chips};
+pub use search::{MatchRangeFfi, SnippetFfi};
 pub use session::{Session, SessionError, SessionOptions, StartedOverFfi, start_over_with};
 pub use settings::{
     AfterUnsubscribeFfi, AppearanceFfi, AttachmentFetchFfi, AutoEmptyChoiceFfi, BodyFetchFfi,
@@ -228,10 +227,10 @@ pub use settings::{
     FilteringUndoFfi, FoundEditorFfi, GroupFfi, HandoffTargetFfi, KeyHintFfi, RowActionFfi,
     RowMetricsFfi, SettingsError, SettingsSectionFfi, SettingsStatusFfi, ShortcutRecorderFfi,
     ShortcutRecordingFfi, ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi,
-    SignaturePlacementFfi, SyncingFfi, ThemeFfi, row_actions, row_metrics, row_timestamp,
-    settings_add_filter, settings_after_unsubscribe, settings_appearance,
-    settings_auto_empty_choices, settings_auto_empty_words, settings_composing, settings_filtering,
-    settings_filters, settings_group_label, settings_handoff_label, settings_handoff_target,
+    SignaturePlacementFfi, SyncingFfi, ThemeFfi, row_actions, row_metrics, settings_add_filter,
+    settings_after_unsubscribe, settings_appearance, settings_auto_empty_choices,
+    settings_auto_empty_words, settings_composing, settings_filtering, settings_filters,
+    settings_group_label, settings_handoff_label, settings_handoff_target,
     settings_humanize_interval, settings_load, settings_patch_after_unsubscribe,
     settings_patch_appearance, settings_patch_composing, settings_patch_filter,
     settings_patch_filtering, settings_patch_syncing, settings_path, settings_remove_filter,

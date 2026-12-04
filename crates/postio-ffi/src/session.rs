@@ -620,18 +620,18 @@ impl Session {
         self.shutdown();
     }
 
-    /// Read a conversation into the reading pane. Returns at once; `ConversationReady` says when to
-    /// draw. The list is untouched (#1003).
-    #[uniffi::method(name = "openConversation")]
-    pub fn open_conversation_ffi(&self, thread: i64) {
-        self.open_conversation(thread);
-    }
-
     /// `thread` as one document, with each message's anchor. Blocks on the store, so off the main
     /// actor.
     #[uniffi::method(name = "threadDocument")]
     pub fn thread_document_ffi(&self, thread: i64, reduced: Vec<i64>) -> crate::ThreadDocumentFfi {
         blocking(self.thread_document(thread, reduced))
+    }
+
+    /// Read a conversation into the reading pane. Returns at once; `ConversationReady` says when to
+    /// draw. The list is untouched (#1003).
+    #[uniffi::method(name = "openConversation")]
+    pub fn open_conversation_ffi(&self, thread: i64) {
+        self.open_conversation(thread);
     }
 
     /// The conversation the pane is showing, folded — `None` until one has
@@ -805,16 +805,6 @@ impl Session {
     #[uniffi::method(name = "agentActivity")]
     pub fn agent_activity_ffi(&self) -> crate::AgentActivityFfi {
         blocking(self.agent_activity())
-    }
-
-    #[uniffi::method(name = "readerActions")]
-    pub fn reader_actions_ffi(&self) -> Vec<crate::ReaderActionFfi> {
-        self.reader_actions()
-    }
-
-    #[uniffi::method(name = "conversationActions")]
-    pub fn conversation_actions_ffi(&self, messages: u32) -> Vec<crate::ConversationActionFfi> {
-        self.conversation_actions(messages)
     }
 
     #[uniffi::method(name = "allowSender")]
@@ -1003,27 +993,10 @@ impl Session {
         self.is_available(&id, context)
     }
 
-    #[uniffi::method(name = "paletteEntries")]
-    pub fn palette_entries_ffi(
-        &self,
-        query: String,
-        context: crate::UiContext,
-    ) -> Vec<crate::PaletteEntryFfi> {
-        self.palette_entries(&query, context)
-    }
-
     /// Every command reachable here, with the binding in force: the palette's list, unfiltered.
     #[uniffi::method(name = "cheatSheet")]
     pub fn cheat_sheet_ffi(&self, context: crate::UiContext) -> Vec<crate::PaletteEntryFfi> {
         self.cheat_sheet(context)
-    }
-
-    #[uniffi::method(name = "cheatSheetSections")]
-    pub fn cheat_sheet_sections_ffi(
-        &self,
-        context: crate::UiContext,
-    ) -> Vec<crate::CheatSectionFfi> {
-        self.cheat_sheet_sections(context)
     }
 
     /// The cursor rested on `message` long enough to count as read.
@@ -1031,29 +1004,6 @@ impl Session {
     #[uniffi::method(name = "markReadOnDwell")]
     pub fn mark_read_on_dwell_ffi(&self, message: i64) {
         self.mark_read_on_dwell(message);
-    }
-
-    /// `#` in the search box: the folders matching `query`, best first.
-    #[uniffi::method(name = "finderFolders")]
-    pub fn finder_folders_ffi(&self, query: String) -> crate::FinderAnswerFfi {
-        blocking(self.finder_folders(query))
-    }
-
-    /// `@` in the search box: the correspondents matching `query`.
-    #[uniffi::method(name = "finderContacts")]
-    pub fn finder_contacts_ffi(&self, query: String) -> crate::FinderAnswerFfi {
-        blocking(self.finder_contacts(query))
-    }
-
-    /// `+` in the search box: the labels matching `query`.
-    #[uniffi::method(name = "finderLabels")]
-    pub fn finder_labels_ffi(&self, query: String) -> crate::FinderAnswerFfi {
-        blocking(self.finder_labels(query))
-    }
-
-    #[uniffi::method(name = "applyLabel")]
-    pub fn apply_label_ffi(&self, label: i64) {
-        self.apply_label(label);
     }
 
     /// Report which accounts the aggregate view can currently vouch for; call it whenever a
@@ -1317,11 +1267,6 @@ impl Session {
         blocking(self.start_syncing())
     }
 
-    #[uniffi::method(name = "configuredAccounts")]
-    pub fn configured_accounts_ffi(&self) -> u32 {
-        blocking(self.configured_accounts())
-    }
-
     #[uniffi::method(name = "mailboxes")]
     pub fn mailboxes_ffi(&self) -> Vec<crate::MailboxFfi> {
         blocking(self.mailboxes())
@@ -1381,18 +1326,6 @@ impl Session {
             show_hover_actions: self.ui.show_hover_actions,
             sender_avatars: self.ui.sender_avatars,
         }
-    }
-    /// The key hints the search bar announces (`Ret open · Tab refine · C-s save as folder`), read
-    /// from this session's
-    /// keymap so a rebinding reaches the footer.
-    pub fn search_hints(&self) -> Vec<crate::KeyHintFfi> {
-        postio_ui::search::hints(&self.keymap())
-            .into_iter()
-            .map(|(key, label)| crate::KeyHintFfi {
-                key,
-                label: label.to_string(),
-            })
-            .collect()
     }
 }
 
@@ -3532,19 +3465,6 @@ impl Session {
     /// `cheat_sheet_sections` is the grouped form for a `?` overlay.
     pub fn cheat_sheet(&self, context: crate::UiContext) -> Vec<crate::PaletteEntryFfi> {
         self.palette_entries("", context)
-    }
-
-    /// The `?` sheet, grouped by `postio_ui::cheatsheet::sections`, the same function GTK draws
-    /// from.
-    pub fn cheat_sheet_sections(&self, context: crate::UiContext) -> Vec<crate::CheatSectionFfi> {
-        postio_ui::cheatsheet::sections(
-            &self.keymap(),
-            postio_core::Context::from(context),
-            self.availability(),
-        )
-        .into_iter()
-        .map(crate::CheatSectionFfi::from)
-        .collect()
     }
 
     /// Resolved once and kept: resolving the keymap per tooltip cost about 50 ms of main thread per

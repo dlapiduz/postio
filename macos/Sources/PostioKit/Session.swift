@@ -48,7 +48,6 @@ public final class PostioSession {
     /// opinions of the table.
     public func appearance() -> AppearanceFfi { inner.appearance() }
 
-    public func searchHints() -> [KeyHintFfi] { inner.searchHints() }
     public func accounts() -> [AccountFfi] { inner.accounts() }
 
     /// Returns at once: `UiEvent.conversationReady` says when there is something to draw. The list
@@ -203,8 +202,6 @@ public final class PostioSession {
     public func focusSearchSave(_ name: String, pin: Bool, notify: Bool, rolling: Bool) {
         inner.focusSearchSave(name: name, pin: pin, notify: notify, rolling: rolling)
     }
-
-    public func focusSearchRowCount() -> UInt64 { inner.focusSearchRowCount() }
 
     /// `nil` while its page is on its way; read again on `FocusResultsPage`.
     public func focusSearchRow(_ position: UInt64) -> ResultRowFfi? { inner.focusSearchRow(position: position) }
@@ -608,8 +605,6 @@ public final class PostioSession {
 
     public func focusKeyMap() -> KeyMapSheetFfi { inner.focusKeyMap() }
 
-    public func applyLabel(_ label: Int64) { inner.applyLabel(label: label) }
-
     /// Not `invoke`: `MarkReadOnDwell` is outside the registry because it is not recorded on the
     /// undo stack.
     public func markReadOnDwell(_ message: Int64) {
@@ -650,13 +645,6 @@ public final class PostioSession {
 
     public func draft(_ id: Int64) -> DraftFfi? { inner.draft(id: id) }
 
-
-    /// No key comes with them: `accelerator(for:)` spells one on this platform.
-    public func readerActions() -> [ReaderActionFfi] { inner.readerActions() }
-
-    public func conversationActions(messages: UInt32) -> [ConversationActionFfi] {
-        inner.conversationActions(messages: messages)
-    }
 
 
     /// POSTIO-CONSENT: only ever from the popover's own item, which names
@@ -846,8 +834,6 @@ public final class PostioSession {
 
     @discardableResult
     public func startSyncing() throws -> UInt32 { try inner.startSyncing() }
-
-    public var configuredAccounts: UInt32 { inner.configuredAccounts() }
 
     public func shutdown() { inner.shutdown() }
 

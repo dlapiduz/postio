@@ -131,30 +131,6 @@ pub fn date_span(
     }
 }
 
-/// `Mon 25 Aug at 12:00`. Longer than the list's timestamp on purpose; today and yesterday
-/// are words, and another year carries the year.
-pub fn message_when(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
-    let time = crate::times::time(at.time());
-    let days = i64::from((now.date() - at.date()).get_days());
-    if days == 0 {
-        return format!("Today at {time}");
-    }
-    if days == 1 {
-        return format!("Yesterday at {time}");
-    }
-    let weekday = at.strftime("%a");
-    if at.year() == now.year() {
-        format!("{weekday} {} {} at {time}", at.day(), month(&at))
-    } else {
-        format!(
-            "{weekday} {} {} {} at {time}",
-            at.day(),
-            month(&at),
-            at.year()
-        )
-    }
-}
-
 fn month(at: &jiff::ZonedDateTime) -> String {
     at.strftime("%b").to_string()
 }
@@ -437,37 +413,6 @@ mod tests {
         assert_eq!(
             date_span(at(2026, 8, 25), at(2026, 8, 10), at(2026, 9, 3)),
             "10-25 Aug"
-        );
-    }
-
-    #[test]
-    fn a_message_from_today_does_not_name_the_day() {
-        let now = at(2026, 8, 25);
-        let arrived = now.clone() - jiff::SignedDuration::from_hours(2);
-        assert_eq!(message_when(arrived, now.clone()), "Today at 10:00");
-    }
-
-    #[test]
-    fn yesterday_is_a_word_rather_than_a_date() {
-        let now = at(2026, 8, 25);
-        let arrived = at(2026, 8, 24);
-        assert_eq!(message_when(arrived, now.clone()), "Yesterday at 12:00");
-    }
-
-    #[test]
-    fn anything_older_carries_its_weekday() {
-        let now = at(2026, 8, 25);
-        let arrived = at(2026, 8, 10);
-        assert_eq!(message_when(arrived, now.clone()), "Mon 10 Aug at 12:00");
-    }
-
-    #[test]
-    fn a_message_from_another_year_says_which() {
-        let now = at(2026, 1, 3);
-        let arrived = at(2025, 12, 28);
-        assert_eq!(
-            message_when(arrived, now.clone()),
-            "Sun 28 Dec 2025 at 12:00"
         );
     }
 
