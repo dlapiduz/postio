@@ -115,5 +115,5 @@ Skills: `/issue`, `/steward`, `/lanes`, `/preflight`, `/add-fixture`,
 `/ux-architect`, `/gtk-design`, `/ux-review`, `/speckit-*`. Product:
 `docs/PRODUCT.md` ("Flagged", never "Starred"). Keys: `docs/keybindings.md`
 (generated). Decisions: `docs/decisions/`, then `specs/`. Visual truth: spec
-007 `screens.md`. v1: Linux, IMAP/SMTP + OAuth, one preset table, no AI
-inside Postio. Release PR: `scripts/release-prepare.sh X.Y.Z`.
+007 `screens.md`. v1: Linux, IMAP/SMTP + OAuth, one preset table, AI only
+from a model run on this machine. Release PR: `scripts/release-prepare.sh X.Y.Z`.
