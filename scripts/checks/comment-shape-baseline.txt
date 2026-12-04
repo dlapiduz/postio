@@ -339,7 +339,7 @@ crates/postio-storage/src/lib.rs 2
 crates/postio-storage/src/perm.rs 1
 crates/postio-storage/src/repository/accounts.rs 2
 crates/postio-storage/src/repository/contact_settings.rs 1
-crates/postio-storage/src/repository/contacts.rs 6
+crates/postio-storage/src/repository/contacts.rs 3
 crates/postio-storage/src/repository/correspondents.rs 1
 crates/postio-storage/src/repository/cross_account.rs 1
 crates/postio-storage/src/repository/digests.rs 1
