@@ -83,6 +83,7 @@ def main() -> int:
         shutil.copy(REAP.parent / "lib" / "build-dir.sh", repo / "scripts" / "lib" / "build-dir.sh")
         (repo / ".gitignore").write_text("target/\n", encoding="utf-8")
         (repo / "README.md").write_text("x\n", encoding="utf-8")
+        (repo / "Cargo.toml").write_text("[workspace]\n", encoding="utf-8")
         git("add", "-A", cwd=repo)
         git("commit", "-q", "-m", "init", cwd=repo)
         git("push", "-q", "-u", "origin", "main", cwd=repo)
@@ -95,8 +96,8 @@ def main() -> int:
         stub.mkdir()
         (stub / "cargo").write_text(
             "#!/usr/bin/env bash\n"
-            f'outside="{builds}/$(basename "$PWD")"\n'
-            '[ -d "$outside" ] || outside="$PWD/target"\n'
+            '[ "$(basename "$PWD")" != "${CARGO_STUB_BROKEN:-}" ] || exit 101\n'
+            f'outside="{builds}/xx/$(basename "$PWD")"\n'
             'printf \'{"target_directory": "%s/target", "build_directory": "%s"}\\n\' "$PWD" "$outside"\n',
             encoding="utf-8",
         )
@@ -118,13 +119,21 @@ def main() -> int:
             (at / "target").mkdir()
             (at / "target" / "junk").write_text("x" * 64, encoding="utf-8")
 
+        def build_dir(at: Path, unit: str = "postio-model") -> Path:
+            """A build directory as `{workspace-path-hash}` lays it out, holding one unit."""
+            (at / "debug" / "build" / unit / "0a1b").mkdir(parents=True)
+            (at / "debug" / "build" / unit / "0a1b" / "lib.rlib").write_text("x" * 64, encoding="utf-8")
+            (at / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
+            return at
+
         def with_build_dir(at: Path) -> Path:
             """A `build-dir` outside the tree, as the Linux box's cargo config gives every tree."""
-            outside = builds / at.name
-            outside.mkdir(parents=True)
-            (outside / "CACHEDIR.TAG").write_text("Signature: 8a477f597d28d172789f06886806bc55\n")
-            (outside / "units").write_text("x" * 64, encoding="utf-8")
-            return outside
+            return build_dir(builds / "xx" / at.name)
+
+        def written_hours_ago(top: Path, hours: float) -> None:
+            stamp = time.time() - hours * 3600
+            for path in [top, *top.rglob("*")]:
+                os.utime(path, (stamp, stamp))
 
         landed = tree("issue-1-landed")
         landed_sha = commit(landed, "a.txt", "a")
@@ -179,6 +188,14 @@ def main() -> int:
 
         env["POSTIO_MERGED_BRANCHES"] = "issue-7-merged\nissue-8-just-merged"
 
+        fresh_build = with_build_dir(fresh)
+        written_hours_ago(fresh_build, 2)
+        released = build_dir(builds / "yy" / "issue-99-released")
+        written_hours_ago(released, 2)
+        just_released = build_dir(builds / "yy" / "issue-98-just-released")
+        elsewhere = build_dir(builds / "zz" / "another-project", unit="serde")
+        written_hours_ago(elsewhere, 2)
+
         everything = [landed, unlanded, dirty, fresh, initiative, orphan, merged, just_merged, stopped]
 
         report = patience.run(
@@ -206,10 +223,18 @@ def main() -> int:
              "target  issue-7-merged: its pull request merged" in out, out)
         case("a branch merged just now keeps its build",
              "keep    issue-8-just-merged: merged, touched 0h ago" in out, out)
+        case("a build directory no worktree builds into would be removed",
+             "orphan  yy/issue-99-released: no worktree builds here" in out, out)
+        case("one written within the hour is kept",
+             "keep    yy/issue-98-just-released: no worktree builds here, but it was written within the hour"
+             in out, out)
+        case("a live tree's build directory is never an orphan", "xx/issue-4-fresh" not in out, out)
+        case("another project's build directory is not this reaper's",
+             "another-project" not in out, out)
         case("the report says how to act on it", "--reap" in out, out)
         case("the report removes nothing",
              all(t.exists() for t in everything) and (landed / "target" / "junk").exists()
-             and all(b.exists() for b in (landed_build, stopped_build, merged_build)),
+             and all(b.exists() for b in (landed_build, stopped_build, merged_build, released)),
              out)
 
         again = patience.run(
@@ -226,6 +251,16 @@ def main() -> int:
         case("the tree it runs from is never a candidate",
              "keep    issue-1-landed: this is where you are" in inside.stdout,
              f"{inside.stdout}\n{inside.stderr}")
+
+        blind = patience.run(
+            ["bash", "scripts/worktree-reap.sh"],
+            cwd=repo, env=dict(env, CARGO_STUB_BROKEN="issue-4-fresh"),
+            capture_output=True, text=True, timeout=60,
+        )
+        case("a tree cargo cannot read keeps every build directory",
+             "keep    build directories: cargo could not read" in blind.stdout
+             and "orphan  " not in blind.stdout,
+             f"{blind.stdout}\n{blind.stderr}")
 
         eager = patience.run(
             ["bash", "scripts/worktree-reap.sh", "--days", "0"],
@@ -271,7 +306,10 @@ def main() -> int:
              not (merged / "target").exists() and not merged_build.exists(), out)
         case("the just-merged tree keeps its target/",
              (just_merged / "target" / "junk").exists(), out)
-        case("it says what it did", "reaped 5, kept 4" in out, out)
+        case("the orphaned build directory is gone", not released.exists(), out)
+        case("the live tree's, the fresh orphan and the other project's stay",
+             fresh_build.exists() and just_released.exists() and elsewhere.exists(), out)
+        case("it says what it did", "reaped 6, kept 5" in out, out)
 
     if FAILURES:
         print(f"\n{len(FAILURES)} case(s) failed:", file=sys.stderr)
