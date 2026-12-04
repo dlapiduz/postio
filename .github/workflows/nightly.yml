@@ -464,11 +464,36 @@ jobs:
             -p postio-extract-helper --bin postio-extract-helper
           cargo build --profile release-tui -p postio-tui --bin postio-tui
 
+      - name: Cache cargo-bloat and cargo-llvm-lines
+        uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: |
+            ~/.cargo/bin/cargo-bloat
+            ~/.cargo/bin/cargo-llvm-lines
+          key: ${{ runner.os }}-build-metrics-tools-v1
+
+      - name: Install cargo-bloat and cargo-llvm-lines
+        run: |
+          command -v cargo-bloat >/dev/null 2>&1 || cargo install --locked cargo-bloat
+          command -v cargo-llvm-lines >/dev/null 2>&1 || cargo install --locked cargo-llvm-lines
+
+      - name: Measure crate bloat and monomorphization
+        run: |
+          set -euo pipefail
+          mkdir -p target/build-metrics
+          cargo bloat --release --crates -n 40 -p postio-gtk --bin postio > target/build-metrics/bloat-postio.txt
+          cargo bloat --release --crates -n 40 -p postio-mcp --bin postio-mcp > target/build-metrics/bloat-postio-mcp.txt
+          cargo bloat --profile release-tui --crates -n 40 -p postio-tui --bin postio-tui > target/build-metrics/bloat-postio-tui.txt
+          cargo llvm-lines -p postio-session --lib | head -n 60 > target/build-metrics/llvm-lines-postio-session.txt
+          cargo llvm-lines -p postio-gtk --lib | head -n 60 > target/build-metrics/llvm-lines-postio-gtk.txt
+
       - name: Record binary sizes and dependency count
         run: |
           python3 - <<'PY'
           import json
           import os
+          import tomllib
+          from collections import Counter
           from pathlib import Path
 
           bins = {
@@ -478,14 +503,25 @@ jobs:
               "postio-tui": Path("target/release-tui/postio-tui"),
           }
           sizes = {name: path.stat().st_size for name, path in bins.items() if path.is_file()}
-          lock_pkgs = Path("Cargo.lock").read_text(encoding="utf-8").count("\n[[package]]\n")
-          report = {"cargo_lock_packages": lock_pkgs, "binary_bytes": sizes}
-          Path("target/build-metrics.json").write_text(json.dumps(report, indent=2) + "\n", encoding="utf-8")
+          lock = tomllib.loads(Path("Cargo.lock").read_text(encoding="utf-8"))
+          pkgs = lock.get("package", [])
+          lock_pkgs = len(pkgs)
+          counts = Counter(p["name"] for p in pkgs)
+          duplicates = sorted(name for name, n in counts.items() if n > 1)
+          report = {
+              "cargo_lock_packages": lock_pkgs,
+              "cargo_lock_duplicate_crates": len(duplicates),
+              "duplicate_crates": duplicates,
+              "binary_bytes": sizes,
+          }
+          Path("target/build-metrics/build-metrics.json").write_text(
+              json.dumps(report, indent=2) + "\n", encoding="utf-8"
+          )
 
           lines = [
               "## Build metrics",
               "",
-              f"- `Cargo.lock` packages: **{lock_pkgs}**",
+              f"- `Cargo.lock` packages: **{lock_pkgs}** ({len(duplicates)} duplicate crate names)",
               "",
               "| Binary | Size (MiB) | Bytes |",
               "|---|---:|---:|",
@@ -504,7 +540,7 @@ jobs:
         with:
           name: build-metrics
           path: |
-            target/build-metrics.json
+            target/build-metrics/
             target/cargo-timings/cargo-timing.html
           retention-days: 30
           if-no-files-found: warn

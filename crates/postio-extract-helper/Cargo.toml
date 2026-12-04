@@ -13,9 +13,9 @@ name = "postio-extract-helper"
 path = "src/main.rs"
 
 [dependencies]
-# The helper is the one binary that enables `pdf-extract` (spec 010 D28), so app binaries never
-# link it.
-postio-extract = { workspace = true, features = ["pdf"] }
+# The helper is the one binary that enables attachment parsers (spec 010 D28), so app binaries
+# never link `pdf-extract`, `zip`, or `quick-xml`.
+postio-extract = { workspace = true, features = ["parsers"] }
 postio-workspace-hack.workspace = true
 
 [dev-dependencies]

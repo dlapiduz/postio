@@ -6,7 +6,7 @@ and architecture terms live in `docs/PRODUCT.md` and `docs/ARCHITECTURE.md`.
 
 ## Search
 
-Defined by `specs/010-focus-search` (spec, data model, and the design in
+Defined by `docs/archive/specs/010-focus-search` (spec, data model, and the design in
 `Design/focus-macos-search/SPEC.md`). The vocabulary lives in `postio-search`
 (pure), `postio-focus` (the controller) and `postio-ui` (the words shown).
 

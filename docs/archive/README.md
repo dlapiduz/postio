@@ -6,7 +6,7 @@ Nothing here is a rule; the live docs are `CLAUDE.md`, `docs/gotchas.md`,
 
 - [`notes/`](notes) -- dated notes whose subject is gone or whose lesson is
   now in the code or a check.
-- [`specs/`](specs) -- specs 001-006 and 012, for features that shipped (some of
+- [`specs/`](specs) -- specs 001-006, 010, 012, and 016, for features that shipped (some of
   them in the three-pane app that Focus replaced).
 - [`engineering-notes.md`](engineering-notes.md) -- the old lessons file;
   what still applies is in `docs/gotchas.md`.
