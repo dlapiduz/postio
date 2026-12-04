@@ -9,7 +9,80 @@ use postio_model::{
 use postio_storage::repository::{
     FlagSource, ListCursor, ListQuery, MessageRepository, StoredBody,
 };
+use postio_storage::sql::RowExt as _;
 use postio_storage::test_support;
+
+#[tokio::test]
+async fn a_validation_code_is_written_once_with_its_check_time_and_read_in_the_list() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let mut message = a_message(inbox, account.id, 100);
+    let id = messages.create(&mut message).await.expect("create");
+    let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
+
+    messages
+        .set_validation_code(id, Some("483920"), checked_at)
+        .await
+        .expect("code");
+    messages
+        .set_validation_code(id, Some("483920"), checked_at + Duration::from_secs(1))
+        .await
+        .expect("same code again");
+
+    let row = messages
+        .page(&ListQuery::mailbox(inbox))
+        .await
+        .expect("page")
+        .into_iter()
+        .next()
+        .expect("a row");
+    assert_eq!(row.validation_code.as_deref(), Some("483920"));
+    let stamp: Option<i64> = postio_storage::sql::one(
+        &connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    assert_eq!(stamp, Some(checked_at.as_millisecond()));
+}
+
+#[tokio::test]
+async fn a_body_with_no_code_is_recorded_as_checked() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let mut message = a_message(inbox, account.id, 100);
+    let id = messages.create(&mut message).await.expect("create");
+    let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
+
+    messages
+        .set_validation_code(id, None, checked_at)
+        .await
+        .expect("checked");
+
+    let row = messages
+        .page(&ListQuery::mailbox(inbox))
+        .await
+        .expect("page")
+        .into_iter()
+        .next()
+        .expect("a row");
+    assert_eq!(row.validation_code, None);
+    let stamp: Option<i64> = postio_storage::sql::one(
+        &connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    assert_eq!(stamp, Some(checked_at.as_millisecond()));
+}
 
 fn at(seconds: i64) -> jiff::Timestamp {
     jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()

@@ -1329,6 +1329,8 @@ async fn fetch_body_unmarked(
         headers_truncated: block.as_ref().is_some_and(|block| block.truncated),
         encoding_problems: parsed.encoding_problems,
     };
+    let validation_code = postio_body::validation_code(message.subject.as_deref(), &parsed.body);
+    let checked_at = jiff::Timestamp::now();
 
     // Everything below writes and nothing touches the wire, so the gate is taken after the fetch
     // and held to the end.
@@ -1378,6 +1380,9 @@ async fn fetch_body_unmarked(
     // blob.
     messages
         .set_body(request.message, &stored, BodyState::Full)
+        .await?;
+    messages
+        .set_validation_code(request.message, validation_code.as_deref(), checked_at)
         .await?;
 
     // Not indexed here: a body without a `message_search_bodies` row is the indexer's queue, and
@@ -1543,6 +1548,8 @@ async fn fetch_text_parts(
         headers_truncated: block.as_ref().is_some_and(|block| block.truncated),
         encoding_problems,
     };
+    let validation_code = postio_body::validation_code(message.subject.as_deref(), &body);
+    let checked_at = jiff::Timestamp::now();
 
     // Write phase: all store from here, so the gate is taken once and held to the end.
     let _permit = connection
@@ -1558,6 +1565,9 @@ async fn fetch_text_parts(
     let state = state_for(&message.attachments);
 
     messages.set_body(request.message, &stored, state).await?;
+    messages
+        .set_validation_code(request.message, validation_code.as_deref(), checked_at)
+        .await?;
 
     index_the_header_block(connection, request.message, block.as_ref()).await;
     Ok(Outcome::Stored { bytes })

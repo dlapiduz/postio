@@ -814,6 +814,7 @@ mod strip_tests {
     ) -> postio_model::listing::MessageSummary {
         use postio_model::EmailAddress;
         postio_model::listing::MessageSummary {
+            validation_code: None,
             id: postio_model::MessageId::new(1),
             thread: None,
             from: Some(EmailAddress::new(Some(from), "me@example.com")),
@@ -1175,6 +1176,7 @@ mod thread_words_tests {
         ThreadSummary {
             id: Some(ThreadId::new(1)),
             representative: MessageSummary {
+                validation_code: None,
                 id: MessageId::new(9),
                 thread: Some(ThreadId::new(1)),
                 from: Some(who("Ben Ortiz")),

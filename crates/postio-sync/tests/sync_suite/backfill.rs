@@ -7,6 +7,7 @@ use postio_model::fetch::PayloadAsk;
 use postio_model::{BodyState, Mailbox, MessageId, Uid, UidValidity};
 use postio_storage::BlobStore;
 use postio_storage::repository::{MailboxRepository, MessageRepository};
+use postio_storage::sql::{self, RowExt as _};
 use postio_storage::test_support::{self, TempStore};
 use postio_sync::backfill::{
     AttachmentPolicy, BATCH_BYTES, BATCH_LEN, Backfill, BackfillPolicy, BodyRequest, Outcome,
@@ -581,6 +582,98 @@ async fn fetching_a_body_stores_the_raw_message_and_its_decoded_text() {
     let text = body.text.expect("a text/plain body");
     assert_eq!(text, format!("The body of note {uid}.\r\n"));
     assert!(body.html.is_none(), "this message has no HTML alternative");
+}
+
+fn coded_note(n: u32, code: &str) -> Vec<u8> {
+    format!(
+        "From: Ada Lovelace <ada@example.com>\r\n\
+         Subject: Your sign-in code is {code}\r\n\
+         Message-ID: <note-{n}@example.com>\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\
+         \r\n\
+         Use code {code} to finish signing in.\r\n"
+    )
+    .into_bytes()
+}
+
+#[tokio::test]
+async fn a_fetched_body_persists_its_validation_code_and_check_time() {
+    let mut inbox = MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY));
+    inbox = inbox.message(MockMessage::new(coded_note(1, "483920")).with_internal_date(at(1)));
+    let backend = MockBackend::builder().mailbox(inbox).build();
+    backend.connect().await.expect("connect");
+    let local = local().await;
+    let rows = headers(&local, &backend).await;
+    let (id, uid) = rows[0];
+
+    let before = jiff::Timestamp::now().as_millisecond();
+    let outcome = fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &request(&local.inbox, id, uid, 1_024),
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .expect("fetch");
+    let after = jiff::Timestamp::now().as_millisecond();
+    assert!(matches!(outcome, Outcome::Stored { .. }));
+
+    let listed = MessageRepository::new(&local.connection)
+        .page(&postio_storage::repository::ListQuery::mailbox(
+            local.inbox.id,
+        ))
+        .await
+        .expect("page")
+        .into_iter()
+        .find(|row| row.id == id)
+        .expect("the row");
+    assert_eq!(listed.validation_code.as_deref(), Some("483920"));
+    let stamp: Option<i64> = sql::one(
+        &local.connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    let stamp = stamp.expect("the body was checked");
+    assert!(
+        (before..=after).contains(&stamp),
+        "the check time is when the body landed"
+    );
+}
+
+#[tokio::test]
+async fn a_fetched_body_without_a_code_is_still_marked_checked() {
+    let backend = server(1).await;
+    let local = local().await;
+    let rows = headers(&local, &backend).await;
+    let (id, uid) = rows[0];
+
+    fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &request(&local.inbox, id, uid, 1_024),
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .expect("fetch");
+
+    let checked: Option<i64> = sql::one(
+        &local.connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    assert!(checked.is_some(), "a non-code body is still a checked body");
 }
 
 #[tokio::test]

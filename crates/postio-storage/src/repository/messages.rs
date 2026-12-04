@@ -36,6 +36,8 @@ pub struct MessageListRow {
     pub from: Option<EmailAddress>,
     pub subject: Option<String>,
     pub preview: Option<String>,
+    /// The one-time code the list row and reader can show, when detected.
+    pub validation_code: Option<String>,
     pub received_at: jiff::Timestamp,
     pub seen: bool,
     pub flagged: bool,
@@ -481,7 +483,7 @@ messages.size, messages.send_state, messages.send_at,
   WHERE recipients.message_id = messages.id AND recipients.kind = 'from'
   ORDER BY recipients.position LIMIT 1),
 (SELECT threads.message_count FROM threads WHERE threads.id = messages.thread_id),
-messages.sort_at"
+messages.sort_at, messages.validation_code"
 );
 
 /// Rewritten from the one list, never copied, for the reason `ThreadRepository`'s
@@ -1614,6 +1616,38 @@ impl<'a> MessageRepository<'a> {
         Ok(())
     }
 
+    /// Records the one-time code and that this body was checked. An unchanged
+    /// write is skipped so a repeated body fetch does not churn the row.
+    pub async fn set_validation_code(
+        &self,
+        id: MessageId,
+        code: Option<&str>,
+        checked_at: jiff::Timestamp,
+    ) -> Result<()> {
+        let changed = sql::execute(
+            self.connection,
+            "UPDATE messages SET validation_code = ?2, validation_checked_at = ?3
+              WHERE id = ?1 AND (validation_code IS NOT ?2 OR validation_checked_at IS NULL)",
+            bind![id.get(), code, to_millis(checked_at)],
+        )
+        .await?;
+        if changed == 0 {
+            let exists = sql::scalar(
+                self.connection,
+                "SELECT count(*) FROM messages WHERE id = ?1",
+                bind![id.get()],
+            )
+            .await?;
+            if exists == 0 {
+                return Err(Error::NotFound {
+                    entity: "message",
+                    id: id.get(),
+                });
+            }
+        }
+        Ok(())
+    }
+
     /// `""` says the message is all quote.
     pub async fn set_own_line(&self, id: MessageId, line: &str) -> Result<()> {
         let changed = sql::execute(
@@ -2637,6 +2671,7 @@ pub(crate) fn read_list_row_at(row: &Row, first: usize) -> Result<MessageListRow
             .transpose()?,
         subject: row.col(first + 2)?,
         preview: row.col(first + 3)?,
+        validation_code: row.col(first + 17)?,
         received_at: from_millis(row.col(first + 4)?),
         seen: row.col(first + 5)?,
         flagged: row.col(first + 6)?,

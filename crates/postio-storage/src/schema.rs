@@ -798,7 +798,7 @@ DROP TABLE contact_settings_rows;
     },
     Migration {
         from: stamp(0xc716_7eb1),
-        to: FINGERPRINT,
+        to: stamp(0xe72d_e6b4),
         statements: r#"
 CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
 DROP TABLE filter_decisions;
@@ -821,6 +821,20 @@ CREATE INDEX idx_filter_decisions_reason
     ON filter_decisions (reason, restored_at, decided_at DESC);
 CREATE INDEX idx_filter_decisions_standing
     ON filter_decisions (restored_at, decided_at DESC);
+"#,
+    },
+    // Validation-code rows need their code in the bounded list projection,
+    // while filing waits on the body check and expiry seeks received time.
+    Migration {
+        from: stamp(0xe72d_e6b4),
+        to: FINGERPRINT,
+        statements: r#"
+ALTER TABLE messages ADD COLUMN validation_code TEXT;
+ALTER TABLE messages ADD COLUMN validation_checked_at INTEGER;
+ALTER TABLE messages ADD COLUMN auto_filing_pending INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (validation_code, received_at)
+    WHERE validation_code IS NOT NULL;
 "#,
     },
 ];
@@ -1718,7 +1732,15 @@ CREATE TABLE messages (
     -- The sender's own words, cut to a line: what a child row of a thread
     -- shows (spec 013, research R5). NULL until the body is local; '' when
     -- the message is all quote.
-    own_line                    TEXT
+    own_line                    TEXT,
+    -- The one-time code the visible subject and own text make clear, and
+    -- when its body was checked. NULL code means none or not checked yet;
+    -- `validation_checked_at` tells those apart.
+    validation_code             TEXT,
+    validation_checked_at       INTEGER,
+    -- Focus left this arrival in the inbox while its body check decides
+    -- whether an automatic filing rule applies.
+    auto_filing_pending         INTEGER NOT NULL DEFAULT 0
 );
 
 -- The body folded for the full-text index, one row per indexed message.
@@ -2196,6 +2218,12 @@ CREATE INDEX idx_unsubscribe_activations_account
 -- looks a message up by `(mailbox_id, uid_validity, uid)` once per message,
 -- so a scan there is a scan per message of a sync.
 CREATE INDEX idx_messages_uid_read ON messages (mailbox_id, uid_validity, uid);
+
+-- Validation codes expire from the received time, independently of the
+-- six-hour auto-empty policy.
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (validation_code, received_at)
+    WHERE validation_code IS NOT NULL;
 
 CREATE INDEX idx_identities_default_read ON identities (account_id, is_default);
 

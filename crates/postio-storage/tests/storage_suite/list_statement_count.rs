@@ -2,8 +2,52 @@ use postio_model::MailboxRole;
 use postio_storage::repository::{ListQuery, ListScope, MessageRepository};
 use postio_storage::seed::{seed_large, seed_small};
 use postio_storage::test_support;
+use postio_storage::test_support::counting::body_loads;
 
 use postio_storage::test_support::counting::{counted_async, install};
+
+#[tokio::test]
+async fn a_page_of_coded_messages_reads_no_body_content() {
+    let database = test_support::memory().await;
+    let report = seed_small(&database, 11).await;
+    let inbox = report
+        .mailbox(MailboxRole::Inbox)
+        .expect("the seed makes an inbox");
+    let connection = database.connect().await.expect("a connection");
+    let messages = MessageRepository::new(&connection);
+    let query = ListQuery {
+        scope: ListScope::Mailbox(inbox.id),
+        limit: 10,
+        after: None,
+    };
+    let rows = messages.page(&query).await.expect("warm page");
+    let checked_at = jiff::Timestamp::new(1_770_000_000, 0).unwrap();
+    for row in &rows {
+        messages
+            .set_validation_code(row.id, Some("483920"), checked_at)
+            .await
+            .expect("code");
+    }
+    let warm = messages.page(&query).await.expect("warm coded page");
+    assert!(
+        warm.iter().all(|row| row.validation_code.is_some()),
+        "the page has to expose the code"
+    );
+
+    let before = body_loads();
+    let mut read = Vec::new();
+    let counts = counted_async(|| async {
+        read = messages.page(&query).await.expect("a page");
+    })
+    .await;
+
+    assert_eq!(body_loads(), before, "a list page must not decode a body");
+    assert_eq!(counts.statements, 1);
+    assert!(
+        read.iter()
+            .all(|row| row.validation_code.as_deref() == Some("483920"))
+    );
+}
 
 #[tokio::test]
 async fn listing_a_page_costs_the_same_statements_however_many_rows_it_returns() {

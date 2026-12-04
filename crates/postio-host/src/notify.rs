@@ -119,6 +119,7 @@ pub(crate) mod tests {
             from: Some(EmailAddress::new(Some(from), format!("{from}@example.com"))),
             subject: Some(subject.to_owned()),
             preview: None,
+            validation_code: None,
             received_at: jiff::Timestamp::now(),
             seen: false,
             flagged: false,
@@ -133,6 +134,7 @@ pub(crate) mod tests {
 
     fn at(row: MessageSummary, when: jiff::Timestamp) -> MessageSummary {
         MessageSummary {
+            validation_code: None,
             received_at: when,
             ..row
         }
