@@ -115,13 +115,10 @@ satisfy them rather than argue with them. The crate-level rules are in
   first, and the terminal) with IMAP, SMTP, OAuth and one provider preset
   table (ADR 0006). Work outside scope belongs on the roadmap.
 - **No AI in Postio itself.** Postio embeds, bundles, downloads and starts no
-  model or inference engine. A model the user runs on this machine and names
-  in `config.toml` may be used: optional, off until named, local only, never
-  required (a rule-based detector answers without it; spec 007, FR-165 to
-  FR-170). Focus may also use that model to summarise a thread, suggest a
-  reply, rank search results by meaning, suggest a query, and answer a
-  question with references to the mail (specs/018-ai-assistance), each with
-  its own switch and a path that works without it.
+  model or inference engine. It may use a model the user runs on this machine
+  and names in `config.toml`: off until named, local only, never required.
+  Its uses (spec 007 FR-165 to FR-170, specs/018-ai-assistance) each have a
+  switch and a path that works without it.
 - **No backwards compatibility.** There are no installs to protect: no shims
   or deprecation paths. Migrations are still written.
 - **One fact, one home.** Cite a rule recorded elsewhere. Decisions go in
