@@ -38,7 +38,6 @@ pub struct SavedSearchEditFfi {
 
 /// Best effort: a machine with no `config.toml`, or one that will not parse, shows no saved
 /// searches rather than refusing to draw a sidebar.
-#[uniffi::export]
 pub fn saved_searches(path: String) -> Vec<SavedSearchFfi> {
     saved_search::load(std::path::Path::new(&path))
         .into_iter()

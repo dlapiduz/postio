@@ -21,7 +21,6 @@ pub fn link_unknown() -> String {
     postio_ui::links::UNKNOWN.to_owned()
 }
 
-#[uniffi::export]
 pub fn link_gone() -> String {
     postio_ui::links::GONE.to_owned()
 }
