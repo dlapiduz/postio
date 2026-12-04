@@ -24,8 +24,7 @@ public final class ToolbarSearchBox: NSView {
 
     public var ringed: Bool { frameView.ringed }
 
-    /// AppKit ends a live edit to change the placeholder and restarts it at once; that end is not
-    /// the person leaving search.
+    /// AppKit ends and restarts a live edit to swap the placeholder: that end is not a leave.
     public private(set) var restyling = false
 
     public var restingCap: String? { didSet { placeCap() } }
@@ -163,8 +162,6 @@ public final class SearchFieldFrameView: NSView {
     public var ringed = false { didSet { needsDisplay = true } }
     var radius: CGFloat = 7 { didSet { needsDisplay = true } }
 
-    /// A glass toolbar draws its own capsule behind the item; a resting box inside it reads as a
-    /// box in a pill, so the capsule is the field's background there.
     nonisolated static var onGlass: Bool {
         if #available(macOS 26.0, *) { true } else { false }
     }
