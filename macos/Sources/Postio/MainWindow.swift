@@ -334,7 +334,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     static let sections = NSToolbarItem.Identifier("postio.sections")
 
     static let inboxItems: [NSToolbarItem.Identifier] = [
-        compose, .flexibleSpace, sections, .flexibleSpace, sync, search,
+        compose, .flexibleSpace, sections, .flexibleSpace, sync, .space, search,
     ]
     static let resultsItems: [NSToolbarItem.Identifier] = [back, query, save]
 
@@ -447,7 +447,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let leading = Self.inboxItems.dropLast().filter { !shown || $0 != Self.sync }
+        let leading = Self.inboxItems.dropLast().filter { !shown || ($0 != Self.sync && $0 != .space) }
         while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
         for (index, identifier) in leading.enumerated() {
             toolbar.insertItem(withItemIdentifier: identifier, at: index)

@@ -47,7 +47,7 @@ import Testing
         static let search = NSToolbarItem.Identifier("test.search")
 
         func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-            [Self.compose, .flexibleSpace, Self.sections, .flexibleSpace, Self.sync, Self.search]
+            [Self.compose, .flexibleSpace, Self.sections, .flexibleSpace, Self.sync, .space, Self.search]
         }
 
         func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -194,7 +194,7 @@ import Testing
     static func growCycle(toolbar: NSToolbar, box: ToolbarSearchBox, windowWidth: CGFloat) {
         func rebuildLeading(withSync: Bool) {
             let leading = toolbar.items.dropLast().map(\.itemIdentifier)
-                .filter { withSync || $0 != GroupedDelegate.sync }
+                .filter { withSync || ($0 != GroupedDelegate.sync && $0 != .space) }
             while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
             for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
@@ -269,7 +269,7 @@ import Testing
 
         func rebuildLeading(withSync: Bool) {
             let leading = toolbar.items.dropLast().map(\.itemIdentifier)
-                .filter { withSync || $0 != GroupedDelegate.sync }
+                .filter { withSync || ($0 != GroupedDelegate.sync && $0 != .space) }
             while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
             for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
@@ -285,5 +285,30 @@ import Testing
         rebuildLeading(withSync: true)
         box.open(false, windowWidth: 1024)
         #expect(window.firstResponder === editor, "still editing right after the bar closes")
+    }
+
+    static func platterAncestor(of view: NSView) -> NSView? {
+        var v: NSView? = view
+        while let cur = v {
+            if "\(type(of: cur))".contains("Platter") || "\(type(of: cur))".contains("GlassContainer") {
+                return cur
+            }
+            v = cur.superview
+        }
+        return nil
+    }
+
+    @Test func theSyncLabelAndSearchDoNotShareAGlassBackground() {
+        let (window, delegate) = Self.groupedWindow(width: 1440)
+        defer { window.close() }
+        guard let syncView = window.toolbar!.items.first(where: { $0.itemIdentifier == GroupedDelegate.sync })?.view
+        else {
+            Issue.record("no sync view")
+            return
+        }
+        let syncPlatter = Self.platterAncestor(of: syncView)
+        let searchPlatter = Self.platterAncestor(of: delegate.box)
+        #expect(syncPlatter != nil && searchPlatter != nil, "both still sit under a platter of their own")
+        #expect(syncPlatter !== searchPlatter, "sync and search no longer draw inside one shared capsule")
     }
 }
