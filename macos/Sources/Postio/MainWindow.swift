@@ -479,7 +479,6 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             item.target = self
             item.action = #selector(compose)
             item.toolTip = composeTip()
-            if #available(macOS 26.0, *) { item.style = .plain }
             return item
         case Self.sections:
             let item = NSToolbarItem(itemIdentifier: identifier)
