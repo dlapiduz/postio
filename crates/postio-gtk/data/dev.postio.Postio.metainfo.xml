@@ -64,6 +64,16 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.8.1" date="2026-12-03" type="development">
+      <description>
+        <p>Postio 0.8.1 is an alpha. It fixes the Mac's top bar on macOS 26 and later.</p>
+        <p>**Mac**</p>
+        <ul>
+          <li>Clicking the search box and typing searches. Before, the click lost the field, so the typing ran shortcuts instead: `c` opened a new message.</li>
+          <li>The sync status and the search box each have their own glass background, instead of sharing one, and the search box stays inside the window.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.0" date="2026-12-03" type="development">
       <description>
         <p>Postio 0.8.0 is an alpha. It adds printing, a fuller Calendar on both platforms, and a Mac that catches up on the event editor, quick add and shortcuts.</p>

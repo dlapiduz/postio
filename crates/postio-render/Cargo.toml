@@ -45,8 +45,8 @@ postio-render = { path = ".", features = ["test-hooks"] }
 html5ever = "0.40.1"
 markup5ever_rcdom = "0.40.1"
 postio-body = { workspace = true, features = ["test-golden"] }
-postio-model = { version = "0.8.0", path = "../postio-model", features = ["test-corpus"] }
-postio-ui = { version = "0.8.0", path = "../postio-ui" }
+postio-model = { version = "0.8.1", path = "../postio-model", features = ["test-corpus"] }
+postio-ui = { version = "0.8.1", path = "../postio-ui" }
 postio-test-support = { workspace = true, features = ["fidelity"] }
 tempfile = { workspace = true }
 

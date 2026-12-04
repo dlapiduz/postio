@@ -88,7 +88,7 @@ default-members = [
 ]
 
 [workspace.package]
-version = "0.8.0"
+version = "0.8.1"
 edition = "2024"
 # The compiler the workspace is built with; `scripts/checks/check-toolchain-pinned.py` keeps it
 # equal to rust-toolchain.toml.
