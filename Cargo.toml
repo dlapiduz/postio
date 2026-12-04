@@ -5,6 +5,55 @@ members = [
     "crates/postio-storage",
     "crates/postio-search",
     "crates/postio-extract",
+    "crates/postio-extract-helper",
+    "crates/postio-body",
+    "crates/postio-index",
+    "crates/postio-config",
+    "crates/postio-account",
+    "crates/postio-jmap",
+    "crates/postio-gmail",
+    "crates/postio-render",
+    "crates/postio-ui",
+    "crates/postio-smtp",
+    "crates/postio-transport",
+    "crates/postio-sync",
+    "crates/postio-core",
+    "crates/postio-runtime",
+    "crates/postio-session",
+    "crates/postio-ffi",
+    "crates/postio-uniffi-bindgen",
+    "crates/postio-bench",
+    "crates/postio-test-support",
+    "crates/postio-client",
+    "crates/postio-host",
+    "crates/postio-tui",
+    "crates/postio-mcp",
+    "crates/postio-widgets",
+    "crates/postio-gtk",
+    "crates/postio-classify",
+    "crates/postio-calendar",
+    "crates/postio-signature",
+    "crates/postio-dav",
+    "crates/postio-ai",
+    "crates/postio-vault",
+    "crates/postio-storyboard",
+    "crates/postio-focus",
+    "crates/postio-demo",
+    "crates/postio-workspace-hack",
+    "crates/postio-vcard",
+    "crates/postio-contact-sync",
+]
+
+# What a bare `cargo build` compiles: everything except `postio-uniffi-bindgen`, whose `uniffi`
+# `cli` feature pulls `uniffi_bindgen`, `clap` and `cargo_metadata` (#1306).
+# `--workspace` ignores this list. A new member belongs in both lists, or bare cargo silently stops
+# building it (#1500).
+default-members = [
+    "crates/postio-model",
+    "crates/postio-storage",
+    "crates/postio-search",
+    "crates/postio-extract",
+    "crates/postio-extract-helper",
     "crates/postio-body",
     "crates/postio-index",
     "crates/postio-config",
@@ -42,53 +91,8 @@ members = [
     "crates/postio-contact-sync",
 ]
 
-# What a bare `cargo build` compiles: everything except `postio-ffi`, whose `uniffi` `cli` feature
-# pulls `uniffi_bindgen`, `clap` and `cargo_metadata` (#1306).
-# `--workspace` ignores this list. A new member belongs in both lists, or bare cargo silently stops
-# building it (#1500).
-default-members = [
-    "crates/postio-model",
-    "crates/postio-storage",
-    "crates/postio-search",
-    "crates/postio-extract",
-    "crates/postio-body",
-    "crates/postio-index",
-    "crates/postio-config",
-    "crates/postio-account",
-    "crates/postio-jmap",
-    "crates/postio-gmail",
-    "crates/postio-render",
-    "crates/postio-ui",
-    "crates/postio-smtp",
-    "crates/postio-transport",
-    "crates/postio-sync",
-    "crates/postio-core",
-    "crates/postio-runtime",
-    "crates/postio-session",
-    "crates/postio-bench",
-    "crates/postio-test-support",
-    "crates/postio-client",
-    "crates/postio-host",
-    "crates/postio-tui",
-    "crates/postio-mcp",
-    "crates/postio-widgets",
-    "crates/postio-gtk",
-    "crates/postio-classify",
-    "crates/postio-calendar",
-    "crates/postio-signature",
-    "crates/postio-dav",
-    "crates/postio-ai",
-    "crates/postio-vault",
-    "crates/postio-storyboard",
-    "crates/postio-focus",
-    "crates/postio-demo",
-    "crates/postio-workspace-hack",
-    "crates/postio-vcard",
-    "crates/postio-contact-sync",
-]
-
 [workspace.package]
-version = "0.6.2"
+version = "0.8.1"
 edition = "2024"
 # The compiler the workspace is built with; `scripts/checks/check-toolchain-pinned.py` keeps it
 # equal to rust-toolchain.toml.
@@ -189,12 +193,14 @@ toml = "1.2.1"
 tracing = "0.1.44"
 tracing-subscriber = { version = "0.3.23", features = ["fmt"] }
 turso = { version = "=0.8.4", default-features = false, features = ["fts"] }
+uniffi = "0.32"
 url = "2.5.8"
 zeroize = "1.9.1"
 
 [profile.release]
 lto = "thin"
 codegen-units = 1
+strip = "symbols"
 
 # The terminal build must be under half its desktop counterpart (docs/archive/specs/005-tui-frontend
 # SC-004): LTO, `s`, no unwinding tables, no symbols.

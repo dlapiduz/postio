@@ -141,7 +141,7 @@ build_runner() {
     # The attachment text helper too: it is looked for beside the executable, which a runner under
     # examples/ lacks, so every PDF would be skipped (#1824).
     if ! (cd "$dir" && cargo build -q -p "$RUNNER_CRATE" --example storyboard --features demo \
-        -p postio-session --bin postio-extract-helper) 2>&1 | tail -20 >&2; then
+        -p postio-extract-helper --bin postio-extract-helper) 2>&1 | tail -20 >&2; then
         echo "storyboards.sh: the runner did not build" >&2
         exit 2
     fi

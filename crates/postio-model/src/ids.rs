@@ -92,6 +92,7 @@ local_id!(ReminderId);
 local_id!(CalendarId);
 local_id!(EventId);
 local_id!(EventChangeId);
+local_id!(ProposalId);
 
 macro_rules! scalar_id {
     ($(#[$doc:meta])* $name:ident, $inner:ty) => {

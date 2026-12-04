@@ -1050,6 +1050,109 @@ pub async fn stats(
     })
 }
 
+pub async fn proposal_matches(
+    connection: &Checkout,
+    account: postio_model::AccountId,
+    query: &str,
+    mailboxes: &[MailboxId],
+    today: jiff::civil::Date,
+) -> Option<(u64, Vec<MessageId>)> {
+    let found = limited(
+        connection,
+        AccountScope::Account(account),
+        &postio_search::parse(query, today),
+        mailboxes,
+        ResultOrder::Newest,
+        postio_search::results::TOTAL_HITS_CAP as u32,
+    )
+    .await?;
+    Some((
+        found.total_hits,
+        found.hits.iter().map(|hit| hit.message_id).collect(),
+    ))
+}
+
+const REVIEW_SENDERS: usize = 5;
+const REVIEW_SAMPLES: usize = 3;
+
+pub async fn proposal_review(
+    connection: &Checkout,
+    proposal: postio_model::proposal::Proposal,
+    mailboxes: &[MailboxId],
+    today: jiff::civil::Date,
+) -> Option<postio_model::proposal::ProposalReview> {
+    use postio_model::proposal::{ProposalReview, ProposalSample};
+    use std::collections::HashMap;
+
+    let account = AccountScope::Account(proposal.account);
+    let base = limited(
+        connection,
+        account,
+        &postio_search::parse(&proposal.query, today),
+        mailboxes,
+        ResultOrder::Newest,
+        postio_search::results::STATS_CAP,
+    )
+    .await?;
+    let warning = |narrowing: &'static str| {
+        let query = postio_search::parse(&format!("{} {narrowing}", proposal.query), today);
+        async move {
+            limited(
+                connection,
+                account,
+                &query,
+                mailboxes,
+                ResultOrder::Newest,
+                1,
+            )
+            .await
+            .map(|found| found.total_hits)
+        }
+    };
+    let flagged = warning("is:flagged").await?;
+    let replied = warning("is:replied").await?;
+    let attachments = warning("has:attachment").await?;
+
+    let mut by_sender: HashMap<String, u32> = HashMap::new();
+    for hit in &base.hits {
+        if let Some(from) = &hit.from {
+            *by_sender
+                .entry(from.address.to_ascii_lowercase())
+                .or_default() += 1;
+        }
+    }
+    let mut senders: Vec<(String, u32)> = by_sender.into_iter().collect();
+    senders.sort_by(|a, b| b.1.cmp(&a.1).then_with(|| a.0.cmp(&b.0)));
+    senders.truncate(REVIEW_SENDERS);
+    let range = base
+        .hits
+        .iter()
+        .map(|hit| hit.received_at)
+        .min()
+        .zip(base.hits.iter().map(|hit| hit.received_at).max());
+    let samples = base
+        .hits
+        .iter()
+        .take(REVIEW_SAMPLES)
+        .map(|hit| ProposalSample {
+            message: hit.message_id,
+            from: hit.from.clone(),
+            subject: hit.subject.clone(),
+            received_at: hit.received_at,
+        })
+        .collect();
+    Some(ProposalReview {
+        count: base.total_hits,
+        proposal,
+        range,
+        senders,
+        samples,
+        flagged,
+        replied,
+        attachments,
+    })
+}
+
 async fn limited(
     connection: &Checkout,
     account: AccountScope,

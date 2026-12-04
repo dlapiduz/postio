@@ -1,16 +1,17 @@
-use chrono::{DateTime, NaiveDate, TimeZone, Utc};
+use jiff::Timestamp;
+use jiff::civil::{Date, date};
 use postio_body::sanitize::{CID_SCHEME, RemoteImages, Sanitized, sanitize_body};
 use postio_model::ids::{AccountId, MailboxId};
 use postio_model::mime::{self, PREVIEW_CHARS, ParsedMessage};
 use postio_model::threading::ThreadCue;
 
 /// A fixed clock, so a find reproduces on any day.
-fn fixed_now() -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 1, 1, 0, 0, 0).unwrap()
+fn fixed_now() -> Timestamp {
+    Timestamp::constant(1_767_225_600, 0)
 }
 
-fn fixed_today() -> NaiveDate {
-    NaiveDate::from_ymd_opt(2026, 1, 1).expect("1 January 2026 is a date")
+fn fixed_today() -> Date {
+    date(2026, 1, 1)
 }
 
 /// Run the ingest path on `raw`, every byte attacker-controlled. `mime::parse` is total, so any

@@ -1,0 +1,14 @@
+# A start opens where the last session was left (#2424).
+#
+# The store was left in Flagged at quit. The window opens on Flagged, named
+# in the place picker, with the keyboard in its list, and never draws the
+# inbox first. A place that is gone opens the Inbox without a word.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2424" }
+proof  = "pinned"
+seed   = "left-in-flagged"
+
+[[step]]
+wait   = { until = { scope = "Flagged" } }
+check  = { scope = "Flagged", rows.count = 8, keyboard.region = "list", cursor.index = 0 }
+expect = "The window opens on Flagged, named as the place, listing the eight flagged conversations with the cursor on the first. The inbox was never shown."

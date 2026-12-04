@@ -98,6 +98,7 @@ pub enum Link {
     Waiting {
         attempts: u32,
         retry_at: jiff::Timestamp,
+        throttled_since: Option<jiff::Timestamp>,
     },
     Online {
         /// When it came up. What [`ReconnectPolicy::stability`] is measured
@@ -114,7 +115,8 @@ impl Link {
         matches!(self, Self::Online { .. })
     }
 
-    pub fn recovers_on_its_own(&self) -> bool {
+    #[cfg(test)]
+    fn recovers_on_its_own(&self) -> bool {
         matches!(self, Self::Waiting { .. } | Self::Online { .. })
     }
 }
@@ -153,6 +155,7 @@ impl Supervisor {
             link: Link::Waiting {
                 attempts: 0,
                 retry_at: jiff::Timestamp::MIN,
+                throttled_since: None,
             },
             network: NetworkState::Unknown,
             attempts: 0,
@@ -203,9 +206,11 @@ impl Supervisor {
     }
 
     fn retry_at(&mut self, now: jiff::Timestamp) -> Option<Link> {
+        let throttled_since = self.throttled_since();
         self.transition(Link::Waiting {
             attempts: self.attempts,
             retry_at: now,
+            throttled_since,
         })
     }
 
@@ -218,7 +223,7 @@ impl Supervisor {
         if !error.is_transient() || !self.link.is_online() {
             return None;
         }
-        Some(self.fail(now, entropy_from(now)))
+        Some(self.fail(now, entropy_from(now), error))
     }
 
     /// Clears a `Blocked` link; the attempt count goes too, as this is a fresh start.
@@ -230,6 +235,7 @@ impl Supervisor {
         self.transition(Link::Waiting {
             attempts: 0,
             retry_at: now,
+            throttled_since: None,
         })
     }
 
@@ -278,8 +284,16 @@ impl Supervisor {
             Err(error) => {
                 // A server that asked for a longer wait than planned is obeyed.
                 let wait = error.retry_after();
-                let mut link = self.fail(now, entropy);
-                if let (Some(asked), Link::Waiting { retry_at, attempts }) = (wait, &link) {
+                let mut link = self.fail(now, entropy, &error);
+                if let (
+                    Some(asked),
+                    Link::Waiting {
+                        retry_at,
+                        attempts,
+                        throttled_since,
+                    },
+                ) = (wait, &link)
+                {
                     let floor = now
                         + jiff::SignedDuration::try_from(asked)
                             .unwrap_or(jiff::SignedDuration::MAX);
@@ -287,6 +301,7 @@ impl Supervisor {
                         link = Link::Waiting {
                             attempts: *attempts,
                             retry_at: floor,
+                            throttled_since: *throttled_since,
                         };
                         self.link = link.clone();
                     }
@@ -296,16 +311,28 @@ impl Supervisor {
         }
     }
 
-    fn fail(&mut self, now: jiff::Timestamp, entropy: u64) -> Link {
+    fn fail(&mut self, now: jiff::Timestamp, entropy: u64, error: &BackendError) -> Link {
         self.attempts = self.attempts.saturating_add(1);
         let delay = self.policy.delay(self.attempts, entropy);
+        let throttled_since = matches!(error, BackendError::RateLimited { .. })
+            .then(|| self.throttled_since().unwrap_or(now));
         let link = Link::Waiting {
             attempts: self.attempts,
             retry_at: now
                 + jiff::SignedDuration::try_from(delay).unwrap_or(jiff::SignedDuration::MAX),
+            throttled_since,
         };
         self.link = link.clone();
         link
+    }
+
+    fn throttled_since(&self) -> Option<jiff::Timestamp> {
+        match self.link {
+            Link::Waiting {
+                throttled_since, ..
+            } => throttled_since,
+            _ => None,
+        }
     }
 
     fn block(&mut self, blocker: Blocker) -> Option<Link> {
@@ -324,7 +351,7 @@ impl Supervisor {
 /// For `observe`, on an error path where threading a random value is noise; it only has to differ
 /// between two clients.
 fn entropy_from(now: jiff::Timestamp) -> u64 {
-    postio_model::chrono_bridge::from_timestamp(now).timestamp_subsec_nanos() as u64
+    u64::from(now.subsec_nanosecond().unsigned_abs())
 }
 
 #[cfg(test)]
@@ -470,7 +497,8 @@ mod tests {
         assert!(
             Link::Waiting {
                 attempts: 1,
-                retry_at: at(1)
+                retry_at: at(1),
+                throttled_since: None,
             }
             .recovers_on_its_own()
         );

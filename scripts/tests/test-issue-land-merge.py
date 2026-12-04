@@ -26,6 +26,11 @@ actually succeeded. The GH_STUB can be told (`GH_STUB_DELETE_ON_MERGE=1`) to
 delete the branch itself during `pr merge`, the same way GitHub does, and the
 test asserts the script notices before trying to delete it again.
 
+Also: once the PR is open the landing starts the reaper (`--reap`) in the
+background and does not wait for it, and `POSTIO_LAND_REAP=0` keeps it
+from starting. A stub reaper records its arguments and directory, then
+sleeps, so a landing that waited for it would show its last line.
+
 Usage: scripts/tests/test-issue-land-merge.py
 Exit status: 0 all cases behaved, 1 otherwise.
 """
@@ -144,6 +149,12 @@ def build_sandbox(root: Path) -> None:
 
     scripts = root / "scripts"
     scripts.mkdir()
+    (scripts / "worktree-reap.sh").write_text(
+        '#!/usr/bin/env bash\nprintf \'%s|%s\\n\' "$*" "$PWD" > "$REAP_MARKER"\n'
+        'sleep 20\necho finished >> "$REAP_MARKER"\n',
+        encoding="utf-8",
+    )
+    (scripts / "worktree-reap.sh").chmod(0o755)
     (scripts / "checks").mkdir()
     shutil.copy(HERE / "check.sh", scripts / "check.sh")
     (scripts / "check.sh").chmod(0o755)
@@ -175,8 +186,12 @@ def land(
     origin: Path,
     branch_name: str,
     delete_on_merge: bool,
+    reap_marker: Path,
+    cleanup: bool,
 ) -> subprocess.CompletedProcess[str]:
     environment = dict(os.environ)
+    environment["REAP_MARKER"] = str(reap_marker)
+    environment["POSTIO_LAND_REAP"] = "1" if cleanup else "0"
     environment.pop("RUSTUP_TOOLCHAIN", None)
     environment["CARGO_TARGET_DIR"] = str(target)
     environment["GIT_CONFIG_GLOBAL"] = "/dev/null"
@@ -198,7 +213,7 @@ def land(
     )
 
 
-def run_case(branch_name: str, delete_on_merge: bool) -> None:
+def run_case(branch_name: str, delete_on_merge: bool, cleanup: bool) -> None:
     """One landing, in its own sandbox and bare remote."""
     prefix = f"[{branch_name}, delete_on_merge={delete_on_merge}] "
     with tempfile.TemporaryDirectory(dir=SANDBOXES) as directory:
@@ -226,8 +241,17 @@ def run_case(branch_name: str, delete_on_merge: bool) -> None:
         git("checkout", "-q", "-b", branch_name, cwd=root)
         (root / "dummy" / "src" / "extra.rs").write_text("// nothing\n", encoding="utf-8")
 
-        result = land(root, target, stub_dir, origin, branch_name, delete_on_merge)
+        marker = base / "reaped"
+        result = land(root, target, stub_dir, origin, branch_name, delete_on_merge, marker, cleanup)
         calls = (stub_dir / "calls").read_text(encoding="utf-8")
+        reaped = marker.read_text(encoding="utf-8") if marker.exists() else ""
+
+        if cleanup and reaped.splitlines()[:1] != [f"--reap|{root.resolve()}"]:
+            FAILURES.append(f"{prefix}the landing did not start the reaper from its tree: {reaped!r}")
+        if cleanup and "finished" in reaped:
+            FAILURES.append(f"{prefix}the landing waited for the reaper instead of detaching it")
+        if not cleanup and reaped:
+            FAILURES.append(f"{prefix}POSTIO_LAND_REAP=0 still started the reaper: {reaped!r}")
 
         if result.returncode != 0:
             FAILURES.append(
@@ -284,8 +308,8 @@ def main() -> int:
         return 0
 
 
-    run_case("issue-1-x", delete_on_merge=False)
-    run_case("issue-2-y", delete_on_merge=True)
+    run_case("issue-1-x", delete_on_merge=False, cleanup=True)
+    run_case("issue-2-y", delete_on_merge=True, cleanup=False)
 
     if FAILURES:
         print(f"{len(FAILURES)} case(s) failed:\n", file=sys.stderr)

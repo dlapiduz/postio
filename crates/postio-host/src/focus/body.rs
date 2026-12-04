@@ -11,7 +11,7 @@ use std::time::Duration;
 
 use std::collections::HashMap;
 
-use chrono::{DateTime, Local, TimeDelta, TimeZone, Utc};
+use jiff::{SignedDuration, Timestamp};
 use postio_ai::NeedsActionModel;
 use postio_calendar::Invitation;
 use postio_classify::{
@@ -32,7 +32,7 @@ use postio_storage::{BlobStore, Checkout, Connection, Store, WritePriority};
 use super::model::Models;
 use crate::Inner;
 
-const WINDOW: TimeDelta = TimeDelta::days(30);
+const WINDOW: SignedDuration = SignedDuration::from_hours(30 * 24);
 
 const BATCH: u32 = 50;
 
@@ -123,8 +123,8 @@ fn note(landed: &mut Vec<MessageId>, event: &postio_core::Event) {
     }
 }
 
-fn since() -> DateTime<Utc> {
-    Utc::now() - WINDOW
+fn since() -> Timestamp {
+    Timestamp::now() - WINDOW
 }
 
 async fn catch_up(
@@ -144,12 +144,7 @@ async fn catch_up(
             super::yield_to_reads(database).await;
             let connection = database.connect_background().await?;
             let batch = FocusClassifiedRepository::new(&connection)
-                .pending_bodies(
-                    inbox,
-                    postio_model::chrono_bridge::to_timestamp(since),
-                    version,
-                    BATCH,
-                )
+                .pending_bodies(inbox, since, version, BATCH)
                 .await?;
             if batch.is_empty() {
                 break;
@@ -176,11 +171,7 @@ async fn landed_bodies(
     for chunk in landed.chunks(BATCH as usize) {
         let connection = database.connect_background().await?;
         let batch = FocusClassifiedRepository::new(&connection)
-            .bodies_to_classify(
-                chunk,
-                postio_model::chrono_bridge::to_timestamp(since()),
-                version,
-            )
+            .bodies_to_classify(chunk, since(), version)
             .await?;
         classify(&connection, blobs, &batch, version, &corrections()).await?;
     }
@@ -204,7 +195,7 @@ async fn classify(
     if batch.is_empty() {
         return Ok(());
     }
-    let now = Utc::now();
+    let now = Timestamp::now();
     let mut people: HashMap<AccountId, Arc<Vec<Identity>>> = HashMap::new();
     let mut invited = Vec::new();
     let mut asks = Vec::new();
@@ -289,12 +280,7 @@ async fn classify(
         }
         for (bounce, at) in &bounced {
             postio_storage::repository::ContactRepository::new(&transaction)
-                .mark_bounced(
-                    &bounce.address,
-                    postio_model::chrono_bridge::to_timestamp(
-                        postio_model::chrono_bridge::from_timestamp(*at),
-                    ),
-                )
+                .mark_bounced(&bounce.address, *at)
                 .await?;
         }
         FocusClassifiedRepository::new(&transaction)
@@ -315,7 +301,7 @@ async fn follow_answered(
     message: MessageId,
     invitation: &Invitation,
     object: &[u8],
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) {
     let calendars = postio_storage::repository::CalendarRepository::new(connection);
     let Ok(Some((calendar, partstat, stored))) = calendars.answered(&invitation.uid).await else {
@@ -343,7 +329,7 @@ async fn follow_answered(
                 my_partstat: Some(partstat),
                 source_message: Some(message),
             },
-            &Local,
+            &jiff::tz::TimeZone::system(),
             now,
         )
         .await
@@ -430,7 +416,7 @@ async fn mark_invitation(
     blobs: &BlobStore,
     message: MessageId,
     invitation: &Invitation,
-    now: DateTime<Utc>,
+    now: Timestamp,
 ) -> Result<(), Failure> {
     let markers = MarkerRepository::new(transaction);
     let mut event = vec![(message, invitation.clone())];
@@ -470,16 +456,13 @@ async fn mark_invitation(
                 Some(InviteAnswer::Accepted | InviteAnswer::Accepting)
             )
             && held.starts_at.is_some()
-            && held.starts_at
-                != Some(postio_model::chrono_bridge::to_timestamp(
-                    newest.starts_at.instant_in(&Local),
-                ))
+            && held.starts_at != Some(newest.starts_at.instant_in(&jiff::tz::TimeZone::system()))
         {
             moved_from = held.starts_at;
         }
     }
     for (member, _) in &event {
-        let marker = invitation_marker(*member, newest, now, &Local);
+        let marker = invitation_marker(*member, newest, now, &jiff::tz::TimeZone::system());
         if markers.insert(&marker).await? {
             continue;
         }
@@ -500,11 +483,11 @@ async fn mark_invitation(
 
 /// Floating and all-day times are placed in `zone`. A cancelled event, or one that is over, offers
 /// no answer.
-fn invitation_marker<Tz: TimeZone>(
+fn invitation_marker(
     message: MessageId,
     invitation: &Invitation,
-    now: DateTime<Utc>,
-    zone: &Tz,
+    now: Timestamp,
+    zone: &jiff::tz::TimeZone,
 ) -> Marker {
     let state = if invitation.cancelled {
         InviteState::Cancelled
@@ -522,19 +505,13 @@ fn invitation_marker<Tz: TimeZone>(
         source: MarkerSource::Calendar,
         span: None,
         excerpt: None,
-        starts_at: Some(postio_model::chrono_bridge::to_timestamp(
-            invitation.starts_at.instant_in(zone),
-        )),
-        ends_at: Some(postio_model::chrono_bridge::to_timestamp(
-            invitation.ends_at.instant_in(zone),
-        )),
+        starts_at: Some(invitation.starts_at.instant_in(zone)),
+        ends_at: Some(invitation.ends_at.instant_in(zone)),
         due_at: None,
         invite: Some(InviteIdentity {
             uid: invitation.uid.clone(),
             sequence: i64::from(invitation.sequence),
-            stamp: invitation
-                .stamp
-                .map(postio_model::chrono_bridge::to_timestamp),
+            stamp: invitation.stamp,
         }),
         invite_state: Some(state),
         answer: None,

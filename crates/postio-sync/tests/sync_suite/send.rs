@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeZone, Utc};
 use postio_account::backend::{MailBackend, MockBackend, MockMailbox};
 use postio_account::secret::{AccountKey, MemorySecretStore, Password, SecretStore};
 use postio_model::{
@@ -16,8 +15,11 @@ use postio_storage::test_support;
 use postio_sync::Drainer;
 use postio_sync::send::SmtpContext;
 
-fn at(hour: u32) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, hour, 0, 0).unwrap()
+fn at(hour: u32) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, hour as i8, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
 }
 
 struct TempBlobs {
@@ -117,11 +119,7 @@ async fn drain_one(
 ) -> postio_sync::DrainReport {
     Drainer::new(backend)
         .with_smtp(smtp)
-        .drain(
-            connection,
-            account,
-            postio_model::chrono_bridge::to_timestamp(at(10)),
-        )
+        .drain(connection, account, at(10))
         .await
         .expect("drain")
 }
@@ -142,7 +140,7 @@ async fn sending_a_draft_delivers_it_and_files_a_sent_copy() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -257,7 +255,7 @@ async fn an_xoauth2_account_sends_with_xoauth2_not_a_password_login() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -318,7 +316,7 @@ async fn a_permanent_rejection_fails_without_filing_anything() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -395,7 +393,7 @@ async fn a_transient_rejection_is_deferred_rather_than_failed() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -451,7 +449,7 @@ async fn bcc_recipients_reach_the_envelope_but_never_the_wire_content() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -502,7 +500,7 @@ async fn sending_a_draft_takes_its_copy_out_of_the_drafts_mailbox() {
 
     let mut draft = a_draft(&account, "grace@example.net");
     let draft_id = DraftRepository::new(&connection)
-        .save_and_sync(&mut draft, postio_model::chrono_bridge::to_timestamp(at(8)))
+        .save_and_sync(&mut draft, at(8))
         .await
         .map(|_| draft.id)
         .expect("save and queue the draft");
@@ -511,7 +509,7 @@ async fn sending_a_draft_takes_its_copy_out_of_the_drafts_mailbox() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue the send");
@@ -620,7 +618,7 @@ async fn send_with(
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -696,7 +694,7 @@ async fn enqueue_send(
             account,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -836,7 +834,7 @@ async fn the_submitted_message_carries_the_reserved_id() {
     let mut draft = a_draft(&account, "grace@example.net");
     drafts.save(&mut draft).await.expect("save draft");
     drafts
-        .queue_send(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .queue_send(&mut draft, at(9))
         .await
         .expect("queue the send");
     let reserved = draft.rfc_message_id.clone().expect("a reservation");
@@ -880,7 +878,7 @@ async fn a_deferred_send_goes_out_under_the_id_the_first_attempt_reserved() {
     let mut draft = a_draft(&account, "grace@example.net");
     drafts.save(&mut draft).await.expect("save draft");
     drafts
-        .queue_send(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .queue_send(&mut draft, at(9))
         .await
         .expect("queue the send");
     let reserved = draft.rfc_message_id.clone().expect("a reservation");
@@ -931,11 +929,7 @@ async fn a_deferred_send_goes_out_under_the_id_the_first_attempt_reserved() {
             tokens: &tokens,
             blobs: &blobs.store,
         })
-        .drain(
-            &connection,
-            account.id,
-            postio_model::chrono_bridge::to_timestamp(at(11)),
-        )
+        .drain(&connection, account.id, at(11))
         .await
         .expect("drain");
     assert_eq!(report.applied, 1, "{report:?}");
@@ -964,7 +958,7 @@ async fn drain_a_send_over(
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -1069,7 +1063,7 @@ async fn an_unconfirmed_send_resolves_when_its_message_turns_up() {
     let mut draft = a_draft(&account, "grace@example.net");
     drafts.save(&mut draft).await.expect("save draft");
     drafts
-        .queue_send(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .queue_send(&mut draft, at(9))
         .await
         .expect("queue the send");
     let reserved = draft.rfc_message_id.clone().expect("a reservation");
@@ -1078,11 +1072,7 @@ async fn an_unconfirmed_send_resolves_when_its_message_turns_up() {
         .await
         .expect("the state an interrupted submission leaves");
 
-    let mut message = postio_model::Message::new(
-        account.id,
-        sent,
-        postio_model::chrono_bridge::to_timestamp(at(10)),
-    );
+    let mut message = postio_model::Message::new(account.id, sent, at(10));
     message.rfc_message_id = Some(reserved.clone());
     let message_id = MessageRepository::new(&connection)
         .create(&mut message)
@@ -1129,7 +1119,7 @@ async fn an_unconfirmed_send_is_not_resolved_by_a_different_message() {
     let mut draft = a_draft(&account, "grace@example.net");
     drafts.save(&mut draft).await.expect("save draft");
     drafts
-        .queue_send(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .queue_send(&mut draft, at(9))
         .await
         .expect("queue the send");
     drafts
@@ -1137,11 +1127,7 @@ async fn an_unconfirmed_send_is_not_resolved_by_a_different_message() {
         .await
         .expect("the state an interrupted submission leaves");
 
-    let mut other = postio_model::Message::new(
-        account.id,
-        sent,
-        postio_model::chrono_bridge::to_timestamp(at(10)),
-    );
+    let mut other = postio_model::Message::new(account.id, sent, at(10));
     other.rfc_message_id = Some(postio_model::RfcMessageId::new(
         "<someone-else@example.com>",
     ));
@@ -1187,7 +1173,7 @@ async fn a_send_that_never_reaches_the_server_is_already_in_sent() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -1293,7 +1279,7 @@ async fn the_sent_copy_lands_in_the_folder_the_server_actually_has() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -1352,11 +1338,7 @@ async fn a_reply_joins_its_conversation_locally_before_the_server_is_told() {
     let (account, sent) = account_with_sent(&connection).await;
     let messages = MessageRepository::new(&connection);
 
-    let mut parent = postio_model::Message::new(
-        account.id,
-        sent,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut parent = postio_model::Message::new(account.id, sent, at(8));
     parent.subject = Some("Analytical engine".to_owned());
     parent.rfc_message_id = Some(postio_model::RfcMessageId::new("parent@example.invalid"));
     let parent_id = messages.create(&mut parent).await.expect("the parent");
@@ -1379,7 +1361,7 @@ async fn a_reply_joins_its_conversation_locally_before_the_server_is_told() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -1457,15 +1439,12 @@ async fn a_drain_pass_heals_a_send_with_no_operation_behind_it() {
     let mut draft = a_draft(&account, "grace@example.net");
     let draft_id = drafts.save(&mut draft).await.expect("save draft");
     drafts
-        .queue_send(&mut draft, postio_model::chrono_bridge::to_timestamp(at(9)))
+        .queue_send(&mut draft, at(9))
         .await
         .expect("queue the send");
 
     let queued = OperationQueueRepository::new(&connection)
-        .pending(
-            account.id,
-            postio_model::chrono_bridge::to_timestamp(at(10)),
-        )
+        .pending(account.id, at(10))
         .await
         .expect("the queue")
         .into_iter()
@@ -1572,7 +1551,7 @@ fn a_statement() -> postio_account::backend::MockMessage {
           --b--\r\n"
             .to_vec(),
     )
-    .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(8)))
+    .with_internal_date(at(8))
     .with_structure(structure)
     .with_part("1", &b"Your statement is attached."[..])
     .with_part("2", STATEMENT_BASE64.as_bytes())
@@ -1652,7 +1631,7 @@ async fn queue_a_forward(
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -1823,7 +1802,7 @@ async fn send_one(
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -1978,11 +1957,7 @@ async fn labels_chosen_before_sending_are_carried_by_the_conversation() {
     labels.create(&mut harbour).await.expect("a label");
     labels.create(&mut travel).await.expect("a label");
 
-    let mut parent = postio_model::Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut parent = postio_model::Message::new(account.id, inbox, at(8));
     parent.subject = Some("Harbour plan".to_owned());
     parent.rfc_message_id = Some(postio_model::RfcMessageId::new("plan@example.invalid"));
     parent.from = vec![EmailAddress::new(None::<String>, "grace@example.net")];
@@ -2023,7 +1998,7 @@ async fn labels_chosen_before_sending_are_carried_by_the_conversation() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -2081,10 +2056,7 @@ async fn labels_chosen_before_sending_are_carried_by_the_conversation() {
             .contains(&postio_model::Flag::Keyword("Travel".to_owned()))
     );
     let queued = OperationQueueRepository::new(&connection)
-        .pending(
-            account.id,
-            postio_model::chrono_bridge::to_timestamp(at(12)),
-        )
+        .pending(account.id, at(12))
         .await
         .expect("the queue");
     assert!(
@@ -2125,9 +2097,9 @@ async fn a_draft_s_remind_if_no_reply_becomes_a_reminder_on_its_conversation() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, sent) = account_with_sent(&connection).await;
-    let due = at(9) + chrono::Duration::days(3);
+    let due = at(9) + jiff::SignedDuration::from_hours(24 * 3);
     let mut draft = a_draft(&account, "grace@example.net");
-    draft.remind_at = Some(postio_model::chrono_bridge::to_timestamp(due));
+    draft.remind_at = Some(due);
     let backend = MockBackend::builder()
         .mailbox(MockMailbox::new("Sent"))
         .build();
@@ -2141,7 +2113,7 @@ async fn a_draft_s_remind_if_no_reply_becomes_a_reminder_on_its_conversation() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -2180,11 +2152,7 @@ async fn a_draft_s_remind_if_no_reply_becomes_a_reminder_on_its_conversation() {
         .await
         .expect("a read")
         .expect("sending set a reminder on the conversation");
-    assert_eq!(
-        reminder.due_at,
-        postio_model::chrono_bridge::to_timestamp(due),
-        "due when the composer said"
-    );
+    assert_eq!(reminder.due_at, due, "due when the composer said");
     assert_eq!(
         reminder.anchor, copy.id,
         "waiting on a reply to what was sent"
@@ -2211,7 +2179,7 @@ async fn a_draft_with_no_remind_if_no_reply_sets_no_reminder() {
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -2270,11 +2238,7 @@ async fn reply_to_a_parent(
         .await
         .id;
     let messages = MessageRepository::new(&connection);
-    let mut parent = postio_model::Message::new(
-        account.id,
-        inbox,
-        postio_model::chrono_bridge::to_timestamp(at(8)),
-    );
+    let mut parent = postio_model::Message::new(account.id, inbox, at(8));
     parent.subject = Some("Harbour plan".to_owned());
     parent.rfc_message_id = Some(postio_model::RfcMessageId::new("plan@example.invalid"));
     parent.from = vec![EmailAddress::new(None::<String>, "grace@example.net")];
@@ -2296,7 +2260,7 @@ async fn reply_to_a_parent(
             account.id,
             OperationTarget::Draft(draft_id),
             &Operation::Send { draft: draft_id },
-            postio_model::chrono_bridge::to_timestamp(at(9)),
+            at(9),
         )
         .await
         .expect("enqueue");
@@ -2315,10 +2279,7 @@ async fn reply_to_a_parent(
     )
     .await;
     let queued = OperationQueueRepository::new(&connection)
-        .pending(
-            account.id,
-            postio_model::chrono_bridge::to_timestamp(at(12)),
-        )
+        .pending(account.id, at(12))
         .await
         .expect("the queue");
     let parent = messages.get(parent_id).await.expect("get").expect("there");

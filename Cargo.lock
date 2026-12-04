@@ -3387,6 +3387,7 @@ dependencies = [
  "bounded-static-derive",
  "chrono",
  "rand 0.10.4",
+ "serde",
  "thiserror",
 ]
 
@@ -3716,29 +3717,6 @@ name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "3bd1574e617a9a6c1f8f8181bd7e841e1f20e4277607ef28945765188d6284d4"
-
-[[package]]
-name = "javascriptcore6"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "8d8d4f64d976c6dc6068723b6ef7838acf954d56b675f376c826f7e773362ddb"
-dependencies = [
- "glib",
- "javascriptcore6-sys",
- "libc",
-]
-
-[[package]]
-name = "javascriptcore6-sys"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "f2b9787581c8949a7061c9b8593c4d1faf4b0fe5e5643c6c7793df20dbe39cf6"
-dependencies = [
- "glib-sys",
- "gobject-sys",
- "libc",
- "system-deps 7.0.8",
-]
 
 [[package]]
 name = "jiff"
@@ -5336,9 +5314,9 @@ dependencies = [
 
 [[package]]
 name = "pin-project-lite"
-version = "0.2.17"
+version = "0.2.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "a89322df9ebe1c1578d689c92318e070967d1042b512afbe49518723f4e6d5cd"
+checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "pkcs1"
@@ -5482,13 +5460,13 @@ dependencies = [
 
 [[package]]
 name = "postio-account"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "anyhow",
  "async-trait",
  "base64 0.23.1",
- "chrono",
  "domain",
+ "imap-types",
  "io-http",
  "io-imap",
  "io-maildir",
@@ -5520,7 +5498,7 @@ dependencies = [
 
 [[package]]
 name = "postio-ai"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "io-http",
  "jiff 1.0.2",
@@ -5536,7 +5514,7 @@ dependencies = [
 
 [[package]]
 name = "postio-bench"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "criterion",
  "futures-util",
@@ -5566,7 +5544,7 @@ dependencies = [
 
 [[package]]
 name = "postio-body"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "ammonia",
  "cssparser",
@@ -5581,11 +5559,12 @@ dependencies = [
 
 [[package]]
 name = "postio-calendar"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "calcard",
  "chrono",
  "ical-rs",
+ "jiff 1.0.2",
  "postio-model",
  "postio-workspace-hack",
  "thiserror",
@@ -5593,7 +5572,7 @@ dependencies = [
 
 [[package]]
 name = "postio-classify"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-body",
@@ -5606,7 +5585,7 @@ dependencies = [
 
 [[package]]
 name = "postio-client"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
@@ -5624,7 +5603,7 @@ dependencies = [
 
 [[package]]
 name = "postio-config"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "notify",
@@ -5639,7 +5618,7 @@ dependencies = [
 
 [[package]]
 name = "postio-contact-sync"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "postio-model",
  "postio-workspace-hack",
@@ -5647,7 +5626,7 @@ dependencies = [
 
 [[package]]
 name = "postio-core"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
@@ -5665,7 +5644,7 @@ dependencies = [
 
 [[package]]
 name = "postio-dav"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "io-http",
@@ -5679,7 +5658,7 @@ dependencies = [
 
 [[package]]
 name = "postio-demo"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-classify",
@@ -5696,20 +5675,40 @@ dependencies = [
 
 [[package]]
 name = "postio-extract"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "encoding_rs",
  "pdf-extract",
+ "postio-extract",
  "postio-search",
  "postio-workspace-hack",
  "quick-xml 0.42.0",
- "rustix 1.1.6",
  "zip",
 ]
 
 [[package]]
+name = "postio-extract-helper"
+version = "0.8.1"
+dependencies = [
+ "jiff 1.0.2",
+ "postio-demo",
+ "postio-extract",
+ "postio-index",
+ "postio-model",
+ "postio-session",
+ "postio-storage",
+ "postio-test-support",
+ "postio-workspace-hack",
+ "rustix 1.1.6",
+ "tempfile",
+ "tokio",
+ "tracing",
+ "tracing-subscriber",
+]
+
+[[package]]
 name = "postio-ffi"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -5736,17 +5735,20 @@ dependencies = [
  "postio-test-support",
  "postio-ui",
  "postio-vault",
+ "postio-workspace-hack",
+ "serde",
  "stacker",
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
  "tracing",
  "uniffi",
 ]
 
 [[package]]
 name = "postio-focus"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
@@ -5764,7 +5766,7 @@ dependencies = [
 
 [[package]]
 name = "postio-gmail"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "io-gmail",
@@ -5780,7 +5782,7 @@ dependencies = [
 
 [[package]]
 name = "postio-gtk"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "async-trait",
@@ -5796,6 +5798,7 @@ dependencies = [
  "postio-client",
  "postio-config",
  "postio-core",
+ "postio-dav",
  "postio-demo",
  "postio-focus",
  "postio-gtk",
@@ -5825,12 +5828,11 @@ dependencies = [
 
 [[package]]
 name = "postio-host"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "async-trait",
  "base64 0.23.1",
- "chrono",
  "jiff 1.0.2",
  "postio-account",
  "postio-ai",
@@ -5867,7 +5869,7 @@ dependencies = [
 
 [[package]]
 name = "postio-index"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-body",
@@ -5884,7 +5886,7 @@ dependencies = [
 
 [[package]]
 name = "postio-jmap"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "io-jmap",
@@ -5901,7 +5903,7 @@ dependencies = [
 
 [[package]]
 name = "postio-mcp"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-account",
@@ -5928,9 +5930,8 @@ dependencies = [
 
 [[package]]
 name = "postio-model"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
- "chrono",
  "jiff 1.0.2",
  "mail-builder 2.0.1",
  "mail-parser 1.0.1",
@@ -5943,7 +5944,7 @@ dependencies = [
 
 [[package]]
 name = "postio-render"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "anyrender",
  "anyrender_vello_cpu",
@@ -5976,11 +5977,10 @@ dependencies = [
 
 [[package]]
 name = "postio-runtime"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "async-trait",
- "chrono",
  "futures-util",
  "io-http",
  "jiff 1.0.2",
@@ -6006,7 +6006,7 @@ dependencies = [
 
 [[package]]
 name = "postio-search"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-model",
@@ -6015,10 +6015,10 @@ dependencies = [
 
 [[package]]
 name = "postio-session"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
+ "async-trait",
  "blake3",
- "chrono",
  "jiff 1.0.2",
  "mimalloc",
  "postio-account",
@@ -6027,6 +6027,7 @@ dependencies = [
  "postio-classify",
  "postio-config",
  "postio-core",
+ "postio-dav",
  "postio-demo",
  "postio-extract",
  "postio-gmail",
@@ -6057,7 +6058,7 @@ dependencies = [
 
 [[package]]
 name = "postio-signature"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "base64 0.23.1",
  "cms",
@@ -6077,7 +6078,7 @@ dependencies = [
 
 [[package]]
 name = "postio-smtp"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "bounded-static",
@@ -6094,7 +6095,7 @@ dependencies = [
 
 [[package]]
 name = "postio-storage"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "blake3",
  "chacha20poly1305",
@@ -6117,7 +6118,7 @@ dependencies = [
 
 [[package]]
 name = "postio-storyboard"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "blake3",
  "postio-config",
@@ -6133,11 +6134,10 @@ dependencies = [
 
 [[package]]
 name = "postio-sync"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "base64 0.23.1",
- "chrono",
  "jiff 1.0.2",
  "postio-account",
  "postio-calendar",
@@ -6157,7 +6157,7 @@ dependencies = [
 
 [[package]]
 name = "postio-test-support"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "png",
  "postio-workspace-hack",
@@ -6167,7 +6167,7 @@ dependencies = [
 
 [[package]]
 name = "postio-transport"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-trait",
  "flate2",
@@ -6183,7 +6183,7 @@ dependencies = [
 
 [[package]]
 name = "postio-tui"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "arboard",
  "async-channel",
@@ -6221,7 +6221,7 @@ dependencies = [
 
 [[package]]
 name = "postio-ui"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-body",
@@ -6236,11 +6236,20 @@ dependencies = [
  "serde_json",
  "tempfile",
  "thiserror",
+ "toml",
+]
+
+[[package]]
+name = "postio-uniffi-bindgen"
+version = "0.8.1"
+dependencies = [
+ "postio-workspace-hack",
+ "uniffi",
 ]
 
 [[package]]
 name = "postio-vault"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "jiff 1.0.2",
  "postio-model",
@@ -6251,7 +6260,7 @@ dependencies = [
 
 [[package]]
 name = "postio-vcard"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "postio-model",
  "postio-workspace-hack",
@@ -6260,7 +6269,7 @@ dependencies = [
 
 [[package]]
 name = "postio-widgets"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "async-channel",
  "blake3",
@@ -6281,18 +6290,19 @@ dependencies = [
  "postio-ui",
  "postio-widgets",
  "postio-workspace-hack",
+ "serde",
  "tempfile",
  "thiserror",
  "tokio",
+ "toml",
  "tracing",
  "tracing-subscriber",
  "url",
- "webkit6",
 ]
 
 [[package]]
 name = "postio-workspace-hack"
-version = "0.6.2"
+version = "0.8.1"
 dependencies = [
  "aead 0.5.2",
  "aho-corasick",
@@ -6301,6 +6311,7 @@ dependencies = [
  "block-buffer 0.12.1",
  "bounded-static",
  "bytemuck",
+ "camino",
  "cc",
  "chacha20",
  "chrono",
@@ -6337,6 +6348,7 @@ dependencies = [
  "icu_properties",
  "icu_provider",
  "idna",
+ "indexmap",
  "inout 0.1.4",
  "inout 0.2.6",
  "io-http",
@@ -6382,6 +6394,7 @@ dependencies = [
  "rustls-pki-types",
  "rustls-webpki",
  "secrecy",
+ "semver",
  "serde",
  "serde_core",
  "serde_json",
@@ -7673,32 +7686,6 @@ name = "softaes"
 version = "0.1.8"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "8c63890bd112432d974bab5e562a256e2ea23c6b690c02f0e2210d774e6ead2b"
-
-[[package]]
-name = "soup3"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "92d38b59ff6d302538efd337e15d04d61c5b909ec223c60ae4061d74605a962a"
-dependencies = [
- "futures-channel",
- "gio",
- "glib",
- "libc",
- "soup3-sys",
-]
-
-[[package]]
-name = "soup3-sys"
-version = "0.9.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "79d5d25225bb06f83b78ff8cc35973b56d45fcdd21af6ed6d2bbd67f5a6f9bea"
-dependencies = [
- "gio-sys",
- "glib-sys",
- "gobject-sys",
- "libc",
- "system-deps 7.0.8",
-]
 
 [[package]]
 name = "spin"
@@ -9503,39 +9490,6 @@ dependencies = [
  "phf_codegen",
  "string_cache",
  "string_cache_codegen",
-]
-
-[[package]]
-name = "webkit6"
-version = "0.6.1"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4959dd2a92813d4b2ae134e71345a03030bcff189b4f79cd131e9218aba22b70"
-dependencies = [
- "gdk4",
- "gio",
- "glib",
- "gtk4",
- "javascriptcore6",
- "libc",
- "soup3",
- "webkit6-sys",
-]
-
-[[package]]
-name = "webkit6-sys"
-version = "0.6.0"
-source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "236078ce03ff041bf87904c8257e6a9b0e9e0f957267c15f9c1756aadcf02581"
-dependencies = [
- "gdk4-sys",
- "gio-sys",
- "glib-sys",
- "gobject-sys",
- "gtk4-sys",
- "javascriptcore6-sys",
- "libc",
- "soup3-sys",
- "system-deps 7.0.8",
 ]
 
 [[package]]

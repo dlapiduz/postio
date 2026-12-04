@@ -23,6 +23,12 @@ pub struct EventEditor {
     error: gtk::Label,
     scope_row: gtk::Box,
     scopes: Vec<gtk::ToggleButton>,
+    scope_says: gtk::Label,
+    guests_row: gtk::Box,
+    guests_said: gtk::Label,
+    guests: gtk::Switch,
+    free: gtk::Label,
+    offering: Rc<std::cell::Cell<bool>>,
     keys: gtk::Box,
     echo: Rc<Cell<bool>>,
     shown: RefCell<Option<EditorView>>,
@@ -141,6 +147,43 @@ impl EventEditor {
             scopes.push(button);
         }
         card.append(&scope_row);
+        let scope_says = gtk::Label::new(None);
+        scope_says.add_css_class("focus-calendar-scope-says");
+        scope_says.set_xalign(0.0);
+        scope_says.set_wrap(true);
+        scope_says.set_visible(false);
+        card.append(&scope_says);
+
+        let guests_row = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        guests_row.add_css_class("focus-calendar-guests");
+        guests_row.set_visible(false);
+        let guests_said = gtk::Label::new(None);
+        guests_said.set_xalign(0.0);
+        guests_said.set_wrap(true);
+        guests_said.set_hexpand(true);
+        let guests = gtk::Switch::new();
+        guests.set_valign(gtk::Align::Center);
+        guests.update_relation(&[gtk::accessible::Relation::LabelledBy(&[
+            guests_said.upcast_ref()
+        ])]);
+        {
+            let (feed, echo) = (feed.clone(), Rc::clone(&echo));
+            guests.connect_active_notify(move |switch| {
+                if !echo.get() {
+                    feed.input(Input::EventEditorTellGuests(switch.is_active()));
+                }
+            });
+        }
+        guests_row.append(&guests_said);
+        guests_row.append(&guests);
+        card.append(&guests_row);
+
+        let free = gtk::Label::new(None);
+        free.set_xalign(0.0);
+        free.set_wrap(true);
+        free.add_css_class("dim-label");
+        free.set_visible(false);
+        card.append(&free);
 
         let error = gtk::Label::new(None);
         error.set_xalign(0.0);
@@ -165,8 +208,14 @@ impl EventEditor {
         .filter_map(|field| entries.get(field).map(|entry| entry.clone().upcast()))
         .chain(std::iter::once(notes.clone().upcast()))
         .collect();
+        let offering = Rc::new(std::cell::Cell::new(false));
+        let (stepping, stepper) = (Rc::clone(&offering), feed.clone());
         let tab_for_keys_gtk_window_bindings_miss = gtk::EventControllerKey::new();
         tab_for_keys_gtk_window_bindings_miss.connect_key_pressed(move |_, key, _, state| {
+            if stepping.get() && key == gtk::gdk::Key::Tab && state.is_empty() {
+                stepper.input(Input::EventEditorNextOffer);
+                return gtk::glib::Propagation::Stop;
+            }
             let back = match key {
                 gtk::gdk::Key::Tab if state.is_empty() => false,
                 gtk::gdk::Key::ISO_Left_Tab => true,
@@ -196,6 +245,12 @@ impl EventEditor {
             error,
             scope_row,
             scopes,
+            scope_says,
+            guests_row,
+            guests_said,
+            guests,
+            free,
+            offering,
             keys,
             echo,
             shown: RefCell::new(None),
@@ -216,6 +271,20 @@ impl EventEditor {
 
     pub fn shown(&self) -> Option<EditorView> {
         self.shown.borrow().clone()
+    }
+
+    pub fn free_said(&self) -> Option<String> {
+        self.free.is_visible().then(|| self.free.text().to_string())
+    }
+
+    pub fn scope_said(&self) -> Option<String> {
+        self.scope_says
+            .is_visible()
+            .then(|| self.scope_says.text().to_string())
+    }
+
+    pub fn guests_switch(&self) -> Option<&gtk::Switch> {
+        self.guests_row.is_visible().then_some(&self.guests)
     }
 
     pub fn show(&self, view: Option<&EditorView>) {
@@ -273,6 +342,27 @@ impl EventEditor {
                 button.set_active(each == scope);
             }
         }
+        let says = |scope| {
+            view.scope_sentences
+                .iter()
+                .find(|(each, _)| *each == scope)
+                .map(|(_, said)| said.as_str())
+        };
+        for (button, each) in self.scopes.iter().zip(SCOPES) {
+            button.set_tooltip_text(says(each));
+        }
+        let said = view.scope.and_then(says);
+        self.scope_says.set_visible(said.is_some());
+        self.scope_says.set_text(said.unwrap_or_default());
+        self.guests_row.set_visible(view.guests.is_some());
+        if let Some(switch) = &view.guests {
+            self.guests_said.set_text(&switch.said);
+            self.guests.set_active(switch.on);
+        }
+        self.offering.set(!view.suggestions.is_empty());
+        self.free.set_visible(!view.suggestions.is_empty());
+        self.free
+            .set_text(&postio_ui::calendar::editor::free_said(&view.suggestions));
         self.error.set_visible(view.error.is_some());
         self.error
             .set_text(view.error.as_deref().unwrap_or_default());

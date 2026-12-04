@@ -280,20 +280,38 @@ pub fn the_tabs_hold_still_when_the_sort_changes() {
         let (window, _fixture) = budgets().await;
         let results = show_all(&window).await;
         let tabs = support::only(results.widget(), "focus-results-tabs");
-        let at = || tabs.compute_bounds(&window).map(|bounds| bounds.x());
-        assert!(
-            crate::settle_until(async || at().is_some_and(|x| x > 0.0)).await,
-            "the tabs never drew"
-        );
-        let before = at();
+        let placed = || {
+            let x = tabs.compute_bounds(&window)?.x();
+            let mut widths = Vec::new();
+            let mut tab = tabs.first_child();
+            while let Some(widget) = tab {
+                widths.push(Some(widget.width()).filter(|width| *width > 0)?);
+                tab = widget.next_sibling();
+            }
+            (x > 0.0 && !widths.is_empty()).then_some((x, widths))
+        };
+        let steady = async || {
+            let seen = placed();
+            crate::settle_frames(&window, 2).await;
+            seen.is_some() && seen == placed()
+        };
+        assert!(crate::settle_until(steady).await, "the tabs never settled");
+        let before = placed();
         let said = results.sort_said();
         window.press_command(postio_core::CommandId::ToggleResultOrder);
         assert!(
             crate::settle_until(async || results.sort_said() != said).await,
             "Sort did not change"
         );
-        crate::settle();
-        assert_eq!(at(), before, "the tabs moved with Sort's words");
+        assert!(
+            crate::settle_until(steady).await,
+            "the tabs never settled again"
+        );
+        assert_eq!(
+            placed().map(|(x, _)| x),
+            before.map(|(x, _)| x),
+            "the tabs moved with Sort's words"
+        );
     });
 }
 
@@ -523,6 +541,32 @@ pub fn ctrl_s_opens_the_save_popover_and_return_saves() {
             .await,
             "the keyboard did not come back to the results: {}",
             window.observe().keyboard.widget
+        );
+    });
+}
+
+pub fn clicking_a_result_while_another_is_open_opens_the_one_clicked() {
+    crate::gtk_case(async {
+        let (window, _fixture) = budgets().await;
+        let results = show_all(&window).await;
+        assert!(
+            crate::settle_until(async || results.subjects().len() >= 3).await,
+            "the results never drew"
+        );
+        let list = results.list();
+        let items = gtk::prelude::ListModelExt::n_items(&list.model().expect("a model"));
+        let mut opened = std::collections::BTreeSet::new();
+        for at in 0..items {
+            gtk::prelude::ObjectExt::emit_by_name::<()>(list, "activate", &[&at]);
+            crate::settle_for(std::time::Duration::from_millis(50)).await;
+            if let Some(reading) = window.reading() {
+                opened.insert(reading.title());
+            }
+        }
+        assert_eq!(
+            opened.into_iter().collect::<Vec<_>>(),
+            ["Budget review", "Q3 budget", "Travel budget"],
+            "each row clicked, with the last one still open, opens its own message"
         );
     });
 }

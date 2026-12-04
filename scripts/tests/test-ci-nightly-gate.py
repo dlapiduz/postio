@@ -58,6 +58,7 @@ def gate(base: Path, *, green: bool, event: str, labels: list[str], broken: bool
         "URL": RED_RUN,
         "EVENT": event,
         "PR": "42" if event == "pull_request" else "",
+        "MERGE_GROUP_REF": "refs/heads/gh-readonly-queue/main/pr-42-0a1b2c" if event == "merge_group" else "",
         "GITHUB_REPOSITORY": "example/postio",
     })
     result = patience.run(["bash", str(SCRIPT)], env=environment,
@@ -99,6 +100,16 @@ def main() -> int:
                                  labels=["fixes-nightly"], broken=True)
         case("labels that cannot be read lock it", result.returncode == 1, output)
         case("and say so", "could not read" in output, output)
+
+        result, output, _ = gate(base / "queue", green=False, event="merge_group", labels=[])
+        case("a red main locks a merge group too", result.returncode == 1, output)
+
+        result, output, calls = gate(base / "queue-fix", green=False, event="merge_group",
+                                     labels=["fixes-nightly"])
+        case("a merge group whose pull request fixes main goes through",
+             result.returncode == 0, output)
+        case("and its pull request is read from the queue's ref",
+             "repos/example/postio/pulls/42" in calls, f"calls: {calls!r}")
 
     for failure in FAILURES:
         print(f"FAIL: {failure}", file=sys.stderr)

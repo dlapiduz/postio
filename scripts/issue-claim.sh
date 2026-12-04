@@ -566,7 +566,17 @@ while IFS=$'\t' read -r NUM TITLE; do
     fi
     echo
     echo "Work in that directory from here on:  cd $TREE"
+    echo "Verify affected work with:            scripts/verify.sh"
     echo "Land it with:                         scripts/issue-land.sh"
+    if [ -f "$TREE/scripts/session-briefing.py" ]; then
+        LABELS="$(gh issue view "$NUM" --json labels -q '.labels[].name' 2>/dev/null | paste -sd, - || true)"
+        BRIEFING="$(python3 "$TREE/scripts/session-briefing.py" --title "$TITLE" --labels "$LABELS" 2>/dev/null || true)"
+        if [ -n "$BRIEFING" ]; then
+            echo
+            printf '%s
+' "$BRIEFING"
+        fi
+    fi
     echo
     echo "--------------------------------------------------------------"
     gh issue view "$NUM"

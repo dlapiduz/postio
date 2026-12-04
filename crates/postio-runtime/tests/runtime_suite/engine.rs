@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use postio_account::backend::{Fault, MailBackend, MockBackend, MockMailbox, MockMessage};
 use postio_core::Event;
 use postio_core::bridge::{EventStream, event_channel};
@@ -134,10 +133,7 @@ async fn a_drain_settles_the_rows_it_finds() {
     let still_pending = with_store(&database, "reading the queue", async |connection| {
         let connection = &connection;
         OperationQueueRepository::new(connection)
-            .pending(
-                report.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(report.account.id, jiff::Timestamp::now())
             .await
     })
     .await;
@@ -734,11 +730,8 @@ async fn mail_that_arrives_during_a_long_download_is_still_noticed() {
     // on purpose: it charges latency on entry, so each costs a round trip.
     {
         let connection = database.connect().await.expect("a connection");
-        let mut message = postio_model::Message::new(
-            account.id,
-            mailbox.id,
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-        );
+        let mut message =
+            postio_model::Message::new(account.id, mailbox.id, jiff::Timestamp::now());
         for uid in 500u32..800 {
             message.id = postio_model::ids::MessageId::new(0);
             message.subject = Some(format!("queued {uid}"));
@@ -862,6 +855,79 @@ async fn mail_that_arrives_while_the_app_is_open_turns_up() {
     assert_eq!(after, before + 1, "exactly the one that arrived");
 }
 
+async fn asleep_while_mail_arrives(manual: bool, wait: std::time::Duration) -> (usize, usize) {
+    let database = test_support::memory().await;
+    let account =
+        postio_storage::test_support::account(&database.connect().await.expect("a connection"))
+            .await;
+    let mailbox = {
+        let connection = database.connect().await.expect("a connection");
+        let mut mailbox = postio_model::Mailbox::new(account.id, "INBOX", Some('/'));
+        postio_storage::repository::MailboxRepository::new(&connection)
+            .create(&mut mailbox)
+            .await
+            .expect("the folder is created");
+        mailbox
+    };
+    let backend = Arc::new(server());
+    let watch = postio_sync::WatchPolicy {
+        idle: false,
+        poll_interval: std::time::Duration::from_secs(3_600),
+        manual,
+        wake_settle: std::time::Duration::from_millis(300),
+        ..Default::default()
+    };
+    let (engine, _events, _directory) =
+        engine_watching(&database, account.id, backend.clone(), watch);
+    engine.sync(mailbox.id).await.expect("a first sync");
+    let before = settle(&database, mailbox.id).await;
+
+    engine.sleeping().await.expect("the engine hears the sleep");
+    backend
+        .append(
+            "INBOX",
+            &postio_account::backend::AppendMessage::new(arriving_message()),
+        )
+        .await
+        .expect("the server takes delivery");
+    for _ in 0..3 {
+        engine.woke().await.expect("the engine hears the wake");
+        engine
+            .set_network(NetworkState::Up)
+            .await
+            .expect("and the network");
+    }
+    let after = tokio::time::timeout(wait, async {
+        loop {
+            let count = stored_in(&database, mailbox.id).await;
+            if count > before {
+                return count;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(50)).await;
+        }
+    })
+    .await
+    .unwrap_or(before);
+    (before, after)
+}
+
+#[tokio::test]
+async fn waking_checks_the_watched_mailboxes() {
+    let (before, after) =
+        asleep_while_mail_arrives(false, std::time::Duration::from_secs(15)).await;
+    assert_eq!(after, before + 1, "the mail delivered during sleep is seen");
+}
+
+#[tokio::test]
+async fn waking_in_manual_mode_checks_nothing() {
+    let (before, after) =
+        asleep_while_mail_arrives(true, postio_runtime::engine::POLL_INTERVAL * 2).await;
+    assert_eq!(
+        after, before,
+        "manual means only an explicit check reaches the server"
+    );
+}
+
 #[tokio::test]
 async fn a_message_nobody_has_is_nothing_to_fetch() {
     let (engine, _database, _report, _events, _directory) = engine().await;
@@ -902,10 +968,7 @@ async fn a_connection_that_will_not_open_leaves_the_queue_where_it_is() {
 
     let connection = database.connect().await.expect("a connection");
     let pending = OperationQueueRepository::new(&connection)
-        .pending(
-            report.account.id,
-            postio_model::chrono_bridge::to_timestamp(Utc::now()),
-        )
+        .pending(report.account.id, jiff::Timestamp::now())
         .await
         .expect("the queue reads");
     assert_eq!(
@@ -947,6 +1010,27 @@ async fn a_failing_connection_says_which_account_the_error_is_about() {
         said.iter()
             .any(|(message, account)| !message.is_empty() && *account == Some(report.account.id)),
         "no error named the failing account: {said:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_server_rate_limit_is_announced_as_a_throttle_on_its_account() {
+    let (engine, _database, report, events, _backend, _directory) =
+        engine_with(|backend| backend.fail_all(Fault::RateLimited(None))).await;
+
+    let _ = engine.drain().await;
+
+    let throttles: Vec<_> = announced(&events)
+        .into_iter()
+        .filter_map(|event| match event {
+            Event::SyncThrottled { account, .. } => Some(account),
+            _ => None,
+        })
+        .collect();
+    assert!(
+        throttles.contains(&report.account.id),
+        "a rate limit read as an ordinary reconnect wait: {:?}",
+        announced(&events)
     );
 }
 
@@ -1118,6 +1202,15 @@ fn engine_over_arc(
     account: postio_model::ids::AccountId,
     backend: Arc<MockBackend>,
 ) -> (Engine, EventStream, BlobDir) {
+    engine_watching(database, account, backend, Default::default())
+}
+
+fn engine_watching(
+    database: &postio_storage::Store,
+    account: postio_model::ids::AccountId,
+    backend: Arc<MockBackend>,
+    watch: postio_sync::WatchPolicy,
+) -> (Engine, EventStream, BlobDir) {
     let directory = tempfile::tempdir().expect("a blob directory");
     let blobs = BlobStore::open(
         directory.path().to_path_buf(),
@@ -1138,7 +1231,7 @@ fn engine_over_arc(
         retry: Default::default(),
         backfill: Default::default(),
         reconnect: Default::default(),
-        watch: Default::default(),
+        watch,
         network: NetworkSource::Ignored,
         mailbox_roles: Default::default(),
         clock: Arc::new(SystemClock),
@@ -1234,7 +1327,7 @@ async fn queue_a_flag_change(
                 &Operation::SetFlags {
                     flags: postio_model::FlagSet::from_iter([postio_model::Flag::Seen]),
                 },
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+                jiff::Timestamp::now(),
             )
             .await?;
         Ok(message)
@@ -1327,10 +1420,7 @@ async fn a_draft_saved_while_connected_reaches_the_server_without_being_asked() 
     {
         let connection = database.connect().await.expect("checkout");
         postio_storage::repository::DraftRepository::new(&connection)
-            .save_and_sync(
-                &mut draft,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .save_and_sync(&mut draft, jiff::Timestamp::now())
             .await
             .expect("save and queue");
     }
@@ -2341,10 +2431,7 @@ async fn a_queued_action_does_not_wait_out_a_sync_wave() {
             return false;
         };
         OperationQueueRepository::new(&connection)
-            .pending(
-                report.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(report.account.id, jiff::Timestamp::now())
             .await
             .is_ok_and(|due| due.is_empty())
     })
@@ -2410,7 +2497,7 @@ async fn an_idle_engine_does_not_poll_the_queue() {
                 &Operation::SetFlags {
                     flags: postio_model::FlagSet::from_iter([postio_model::Flag::Seen]),
                 },
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
+                jiff::Timestamp::now(),
             )
             .await
             .expect("queued");
@@ -2419,10 +2506,7 @@ async fn an_idle_engine_does_not_poll_the_queue() {
     loop {
         let connection = database.connect().await.expect("a connection");
         let due = OperationQueueRepository::new(&connection)
-            .pending(
-                report.account.id,
-                postio_model::chrono_bridge::to_timestamp(Utc::now()),
-            )
+            .pending(report.account.id, jiff::Timestamp::now())
             .await
             .expect("the queue");
         if due.is_empty() {

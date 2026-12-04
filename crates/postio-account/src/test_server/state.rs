@@ -223,7 +223,7 @@ fn date_header(raw: &[u8]) -> Option<jiff::Timestamp> {
             break;
         }
         if let Some(value) = line.strip_prefix("Date:") {
-            return crate::chrono_edge::parse_rfc2822(value);
+            return crate::date_header::parse(value);
         }
     }
     None

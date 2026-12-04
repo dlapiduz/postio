@@ -37,7 +37,7 @@
             "build-commands": [
                 "cargo --offline build --ignore-rust-version --release --package postio-gtk --bin postio",
                 "install -Dm755 target/release/postio /app/bin/postio",
-                "cargo --offline build --ignore-rust-version --release --package postio-session --bin postio-extract-helper",
+                "cargo --offline build --ignore-rust-version --release --package postio-extract-helper --bin postio-extract-helper",
                 "install -Dm755 target/release/postio-extract-helper /app/bin/postio-extract-helper",
                 "cargo --offline build --ignore-rust-version --release --package postio-mcp --bin postio-mcp",
                 "install -Dm755 target/release/postio-mcp /app/bin/postio-mcp",

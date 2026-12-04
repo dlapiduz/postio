@@ -112,7 +112,8 @@ impl OperationState {
         }
     }
 
-    pub fn is_settled(self) -> bool {
+    #[cfg(test)]
+    fn is_settled(self) -> bool {
         matches!(self, Self::Done | Self::Failed)
     }
 }
@@ -181,6 +182,13 @@ pub enum Operation {
     CreateMailbox {
         mailbox: MailboxId,
     },
+    RenameMailbox {
+        mailbox: MailboxId,
+        from: String,
+    },
+    DeleteMailbox {
+        mailbox: MailboxId,
+    },
 }
 
 impl Operation {
@@ -199,6 +207,8 @@ impl Operation {
             Self::CrossAccountCopy { .. } => "cross_account_copy",
             Self::CrossAccountRemove { .. } => "cross_account_remove",
             Self::CreateMailbox { .. } => "create_mailbox",
+            Self::RenameMailbox { .. } => "rename_mailbox",
+            Self::DeleteMailbox { .. } => "delete_mailbox",
         }
     }
 
@@ -232,11 +242,14 @@ impl Operation {
             | Self::DiscardDraft { .. }
             | Self::CrossAccountCopy { .. }
             | Self::CrossAccountRemove { .. }
-            | Self::CreateMailbox { .. } => None,
+            | Self::CreateMailbox { .. }
+            | Self::RenameMailbox { .. }
+            | Self::DeleteMailbox { .. } => None,
         }
     }
 
-    pub fn is_reversible(&self) -> bool {
+    #[cfg(test)]
+    fn is_reversible(&self) -> bool {
         self.inverse().is_some()
     }
 
@@ -250,7 +263,9 @@ impl Operation {
             | Self::Append { mailbox, .. }
             | Self::SaveDraft { mailbox }
             | Self::DiscardDraft { mailbox, .. }
-            | Self::CreateMailbox { mailbox } => Some(*mailbox),
+            | Self::CreateMailbox { mailbox }
+            | Self::RenameMailbox { mailbox, .. }
+            | Self::DeleteMailbox { mailbox } => Some(*mailbox),
             Self::SetFlags { .. }
             | Self::ClearFlags { .. }
             | Self::Send { .. }
@@ -315,6 +330,13 @@ mod tests {
             Operation::CreateMailbox {
                 mailbox: MailboxId::new(6),
             },
+            Operation::RenameMailbox {
+                mailbox: MailboxId::new(6),
+                from: "Projects".to_owned(),
+            },
+            Operation::DeleteMailbox {
+                mailbox: MailboxId::new(6),
+            },
         ]
     }
 
@@ -334,7 +356,9 @@ mod tests {
                 | Operation::DiscardDraft { .. }
                 | Operation::CrossAccountCopy { .. }
                 | Operation::CrossAccountRemove { .. }
-                | Operation::CreateMailbox { .. } => false,
+                | Operation::CreateMailbox { .. }
+                | Operation::RenameMailbox { .. }
+                | Operation::DeleteMailbox { .. } => false,
             };
             assert_eq!(
                 operation.is_reversible(),

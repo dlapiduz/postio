@@ -14,8 +14,8 @@ fn agenda(world: &World) -> Vec<AgendaEntry> {
             world.database(),
             AgendaAnchor::From(jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24)),
             50,
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("a page")
@@ -48,8 +48,8 @@ fn local_event(world: &World, title: &str, start: jiff::Timestamp, minutes: i64)
                 my_partstat: None,
                 source_message: None,
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("stored");
@@ -281,8 +281,8 @@ fn stored(world: &World, ics: &str) {
                 my_partstat: None,
                 source_message: None,
             },
-            &chrono::Local,
-            postio_model::chrono_bridge::from_timestamp(jiff::Timestamp::now()),
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("stored");
@@ -397,6 +397,60 @@ fn a_new_event_is_stored_and_logged_with_no_connection_and_undo_removes_it() {
     assert_eq!(changes(&world), ["create", "delete"]);
 }
 
+fn stored_object(world: &World, event: postio_model::ids::EventId) -> String {
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let (object, _) = postio_storage::repository::CalendarRepository::new(&connection)
+            .object(event)
+            .await
+            .expect("a read")
+            .expect("the event");
+        String::from_utf8(object).expect("utf-8")
+    })
+}
+
+#[test]
+fn a_new_event_takes_its_calendar_s_default_reminder_unless_it_names_its_own() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendars = postio_storage::repository::CalendarRepository::new(&connection);
+        let local = calendars.local().await.expect("local").id;
+        calendars
+            .set_default_alarm(local, Some(10))
+            .await
+            .expect("a default reminder");
+    });
+    let start = ahead();
+    let mut own = fields("Flight", start + jiff::SignedDuration::from_hours(3), 60);
+    own.minutes_before = Some(90);
+    for fields in [fields("Dentist", start, 30), own] {
+        answer(
+            &world,
+            &client,
+            &events,
+            Command::SaveEvent {
+                event: None,
+                calendar: None,
+                fields: Some(fields),
+                scope: None,
+            },
+        );
+    }
+
+    let shown = agenda(&world);
+    assert_eq!(shown.len(), 2, "{shown:?}");
+    let dentist = stored_object(&world, shown[0].event);
+    assert!(
+        dentist.contains("TRIGGER:-PT10M"),
+        "the calendar's 10 minutes: {dentist}"
+    );
+    let flight = stored_object(&world, shown[1].event);
+    assert!(flight.contains("TRIGGER:-PT90M"), "its own 90: {flight}");
+    assert!(!flight.contains("-PT10M"), "and only its own: {flight}");
+}
+
 #[test]
 fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
     let world = World::new();
@@ -415,6 +469,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
             event: target(&days[1]),
             start: days[1].start + later,
             scope: None,
+            tell_guests: false,
         },
     );
     assert_eq!(
@@ -430,6 +485,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
             event: target(&days[1]),
             start: days[1].start + later,
             scope: Some(EditScope::This),
+            tell_guests: false,
         },
     );
     let starts: Vec<_> = agenda(&world).iter().map(|entry| entry.start).collect();
@@ -475,6 +531,7 @@ fn a_recurring_event_asks_which_occurrences_and_each_scope_does_what_it_says() {
         Command::DeleteEvent {
             event: target(&agenda(&world)[0]),
             scope: Some(EditScope::All),
+            tell_guests: false,
         },
     );
     let left: Vec<_> = agenda(&world)
@@ -617,6 +674,7 @@ fn a_deleted_event_comes_back_on_undo_and_a_duplicate_is_its_own() {
         Command::DeleteEvent {
             event: target(&shown[0]),
             scope: None,
+            tell_guests: false,
         },
     );
     assert_eq!(agenda(&world).len(), 1);
@@ -684,4 +742,496 @@ fn a_scheduling_server_gets_the_answer_as_its_event_and_no_mail_goes() {
         agenda(&world).is_empty(),
         "undo takes it back before sync sends it"
     );
+}
+
+const ORGANISED: &str = "ORGANIZER;CN=Test User:mailto:test@example.com\r\n\
+     ATTENDEE;CN=Test User;PARTSTAT=ACCEPTED:mailto:test@example.com\r\n\
+     ATTENDEE;CN=Lena Park;PARTSTAT=ACCEPTED:mailto:lena@example.org\r\n\
+     ATTENDEE;CN=Ben;PARTSTAT=NEEDS-ACTION:mailto:ben@example.net";
+
+fn organised_event(world: &World, title: &str, start: jiff::Timestamp) {
+    let ics = calendar(
+        "PUBLISH",
+        &format!("{title}@example.com"),
+        0,
+        jiff::Timestamp::now(),
+        &when(start, 60),
+    )
+    .replace("SUMMARY:Roadmap review", &format!("SUMMARY:{title}"))
+    .replace(
+        "ORGANIZER;CN=Ines:mailto:ines@example.org\r\n\
+         ATTENDEE;CN=Test User;PARTSTAT=NEEDS-ACTION:mailto:test@example.com",
+        ORGANISED,
+    );
+    store_local(world, &ics);
+}
+
+fn store_local(world: &World, ics: &str) {
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let local = CalendarRepository::new(&connection)
+            .local()
+            .await
+            .expect("local")
+            .id;
+        postio_session::calendar::store_object_on(
+            &connection,
+            postio_session::calendar::NewObject {
+                calendar: local,
+                ics: ics.as_bytes(),
+                href: None,
+                etag: None,
+                my_partstat: None,
+                source_message: None,
+            },
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
+        )
+        .await
+        .expect("stored");
+    });
+}
+
+fn role_of(world: &World, entry: &AgendaEntry) -> postio_model::calendar::EventRole {
+    world.rt.block_on(async {
+        postio_session::calendar::event_detail(world.database(), entry.cursor())
+            .await
+            .expect("a read")
+            .expect("the event")
+            .role
+    })
+}
+
+fn told(world: &World) -> Vec<postio_model::Draft> {
+    queued_drafts(world)
+        .into_iter()
+        .filter(|draft| draft.state == postio_model::DraftState::Queued)
+        .collect()
+}
+
+#[test]
+fn an_organised_event_counts_its_guests_and_a_guest_s_names_its_organiser() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    organised_event(&world, "Harbor review", ahead());
+    local_event(
+        &world,
+        "Roadmap",
+        ahead() + jiff::SignedDuration::from_hours(3),
+        30,
+    );
+    let shown = agenda(&world);
+    let [organised, guest] = &shown[..] else {
+        panic!("two events: {shown:?}");
+    };
+    assert_eq!(
+        role_of(&world, organised),
+        postio_model::calendar::EventRole::Organiser { guests: 2 },
+        "everyone on it but the person"
+    );
+    let postio_model::calendar::EventRole::Guest { organiser } = role_of(&world, guest) else {
+        panic!("Ines organises Roadmap");
+    };
+    assert_eq!(organiser.address, "ines@example.org");
+}
+
+#[test]
+fn moving_an_organised_event_and_telling_the_guests_queues_one_update_behind_the_window() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    organised_event(&world, "Harbor review", ahead());
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&shown[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+
+    let drafts = told(&world);
+    let [update] = &drafts[..] else {
+        panic!("one update: {drafts:?}");
+    };
+    let to: Vec<_> = update.to.iter().map(|to| to.address.as_str()).collect();
+    assert_eq!(
+        to,
+        ["lena@example.org", "ben@example.net"],
+        "never the person"
+    );
+    let ics = update.calendar_reply.as_deref().expect("its calendar part");
+    assert_eq!(
+        postio_model::outgoing::CalendarMethod::of(ics.as_bytes()),
+        postio_model::outgoing::CalendarMethod::Request
+    );
+    assert!(ics.contains("SEQUENCE:1"), "the guests' copies move: {ics}");
+    assert!(
+        egress(&world).is_empty(),
+        "nothing leaves inside the window"
+    );
+
+    answer(&world, &client, &events, Command::Undo);
+    assert!(told(&world).is_empty(), "undo takes the update back too");
+    assert_eq!(agenda(&world)[0].start, shown[0].start);
+}
+
+#[test]
+fn deleting_an_organised_event_cancels_it_for_the_guests_only_when_told_to() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    organised_event(&world, "Harbor review", ahead());
+    organised_event(
+        &world,
+        "Quiet review",
+        ahead() + jiff::SignedDuration::from_hours(3),
+    );
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::DeleteEvent {
+            event: target(&shown[1]),
+            scope: None,
+            tell_guests: false,
+        },
+    );
+    assert!(told(&world).is_empty(), "the switch was off");
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::DeleteEvent {
+            event: target(&shown[0]),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+    let drafts = told(&world);
+    let [cancel] = &drafts[..] else {
+        panic!("one cancel: {drafts:?}");
+    };
+    let ics = cancel.calendar_reply.as_deref().expect("its calendar part");
+    assert_eq!(
+        postio_model::outgoing::CalendarMethod::of(ics.as_bytes()),
+        postio_model::outgoing::CalendarMethod::Cancel
+    );
+    assert!(ics.contains("SUMMARY:Harbor review"), "{ics}");
+    assert!(egress(&world).is_empty());
+    assert!(agenda(&world).is_empty());
+}
+
+#[test]
+fn a_guest_s_event_tells_nobody_even_when_asked_to() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    local_event(&world, "Roadmap", ahead(), 30);
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&shown[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+    assert!(told(&world).is_empty(), "only the organiser sends updates");
+}
+
+fn synced_invitation(world: &World, schedules: bool) -> postio_model::calendar::AgendaEntry {
+    let start = ahead();
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendar = CalendarRepository::new(&connection)
+            .create(&postio_model::calendar::NewCalendar {
+                account: Some(world.account),
+                href: Some("/work/".to_owned()),
+                name: "Work".to_owned(),
+                colour: None,
+                writable: true,
+                schedules,
+            })
+            .await
+            .expect("a synced calendar");
+        postio_session::calendar::store_object_on(
+            &connection,
+            postio_session::calendar::NewObject {
+                calendar,
+                ics: format!(
+                    "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio tests//EN\r\nBEGIN:VEVENT\r\n\
+                     UID:sync-only@example.org\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\n\
+                     DTEND:{}\r\nSUMMARY:Design sync\r\n\
+                     ORGANIZER;CN=Hollis Varga:mailto:hollis@example.org\r\n\
+                     ATTENDEE;PARTSTAT=NEEDS-ACTION:mailto:test@example.com\r\n\
+                     END:VEVENT\r\nEND:VCALENDAR\r\n",
+                    crate::tests::ics_utc(start),
+                    crate::tests::ics_utc(start + jiff::SignedDuration::from_mins(30)),
+                )
+                .as_bytes(),
+                href: Some("/work/sync-only.ics".to_owned()),
+                etag: Some("\"1\"".to_owned()),
+                my_partstat: Some("NEEDS-ACTION".to_owned()),
+                source_message: None,
+            },
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
+        )
+        .await
+        .expect("stored");
+    });
+    agenda(world).remove(0)
+}
+
+#[test]
+fn accepting_an_invitation_that_came_only_by_sync_answers_it_by_mail_and_on_the_server() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, false);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::AcceptEvent {
+            event: target(&invited),
+        },
+    );
+
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("ACCEPTED"));
+    assert_eq!(changes(&world), ["update"], "the server's copy is updated");
+    let drafts = told(&world);
+    let [reply] = &drafts[..] else {
+        panic!("one reply to the organiser: {drafts:?}");
+    };
+    assert_eq!(reply.to[0].address, "hollis@example.org");
+    let ics = reply.calendar_reply.as_deref().expect("its calendar part");
+    assert!(ics.contains("METHOD:REPLY"), "{ics}");
+    assert!(ics.contains("PARTSTAT=ACCEPTED"), "{ics}");
+    assert!(egress(&world).is_empty(), "nothing sent yet");
+}
+
+#[test]
+fn a_server_that_schedules_hears_the_answer_without_a_mail() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, true);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::DeclineEvent {
+            event: target(&invited),
+        },
+    );
+
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("DECLINED"));
+    assert_eq!(changes(&world), ["update"]);
+    assert!(told(&world).is_empty(), "the server tells the organiser");
+}
+
+#[test]
+fn an_account_with_no_identity_rows_answers_as_its_own_address() {
+    let world = World::new();
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let invited = synced_invitation(&world, false);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::TentativeEvent {
+            event: target(&invited),
+        },
+    );
+
+    let drafts = told(&world);
+    let [reply] = &drafts[..] else {
+        panic!("one reply: {drafts:?}");
+    };
+    assert_eq!(reply.subject, "Tentative: Design sync");
+    assert_eq!(agenda(&world)[0].my_partstat.as_deref(), Some("TENTATIVE"));
+}
+
+#[test]
+fn a_scheduling_server_is_told_to_stay_quiet_only_when_the_switch_is_off() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let object_of = |entry: &AgendaEntry| {
+        world.rt.block_on(async {
+            let connection = world.database().connect().await.expect("a connection");
+            let held = CalendarRepository::new(&connection)
+                .held(entry.event)
+                .await
+                .expect("a read")
+                .expect("held");
+            String::from_utf8_lossy(&held.object).into_owned()
+        })
+    };
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        let calendars = CalendarRepository::new(&connection);
+        let work = calendars
+            .create(&postio_model::calendar::NewCalendar {
+                account: Some(world.account),
+                href: Some("work".to_owned()),
+                name: "Work".to_owned(),
+                colour: None,
+                writable: true,
+                schedules: true,
+            })
+            .await
+            .expect("a calendar");
+        let ics = calendar(
+            "PUBLISH",
+            "harbor@example.com",
+            0,
+            jiff::Timestamp::now(),
+            &when(ahead(), 60),
+        )
+        .replace("SUMMARY:Roadmap review", "SUMMARY:Harbor review")
+        .replace(
+            "ORGANIZER;CN=Ines:mailto:ines@example.org\r\n\
+             ATTENDEE;CN=Test User;PARTSTAT=NEEDS-ACTION:mailto:test@example.com",
+            ORGANISED,
+        );
+        postio_session::calendar::store_object_on(
+            &connection,
+            postio_session::calendar::NewObject {
+                calendar: work,
+                ics: ics.as_bytes(),
+                href: Some("harbor.ics".to_owned()),
+                etag: Some("\"1\"".to_owned()),
+                my_partstat: None,
+                source_message: None,
+            },
+            &jiff::tz::TimeZone::system(),
+            jiff::Timestamp::now(),
+        )
+        .await
+        .expect("stored");
+    });
+    let shown = agenda(&world);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&shown[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: false,
+        },
+    );
+    let quiet = object_of(&agenda(&world)[0]);
+    assert_eq!(
+        quiet.matches("SCHEDULE-AGENT=CLIENT").count(),
+        3,
+        "the server leaves every guest alone: {quiet}"
+    );
+
+    answer(&world, &client, &events, Command::Undo);
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::MoveEventTo {
+            event: target(&agenda(&world)[0]),
+            start: shown[0].start + jiff::SignedDuration::from_hours(1),
+            scope: None,
+            tell_guests: true,
+        },
+    );
+    let loud = object_of(&agenda(&world)[0]);
+    assert!(
+        !loud.contains("SCHEDULE-AGENT"),
+        "with the switch on the server does its job: {loud}"
+    );
+}
+
+#[test]
+fn proposing_a_time_queues_one_counter_to_the_organiser_and_leaves_the_event() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let start = ahead();
+    stored(
+        &world,
+        &format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio tests//EN\r\nBEGIN:VEVENT\r\n\
+             UID:design@example.org\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:{}\r\nDTEND:{}\r\n\
+             SUMMARY:Design sync\r\nORGANIZER;CN=Hollis Varga:mailto:hollis@example.org\r\n\
+             ATTENDEE;PARTSTAT=ACCEPTED:mailto:test@example.com\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n",
+            crate::tests::ics_utc(start),
+            crate::tests::ics_utc(start + jiff::SignedDuration::from_mins(30)),
+        ),
+    );
+    let shown = agenda(&world);
+    let later = start + jiff::SignedDuration::from_hours(2);
+
+    answer(
+        &world,
+        &client,
+        &events,
+        Command::ProposeTime {
+            event: Some(target(&shown[0])),
+            start: Some(later),
+        },
+    );
+
+    let drafts = told(&world);
+    assert_eq!(drafts.len(), 1, "one proposal");
+    assert_eq!(drafts[0].to[0].address, "hollis@example.org");
+    let ics = drafts[0].calendar_reply.clone().expect("a calendar part");
+    assert!(ics.contains("METHOD:COUNTER"), "{ics}");
+    assert!(
+        ics.contains(&format!("DTSTART:{}", crate::tests::ics_utc(later))),
+        "{ics}"
+    );
+    assert_eq!(
+        agenda(&world)[0].start,
+        start,
+        "the event stays where it is"
+    );
+    assert!(egress(&world).is_empty(), "queued, nothing sent yet");
+}
+
+#[test]
+fn proposing_on_an_event_the_person_organises_says_to_move_it_instead() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    organised_event(&world, "Harbor review", ahead());
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let shown = agenda(&world);
+
+    let reason = refused(
+        &world,
+        &client,
+        &events,
+        Command::ProposeTime {
+            event: Some(target(&shown[0])),
+            start: Some(shown[0].start + jiff::SignedDuration::from_hours(1)),
+        },
+    );
+
+    assert_eq!(reason, "You organise this event, so move it instead");
+    assert!(told(&world).is_empty());
 }

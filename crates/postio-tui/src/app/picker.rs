@@ -28,6 +28,11 @@ impl App {
                     picker.show(view.clone());
                 }
             }
+            Intent::RenamePickerRow { token, name } => {
+                if let Some(picker) = self.picker.as_mut() {
+                    picker.rename(*token, name);
+                }
+            }
             Intent::PickerField => {
                 if let Some(picker) = self.picker.as_mut() {
                     picker.into_field();
@@ -69,6 +74,9 @@ impl App {
         let Some(picker) = self.picker.as_mut() else {
             return Vec::new();
         };
+        if picker.renaming().is_some() {
+            return self.renaming_key(key);
+        }
         match key.code {
             KeyCode::Down => picker.step(true, 1),
             KeyCode::Up => picker.step(false, 1),
@@ -105,6 +113,36 @@ impl App {
         vec![Effect::Redraw]
     }
 
+    fn renaming_key(&mut self, key: &KeyEvent) -> Vec<Effect> {
+        let Some(picker) = self.picker.as_mut() else {
+            return Vec::new();
+        };
+        match key.code {
+            KeyCode::Esc => {
+                picker.end_rename();
+            }
+            KeyCode::Enter => {
+                let Some((token, name)) = picker.end_rename() else {
+                    return Vec::new();
+                };
+                let filter = name.trim().to_owned();
+                let mut effects = self.tell(Told::PickerRenameTo { token, name });
+                if let Some(picker) = self.picker.as_mut() {
+                    picker.filter_to(&filter);
+                }
+                effects.extend(self.tell(Told::PickerTyped { text: filter }));
+                effects.push(Effect::Redraw);
+                return effects;
+            }
+            _ => {
+                if let Some(field) = picker.renaming_mut() {
+                    field.handle_event(&crossterm::event::Event::Key(*key));
+                }
+            }
+        }
+        vec![Effect::Redraw]
+    }
+
     pub(super) fn picker_command(&mut self, command: CommandId) -> Vec<Effect> {
         let Some(picker) = self.picker.as_ref() else {
             return Vec::new();
@@ -121,6 +159,12 @@ impl App {
                 Some(Told::Command(command))
             }
             CommandId::PickerConfirm => token.map(Told::PickerChoose),
+            CommandId::RenameFolder | CommandId::DeleteFolder => {
+                token.map(|token| Told::PickerVerb {
+                    token,
+                    verb: command,
+                })
+            }
             _ => Some(Told::Command(command)),
         };
         let mut effects = input.map_or_else(Vec::new, |input| self.tell(input));

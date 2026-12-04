@@ -1,16 +1,45 @@
 //! A case that sets a process-global (`set_var`, crate attributes) does not belong in this binary:
 //! it would change what its neighbours see.
 
+mod account;
+mod allowlist;
+mod calendar_accounts;
 mod calendar_agenda;
+mod calendar_conflict;
+mod calendar_detail;
+mod calendar_grid;
+mod calendar_popover;
+mod calendar_quick_add;
+mod calendar_screen;
+mod calendar_sync;
+mod composer_conformance;
+mod contact_edit;
+mod contact_popover;
+mod contacts_view;
+mod digest;
+mod editor_session;
+mod finder;
+mod focus_target;
 mod hostile_mail;
 mod keybindings_doc;
 mod keymap_api;
 mod keymap_defaults;
 mod keymap_live;
 mod keymap_sheet;
+mod keymap_unit;
 mod one_keymap;
+mod paging;
+mod palette;
+mod pickers;
+mod reader_header;
 mod reader_tokens;
+mod recipients;
 mod remote_blocked_document;
+mod saved_search;
+mod scope;
 mod sender_authenticity;
+mod shortcuts;
 mod source_view;
+mod thread_bar;
+mod thread_list;
 mod tokens;

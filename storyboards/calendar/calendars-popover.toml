@@ -1,0 +1,45 @@
+# The Calendars popover (spec 017 D17, screen 07): the bar says how many
+# calendars are shown, `C` opens the popover grouped by account, a digit
+# hides or shows the calendar at that position and the grid follows, `0`
+# shows them all, and Escape closes only the popover.
+#
+# Keys rather than commands, so it loads, and is red, before the popover exists.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar D17" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "g"
+
+[[step]]
+id      = "plan"
+key     = "e"
+check   = { app.focus.calendar.view = "plan", app.focus.calendar.calendars = "Calendars 5 of 5" }
+expect  = "Plan, and in its bar a Calendars 5 of 5 button beside the view tabs."
+
+[[step]]
+id      = "open"
+key     = "C"
+check   = { app.focus.calendar.popover = "calendars", keyboard.region = "calendar" }
+expect  = "The Calendars popover opens under the bar's right end: On this computer first, then the demo account's calendars under its address, each with its colour, its digit and a switch that is on. Its keys say 1-9 show or hide, 0 show all and Escape close."
+
+[[step]]
+id      = "hidden"
+key     = "2"
+check   = { app.focus.calendar.calendars = "Calendars 4 of 5", app.focus.calendar.popover = "calendars", app.focus.calendar.view = "plan" }
+expect  = "The second calendar's switch turns off, the bar says Calendars 4 of 5, and that calendar's events leave the grid behind the popover. The view stays Plan: the digit went to the popover."
+
+[[step]]
+id      = "all"
+key     = "0"
+check   = { app.focus.calendar.calendars = "Calendars 5 of 5" }
+expect  = "Every switch is on again and the events are back on the grid."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { app.focus.calendar.popover = { absent = true }, app.focus.calendar.view = "plan", view = "calendar" }
+expect  = "The popover closes and Plan is as it was, still in Calendar."

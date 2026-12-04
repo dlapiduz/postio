@@ -110,7 +110,7 @@ fn envelope(headers: &[GmailMessageHeader]) -> Envelope {
             .map(|header| header.value.clone())
     };
     Envelope {
-        date: header("Date").and_then(|value| postio_account::chrono_edge::parse_rfc2822(&value)),
+        date: header("Date").and_then(|value| postio_account::date_header::parse(&value)),
         subject: header("Subject"),
         from: addresses(header("From")),
         sender: addresses(header("Sender")).into_iter().next(),

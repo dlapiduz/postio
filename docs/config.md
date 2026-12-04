@@ -175,14 +175,14 @@ Where Focus captures a message as a task or a note. A task is one Obsidian Tasks
 
 ## `[keys]`
 
-Overrides a command's binding, keyed by the command id. See the
-[keyboard reference](keybindings.md) for every id and its default.
+A command's keys, replacing its default; `[]` is none. The
+[keyboard reference](keybindings.md) lists every id and default.
 
 ```toml
 [keys]
-archive = "w"
-first_message = "g g"
-command_palette = "mod+p"
+archive = ["w"]
+prev_message = ["k", "p"]
+command_palette = ["mod+p"]
 ```
 
 `mod` is the primary accelerator -- Control on Linux, Command on macOS --

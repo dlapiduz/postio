@@ -27,6 +27,7 @@ impl App {
             Part::ThreadChip => self.chip_clicked(index),
             Part::ForwardCard => self.forward_card_clicked(index),
             Part::CalendarRow => self.tell(Told::CalendarPoint(index)),
+            Part::ProposalButton => self.proposal_click(index),
         }
     }
 
@@ -51,6 +52,10 @@ impl App {
             done => return done,
         };
         let intent = match self.show_capture_intent(intent) {
+            Err(intent) => *intent,
+            done => return done,
+        };
+        let intent = match self.show_proposal_intent(intent) {
             Err(intent) => *intent,
             done => return done,
         };

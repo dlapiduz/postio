@@ -43,7 +43,37 @@ pub(crate) fn narrow(dom: &RcDom) -> Document {
     let mut loose: Vec<Inline> = Vec::new();
     walk_blocks(&dom.document, &mut blocks, &mut loose);
     flush(&mut blocks, &mut loose);
-    Document { blocks }
+    let mut document = Document { blocks };
+    unbreak(&mut document.blocks);
+    document
+}
+
+fn unbreak(blocks: &mut [Block]) {
+    fn line(inlines: &mut [Inline]) {
+        for inline in inlines {
+            match inline {
+                Inline::Text(text) if text.contains('\u{a0}') => {
+                    *text = text.replace('\u{a0}', " ");
+                }
+                Inline::Strong(inner)
+                | Inline::Emphasis(inner)
+                | Inline::Strikethrough(inner)
+                | Inline::Link { inlines: inner, .. } => line(inner),
+                _ => {}
+            }
+        }
+    }
+    for block in blocks {
+        match block {
+            Block::Paragraph(held) | Block::Heading { inlines: held, .. } => line(held),
+            Block::List { items, .. } => {
+                items.iter_mut().for_each(|item| unbreak(&mut item.blocks))
+            }
+            Block::Quote(inner) => unbreak(inner),
+            Block::Table(table) => table.cells_mut().for_each(|cell| line(cell)),
+            Block::Quoted(_) | Block::Code { .. } | Block::Rule => {}
+        }
+    }
 }
 
 /// Bare text between blocks is content: `hello<p>world</p>` is two paragraphs.
@@ -93,9 +123,10 @@ fn walk_blocks(node: &Handle, blocks: &mut Vec<Block>, loose: &mut Vec<Inline>) 
                 }
                 match block_for(child, &name) {
                     // An empty paragraph is narrowed away: editors make them (WebKit nests a new
-                    // list inside the paragraph). A deliberate blank line is `<p><br></p>`, a
-                    // Break.
-                    Some(Block::Paragraph(inlines)) if inlines.is_empty() => {
+                    // list inside the paragraph). A deliberate blank line is `<p><br></p>`.
+                    Some(Block::Paragraph(inlines))
+                        if inlines.is_empty() && !holds_break(child) =>
+                    {
                         flush(blocks, loose);
                     }
                     Some(block) => {
@@ -141,12 +172,12 @@ fn ends_with_space(loose: &[Inline]) -> bool {
 
 pub(crate) fn block_for(handle: &Handle, name: &str) -> Option<Block> {
     match name {
-        "p" => Some(Block::Paragraph(inlines_of(handle))),
+        "p" => Some(Block::Paragraph(line_of(handle))),
         "h1" | "h2" | "h3" | "h4" | "h5" | "h6" => {
             let digit = name[1..].parse::<u8>().ok()?;
             Some(Block::Heading {
                 level: HeadingLevel::from_digit(digit)?,
-                inlines: inlines_of(handle),
+                inlines: line_of(handle),
             })
         }
         "ul" => Some(Block::List {
@@ -233,9 +264,9 @@ fn quoted_halves(handle: &Handle) -> (String, String) {
 
 pub(crate) fn inline_for(handle: &Handle, name: &str) -> Option<Inline> {
     match name {
-        "strong" | "b" => Some(Inline::Strong(inlines_of(handle))),
-        "em" | "i" => Some(Inline::Emphasis(inlines_of(handle))),
-        "del" | "s" | "strike" => Some(Inline::Strikethrough(inlines_of(handle))),
+        "strong" | "b" => Some(Inline::Strong(content_of(handle))),
+        "em" | "i" => Some(Inline::Emphasis(content_of(handle))),
+        "del" | "s" | "strike" => Some(Inline::Strikethrough(content_of(handle))),
         "code" | "tt" | "kbd" | "samp" => Some(Inline::Code(raw_text(handle))),
         "br" => Some(Inline::Break),
         "a" => {
@@ -256,7 +287,7 @@ pub(crate) fn inline_for(handle: &Handle, name: &str) -> Option<Inline> {
             let href = Href::parse(&raw)?;
             Some(Inline::Link {
                 href,
-                inlines: inlines_of(handle),
+                inlines: content_of(handle),
             })
         }
         // Only a `cid:` source has anywhere to go: `Inline::Image` holds a `ContentId`.
@@ -302,6 +333,12 @@ fn items_of(handle: &Handle) -> Vec<ListItem> {
             let mut blocks = blocks_of(item);
             if task.is_some() && attribute(item, TASK_MARKER).is_some() {
                 strip_box(&mut blocks);
+                if box_is_loose(item)
+                    && blocks.len() > 1
+                    && blocks[0] == Block::Paragraph(Vec::new())
+                {
+                    blocks.remove(0);
+                }
             }
             if blocks.is_empty() {
                 blocks = vec![Block::Paragraph(Vec::new())];
@@ -309,6 +346,18 @@ fn items_of(handle: &Handle) -> Vec<ListItem> {
             ListItem { task, blocks }
         })
         .collect()
+}
+
+fn box_is_loose(item: &Handle) -> bool {
+    item.children
+        .borrow()
+        .iter()
+        .find_map(|child| match &child.data {
+            NodeData::Text { contents } if !contents.borrow().trim().is_empty() => Some(true),
+            NodeData::Element { .. } => Some(false),
+            _ => None,
+        })
+        .unwrap_or(false)
 }
 
 /// The marker this crate writes, or a pasted GitHub `<input type="checkbox">` as the first element.
@@ -452,6 +501,83 @@ fn inlines_of(handle: &Handle) -> Vec<Inline> {
     trim_inlines(inlines)
 }
 
+fn line_of(handle: &Handle) -> Vec<Inline> {
+    let mut inlines = Vec::new();
+    gather_inlines(handle, &mut inlines);
+    drop_last_break(&mut inlines);
+    collapse_line(&inlines)
+}
+
+fn collapse_line(inlines: &[Inline]) -> Vec<Inline> {
+    let mut stream = Vec::new();
+    crate::document::flatten_line(inlines, &mut stream);
+    let mut kept: Vec<Option<char>> = stream.clone();
+    let mut after_space = true;
+    for c in kept.iter_mut() {
+        match *c {
+            Some(' ') if after_space => *c = None,
+            Some(' ' | '\n') => after_space = true,
+            _ => after_space = false,
+        }
+    }
+    let mut at_end = true;
+    for (c, was) in kept.iter_mut().zip(&stream).rev() {
+        match (*c, was) {
+            (Some(' '), _) if at_end => *c = None,
+            (None, Some(' ')) => {}
+            (_, Some('\n')) => at_end = true,
+            _ => at_end = false,
+        }
+    }
+    let mut chars = kept.into_iter();
+    let mut line = crate::document::rebuild_line(inlines, &mut chars);
+    drop_empty_text(&mut line);
+    line
+}
+
+fn drop_empty_text(inlines: &mut Vec<Inline>) {
+    inlines.retain(|inline| !matches!(inline, Inline::Text(t) if t.is_empty()));
+    for inline in inlines {
+        if let Inline::Strong(inner)
+        | Inline::Emphasis(inner)
+        | Inline::Strikethrough(inner)
+        | Inline::Link { inlines: inner, .. } = inline
+        {
+            drop_empty_text(inner);
+        }
+    }
+}
+
+fn content_of(handle: &Handle) -> Vec<Inline> {
+    let mut inlines = Vec::new();
+    gather_inlines(handle, &mut inlines);
+    inlines
+}
+
+fn drop_last_break(inlines: &mut Vec<Inline>) -> bool {
+    match inlines.last_mut() {
+        Some(Inline::Break) => {
+            inlines.pop();
+            true
+        }
+        Some(
+            Inline::Strong(inner)
+            | Inline::Emphasis(inner)
+            | Inline::Strikethrough(inner)
+            | Inline::Link { inlines: inner, .. },
+        ) => drop_last_break(inner),
+        _ => false,
+    }
+}
+
+fn holds_break(handle: &Handle) -> bool {
+    handle
+        .children
+        .borrow()
+        .iter()
+        .any(|child| name_of(child).as_deref() == Some("br") || holds_break(child))
+}
+
 fn gather_inlines(node: &Handle, out: &mut Vec<Inline>) {
     for child in node.children.borrow().iter() {
         match &child.data {
@@ -496,14 +622,15 @@ fn raw_text(handle: &Handle) -> String {
     out
 }
 
-/// Edge whitespace is content: eating the space in `<strong>bold</strong> and <em>italic</em>`
-/// welds two words.
-/// Paragraph edges are trimmed later by `trim_inlines`.
+// ASCII only, so `&nbsp;` stays content; the line's edges are `collapse_line`'s.
 fn collapse(text: &str) -> String {
-    let leading = text.starts_with(char::is_whitespace);
-    let trailing = text.ends_with(char::is_whitespace);
+    let leading = text.starts_with(|c: char| c.is_ascii_whitespace());
+    let trailing = text.ends_with(|c: char| c.is_ascii_whitespace());
     let mut words = String::with_capacity(text.len());
-    for (index, word) in text.split_whitespace().enumerate() {
+    let split = text
+        .split(|c: char| c.is_ascii_whitespace())
+        .filter(|word| !word.is_empty());
+    for (index, word) in split.enumerate() {
         if index > 0 {
             words.push(' ');
         }
@@ -529,17 +656,18 @@ fn collapse(text: &str) -> String {
 
 /// So `<p> hi </p>` and `<p>hi</p>` parse the same; the round trip needs it.
 fn trim_inlines(mut inlines: Vec<Inline>) -> Vec<Inline> {
-    while matches!(inlines.first(), Some(Inline::Text(t)) if t.trim().is_empty()) {
+    let blank = |t: &str| t.trim_ascii().is_empty();
+    while matches!(inlines.first(), Some(Inline::Text(t)) if blank(t)) {
         inlines.remove(0);
     }
-    while matches!(inlines.last(), Some(Inline::Text(t)) if t.trim().is_empty()) {
+    while matches!(inlines.last(), Some(Inline::Text(t)) if blank(t)) {
         inlines.pop();
     }
     if let Some(Inline::Text(first)) = inlines.first_mut() {
-        *first = first.trim_start().to_owned();
+        *first = first.trim_ascii_start().to_owned();
     }
     if let Some(Inline::Text(last)) = inlines.last_mut() {
-        *last = last.trim_end().to_owned();
+        *last = last.trim_ascii_end().to_owned();
     }
     inlines.retain(|inline| !matches!(inline, Inline::Text(t) if t.is_empty()));
     inlines

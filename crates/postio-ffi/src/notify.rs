@@ -6,6 +6,7 @@
 use postio_model::{MailboxId, MessageId};
 
 use crate::MailboxRoleFfi;
+use crate::Session;
 use postio_ui::notify::{self, Attention, Decision, Suppressed, Wording};
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -30,6 +31,7 @@ pub struct MailNotificationFfi {
     pub body: String,
     pub mailbox: i64,
     pub message: Option<i64>,
+    pub messages: Vec<i64>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
@@ -80,8 +82,81 @@ pub fn decide_notification(
                 body: notification.body,
                 mailbox: notification.mailbox.get(),
                 message: notification.message.map(|message| message.get()),
+                messages: notification.messages.iter().map(|id| id.get()).collect(),
             },
         },
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ReminderActionFfi {
+    Open,
+    Snooze,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ReminderButtonFfi {
+    pub label: String,
+    pub action: ReminderActionFfi,
+}
+
+/// In order, and free so a category is registered before any session opens (ADR 0014).
+#[uniffi::export]
+pub fn reminder_actions() -> Vec<ReminderButtonFfi> {
+    notify::REMINDER_ACTIONS
+        .iter()
+        .map(|(label, action)| ReminderButtonFfi {
+            label: (*label).to_owned(),
+            action: match action {
+                notify::ReminderAction::Open => ReminderActionFfi::Open,
+                notify::ReminderAction::Snooze => ReminderActionFfi::Snooze,
+            },
+        })
+        .collect()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum NewMailActionFfi {
+    Archive,
+    MarkRead,
+}
+
+impl From<NewMailActionFfi> for notify::NewMailAction {
+    fn from(action: NewMailActionFfi) -> Self {
+        match action {
+            NewMailActionFfi::Archive => notify::NewMailAction::Archive,
+            NewMailActionFfi::MarkRead => notify::NewMailAction::MarkRead,
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct NewMailButtonFfi {
+    pub label: String,
+    pub action: NewMailActionFfi,
+}
+
+#[uniffi::export]
+pub fn new_mail_actions() -> Vec<NewMailButtonFfi> {
+    notify::NEW_MAIL_ACTIONS
+        .iter()
+        .map(|(label, action)| NewMailButtonFfi {
+            label: (*label).to_owned(),
+            action: match action {
+                notify::NewMailAction::Archive => NewMailActionFfi::Archive,
+                notify::NewMailAction::MarkRead => NewMailActionFfi::MarkRead,
+            },
+        })
+        .collect()
+}
+
+#[uniffi::export]
+impl Session {
+    pub fn new_mail_pressed(&self, action: NewMailActionFfi, messages: Vec<i64>) {
+        let action: notify::NewMailAction = action.into();
+        self.focus_driver().input(postio_focus::Input::Post(
+            action.command(messages.into_iter().map(MessageId::new).collect()),
+        ));
     }
 }
 
@@ -111,6 +186,7 @@ mod tests {
                     body: "3 new messages".to_owned(),
                     mailbox: 7,
                     message: None,
+                    messages: vec![1, 2, 3],
                 }
             }
         );
@@ -188,6 +264,31 @@ mod tests {
             NotificationDecisionFfi::Suppress {
                 reason: SuppressedFfi::AlreadyOnScreen
             }
+        );
+    }
+}
+
+#[cfg(test)]
+mod reminder_tests {
+    use super::*;
+
+    #[test]
+    fn the_reminders_buttons_cross_in_order_with_their_words() {
+        let buttons = reminder_actions();
+        assert_eq!(
+            buttons
+                .iter()
+                .map(|button| button.label.as_str())
+                .collect::<Vec<_>>(),
+            ["Open", "Snooze 5 min"],
+            "the words are `postio_ui::notify`'s, not a frontend's"
+        );
+        assert_eq!(
+            buttons
+                .iter()
+                .map(|button| button.action)
+                .collect::<Vec<_>>(),
+            [ReminderActionFfi::Open, ReminderActionFfi::Snooze]
         );
     }
 }

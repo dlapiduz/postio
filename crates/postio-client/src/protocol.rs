@@ -124,6 +124,7 @@ pub enum Req {
     },
     /// Never fetched; a preview with no body keeps the excerpt.
     StoredBody(MessageId),
+    PrintMessages(MessageId),
     /// The first path that cannot be written ends the export: a drop of fewer files than were
     /// dragged must say so.
     ExportMessages(Vec<(MessageId, std::path::PathBuf)>),
@@ -168,9 +169,44 @@ pub enum Req {
         anchor: postio_model::calendar::AgendaAnchor,
         limit: u32,
     },
+    Calendars,
+    SetCalendarShown {
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    },
+    SetCalendarDefault {
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
+    },
+    SetCalendarReminder {
+        calendar: postio_model::ids::CalendarId,
+        minutes: Option<u32>,
+    },
+    CalendarSync,
+    SyncCalendarsNow,
+    SnoozeReminder {
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    },
+    CalendarOffers,
+    TurnOnCalendars(postio_model::calendar::TurnOn),
+    TurnOffCalendars(postio_model::ids::AccountId),
+    OccurrencesIn {
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    },
+    EventConflict(postio_model::ids::EventId),
+    ResolveConflict {
+        event: postio_model::ids::EventId,
+        resolution: postio_model::calendar::ConflictResolution,
+    },
+    Clashes(postio_model::calendar::ClashQuery),
     EventDetail(postio_model::calendar::AgendaCursor),
     CalendarWindow,
     SetCalendarWindow(postio_model::calendar::CalendarWindowState),
+    LastPlace,
+    SetLastPlace(postio_model::LastPlace),
     EventSearch {
         text: String,
         limit: u32,
@@ -397,6 +433,17 @@ pub enum Req {
         mime_type: String,
     },
     SweepPreview,
+    Propose {
+        account: AccountId,
+        query: String,
+    },
+    Proposals,
+    ReviewProposal(postio_model::ProposalId),
+    AcceptProposal {
+        id: postio_model::ProposalId,
+        expect: u64,
+    },
+    DismissProposal(postio_model::ProposalId),
     /// Fetched from the server on this request when never downloaded.
     RawSource(MessageId),
     SourceView {
@@ -525,6 +572,7 @@ pub enum Resp {
     DraftCounts(DraftCounts),
     Accounts(Vec<Account>),
     Body(Body),
+    PrintMessages(Box<PrintMessages>),
     Unsubscribed(String),
     ListMail(ListMailFound),
     Parts(Vec<postio_model::Attachment>),
@@ -541,8 +589,16 @@ pub enum Resp {
     ContactGlance(Option<Box<postio_model::ContactGlance>>),
     ContactsPage(postio_model::ContactsPageRead),
     AgendaPage(Vec<postio_model::calendar::AgendaEntry>),
+    Calendars(Vec<postio_model::calendar::Calendar>),
+    CalendarSync(Vec<postio_model::calendar::CalendarSync>),
+    CalendarOffers(Vec<postio_model::calendar::CalendarOffer>),
+    TurnedOn(Result<usize, postio_model::calendar::TurnOnRefusal>),
+    OccurrencesIn(Vec<postio_model::calendar::RangeOccurrence>),
+    EventConflict(Option<Box<postio_model::calendar::EventConflict>>),
+    Clashes(Vec<postio_model::calendar::RangeOccurrence>),
     EventDetail(Option<Box<postio_model::calendar::EventDetail>>),
     CalendarWindow(postio_model::calendar::CalendarWindowState),
+    LastPlace(Option<postio_model::Resumed>),
     EventSearch {
         entries: Vec<postio_model::calendar::AgendaEntry>,
         ignored: Vec<String>,
@@ -627,6 +683,16 @@ pub enum Resp {
     Imported(postio_ui::source::Imported),
     Vault(VaultPicture),
     Captured(postio_vault::Captured),
+    Proposed(Result<postio_model::proposal::Proposal, postio_model::proposal::ProposalRefusal>),
+    Proposals(Vec<postio_model::proposal::Proposal>),
+    ProposalReview(
+        Result<
+            Box<postio_model::proposal::ProposalReview>,
+            postio_model::proposal::ProposalRefusal,
+        >,
+    ),
+    ProposalAccepted(Result<InvocationId, postio_model::proposal::ProposalRefusal>),
+    ProposalDismissed(Result<(), postio_model::proposal::ProposalRefusal>),
     /// The sentence is for the user.
     Failed(StoreError),
 }
@@ -905,4 +971,10 @@ mod tests {
 pub enum ImportFrom {
     File(std::path::PathBuf),
     Message(MessageId),
+}
+
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct PrintMessages {
+    pub subject: String,
+    pub messages: Vec<postio_ui::reader::thread::ThreadMessage>,
 }

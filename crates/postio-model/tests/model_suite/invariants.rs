@@ -1,4 +1,3 @@
-use chrono::{TimeZone, Utc};
 use postio_model::*;
 
 #[test]
@@ -14,7 +13,7 @@ fn a_new_entity_starts_unassigned() {
     let message = Message::new(
         AccountId::new(1),
         MailboxId::new(2),
-        postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(0, 0).unwrap()),
+        jiff::Timestamp::from_second(0).unwrap(),
     );
     assert!(!message.id.is_assigned());
     assert!(!message.is_persisted());
@@ -229,7 +228,7 @@ fn message_exposes_what_jwz_threading_needs() {
     let mut message = Message::new(
         AccountId::new(1),
         MailboxId::new(2),
-        postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(10, 0).unwrap()),
+        jiff::Timestamp::from_second(10).unwrap(),
     );
     message.rfc_message_id = Some(RfcMessageId::new("<c@x>"));
     message.in_reply_to = Some(RfcMessageId::new("<b@x>"));
@@ -262,20 +261,18 @@ fn message_convenience_accessors() {
     let mut message = Message::new(
         AccountId::new(1),
         MailboxId::new(2),
-        postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(10, 0).unwrap()),
+        jiff::Timestamp::from_second(10).unwrap(),
     );
     assert!(!message.has_attachments());
     assert_eq!(
         message.best_date(),
-        postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(10, 0).unwrap())
+        jiff::Timestamp::from_second(10).unwrap()
     );
 
-    message.date = Some(postio_model::chrono_bridge::to_timestamp(
-        Utc.timestamp_opt(5, 0).unwrap(),
-    ));
+    message.date = Some(jiff::Timestamp::from_second(5).unwrap());
     assert_eq!(
         message.best_date(),
-        postio_model::chrono_bridge::to_timestamp(Utc.timestamp_opt(5, 0).unwrap())
+        jiff::Timestamp::from_second(5).unwrap()
     );
 
     message.attachments.push(Attachment {

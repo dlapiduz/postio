@@ -61,12 +61,12 @@ expect  = "Return merges into the kept record and the last group follows; the co
 id      = "undo"
 command = "undo"
 check   = { notice.tone = "success" }
-expect  = "z, as the sheet's foot teaches, takes the merge back with the sheet still up: the toast says it was undone, the records are apart again in the list behind, and the group is back in the queue: the counter says two sets are left, as the strip does."
+expect  = "z, as the sheet's foot teaches, takes the merge back with the sheet still up: the toast says it was undone, the records are apart again in the list behind, and the sheet shows the group it brought back: the counter says two sets are left, as the strip does (#2289)."
 
 [[step]]
 id      = "again"
 command = "contact_show_mail"
-expect  = "Return merges the group on screen once more, and the one the undo brought back follows: one set left, in the counter and the strip."
+expect  = "Return merges the group the undo brought back once more, and the other follows: one set left, in the counter and the strip."
 
 [[step]]
 id      = "last"

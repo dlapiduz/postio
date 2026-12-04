@@ -112,9 +112,25 @@ impl Req {
             Req::ContactsOverview => "ContactsOverview",
             Req::ContactCard(_) => "ContactCard",
             Req::AgendaPage { .. } => "AgendaPage",
+            Req::Calendars => "Calendars",
+            Req::SetCalendarShown { .. } => "SetCalendarShown",
+            Req::SetCalendarDefault { .. } => "SetCalendarDefault",
+            Req::CalendarSync => "CalendarSync",
+            Req::SyncCalendarsNow => "SyncCalendarsNow",
+            Req::SetCalendarReminder { .. } => "SetCalendarReminder",
+            Req::SnoozeReminder { .. } => "SnoozeReminder",
+            Req::CalendarOffers => "CalendarOffers",
+            Req::TurnOnCalendars(_) => "TurnOnCalendars",
+            Req::TurnOffCalendars(_) => "TurnOffCalendars",
+            Req::OccurrencesIn { .. } => "OccurrencesIn",
+            Req::EventConflict(_) => "EventConflict",
+            Req::ResolveConflict { .. } => "ResolveConflict",
+            Req::Clashes(_) => "Clashes",
             Req::EventDetail(_) => "EventDetail",
             Req::CalendarWindow => "CalendarWindow",
             Req::SetCalendarWindow(_) => "SetCalendarWindow",
+            Req::LastPlace => "LastPlace",
+            Req::SetLastPlace(_) => "SetLastPlace",
             Req::EventSearch { .. } => "EventSearch",
             Req::ContactGroups => "ContactGroups",
             Req::ContactsSyncBringIn { .. } => "ContactsSyncBringIn",
@@ -164,6 +180,7 @@ impl Req {
             Req::SavedCounts { .. } => "SavedCounts",
             Req::MarkSeen(_) => "MarkSeen",
             Req::StoredBody(_) => "StoredBody",
+            Req::PrintMessages(_) => "PrintMessages",
             Req::ExportMessages(_) => "ExportMessages",
             Req::Account(_) => "Account",
             Req::Discover { .. } => "Discover",
@@ -194,6 +211,11 @@ impl Req {
             Req::StorageCeiling(_) => "StorageCeiling",
             Req::SaveAccount { .. } => "SaveAccount",
             Req::SweepPreview => "SweepPreview",
+            Req::Propose { .. } => "Propose",
+            Req::Proposals => "Proposals",
+            Req::ReviewProposal(_) => "ReviewProposal",
+            Req::AcceptProposal { .. } => "AcceptProposal",
+            Req::DismissProposal(_) => "DismissProposal",
             Req::RawSource(_) => "RawSource",
             Req::SourceView { .. } => "SourceView",
             Req::GnupgKeyring { .. } => "GnupgKeyring",
@@ -680,6 +702,183 @@ impl Client {
         .await
     }
 
+    pub async fn calendars(&self) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(Req::Calendars, "the calendars", only!(Resp::Calendars))
+            .await
+    }
+
+    pub async fn calendar_sync(
+        &self,
+    ) -> Result<Vec<postio_model::calendar::CalendarSync>, StoreError> {
+        self.read(
+            Req::CalendarSync,
+            "the calendars' sync",
+            only!(Resp::CalendarSync),
+        )
+        .await
+    }
+
+    pub async fn sync_calendars_now(
+        &self,
+    ) -> Result<Vec<postio_model::calendar::CalendarSync>, StoreError> {
+        self.read(
+            Req::SyncCalendarsNow,
+            "syncing the calendars",
+            only!(Resp::CalendarSync),
+        )
+        .await
+    }
+
+    pub async fn set_calendar_shown(
+        &self,
+        calendar: postio_model::ids::CalendarId,
+        shown: bool,
+    ) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(
+            Req::SetCalendarShown { calendar, shown },
+            "showing a calendar",
+            only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn set_calendar_reminder(
+        &self,
+        calendar: postio_model::ids::CalendarId,
+        minutes: Option<u32>,
+    ) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(
+            Req::SetCalendarReminder { calendar, minutes },
+            "a calendar's default reminder",
+            only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn snooze_reminder(
+        &self,
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::SnoozeReminder { event, starts, due },
+            "snoozing a reminder",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
+    pub async fn turn_off_calendars(
+        &self,
+        account: postio_model::ids::AccountId,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::TurnOffCalendars(account),
+            "turning an account's calendars off",
+            |answer| match answer {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
+    pub async fn calendar_offers(
+        &self,
+    ) -> Result<Vec<postio_model::calendar::CalendarOffer>, StoreError> {
+        self.read(
+            Req::CalendarOffers,
+            "the accounts' calendars",
+            only!(Resp::CalendarOffers),
+        )
+        .await
+    }
+
+    pub async fn turn_on_calendars(
+        &self,
+        asked: postio_model::calendar::TurnOn,
+    ) -> Result<Result<usize, postio_model::calendar::TurnOnRefusal>, StoreError> {
+        self.read(
+            Req::TurnOnCalendars(asked),
+            "turning on an account's calendars",
+            only!(Resp::TurnedOn),
+        )
+        .await
+    }
+
+    pub async fn set_calendar_default(
+        &self,
+        calendar: postio_model::ids::CalendarId,
+        default_for: Option<postio_model::calendar::CalendarDefault>,
+    ) -> Result<Vec<postio_model::calendar::Calendar>, StoreError> {
+        self.read(
+            Req::SetCalendarDefault {
+                calendar,
+                default_for,
+            },
+            "choosing a default calendar",
+            only!(Resp::Calendars),
+        )
+        .await
+    }
+
+    pub async fn occurrences_in(
+        &self,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
+        self.read(
+            Req::OccurrencesIn { from, to },
+            "what falls in a range",
+            only!(Resp::OccurrencesIn),
+        )
+        .await
+    }
+
+    pub async fn event_conflict(
+        &self,
+        event: postio_model::ids::EventId,
+    ) -> Result<Option<Box<postio_model::calendar::EventConflict>>, StoreError> {
+        self.read(
+            Req::EventConflict(event),
+            "an event's conflict",
+            only!(Resp::EventConflict),
+        )
+        .await
+    }
+
+    pub async fn resolve_conflict(
+        &self,
+        event: postio_model::ids::EventId,
+        resolution: postio_model::calendar::ConflictResolution,
+    ) -> Result<(), StoreError> {
+        self.read(
+            Req::ResolveConflict { event, resolution },
+            "settling an event's conflict",
+            |resp| match resp {
+                Resp::Done => Some(()),
+                _ => None,
+            },
+        )
+        .await
+    }
+
+    pub async fn clashes(
+        &self,
+        query: postio_model::calendar::ClashQuery,
+    ) -> Result<Vec<postio_model::calendar::RangeOccurrence>, StoreError> {
+        self.read(
+            Req::Clashes(query),
+            "what a time clashes with",
+            only!(Resp::Clashes),
+        )
+        .await
+    }
+
     pub async fn event_detail(
         &self,
         cursor: postio_model::calendar::AgendaCursor,
@@ -732,6 +931,17 @@ impl Client {
             |resp| matches!(resp, Resp::Done).then_some(()),
         )
         .await
+    }
+
+    pub async fn last_place(&self) -> Result<Option<postio_model::Resumed>, StoreError> {
+        self.read(Req::LastPlace, "the last place", only!(Resp::LastPlace))
+            .await
+    }
+
+    pub fn keep_last_place(&self, place: postio_model::LastPlace) {
+        let request = Req::SetLastPlace(place);
+        self.counts.record(request.family());
+        self.transport.post(request);
     }
 
     pub async fn contacts_filtered(
@@ -1543,6 +1753,19 @@ impl Client {
             .await
     }
 
+    pub async fn print_messages(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::PrintMessages, StoreError> {
+        self.read(
+            Req::PrintMessages(message),
+            "a conversation to print",
+            only!(Resp::PrintMessages),
+        )
+        .await
+        .map(|printed| *printed)
+    }
+
     pub async fn export_messages(
         &self,
         messages: Vec<(MessageId, std::path::PathBuf)>,
@@ -1722,6 +1945,68 @@ impl Client {
             backend,
         };
         self.done(request, "a saved account").await
+    }
+
+    pub async fn propose(
+        &self,
+        account: AccountId,
+        query: String,
+    ) -> Result<
+        Result<postio_model::proposal::Proposal, postio_model::proposal::ProposalRefusal>,
+        StoreError,
+    > {
+        self.read(
+            Req::Propose { account, query },
+            "a proposal",
+            only!(Resp::Proposed),
+        )
+        .await
+    }
+
+    pub async fn proposals(&self) -> Result<Vec<postio_model::proposal::Proposal>, StoreError> {
+        self.read(Req::Proposals, "the proposals", only!(Resp::Proposals))
+            .await
+    }
+
+    pub async fn review_proposal(
+        &self,
+        id: postio_model::ProposalId,
+    ) -> Result<
+        Result<postio_model::proposal::ProposalReview, postio_model::proposal::ProposalRefusal>,
+        StoreError,
+    > {
+        self.read(
+            Req::ReviewProposal(id),
+            "a proposal's review",
+            only!(Resp::ProposalReview),
+        )
+        .await
+        .map(|review| review.map(|review| *review))
+    }
+
+    pub async fn accept_proposal(
+        &self,
+        id: postio_model::ProposalId,
+        expect: u64,
+    ) -> Result<Result<InvocationId, postio_model::proposal::ProposalRefusal>, StoreError> {
+        self.read(
+            Req::AcceptProposal { id, expect },
+            "an accepted proposal",
+            only!(Resp::ProposalAccepted),
+        )
+        .await
+    }
+
+    pub async fn dismiss_proposal(
+        &self,
+        id: postio_model::ProposalId,
+    ) -> Result<Result<(), postio_model::proposal::ProposalRefusal>, StoreError> {
+        self.read(
+            Req::DismissProposal(id),
+            "a dismissed proposal",
+            only!(Resp::ProposalDismissed),
+        )
+        .await
     }
 
     pub async fn sweep_preview(&self) -> Result<u32, StoreError> {

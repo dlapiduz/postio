@@ -14,29 +14,67 @@ public enum WritingCommand {
 
 @MainActor
 public enum ComposeCommands {
-    /// The document lives in a `WKWebView` and the mark is script the surface runs, so the model
-    /// records the request and the view performs it (`postio_ui::compose::mark_script`).
+    /// Edits of the document, which the native surface asks `EditorDoc` for.
     nonisolated private static let marks = [
-        "bold", "italic", "heading_1", "bullet_list", "numbered_list", "quote_block",
+        "bold", "italic", "heading_1", "heading_2", "heading_3", "heading_4", "heading_5",
+        "heading_6", "normal_text", "bullet_list", "numbered_list", "quote_block", "strikethrough",
+        "inline_code", "code_block", "task_list", "toggle_task", "indent", "outdent", "divider",
+        "clear_formatting", "line_break",
     ]
+
+    nonisolated static let markdownOnly = ["table"]
 
     /// Held against the registry by `ComposeCommandsTests`: an id that is not a Composer command is
     /// a menu item that does the wrong thing.
     nonisolated public static var handled: [String] {
-        marks + [
-            "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
-            "attach_file", "schedule_send", "insert_image", "remind_if_no_reply",
+        marks + markdownOnly + [
+            "toggle_markdown_source", "attach_remote_image", "insert_link", "copy_fields", "send", "save_draft", "discard_draft",
+            "attach_file", "schedule_send", "insert_image", "remind_if_no_reply", "paste_markdown",
+            "code_language", "formatting",
         ]
     }
 
     /// `false` means not mine: `archive` in a compose window is the list's and must be left alone.
-    /// `session` is optional so the decision is testable; ids that need one do nothing without it.
+    /// `session` and `pasteboardText` are AppKit's or optional so the decision stays testable.
     @discardableResult
     public static func run(
         _ id: String,
         on composer: ComposeModel,
-        through session: PostioSession?
+        through session: PostioSession?,
+        pasteboardText: () -> String? = { nil }
     ) -> Bool {
+        if id == "attach_remote_image" {
+            let key = KeyCapSpelling.cap(session?.binding(for: id)) ?? ""
+            composer.attachRemote(nil, key: key, through: session)
+            return true
+        }
+        if id == "toggle_markdown_source" {
+            composer.toggleSource()
+            return true
+        }
+        if id == "paste_markdown" {
+            guard let text = pasteboardText(), !text.isEmpty else { return true }
+            if composer.sourceShown {
+                composer.pasteIntoSource(text)
+            } else {
+                composer.wantsPasteMarkdown(text)
+            }
+            return true
+        }
+        if id == "code_language" {
+            composer.wantsCodeLanguage()
+            return true
+        }
+        if id == "formatting" {
+            composer.wantsFormatting()
+            return true
+        }
+        if composer.formatSource(id) { return true }
+        if markdownOnly.contains(id) {
+            let key = KeyCapSpelling.cap(session?.binding(for: "toggle_markdown_source")) ?? ""
+            composer.sayInMarkdownView(id, key: key)
+            return true
+        }
         if marks.contains(id) {
             composer.applyMark(id)
             return true

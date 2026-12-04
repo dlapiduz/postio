@@ -567,3 +567,188 @@ async fn listed(backend: &MaildirBackend) -> Vec<String> {
         .map(|summary| summary.path)
         .collect()
 }
+
+#[tokio::test]
+async fn a_folder_counts_its_mail_in_cur_and_in_new() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+    backend.create_mailbox("Receipts").await.expect("create");
+    std::fs::write(
+        tree.path()
+            .join("Receipts")
+            .join("new")
+            .join("1770000009.M9.host"),
+        "Subject: unread\r\n\r\nnot seen yet\r\n",
+    )
+    .expect("deliver into new");
+
+    assert_eq!(
+        backend
+            .mailbox_message_count("Archive")
+            .await
+            .expect("count"),
+        0
+    );
+    assert_eq!(
+        backend
+            .mailbox_message_count("Receipts")
+            .await
+            .expect("count"),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_empty_folder_is_deleted_and_no_longer_listed() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+
+    backend.delete_mailbox("Archive").await.expect("delete");
+
+    assert_eq!(listed(&backend).await, ["INBOX"]);
+    assert!(!tree.path().join("Archive").exists());
+    backend
+        .delete_mailbox("Archive")
+        .await
+        .expect("a folder already gone is what the caller asked for");
+}
+
+#[tokio::test]
+async fn a_folder_holding_mail_is_not_deleted_with_it() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+
+    deliver(
+        &tree.path().join("Archive"),
+        "1770000010.M10.host",
+        "S",
+        "ada@example.com",
+        "Ada Lovelace",
+        "Kept",
+        "<kept@example.com>",
+    );
+    backend.create_mailbox("Lists").await.expect("create");
+    backend.create_mailbox("Lists/rust").await.expect("create");
+
+    for path in ["INBOX", "Archive", "Lists"] {
+        let outcome = backend.delete_mailbox(path).await;
+        assert!(
+            matches!(
+                outcome,
+                Err(postio_account::backend::BackendError::Rejected { .. })
+            ),
+            "{path}: mail or a subfolder would go with the folder: {outcome:?}"
+        );
+    }
+    assert_eq!(
+        listed(&backend).await,
+        ["INBOX", "Archive", "Lists", "Lists/rust"]
+    );
+    assert_eq!(all_of(&backend, "INBOX").await.len(), 3);
+}
+
+async fn listed_with_counts(backend: &MaildirBackend) -> Vec<(String, u32)> {
+    let mut counted = Vec::new();
+    for path in listed(backend).await {
+        let exists = backend.status(&path).await.expect("status").exists;
+        counted.push((path, exists));
+    }
+    counted.sort();
+    counted
+}
+
+fn projects_with_a_subfolder(root: &Path, projects: &Path, postio: &Path) {
+    make_maildir(root);
+    make_maildir(projects);
+    make_maildir(postio);
+    deliver(
+        projects,
+        "1770000004.M4.host",
+        "S",
+        "ada@example.com",
+        "Ada Lovelace",
+        "Plans",
+        "<plans@example.com>",
+    );
+    deliver(
+        postio,
+        "1770000005.M5.host",
+        "",
+        "grace@example.net",
+        "Grace Hopper",
+        "Design",
+        "<design@example.net>",
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_nested_folder_lists_under_its_new_path_with_its_mail_and_subfolders() {
+    let tree = tempfile::tempdir().expect("a temporary directory");
+    let root = tree.path();
+    projects_with_a_subfolder(
+        root,
+        &root.join("Projects"),
+        &root.join("Projects").join("Postio"),
+    );
+    let backend = opened(root).await;
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        listed_with_counts(&backend).await,
+        [
+            ("INBOX".to_owned(), 0),
+            ("Work".to_owned(), 1),
+            ("Work/Postio".to_owned(), 1),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn a_renamed_maildirpp_folder_takes_its_dotted_subfolders_along() {
+    let tree = tempfile::tempdir().expect("a temporary directory");
+    let root = tree.path();
+    projects_with_a_subfolder(
+        root,
+        &root.join(".Projects"),
+        &root.join(".Projects.Postio"),
+    );
+    let backend = opened(root).await;
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        listed_with_counts(&backend).await,
+        [
+            ("INBOX".to_owned(), 0),
+            ("Work".to_owned(), 1),
+            ("Work/Postio".to_owned(), 1),
+        ]
+    );
+    assert!(root.join(".Work.Postio").join("cur").is_dir());
+}
+
+#[tokio::test]
+async fn a_maildir_rename_onto_a_taken_name_is_refused_and_moves_nothing() {
+    let tree = tree();
+    let backend = opened(tree.path()).await;
+    backend.create_mailbox("Projects").await.expect("create");
+
+    let error = backend
+        .rename_mailbox("Projects", "Archive")
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(&error, BackendError::Rejected { command, reason } if command == "RENAME" && reason.contains("exists")),
+        "{error:?}"
+    );
+    assert_eq!(all_of(&backend, "Archive").await.len(), 0);
+    assert!(listed(&backend).await.contains(&"Projects".to_owned()));
+}

@@ -1,7 +1,6 @@
-//! Base versus branch: which storyboards a branch changed. "Changed" is about behaviour: runs are
-//! compared step by step on the plain frame's hash and the shared observation fields (research R8).
-//! The outline is not compared (it moves with focus and would read every focus change twice), nor
-//! the widget path and `app.*` (one toolkit's internals).
+//! Base versus branch: which storyboards a branch changed, step by step, on the plain frames'
+//! hashes (the main window's and any second window's) and the shared observation fields (R8). The
+//! outline (it moves with focus), the widget path and `app.*` (one toolkit's internals) are not.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::io;
@@ -11,7 +10,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::bundle::{Class, Classification};
 use crate::page::{self, Filmstrip};
-use crate::run::{Run, Status};
+use crate::run::{Run, Status, StepRun};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -77,8 +76,7 @@ pub fn compare(run: &str, base: Option<&Run>, branch: Option<&Run>) -> Compariso
         let diff = match (base.steps.get(n), branch.steps.get(n)) {
             (Some(b), Some(r)) => StepDiff {
                 step: r.step,
-                frame_changed: b.frame.as_ref().map(|f| &f.hash)
-                    != r.frame.as_ref().map(|f| &f.hash),
+                frame_changed: plain_hashes(b) != plain_hashes(r),
                 observation_changed: observation_diff(&b.observation, &r.observation),
                 status_changed: b.outcome != r.outcome || b.checks != r.checks,
             },
@@ -104,6 +102,10 @@ pub fn compare(run: &str, base: Option<&Run>, branch: Option<&Run>) -> Compariso
         comparison.kind = Kind::Changed;
     }
     comparison
+}
+
+fn plain_hashes(step: &StepRun) -> [Option<&str>; 2] {
+    [&step.frame, &step.second_window].map(|frame| frame.as_ref().map(|f| f.hash.as_str()))
 }
 
 fn observation_diff(
@@ -195,7 +197,7 @@ mod tests {
     use super::*;
     use crate::apply::App;
     use crate::fixtures::{run, write};
-    use crate::run::Frame;
+    use crate::run::{Frame, RunWriter};
 
     fn framed(mut r: Run) -> Run {
         for step in &mut r.steps {
@@ -225,6 +227,33 @@ mod tests {
         assert_eq!(c.steps.len(), 1);
         assert_eq!(c.steps[0].step, 2);
         assert!(c.steps[0].frame_changed);
+    }
+
+    #[test]
+    fn a_change_only_in_the_second_window_is_a_change_on_that_step() {
+        let mut base = framed(run("compose-detached", App::Focus, &[], 3));
+        base.steps[1].second_window = Some(Frame {
+            path: RunWriter::second_window(1),
+            hash: "composer-narrow".into(),
+        });
+        let mut branch = base.clone();
+        branch.steps[1].second_window.as_mut().unwrap().hash = "composer-wide".into();
+        let c = compare("focus/compose-detached/default", Some(&base), Some(&branch));
+        assert_eq!(c.kind, Kind::Changed);
+        assert_eq!(c.steps.iter().map(|s| s.step).collect::<Vec<_>>(), [1]);
+        assert!(c.steps[0].frame_changed);
+    }
+
+    #[test]
+    fn a_second_window_opening_or_closing_is_a_change() {
+        let base = framed(run("compose-detached", App::Focus, &[], 2));
+        let mut branch = base.clone();
+        branch.steps[1].second_window = Some(Frame {
+            path: RunWriter::second_window(1),
+            hash: "composer".into(),
+        });
+        let c = compare("focus/compose-detached/default", Some(&base), Some(&branch));
+        assert_eq!(c.kind, Kind::Changed);
     }
 
     #[test]

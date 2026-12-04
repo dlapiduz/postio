@@ -5,12 +5,12 @@
 //! Until a handler is connected the composer leaves the draft in place and says so on the status
 //! line, rather than lose the mail into an unconnected seam.
 
-pub mod editor;
+mod formatting;
+pub(crate) mod language;
 pub mod native;
-pub mod scheme;
 pub mod source_view;
 pub mod surface;
-pub mod web_process;
+mod table;
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
@@ -232,6 +232,10 @@ pub trait ComposerHost {
     fn add_action(&self, action: &gio::SimpleAction);
     fn connect_command(&self, handler: Box<dyn Fn(CommandId)>);
     fn keymap(&self) -> Keymap;
+    fn window_command(&self, _id: CommandId) -> bool {
+        false
+    }
+    fn fit_detached(&self, _window: &adw::Window) {}
 }
 
 /// Narrower than the main window: one message being written, not a mail client.
@@ -284,13 +288,13 @@ type RemoteImageHandler =
 #[derive(Clone, Debug, PartialEq, Eq)]
 enum RemoteState {
     Downloading,
-    Refused(String),
+    Refused { words: String, retry: bool },
 }
 
 type BlobLookup = Rc<RefCell<Option<Box<dyn Fn(&str) -> Option<(Vec<u8>, String)>>>>>;
 
-/// Synchronous and local, like `crate::reader::BlobSource`, because that is what a scheme handler
-/// can await.
+/// Synchronous and local, like `crate::reader::BlobSource`, because the surface draws an inline
+/// image while it lays the body out.
 type AttachmentBytes = Box<dyn Fn(&Attachment) -> Option<Vec<u8>>>;
 
 /// A handler that blocks reading a large file blocks the composer: slow work belongs on a task the
@@ -344,12 +348,16 @@ mod imp {
         /// holds a view over its record (ADR 0004 Q6, #347).
         pub body: Rc<dyn super::surface::ComposerSurface>,
         pub source: source_view::SourceView,
+        pub(crate) language: RefCell<Option<Rc<super::language::LanguagePicker>>>,
+        pub(crate) formatting: RefCell<Option<Rc<super::formatting::FormattingPicker>>>,
+        pub(crate) table: RefCell<Option<Rc<super::table::TablePicker>>>,
+        pub formatting_button: gtk::Button,
         pub source_toggle: gtk::ToggleButton,
         pub source_notice: gtk::Box,
         pub source_notice_label: gtk::Label,
         pub source_notice_undo: gtk::Button,
         pub source_typed: RefCell<Option<String>>,
-        pub format_toggles: [gtk::ToggleButton; 7],
+        pub format_toggles: [gtk::ToggleButton; 8],
         pub toolbar_caps: Cell<bool>,
         pub link_button: gtk::Button,
         pub image_button: gtk::Button,
@@ -508,6 +516,10 @@ mod imp {
                 fields: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 chrome: RefCell::default(),
                 chips: RefCell::default(),
+                language: RefCell::default(),
+                formatting: RefCell::default(),
+                table: RefCell::default(),
+                formatting_button: gtk::Button::new(),
             }
         }
     }
@@ -545,18 +557,6 @@ impl Default for Composer {
 impl Composer {
     pub fn new() -> Self {
         Self::default()
-    }
-
-    /// Safe to call more than once and a no-op once anything has been loaded, so it cannot discard
-    /// a draft.
-    /// The first load starts a WebKit web process, so call it on an idle turn once the window is up
-    /// (#1216).
-    pub fn warm(&self) {
-        self.imp().body.warm();
-    }
-
-    pub fn is_warm(&self) -> bool {
-        self.imp().body.is_warm()
     }
 
     pub fn open(&self, draft: Draft) {
@@ -613,7 +613,7 @@ impl Composer {
         self.set_visible(true);
         let continuing = starting_field(&self.imp().draft.borrow()) == Field::Body;
         if continuing {
-            self.imp().body.place_caret_end();
+            self.imp().body.place_caret_resumed();
         }
         self.focus_first();
 
@@ -1287,6 +1287,7 @@ impl Composer {
             }
         }
         self.set_visible(true);
+        holder.fit_detached(&host);
 
         // A forwarder to the main window's resolver, so `[keys]` reaches both containers and there
         // is one keymap.
@@ -1393,7 +1394,9 @@ impl Composer {
         // subscriber: with several composers open `Send` would send every draft (ADR 0034).
         match holder.command_for_key(key, state, &host) {
             Some(id) => {
-                self.dispatch(id);
+                if !holder.window_command(id) {
+                    self.dispatch(id);
+                }
                 glib::Propagation::Stop
             }
             None => holder.handle_key(key, state, &host),
@@ -1458,7 +1461,6 @@ impl Composer {
             CommandId::DiscardDraft if self.is_open() => self.request_discard(),
             CommandId::AttachFile if self.is_open() => self.open_file_chooser(),
             CommandId::InsertImage if self.is_open() => self.open_image_chooser(),
-            CommandId::DetachComposer if self.is_open() => self.toggle_detached(),
             CommandId::CopyFields if self.is_open() => self.toggle_copy_fields(),
             CommandId::Back if self.is_open() => {
                 self.close();
@@ -1472,18 +1474,26 @@ impl Composer {
                 self.set_status(REPLY_BLOCKED);
             }
             CommandId::ToggleMarkdownSource if self.is_open() => self.toggle_markdown_source(),
-            CommandId::AttachRemoteImage if self.is_open() => self.attach_remote(None),
+            CommandId::AttachRemoteImage if self.is_open() => {
+                let at_caret = (!self.imp().source.is_shown())
+                    .then(|| self.imp().body.remote_image_at_caret())
+                    .flatten();
+                self.attach_remote(at_caret);
+            }
+            CommandId::CodeLanguage if self.is_open() => self.open_code_language(),
+            CommandId::Formatting if self.is_open() => self.open_formatting(None),
+            CommandId::Table
+                if self.is_open()
+                    && !self.imp().source.is_shown()
+                    && self.imp().body.cell_at_caret().is_some() =>
+            {
+                self.open_table_picker();
+            }
+            CommandId::PasteMarkdown if self.is_open() && self.imp().source.is_shown() => {
+                self.imp().source.text_view().emit_paste_clipboard();
+            }
             id if self.is_open() && self.imp().source.is_shown() && self.edit_source(id) => {}
             id if self.is_open() && self.imp().body.command(id) => {}
-            id if self.is_open() && WAITS_FOR_MARKDOWN.contains(&id) => {
-                let keymap = self.keymap_now();
-                let key = hints::key(&keymap, CommandId::ToggleMarkdownSource).unwrap_or_default();
-                let words = postio_ui::compose::in_markdown_view_for_now(
-                    postio_core::registry::get(id).title,
-                    &key,
-                );
-                self.say_under_editor(&words);
-            }
             CommandId::Bold if self.is_open() => {
                 self.imp().body.format(surface::Format::Bold);
             }
@@ -1505,6 +1515,102 @@ impl Composer {
             CommandId::InsertLink if self.is_open() => self.request_link(),
             _ => {}
         }
+    }
+
+    pub fn open_picker(&self) -> Option<Rc<crate::widgets::pickers::Picker>> {
+        let imp = self.imp();
+        let language = imp
+            .language
+            .borrow()
+            .as_ref()
+            .map(|l| Rc::clone(l.picker()));
+        let formatting = imp
+            .formatting
+            .borrow()
+            .as_ref()
+            .map(|f| Rc::clone(f.picker()));
+        let table = imp.table.borrow().as_ref().map(|t| Rc::clone(t.picker()));
+        [language, formatting, table]
+            .into_iter()
+            .flatten()
+            .find(|picker| picker.is_open())
+    }
+
+    fn open_formatting(&self, from_button: Option<&gtk::Widget>) {
+        let imp = self.imp();
+        if imp.source.is_shown() {
+            return;
+        }
+        let picker = imp
+            .formatting
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let weak = self.downgrade();
+                formatting::FormattingPicker::new(&self.keymap_now(), move |id| {
+                    if let Some(composer) = weak.upgrade() {
+                        composer.dispatch(id);
+                    }
+                })
+            })
+            .clone();
+        let model = imp.body.format_picker();
+        match from_button {
+            Some(button) => picker.open(model, button, None),
+            None => {
+                let at = self.caret_in_composer();
+                picker.open(model, self.upcast_ref(), Some(&at));
+            }
+        }
+    }
+
+    fn open_table_picker(&self) {
+        let imp = self.imp();
+        let Some(cell) = imp.body.cell_at_caret() else {
+            return;
+        };
+        let picker = imp
+            .table
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                let weak = self.downgrade();
+                table::TablePicker::new(&self.keymap_now(), move |id| {
+                    if let Some(composer) = weak.upgrade() {
+                        composer.dispatch(id);
+                    }
+                })
+            })
+            .clone();
+        let at = self.caret_in_composer();
+        let alignment = imp.body.alignment_at_caret().unwrap_or_default();
+        picker.open(cell, alignment, self.upcast_ref(), Some(&at));
+    }
+
+    fn caret_in_composer(&self) -> gdk::Rectangle {
+        let body = self.imp().body.widget();
+        let caret = self.imp().body.caret_rect();
+        body.compute_point(
+            self,
+            &gtk::graphene::Point::new(caret.x() as f32, caret.y() as f32),
+        )
+        .map_or(caret, |at| {
+            gdk::Rectangle::new(at.x() as i32, at.y() as i32, caret.width(), caret.height())
+        })
+    }
+
+    fn open_code_language(&self) {
+        let imp = self.imp();
+        if imp.source.is_shown() || imp.body.code_language_at_caret().is_none() {
+            self.say_under_editor(postio_ui::format_picker::NOT_IN_A_CODE_BLOCK);
+            return;
+        }
+        let picker = imp
+            .language
+            .borrow_mut()
+            .get_or_insert_with(|| {
+                language::LanguagePicker::new(&self.keymap_now(), imp.body.clone())
+            })
+            .clone();
+        picker.open(self.upcast_ref());
     }
 
     fn build_remote_rows(&self) -> gtk::Box {
@@ -1580,17 +1686,23 @@ impl Composer {
         name.set_ellipsize(pango::EllipsizeMode::End);
         let meta = gtk::Label::new(Some(&match state {
             Some(RemoteState::Downloading) => postio_ui::compose::DOWNLOADING.to_owned(),
-            Some(RemoteState::Refused(words)) => words.clone(),
-            None => host.clone(),
+            Some(RemoteState::Refused { words, .. }) => words.clone(),
+            None => postio_ui::compose::remote_from(href),
         }));
         meta.add_css_class("postio-compose-label");
-        meta.add_css_class("dim-label");
+        if !matches!(state, Some(RemoteState::Refused { .. })) {
+            meta.add_css_class("dim-label");
+        }
         meta.set_hexpand(true);
         meta.set_xalign(0.0);
         meta.set_wrap(true);
         let download = gtk::Button::new();
+        let press = match state {
+            Some(RemoteState::Refused { retry: true, .. }) => postio_ui::focus_state::TRY_AGAIN,
+            _ => postio_ui::compose::DOWNLOAD_AND_ATTACH,
+        };
         download.set_child(Some(&keyhint::labelled(
-            postio_ui::compose::DOWNLOAD_AND_ATTACH,
+            press,
             (!key.is_empty()).then_some(key),
         )));
         download.add_css_class("postio-compose-remote-download");
@@ -1674,6 +1786,7 @@ impl Composer {
                 else {
                     return;
                 };
+                imp.draft.borrow_mut().attachments.push(attachment);
                 if imp.source.is_shown() {
                     let text = imp.source.text();
                     let from = format!("]({})", href.as_str());
@@ -1690,23 +1803,25 @@ impl Composer {
                 } else {
                     let mut document = imp.body.document();
                     if document.attach_remote(href, &content_id) {
-                        imp.body.show_at(document, None);
+                        let body = imp.body.clone();
+                        imp.body
+                            .caret(Box::new(move |at| body.show_at(document, at.as_ref())));
                     }
                 }
-                imp.draft.borrow_mut().attachments.push(attachment);
                 self.render_attachments();
             }
             Err(refusal) => {
-                let key = hints::key(&self.keymap_now(), CommandId::AttachRemoteImage)
-                    .unwrap_or_default();
                 let words = postio_ui::compose::remote_refusal(
                     &refusal,
                     &postio_ui::compose::remote_host(href.as_str()),
-                    &key,
                 );
-                imp.remote_state
-                    .borrow_mut()
-                    .insert(href.as_str().to_owned(), RemoteState::Refused(words));
+                imp.remote_state.borrow_mut().insert(
+                    href.as_str().to_owned(),
+                    RemoteState::Refused {
+                        words,
+                        retry: refusal.retryable(),
+                    },
+                );
             }
         }
         self.refresh();
@@ -1742,6 +1857,33 @@ impl Composer {
         self.document().remote_images().len()
     }
 
+    pub fn pictures_drawn(&self) -> Vec<String> {
+        fn walk(widget: &gtk::Widget, out: &mut Vec<String>) {
+            if let Some(picture) = widget.downcast_ref::<gtk::Picture>() {
+                out.push(match picture.paintable() {
+                    Some(_) => format!("{}x{}", picture.width(), picture.height()),
+                    None => "empty".to_owned(),
+                });
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                walk(&next, out);
+                child = next.next_sibling();
+            }
+        }
+        let mut out = Vec::new();
+        walk(&self.imp().body.widget(), &mut out);
+        out
+    }
+
+    #[doc(hidden)]
+    pub fn remote_row_notes(&self) -> Vec<String> {
+        self.test_remote_rows()
+            .into_iter()
+            .map(|(_, words)| words)
+            .collect()
+    }
+
     #[doc(hidden)]
     pub fn test_remote_rows(&self) -> Vec<(String, String)> {
         let imp = self.imp();
@@ -1752,8 +1894,8 @@ impl Composer {
             .map(|(href, alt)| {
                 let words = match states.get(href.as_str()) {
                     Some(RemoteState::Downloading) => postio_ui::compose::DOWNLOADING.to_owned(),
-                    Some(RemoteState::Refused(words)) => words.clone(),
-                    None => postio_ui::compose::remote_host(href.as_str()),
+                    Some(RemoteState::Refused { words, .. }) => words.clone(),
+                    None => postio_ui::compose::remote_from(href.as_str()),
                 };
                 (alt, words)
             })
@@ -1818,6 +1960,7 @@ impl Composer {
         imp.source_toggle.set_active(true);
         self.hide_source_notice();
         imp.source.text_view().grab_focus();
+        self.refresh();
     }
 
     fn close_source(&self) {
@@ -1826,17 +1969,7 @@ impl Composer {
         let caret = imp.source.selection().end;
         let returned = postio_ui::editor::source::close(&text, &imp.source.quotes(), Some(caret));
         self.hide_source();
-        // A document the view only rewrote is the same document (FR-024).
-        let before = imp.body.document();
-        let room = postio_ui::editor::source::typing_room(&before);
-        let unroomed = postio_body::Document {
-            blocks: before.blocks[room..].to_vec(),
-        };
-        let document = if postio_body::markdown::normalize(unroomed) == returned.document {
-            before
-        } else {
-            returned.document
-        };
+        let document = postio_ui::editor::source::kept(imp.body.document(), returned.document);
         imp.body.show_at(document, returned.caret.as_ref());
         match postio_ui::compose::narrowed_notice(returned.lost) {
             Some(words) => {
@@ -1907,39 +2040,28 @@ impl Composer {
         imp.source_notice.clone()
     }
 
+    fn body_key_command(&self, key: gdk::Key, state: gdk::ModifierType) -> Option<CommandId> {
+        let chord = crate::keys::chord(key, state)?;
+        if chord.survives_text_entry() || matches!(chord.key, postio_ui::keymap::Key::Char(_)) {
+            return None;
+        }
+        let action = self
+            .keymap_now()
+            .command_for(postio_core::Context::Composer, &chord.to_string())?;
+        BODY_KEY_COMMANDS
+            .into_iter()
+            .find(|id| postio_core::ActionId::from(*id) == action)
+    }
+
     fn edit_source(&self, id: CommandId) -> bool {
-        use postio_ui::editor::markdown_edit as edit;
         let imp = self.imp();
         let text = imp.source.text();
-        let at = imp.source.selection();
-        let heading = |level: u8| edit::heading(&text, at.clone(), level);
-        let result = match id {
-            CommandId::Bold => edit::wrap(&text, at, "**", "**"),
-            CommandId::Italic => edit::wrap(&text, at, "*", "*"),
-            CommandId::Strikethrough => edit::strikethrough(&text, at),
-            CommandId::InlineCode => edit::inline_code(&text, at),
-            CommandId::InsertLink => edit::link(&text, at),
-            CommandId::Heading1 => heading(1),
-            CommandId::Heading2 => heading(2),
-            CommandId::Heading3 => heading(3),
-            CommandId::Heading4 => heading(4),
-            CommandId::Heading5 => heading(5),
-            CommandId::Heading6 => heading(6),
-            CommandId::NormalText => edit::normal_text(&text, at),
-            CommandId::BulletList => edit::toggle_prefix(&text, at, "- "),
-            CommandId::NumberedList => edit::toggle_prefix(&text, at, "1. "),
-            CommandId::QuoteBlock => edit::toggle_prefix(&text, at, "> "),
-            CommandId::CodeBlock => edit::code_block(&text, at),
-            CommandId::TaskList => edit::task_list(&text, at),
-            CommandId::ToggleTask => edit::toggle_task(&text, at),
-            CommandId::Indent => edit::indent(&text, at),
-            CommandId::Outdent => edit::outdent(&text, at),
-            CommandId::Divider => edit::divider(&text, at),
-            CommandId::Table => edit::table(&text, at),
-            CommandId::ClearFormatting => edit::clear_formatting(&text, at),
-            _ => return false,
+        let Some(edit) =
+            postio_ui::editor::markdown_edit::for_command(id, &text, imp.source.selection())
+        else {
+            return false;
         };
-        imp.source.apply(result);
+        imp.source.apply(edit);
         true
     }
 
@@ -2071,25 +2193,6 @@ impl Composer {
         }
         imp.attach_button.set_visible(!framed);
         imp.attach_hint.set_visible(!framed);
-    }
-
-    /// Colours are read from probes wearing the reader's `.postio-flow-*` classes, so none is
-    /// written in Rust and the body follows the host's light and dark.
-    pub fn flow_in_column(&self) {
-        let Some(column) = self.child().and_downcast::<gtk::Box>() else {
-            return;
-        };
-        let mut probes = Vec::new();
-        for (variable, class) in std::iter::once((editor::GROUND, "postio-flow-ground"))
-            .chain(crate::reader::view::FLOW_PALETTE)
-        {
-            let probe = gtk::Box::new(gtk::Orientation::Horizontal, 0);
-            probe.add_css_class(class);
-            probe.set_accessible_role(gtk::AccessibleRole::Presentation);
-            column.append(&probe);
-            probes.push((variable, probe.upcast::<gtk::Widget>()));
-        }
-        self.imp().body.flow_in(probes);
     }
 
     pub fn add_field_row(&self, row: &impl IsA<gtk::Widget>) {
@@ -2306,7 +2409,15 @@ impl Composer {
     fn remove_attachment(&self, index: usize) {
         let imp = self.imp();
         if index < imp.draft.borrow().attachments.len() {
-            imp.draft.borrow_mut().attachments.remove(index);
+            let gone = imp.draft.borrow_mut().attachments.remove(index);
+            if let Some(content_id) = gone
+                .content_id
+                .as_deref()
+                .filter(|_| is_inline_picture(&gone))
+                .and_then(postio_body::ContentId::parse)
+            {
+                imp.body.remove_image(&content_id);
+            }
         }
         self.render_attachments();
         self.refresh();
@@ -2374,11 +2485,16 @@ impl Composer {
         name.set_hexpand(true);
         name.set_ellipsize(pango::EllipsizeMode::Middle);
 
-        let meta_text = postio_ui::compose::attachment_note(
-            &postio_ui::format::human_size(attachment.size),
-            attachment.size >= LARGE_ATTACHMENT_BYTES,
-            downloading,
-        );
+        let size = postio_ui::format::human_size(attachment.size);
+        let meta_text = if is_inline_picture(attachment) {
+            postio_ui::compose::inline_attachment_note(&size)
+        } else {
+            postio_ui::compose::attachment_note(
+                &size,
+                attachment.size >= LARGE_ATTACHMENT_BYTES,
+                downloading,
+            )
+        };
         let meta = gtk::Label::new(Some(&meta_text));
         meta.add_css_class("postio-compose-label");
         meta.add_css_class("dim-label");
@@ -2457,7 +2573,7 @@ impl Composer {
             }
         }
         imp.subject.set_text(&draft.subject);
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         // A different draft is a different history: `load` clears the Editor's so undo cannot cross
         // the swap.
         imp.held.take();
@@ -2698,8 +2814,8 @@ impl Composer {
                 move |_| composer.body_edited()
             ));
 
-        // At CAPTURE phase on purpose: WebKit keeps its own undo on a contenteditable surface, and
-        // letting the keystroke through would run two histories against one document.
+        // At CAPTURE phase on purpose: the text view binds these keys too, and letting the
+        // keystroke through would run a second history against one document.
         let editing = gtk::EventControllerKey::new();
         editing.set_propagation_phase(gtk::PropagationPhase::Capture);
         editing.connect_key_pressed(glib::clone!(
@@ -2708,6 +2824,10 @@ impl Composer {
             #[upgrade_or]
             glib::Propagation::Proceed,
             move |_, key, _, state| {
+                if let Some(id) = composer.body_key_command(key, state) {
+                    composer.dispatch(id);
+                    return glib::Propagation::Stop;
+                }
                 if !state.contains(gdk::ModifierType::CONTROL_MASK) {
                     return glib::Propagation::Proceed;
                 }
@@ -2716,8 +2836,8 @@ impl Composer {
                     gdk::Key::z if !shift => composer.undo_edit(),
                     gdk::Key::z | gdk::Key::Z if shift => composer.redo_edit(),
                     gdk::Key::y => composer.redo_edit(),
-                    // A paste whose clipboard holds pixels is ours: WebKit would write an
-                    // unresolvable fake URL into the DOM (#341).
+                    // A paste whose clipboard holds pixels is ours: the image must become a part
+                    // the body can reference (#341).
                     gdk::Key::v if !shift => {
                         if composer.paste_image() {
                             glib::Propagation::Stop
@@ -2902,6 +3022,18 @@ impl Composer {
         ));
         toolbar.append(&imp.attach_button);
 
+        style_toolbar_button(
+            &imp.formatting_button,
+            CommandId::Formatting,
+            "postio-toolbar-formatting",
+        );
+        imp.formatting_button.connect_clicked(glib::clone!(
+            #[weak(rename_to = composer)]
+            self,
+            move |button| composer.open_formatting(Some(button.upcast_ref()))
+        ));
+        toolbar.append(&imp.formatting_button);
+
         let spacer = gtk::Box::new(gtk::Orientation::Horizontal, 0);
         spacer.set_hexpand(true);
         toolbar.append(&spacer);
@@ -2924,10 +3056,11 @@ impl Composer {
                 state.bold,
                 state.italic,
                 state.strikethrough,
-                state.heading_1,
                 state.bullet_list,
                 state.numbered_list,
+                state.task_list,
                 state.quote_block,
+                state.inline_code,
             ];
             for (button, active) in toggles.iter().zip(states) {
                 button.set_active(active);
@@ -2938,9 +3071,34 @@ impl Composer {
         bin.set_width_request(TOOLBAR_ICONS_ONLY);
         bin.set_height_request(26);
         bin.set_child(Some(&toolbar));
-        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+        let crowded = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
             adw::BreakpointConditionLengthType::MaxWidth,
             f64::from(TOOLBAR_WITH_CAPS - 1),
+            adw::LengthUnit::Px,
+        ));
+        for (signal, shown) in [("apply", false), ("unapply", true)] {
+            crowded.connect_local(
+                signal,
+                false,
+                glib::clone!(
+                    #[weak(rename_to = composer)]
+                    self,
+                    #[upgrade_or]
+                    None,
+                    move |_| {
+                        let imp = composer.imp();
+                        for button in [&imp.link_button, &imp.image_button, &imp.attach_button] {
+                            button.set_visible(shown);
+                        }
+                        None
+                    }
+                ),
+            );
+        }
+        bin.add_breakpoint(crowded);
+        let narrow = adw::Breakpoint::new(adw::BreakpointCondition::new_length(
+            adw::BreakpointConditionLengthType::MaxWidth,
+            f64::from(TOOLBAR_CAPS_CROWDED - 1),
             adw::LengthUnit::Px,
         ));
         for (signal, caps) in [("apply", false), ("unapply", true)] {
@@ -2999,6 +3157,7 @@ impl Composer {
             imp.link_button.clone(),
             imp.image_button.clone(),
             imp.attach_button.clone(),
+            imp.formatting_button.clone(),
             imp.source_toggle.clone().upcast(),
         ]);
         buttons
@@ -3177,6 +3336,24 @@ impl Composer {
         imp.send.set_child(Some(&child(0)));
         imp.schedule_send.set_child(Some(&child(1)));
         imp.save.set_child(Some(&child(2)));
+        let weak = self.downgrade();
+        imp.body.set_remote_press(
+            hints::key(keymap, CommandId::AttachRemoteImage),
+            Box::new(move |href| {
+                if let Some(composer) = weak.upgrade() {
+                    composer.attach_remote(Some(href));
+                }
+            }),
+        );
+        if let Some(language) = imp.language.borrow().as_ref() {
+            language.picker().set_keymap(keymap);
+        }
+        if let Some(formatting) = imp.formatting.borrow().as_ref() {
+            formatting.set_keymap(keymap);
+        }
+        if let Some(table) = imp.table.borrow().as_ref() {
+            table.set_keymap(keymap);
+        }
 
         let faces = FORMAT_TOGGLES
             .iter()
@@ -3343,8 +3520,11 @@ impl Composer {
     }
 
     #[doc(hidden)]
-    pub fn test_body_eval(&self, script: &str) -> String {
-        self.imp().body.test_eval(script)
+    pub fn test_caret_to_end(&self) {
+        if let Some(view) = self.imp().body.widget().downcast_ref::<gtk::TextView>() {
+            let buffer = view.buffer();
+            buffer.place_cursor(&buffer.end_iter());
+        }
     }
 
     #[doc(hidden)]
@@ -3472,36 +3652,44 @@ impl Composer {
         self.imp().cc.set_text(text);
     }
 
+    pub fn attachment_notes(&self) -> Vec<String> {
+        let mut notes = Vec::new();
+        let mut row = self.imp().attachments_list.row_at_index(0);
+        let mut index = 0;
+        while let Some(this) = row {
+            if let Some(face) = this.child() {
+                let mut part = face.first_child();
+                while let Some(widget) = part {
+                    if widget.has_css_class("dim-label")
+                        && let Some(label) = widget.downcast_ref::<gtk::Label>()
+                    {
+                        notes.push(label.label().to_string());
+                    }
+                    part = widget.next_sibling();
+                }
+            }
+            index += 1;
+            row = self.imp().attachments_list.row_at_index(index);
+        }
+        notes
+    }
+
     #[doc(hidden)]
     pub fn test_remove_attachment(&self, index: usize) {
         self.remove_attachment(index);
     }
 }
 
-/// The formatting commands only the Markdown view makes for now: in the rich view each says where
-/// it is, never nothing (FR-029).
-const WAITS_FOR_MARKDOWN: [CommandId; 16] = [
-    CommandId::Heading2,
-    CommandId::Heading3,
-    CommandId::Heading4,
-    CommandId::Heading5,
-    CommandId::Heading6,
-    CommandId::NormalText,
-    CommandId::Strikethrough,
-    CommandId::InlineCode,
-    CommandId::CodeBlock,
-    CommandId::TaskList,
-    CommandId::ToggleTask,
-    CommandId::Indent,
-    CommandId::Outdent,
-    CommandId::Divider,
-    CommandId::Table,
-    CommandId::ClearFormatting,
-];
+fn is_inline_picture(attachment: &Attachment) -> bool {
+    attachment.disposition == postio_model::attachment::Disposition::Inline
+        && attachment.content_id.is_some()
+}
+
+const BODY_KEY_COMMANDS: [CommandId; 1] = [CommandId::LineBreak];
 
 const NARROW_SOURCE: i32 = 760;
 
-const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
+const FORMAT_TOGGLES: [(CommandId, &str, &str); 8] = [
     (
         CommandId::Bold,
         "format-text-bold-symbolic",
@@ -3518,11 +3706,6 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
         "postio-toolbar-strikethrough",
     ),
     (
-        CommandId::Heading1,
-        "postio-heading-symbolic",
-        "postio-toolbar-heading",
-    ),
-    (
         CommandId::BulletList,
         "view-list-bullet-symbolic",
         "postio-toolbar-bullet-list",
@@ -3533,19 +3716,31 @@ const FORMAT_TOGGLES: [(CommandId, &str, &str); 7] = [
         "postio-toolbar-numbered-list",
     ),
     (
+        CommandId::TaskList,
+        "checkbox-checked-symbolic",
+        "postio-toolbar-task-list",
+    ),
+    (
         CommandId::QuoteBlock,
         "format-indent-more-symbolic",
         "postio-toolbar-quote-block",
     ),
+    (
+        CommandId::InlineCode,
+        "postio-code-symbolic",
+        "postio-toolbar-inline-code",
+    ),
 ];
 
-const TOOLBAR_WITH_CAPS: i32 = 720;
+const TOOLBAR_WITH_CAPS: i32 = 1040;
+const TOOLBAR_CAPS_CROWDED: i32 = 760;
 const TOOLBAR_ICONS_ONLY: i32 = 360;
 
-const TOOLS: [(CommandId, &str); 4] = [
+const TOOLS: [(CommandId, &str); 5] = [
     (CommandId::InsertLink, "insert-link-symbolic"),
     (CommandId::InsertImage, "insert-image-symbolic"),
     (CommandId::AttachFile, "mail-attachment-symbolic"),
+    (CommandId::Formatting, "format-text-rich-symbolic"),
     (CommandId::ToggleMarkdownSource, "text-x-generic-symbolic"),
 ];
 
@@ -3917,16 +4112,6 @@ impl Completion {
     }
 }
 
-/// HTML is the record (ADR 0004 Q3), so a draft that has one is parsed from it; the text half
-/// covers older drafts and plain messages.
-fn document_of(body: &MessageBody) -> postio_body::Document {
-    match (&body.html, &body.text) {
-        (Some(html), _) => postio_body::parse(html),
-        (None, Some(text)) => postio_body::Document::from_text(text),
-        (None, None) => postio_body::Document::new(),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -4285,7 +4470,7 @@ mod tests {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         let draft = reply_draft(CommandId::Reply, &source, &account).expect("a reply");
 
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         let quoted = document
             .blocks
             .iter()
@@ -4335,7 +4520,7 @@ mod tests {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         let draft = reply_draft(CommandId::Reply, &source, &account).expect("a reply");
 
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         let quoted = document
             .blocks
             .iter()
@@ -4374,7 +4559,7 @@ mod tests {
         let account = Account::new("Test", EmailAddress::new(None::<String>, "you@example.net"));
         let draft = reply_draft(CommandId::Reply, &source, &account).expect("a reply");
 
-        let document = document_of(&draft.body);
+        let document = postio_body::draft_document(&draft.body);
         let quoted = document
             .blocks
             .iter()
@@ -4555,12 +4740,8 @@ mod tests {
     #[test]
     fn a_rebind_in_keys_reaches_the_action_row() {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("send".to_string(), "mod+Return".to_string());
-        overrides
-            .overrides_mut()
-            .insert("save_draft".to_string(), "mod+w".to_string());
+        overrides.set("send", "mod+Return");
+        overrides.set("save_draft", "mod+w");
 
         let keys = keys_of(&Keymap::resolve(&overrides));
         assert_eq!(keys[2], Some("ctrl+w".to_string()), "Save draft rebound");
@@ -4577,9 +4758,7 @@ mod tests {
         // emptied, but `save_draft` has one key.
         // An explicit `[keys]` entry outranks a default.
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert("send".to_string(), "mod+s".to_string());
+        overrides.set("send", "mod+s");
 
         let keys = keys_of(&Keymap::resolve(&overrides));
         assert_eq!(

@@ -325,7 +325,7 @@ impl FilingPass for FilesThenFails {
                 reason: FilterReason::Promotion,
                 source: None,
                 layer: FilterLayer::Header,
-                decided_at: postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+                decided_at: jiff::Timestamp::now(),
             })
             .await?;
         Err(postio_storage::Error::NotPersisted {

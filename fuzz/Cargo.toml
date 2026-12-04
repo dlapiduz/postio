@@ -25,7 +25,7 @@ postio-model = { path = "../crates/postio-model" }
 postio-body = { path = "../crates/postio-body" }
 postio-search = { path = "../crates/postio-search" }
 postio-signature = { path = "../crates/postio-signature" }
-chrono = { version = "0.4", default-features = false, features = ["clock"] }
+jiff = "1"
 
 # Only the property tests read the `.eml` corpus; the fuzz binaries are built
 # without dev-dependencies, so `test-corpus` stays out of their graph and the

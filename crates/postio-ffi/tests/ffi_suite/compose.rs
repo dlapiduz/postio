@@ -289,12 +289,6 @@ async fn taking_an_attachment_off_leaves_the_rest_alone() {
 
 const PIXELS: &[u8] = b"\x89PNG\r\n\x1a\nnot really a picture";
 
-fn inserted_id(script: &str) -> String {
-    let start = script.find("postio-cid:").expect("the script names a part") + "postio-cid:".len();
-    let end = start + script[start..].find('"').expect("a closing quote");
-    script[start..end].replace("%40", "@")
-}
-
 #[tokio::test(flavor = "multi_thread")]
 async fn inserting_an_image_puts_a_part_on_the_draft_and_a_picture_at_the_caret() {
     let (session, _, _) = a_message_to_answer().await;
@@ -314,12 +308,8 @@ async fn inserting_an_image_puts_a_part_on_the_draft_and_a_picture_at_the_caret(
         inserted.draft.id > 0,
         "and the draft was saved, so the picture survives the window closing"
     );
-    assert!(
-        inserted.script.contains("insertHTML"),
-        "{}",
-        inserted.script
-    );
-    let content_id = inserted_id(&inserted.script);
+    assert_eq!(inserted.alt, "inline-image.png", "{inserted:?}");
+    let content_id = inserted.content_id.clone();
     let part = session
         .resolve_draft_cid(inserted.draft.id, content_id.clone())
         .await
@@ -346,7 +336,7 @@ async fn a_draft_resolves_only_its_own_pictures() {
         .await
         .expect("saved");
 
-    let content_id = inserted_id(&mine.script);
+    let content_id = mine.content_id.clone();
     assert!(
         session
             .resolve_draft_cid(other.id, content_id)
@@ -395,7 +385,7 @@ async fn the_inserted_picture_survives_the_draft_being_saved() {
         )
         .await
         .expect("it inlines");
-    let content_id = inserted_id(&inserted.script);
+    let content_id = inserted.content_id.clone();
     let src = format!("postio-cid:{}", content_id.replace('@', "%40"));
     inserted.draft.rich = true;
     inserted.draft.body_html = Some(format!(
@@ -567,32 +557,6 @@ async fn a_paste_comes_back_as_the_dialect_and_as_plain_text() {
         "element form was not normalised"
     );
     assert_eq!(pasted.text.trim(), "Hello there.");
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn the_editing_bridge_crosses_so_the_two_composers_run_one_dialect() {
-    // The script decides `<p>` vs `<div>`; a macOS copy would be a second dialect that still
-    // round-trips.
-    let (session, _, _) = a_message_to_answer().await;
-    assert_eq!(session.editor_script(), postio_ui::compose::editor_script());
-    assert!(
-        session
-            .editor_script()
-            .contains("defaultParagraphSeparator"),
-        "the setting that pins the dialect is not in what crossed"
-    );
-    // The body reads `POSTIO_MARKDOWN` without defining it, so a frontend given the body alone
-    // throws in a WebView where nothing hears it.
-    assert!(
-        session.editor_script().contains("const POSTIO_MARKDOWN"),
-        "the markdown table did not cross, so the script cannot run"
-    );
-    assert!(
-        session
-            .editor_script()
-            .contains(r#"marker: "**", command: "bold""#),
-        "the table crossed empty"
-    );
 }
 
 #[tokio::test(flavor = "multi_thread")]

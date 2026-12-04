@@ -84,6 +84,7 @@ impl Rows for List {
             marker: None,
             copies: Vec::new(),
             muted: None,
+            blocked: false,
         }))
     }
 }

@@ -48,8 +48,16 @@ struct Inner {
     treatments_moved: std::sync::atomic::AtomicBool,
     asked_bodies: Arc<reading::AskedBodies>,
     links: Arc<reading::Links>,
+    calendars: postio_session::calendar_sync::Polling,
+    places: Arc<LatestPlaceWins>,
     #[cfg(test)]
     searches_in_flight: AtomicU64,
+}
+
+#[derive(Default)]
+struct LatestPlaceWins {
+    asked: AtomicU64,
+    landed: tokio::sync::Mutex<u64>,
 }
 
 #[cfg(test)]
@@ -421,6 +429,10 @@ impl Host {
         Ok(host)
     }
 
+    pub fn read_config_at(&self, path: std::path::PathBuf) {
+        *self.inner.config_path.lock().expect("never poisoned") = Some(path);
+    }
+
     /// A wiring whose events go to a single reader rather than a hub still has its store served;
     /// its clients hear only what their own commands say about themselves.
     pub fn over(wiring: Wiring) -> Host {
@@ -431,6 +443,14 @@ impl Host {
     fn serving(wiring: Wiring, hub: EventSink, bridge: Option<Bridge>) -> Host {
         let (queue, commands) = async_channel::unbounded::<Queued>();
         let engines = Engines::default();
+        let calendars = postio_session::calendar_sync::spawn(
+            wiring.database.clone(),
+            wiring.calendars.backends(),
+            hub.clone(),
+            false,
+            Arc::new(jiff::Timestamp::now),
+            &wiring.runtime,
+        );
         let inner = Arc::new(Inner {
             wiring,
             hub,
@@ -448,8 +468,21 @@ impl Host {
             oauth_offers: Mutex::new(HashMap::new()),
             sign_ins: Mutex::new(HashMap::new()),
             links: Arc::default(),
+            calendars,
+            places: Arc::default(),
             #[cfg(test)]
             searches_in_flight: AtomicU64::new(0),
+        });
+        let connecting = Arc::clone(&inner);
+        inner.runtime().spawn(async move {
+            let wiring = &connecting.wiring;
+            let connected = wiring
+                .calendars
+                .load(&wiring.database, wiring.secrets.as_ref())
+                .await;
+            if connected > 0 {
+                connecting.calendars.sync_now();
+            }
         });
         let pump = Arc::clone(&inner);
         inner.runtime().spawn(async move {
@@ -767,8 +800,16 @@ impl Inner {
                 drafts: compose::DraftWriter::spawn(self.wiring.database.clone(), self.runtime()),
             },
         );
+        self.calendars.shown(self.window().is_some());
         tracing::info!(client = id.0, ?kind, "a frontend connected");
         (id, events)
+    }
+
+    async fn calendar_sync(&self) -> Resp {
+        match calendar::calendar_sync(&self.wiring.database, &self.calendars.troubles()).await {
+            Ok(sync) => Resp::CalendarSync(sync),
+            Err(error) => Resp::Failed(error),
+        }
     }
 
     fn leave(&self, client: ClientId) {
@@ -779,6 +820,7 @@ impl Inner {
             }
             tracing::info!(client = client.0, kind = ?entry.kind, "a frontend left");
         }
+        self.calendars.shown(self.window().is_some());
     }
 
     /// Commands answer in order: two keystrokes must run in order, and spawning each would let the
@@ -813,6 +855,22 @@ impl Inner {
                 self.wiring.store.note_removed(mailbox, messages);
                 InOrder::Answered(Resp::Done)
             }
+            Req::SetLastPlace(place) => {
+                let turn = self.places.asked.fetch_add(1, Ordering::SeqCst) + 1;
+                let places = Arc::clone(&self.places);
+                let database = self.wiring.database.clone();
+                InOrder::Pending(Box::pin(async move {
+                    let mut landed = places.landed.lock().await;
+                    if *landed > turn {
+                        return Resp::Done;
+                    }
+                    *landed = turn;
+                    match postio_session::last_place::set_last_place(&database, place).await {
+                        Ok(()) => Resp::Done,
+                        Err(error) => Resp::Failed(error),
+                    }
+                }))
+            }
             Req::SaveDraft { generation, draft } => {
                 let Some(entry) = self.entry(client) else {
                     return InOrder::Answered(Resp::Stopped);
@@ -831,12 +889,7 @@ impl Inner {
                     return InOrder::Answered(Resp::Stopped);
                 };
                 let account = draft.account_id;
-                let queued = entry.drafts.send(
-                    generation,
-                    *draft,
-                    at.map(postio_model::chrono_bridge::from_timestamp)
-                        .map(postio_model::chrono_bridge::to_timestamp),
-                );
+                let queued = entry.drafts.send(generation, *draft, at);
                 // The row left Drafts for the Outbox, so everybody's list moved: the news goes to
                 // the hub.
                 let hub = self.hub.clone();
@@ -946,6 +999,7 @@ impl Inner {
             | Req::SendTracked(..)
             | Req::SendMatching { .. }
             | Req::NoteRemoved(..)
+            | Req::SetLastPlace(..)
             | Req::SaveDraft { .. }
             | Req::QueueSend { .. }
             | Req::DiscardDraft { .. } => {
@@ -960,13 +1014,9 @@ impl Inner {
                     .map(Box::new),
             ),
             Req::ContactGlance(address) => Resp::ContactGlance(
-                contacts::contact_glance(
-                    &self.wiring.database,
-                    &address,
-                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-                )
-                .await
-                .map(Box::new),
+                contacts::contact_glance(&self.wiring.database, &address, jiff::Timestamp::now())
+                    .await
+                    .map(Box::new),
             ),
             Req::ContactsPage {
                 tab,
@@ -984,12 +1034,142 @@ impl Inner {
                 &self.wiring.database,
                 anchor,
                 limit,
-                &chrono::Local,
-                chrono::Utc::now(),
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
             )
             .await
             {
                 Ok(page) => Resp::AgendaPage(page),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::Calendars => match calendar::calendars(&self.wiring.database).await {
+                Ok(list) => Resp::Calendars(list),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::SetCalendarShown { calendar, shown } => {
+                match calendar::set_calendar_shown(&self.wiring.database, calendar, shown).await {
+                    Ok(list) => Resp::Calendars(list),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::SetCalendarReminder { calendar, minutes } => {
+                match calendar::set_calendar_reminder(&self.wiring.database, calendar, minutes)
+                    .await
+                {
+                    Ok(list) => Resp::Calendars(list),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::CalendarOffers => {
+                match postio_session::calendar_servers::offers(&self.wiring.database).await {
+                    Ok(offers) => Resp::CalendarOffers(offers),
+                    Err(error) => {
+                        Resp::Failed(postio_model::listing::StoreError::new(error.to_string()))
+                    }
+                }
+            }
+            Req::TurnOnCalendars(asked) => {
+                let turned = self
+                    .wiring
+                    .calendars
+                    .turn_on(
+                        &self.wiring.database,
+                        self.wiring.secrets.as_ref(),
+                        self.wiring.discovery.as_ref(),
+                        asked,
+                    )
+                    .await;
+                if turned.is_ok() {
+                    self.calendars.sync_now();
+                }
+                Resp::TurnedOn(turned)
+            }
+            Req::TurnOffCalendars(account) => match self
+                .wiring
+                .calendars
+                .turn_off(&self.wiring.database, self.wiring.secrets.as_ref(), account)
+                .await
+            {
+                Ok(()) => {
+                    self.wiring.events.emit(postio_core::Event::CalendarChanged);
+                    Resp::Done
+                }
+                Err(error) => Resp::Failed(error),
+            },
+            Req::CalendarSync => self.calendar_sync().await,
+            Req::SnoozeReminder { event, starts, due } => {
+                let reminder = postio_storage::repository::DueReminder {
+                    event,
+                    occurrence: starts,
+                    due,
+                    title: String::new(),
+                };
+                match postio_session::reminders::snooze(
+                    &self.wiring.database,
+                    &reminder,
+                    jiff::Timestamp::now(),
+                )
+                .await
+                {
+                    Ok(()) => {
+                        self.wiring.events.emit(postio_core::Event::CalendarChanged);
+                        Resp::Done
+                    }
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::SyncCalendarsNow => {
+                self.calendars.sync_now();
+                self.calendar_sync().await
+            }
+            Req::SetCalendarDefault {
+                calendar,
+                default_for,
+            } => match calendar::set_calendar_default(&self.wiring.database, calendar, default_for)
+                .await
+            {
+                Ok(list) => Resp::Calendars(list),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::OccurrencesIn { from, to } => match calendar::occurrences_in(
+                &self.wiring.database,
+                from,
+                to,
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
+            )
+            .await
+            {
+                Ok(found) => Resp::OccurrencesIn(found),
+                Err(error) => Resp::Failed(error),
+            },
+            Req::EventConflict(event) => {
+                match calendar::event_conflict(&self.wiring.database, event).await {
+                    Ok(found) => Resp::EventConflict(found.map(Box::new)),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
+            Req::ResolveConflict { event, resolution } => match calendar::resolve_conflict(
+                &self.wiring.database,
+                event,
+                &resolution,
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
+            )
+            .await
+            {
+                Ok(()) => Resp::Done,
+                Err(error) => Resp::Failed(error),
+            },
+            Req::Clashes(query) => match calendar::clashes(
+                &self.wiring.database,
+                query,
+                &jiff::tz::TimeZone::system(),
+                jiff::Timestamp::now(),
+            )
+            .await
+            {
+                Ok(found) => Resp::Clashes(found),
                 Err(error) => Resp::Failed(error),
             },
             Req::EventSearch { text, limit } => match calendar::search_events(
@@ -1011,6 +1191,12 @@ impl Inner {
                 Ok(state) => Resp::CalendarWindow(state),
                 Err(error) => Resp::Failed(error),
             },
+            Req::LastPlace => {
+                match postio_session::last_place::last_place(&self.wiring.database).await {
+                    Ok(place) => Resp::LastPlace(place),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::SetCalendarWindow(state) => {
                 match calendar::set_calendar_window(&self.wiring.database, state).await {
                     Ok(()) => Resp::Done,
@@ -1035,12 +1221,8 @@ impl Inner {
                 Err(error) => Resp::Failed(error),
             },
             Req::ContactCard(person) => {
-                match contacts::contact_card(
-                    &self.wiring.database,
-                    person,
-                    postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-                )
-                .await
+                match contacts::contact_card(&self.wiring.database, person, jiff::Timestamp::now())
+                    .await
                 {
                     Ok(card) => Resp::ContactCard(card.map(Box::new)),
                     Err(error) => Resp::Failed(error),
@@ -1302,15 +1484,7 @@ impl Inner {
                 query,
                 today,
             } => Resp::Relaxed(
-                search::relaxations(
-                    &self.wiring.database,
-                    account,
-                    &query,
-                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
-                        today,
-                    )),
-                )
-                .await,
+                search::relaxations(&self.wiring.database, account, &query, today).await,
             ),
             Req::Suggest {
                 account,
@@ -1334,15 +1508,7 @@ impl Inner {
                 today,
                 searches,
             } => Resp::SavedCounts(
-                search::saved_counts(
-                    &self.wiring.database,
-                    account,
-                    postio_model::chrono_bridge::to_date(postio_model::chrono_bridge::from_date(
-                        today,
-                    )),
-                    &searches,
-                )
-                .await,
+                search::saved_counts(&self.wiring.database, account, today, &searches).await,
             ),
             Req::StoredBody(message) => {
                 Resp::StoredBody(search::stored_body(&self.wiring.database, message).await)
@@ -1517,6 +1683,12 @@ impl Inner {
                 Err(error) => Resp::Failed(postio_model::listing::StoreError::from(error)),
             },
             Req::Body(message) => self.body(message).await,
+            Req::PrintMessages(message) => {
+                match printing::messages(&self.wiring.database, message).await {
+                    Ok(printed) => Resp::PrintMessages(Box::new(printed)),
+                    Err(error) => Resp::Failed(error),
+                }
+            }
             Req::Conversation(thread) => self.conversation(thread).await,
             Req::Thread(thread) => match threads::view(&self.wiring.database, thread).await {
                 Ok(view) => Resp::Thread(view.map(Box::new)),
@@ -1650,15 +1822,9 @@ impl Inner {
                 .draft_counts(account)
                 .await
                 .map_or_else(Resp::Failed, Resp::DraftCounts),
-            Req::DigestPreview { queries, since } => focus::rules::preview(
-                self,
-                &queries,
-                postio_model::chrono_bridge::to_timestamp(
-                    postio_model::chrono_bridge::from_timestamp(since),
-                ),
-            )
-            .await
-            .map_or_else(Resp::Failed, Resp::DigestPreview),
+            Req::DigestPreview { queries, since } => focus::rules::preview(self, &queries, since)
+                .await
+                .map_or_else(Resp::Failed, Resp::DigestPreview),
             Req::SaveDigestRule { replacing, rule } => {
                 done(focus::rules::save(self, replacing, rule).await)
             }
@@ -1822,6 +1988,68 @@ impl Inner {
                     "Filtering the inbox needs Postio Focus",
                 )),
             },
+            Req::Propose { account, query } => {
+                let config = self.config_path.lock().expect("never poisoned").clone();
+                let proposed =
+                    proposals::propose(&self.wiring.database, config.as_deref(), account, &query)
+                        .await;
+                if proposed.is_ok() {
+                    self.hub.emit(Event::ProposalsChanged);
+                }
+                Resp::Proposed(proposed)
+            }
+            Req::Proposals => Resp::Proposals(proposals::list(&self.wiring.database).await),
+            Req::ReviewProposal(id) => {
+                let config = self.config_path.lock().expect("never poisoned").clone();
+                Resp::ProposalReview(
+                    proposals::review(&self.wiring.database, config.as_deref(), id)
+                        .await
+                        .map(Box::new),
+                )
+            }
+            Req::AcceptProposal { id, expect } => {
+                Resp::ProposalAccepted(self.accept_proposal(client, id, expect).await)
+            }
+            Req::DismissProposal(id) => {
+                let dismissed = proposals::settle(
+                    &self.wiring.database,
+                    id,
+                    postio_model::proposal::ProposalState::Dismissed,
+                )
+                .await;
+                if dismissed.is_ok() {
+                    self.hub.emit(Event::ProposalsChanged);
+                }
+                Resp::ProposalDismissed(dismissed)
+            }
+        }
+    }
+
+    async fn accept_proposal(
+        &self,
+        client: ClientId,
+        id: postio_model::ProposalId,
+        expect: u64,
+    ) -> Result<InvocationId, postio_model::proposal::ProposalRefusal> {
+        let config = self.config_path.lock().expect("never poisoned").clone();
+        let messages =
+            proposals::to_accept(&self.wiring.database, config.as_deref(), id, expect).await?;
+        proposals::settle(
+            &self.wiring.database,
+            id,
+            postio_model::proposal::ProposalState::Accepted,
+        )
+        .await?;
+        self.hub.emit(Event::ProposalsChanged);
+        let invocation = InvocationId::next();
+        let delete = Command::Delete {
+            target: postio_core::MessageTarget::Messages(messages),
+        };
+        match self.enqueue(client, delete, StateSnapshot::default(), Some(invocation)) {
+            Resp::Done => Ok(invocation),
+            _ => Err(postio_model::proposal::ProposalRefusal::Store(
+                "Postio is shutting down and did not take that.".to_owned(),
+            )),
         }
     }
 
@@ -2299,10 +2527,7 @@ impl Inner {
         offset: u32,
         limit: u32,
     ) -> Option<postio_search::results::SearchPage> {
-        let parsed = postio_search::parse(
-            query,
-            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
-        );
+        let parsed = postio_search::parse(query, jiff::ZonedDateTime::now().date());
         let order = if newest_first {
             postio_search::ResultOrder::Newest
         } else {
@@ -2349,7 +2574,7 @@ impl Inner {
             mailboxes,
             group_by,
             groups as usize,
-            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
+            jiff::ZonedDateTime::now().date(),
         )
         .await
     }
@@ -2360,10 +2585,7 @@ impl Inner {
         &self,
         search: postio_client::protocol::Search,
     ) -> Option<postio_client::protocol::Found> {
-        let query = postio_search::parse(
-            &search.query,
-            postio_model::chrono_bridge::to_date(chrono::Local::now().date_naive()),
-        );
+        let query = postio_search::parse(&search.query, jiff::ZonedDateTime::now().date());
         let order = if search.newest_first {
             postio_search::ResultOrder::Newest
         } else {
@@ -2456,7 +2678,7 @@ impl Inner {
         let mut activation = postio_model::UnsubscribeActivation::new(
             found.account_id,
             list.clone(),
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         );
         let said = postio_ui::unsubscribe::confirmation_name(found.list_id.as_deref(), &found.from)
             .unwrap_or(list);
@@ -2640,6 +2862,8 @@ pub mod gnupg;
 pub mod maintenance;
 pub mod notify;
 pub mod parts;
+pub mod printing;
+pub mod proposals;
 pub mod reading;
 pub mod search;
 pub mod settings;
@@ -2651,6 +2875,8 @@ pub mod threads;
 mod calendar_tests;
 #[cfg(test)]
 mod model_tests;
+#[cfg(test)]
+mod proposals_tests;
 #[cfg(test)]
 mod tests;
 #[cfg(test)]

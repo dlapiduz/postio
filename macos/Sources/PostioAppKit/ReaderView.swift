@@ -85,8 +85,7 @@ public struct ReaderView: NSViewRepresentable {
         context.coordinator.page(view, to: page, token: pageToken)
     }
 
-    /// `@MainActor`: a web view, its scheme handlers and navigation delegate live on the main
-    /// thread.
+    /// `@MainActor`: a web view, its scheme handlers and navigation delegate live on the main thread.
     @MainActor
     public final class Coordinator {
         let cid: CidSchemeHandler

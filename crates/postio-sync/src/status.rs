@@ -292,6 +292,7 @@ mod tests {
         let waiting = Link::Waiting {
             attempts: 1,
             retry_at: at(2),
+            throttled_since: None,
         };
         assert_eq!(tracker.on_link(&waiting), SyncStatus::Connecting);
 
@@ -335,6 +336,7 @@ mod tests {
             tracker.on_link(&Link::Waiting {
                 attempts: 1,
                 retry_at: at(1),
+                throttled_since: None,
             }),
             SyncStatus::Connecting
         );

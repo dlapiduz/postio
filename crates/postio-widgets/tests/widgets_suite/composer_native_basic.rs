@@ -6,7 +6,7 @@ use crate::support_compose::{Window, composer, settle};
 
 pub fn the_native_surface_holds_the_document_it_was_given() {
     let window = Window::default();
-    let composer = composer::install_native(&window);
+    let composer = composer::install(&window);
     let html = "<h2>Plan</h2><ul><li><p>milk</p><ul><li><p>oat</p></li></ul></li></ul>\
                 <blockquote><p>said</p></blockquote><p>Hello <strong>there</strong></p>";
     let mut draft = Draft::new(AccountId::new(1));

@@ -26,7 +26,7 @@ Legend:
 - **The second layer**: `mod` chords that let the menu-shaped verbs sit in a
   menu bar, as alternates beside the keys below, never instead of them.
   `registry::offered_on` withholds a command from a platform with no surface
-  for it (on macOS: `darken_message`, `detach_composer`, `next_scope`), and
+  for it (on macOS: `darken_message`, `next_scope`), and
   then it has no key there.
 
 **Each app binds only what it offers.** An app builds its resolver with
@@ -97,7 +97,7 @@ it.
 | `mod+shift+Return` | `schedule_send` | Opens the Send later picker. Alternate `alt+S` |
 | `mod+shift+a` | `attach_file` | Alternate `alt+a` |
 | `mod+h` | `remind_if_no_reply` | |
-| `mod+shift+o` | `detach_composer` | Alternate `alt+o` |
+| `mod+shift+o` | `pop_out` / `pop_in` | Into its own window and back (#2241) |
 | `mod+shift+c` | `copy_fields` | Cc and Bcc, Gmail's Cc key. Alternate `alt+c` |
 | `mod+s` / `mod+d` | `save_draft` / `discard_draft` | |
 | `mod+b`, `mod+i`, `mod+shift+k`, `mod+shift+7`, `mod+shift+8`, `mod+shift+9`, `mod+shift+g` | bold, italic, link, numbered and bullet lists, quote, image | Each with an `alt` alternate but bold. Gmail's but the link, whose `mod+k` is the command bar's everywhere |

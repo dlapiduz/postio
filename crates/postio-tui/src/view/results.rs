@@ -321,4 +321,39 @@ mod tests {
         assert!(!drawn.contains("Tide tables"), "{drawn}");
         assert!(drawn.contains("Message 0"), "{drawn}");
     }
+
+    fn reader_title(app: &App) -> String {
+        let drawn = screen(160, 40, app);
+        let line = drawn
+            .lines()
+            .find(|line| line.contains("Esc ✕"))
+            .unwrap_or_else(|| panic!("a reader is up:\n{drawn}"));
+        line.split('│')
+            .nth(1)
+            .unwrap_or(line)
+            .replace("Esc ✕", "")
+            .replace("↑ k  ↓ j", "")
+            .trim()
+            .to_owned()
+    }
+
+    #[test]
+    fn a_result_opened_beside_the_list_stays_that_result_and_the_next_one_follows_the_ring() {
+        let mut app = app((160, 40));
+        let mut contents = places();
+        contents.features.reading = postio_config::Reading::Pane;
+        seed_places(&mut app, contents);
+        let opening = open_list(&mut app, 3);
+        serve(&mut app, opening);
+        let opened = update(&mut app, press('/'));
+        let folders = app.folders_for_tests();
+        places_arrive(&mut app, &opened, &folders, &[], &[]);
+        type_text(&mut app, "tide");
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        results_arrive(&mut app, &effects, &["Tide tables", "Atlas budget"]);
+        update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(reader_title(&app), "Tide tables");
+        update(&mut app, press('j'));
+        assert_eq!(reader_title(&app), "Atlas budget");
+    }
 }

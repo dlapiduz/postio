@@ -1,0 +1,55 @@
+# The invitation popover and Day's panel (spec 017 D4, D6, US2 scenario 6,
+# US6 scenario 2; screens 02, 06 and 10). `Return` on an unanswered
+# invitation opens a popover anchored to it: its Overlaps in orange, who is
+# invited and going, and Accept, Maybe, Decline with their keys. `Esc` closes
+# only the popover. `1` shows Day, whose panel describes the ringed event and
+# follows the ring.
+#
+# Keys rather than commands, so it loads, and is red, before the popover exists.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar D6" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "plan"
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+id      = "tomorrow"
+key     = "l"
+check   = { app.focus.calendar.anchor = { changed = true } }
+expect  = "The wide column is tomorrow, the ring on its first event, Standup."
+
+[[step]]
+id      = "invitation"
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+expect  = "The ring is on Design sync, drawn hatched because it is an invitation not yet answered."
+
+[[step]]
+id      = "popover"
+key     = "Return"
+check   = { app.focus.calendar.popover = "invitation", app.focus.calendar.invitation = "Design sync", app.focus.calendar.view = "plan" }
+expect  = "A popover opens beside Design sync, not Day: its calendar with “invitation, not answered”, the title, the day and time and who sent it; “Overlaps 1 event” in orange naming Platform sync with its time and calendar; how many are invited and going, each person with their answer; and Accept y, Maybe alt+y, Decline Y. The footer names the popover's keys and Esc close."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { app.focus.calendar.popover = { absent = true }, app.focus.calendar.view = "plan", view = "calendar" }
+expect  = "The popover closes; Plan is as it was with Design sync still ringed."
+
+[[step]]
+id      = "day"
+key     = "1"
+check   = { app.focus.calendar.view = "day", app.focus.calendar.panel = "Design sync" }
+expect  = "Day on tomorrow, with a 480-wide panel beside the column for Design sync: its calendar and “invitation, not answered”, the title, the time and how long until it starts, Accept, Maybe and Decline buttons with their keys and Email attendees, then People with each person's answer and Where."
+
+[[step]]
+id      = "follows"
+key     = "j"
+check   = { app.focus.calendar.panel = "Platform sync" }
+expect  = "The ring moves to Platform sync and the panel follows it: an event the person organises with nobody invited and no place, so no answer buttons, Edit with its key, and a line saying there are no guests and no place set."

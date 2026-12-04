@@ -153,3 +153,25 @@ pub fn struck_words_are_muted_and_inline_code_sits_on_the_code_ground() {
     assert!(code.is_background_set(), "inline code has a ground");
     assert_eq!(code.family().as_deref(), Some("monospace"));
 }
+
+pub fn an_empty_code_block_already_sits_on_the_code_ground() {
+    let surface = surface(Document {
+        blocks: vec![
+            Block::Code {
+                language: None,
+                text: String::new(),
+            },
+            Block::Paragraph(vec![t("after")]),
+        ],
+    });
+    let buffer = surface.view().buffer();
+    let code = buffer
+        .tag_table()
+        .lookup("code-block")
+        .expect("a code block tag");
+    assert!(code.is_paragraph_background_set());
+    assert!(
+        buffer.start_iter().has_tag(&code),
+        "the empty line is code, so the caret sits on its ground"
+    );
+}

@@ -75,6 +75,24 @@ impl Fixture {
         }
     }
 
+    pub async fn just_added() -> Fixture {
+        let fixture = Fixture::empty().await;
+        let connection = fixture.database.connect().await.expect("a connection");
+        let mailboxes = postio_storage::repository::MailboxRepository::new(&connection);
+        let mut inbox = mailboxes
+            .get(fixture.inbox)
+            .await
+            .expect("the inbox reads")
+            .expect("the inbox");
+        inbox.last_synced_at = None;
+        mailboxes
+            .update(&inbox)
+            .await
+            .expect("the inbox is unstamped");
+        drop(connection);
+        fixture
+    }
+
     pub async fn file_from_ada(
         &self,
         subject: &str,
@@ -351,8 +369,26 @@ impl Fixture {
         self.open_sized(None).await
     }
 
+    pub async fn open_wired(
+        &self,
+        configure: impl FnOnce(postio_session::Wiring) -> postio_session::Wiring,
+    ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
+        let blobs = BlobStore::open(self.blobs.path().to_path_buf(), &test_support::blob_keys())
+            .expect("a blob store");
+        let host = Host::start(self.database.clone(), blobs, configure).expect("a host");
+        self.open_on(host, None).await
+    }
+
     pub async fn open_sized(
         &self,
+        size: Option<(i32, i32)>,
+    ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
+        self.open_on(self.host(), size).await
+    }
+
+    pub async fn open_on(
+        &self,
+        host: Host,
         size: Option<(i32, i32)>,
     ) -> (postio_gtk::window::FocusWindow, postio_client::Client) {
         use gtk::prelude::*;
@@ -361,8 +397,7 @@ impl Fixture {
             window.set_default_size(width, height);
         }
         window.present();
-        let session =
-            postio_gtk::startup::adopt(&window, self.host(), &postio_config::Config::default());
+        let session = postio_gtk::startup::adopt(&window, host, &postio_config::Config::default());
         let client = session.client().clone();
         keep(session);
         assert!(
@@ -679,6 +714,16 @@ impl Fixture {
         authors: &[(&str, &str)],
         minutes: i64,
     ) -> Vec<MessageId> {
+        self.thread_in(self.inbox, subject, authors, minutes).await
+    }
+
+    pub async fn thread_in(
+        &self,
+        mailbox: MailboxId,
+        subject: &str,
+        authors: &[(&str, &str)],
+        minutes: i64,
+    ) -> Vec<MessageId> {
         let count = authors.len();
         let connection = self.database.connect().await.expect("a connection");
         static THREADS: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
@@ -687,7 +732,7 @@ impl Fixture {
         let mut ids = Vec::new();
         for (n, (name, address)) in (1..=count).zip(authors) {
             let at = now() - jiff::SignedDuration::from_mins(minutes + 60 * (count - n) as i64);
-            let mut message = Message::new(self.account.id, self.inbox, at);
+            let mut message = Message::new(self.account.id, mailbox, at);
             message.from = vec![EmailAddress::new(Some(*name), *address)];
             message.subject = Some(if n == 1 {
                 subject.to_owned()

@@ -10,15 +10,8 @@ use quick_xml::Reader;
 use quick_xml::events::{BytesStart, Event};
 use zip::ZipArchive;
 
-use crate::Location;
 use crate::limits::{Budget, Guarded, Stop};
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Kind {
-    Docx,
-    Xlsx,
-    Pptx,
-}
+use crate::{Location, OoxmlKind as Kind};
 
 const CLOCK_EVERY: u32 = 4_096;
 

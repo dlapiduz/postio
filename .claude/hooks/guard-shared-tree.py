@@ -519,7 +519,7 @@ def contains(parent: str, child: str) -> bool:
 
 
 CD = re.compile(
-    r"""(?:^|[\n;&|]|&&|\|\|)\s*cd\s+("[^"]*"|'[^']*'|\S+)""",
+    r"""(?:^|[\n;&|]|&&|\|\|)\s*(?:builtin\s+)?cd\s+("[^"]*"|'[^']*'|\S+)""",
 )
 
 
@@ -547,13 +547,27 @@ def quoted_spans(command: str) -> list[tuple[int, int]]:
     spans: list[tuple[int, int]] = []
     quote: str | None = None
     start = 0
-    for index, char in enumerate(command):
-        if quote:
-            if char == quote:
-                spans.append((start, index + 1))
+    i = 0
+    while i < len(command):
+        char = command[i]
+        if quote == "'":
+            if char == "'":
+                spans.append((start, i + 1))
                 quote = None
-        elif char in "'\"":
-            quote, start = char, index
+        elif quote == '"':
+            if char == "\\" and i + 1 < len(command):
+                i += 2
+                continue
+            if char == '"':
+                spans.append((start, i + 1))
+                quote = None
+        else:
+            if char == "\\" and i + 1 < len(command):
+                i += 2
+                continue
+            if char in "'\"":
+                quote, start = char, i
+        i += 1
     if quote:
         spans.append((start, len(command)))
     return spans
@@ -641,17 +655,32 @@ def strip_quoted(command: str) -> str:
     and `git commit -m "fix git stash"` is not a stash. Anything inside quotes
     is data the command carries, not part of its invocation.
     """
-    out, quote = [], None
-    for ch in command:
-        if quote:
-            out.append(" " if ch != quote else ch)
-            if ch == quote:
+    out: list[str] = []
+    quote: str | None = None
+    i = 0
+    while i < len(command):
+        ch = command[i]
+        if quote == "'":
+            out.append(" " if ch != "'" else ch)
+            if ch == "'":
                 quote = None
-        elif ch in "'\"":
-            quote = ch
-            out.append(ch)
+        elif quote == '"':
+            if ch == "\\" and i + 1 < len(command):
+                out.append("  ")
+                i += 2
+                continue
+            out.append(" " if ch != '"' else ch)
+            if ch == '"':
+                quote = None
         else:
+            if ch == "\\" and i + 1 < len(command):
+                out.append(ch + command[i + 1])
+                i += 2
+                continue
+            if ch in "'\"":
+                quote = ch
             out.append(ch)
+        i += 1
     return "".join(out)
 
 

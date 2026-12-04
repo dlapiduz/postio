@@ -214,10 +214,11 @@ pub fn every_section_focus_shows_is_reachable_and_appearance_is_not() {
         let shown = [
             "Accounts",
             "Contacts",
+            "Calendars",
             "Filtering",
             "Saved searches",
             "Composing",
-            "Keyboard",
+            "Shortcuts",
             "Sync & storage",
             "Privacy",
             "Agents",
@@ -235,7 +236,7 @@ pub fn every_section_focus_shows_is_reachable_and_appearance_is_not() {
                 "clicking {name} shows its pane, not {:?}",
                 pane_title(&dialog)
             );
-            if name == "Keyboard" {
+            if name == "Shortcuts" {
                 keyboard_lists_focuss_commands(&dialog).await;
             }
         }

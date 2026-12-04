@@ -160,6 +160,44 @@ async fn move_lists_the_destinations_and_choosing_one_moves_the_mail() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn a_move_pickers_row_renames_its_folder_and_the_renamed_row_comes_back_current() {
+    let session = an_inbox_and_receipts().await;
+    cursor_on_the_first_row(&session).await;
+
+    session.invoke("move");
+    let view = picker(&session, |view| !view.rows.is_empty()).await;
+    let token = view.rows[0].token;
+    session.focus_picker_verb(token, "rename_folder".to_owned());
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            UiEvent::FocusRenamePickerRow { token: said, name }
+                if *said == token && name == "Receipts"
+        ))
+        .await,
+        "the row becomes a field holding the name it has"
+    );
+
+    session.focus_picker_rename_to(token, "Receipts 2026".to_owned());
+    let renamed = picker(&session, |view| {
+        view.rows.iter().any(|row| row.name == "Receipts 2026")
+    })
+    .await;
+    let current = renamed.current.expect("the row to highlight");
+    assert_eq!(
+        renamed
+            .rows
+            .iter()
+            .find(|row| row.token == current)
+            .map(|row| row.name.as_str()),
+        Some("Receipts 2026"),
+        "the renamed row is the one to highlight, however the rows moved: {:?}",
+        renamed.rows
+    );
+    session.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn a_queued_send_says_so_and_undo_takes_the_send_back() {
     let database = test_support::memory().await;
     {

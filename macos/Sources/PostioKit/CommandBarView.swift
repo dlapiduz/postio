@@ -3,8 +3,7 @@ import PostioFFI
 import SwiftUI
 
 /// Every row has a fixed height by its kind, so the panel's height is arithmetic rather than a
-/// measurement.
-/// Semantic colours only; the accent is the highlight's ring.
+/// measurement. Semantic colours only; the accent is the highlight's ring.
 public struct CommandBarView: View {
     let model: CommandBarModel
     let saveCap: String?

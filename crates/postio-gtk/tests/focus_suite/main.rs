@@ -36,8 +36,11 @@ mod empty;
 mod every_command;
 mod filtered;
 mod first_run;
+mod first_sync_skeleton;
+mod folder_counts;
 mod folder_sync;
 mod footers;
+mod formatting_picker;
 mod forward_carried;
 mod gmail_keys;
 mod harness;
@@ -50,12 +53,14 @@ mod invitations;
 mod keyboard_home;
 mod keycaps;
 mod keymap;
+mod last_place;
 mod list_contract;
 mod list_reload;
 mod marked_rows;
 mod marker_card;
 mod motion;
 mod newsletter_seed;
+mod notification_buttons;
 mod notify_off_the_main_thread;
 mod observe;
 mod offline_send;
@@ -66,10 +71,15 @@ mod open_layout;
 mod open_measure;
 mod open_message;
 mod open_reading;
+mod picker_folder_verbs;
 mod pickers;
 mod place_strip;
 mod places;
+mod places_fit;
+mod places_folder_verbs;
 mod pointer_pairs;
+mod printing;
+mod proposals;
 mod read_on_dwell;
 mod reader_spawns_no_web_process;
 mod reader_zoom;
@@ -104,6 +114,7 @@ mod storyboards;
 mod support;
 mod surfaced;
 mod threads;
+mod times;
 mod treatments;
 mod unsubscribe;
 mod view_source;
@@ -117,6 +128,30 @@ mod window_teardown;
 const IGNORED: &[&str] = &["drag_out::a_dragged_message_survives_the_portal"];
 
 const CASES: &[(&str, fn())] = &[
+    (
+        "first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves",
+        first_sync_skeleton::a_first_sync_the_server_slows_says_why_and_nothing_moves as fn(),
+    ),
+    (
+        "folder_counts::the_move_picker_and_the_places_count_a_folder_alike",
+        folder_counts::the_move_picker_and_the_places_count_a_folder_alike as fn(),
+    ),
+    (
+        "first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row",
+        first_sync_skeleton::the_skeleton_asks_no_more_height_than_its_heading_and_a_row as fn(),
+    ),
+    (
+        "first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land",
+        first_sync_skeleton::a_first_sync_draws_skeleton_rows_where_the_real_rows_land as fn(),
+    ),
+    (
+        "places_fit::the_places_fit_the_window_and_keep_their_footer_in_view",
+        places_fit::the_places_fit_the_window_and_keep_their_footer_in_view as fn(),
+    ),
+    (
+        "proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted",
+        proposals::g_p_reviews_a_proposal_and_hash_deletes_what_it_counted as fn(),
+    ),
     (
         "gmail_keys::every_list_key",
         gmail_keys::every_list_key as fn(),
@@ -159,40 +194,146 @@ const CASES: &[(&str, fn())] = &[
         calendar_pop_out::destinations_present_the_window_that_shows_them as fn(),
     ),
     (
+        "calendar_pop_out::a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused",
+        calendar_pop_out::a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused
+            as fn(),
+    ),
+    (
         "calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in",
         calendar_pop_out::closing_the_calendar_window_or_mod_w_pops_calendar_back_in as fn(),
+    ),
+    (
+        "last_place::a_start_opens_the_folder_left_at_quit",
+        last_place::a_start_opens_the_folder_left_at_quit as fn(),
     ),
     (
         "calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window",
         calendar_pop_out::calendar_popped_out_at_quit_reopens_in_its_own_window as fn(),
     ),
     (
-        "calendar::slash_in_calendar_finds_an_event_and_return_opens_it_there",
-        calendar::slash_in_calendar_finds_an_event_and_return_opens_it_there as fn(),
+        "calendar::slash_in_calendar_finds_an_event_and_return_opens_its_day",
+        calendar::slash_in_calendar_finds_an_event_and_return_opens_its_day as fn(),
     ),
     (
-        "calendar::c_types_a_new_event_and_mod_s_puts_it_in_the_agenda",
-        calendar::c_types_a_new_event_and_mod_s_puts_it_in_the_agenda as fn(),
+        "calendar::c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid",
+        calendar::c_types_a_line_into_quick_add_and_return_puts_it_on_the_grid as fn(),
     ),
     (
-        "calendar::escape_leaves_the_editor_without_saving",
-        calendar::escape_leaves_the_editor_without_saving as fn(),
+        "calendar::tab_in_quick_add_changes_its_calendar",
+        calendar::tab_in_quick_add_changes_its_calendar as fn(),
+    ),
+    (
+        "calendar::escape_leaves_quick_add_without_saving",
+        calendar::escape_leaves_quick_add_without_saving as fn(),
+    ),
+    (
+        "calendar::mod_e_opens_the_editor_on_the_ringed_event",
+        calendar::mod_e_opens_the_editor_on_the_ringed_event as fn(),
+    ),
+    (
+        "calendar::v_on_an_event_the_person_organises_asks_whether_to_tell_the_guests",
+        calendar::v_on_an_event_the_person_organises_asks_whether_to_tell_the_guests as fn(),
+    ),
+    (
+        "calendar::mod_e_on_a_guest_s_event_says_what_a_guest_may_change",
+        calendar::mod_e_on_a_guest_s_event_says_what_a_guest_may_change as fn(),
+    ),
+    (
+        "calendar::p_opens_propose_a_time_with_free_times",
+        calendar::p_opens_propose_a_time_with_free_times as fn(),
+    ),
+    (
+        "calendar::r_offers_free_times_and_fills_the_first",
+        calendar::r_offers_free_times_and_fills_the_first as fn(),
+    ),
+    (
+        "calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser",
+        calendar::mod_j_joins_the_ringed_event_s_call_in_the_browser as fn(),
     ),
     (
         "calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when",
         calendar::a_due_reminder_becomes_a_notification_that_says_what_and_when as fn(),
     ),
     (
-        "calendar::v_moves_the_ringed_event_to_next_week",
-        calendar::v_moves_the_ringed_event_to_next_week as fn(),
+        "calendar::a_reminder_s_open_shows_its_event_on_its_day",
+        calendar::a_reminder_s_open_shows_its_event_on_its_day as fn(),
+    ),
+    (
+        "calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it",
+        calendar::v_moves_the_ringed_event_to_next_week_and_the_grid_follows_it as fn(),
+    ),
+    (
+        "calendar::the_view_keys_draw_day_week_and_month_and_the_month_s_day_opens_its_popover",
+        calendar::the_view_keys_draw_day_week_and_month_and_the_month_s_day_opens_its_popover
+            as fn(),
+    ),
+    (
+        "calendar::shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar",
+        calendar::shift_c_opens_the_calendars_popover_and_a_digit_hides_that_calendar as fn(),
+    ),
+    (
+        "calendar::deleting_one_of_a_series_says_what_each_choice_does",
+        calendar::deleting_one_of_a_series_says_what_each_choice_does as fn(),
+    ),
+    (
+        "calendar::clicking_a_cell_chooses_that_side_after_the_same_screen_is_shown_again",
+        calendar::clicking_a_cell_chooses_that_side_after_the_same_screen_is_shown_again as fn(),
+    ),
+    (
+        "calendar::return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs",
+        calendar::return_on_a_conflicted_event_opens_the_table_and_2_keeps_theirs as fn(),
+    ),
+    (
+        "calendar::capital_e_writes_to_the_ringed_event_s_people",
+        calendar::capital_e_writes_to_the_ringed_event_s_people as fn(),
+    ),
+    (
+        "calendar::day_s_panel_describes_the_ringed_event_and_follows_j",
+        calendar::day_s_panel_describes_the_ringed_event_and_follows_j as fn(),
+    ),
+    (
+        "calendar::day_s_panel_on_a_guest_s_event_carries_the_guest_banner",
+        calendar::day_s_panel_on_a_guest_s_event_carries_the_guest_banner as fn(),
+    ),
+    (
+        "calendar::the_invitation_popover_names_the_mail_it_came_in",
+        calendar::the_invitation_popover_names_the_mail_it_came_in as fn(),
+    ),
+    (
+        "calendar::return_twice_on_an_invitation_opens_its_mail",
+        calendar::return_twice_on_an_invitation_opens_its_mail as fn(),
+    ),
+    (
+        "calendar::y_answers_an_invitation_that_came_only_by_sync",
+        calendar::y_answers_an_invitation_that_came_only_by_sync as fn(),
+    ),
+    (
+        "calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it",
+        calendar::return_on_an_invitation_opens_its_popover_and_escape_closes_it as fn(),
+    ),
+    (
+        "calendar::settings_calendars_marks_the_calendar_new_events_go_to",
+        calendar::settings_calendars_marks_the_calendar_new_events_go_to as fn(),
+    ),
+    (
+        "calendar::settings_turns_an_account_s_calendars_off_after_asking",
+        calendar::settings_turns_an_account_s_calendars_off_after_asking as fn(),
+    ),
+    (
+        "calendar::add_account_in_calendar_turns_on_a_mail_account_s_calendars",
+        calendar::add_account_in_calendar_turns_on_a_mail_account_s_calendars as fn(),
+    ),
+    (
+        "calendar::a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix",
+        calendar::a_broken_calendar_account_is_in_the_toolbar_and_settings_names_its_fix as fn(),
     ),
     (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
     ),
     (
-        "calendar::g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home",
-        calendar::g_e_opens_agenda_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
+        "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",
+        calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home as fn(),
     ),
     (
         "contacts::g_c_opens_the_people_j_k_walk_them_the_card_follows_and_escape_goes_home",
@@ -208,8 +349,17 @@ const CASES: &[(&str, fn())] = &[
         contacts::ctrl_e_edits_escape_arms_before_it_discards_and_ctrl_s_saves as fn(),
     ),
     (
+        "printing::ctrl_p_prints_the_row_s_conversation",
+        printing::ctrl_p_prints_the_row_s_conversation as fn(),
+    ),
+    (
         "contacts::i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_closes",
         contacts::i_opens_the_popover_the_arrows_choose_where_mail_arrives_and_escape_closes
+            as fn(),
+    ),
+    (
+        "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows",
+        contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows
             as fn(),
     ),
     (
@@ -239,6 +389,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "idle_passes::the_idle_passes_wait_for_the_first_frame",
         idle_passes::the_idle_passes_wait_for_the_first_frame as fn(),
+    ),
+    (
+        "notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals",
+        notification_buttons::archive_on_a_new_mail_notification_archives_its_arrivals as fn(),
+    ),
+    (
+        "notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals",
+        notification_buttons::mark_as_read_on_a_new_mail_notification_reads_its_arrivals as fn(),
     ),
     (
         "notify_off_the_main_thread::a_new_mail_notification_reads_nothing_on_the_main_thread",
@@ -353,21 +511,24 @@ const CASES: &[(&str, fn())] = &[
         compose_detach::a_key_typed_in_a_detached_composition_lands_in_it as fn(),
     ),
     (
-        "compose_detach::the_detach_command_moves_the_open_composer_to_a_window_and_back",
-        compose_detach::the_detach_command_moves_the_open_composer_to_a_window_and_back as fn(),
+        "compose_detach::mod_shift_o_pops_the_composer_out_and_back_in",
+        compose_detach::mod_shift_o_pops_the_composer_out_and_back_in as fn(),
+    ),
+    (
+        "compose_detach::the_detach_button_pops_the_composer_out_and_back_in",
+        compose_detach::the_detach_button_pops_the_composer_out_and_back_in as fn(),
+    ),
+    (
+        "compose_detach::mod_w_closes_a_detached_composer_as_its_x_does",
+        compose_detach::mod_w_closes_a_detached_composer_as_its_x_does as fn(),
     ),
     (
         "compose_detach::a_detached_composer_window_holds_the_keyboard",
         compose_detach::a_detached_composer_window_holds_the_keyboard as fn(),
     ),
     (
-        "compose_detach::the_window_warms_its_editing_surface_without_being_asked_to_compose",
-        compose_detach::the_window_warms_its_editing_surface_without_being_asked_to_compose
-            as fn(),
-    ),
-    (
-        "compose_detach::a_warm_ask_made_before_the_composer_is_mounted_still_warms_it",
-        compose_detach::a_warm_ask_made_before_the_composer_is_mounted_still_warms_it as fn(),
+        "compose_detach::a_detached_composer_is_the_dialogs_width_and_column",
+        compose_detach::a_detached_composer_is_the_dialogs_width_and_column as fn(),
     ),
     (
         "hostile_mail::each_hostile_message_opens_and_the_app_keeps_answering",
@@ -377,6 +538,10 @@ const CASES: &[(&str, fn())] = &[
         "reader_spawns_no_web_process::ten_conversations_start_no_web_process_and_hold_what_one_holds",
         reader_spawns_no_web_process::ten_conversations_start_no_web_process_and_hold_what_one_holds
             as fn(),
+    ),
+    (
+        "compose_layout::a_reply_keeps_its_frame_as_the_has_action_toggle_comes_and_goes",
+        compose_layout::a_reply_keeps_its_frame_as_the_has_action_toggle_comes_and_goes as fn(),
     ),
     (
         "compose_layout::the_header_is_detach_title_close_and_the_verbs_have_a_row_of_their_own",
@@ -492,6 +657,10 @@ const CASES: &[(&str, fn())] = &[
         results::quick_look_stays_put_while_j_walks as fn(),
     ),
     (
+        "results::clicking_a_result_while_another_is_open_opens_the_one_clicked",
+        results::clicking_a_result_while_another_is_open_opens_the_one_clicked as fn(),
+    ),
+    (
         "bar::a_hit_steps_the_results_and_its_own_thread",
         bar::a_hit_steps_the_results_and_its_own_thread as fn(),
     ),
@@ -565,8 +734,8 @@ const CASES: &[(&str, fn())] = &[
         compose::a_send_says_it_was_queued_and_undo_takes_it_back as fn(),
     ),
     (
-        "compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows",
-        compose::the_heading_key_and_its_markdown_make_a_heading_the_toolbar_shows as fn(),
+        "compose::the_heading_key_and_its_markdown_make_a_heading",
+        compose::the_heading_key_and_its_markdown_make_a_heading as fn(),
     ),
     (
         "invitations::the_open_invitation_s_card_answers_with_its_keys",
@@ -664,6 +833,25 @@ const CASES: &[(&str, fn())] = &[
     (
         "places::every_place_shows_its_count",
         places::every_place_shows_its_count as fn(),
+    ),
+    (
+        "places_folder_verbs::f2_turns_a_folders_row_into_its_name_and_return_renames_it",
+        places_folder_verbs::f2_turns_a_folders_row_into_its_name_and_return_renames_it as fn(),
+    ),
+    (
+        "places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one",
+        places_folder_verbs::shift_f7_deletes_an_empty_folder_and_says_why_it_keeps_a_full_one
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it",
+        picker_folder_verbs::f2_in_the_move_picker_renames_the_highlighted_folder_and_stays_on_it
+            as fn(),
+    ),
+    (
+        "picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one",
+        picker_folder_verbs::shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one
+            as fn(),
     ),
     (
         "keycaps::the_undo_toast_names_the_key_that_undoes",
@@ -1088,6 +1276,10 @@ const CASES: &[(&str, fn())] = &[
         offline_send::offline_a_send_is_in_the_outbox_at_once_and_leaves_once as fn(),
     ),
     (
+        "formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2",
+        formatting_picker::mod_alt_f_opens_the_picker_at_the_caret_and_2_makes_heading_2 as fn(),
+    ),
+    (
         "remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps",
         remind_on_send::mod_h_in_the_composer_sets_a_reminder_that_sending_keeps as fn(),
     ),
@@ -1197,6 +1389,10 @@ const CASES: &[(&str, fn())] = &[
         registry_parity::every_focus_command_has_a_key_a_bar_row_and_a_control as fn(),
     ),
     (
+        "calendar::question_mark_opens_the_key_map_from_the_calendar",
+        calendar::question_mark_opens_the_key_map_from_the_calendar as fn(),
+    ),
+    (
         "keymap::every_key_the_key_map_shows_runs_its_command",
         keymap::every_key_the_key_map_shows_runs_its_command as fn(),
     ),
@@ -1280,6 +1476,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "rows::a_selected_digest_row_is_drawn_selected",
         rows::a_selected_digest_row_is_drawn_selected as fn(),
+    ),
+    (
+        "times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone",
+        times::a_zone_change_redraws_the_rows_and_the_open_message_in_the_new_zone as fn(),
+    ),
+    (
+        "times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message",
+        times::the_desktop_s_twelve_hour_clock_redraws_the_rows_and_the_open_message as fn(),
     ),
     (
         "threads::right_opens_a_thread_in_place",
@@ -1559,6 +1763,36 @@ pub fn settle() {
             );
         }
     });
+}
+
+/// Layout waits on the frame clock, which `settle` cannot run: sizes read before it are stale.
+pub async fn settle_frames(widget: &impl gtk::prelude::IsA<gtk::Widget>, frames: i64) -> bool {
+    use gtk::prelude::*;
+    let Some(clock) = widget.frame_clock() else {
+        return false;
+    };
+    let wanted = clock.frame_counter() + frames;
+    settle_until(async || {
+        widget.queue_draw();
+        clock.frame_counter() >= wanted
+    })
+    .await
+}
+
+/// The store's counters are process-wide, and the app's startup work opens connections and reads
+/// bodies on worker threads: a reading taken before it ends counts it. False if it never ends.
+pub async fn store_quiet() -> bool {
+    use postio_storage::test_support::counting::{body_loads, checkouts};
+    let seen = std::cell::Cell::new(((checkouts(), body_loads()), std::time::Instant::now()));
+    settle_until_within(std::time::Duration::from_secs(30), async || {
+        let (counts, since) = seen.get();
+        if (checkouts(), body_loads()) != counts {
+            seen.set(((checkouts(), body_loads()), std::time::Instant::now()));
+            return false;
+        }
+        since.elapsed() >= std::time::Duration::from_secs(2)
+    })
+    .await
 }
 
 pub async fn settle_for(least: std::time::Duration) {

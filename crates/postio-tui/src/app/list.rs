@@ -108,8 +108,18 @@ impl App {
                 self.selection_words = summary;
                 vec![Effect::Redraw]
             }
+            Intent::TimesChanged => vec![Effect::Redraw],
             Intent::Counts(counts) => {
                 self.counts = Some(counts);
+                vec![Effect::Redraw]
+            }
+            Intent::OpenInBrowser(link) => vec![Effect::OpenLink(link)],
+            Intent::CalendarTrouble(line) => {
+                self.calendar_trouble = line;
+                vec![Effect::Redraw]
+            }
+            Intent::CalendarsSettings(view) => {
+                self.calendars_settings = Some(*view);
                 vec![Effect::Redraw]
             }
             Intent::Toast { text, kind } => self.toast(&text, &kind),
@@ -121,6 +131,10 @@ impl App {
                 host: postio_focus::Host::Own,
                 ..
             } if self.over_filtered() => self.show_surface_intent(intent).unwrap_or_default(),
+            intent @ Intent::OpenMessage {
+                host: postio_focus::Host::Own,
+                ..
+            } if self.results.is_some() => self.show_bar_intent(&intent).unwrap_or_default(),
             intent @ (Intent::OpenMessage { .. }
             | Intent::CloseSurface(SurfaceKind::Message)
             | Intent::Reader(_)
@@ -171,6 +185,14 @@ impl App {
 }
 
 impl App {
+    pub(super) fn clock_tick(&mut self) -> Vec<Effect> {
+        self.tell(Told::ClockTick(postio_ui::clock::now()))
+    }
+
+    pub(super) fn hour_cycle(&mut self, cycle: postio_ui::times::HourCycle) -> Vec<Effect> {
+        self.tell(Told::HourCycle(cycle))
+    }
+
     pub(super) fn the_controllers(command: postio_core::CommandId) -> bool {
         use postio_core::CommandId as C;
         matches!(
@@ -184,6 +206,7 @@ impl App {
                 | C::ExtendSelectionUp
                 | C::SelectAll
                 | C::ToggleHasAction
+                | C::GoToProposals
                 | C::Back
                 | C::AcceptInvite
                 | C::DeclineInvite
@@ -193,6 +216,8 @@ impl App {
                 | C::AddLabel
                 | C::Snooze
                 | C::RemindIfNoReply
+                | C::RenameFolder
+                | C::DeleteFolder
         ) || postio_ui::focus_target::dispatch(command).is_some()
     }
 

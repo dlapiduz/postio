@@ -8,7 +8,6 @@ pub mod address;
 pub mod attachment;
 pub mod calendar;
 pub mod card;
-pub mod chrono_bridge;
 pub mod clock;
 pub mod contact;
 pub mod contact_form;
@@ -33,6 +32,7 @@ pub mod net;
 pub mod operation;
 pub mod outgoing;
 pub mod promoted;
+pub mod proposal;
 pub mod reply;
 pub mod scope;
 pub mod signature;
@@ -77,8 +77,8 @@ pub use flag::{Flag, FlagSet};
 pub use headers::{Header, Headers};
 pub use ids::{
     AccountId, AddressId, AttachmentId, BlobId, ContactGroupId, ContactId, DeliveryId, DraftId,
-    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, ReminderId,
-    RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
+    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, ProposalId,
+    ReminderId, RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
 };
 pub use label::Label;
 pub use mailbox::{Mailbox, MailboxCounts, MailboxRole, RoleKind, RoleOverrides};
@@ -88,7 +88,7 @@ pub use message::{
 pub use mime::{ParsedMessage, ParsedPart};
 pub use operation::{Operation, OperationRange, OperationState, OperationTarget};
 pub use outgoing::{BuiltMessage, CalendarMethod, CalendarPart, OutgoingAttachment};
-pub use scope::{Arrival, FocusScope, ListScope, Reaction};
+pub use scope::{Arrival, FocusScope, LastPlace, ListScope, Reaction, Resumed};
 pub use subject::{is_reply, normalize_subject};
 pub use sweep::{ChangeFeed, FlagPass, SweepPolicy};
 pub use sync::{FullResyncReason, MailboxStatus, ResyncPlan, SyncState};

@@ -235,7 +235,7 @@ fn the_desktop_flatpak_builds_and_installs_postio_its_helper_and_the_agent_entry
         .collect();
     let built = [
         format!("--package postio-gtk --bin {BINARY}"),
-        format!("--package postio-session --bin {HELPER}"),
+        format!("--package postio-extract-helper --bin {HELPER}"),
         format!("--package postio-mcp --bin {MCP}"),
     ];
     assert!(

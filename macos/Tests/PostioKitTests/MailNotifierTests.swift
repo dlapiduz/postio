@@ -71,6 +71,9 @@ struct MailNotifierTests {
         }
         #expect(notification.body.contains("3"))
         #expect(notification.message == nil, "a burst has no one message to point at")
+        #expect(
+            notification.messages == [1, 2, 3],
+            "Archive and Mark as Read act on every message, not only the one `message` points at")
     }
 
     @Test("a single arrival names the message it is about")

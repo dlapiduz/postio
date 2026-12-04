@@ -84,3 +84,52 @@ pub fn a_selection_keeps_its_place_across_a_patch_of_another_block() {
     );
     shown.assert_in_step();
 }
+
+/// Spec 014 R14: switching to the Markdown view and back keeps the person's place even where a
+/// word repeats, so the caret crosses as a block path and a character offset.
+pub fn the_caret_crosses_the_views_as_a_place_in_the_document() {
+    use postio_body::markdown::DocPosition as Place;
+    let document = postio_body::markdown::to_document("Some **bold** words\n\nwords again");
+    let shown = shown(document.clone());
+    shown.surface.test_select(1, 2, 2);
+    assert_eq!(
+        shown.surface.test_caret(),
+        Some(Place {
+            path: vec![0],
+            offset: 7
+        }),
+        "the caret in \"bold\" is not reported where it is"
+    );
+    assert_eq!(
+        shown.surface.document(),
+        document,
+        "reporting the caret edited the body"
+    );
+
+    shown.surface.show_at(
+        document,
+        Some(&Place {
+            path: vec![1],
+            offset: 2,
+        }),
+    );
+    shown.type_text("X");
+    assert_eq!(
+        shown.surface.document().to_text(),
+        "Some bold words\n\nwoXrds again",
+        "the caret was not put back where the document said"
+    );
+}
+
+/// A reply is written above the quote, so a freshly loaded body takes typing at its start.
+pub fn a_loaded_body_takes_typing_at_its_start() {
+    let shown = shown(Document {
+        blocks: vec![p("the quote")],
+    });
+    shown.type_text("typed ");
+    assert_eq!(
+        shown.surface.document().blocks,
+        vec![p("typed the quote")],
+        "typing into a fresh body did not land at its start"
+    );
+}

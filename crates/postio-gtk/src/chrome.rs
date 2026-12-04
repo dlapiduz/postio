@@ -36,6 +36,7 @@ pub struct Chrome {
     maximize: gtk::Button,
     field_keys: gtk::Box,
     sync: gtk::Label,
+    calendar_trouble: gtk::Button,
     sync_icon: gtk::Image,
     place: gtk::Button,
     place_name: gtk::Label,
@@ -53,7 +54,11 @@ pub struct Chrome {
     digest_rules: gtk::Box,
     digest_rules_label: gtk::Label,
     digest_rules_key: gtk::Box,
+    proposals: gtk::Box,
+    proposals_label: gtk::Label,
+    proposals_key: gtk::Box,
     handler: RefCell<Option<Handler>>,
+    sections: [(CommandId, gtk::Button); 2],
 }
 
 fn caps_for(holder: &gtk::Box, keymap: &Keymap, command: CommandId) {
@@ -127,7 +132,13 @@ impl Chrome {
         close.add_css_class("circular");
         let maximize = maximize_button();
 
+        let calendar_trouble = gtk::Button::new();
+        calendar_trouble.add_css_class("flat");
+        calendar_trouble.add_css_class("focus-calendar-trouble");
+        calendar_trouble.set_visible(false);
+
         let end = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        end.append(&calendar_trouble);
         end.append(&sync_row);
         end.append(&menu_button);
         end.append(&maximize);
@@ -135,7 +146,35 @@ impl Chrome {
 
         let top = gtk::CenterBox::new();
         top.add_css_class("focus-top-bar");
-        top.set_start_widget(Some(&compose));
+        let sections = [
+            (CommandId::GoToMail, "Mail", "mail-unread-symbolic"),
+            (
+                CommandId::GoToCalendar,
+                "Calendar",
+                "x-office-calendar-symbolic",
+            ),
+        ]
+        .map(|(command, label, icon)| {
+            let content = adw::ButtonContent::builder()
+                .label(label)
+                .icon_name(icon)
+                .build();
+            let button = gtk::Button::builder().child(&content).build();
+            button.add_css_class("focus-section");
+            button.set_widget_name(label);
+            (command, button)
+        });
+        let switcher = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        switcher.add_css_class("linked");
+        switcher.add_css_class("focus-sections");
+        switcher.set_valign(gtk::Align::Center);
+        for (_, button) in &sections {
+            switcher.append(button);
+        }
+        let start = gtk::Box::new(gtk::Orientation::Horizontal, S3);
+        start.append(&compose);
+        start.append(&switcher);
+        top.set_start_widget(Some(&start));
         // A search's query takes the command field's place, at its width, so `/` opens the bar over
         // what it edits.
         let query_slot = gtk::Box::new(gtk::Orientation::Horizontal, 0);
@@ -225,6 +264,19 @@ impl Chrome {
         digest_rules_button.add_css_class("focus-filtered-today-button");
         digest_rules_button.set_child(Some(&digest_rules_words));
         digest_rules.append(&digest_rules_button);
+        let proposals = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        proposals.add_css_class("focus-proposals-waiting");
+        proposals.set_visible(false);
+        let proposals_label = gtk::Label::new(None);
+        let proposals_key = gtk::Box::new(gtk::Orientation::Horizontal, 0);
+        let proposals_words = gtk::Box::new(gtk::Orientation::Horizontal, S2);
+        proposals_words.append(&proposals_label);
+        proposals_words.append(&proposals_key);
+        let proposals_button = gtk::Button::new();
+        proposals_button.add_css_class("flat");
+        proposals_button.add_css_class("focus-filtered-today-button");
+        proposals_button.set_child(Some(&proposals_words));
+        proposals.append(&proposals_button);
 
         let strip = gtk::Box::new(gtk::Orientation::Horizontal, S3);
         strip.add_css_class("focus-header-strip");
@@ -236,6 +288,7 @@ impl Chrome {
         strip.append(&spacer);
         strip.append(&filtered_today);
         strip.append(&digest_rules);
+        strip.append(&proposals);
 
         let chrome = Rc::new(Chrome {
             top,
@@ -248,6 +301,7 @@ impl Chrome {
             maximize,
             field_keys,
             sync,
+            calendar_trouble,
             sync_icon,
             place: place.clone(),
             place_name,
@@ -265,13 +319,25 @@ impl Chrome {
             digest_rules,
             digest_rules_label,
             digest_rules_key,
+            proposals,
+            proposals_label,
+            proposals_key,
             handler: RefCell::default(),
+            sections,
         });
         digest_rules_button.connect_clicked({
             let chrome = Rc::downgrade(&chrome);
             move |_| {
                 if let Some(chrome) = chrome.upgrade() {
                     chrome.run(CommandId::GoToDigestRules);
+                }
+            }
+        });
+        proposals_button.connect_clicked({
+            let chrome = Rc::downgrade(&chrome);
+            move |_| {
+                if let Some(chrome) = chrome.upgrade() {
+                    chrome.run(CommandId::GoToProposals);
                 }
             }
         });
@@ -298,6 +364,15 @@ impl Chrome {
                 }
             });
         }
+        for (command, button) in &chrome.sections {
+            let (weak, command) = (Rc::downgrade(&chrome), *command);
+            button.connect_clicked(move |_| {
+                if let Some(chrome) = weak.upgrade() {
+                    chrome.run(command);
+                }
+            });
+        }
+        chrome.show_section(false);
         let weak = Rc::downgrade(&chrome);
         has_action.connect_clicked(move |_| {
             if let Some(chrome) = weak.upgrade() {
@@ -305,6 +380,29 @@ impl Chrome {
             }
         });
         chrome
+    }
+
+    pub fn show_section(&self, calendar: bool) {
+        for ((_, widget), on) in self.sections.iter().zip([!calendar, calendar]) {
+            if on {
+                widget.add_css_class("focus-section-active");
+            } else {
+                widget.remove_css_class("focus-section-active");
+            }
+            widget.update_state(&[gtk::accessible::State::Pressed(if on {
+                gtk::AccessibleTristate::True
+            } else {
+                gtk::AccessibleTristate::False
+            })]);
+        }
+    }
+
+    pub fn section_said(&self) -> String {
+        self.sections
+            .iter()
+            .find(|(_, button)| button.has_css_class("focus-section-active"))
+            .map(|(_, button)| button.widget_name().to_string())
+            .unwrap_or_default()
     }
 
     pub fn field(&self) -> &gtk::Button {
@@ -378,10 +476,33 @@ impl Chrome {
                 self.field_keys.append(&keyhint::framed_cap(&key));
             }
         }
+        for ((_, button), tab) in self
+            .sections
+            .iter()
+            .zip(postio_ui::calendar::screen::sections(keymap, false))
+        {
+            let tip = match &tab.key {
+                Some(key) => format!("{} ({})", tab.label, hints::shortcut(key)),
+                None => tab.label.clone(),
+            };
+            button.set_tooltip_text(Some(&tip));
+        }
         caps_for(&self.place_key, keymap, CommandId::GoToFolders);
         caps_for(&self.has_action_key, keymap, CommandId::ToggleHasAction);
         caps_for(&self.filtered_today_key, keymap, CommandId::GoToFiltered);
         caps_for(&self.digest_rules_key, keymap, CommandId::GoToDigestRules);
+        caps_for(&self.proposals_key, keymap, CommandId::GoToProposals);
+    }
+
+    pub fn set_proposals(&self, line: Option<&str>) {
+        self.proposals_label.set_text(line.unwrap_or_default());
+        self.proposals.set_visible(line.is_some());
+    }
+
+    pub fn proposals_said(&self) -> Option<String> {
+        self.proposals
+            .is_visible()
+            .then(|| self.proposals_label.text().to_string())
     }
 
     pub fn set_digest_rules(&self, count: usize) {
@@ -456,6 +577,32 @@ impl Chrome {
             .update_property(&[gtk::accessible::Property::Description(
                 detail.unwrap_or_default(),
             )]);
+    }
+
+    pub fn set_calendar_trouble(&self, line: Option<&str>) {
+        self.calendar_trouble.set_label(
+            &line
+                .map(|line| format!("\u{25cf} {line}"))
+                .unwrap_or_default(),
+        );
+        self.calendar_trouble.set_visible(line.is_some());
+    }
+
+    pub fn calendar_trouble(&self) -> Option<String> {
+        self.calendar_trouble.is_visible().then(|| {
+            self.calendar_trouble
+                .label()
+                .unwrap_or_default()
+                .to_string()
+        })
+    }
+
+    pub fn connect_calendar_trouble(&self, pressed: impl Fn() + 'static) {
+        self.calendar_trouble.connect_clicked(move |_| pressed());
+    }
+
+    pub fn press_calendar_trouble(&self) {
+        self.calendar_trouble.emit_clicked();
     }
 
     pub fn sync_said(&self) -> String {

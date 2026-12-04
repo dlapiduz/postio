@@ -154,12 +154,30 @@ fn screens(board: &Storyboard) -> BTreeSet<String> {
         .collect()
 }
 
-fn link(target: &Path, at: &Path) -> Result<(), BundleError> {
-    if at.symlink_metadata().is_ok() {
-        std::fs::remove_file(at).map_err(io_error(at))?;
+fn hard_link_tree(target: &Path, at: &Path) -> Result<(), BundleError> {
+    match at.symlink_metadata() {
+        Ok(meta) if meta.is_dir() => std::fs::remove_dir_all(at).map_err(io_error(at))?,
+        Ok(_) => std::fs::remove_file(at).map_err(io_error(at))?,
+        Err(_) => {}
     }
-    let target = std::fs::canonicalize(target).map_err(io_error(target))?;
-    std::os::unix::fs::symlink(&target, at).map_err(io_error(at))
+    mirror(target, at)
+}
+
+fn mirror(from: &Path, to: &Path) -> Result<(), BundleError> {
+    std::fs::create_dir_all(to).map_err(io_error(to))?;
+    for entry in std::fs::read_dir(from).map_err(io_error(from))? {
+        let entry = entry.map_err(io_error(from))?;
+        let (source, copy) = (entry.path(), to.join(entry.file_name()));
+        if std::fs::metadata(&source)
+            .map_err(io_error(&source))?
+            .is_dir()
+        {
+            mirror(&source, &copy)?;
+        } else if std::fs::hard_link(&source, &copy).is_err() {
+            std::fs::copy(&source, &copy).map_err(io_error(&source))?;
+        }
+    }
+    Ok(())
 }
 
 type Needed<'a> = (&'a Filmstrip, Class, NeedStep);
@@ -272,9 +290,9 @@ pub fn build(
 
     std::fs::copy(inputs.acceptance, inputs.out.join("acceptance.md"))
         .map_err(io_error(inputs.acceptance))?;
-    link(inputs.runs, &inputs.out.join("runs"))?;
+    hard_link_tree(inputs.runs, &inputs.out.join("runs"))?;
     if let Some(base) = inputs.base {
-        link(base, &inputs.out.join("base"))?;
+        hard_link_tree(base, &inputs.out.join("base"))?;
     }
 
     let manifest = Manifest {

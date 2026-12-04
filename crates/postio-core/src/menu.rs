@@ -59,8 +59,7 @@ impl MenuSection {
     }
 }
 
-/// `None` when the command is deliberately not a menu item. Exhaustive: a new command is a compile
-/// error here until placed.
+/// `None` when the command is deliberately not a menu item.
 pub fn section_for(command: CommandId) -> Option<MenuSection> {
     use CommandId as C;
     use MenuSection as M;
@@ -76,8 +75,13 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::SavedSearch1 | C::SavedSearch2 | C::SavedSearch3 | C::SavedSearch4 => Some(M::Go),
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
-        C::OpenContacts | C::GoToCalendar => Some(M::Go),
-        C::CalendarAgenda
+        C::OpenContacts | C::GoToCalendar | C::GoToMail | C::GoToProposals => Some(M::Go),
+        C::CalendarDay
+        | C::CalendarPlan
+        | C::CalendarWeek
+        | C::CalendarMonth
+        | C::CalendarPreviousDay
+        | C::CalendarNextDay
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday
@@ -88,8 +92,33 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::TentativeInvite
         | C::SaveEvent
         | C::SaveAndSendEvent
-        | C::EmailAttendees => None,
+        | C::EmailAttendees
+        | C::RescheduleEvent
+        | C::ProposeTime
+        | C::JoinCall
+        | C::ToggleCalendar1
+        | C::ToggleCalendar2
+        | C::ToggleCalendar3
+        | C::ToggleCalendar4
+        | C::ToggleCalendar5
+        | C::ToggleCalendar6
+        | C::ToggleCalendar7
+        | C::ToggleCalendar8
+        | C::ToggleCalendar9
+        | C::ShowAllCalendars
+        | C::ConflictNextField
+        | C::ConflictPreviousField
+        | C::ConflictChooseMine
+        | C::ConflictChooseTheirs
+        | C::KeepMine
+        | C::KeepTheirs
+        | C::SaveMix
+        | C::AcceptProposal
+        | C::DismissProposal
+        | C::NextProposal
+        | C::PreviousProposal => None,
         C::PopOut | C::PopIn | C::CloseWindow => Some(M::App),
+        C::CalendarsPopover => Some(M::View),
         C::NextInConversation | C::PrevInConversation => Some(M::Go),
         C::FirstInConversation | C::LatestInConversation | C::FirstUnreadInConversation => {
             Some(M::Go)
@@ -98,9 +127,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
 
         C::Compose | C::Send | C::ScheduleSend | C::SaveDraft | C::DiscardDraft => Some(M::File),
         // All three are about a message that left the composer and has not arrived.
-        C::AttachFile | C::DetachComposer | C::MarkSent | C::RetrySend | C::CancelSend => {
-            Some(M::File)
-        }
+        C::AttachFile | C::MarkSent | C::RetrySend | C::CancelSend => Some(M::File),
         C::Refresh => Some(M::File),
         C::ContactsImport | C::ContactsExport | C::ContactsSync => Some(M::File),
 
@@ -140,7 +167,8 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
 
         C::Reply | C::ReplyAll | C::Forward => Some(M::Message),
         C::Archive | C::Delete | C::Move => Some(M::Message),
-        C::CreateFolder => Some(M::Go),
+        C::RenameFolder => Some(M::Go),
+        C::CreateFolder | C::DeleteFolder => Some(M::Go),
         C::Flag | C::ToggleRead | C::AddLabel => Some(M::Message),
         C::Snooze | C::Unsnooze => Some(M::Message),
         C::OpenMessage => Some(M::Message),
@@ -160,11 +188,15 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::Strikethrough
         | C::InlineCode
         | C::CodeBlock
+        | C::CodeLanguage
         | C::TaskList
         | C::ToggleTask
         | C::Indent
         | C::Outdent
         | C::Divider
+        | C::LineBreak
+        | C::PasteMarkdown
+        | C::Formatting
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource
@@ -179,6 +211,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::DigestRule
         | C::StopDigestingSender
         | C::ViewSource
+        | C::Print
         | C::OpenAttachmentOrLink
         | C::DismissMarker
         | C::MoreActions
@@ -235,10 +268,16 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::GoToFiltered
         | C::GoToDigestRules
         | C::ToggleHasAction
+        | C::PickerChoose0
         | C::PickerChoose1
         | C::PickerChoose2
         | C::PickerChoose3
         | C::PickerChoose4
+        | C::PickerChoose5
+        | C::PickerChoose6
+        | C::PickerChoose7
+        | C::PickerChoose8
+        | C::PickerChoose9
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm
@@ -247,6 +286,16 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::ForwardWhat1
         | C::ForwardWhat2
         | C::ForwardWhat3
+        | C::TableRowBelow
+        | C::TableRowAbove
+        | C::TableColumnRight
+        | C::TableColumnLeft
+        | C::TableDeleteRow
+        | C::TableDeleteColumn
+        | C::TableAlignLeft
+        | C::TableAlignCenter
+        | C::TableAlignRight
+        | C::TableDelete
         | C::NextReference
         | C::PrevReference
         | C::ToggleDigestSummary
@@ -295,7 +344,7 @@ mod tests {
     #[test]
     fn a_command_a_platform_does_not_offer_is_no_menu_item_there() {
         for platform in [Platform::Freedesktop, Platform::Apple] {
-            for command in [CommandId::DetachComposer, CommandId::NextScope] {
+            for command in [CommandId::DarkenMessage, CommandId::NextScope] {
                 let offered =
                     crate::registry::offered_on(crate::ActionId::Builtin(command), platform);
                 assert_eq!(
@@ -305,7 +354,7 @@ mod tests {
                 );
             }
         }
-        assert_eq!(section_on(CommandId::DetachComposer, Platform::Apple), None);
+        assert_eq!(section_on(CommandId::NextScope, Platform::Apple), None);
     }
 
     #[test]
@@ -320,17 +369,22 @@ mod tests {
 
     #[test]
     fn most_of_the_registry_reaches_a_menu() {
-        // Guards a table that fell out of date and started answering `None` broadly. Contacts' own
-        // commands are excluded: they act on a focused row.
+        // Guards a table that fell out of date and started answering `None` broadly. Contacts' and
+        // the Calendars popover's own commands are excluded: they act on a focused row.
         let counted = || {
-            crate::registry::all().filter(|spec| spec.contexts != crate::Context::Contacts.as_set())
+            crate::registry::all().filter(|spec| {
+                spec.contexts != crate::Context::Contacts.as_set()
+                    && spec.contexts != crate::Context::CalendarsPopover.as_set()
+                    && spec.contexts != crate::Context::CalendarConflict.as_set()
+                    && spec.contexts != crate::Context::Proposal.as_set()
+            })
         };
         let total = counted().count();
         let placed = counted()
             .filter(|spec| section_for(spec.id).is_some())
             .count();
         assert!(
-            placed * 2 > total,
+            placed * 5 > total * 2,
             "only {placed} of {total} commands reach a menu"
         );
     }

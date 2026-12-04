@@ -236,8 +236,9 @@ async fn filtered_mail_is_listed_newest_first_by_reason_and_counted_once() {
             (FilterReason::Receipt, 1),
             (FilterReason::Shipping, 0),
             (FilterReason::Social, 0),
+            (FilterReason::Chosen, 0),
         ],
-        "each reason's standing decisions, in the tabs' order"
+        "each reason's standing decisions, in the tabs' order, then the one All alone counts"
     );
     assert_eq!(counts.statements, 1, "{counts:?}");
 

@@ -27,10 +27,13 @@ pub enum Seed {
     Threads,
     Source,
     Signed,
+    Proposal,
+    FirstSync,
+    LeftInFlagged,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 14] = [
+    pub const ALL: [Seed; 17] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -45,6 +48,9 @@ impl Seed {
         Seed::Threads,
         Seed::Source,
         Seed::Signed,
+        Seed::Proposal,
+        Seed::FirstSync,
+        Seed::LeftInFlagged,
     ];
 
     pub fn id(self) -> &'static str {
@@ -63,6 +69,9 @@ impl Seed {
             Seed::Threads => "threads",
             Seed::Source => "source",
             Seed::Signed => "signed",
+            Seed::Proposal => "proposal",
+            Seed::FirstSync => "first-sync",
+            Seed::LeftInFlagged => "left-in-flagged",
         }
     }
 
@@ -76,6 +85,7 @@ impl Seed {
 pub async fn seeded(seed: Seed) -> (Store, AccountId) {
     match seed {
         Seed::Empty => empty_demo().await,
+        Seed::FirstSync => first_sync_demo().await,
         Seed::Search => search_demo().await,
         Seed::Threads => threads_demo().await,
         Seed::LongThread | Seed::ThirtyThreads => {
@@ -102,9 +112,21 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::DraftLeftOver
         | Seed::Backfilling
         | Seed::Source
-        | Seed::Signed => {
+        | Seed::Signed
+        | Seed::Proposal
+        | Seed::LeftInFlagged => {
             let (database, account) = demo().await;
             match seed {
+                Seed::LeftInFlagged => {
+                    let connection = database.connect().await.expect("a connection");
+                    let place = postio_model::LastPlace::Scope(postio_model::ListScope::Focus(
+                        postio_model::FocusScope::Flagged,
+                    ));
+                    postio_storage::repository::SettingsRepository::new(&connection)
+                        .set("focus.place", &serde_json::to_string(&place).expect("json"))
+                        .await
+                        .expect("the place is kept");
+                }
                 Seed::LongNewsletter => treatment_demo(&database, account, "30").await,
                 Seed::Source => {
                     source_demo(&database, account, SOURCE).await;
@@ -528,14 +550,17 @@ pub const TODAY: &[Row] = &[
     },
 ];
 
-/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
-/// "came due" agree.
-pub fn config() -> String {
-    let day = today()
+fn digest_day() -> String {
+    today()
         .to_zoned_datetime(jiff::tz::TimeZone::system())
         .strftime("%A")
         .to_string()
-        .to_lowercase();
+}
+
+/// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
+/// "came due" agree.
+pub fn config() -> String {
+    let day = digest_day().to_lowercase();
     format!(
         "[focus]\nfiltering = true\n\n[[focus.digests]]\nname = \"Newsletters\"\n\
 match = [\"from:news@ledger.example\", \"from:hello@soil.example\", \"from:notes@crate.example\", \"from:tides@tide.example\", \"from:digest@harbor.example\"]\ncadence = \"weekly\"\nday = \"{day}\"\nat = \"16:00\"\n\n\
@@ -649,6 +674,273 @@ const EVENTS: [(&str, i64, i64, i64, &str); 6] = [
     ("Quarterly planning", 2, 10 * 60, 120, "Room 4.12"),
 ];
 
+const CALENDARS: [(&str, &str); 4] = [
+    ("Work", "#2f8a68"),
+    ("Team", "#3d6fb0"),
+    ("Personal", "#c8742c"),
+    ("Family", "#8e5bb0"),
+];
+
+struct Planned {
+    title: &'static str,
+    calendar: usize,
+    day: i64,
+    minute: i64,
+    length: i64,
+    place: &'static str,
+    all_day: i64,
+    invited: bool,
+    people: &'static str,
+}
+
+const fn at(title: &'static str, calendar: usize, day: i64, minute: i64, length: i64) -> Planned {
+    Planned {
+        title,
+        calendar,
+        day,
+        minute,
+        length,
+        place: "",
+        all_day: 0,
+        invited: false,
+        people: "",
+    }
+}
+
+const fn all_day(title: &'static str, calendar: usize, day: i64, days: i64) -> Planned {
+    Planned {
+        title,
+        calendar,
+        day,
+        minute: 0,
+        length: 0,
+        place: "",
+        all_day: days,
+        invited: false,
+        people: "",
+    }
+}
+
+const WEEK: [Planned; 24] = [
+    at("1:1 with Lena", 0, 0, 11 * 60, 45),
+    Planned {
+        place: "Harbor Caf\u{e9}",
+        ..at("Lunch with Ana", 2, 0, 12 * 60 + 30, 45)
+    },
+    Planned {
+        place: "https://meet.google.com/abc-defg-hij \u{b7} Room 3B",
+        ..at("API review", 1, 0, 14 * 60, 60)
+    },
+    at("Interview debrief", 0, 0, 15 * 60 + 15, 30),
+    at("School pickup", 3, 0, 17 * 60 + 45, 45),
+    Planned {
+        invited: true,
+        place: "Room 3B",
+        people: "ORGANIZER;CN=Hollis Varga:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Hollis Varga;PARTSTAT=ACCEPTED:mailto:hollis@example.com\r\n\
+                 ATTENDEE;CN=Marisol Quint;PARTSTAT=ACCEPTED:mailto:marisol@example.com\r\n\
+                 ATTENDEE;CN=Tobias Wren;PARTSTAT=TENTATIVE:mailto:tobias@example.net\r\n\
+                 ATTENDEE;CN=You;PARTSTAT=NEEDS-ACTION:mailto:test@example.com\r\n",
+        ..at("Design sync", 0, 1, 10 * 60, 45)
+    },
+    at("Platform sync", 0, 1, 10 * 60 + 30, 30),
+    at("Vendor call", 1, 1, 15 * 60, 60),
+    at("Spend review", 0, 2, 11 * 60, 60),
+    at("Physio", 2, 2, 14 * 60, 30),
+    all_day("Ben out", 0, 3, 1),
+    at("Offsite prep", 0, 3, 10 * 60, 90),
+    at("Platform review", 0, 3, 15 * 60, 60),
+    all_day("Quarter close", 0, 4, 1),
+    at("Quarter close sync", 0, 4, 13 * 60, 120),
+    at("Team drinks", 0, 4, 17 * 60, 90),
+    at("Soccer practice", 3, 5, 10 * 60, 90),
+    at("Dinner with friends", 2, 5, 18 * 60, 60),
+    at("Long ride", 2, 6, 8 * 60 + 30, 150),
+    at("Board prep", 0, -3, 10 * 60, 60),
+    at("Roadmap review", 0, 10, 9 * 60 + 30, 60),
+    all_day("Offsite", 0, 14, 2),
+    at("Concert", 2, 15, 19 * 60, 150),
+    at("Hiring loop", 1, 20, 14 * 60, 120),
+];
+
+const CHANGED_TWICE: usize = 1;
+
+async fn changed_on_both_sides(
+    calendars: &postio_storage::repository::CalendarRepository<'_>,
+    event: postio_model::ids::EventId,
+    calendar: postio_model::ids::CalendarId,
+    ours: &str,
+    (start, end): (jiff::Timestamp, jiff::Timestamp),
+) {
+    let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
+    let moved = |by: i64| {
+        let by = jiff::SignedDuration::from_mins(by);
+        ours.replace(
+            &format!("DTSTART:{}", stamp(start)),
+            &format!("DTSTART:{}", stamp(start + by)),
+        )
+        .replace(
+            &format!("DTEND:{}", stamp(end)),
+            &format!("DTEND:{}", stamp(end + by)),
+        )
+    };
+    let base = moved(-60);
+    let theirs = moved(30).replace(
+        "LOCATION:",
+        &format!(
+            "DESCRIPTION:Ana: I booked a table by the window\r\nLAST-MODIFIED:{}\r\nLOCATION:",
+            stamp(start - jiff::SignedDuration::from_mins(109))
+        ),
+    );
+    let change = calendars
+        .record_change(
+            Some(event),
+            calendar,
+            postio_storage::repository::ChangeKind::Update,
+            Some((base.as_bytes(), Some("\"1\""))),
+            None,
+            start,
+        )
+        .await
+        .expect("a demo change");
+    calendars
+        .settle(change, postio_storage::repository::ChangeState::Conflict)
+        .await
+        .expect("a demo conflict");
+    calendars
+        .hold_theirs(change, theirs.as_bytes(), "\"2\"")
+        .await
+        .expect("the server's version");
+}
+
+async fn calendar_week(
+    connection: &postio_storage::Connection,
+    today: jiff::Timestamp,
+    account: AccountId,
+) {
+    use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
+    let calendars = CalendarRepository::new(connection);
+    let mut ids = Vec::new();
+    for (name, colour) in CALENDARS {
+        ids.push(
+            calendars
+                .create(&postio_model::calendar::NewCalendar {
+                    account: Some(account),
+                    href: Some(format!("/demo/{}/", name.to_lowercase())),
+                    name: name.to_owned(),
+                    colour: Some(colour.to_owned()),
+                    writable: true,
+                    schedules: false,
+                })
+                .await
+                .expect("a demo calendar"),
+        );
+    }
+    let zone = jiff::tz::TimeZone::system();
+    let midnight = today.to_zoned_datetime(zone.clone()).date();
+    let day_start = |day: i64| {
+        (midnight + jiff::SignedDuration::from_hours(24 * day))
+            .to_datetime(jiff::civil::Time::MIN)
+            .to_zoned_datetime(zone.clone())
+            .ok()
+            .map(|at| at.timestamp())
+            .unwrap_or(today)
+    };
+    for (n, planned) in WEEK.iter().enumerate() {
+        let (start, end) = if planned.all_day > 0 {
+            (
+                day_start(planned.day),
+                day_start(planned.day + planned.all_day),
+            )
+        } else {
+            let start = day_start(planned.day) + jiff::SignedDuration::from_mins(planned.minute);
+            (
+                start,
+                start + jiff::SignedDuration::from_mins(planned.length),
+            )
+        };
+        let uid = format!("demo-week-{n}@example.test");
+        let when = if planned.all_day > 0 {
+            let date = |at: jiff::Timestamp| {
+                at.to_zoned_datetime(zone.clone())
+                    .strftime("%Y%m%d")
+                    .to_string()
+            };
+            format!(
+                "DTSTART;VALUE=DATE:{}\r\nDTEND;VALUE=DATE:{}",
+                date(start),
+                date(end)
+            )
+        } else {
+            let stamp = |at: jiff::Timestamp| at.strftime("%Y%m%dT%H%M%SZ").to_string();
+            format!("DTSTART:{}\r\nDTEND:{}", stamp(start), stamp(end))
+        };
+        let object = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//Postio demo//EN\r\nBEGIN:VEVENT\r\n\
+             UID:{uid}\r\nDTSTAMP:20260101T000000Z\r\n{when}\r\nSUMMARY:{}\r\n\
+             LOCATION:{}\r\n{}END:VEVENT\r\nEND:VCALENDAR\r\n",
+            planned.title,
+            planned.place,
+            [planned.people, invited_people(planned.title)].concat()
+        );
+        let event = calendars
+            .put_event(&StoredEvent {
+                calendar: ids[planned.calendar],
+                uid,
+                href: None,
+                etag: None,
+                object: object.clone().into_bytes(),
+                title: planned.title.to_owned(),
+                location: planned.place.to_owned(),
+                starts_at: start,
+                recurs: false,
+                status: postio_model::calendar::EventStatus::Confirmed,
+                my_partstat: planned.invited.then(|| "NEEDS-ACTION".to_owned()),
+                source_message: None,
+            })
+            .await
+            .expect("a demo event");
+        if n == CHANGED_TWICE {
+            changed_on_both_sides(
+                &calendars,
+                event,
+                ids[planned.calendar],
+                &object,
+                (start, end),
+            )
+            .await;
+        }
+        calendars
+            .set_occurrences(
+                event,
+                &[StoredOccurrence {
+                    start,
+                    end,
+                    all_day: planned.all_day > 0,
+                    floating: false,
+                    recurrence_id: None,
+                }],
+            )
+            .await
+            .expect("its occurrence");
+    }
+}
+
+fn invited_people(title: &str) -> &'static str {
+    match title {
+        "Interview debrief" => {
+            "ORGANIZER;CN=Test User:mailto:test@example.com\r\n\
+             ATTENDEE;CN=Ben Adeyemi;PARTSTAT=ACCEPTED:mailto:ben@example.net\r\n\
+             ATTENDEE;CN=Grace Oyelaran;PARTSTAT=NEEDS-ACTION:mailto:grace@example.org\r\n"
+        }
+        "API review" => {
+            "ORGANIZER;CN=Lena Park:mailto:lena@example.org\r\n\
+             ATTENDEE;CN=Test User;PARTSTAT=ACCEPTED:mailto:test@example.com\r\n"
+        }
+        _ => "",
+    }
+}
+
 async fn calendar_demo(connection: &postio_storage::Connection, today: jiff::Timestamp) {
     use postio_storage::repository::{CalendarRepository, StoredEvent, StoredOccurrence};
     let calendars = CalendarRepository::new(connection);
@@ -742,6 +1034,20 @@ pub async fn synced(
             .await
             .expect("the inbox's sync time");
     }
+}
+
+pub async fn first_sync_demo() -> (Store, AccountId) {
+    let database = postio_storage::test_support::memory().await;
+    let connection = database.connect().await.expect("a connection");
+    let (account, _) = postio_storage::test_support::account_with_inbox(&connection).await;
+    for folder in ["Archive", "Sent", "Drafts", "Trash"] {
+        postio_storage::test_support::mailbox(&connection, &account, folder).await;
+    }
+    postio_index::index::ensure_schema(&connection)
+        .await
+        .expect("the search index");
+    drop(connection);
+    (database, account.id)
 }
 
 pub async fn empty_demo() -> (Store, AccountId) {
@@ -929,6 +1235,19 @@ pub fn opened_parts() -> Vec<Attachment> {
 const SOURCE: &[u8] = include_bytes!("../../postio-model/tests/corpus/auth-results-arc-list.eml");
 const SIGNED: &[u8] = include_bytes!("../../postio-model/tests/corpus/pgp-signed-good.eml");
 const SIGNED_KEY: &[u8] = include_bytes!("../../postio-model/tests/corpus/keys/ada-a.asc");
+
+/// Writing and sealing a seed's files costs seconds, so a seed that names none stores none.
+pub fn store_blobs_for(
+    seed: Seed,
+    blobs: &postio_storage::BlobStore,
+) -> postio_storage::Result<()> {
+    match seed {
+        Seed::Search => store_search_blobs(blobs).map(|_| ()),
+        Seed::Threads => store_threads_blobs(blobs),
+        Seed::Source | Seed::Signed => store_source_blobs(blobs),
+        _ => Ok(()),
+    }
+}
 
 pub fn store_source_blobs(blobs: &postio_storage::BlobStore) -> postio_storage::Result<()> {
     blobs.put(SOURCE)?;
@@ -1122,6 +1441,7 @@ pub async fn demo() -> (Store, AccountId) {
     let connection = database.connect().await.expect("a connection");
     synced(&connection, inbox, today).await;
     calendar_demo(&connection, today).await;
+    calendar_week(&connection, today, report.account.id).await;
     let mut labels: HashMap<&str, postio_model::LabelId> = HashMap::new();
     for (index, row) in TODAY.iter().enumerate() {
         let at = today - jiff::SignedDuration::from_mins(row.minutes);
@@ -1539,9 +1859,9 @@ async fn people(connection: &postio_storage::Connection) {
                 connection,
                 "INSERT INTO contact_settings
                    (contact_id, arrival, digest_name, digest_cadence, digest_day, digest_at)
-                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', 'Saturday', '16:00'
+                 SELECT contact_id, 'digest', 'Newsletters', 'weekly', ?2, '16:00'
                    FROM addresses WHERE address_normalized = ?1",
-                postio_storage::sql::bind![address.as_str()],
+                postio_storage::sql::bind![address.as_str(), digest_day()],
             )
             .await
             .expect("a digest setting");
@@ -1549,6 +1869,7 @@ async fn people(connection: &postio_storage::Connection) {
     }
     {
         let contacts = ContactRepository::new(connection);
+        let last_seen = today();
         for (name, address, seen, saved) in [
             ("Ada Moreno", "ada.moreno@northwind.example", 412, true),
             ("A. Moreno", "a.moreno@example.net", 14, false),
@@ -1567,7 +1888,7 @@ async fn people(connection: &postio_storage::Connection) {
                      (address_id, account_id, times_seen, last_seen_at, last_name)
                  SELECT a.id, (SELECT id FROM accounts LIMIT 1), ?2, ?3, ?4
                    FROM addresses a WHERE a.contact_id = ?1",
-                postio_storage::sql::bind![person.get(), seen, 1_790_000_000_000_i64, name],
+                postio_storage::sql::bind![person.get(), seen, last_seen.as_millisecond(), name],
             )
             .await
             .expect("their sightings");
@@ -1579,9 +1900,7 @@ async fn people(connection: &postio_storage::Connection) {
                      SELECT a.id, ?2 - ?3, ?4 FROM addresses a WHERE a.contact_id = ?1",
                     postio_storage::sql::bind![
                         person.get(),
-                        postio_model::month_key(
-                            jiff::Timestamp::from_millisecond(1_790_000_000_000).expect("a date"),
-                        ),
+                        postio_model::month_key(last_seen),
                         back,
                         share
                     ],
@@ -1597,7 +1916,7 @@ async fn people(connection: &postio_storage::Connection) {
                 postio_storage::sql::bind![
                     person.get(),
                     seen,
-                    1_790_000_000_000_i64,
+                    last_seen.as_millisecond(),
                     if saved { "user" } else { "mail" },
                     if saved { Some(1_i64) } else { None },
                     if saved { Some("Finance lead") } else { None },
@@ -1872,6 +2191,63 @@ pub fn marker(message: MessageId, ask: &Ask, today: jiff::Timestamp) -> Marker {
 
 #[cfg(test)]
 mod tests {
+    fn blobs() -> (tempfile::TempDir, postio_storage::BlobStore) {
+        let dir = tempfile::tempdir().expect("a scratch folder");
+        let blobs = postio_storage::BlobStore::open(
+            dir.path().to_path_buf(),
+            &postio_storage::test_support::blob_keys(),
+        )
+        .expect("a blob store");
+        (dir, blobs)
+    }
+
+    #[test]
+    fn a_seed_stores_only_the_files_it_names() {
+        let (_probe_dir, probe) = blobs();
+        let source = probe.put(super::SOURCE).expect("the source");
+        let sheet = probe
+            .put(&crate::files::search_files()[0].bytes)
+            .expect("a file");
+        let stored = |seed| {
+            let (_dir, blobs) = blobs();
+            super::store_blobs_for(seed, &blobs).expect("stored");
+            (blobs.contains(&source), blobs.contains(&sheet))
+        };
+        assert_eq!(
+            stored(super::Seed::Small),
+            (false, false),
+            "most seeds name none"
+        );
+        assert_eq!(stored(super::Seed::Source), (true, false));
+        assert_eq!(stored(super::Seed::Signed), (true, false));
+        assert_eq!(stored(super::Seed::Search), (false, true));
+    }
+
+    #[tokio::test]
+    async fn nobody_is_seeded_as_seen_after_the_frozen_clock() {
+        use postio_storage::sql::scalar;
+        let today = jiff::civil::datetime(2026, 6, 2, 16, 9, 0, 0)
+            .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+            .unwrap();
+        postio_model::clock::freeze(today.clone());
+        let (database, _) = super::seeded(super::Seed::Small).await;
+        let connection = database.connect().await.expect("a connection");
+        let latest: i64 = scalar(
+            &connection,
+            "SELECT max(coalesce((SELECT max(last_seen_at) FROM contact_sightings), 0),
+                        coalesce((SELECT max(last_seen_at) FROM contacts), 0))",
+            (),
+        )
+        .await
+        .expect("the sightings");
+        postio_model::clock::thaw();
+        assert!(
+            latest <= today.timestamp().as_millisecond(),
+            "a sighting dated {:?}, after {today}",
+            jiff::Timestamp::from_millisecond(latest)
+        );
+    }
+
     #[tokio::test]
     async fn the_harbor_reply_lands_as_a_seventh_member_of_the_thread() {
         use postio_storage::sql::scalar;
@@ -2067,6 +2443,11 @@ mod tests {
     #[tokio::test]
     async fn the_search_seed_is_two_years_of_invented_mail() {
         use postio_storage::sql::{all, scalar};
+        postio_model::clock::freeze(
+            jiff::civil::datetime(2026, 11, 15, 16, 9, 0, 0)
+                .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+                .unwrap(),
+        );
 
         assert_eq!(Seed::from_id("search"), Some(Seed::Search));
         assert_eq!(Seed::Search.id(), "search");

@@ -127,7 +127,7 @@ impl WhenPicker {
                 let now = self.now.borrow().clone();
                 now.and_then(|now| pickers::typed(&typed, now))
             }
-            Picked::Toggle(_) => None,
+            Picked::Toggle(_) | Picked::Verb { .. } | Picked::Renamed { .. } => None,
         };
         let Some(at) = at else {
             return;

@@ -69,9 +69,20 @@ pub trait MailBackend: Send + Sync + fmt::Debug {
     /// a backend forget to answer.
     async fn create_mailbox(&self, path: &str) -> BackendResult<()>;
 
+    /// Subfolders move with it; a taken name or a server's refusal is `Rejected`, never retried.
+    async fn rename_mailbox(&self, from: &str, to: &str) -> BackendResult<()>;
+
     async fn select(&self, path: &str, mode: SelectMode) -> BackendResult<MailboxStatus>;
 
     async fn status(&self, path: &str) -> BackendResult<MailboxStatus>;
+
+    async fn mailbox_message_count(&self, path: &str) -> BackendResult<u32> {
+        Ok(self.status(path).await?.exists)
+    }
+
+    /// IMAP `DELETE` takes the folder's mail with it, so a caller asks `mailbox_message_count`
+    /// first. A folder already gone is success; a refusal is `Rejected`.
+    async fn delete_mailbox(&self, path: &str) -> BackendResult<()>;
 
     /// With `changed_since`, only messages whose modification sequence is greater than it are
     /// returned. Callers split large sets with `UidSet::chunks`: everything is returned at once.

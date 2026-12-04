@@ -25,42 +25,6 @@ mod tests {
     }
 }
 
-/// One copy, because a second one is a second dialect: a macOS script emitting `<div>`s and `<span
-/// style>`s would be narrowed differently by `parse`.
-pub const EDITOR_SCRIPT: &str = include_str!("../data/editor.js");
-
-/// `EDITOR_SCRIPT` reads `POSTIO_MARKDOWN` and does not define it: the table is generated from
-/// `crate::editor::markdown::SEQUENCES` so no JavaScript copy drifts.
-/// Built once and kept.
-pub fn editor_script() -> &'static str {
-    static SCRIPT: std::sync::OnceLock<String> = std::sync::OnceLock::new();
-    SCRIPT.get_or_init(|| format!("{}{EDITOR_SCRIPT}", markdown_table_js()))
-}
-
-/// Escaped rather than trusted to stay punctuation, since the markers are written into source.
-pub fn markdown_table_js() -> String {
-    use crate::editor::markdown::{Trigger, bridged};
-    use std::fmt::Write as _;
-
-    let mut out = String::from("const POSTIO_MARKDOWN = [\n");
-    for (marker, command, trigger) in bridged() {
-        let trigger = match trigger {
-            Trigger::LinePrefix => "line_prefix",
-            Trigger::Wrapping => "wrapping",
-            Trigger::LineComplete | Trigger::WordComplete => {
-                unreachable!("the bridge recognises no {trigger:?} row")
-            }
-        };
-        let _ = writeln!(
-            out,
-            "    {{ marker: \"{}\", command: \"{command}\", trigger: \"{trigger}\" }},",
-            marker.replace('\\', "\\\\").replace('"', "\\\""),
-        );
-    }
-    out.push_str("];\n");
-    out
-}
-
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";
 
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";
@@ -77,10 +41,17 @@ pub enum RemoteRefusal {
     Offline,
 }
 
-pub fn remote_refusal(refusal: &RemoteRefusal, host: &str, key: &str) -> String {
+impl RemoteRefusal {
+    /// Whether pressing again could come out differently; the row's button says so.
+    pub fn retryable(&self) -> bool {
+        matches!(self, RemoteRefusal::Unreachable(_) | RemoteRefusal::Offline)
+    }
+}
+
+pub fn remote_refusal(refusal: &RemoteRefusal, host: &str) -> String {
     match refusal {
         RemoteRefusal::Unreachable(reason) => {
-            format!("Couldn't download from {host} \u{b7} {reason} \u{b7} Try again {key}")
+            format!("Couldn't download from {host} \u{b7} {reason}")
         }
         RemoteRefusal::TooLarge => {
             "Larger than 10 MB \u{b7} not attached \u{b7} it will be sent as a link".to_owned()
@@ -89,6 +60,16 @@ pub fn remote_refusal(refusal: &RemoteRefusal, host: &str, key: &str) -> String 
             format!("{host} sent something that isn't a picture \u{b7} it will be sent as a link")
         }
         RemoteRefusal::Offline => "You're offline \u{b7} press again when you're online".to_owned(),
+    }
+}
+
+/// For a frontend whose row has no button of its own to say "Try again": the key goes in the words.
+pub fn remote_refusal_with_key(refusal: &RemoteRefusal, host: &str, key: &str) -> String {
+    let words = remote_refusal(refusal, host);
+    if refusal.retryable() {
+        format!("{words} \u{b7} Try again {key}")
+    } else {
+        words
     }
 }
 
@@ -111,6 +92,20 @@ pub fn remote_host(href: &str) -> String {
         .rsplit_once('@')
         .map_or(authority, |(_, host)| host);
     host.split(':').next().unwrap_or(host).to_ascii_lowercase()
+}
+
+pub fn remote_chip(alt: &str, href: &str) -> String {
+    let from = remote_from(href);
+    if alt.trim().is_empty() {
+        format!("Image \u{b7} {from}")
+    } else {
+        format!("{alt} \u{b7} {from}")
+    }
+}
+
+/// The chip's and the row's one way of saying where an image would come from.
+pub fn remote_from(href: &str) -> String {
+    format!("from {}", remote_host(href))
 }
 
 pub fn source_strip(key: &str, narrow: bool) -> String {
@@ -158,25 +153,59 @@ mod remote_words {
     use super::*;
 
     #[test]
+    fn a_frontend_without_a_press_names_the_key_in_the_words() {
+        let key = "ctrl+alt+i";
+        assert_eq!(
+            remote_refusal_with_key(
+                &RemoteRefusal::Unreachable("it answered 404".into()),
+                "example.com",
+                key
+            ),
+            "Couldn't download from example.com \u{b7} it answered 404 \u{b7} Try again ctrl+alt+i"
+        );
+        assert_eq!(
+            remote_refusal_with_key(&RemoteRefusal::TooLarge, "example.com", key),
+            remote_refusal(&RemoteRefusal::TooLarge, "example.com"),
+            "nothing to try again"
+        );
+    }
+
+    #[test]
+    fn only_a_refusal_a_second_press_can_change_offers_to_try_again() {
+        assert!(RemoteRefusal::Unreachable("it answered 404".into()).retryable());
+        assert!(RemoteRefusal::Offline.retryable());
+        assert!(!RemoteRefusal::TooLarge.retryable());
+        assert!(!RemoteRefusal::NotAnImage.retryable());
+    }
+
+    #[test]
+    fn the_row_and_the_chip_say_where_the_image_is_from_in_the_same_words() {
+        assert_eq!(remote_from("https://example.com/x.png"), "from example.com");
+        assert_eq!(
+            remote_chip("chart", "https://example.com/x.png"),
+            format!("chart \u{b7} {}", remote_from("https://example.com/x.png"))
+        );
+    }
+
+    #[test]
     fn each_outcome_says_what_happens_to_the_image() {
         assert_eq!(
-            remote_refusal(&RemoteRefusal::TooLarge, "example.com", "ctrl+alt+i"),
+            remote_refusal(&RemoteRefusal::TooLarge, "example.com"),
             "Larger than 10 MB \u{b7} not attached \u{b7} it will be sent as a link"
         );
         assert_eq!(
-            remote_refusal(&RemoteRefusal::NotAnImage, "example.com", "ctrl+alt+i"),
+            remote_refusal(&RemoteRefusal::NotAnImage, "example.com"),
             "example.com sent something that isn't a picture \u{b7} it will be sent as a link"
         );
         assert_eq!(
             remote_refusal(
                 &RemoteRefusal::Unreachable("it answered 404".into()),
-                "example.com",
-                "ctrl+alt+i"
+                "example.com"
             ),
-            "Couldn't download from example.com \u{b7} it answered 404 \u{b7} Try again ctrl+alt+i"
+            "Couldn't download from example.com \u{b7} it answered 404"
         );
         assert_eq!(
-            remote_refusal(&RemoteRefusal::Offline, "example.com", "ctrl+alt+i"),
+            remote_refusal(&RemoteRefusal::Offline, "example.com"),
             "You're offline \u{b7} press again when you're online"
         );
     }
@@ -189,6 +218,15 @@ mod remote_words {
             Some("1 image isn't attached and will be sent as a link \u{b7} ctrl+alt+i to attach")
         );
         assert_eq!(remote_host("https://example.com/x.png"), "example.com");
+        assert_eq!(
+            remote_chip("Q3 chart", "https://img.example.org/q3.png"),
+            "Q3 chart \u{b7} from img.example.org"
+        );
+        assert_eq!(
+            remote_chip("", "https://example.com/x.png"),
+            "Image \u{b7} from example.com",
+            "a chip with no alt still says what it is"
+        );
     }
 }
 
@@ -227,257 +265,6 @@ mod source_words {
             })
             .as_deref(),
             Some("2 table cells were dropped: their rows are longer than the header")
-        );
-    }
-}
-
-#[cfg(test)]
-mod editor_script_tests {
-    use super::EDITOR_SCRIPT;
-
-    /// A frontend handed the body alone gets a `ReferenceError` on the first keystroke, and the
-    /// WebView hides it.
-    #[test]
-    fn the_assembled_script_defines_the_table_before_it_reads_it() {
-        let script = super::editor_script();
-        let defined = script
-            .find("const POSTIO_MARKDOWN")
-            .expect("the table is defined");
-        let read = script
-            .find("for (const sequence of POSTIO_MARKDOWN)")
-            .expect("the body reads the table");
-        assert!(
-            defined < read,
-            "the table has to be in scope before the recognisers run"
-        );
-        assert!(
-            script.contains(r#"marker: "**", command: "bold""#),
-            "the table is the real one, not an empty literal: {}",
-            &script[defined..read.min(defined + 400)]
-        );
-    }
-
-    #[test]
-    fn every_command_a_sequence_reaches_is_one_the_script_can_run_and_report() {
-        // A row with no script entry consumes the marker and formats nothing; one never reflected
-        // leaves a toolbar toggle off (#1485).
-        for (marker, command, _) in crate::editor::markdown::bridged() {
-            assert!(
-                EDITOR_SCRIPT.contains(&format!("\n    {command}: [")),
-                "the script cannot run {command}, which {:?} reaches",
-                marker
-            );
-            assert!(
-                EDITOR_SCRIPT.contains(&format!("active.push('{command}')")),
-                "the script never reports {command} as in force"
-            );
-        }
-    }
-}
-
-/// Written once for both frontends: different scripts for `bold` would produce different markup.
-/// `None` for a command that is not a mark.
-/// Every script ends by dispatching `input`, because `execCommand` does not always raise one and
-/// the host's record updates only on it.
-pub fn mark_script(command: &str) -> Option<String> {
-    let body = match command {
-        "bold" => "document.execCommand('bold');",
-        "italic" => "document.execCommand('italic');",
-        "bullet_list" => "document.execCommand('insertUnorderedList');",
-        "numbered_list" => "document.execCommand('insertOrderedList');",
-        // `formatBlock` does not toggle; the toggle is ours.
-        "heading_1" => {
-            "if (document.queryCommandValue('formatBlock') === 'h1') { \
-                 document.execCommand('formatBlock', false, 'p'); \
-             } else { \
-                 document.execCommand('formatBlock', false, 'h1'); \
-             }"
-        }
-        "quote_block" => {
-            "if (document.queryCommandValue('formatBlock') === 'blockquote') { \
-                 document.execCommand('formatBlock', false, 'p'); \
-             } else { \
-                 document.execCommand('formatBlock', false, 'blockquote'); \
-             }"
-        }
-        _ => return None,
-    };
-    Some(format!(
-        "{body} document.dispatchEvent(new Event('input'));"
-    ))
-}
-
-/// `None` when `postio_body::Href` refuses `href`; checked here so the composer can say so rather
-/// than have the link vanish at the next parse.
-pub fn link_script(href: &str) -> Option<String> {
-    postio_body::Href::parse(href)?;
-    // Escaped although `Href::parse` refuses control characters: it is still somebody's input in a
-    // script literal.
-    let escaped = href.replace('\\', "\\\\").replace('\'', "\\'");
-    Some(format!(
-        "document.execCommand('createLink', false, '{escaped}'); \
-         document.dispatchEvent(new Event('input'));"
-    ))
-}
-
-/// `None` for an id `postio_body::ContentId` refuses, so only a part of this message can become an
-/// image source. Written in the `postio-cid:` form, which the send path rewrites to `cid:`.
-/// The caret fallback matters: a picture can be the first gesture into a fresh body, and
-/// `insertHTML` does nothing without a selection.
-pub fn image_script(content_id: &str, alt: &str) -> Option<String> {
-    let content_id = postio_body::ContentId::parse(content_id)?;
-    let mut img = String::from("<img src=\"");
-    img.push_str(&postio_body::editor_image_src(&content_id));
-    img.push_str("\" alt=\"");
-    for c in alt.chars() {
-        match c {
-            '&' => img.push_str("&amp;"),
-            '<' => img.push_str("&lt;"),
-            '>' => img.push_str("&gt;"),
-            '"' => img.push_str("&quot;"),
-            other => img.push(other),
-        }
-    }
-    img.push_str("\">");
-    let escaped = img
-        .replace('\\', "\\\\")
-        .replace('\'', "\\'")
-        .replace('\n', "\\n")
-        .replace('\r', "\\r");
-    Some(format!(
-        "(() => {{ const sel = window.getSelection(); \
-           if (sel.rangeCount === 0) {{ \
-             const range = document.createRange(); \
-             range.selectNodeContents(document.body); \
-             range.collapse(false); \
-             sel.addRange(range); \
-           }} \
-           document.execCommand('insertHTML', false, '{escaped}'); \
-           document.dispatchEvent(new Event('input')); }})()"
-    ))
-}
-
-#[cfg(test)]
-mod mark_tests {
-    use super::*;
-
-    #[test]
-    fn every_mark_the_bar_offers_has_a_script() {
-        for command in [
-            "bold",
-            "italic",
-            "heading_1",
-            "bullet_list",
-            "numbered_list",
-            "quote_block",
-        ] {
-            assert!(
-                mark_script(command).is_some(),
-                "{command} has no script, so its button is decoration"
-            );
-        }
-    }
-
-    #[test]
-    fn a_command_that_is_not_a_mark_has_none() {
-        assert_eq!(mark_script("archive"), None);
-        assert_eq!(mark_script("insert_link"), None, "link needs an href");
-    }
-
-    #[test]
-    fn every_script_raises_the_event_the_host_records_on() {
-        // `execCommand` does not always raise `input` (bold does, `insertUnorderedList` does not);
-        // a mark that skipped it would be lost on save.
-        for command in ["bold", "bullet_list", "heading_1", "quote_block"] {
-            let script = mark_script(command).expect("a script");
-            assert!(
-                script.contains("new Event('input')"),
-                "{command} applies without telling the host: {script}"
-            );
-        }
-    }
-
-    #[test]
-    fn quoting_toggles_rather_than_only_applying() {
-        let script = mark_script("quote_block").expect("a script");
-        assert!(script.contains("queryCommandValue"), "no toggle: {script}");
-        assert!(
-            script.contains("'p'"),
-            "nothing to toggle back to: {script}"
-        );
-    }
-
-    #[test]
-    fn a_heading_toggles_back_to_a_paragraph_rather_than_only_applying() {
-        let script = mark_script("heading_1").expect("a script");
-        assert!(
-            script.contains("queryCommandValue('formatBlock') === 'h1'"),
-            "no toggle: {script}"
-        );
-        assert!(
-            script.contains("'p'"),
-            "nothing to toggle back to: {script}"
-        );
-    }
-
-    #[test]
-    fn a_link_to_somewhere_a_message_may_point_gets_a_script() {
-        assert!(link_script("https://example.com").is_some());
-        assert!(link_script("mailto:ada@example.com").is_some());
-    }
-
-    #[test]
-    fn a_link_the_subset_refuses_is_refused_here_rather_than_at_the_next_parse() {
-        assert_eq!(link_script("javascript:alert(1)"), None);
-        assert_eq!(link_script("file:///etc/passwd"), None);
-        assert_eq!(
-            link_script("example.com"),
-            None,
-            "relative means nothing in mail"
-        );
-    }
-
-    #[test]
-    fn a_quote_in_an_href_cannot_close_the_script_literal() {
-        let script = link_script("https://example.com/a'b").expect("a script");
-        assert!(script.contains("a\\'b"), "unescaped quote: {script}");
-    }
-
-    #[test]
-    fn an_image_is_inserted_in_the_editing_scheme_at_the_caret() {
-        let script = image_script("0a1b@postio.invalid", "inline-image.png").expect("a script");
-        assert!(
-            script.contains("src=\"postio-cid:0a1b%40postio.invalid\""),
-            "{script}"
-        );
-        assert!(script.contains("insertHTML"), "{script}");
-        assert!(
-            script.contains("new Event('input')"),
-            "an insertion the host is not told about is lost on save: {script}"
-        );
-    }
-
-    #[test]
-    fn a_fresh_body_with_no_caret_still_takes_the_image() {
-        let script = image_script("a@postio.invalid", "x").expect("a script");
-        assert!(script.contains("rangeCount === 0"), "{script}");
-    }
-
-    #[test]
-    fn an_id_that_could_be_read_as_a_url_has_no_script() {
-        assert_eq!(image_script("//evil.example/pixel", "x"), None);
-        assert_eq!(image_script("", "x"), None);
-    }
-
-    #[test]
-    fn the_alt_text_is_markup_escaped_and_cannot_close_the_literal() {
-        let script = image_script("a@postio.invalid", "Ada's <b>\"logo\"</b>").expect("a script");
-        assert!(!script.contains("<b>"), "markup in the alt text: {script}");
-        assert!(script.contains("&lt;b&gt;"), "{script}");
-        assert!(script.contains("&quot;logo&quot;"), "{script}");
-        assert!(
-            script.contains("Ada\\'s"),
-            "an unescaped quote ends the literal: {script}"
         );
     }
 }
@@ -625,12 +412,21 @@ pub fn unquoted_note(source: &postio_model::Message) -> Option<&'static str> {
 }
 
 pub fn summary(draft: &postio_model::Draft) -> String {
-    let words = draft.body.text.as_deref().map_or(0, written_words);
     let kind = if draft.body.html.is_some() {
         "Rich text"
     } else {
         "Plain text"
     };
+    counted(draft, kind)
+}
+
+/// The Markdown view edits the same body, so the subtitle names the mode the person is typing in.
+pub fn markdown_summary(draft: &postio_model::Draft) -> String {
+    counted(draft, "Markdown")
+}
+
+fn counted(draft: &postio_model::Draft, kind: &str) -> String {
+    let words = draft.body.text.as_deref().map_or(0, written_words);
     let words = match words {
         1 => "1 word".to_owned(),
         count => format!("{count} words"),
@@ -668,8 +464,7 @@ pub fn subtitle(summary: &str, note: &str) -> String {
 pub fn saved_at(at: jiff::Timestamp) -> String {
     format!(
         "Draft saved locally {}",
-        at.to_zoned_datetime(jiff::tz::TimeZone::system())
-            .strftime("%H:%M")
+        crate::times::time(at.to_zoned_datetime(jiff::tz::TimeZone::system()).time())
     )
 }
 
@@ -706,6 +501,11 @@ pub fn attachment_note(size: &str, large: bool, downloading: bool) -> String {
         (false, true) => format!("{size} \u{2014} downloading"),
         (true, true) => format!("{size} \u{2014} large, downloading"),
     }
+}
+
+/// An inline picture's row: the part is the picture the body shows, so removing one removes both.
+pub fn inline_attachment_note(size: &str) -> String {
+    format!("In the message \u{b7} {size}")
 }
 
 /// The full "if no reply" is the verb's tooltip and accessible name (`remind_meaning`); the row has
@@ -827,7 +627,7 @@ fn newer_count_words(count: usize) -> String {
 fn clock_and_day(at: jiff::Timestamp) -> (String, String) {
     let local = at.to_zoned_datetime(jiff::tz::TimeZone::system());
     (
-        local.strftime("%H:%M").to_string(),
+        crate::times::time(local.time()),
         local.strftime("%A").to_string(),
     )
 }
@@ -1306,6 +1106,23 @@ mod frame_tests {
         ];
         assert_eq!(carried_sections(&attachments), vec!["2", "4"]);
         assert!(carried_sections(&[]).is_empty());
+    }
+
+    #[test]
+    fn the_markdown_view_says_markdown_where_the_summary_says_the_kind() {
+        let mut draft = postio_model::Draft::new(postio_model::AccountId::new(1));
+        draft.body.text = Some("Two words".to_owned());
+        draft.body.html = Some("<p>Two words</p>".to_owned());
+        assert_eq!(summary(&draft), "Rich text \u{b7} 2 words");
+        assert_eq!(markdown_summary(&draft), "Markdown \u{b7} 2 words");
+    }
+
+    #[test]
+    fn an_inline_picture_says_where_it_is_before_its_size() {
+        assert_eq!(
+            inline_attachment_note("40 KB"),
+            "In the message \u{b7} 40 KB"
+        );
     }
 
     #[test]

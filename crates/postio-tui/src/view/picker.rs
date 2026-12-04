@@ -55,10 +55,11 @@ pub fn draw(
     let listed = (rows.len() + sections).clamp(1, ROWS);
     let filter = view.field == PickerField::Filter;
     let inner_width = usize::from(WIDTH.min(place.area.width).saturating_sub(2));
-    let note = crate::view::wrap::wrap(
-        &Text::raw(view.footnote.clone()),
-        inner_width.saturating_sub(2),
-    );
+    let footnote = match picker.renaming() {
+        Some(_) => postio_ui::places::renaming_footer(),
+        None => view.footnote.clone(),
+    };
+    let note = crate::view::wrap::wrap(&Text::raw(footnote), inner_width.saturating_sub(2));
     let height = 2
         + u16::from(filter)
         + u16::try_from(listed).unwrap_or(0)
@@ -154,6 +155,25 @@ pub fn draw(
                 .set_style(row_rect, theme.style(Role::Surface));
         }
         hits.add(row_rect, Target::PickRow(*index));
+        if let Some((_, typed, caret)) = picker.renaming().filter(|(token, ..)| *token == row.token)
+        {
+            let room = usize::from(row_rect.width).saturating_sub(4);
+            frame.render_widget(
+                Text::from(vec![
+                    Span::styled("▌", theme.style(Role::Focus)),
+                    Span::styled(" ✎ ", accent),
+                    Span::styled(fit(typed, room), text.add_modifier(Modifier::BOLD)),
+                ]),
+                row_rect,
+            );
+            let before: String = typed.chars().take(caret).collect();
+            frame.set_cursor_position(Position::new(
+                (row_rect.x + 4 + u16::try_from(before.width()).unwrap_or(0))
+                    .min(row_rect.x + row_rect.width - 1),
+                row_rect.y,
+            ));
+            continue;
+        }
         let mut spans = vec![
             Span::styled(if is_chosen { "▌" } else { " " }, theme.style(Role::Focus)),
             Span::styled(row.key.clone().unwrap_or_else(|| " ".to_owned()), accent),
@@ -585,5 +605,91 @@ mod tests {
             "the draft carries the reminder"
         );
         assert_eq!(app.focus(), crate::app::Focus::Composer, "back to writing");
+    }
+
+    fn filing(app: &mut App) {
+        let opened = update(app, press('v'));
+        let mut folders = places().folders;
+        folders.push(folder(
+            6,
+            "Receipts",
+            postio_model::mailbox::MailboxRole::Regular,
+            0,
+        ));
+        let mut projects = folder(
+            7,
+            "Projects",
+            postio_model::mailbox::MailboxRole::Regular,
+            0,
+        );
+        projects.counts.total = 4;
+        folders.push(projects);
+        folders_arrive(app, &opened, folders, Vec::new());
+    }
+
+    fn posted(effects: &[crate::app::Effect]) -> Vec<Command> {
+        crate::test_support::asked(effects)
+            .into_iter()
+            .filter_map(|(_, request)| match request {
+                postio_focus::Request::Post(command) => Some(command),
+                _ => None,
+            })
+            .collect()
+    }
+
+    #[test]
+    fn f2_in_the_move_picker_turns_a_folder_into_its_name_and_return_renames_it() {
+        let mut app = opened(36);
+        filing(&mut app);
+        type_text(&mut app, "Receipts");
+        update(&mut app, key(KeyCode::F(2), KeyModifiers::NONE));
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("✎ Receipts"), "{drawn}");
+        assert!(
+            drawn.contains(&postio_ui::places::renaming_footer()),
+            "{drawn}"
+        );
+        for _ in 0.."Receipts".len() {
+            update(&mut app, key(KeyCode::Backspace, KeyModifiers::NONE));
+        }
+        type_text(&mut app, "Invoices");
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert_eq!(
+            posted(&effects),
+            vec![Command::RenameFolder {
+                mailbox: Some(MailboxId::new(6)),
+                name: Some("Invoices".to_owned()),
+            }]
+        );
+        let drawn = screen(120, 36, &app);
+        assert!(
+            !drawn.contains('✎')
+                && drawn.contains("⌕ Invoices")
+                && drawn.contains("Move to folder"),
+            "the picker stays, the field goes and the filter follows the new name:\n{drawn}"
+        );
+    }
+
+    #[test]
+    fn shift_f7_in_the_move_picker_deletes_an_empty_folder_and_keeps_a_full_one() {
+        let mut app = opened(36);
+        filing(&mut app);
+        type_text(&mut app, "Projects");
+        let effects = update(&mut app, key(KeyCode::F(7), KeyModifiers::SHIFT));
+        assert!(posted(&effects).is_empty(), "{effects:?}");
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains(postio_ui::places::NOT_EMPTY), "{drawn}");
+
+        let mut app = opened(36);
+        filing(&mut app);
+        type_text(&mut app, "Receipts");
+        let effects = update(&mut app, key(KeyCode::F(7), KeyModifiers::SHIFT));
+        assert_eq!(
+            posted(&effects),
+            vec![Command::DeleteFolder {
+                mailbox: Some(MailboxId::new(6)),
+            }]
+        );
+        assert!(screen(120, 36, &app).contains("Move to folder"));
     }
 }

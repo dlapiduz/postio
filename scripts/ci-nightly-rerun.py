@@ -14,10 +14,11 @@ So the proof is narrowed to **what was red**, which is the same claim: the
 nightly passes on this branch exactly when what failed on it now passes.
 
 * A red `Docs` job re-runs `Docs`; a red `Coverage floors` re-runs that.
-* A red `Full suite` re-runs only the tests that failed twice there --
-  `test-with-flake-retry.sh` writes them to an artifact,
-  `nightly-failed-tests`, one `<binary_id> <test name>` per line, the shape
-  nextest's own summary uses -- and the doctests only if *they* failed.
+* A red `Full suite (<n>/<count>)` shard re-runs only the tests that failed
+  twice there -- `test-with-flake-retry.sh` writes them to an artifact per
+  shard, `nightly-failed-tests-<n>`, one `<binary_id> <test name>` per line,
+  the shape nextest's own summary uses; `--failed-tests` takes them joined.
+  The doctests (in `Build the full suite`) re-run only if *they* failed.
 * When the red set cannot be known -- the artifact is missing or empty, a
   setup step failed, `Anything to test` failed, a job this does not know --
   it falls back to every job, with the suite on `profile.ci`: the whole
@@ -59,7 +60,8 @@ ALL = ["coverage", "doc", "tests", "doctests"]
 # Job names in `nightly.yml`; a renamed job falls back to everything, which is slow rather than
 # wrong.
 JOB_SCOPE = {"Coverage floors": ["coverage"], "Docs": ["doc"]}
-SUITE_JOB = "Full suite"
+SUITE_BUILD_JOB = "Build the full suite"
+SUITE_SHARD_PREFIX = "Full suite ("
 SUITE_STEP_PREFIX = "cargo nextest run"
 DOCTEST_STEP_PREFIX = "cargo test --doc"
 
@@ -83,7 +85,7 @@ def decide(jobs: list[dict], failed_tests: list[str]) -> dict[str, object]:
         if name in JOB_SCOPE:
             only += JOB_SCOPE[name]
             continue
-        if name != SUITE_JOB:
+        if name != SUITE_BUILD_JOB and not name.startswith(SUITE_SHARD_PREFIX):
             return fallback
         red_steps = [
             step.get("name", "")

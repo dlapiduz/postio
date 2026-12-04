@@ -53,6 +53,12 @@ struct MainWindow: View {
             if let contacts = engine.contactsView, contacts.isOpen {
                 ContactsScreen(model: contacts)
             }
+            if let rules = engine.rulesList, rules.isOpen {
+                RulesListView(model: rules)
+            }
+            if let calendar = engine.calendar, calendar.shownInMain {
+                CalendarScreen(model: calendar)
+            }
             if let io = engine.contactsIo, let sheet = io.sheet {
                 ContactsIoSheetView(sheet: sheet, model: io)
             }
@@ -60,6 +66,8 @@ struct MainWindow: View {
         .animation(nil, value: engine.filtered?.isOpen)
         .animation(nil, value: engine.results?.isOpen)
         .animation(nil, value: engine.contactsView?.isOpen)
+        .animation(nil, value: engine.calendar?.shownInMain)
+        .animation(nil, value: engine.rulesList?.isOpen)
         .background(HistorySwipeInstaller(engine: engine))
         // A child window rather than an overlay (`CommandBarPanel`).
         .background(MainToolbarInstaller(engine: engine))
@@ -85,6 +93,16 @@ struct MainWindow: View {
             }
         }
         .animation(.easeOut(duration: Motion.current), value: engine.keyMap.isOpen)
+        .overlay {
+            if let words = engine.proposals.words {
+                ProposalPanel(
+                    words: words, run: { engine.run($0) },
+                    dismiss: { engine.run(Intercepted.back) }
+                )
+                .transition(.opacity)
+            }
+        }
+        .animation(.easeOut(duration: Motion.current), value: engine.proposals.isOpen)
         .overlay(alignment: .bottom) {
             if let toast = engine.focus.toast {
                 UndoPill(
@@ -147,6 +165,8 @@ struct MainWindow: View {
                     .overlay {
                         if let page = engine.states.empty {
                             EmptyInbox(words: EmptyInboxWords(page)) { engine.run($0) }
+                        } else if engine.states.skeleton {
+                            SkeletonRows()
                         }
                     }
             } else if let page = engine.states.empty {
@@ -304,20 +324,29 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private weak var window: NSWindow?
     private var barOpen = false
 
-    static let compose = NSToolbarItem.Identifier("postio.compose")
-    static let sync = NSToolbarItem.Identifier("postio.sync")
-    static let search = NSToolbarItem.Identifier("postio.search")
+    static let compose = MainToolbarLayout.compose
+    static let sync = MainToolbarLayout.sync
+    static let search = MainToolbarLayout.search
     static let back = NSToolbarItem.Identifier("postio.results.back")
     static let query = NSToolbarItem.Identifier("postio.results.query")
     static let save = NSToolbarItem.Identifier("postio.results.save")
 
-    static let inboxItems: [NSToolbarItem.Identifier] = [compose, .flexibleSpace, sync, search]
+    static let sections = MainToolbarLayout.sections
+
+    static let inboxItems = MainToolbarLayout.inboxItems
     static let resultsItems: [NSToolbarItem.Identifier] = [back, query, save]
 
     private var showingResults = false
     private lazy var queryBox: ResultsQueryBox = makeQueryBox()
     private lazy var backView = NSHostingView(rootView: ResultsBackButton(engine: engine))
     private lazy var saveView = NSHostingView(rootView: SaveSearchButton(engine: engine))
+    private lazy var sectionsView = NSHostingView(rootView: sectionControl())
+
+    private func sectionControl() -> SectionControl {
+        SectionControl(tabs: engine.calendar?.sections ?? []) { [weak engine] command in
+            engine?.run(command)
+        }
+    }
 
     init(engine: Engine) {
         self.engine = engine
@@ -348,6 +377,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         engine.keycapsChanged = { [weak self] in self?.respell() }
         engine.barShown = { [weak self] shown in self?.grow(shown) }
         engine.resultsShown = { [weak self] shown in self?.showResults(shown) }
+        engine.sectionsChanged = { [weak self] in
+            guard let self else { return }
+            self.sectionsView.rootView = self.sectionControl()
+        }
         layoutSearch()
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: .main
@@ -403,8 +436,8 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private static let lights: CGFloat = 86
     private static let gaps: CGFloat = 32
 
-    /// The sync label gives way while grown: the field covers its place, and a toolbar that cannot
-    /// fit both would shrink the field.
+    /// The sync label gives way while grown: the field covers its place. Only ever rebuilds what
+    /// comes before search -- removing search's own item ends its editing session mid-click.
     private func grow(_ shown: Bool) {
         if showingResults {
             queryBox.editing = shown
@@ -412,13 +445,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let syncAt = toolbar.items.firstIndex { $0.itemIdentifier == Self.sync }
-        if shown, let syncAt {
-            toolbar.removeItem(at: syncAt)
-        } else if !shown, syncAt == nil,
-                  let searchAt = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.search })
-        {
-            toolbar.insertItem(withItemIdentifier: Self.sync, at: searchAt)
+        let leading = Self.inboxItems.dropLast().filter { !shown || ($0 != Self.sync && $0 != .space) }
+        while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
+        for (index, identifier) in leading.enumerated() {
+            toolbar.insertItem(withItemIdentifier: identifier, at: index)
         }
         layoutSearch()
     }
@@ -429,7 +459,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
-        [Self.compose, .flexibleSpace, Self.sync, Self.search]
+        Self.inboxItems
     }
 
     func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
@@ -449,6 +479,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             item.target = self
             item.action = #selector(compose)
             item.toolTip = composeTip()
+            return item
+        case Self.sections:
+            let item = NSToolbarItem(itemIdentifier: identifier)
+            item.view = sectionsView
+            item.label = "Sections"
             return item
         case Self.sync:
             let item = NSToolbarItem(itemIdentifier: identifier)
@@ -514,6 +549,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
+        guard !searchBox.restyling else { return }
         engine.searchFieldLeft()
     }
 
@@ -574,8 +610,7 @@ private struct SaveSearchButton: View {
     }
 }
 
-/// The words are `postio_ui::focus_state::sync_label`'s; a Swift copy is the drift the FFI event
-/// ends.
+/// The words are `postio_ui::focus_state::sync_label`'s; a Swift copy is the drift the FFI event ends.
 private struct SyncLabelView: View {
     let engine: Engine
 

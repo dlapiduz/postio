@@ -207,12 +207,8 @@ pub fn every_notice_action_carries_its_key() {
     );
 
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("unsubscribe".to_owned(), "g u".to_owned());
-    overrides
-        .overrides_mut()
-        .insert("show_images".to_owned(), "I".to_owned());
+    overrides.set("unsubscribe", "g u");
+    overrides.set("show_images", "I");
     reader.set_keymap(&postio_core::Keymap::resolve(&overrides));
     assert_eq!(
         caps(),

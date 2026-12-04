@@ -5,6 +5,7 @@
 pub mod engine;
 pub mod network;
 pub mod remote_images;
+pub mod sleep;
 pub mod store;
 
 pub use engine::{

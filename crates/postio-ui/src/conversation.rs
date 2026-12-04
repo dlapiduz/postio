@@ -134,7 +134,7 @@ pub fn date_span(
 /// `Mon 25 Aug at 12:00`. Longer than the list's timestamp on purpose; today and yesterday
 /// are words, and another year carries the year.
 pub fn message_when(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
-    let time = at.strftime("%H:%M");
+    let time = crate::times::time(at.time());
     let days = i64::from((now.date() - at.date()).get_days());
     if days == 0 {
         return format!("Today at {time}");

@@ -4,16 +4,16 @@
 # drives -- and names the path. scripts/checks/check-frontend-suite-budget.py
 # says why. The review itself: specs/012-test-suite-value/parity-review.tsv.
 
-crates/postio-ffi/tests/ffi_suite/compose.rs 47
+crates/postio-ffi/tests/ffi_suite/compose.rs 46
 crates/postio-ffi/tests/ffi_suite/config.rs 9
 crates/postio-ffi/tests/ffi_suite/contact_popover.rs 1
 crates/postio-ffi/tests/ffi_suite/contacts_settings.rs 3
 crates/postio-ffi/tests/ffi_suite/contacts_view.rs 3
-crates/postio-ffi/tests/ffi_suite/focus.rs 11
-crates/postio-ffi/tests/ffi_suite/focus_bar.rs 2
+crates/postio-ffi/tests/ffi_suite/focus.rs 13
+crates/postio-ffi/tests/ffi_suite/focus_bar.rs 4
 crates/postio-ffi/tests/ffi_suite/focus_compose.rs 2
 crates/postio-ffi/tests/ffi_suite/focus_keymap.rs 3
-crates/postio-ffi/tests/ffi_suite/focus_pickers.rs 2
+crates/postio-ffi/tests/ffi_suite/focus_pickers.rs 3
 crates/postio-ffi/tests/ffi_suite/focus_search.rs 5
 crates/postio-ffi/tests/ffi_suite/focus_states.rs 4
 crates/postio-ffi/tests/ffi_suite/focus_surfaces.rs 5
@@ -24,7 +24,7 @@ crates/postio-ffi/tests/ffi_suite/thread_document.rs 8
 crates/postio-gtk/tests/focus_suite/bar.rs 7
 crates/postio-gtk/tests/focus_suite/capture.rs 1
 crates/postio-gtk/tests/focus_suite/compose.rs 3
-crates/postio-gtk/tests/focus_suite/contacts.rs 5
+crates/postio-gtk/tests/focus_suite/contacts.rs 6
 crates/postio-gtk/tests/focus_suite/cursor.rs 1
 crates/postio-gtk/tests/focus_suite/digest.rs 1
 crates/postio-gtk/tests/focus_suite/drafts.rs 1

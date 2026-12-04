@@ -37,6 +37,8 @@ public struct MailNotification: Equatable, Sendable {
     public let mailbox: Int64
     public let message: Int64?
     public let thread: String
+    /// Every message it stands for: what Archive and Mark as Read act on, not only `message`.
+    public let messages: [Int64]
 }
 
 /// The decision is the engine's (`postio_ui::notify`), so this and the classic app cannot drift on
@@ -79,7 +81,8 @@ public enum MailNotifier {
                     body: notification.body,
                     mailbox: notification.mailbox,
                     message: notification.message,
-                    thread: thread(account: arrival.account)
+                    thread: thread(account: arrival.account),
+                    messages: notification.messages
                 )
             )
         }

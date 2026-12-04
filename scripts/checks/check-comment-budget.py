@@ -4,11 +4,13 @@
     scripts/checks/check-comment-budget.py [--update]
 
 Counts whole-line `//` comments in each crate's `.rs` files and in `macos/`
-Swift, and compares them with scripts/checks/comment-budget.txt. A crate over
+Swift, except `///` docs attached to a `pub` (Rust) or `public`/`open` (Swift)
+item: a caller's contract is required, so it is not paid for. Compares them with scripts/checks/comment-budget.txt. A crate over
 its line fails, naming the remedy; one under it prints the lower number.
 `--update` rewrites the baseline from the tree (only to lower it, or for a
 new crate).
 """
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -25,16 +27,41 @@ def unignored(*patterns):
     return sorted({ROOT / p for p in listed if p and (ROOT / p).is_file()})
 
 
+RUST_PUBLIC = re.compile(r"pub(\s|$)")
+SWIFT_PUBLIC = re.compile(r"(@\w+(\([^)]*\))?\s+)*(public|open)\s")
+
+
+def is_attribute(line, swift):
+    return line.startswith("@") if swift else line.startswith("#[")
+
+
+def comment_lines(text, swift=False):
+    """`//` lines that count: every one except `///` runs whose item is public."""
+    public = SWIFT_PUBLIC if swift else RUST_PUBLIC
+    lines = [l.lstrip() for l in text.splitlines()]
+    total = 0
+    for i, line in enumerate(lines):
+        if not line.startswith("//"):
+            continue
+        if line.startswith("///") and not line.startswith("////"):
+            j = i + 1
+            while j < len(lines) and (lines[j].startswith("///") or (
+                    is_attribute(lines[j], swift) and not public.match(lines[j]))):
+                j += 1
+            if j < len(lines) and public.match(lines[j]):
+                continue
+        total += 1
+    return total
+
+
 def counts():
     out = {}
     for path in unignored(":(glob)crates/*/**/*.rs"):
         crate = path.relative_to(ROOT).parts[1]
-        n = sum(1 for line in path.read_text(encoding="utf-8", errors="replace").splitlines()
-                if line.lstrip().startswith("//"))
+        n = comment_lines(path.read_text(encoding="utf-8", errors="replace"))
         out[crate] = out.get(crate, 0) + n
     out["macos"] = sum(
-        sum(1 for line in p.read_text(encoding="utf-8", errors="replace").splitlines()
-            if line.lstrip().startswith("//"))
+        comment_lines(p.read_text(encoding="utf-8", errors="replace"), swift=True)
         for p in unignored(":(glob)macos/**/*.swift"))
     return out
 

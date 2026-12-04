@@ -166,8 +166,7 @@ public final class AddAccountModel: Identifiable {
         let secret = clientSecret.isEmpty ? nil : clientSecret
 
         // Poll the boundary for the port while the flow runs: a person sent to Safari is asked to
-        // trust that what waits is Postio, and the port is the only evidence a mail client can
-        // offer.
+        // trust that what waits is Postio, and the port is the only evidence a mail client can offer.
         let watching = Task { @MainActor in
             while signingIn {
                 signInMessage = session.signInProgress.message

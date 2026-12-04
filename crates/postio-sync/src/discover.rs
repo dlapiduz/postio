@@ -153,8 +153,18 @@ pub async fn reconcile(
         .await?;
     let overrides = &overrides.over(chosen);
     let mut report = DiscoveryReport::default();
+    let renaming: Vec<String> = mailboxes
+        .list_for_account(account)
+        .await?
+        .into_iter()
+        .filter_map(|mailbox| mailbox.pending_rename)
+        .collect();
 
     for summary in listed {
+        if renaming.contains(&summary.path) {
+            report.updated += 1;
+            continue;
+        }
         match mailboxes.by_path(account, &summary.path).await? {
             Some(existing) => {
                 let mut updated = existing.clone();
@@ -241,7 +251,10 @@ async fn retire_missing(
 ) -> std::result::Result<usize, postio_storage::Error> {
     let mut retired = 0;
     for mut local in mailboxes.list_for_account(account).await? {
-        if local.pending_create || listed.iter().any(|summary| summary.path == local.path) {
+        if local.pending_create
+            || local.pending_rename.is_some()
+            || listed.iter().any(|summary| summary.path == local.path)
+        {
             continue;
         }
         // A folder the server lacks cannot file a role's mail, or `by_role` answers with a row

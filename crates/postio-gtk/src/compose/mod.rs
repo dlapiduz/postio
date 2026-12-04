@@ -53,8 +53,6 @@ impl Compose {
         let frame = frame::Frame::new(&composer, &keymap);
         composer.add_field_row(&frame.labels_row);
 
-        composer.flow_in_column();
-
         let slot = gtk::Box::new(gtk::Orientation::Vertical, 0);
         slot.set_vexpand(true);
         let column = adw::Clamp::builder()
@@ -150,6 +148,18 @@ impl Compose {
             remind,
             thread,
         });
+        let popping = window.downgrade();
+        compose.frame.detach.connect_clicked(move |_| {
+            if let Some(window) = popping.upgrade() {
+                window.toggle_composer_window();
+            }
+        });
+        let telling = window.downgrade();
+        compose.composer.connect_closed(move |_| {
+            if let Some(window) = telling.upgrade() {
+                window.composer_closed();
+            }
+        });
         let weak = Rc::downgrade(&compose);
         compose.frame.remind.connect_clicked(move |_| {
             if let Some(compose) = weak.upgrade() {
@@ -161,7 +171,10 @@ impl Compose {
 
     pub fn open_picker(&self) -> Option<Rc<Picker>> {
         let picker = self.remind.picker();
-        picker.is_open().then(|| Rc::clone(picker))
+        picker
+            .is_open()
+            .then(|| Rc::clone(picker))
+            .or_else(|| self.composer.open_picker())
     }
 
     fn open_remind(&self) {
@@ -187,6 +200,10 @@ impl Compose {
             let rows = self.composer.fold_forwarded();
             self.thread.show_forwarded(&rows, cap);
         }
+    }
+
+    pub fn subtitle_text(&self) -> String {
+        self.frame.subtitle_text()
     }
 
     pub fn composer(&self) -> &Composer {
@@ -240,20 +257,19 @@ impl Compose {
         self.remind.set_keymap(keymap);
     }
 
-    pub fn warm(&self) {
-        self.composer.warm();
-    }
-
     pub fn controls() -> Vec<CommandId> {
         let mut commands = frame::Frame::commands().to_vec();
         commands.extend([
             CommandId::Bold,
             CommandId::Italic,
-            CommandId::Heading1,
+            CommandId::Strikethrough,
             CommandId::BulletList,
             CommandId::NumberedList,
+            CommandId::TaskList,
             CommandId::QuoteBlock,
+            CommandId::InlineCode,
             CommandId::InsertLink,
+            CommandId::Formatting,
             // The source view's toggle, at the toolbar's right end.
             CommandId::ToggleMarkdownSource,
             CommandId::InsertImage,

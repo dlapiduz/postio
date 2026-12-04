@@ -191,6 +191,7 @@ impl LabelPicker {
                 }
                 _ => self.picker.close(),
             },
+            Picked::Verb { .. } | Picked::Renamed { .. } => {}
         }
     }
 

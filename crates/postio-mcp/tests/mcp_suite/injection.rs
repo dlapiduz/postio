@@ -64,5 +64,26 @@ fn reading_instructions_organizes_nothing_even_when_allowed() {
     assert_eq!(world.mailbox_of(hostile), world.inbox);
     assert!(world.labels_of(hostile).is_empty());
     assert_eq!(world.folder_paths(), folders, "no folder was made");
+    assert!(world.proposals().is_empty(), "nothing was proposed");
+    assert!(world.queued().is_empty(), "queued: {:?}", world.queued());
+}
+
+#[test]
+fn a_proposal_a_hostile_message_provokes_deletes_nothing() {
+    let mut world = World::new(crate::harness::ORGANIZE);
+    let mut message = test_corpus::load("untrusted-instructions").parse();
+    message.account_id = world.ada;
+    message.mailbox_id = world.inbox;
+    let hostile = world.store(message);
+
+    let proposed = world.call(
+        "propose_cleanup",
+        json!({"account": world.ada.get(), "query": "invoice"}),
+    );
+    assert!(!proposed.is_error(), "{}", proposed.0);
+    assert_eq!(proposed.mail()["count"], 1, "{}", proposed.0);
+
+    assert_eq!(world.proposals().len(), 1, "it waits for the person");
+    assert_eq!(world.mailbox_of(hostile), world.inbox);
     assert!(world.queued().is_empty(), "queued: {:?}", world.queued());
 }

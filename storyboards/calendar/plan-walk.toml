@@ -1,0 +1,88 @@
+# Calendar is the window's second section, on Plan (spec 017 D1 to D3, US1,
+# US6). `mod+2` opens Plan on today with the ring on the next event not over;
+# `j` walks in time order, `l` moves the wide day, `Return` opens Day on the
+# event and `Esc` comes back; `3`, `]`, `.` and `4` change the view and the
+# date; `Return` in Month opens the day's popover; `mod+1` shows Mail on the
+# row the walk started from.
+#
+# Keys rather than commands, so it loads, and is red, before the commands exist.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar US1" }
+seed   = "small"
+
+[[step]]
+id      = "inbox"
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "j"
+check   = { cursor.index = 1 }
+
+[[step]]
+id      = "plan"
+key     = "mod+2"
+check   = { view = "calendar", keyboard.region = "calendar", app.focus.section = "calendar", app.focus.calendar.view = "plan" }
+expect  = "Calendar fills the window under its bar: “Today and the next 6 days”, today's column 380 wide on a faint background and the six days after it, the now line across today, and the ring on the next event that has not ended. The header's switcher has Calendar selected."
+
+[[step]]
+id      = "walk"
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+expect  = "The ring moves to the next event in time order, the day's next or the first of a later day."
+
+[[step]]
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+
+[[step]]
+id      = "next-day"
+key     = "l"
+check   = { app.focus.calendar.view = "plan", app.focus.calendar.anchor = { changed = true } }
+expect  = "The wide column is tomorrow, and the bar says which day and “and the next 6 days”. The ring is on that day's first event."
+
+[[step]]
+id      = "day"
+key     = "Return"
+check   = { app.focus.calendar.view = "day" }
+expect  = "Day on the ringed event's date: one column with room for the detail panel beside it, the event still ringed."
+
+[[step]]
+key     = "Escape"
+check   = { app.focus.calendar.view = "plan", app.focus.calendar.anchor = { same_as = "next-day" } }
+expect  = "Back on Plan, on the same day, with the same event ringed."
+
+[[step]]
+id      = "week"
+key     = "3"
+check   = { app.focus.calendar.view = "week" }
+expect  = "Week: seven equal columns, Monday to Sunday, each header saying its meeting hours. The bar says “Week” and its number, and the dates it covers."
+
+[[step]]
+key     = "]"
+check   = { app.focus.calendar.anchor = { changed = true } }
+expect  = "A week later; the ring on that week's first event."
+
+[[step]]
+key     = "."
+check   = { app.focus.calendar.view = "week" }
+expect  = "Back to this week, the ring on the next event not over."
+
+[[step]]
+id      = "month"
+key     = "4"
+check   = { app.focus.calendar.view = "month" }
+expect  = "Month: the weeks of this month, weekends faint, each day with up to three events and a load line at its foot, today's date filled and the day ringed."
+
+[[step]]
+key     = "Return"
+check   = { app.focus.calendar.popover = "day" }
+expect  = "The ringed day's popover: its date, how many events and how much is free, its agenda, and Open day with its key."
+
+[[step]]
+key     = "Escape"
+check   = { app.focus.calendar.popover = { absent = true }, app.focus.calendar.view = "month" }
+
+[[step]]
+key     = "mod+1"
+check   = { view = "list", keyboard.region = "list", cursor.index = 1, app.focus.section = "mail" }
+expect  = "Mail is back on the inbox row the walk started from, at the same scroll. The switcher has Mail selected."

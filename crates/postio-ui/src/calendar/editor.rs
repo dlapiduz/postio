@@ -37,7 +37,7 @@ impl EditorField {
     pub fn placeholder(self) -> &'static str {
         match self {
             EditorField::Title => "What is it?",
-            EditorField::Starts => "thu 3pm, 24 nov 09:30",
+            EditorField::Starts => "thu 3pm or 24 nov 09:30",
             EditorField::Ends => "1h, 90m, until 4",
             EditorField::Location => "A room or an address",
             EditorField::People => "Names or addresses, separated by commas",
@@ -52,8 +52,31 @@ pub struct EditorView {
     pub fields: Vec<(EditorField, String)>,
     pub when: Result<String, String>,
     pub scope: Option<EditScope>,
+    pub scope_sentences: Vec<(EditScope, String)>,
+    pub guests: Option<GuestSwitch>,
+    pub suggestions: Vec<String>,
     pub error: Option<String>,
     pub keys: Vec<Hint>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuestSwitch {
+    pub said: String,
+    pub on: bool,
+}
+
+pub fn guests_sentence(guests: usize, deleting: bool) -> String {
+    let (who, told, verb) = match (guests, deleting) {
+        (1, false) => ("the guest".to_owned(), "gets an update by email", "move"),
+        (1, true) => ("the guest".to_owned(), "is told it is cancelled", "delete"),
+        (n, false) => (format!("the {n} guests"), "get an update by email", "move"),
+        (n, true) => (
+            format!("the {n} guests"),
+            "are told it is cancelled",
+            "delete",
+        ),
+    };
+    format!("You organise this event, so {who} {told}. Turn off to {verb} it without telling them.")
 }
 
 pub fn scope_label(scope: EditScope) -> &'static str {
@@ -64,14 +87,74 @@ pub fn scope_label(scope: EditScope) -> &'static str {
     }
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ScopeChange {
+    Moves {
+        day: jiff::civil::Date,
+        from: jiff::civil::Time,
+        to: jiff::civil::Time,
+    },
+    Goes {
+        day: jiff::civil::Date,
+    },
+    Changes {
+        day: jiff::civil::Date,
+    },
+}
+
+pub fn scope_sentence(change: &ScopeChange, scope: EditScope) -> String {
+    let day = |day: &jiff::civil::Date| day.strftime("%A %-d %B").to_string();
+    let clock = |at: &jiff::civil::Time| crate::times::time(*at);
+    match (change, scope) {
+        (ScopeChange::Moves { day: on, from, to }, EditScope::This) => format!(
+            "{} moves to {}. The others stay at {}.",
+            day(on),
+            clock(to),
+            clock(from)
+        ),
+        (ScopeChange::Moves { day: on, from, to }, EditScope::ThisAndFollowing) => format!(
+            "{} and the ones after move to {}. Earlier ones stay at {}.",
+            day(on),
+            clock(to),
+            clock(from)
+        ),
+        (ScopeChange::Moves { to, .. }, EditScope::All) => {
+            format!("Every one moves to {}.", clock(to))
+        }
+        (ScopeChange::Goes { day: on }, EditScope::This) => {
+            format!("Only {} is deleted. The others stay.", day(on))
+        }
+        (ScopeChange::Goes { day: on }, EditScope::ThisAndFollowing) => format!(
+            "{} and the ones after are deleted. Earlier ones stay.",
+            day(on)
+        ),
+        (ScopeChange::Goes { .. }, EditScope::All) => "Every one is deleted.".to_owned(),
+        (ScopeChange::Changes { day: on }, EditScope::This) => {
+            format!("Only {} changes. The others stay as they are.", day(on))
+        }
+        (ScopeChange::Changes { day: on }, EditScope::ThisAndFollowing) => format!(
+            "{} and the ones after change. Earlier ones stay as they are.",
+            day(on)
+        ),
+        (ScopeChange::Changes { .. }, EditScope::All) => "Every one changes.".to_owned(),
+    }
+}
+
 pub fn heading(editing: bool) -> &'static str {
     if editing { "Edit event" } else { "New event" }
 }
 
+pub fn free_said(suggestions: &[String]) -> String {
+    format!("Free: {}", suggestions.join(" \u{b7} "))
+}
+
 pub fn start_text(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> String {
-    at.to_zoned_datetime(zone.clone())
-        .strftime("%-d %b %H:%M")
-        .to_string()
+    let at = at.to_zoned_datetime(zone.clone());
+    format!(
+        "{} {}",
+        at.strftime("%-d %b"),
+        crate::times::time(at.time())
+    )
 }
 
 pub fn length_text(length: jiff::SignedDuration) -> String {
@@ -95,14 +178,14 @@ pub fn when_line(
     if start.date() == end.date() {
         format!(
             "{} \u{2013} {}",
-            start.strftime("%a %-d %b, %H:%M"),
-            end.strftime("%H:%M")
+            crate::times::day_time(start.datetime()),
+            crate::times::time(end.time())
         )
     } else {
         format!(
             "{} \u{2013} {}",
-            start.strftime("%a %-d %b, %H:%M"),
-            end.strftime("%a %-d %b, %H:%M")
+            crate::times::day_time(start.datetime()),
+            crate::times::day_time(end.datetime())
         )
     }
 }
@@ -116,6 +199,16 @@ pub fn unread_end(typed: &str) -> String {
 }
 
 pub const NO_TITLE: &str = "Give the event a title";
+
+pub const NO_MOVE_TIME: &str = "Type when to move it to";
+
+pub fn where_now(
+    start: jiff::Timestamp,
+    end: jiff::Timestamp,
+    zone: &jiff::tz::TimeZone,
+) -> String {
+    format!("Now {}", when_line(start, end, zone))
+}
 
 pub fn verb_keys(keymap: &Keymap, confirm: CommandId, verb: &str) -> Vec<Hint> {
     hint(keymap, confirm, verb)
@@ -156,6 +249,20 @@ mod tests {
         assert_eq!(
             postio_search::date::parse_when(&text, now).map(|when| when.timestamp()),
             Some(at)
+        );
+    }
+
+    #[test]
+    fn the_guests_switch_says_who_is_told_and_how() {
+        assert_eq!(
+            guests_sentence(6, false),
+            "You organise this event, so the 6 guests get an update by email. \
+             Turn off to move it without telling them."
+        );
+        assert_eq!(
+            guests_sentence(1, true),
+            "You organise this event, so the guest is told it is cancelled. \
+             Turn off to delete it without telling them."
         );
     }
 

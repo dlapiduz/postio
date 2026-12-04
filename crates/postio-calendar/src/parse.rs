@@ -8,10 +8,11 @@ use calcard::icalendar::{
     ICalendarParameterName, ICalendarParameterValue, ICalendarParticipationStatus,
     ICalendarProperty, ICalendarStatus, ICalendarValue,
 };
-use chrono::{DateTime, Duration, Utc};
+use chrono::{Datelike, NaiveDate, NaiveDateTime, TimeZone, Timelike, Utc};
+use jiff::{SignedDuration, Timestamp};
 use postio_model::EmailAddress;
 
-use crate::invitation::{Attendee, EventTime, Invitation, Method, PartStat, Zone, local_instant};
+use crate::invitation::{Attendee, EventTime, Invitation, Method, PartStat, Zone};
 
 /// Names a structural absence only, so an error is safe to log.
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
@@ -143,9 +144,9 @@ fn series_end(calendar: &ICalendar, event: &ICalendarComponent) -> Option<EventT
         .max_by_key(|end| end.naive_utc())
         .map(|end| {
             if end.timezone().is_floating() {
-                EventTime::Floating(end.naive_local())
+                EventTime::Floating(civil(end.naive_local()))
             } else {
-                EventTime::At(end.with_timezone(&Utc))
+                EventTime::At(instant(end.naive_utc()))
             }
         })
 }
@@ -168,11 +169,17 @@ fn time(entry: &ICalendarEntry, zones: &TzResolver<&str>) -> Option<(EventTime, 
     let value = entry.values.first()?.as_partial_date_time()?;
     let reading = value.to_date_time()?;
     if !value.has_time() {
-        return Some((EventTime::Day(reading.date_time.date()), Zone::Floating));
+        return Some((
+            EventTime::Day(day(reading.date_time.date())),
+            Zone::Floating,
+        ));
     }
     if let Some(offset) = reading.offset {
-        let instant =
-            (reading.date_time - Duration::seconds(i64::from(offset.local_minus_utc()))).and_utc();
+        let instant = instant(reading.date_time)
+            .checked_sub(SignedDuration::from_secs(i64::from(
+                offset.local_minus_utc(),
+            )))
+            .ok()?;
         let seconds = offset.local_minus_utc();
         let zone = if seconds == 0 {
             Zone::Utc
@@ -184,15 +191,18 @@ fn time(entry: &ICalendarEntry, zones: &TzResolver<&str>) -> Option<(EventTime, 
         return Some((EventTime::At(instant), zone));
     }
     let Some(tzid) = entry.tz_id() else {
-        return Some((EventTime::Floating(reading.date_time), Zone::Floating));
+        return Some((
+            EventTime::Floating(civil(reading.date_time)),
+            Zone::Floating,
+        ));
     };
     match zones.resolve(tzid).filter(|zone| !zone.is_floating()) {
         Some(zone) => Some((
-            EventTime::At(local_instant(&zone, reading.date_time)),
+            EventTime::At(instant(local_instant(&zone, reading.date_time))),
             named(zone, tzid),
         )),
         None => Some((
-            EventTime::Floating(reading.date_time),
+            EventTime::Floating(civil(reading.date_time)),
             Zone::Unknown(tzid.to_owned()),
         )),
     }
@@ -205,28 +215,30 @@ fn named(zone: Tz, tzid: &str) -> Zone {
     Zone::Named(zone.name().map_or_else(|| tzid.to_owned(), Cow::into_owned))
 }
 
-fn duration(event: &ICalendarComponent) -> Option<Duration> {
+fn duration(event: &ICalendarComponent) -> Option<SignedDuration> {
     match event
         .property(&ICalendarProperty::Duration)?
         .values
         .first()?
     {
-        ICalendarValue::Duration(duration) => duration.to_time_delta(),
+        ICalendarValue::Duration(duration) => {
+            Some(SignedDuration::from_secs(duration.as_seconds()))
+        }
         _ => None,
     }
 }
 
-fn later(time: EventTime, length: Duration) -> EventTime {
+fn later(time: EventTime, length: SignedDuration) -> EventTime {
     match time {
         EventTime::At(instant) => EventTime::At(instant + length),
         EventTime::Floating(local) => EventTime::Floating(local + length),
-        EventTime::Day(day) => EventTime::Day(day + Duration::days(length.num_days())),
+        EventTime::Day(day) => EventTime::Day(day + length),
     }
 }
 
 fn default_end(start: EventTime) -> EventTime {
     match start {
-        EventTime::Day(day) => EventTime::Day(day + Duration::days(1)),
+        EventTime::Day(day) => EventTime::Day(day + SignedDuration::from_hours(24)),
         other => other,
     }
 }
@@ -243,7 +255,7 @@ fn sequence(event: &ICalendarComponent) -> u32 {
 }
 
 /// RFC 5545 requires UTC; one written without the `Z` is read as UTC anyway.
-fn stamp(entry: &ICalendarEntry) -> Option<DateTime<Utc>> {
+fn stamp(entry: &ICalendarEntry) -> Option<Timestamp> {
     let reading = entry
         .values
         .first()?
@@ -252,7 +264,54 @@ fn stamp(entry: &ICalendarEntry) -> Option<DateTime<Utc>> {
     let offset = reading
         .offset
         .map_or(0, |offset| i64::from(offset.local_minus_utc()));
-    Some((reading.date_time - Duration::seconds(offset)).and_utc())
+    instant(reading.date_time)
+        .checked_sub(SignedDuration::from_secs(offset))
+        .ok()
+}
+
+/// A skipped time is read three hours earlier, which is always before the gap: no zone's clocks
+/// jump by more.
+fn local_instant(zone: &Tz, local: NaiveDateTime) -> NaiveDateTime {
+    if let Some(instant) = zone.from_local_datetime(&local).earliest() {
+        return instant.naive_utc();
+    }
+    let before = chrono::Duration::hours(3);
+    match zone.from_local_datetime(&(local - before)).earliest() {
+        Some(earlier) => (earlier + before).with_timezone(&Utc).naive_utc(),
+        None => local,
+    }
+}
+
+fn day(date: NaiveDate) -> jiff::civil::Date {
+    match i16::try_from(date.year()) {
+        Ok(year) => jiff::civil::Date::new(year, date.month() as i8, date.day() as i8)
+            .unwrap_or(jiff::civil::Date::MAX),
+        Err(_) if date.year() < 0 => jiff::civil::Date::MIN,
+        Err(_) => jiff::civil::Date::MAX,
+    }
+}
+
+fn civil(at: NaiveDateTime) -> jiff::civil::DateTime {
+    match day(at.date()) {
+        jiff::civil::Date::MIN if at.year() < -9999 => jiff::civil::DateTime::MIN,
+        jiff::civil::Date::MAX if at.year() > 9999 => jiff::civil::DateTime::MAX,
+        date => date.at(
+            at.hour() as i8,
+            at.minute() as i8,
+            at.second() as i8,
+            at.nanosecond().min(999_999_999) as i32,
+        ),
+    }
+}
+
+fn instant(utc: NaiveDateTime) -> Timestamp {
+    jiff::tz::TimeZone::UTC
+        .to_timestamp(civil(utc))
+        .unwrap_or(if utc.year() < 0 {
+            Timestamp::MIN
+        } else {
+            Timestamp::MAX
+        })
 }
 
 /// A text property, unescaped, or `None` when absent or blank.

@@ -8,6 +8,7 @@ mod injection;
 mod one_store_at_a_time;
 mod opt_in;
 mod organize;
+mod proposals;
 mod protocol;
 mod reading;
 mod stdio;

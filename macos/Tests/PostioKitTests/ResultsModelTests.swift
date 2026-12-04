@@ -9,6 +9,7 @@ struct ResultsModelTests {
     final class Engine: ResultsEngine {
         var reads: [UInt64] = []
         var pointed: [UInt64] = []
+        var opened: [UInt64] = []
         var invoked: [String] = []
         var pending: Set<UInt64> = []
 
@@ -27,6 +28,7 @@ struct ResultsModelTests {
         }
         var personReads: [UInt64] = []
         func focusSearchPoint(_ position: UInt64) { pointed.append(position) }
+        func focusSearchOpen(_ position: UInt64) { opened.append(position) }
         func focusSearchTab(_ tab: ResultsTabFfi) {}
         func focusSearchOrder(_ order: ConversationOrderFfi) {}
         func invoke(_ id: String) { invoked.append(id) }
@@ -115,8 +117,9 @@ struct ResultsModelTests {
         model.point(person: 1)
         #expect(engine.pointed == [1])
         model.open(person: 0)
-        #expect(engine.pointed == [1, 0])
-        #expect(engine.invoked == [ResultsCommand.open], "↩ runs from: them")
+        #expect(engine.pointed == [1], "an activation points for itself")
+        #expect(engine.opened == [0], "↩ runs from: them for that person")
+        #expect(engine.invoked.isEmpty)
         model.apply(Self.results())
         #expect(!model.isPeople)
         #expect(model.personCount == 0)
@@ -143,6 +146,11 @@ struct ResultsModelTests {
         _ = model.card(at: 1)
         #expect(engine.fileReads == [1, 1])
         #expect(model.cursor == 1)
+        model.open(card: 2)
+        #expect(engine.opened == [2], "a double click names its card")
+        #expect(engine.invoked.isEmpty)
+        model.open(card: 3)
+        #expect(engine.opened == [2], "and nothing past the last card")
     }
 
     @Test func groupHeadersPrecedeTheirRows() {
@@ -217,8 +225,11 @@ struct ResultsModelTests {
         model.point(tableRow: 5)
         model.open(tableRow: 6)
 
-        #expect(engine.pointed == [3, 4])
-        #expect(engine.invoked == ["open_message"])
+        #expect(engine.pointed == [3], "an activation points for itself")
+        #expect(
+            engine.opened == [4],
+            "an activation names its row, so it opens that result whatever surface is up (#2313)")
+        #expect(engine.invoked.isEmpty, "and the open command is not sent after it")
         #expect(model.cursor == 0, "the ring moves when the controller says, not here")
     }
 

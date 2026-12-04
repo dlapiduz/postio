@@ -355,9 +355,6 @@ pub async fn threads_demo() -> (Store, AccountId) {
         .expect("your identity");
     let today = today();
     synced(&connection, inbox, today).await;
-    postio_index::index::ensure_schema(&connection)
-        .await
-        .expect("the search index");
 
     let mut bodies: Vec<(MessageId, String)> = Vec::new();
     let mut harbor_reply = None;
@@ -381,6 +378,10 @@ pub async fn threads_demo() -> (Store, AccountId) {
         .save(&mut draft)
         .await
         .expect("the draft saves");
+
+    postio_index::index::ensure_schema(&connection)
+        .await
+        .expect("the search index");
 
     let bodies: Vec<(i64, &str)> = bodies
         .iter()

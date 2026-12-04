@@ -48,6 +48,10 @@ pub enum Event {
         account: AccountId,
         messages: Vec<MessageId>,
     },
+    AuthenticityChanged {
+        account: AccountId,
+        messages: Vec<MessageId>,
+    },
     MessagesRemoved {
         account: AccountId,
         mailbox: MailboxId,
@@ -89,10 +93,12 @@ pub enum Event {
     /// several.
     SurfacedChanged,
     CalendarChanged,
+    ProposalsChanged,
     ReminderDue {
         event: postio_model::ids::EventId,
         title: String,
         starts: jiff::Timestamp,
+        due: jiff::Timestamp,
         missed: bool,
     },
 
@@ -139,6 +145,10 @@ pub enum Event {
     ConnectionChanged {
         account: AccountId,
         state: ConnectionState,
+    },
+    SyncThrottled {
+        account: AccountId,
+        since: jiff::Timestamp,
     },
     SyncProgress {
         account: AccountId,
@@ -266,6 +276,10 @@ mod tests {
             Event::MailboxesChanged { account },
             Event::MessageListChanged { account, mailbox },
             Event::MessagesChanged {
+                account,
+                messages: vec![message],
+            },
+            Event::AuthenticityChanged {
                 account,
                 messages: vec![message],
             },

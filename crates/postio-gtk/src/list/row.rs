@@ -726,9 +726,10 @@ impl RowWidget {
             );
             trailing_texts.push(new);
         }
-        if let Some(badge) = thread
-            .as_ref()
-            .and_then(|thread| thread.muted_badge.clone())
+        for badge in thread
+            .iter()
+            .filter_map(|thread| thread.muted_badge.clone())
+            .chain(postio_ui::focus_row::blocked_badge(summary))
         {
             let layout = self.layout(&badge, false, 0.9);
             let (width, _) = layout.pixel_size();
@@ -1192,14 +1193,17 @@ impl RowWidget {
 
     /// Drawn from nothing but the row's own size, so a jump's 205 binds cost no read.
     fn draw_skeleton(&self, snapshot: &gtk::Snapshot) {
-        let mut shade = self.color();
-        shade.set_alpha(shade.alpha() * 0.08);
+        let shade = |by: f32| {
+            let mut shade = self.color();
+            shade.set_alpha(shade.alpha() * by);
+            shade
+        };
         let middle = self.one_line() / 2.0;
         let columns = postio_ui::focus_row::row_columns(self.width() as f32);
         let room = (self.width() as f32 - columns.subject_x - TRAILING).max(0.0);
-        for (x, width) in [
-            (columns.sender_x, columns.sender_width * 0.6),
-            (columns.subject_x, room * 0.45),
+        for (shade, x, width) in [
+            (shade(0.12), columns.sender_x, columns.sender_width * 0.6),
+            (shade(0.07), columns.subject_x, room * 0.45),
         ] {
             snapshot.append_color(&shade, &graphene::Rect::new(x, middle - 5.0, width, 10.0));
         }

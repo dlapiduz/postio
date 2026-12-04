@@ -17,12 +17,16 @@ the registry.
 ## Rebinding
 
 Every binding is overridable from the `[keys]` section of
-`config.toml`, keyed by the command id in the last column:
+`config.toml`, keyed by the command id in the last column. A list
+replaces the command's default key, and may hold several; `[]` leaves
+the command with no key:
 
 ```toml
 [keys]
-archive = "w"
-first_message = "g g"
+archive = ["w"]
+first_message = ["g g"]
+prev_message = ["k", "p"]
+flag = []
 ```
 
 A chord joins modifiers to a key with `+` (`ctrl+k`); a sequence
@@ -88,6 +92,7 @@ command from inside a text field.
 | `d` | Digest rule… | List, thread, reader, digest |  | `digest_rule` |
 | `D` | Stop digesting this sender | Reader, digest | Undoable | `stop_digesting_sender` |
 | `V` | Source and verification | List, thread, reader |  | `view_source` |
+| `ctrl+p` | Print… | List, thread, reader |  | `print` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
 | `.` | More actions | Reader |  | `more_actions` |
@@ -100,10 +105,10 @@ command from inside a text field.
 | `alt+Return` | Exclude suggestion | Search (not the terminal) |  | `exclude_suggestion` |
 | `ctrl+bracketleft` | Back in history | List, search results (not the terminal) |  | `history_back` |
 | `ctrl+bracketright` | Forward in history | List, search results (not the terminal) |  | `history_forward` |
-| `ctrl+1` | Show threads | Search results (not the terminal) |  | `results_threads` |
-| `ctrl+2` | Show files | Search results (not the terminal) |  | `results_files` |
-| `ctrl+3` | Show people | Search results (not the terminal) |  | `results_people` |
-| `ctrl+4` | Show events | Search results (not the terminal) |  | `results_events` |
+| `ctrl+alt+1` | Show threads | Search results (not the terminal) |  | `results_threads` |
+| `ctrl+alt+2` | Show files | Search results (not the terminal) |  | `results_files` |
+| `ctrl+alt+3` | Show people | Search results (not the terminal) |  | `results_people` |
+| `ctrl+alt+4` | Show events | Search results (not the terminal) |  | `results_events` |
 | `alt+f` | Filter by sender | Search results (not the terminal) |  | `filter_from` |
 | `alt+t` | Filter by recipient | Search results (not the terminal) |  | `filter_to` |
 | `alt+d` | Filter by date | Search results (not the terminal) |  | `filter_date` |
@@ -128,7 +133,6 @@ command from inside a text field.
 | `ctrl+shift+y` or `alt+r` | Retry send | List, composer |  | `retry_send` |
 | `ctrl+shift+x` or `alt+x` | Cancel send | List, composer |  | `cancel_send` |
 | `ctrl+shift+a` or `alt+a` | Attach file… | Composer |  | `attach_file` |
-| `ctrl+shift+o` or `alt+o` | Detach composer | Composer |  | `detach_composer` |
 | `ctrl+shift+c` or `alt+c` | Cc and Bcc | Composer |  | `copy_fields` |
 | `ctrl+shift+g` or `alt+g` | Insert image… | Composer |  | `insert_image` |
 | `ctrl+shift+e` or `alt+shift+e` | Edit in external editor | Composer (terminal) |  | `edit_externally` |
@@ -149,18 +153,32 @@ command from inside a text field.
 | `ctrl+shift+s` or `alt+asciitilde` | Strikethrough | Composer |  | `strikethrough` |
 | `ctrl+e` or `alt+grave` | Inline code | Composer |  | `inline_code` |
 | `ctrl+alt+c` or `alt+C` | Code block | Composer |  | `code_block` |
+| `ctrl+alt+C` | Code language | Composer (not the terminal) |  | `code_language` |
 | `ctrl+shift+6` or `alt+t` | Task list | Composer |  | `task_list` |
 | `ctrl+alt+x` or `alt+X` | Done or not done | Composer |  | `toggle_task` |
 | `ctrl+bracketright` or `alt+greater` | Indent | Composer |  | `indent` |
 | `ctrl+bracketleft` or `alt+less` | Outdent | Composer |  | `outdent` |
 | `ctrl+alt+minus` or `alt+minus` | Divider | Composer |  | `divider` |
+| `shift+Return` | Line break | Composer (not the terminal) |  | `line_break` |
 | `ctrl+shift+t` or `alt+bar` | Table | Composer |  | `table` |
 | `ctrl+backslash` or `alt+backslash` | Clear formatting | Composer |  | `clear_formatting` |
+| `1` | Add row below | Table picker (not the terminal) |  | `table_row_below` |
+| `2` | Add row above | Table picker (not the terminal) |  | `table_row_above` |
+| `3` | Add column right | Table picker (not the terminal) |  | `table_column_right` |
+| `4` | Add column left | Table picker (not the terminal) |  | `table_column_left` |
+| `5` | Delete row | Table picker (not the terminal) |  | `table_delete_row` |
+| `6` | Delete column | Table picker (not the terminal) |  | `table_delete_column` |
+| `l` | Align column left | Table picker (not the terminal) |  | `table_align_left` |
+| `c` | Align column center | Table picker (not the terminal) |  | `table_align_center` |
+| `r` | Align column right | Table picker (not the terminal) |  | `table_align_right` |
+| `Delete` | Delete table | Table picker (not the terminal) |  | `table_delete` |
+| `ctrl+alt+v` or `alt+V` | Paste as Markdown | Composer (not the terminal) |  | `paste_markdown` |
+| `ctrl+alt+f` or `alt+F` | Formatting | Composer (not the terminal) |  | `formatting` |
 | `ctrl+alt+s` | Edit as Markdown or rich text | Composer (not the terminal) |  | `toggle_markdown_source` |
 | `ctrl+alt+i` or `alt+I` | Download and attach image | Composer |  | `attach_remote_image` |
 | `z` or `ctrl+z` | Undo | List, thread, reader, account list, digest, Filtered view, search results, calendar, calendar window |  | `undo` |
 | `ctrl+k` | Command palette | Everywhere |  | `command_palette` |
-| `?` | Keyboard shortcuts | List, thread, reader |  | `cheat_sheet` |
+| `?` | Keyboard shortcuts | List, thread, reader, calendar, calendar window |  | `cheat_sheet` |
 | `ctrl+comma` or `alt+comma` | Settings | Everywhere |  | `settings` |
 | `ctrl+shift+n` or `alt+n` | Add account | Everywhere |  | `add_account` |
 | `ctrl+e` | Edit configuration | List, thread, reader |  | `edit_config` |
@@ -192,15 +210,23 @@ command from inside a text field.
 | `r` | Rebuild search index | Account list |  | `rebuild_account_index` |
 | `m` | Set as default account | Account list |  | `set_default_account` |
 | `M` | Map mailbox role | Account list | Undoable | `map_mailbox_role` |
+| `F2` | Rename folder | List, folder list, picker | Undoable | `rename_folder` |
 | `F7` | New folder | List, folder list | Undoable | `create_folder` |
+| `shift+F7` | Delete folder | List, folder list, picker | Undoable | `delete_folder` |
 | `g n` | Next scope | List, folder list |  | `next_scope` |
 | `F5` | Refresh | List, thread, reader |  | `refresh` |
 | `Page_Down` or `space` | Scroll reading pane down | List, thread, reader |  | `scroll_reader_down` |
 | `Page_Up` or `shift+space` | Scroll reading pane up | List, thread, reader |  | `scroll_reader_up` |
+| `0` | Choose option 0 | Picker |  | `picker_choose_0` |
 | `1` | Choose option 1 | Picker |  | `picker_choose_1` |
 | `2` | Choose option 2 | Picker |  | `picker_choose_2` |
 | `3` | Choose option 3 | Picker |  | `picker_choose_3` |
 | `4` | Choose option 4 | Picker |  | `picker_choose_4` |
+| `5` | Choose option 5 | Picker |  | `picker_choose_5` |
+| `6` | Choose option 6 | Picker |  | `picker_choose_6` |
+| `7` | Choose option 7 | Picker |  | `picker_choose_7` |
+| `8` | Choose option 8 | Picker |  | `picker_choose_8` |
+| `9` | Choose option 9 | Picker |  | `picker_choose_9` |
 | `tab` | Type a date | Picker |  | `picker_type_date` |
 | `space` | Toggle option | Picker |  | `picker_toggle` |
 | `Return` | Confirm | Picker |  | `picker_confirm` |
@@ -281,13 +307,19 @@ command from inside a text field.
 | `3` | Forward the attachments | Forward chooser (not the terminal) |  | `forward_what_3` |
 | `ctrl+shift+Down` | Show newer messages | Composer (not the terminal) |  | `show_newer` |
 | `ctrl+shift+q` | Expand quoted text | Composer (not the terminal) |  | `expand_quoted` |
-| `g e` | Calendar | List, thread, reader, search, folder list, calendar, calendar window |  | `go_to_calendar` |
-| `1` | Agenda | Calendar, calendar window |  | `calendar_agenda` |
+| `g e` or `ctrl+2` | Calendar | List, thread, reader, search, folder list, search results, calendar, calendar window |  | `go_to_calendar` |
 | `[` | Earlier | Calendar, calendar window |  | `calendar_previous` |
 | `]` | Later | Calendar, calendar window |  | `calendar_next` |
-| `t` | Today | Calendar, calendar window |  | `calendar_today` |
-| `ctrl+shift+o` | Open in its own window | Calendar (not the terminal) |  | `pop_out` |
-| `ctrl+shift+o` | Back into the main window | Calendar window (not the terminal) |  | `pop_in` |
+| `.` | Today | Calendar, calendar window |  | `calendar_today` |
+| `ctrl+1` | Mail | List, thread, reader, search, folder list, search results, calendar, calendar window (not the terminal) |  | `go_to_mail` |
+| `1` | Day | Calendar, calendar window (not the terminal) |  | `calendar_day` |
+| `2` | Plan | Calendar, calendar window (not the terminal) |  | `calendar_plan` |
+| `3` | Week | Calendar, calendar window (not the terminal) |  | `calendar_week` |
+| `4` | Month | Calendar, calendar window (not the terminal) |  | `calendar_month` |
+| `h` | Previous day | Calendar, calendar window (not the terminal) |  | `calendar_previous_day` |
+| `l` | Next day | Calendar, calendar window (not the terminal) |  | `calendar_next_day` |
+| `ctrl+shift+o` | Open in its own window | Composer, calendar (not the terminal) |  | `pop_out` |
+| `ctrl+shift+o` | Back into the main window | Calendar window, composer window (not the terminal) |  | `pop_in` |
 | `ctrl+w` | Close window | Everywhere (not the terminal) |  | `close_window` |
 | `c` | New event | Calendar, calendar window | Undoable | `new_event` |
 | `ctrl+e` | Edit event | Calendar, calendar window | Undoable | `edit_event` |
@@ -296,7 +328,33 @@ command from inside a text field.
 | `alt+y` | Accept tentatively | List, thread, reader, calendar, calendar window | Undo briefly | `tentative_invite` |
 | `ctrl+s` | Save | Calendar, calendar window | Undoable | `save_event` |
 | `ctrl+Return` or `alt+Return` | Save and send | Calendar, calendar window | Undo briefly | `save_and_send_event` |
-| `alt+e` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `E` | Email attendees | Calendar, calendar window (not the terminal) |  | `email_attendees` |
+| `r` | Reschedule | Calendar, calendar window (not the terminal) |  | `reschedule_event` |
+| `p` | Propose a time | Calendar, calendar window (not the terminal) |  | `propose_time` |
+| `ctrl+j` | Join the call | Calendar, calendar window (not the terminal) |  | `join_call` |
+| `C` | Calendars… | Calendar, calendar window (not the terminal) |  | `calendars_popover` |
+| `1` | Show or hide calendar 1 | The Calendars popover (not the terminal) |  | `toggle_calendar_1` |
+| `2` | Show or hide calendar 2 | The Calendars popover (not the terminal) |  | `toggle_calendar_2` |
+| `3` | Show or hide calendar 3 | The Calendars popover (not the terminal) |  | `toggle_calendar_3` |
+| `4` | Show or hide calendar 4 | The Calendars popover (not the terminal) |  | `toggle_calendar_4` |
+| `5` | Show or hide calendar 5 | The Calendars popover (not the terminal) |  | `toggle_calendar_5` |
+| `6` | Show or hide calendar 6 | The Calendars popover (not the terminal) |  | `toggle_calendar_6` |
+| `7` | Show or hide calendar 7 | The Calendars popover (not the terminal) |  | `toggle_calendar_7` |
+| `8` | Show or hide calendar 8 | The Calendars popover (not the terminal) |  | `toggle_calendar_8` |
+| `9` | Show or hide calendar 9 | The Calendars popover (not the terminal) |  | `toggle_calendar_9` |
+| `0` | Show all calendars | The Calendars popover (not the terminal) |  | `show_all_calendars` |
+| `j` or `Down` | Next field that differs | The conflict dialog (not the terminal) |  | `conflict_next_field` |
+| `k` or `Up` | Previous field that differs | The conflict dialog (not the terminal) |  | `conflict_previous_field` |
+| `h` or `Left` | Choose this computer's | The conflict dialog (not the terminal) |  | `conflict_choose_mine` |
+| `l` or `Right` | Choose the other side's | The conflict dialog (not the terminal) |  | `conflict_choose_theirs` |
+| `1` | Keep mine | The conflict dialog (not the terminal) |  | `keep_mine` |
+| `2` | Keep theirs | The conflict dialog (not the terminal) |  | `keep_theirs` |
+| `Return` | Save the mix | The conflict dialog (not the terminal) |  | `save_mix` |
+| `g p` | Go to cleanup proposals | List, thread, reader, search, folder list, calendar, calendar window |  | `go_to_proposals` |
+| `#` or `Delete` | Accept the cleanup | A cleanup proposal | Undoable | `accept_proposal` |
+| `-` | Dismiss the cleanup | A cleanup proposal |  | `dismiss_proposal` |
+| `j` or `Down` | Next proposal | A cleanup proposal |  | `next_proposal` |
+| `k` or `Up` | Previous proposal | A cleanup proposal |  | `previous_proposal` |
 
 ## The one box
 

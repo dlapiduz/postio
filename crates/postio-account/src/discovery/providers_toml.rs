@@ -61,12 +61,22 @@ pub struct ProviderRow {
     #[serde(default)]
     pub mailboxes: BTreeMap<String, String>,
     #[serde(default)]
-    pub caldav: Option<CaldavRow>,
+    pub calendar: Option<CalendarRow>,
+}
+
+#[derive(Debug, Clone, Copy, Default, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub enum CalendarProtocol {
+    #[default]
+    Caldav,
+    Google,
 }
 
 #[derive(Debug, Clone, Deserialize, PartialEq, Eq)]
 #[serde(deny_unknown_fields)]
-pub struct CaldavRow {
+pub struct CalendarRow {
+    #[serde(default)]
+    pub protocol: CalendarProtocol,
     #[serde(default)]
     pub url: Option<String>,
     #[serde(default)]
@@ -204,19 +214,19 @@ fn validate(id: &str, row: &ProviderRow) -> Result<(), ProvidersError> {
         )));
     }
 
-    if let Some(caldav) = &row.caldav {
-        if caldav
+    if let Some(calendar) = &row.calendar {
+        if calendar
             .url
             .as_deref()
             .is_some_and(|url| !url.starts_with("https://"))
         {
             return Err(ProvidersError::Invalid(format!(
-                "provider `{id}`'s [caldav] url must be https: credentials go to it"
+                "provider `{id}`'s [calendar] url must be https: credentials go to it"
             )));
         }
-        if !caldav.oauth_scopes.is_empty() && !row.auth.iter().any(|method| method == OAUTH2) {
+        if !calendar.oauth_scopes.is_empty() && !row.auth.iter().any(|method| method == OAUTH2) {
             return Err(ProvidersError::Invalid(format!(
-                "provider `{id}`'s [caldav] names oauth_scopes but `auth` has no `oauth2`"
+                "provider `{id}`'s [calendar] names oauth_scopes but `auth` has no `oauth2`"
             )));
         }
     }
@@ -270,7 +280,7 @@ mod tests {
             backend: default_backend(),
             jmap: None,
             mailboxes: BTreeMap::new(),
-            caldav: None,
+            calendar: None,
         }
     }
 
@@ -469,7 +479,7 @@ mod tests {
         .expect("authorize + token alone should satisfy the rule");
     }
 
-    fn with_caldav(table: &str) -> Result<Parsed, ProvidersError> {
+    fn with_calendar(table: &str) -> Result<Parsed, ProvidersError> {
         parse(&format!(
             r#"
             [provider.test]
@@ -483,31 +493,40 @@ mod tests {
             smtp_security = "tls"
             auth = ["app-password"]
 
-            [provider.test.caldav]
+            [provider.test.calendar]
             {table}
             "#
         ))
     }
 
     #[test]
-    fn a_caldav_table_reads_and_its_url_must_be_https() {
-        let parsed =
-            with_caldav("url = \"https://caldav.example.com/\"\nschedules = true").expect("valid");
-        let caldav = parsed.rows["test"].caldav.clone().expect("a table");
-        assert_eq!(caldav.url.as_deref(), Some("https://caldav.example.com/"));
-        assert!(caldav.schedules);
+    fn a_calendar_table_reads_and_its_url_must_be_https() {
+        let parsed = with_calendar("url = \"https://caldav.example.com/\"\nschedules = true")
+            .expect("valid");
+        let calendar = parsed.rows["test"].calendar.clone().expect("a table");
+        assert_eq!(calendar.url.as_deref(), Some("https://caldav.example.com/"));
+        assert!(calendar.schedules);
+        assert_eq!(calendar.protocol, CalendarProtocol::Caldav);
+        assert_eq!(
+            with_calendar("protocol = \"google\"").expect("google").rows["test"]
+                .calendar
+                .clone()
+                .expect("a table")
+                .protocol,
+            CalendarProtocol::Google
+        );
 
         assert!(
-            with_caldav("").expect("discovery").rows["test"]
-                .caldav
+            with_calendar("").expect("discovery").rows["test"]
+                .calendar
                 .is_some()
         );
-        let plain = with_caldav("url = \"http://caldav.example.com/\"").unwrap_err();
+        let plain = with_calendar("url = \"http://caldav.example.com/\"").unwrap_err();
         assert!(matches!(plain, ProvidersError::Invalid(_)), "{plain}");
-        let scopes = with_caldav("oauth_scopes = [\"calendar\"]").unwrap_err();
+        let scopes = with_calendar("oauth_scopes = [\"calendar\"]").unwrap_err();
         assert!(matches!(scopes, ProvidersError::Invalid(_)), "{scopes}");
         assert!(
-            with_caldav("colour = \"red\"").is_err(),
+            with_calendar("colour = \"red\"").is_err(),
             "unknown keys are refused"
         );
     }

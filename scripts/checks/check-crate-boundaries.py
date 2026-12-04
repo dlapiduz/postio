@@ -750,6 +750,30 @@ RULES: dict[str, dict[str, object]] = {
             "app that indexes."
         ),
     },
+    "postio-extract-helper": {
+        "edges": "product",
+        "banned": [
+            "postio-session",
+            "rusqlite",
+            "libsqlite3-sys",
+            "turso",
+            "turso_core",
+            "tokio",
+            "async-std",
+            *NETWORK_CRATES,
+            "gtk4",
+            "gtk4-sys",
+            "gtk4-macros",
+            "libadwaita",
+            *INFERENCE_ENGINES,
+        ],
+        "why": (
+            "postio-extract-helper is the isolated child binary that parses "
+            "hostile attachments (specs/010-focus-search D28). Its product "
+            "dependencies must stay a pure leaf over postio-extract so it "
+            "links no store, runtime, network client, session or toolkit."
+        ),
+    },
     "postio-body": {
         "banned": [
             "rusqlite",

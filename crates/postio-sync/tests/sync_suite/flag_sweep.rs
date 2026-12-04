@@ -385,7 +385,7 @@ async fn a_read_that_has_not_drained_survives_a_sweep() {
             account,
             postio_model::OperationTarget::Message(message.id),
             &postio_model::Operation::SetFlags { flags: seen },
-            postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
+            jiff::Timestamp::now(),
         )
         .await
         .expect("enqueue");

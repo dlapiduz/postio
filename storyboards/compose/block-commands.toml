@@ -1,0 +1,43 @@
+# The rich view runs the block commands (spec 015 US6, FR-029 retired):
+# Heading 2, Code block and Divider change the message where the caret is,
+# and none says it is "in the Markdown view for now".
+#
+# New behaviour, red on `main`: there the rich view refuses each one.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/015-native-composer T075" }
+proof  = "base"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+
+[[step]]
+type    = "Plan"
+check   = { keyboard.field = "body" }
+
+[[step]]
+command = "heading_2"
+check   = { keyboard.field = "body", app.focus.compose.typed = "Plan\n----" }
+expect  = "Plan is a heading, larger and heavier than body text, with no hashes shown and no line under the editor."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "let x = 1;"
+check   = { keyboard.field = "body" }
+
+[[step]]
+command = "code_block"
+check   = { keyboard.field = "body", app.focus.compose.typed = "Plan\n----\n\n```\nlet x = 1;\n```" }
+expect  = "let x = 1; is a code block: monospace on its grey ground, under the heading. Nothing says Markdown view."
+
+[[step]]
+command = "divider"
+check   = { keyboard.field = "body" }
+expect  = "A divider rule now runs across the body under the code block, and the caret is still in the body."

@@ -387,6 +387,15 @@ impl crate::window::FocusWindow {
         }
     }
 
+    pub(crate) fn open_settings_at(&self, section: postio_ui::settings::Section) {
+        if !self.settings().is_some_and(|settings| settings.is_open()) {
+            self.open_settings();
+        }
+        if let Some(settings) = self.settings() {
+            settings.panel().show_section(section);
+        }
+    }
+
     fn open_settings(&self) {
         let Some(client) = self.client() else {
             return;
@@ -490,6 +499,71 @@ impl crate::window::FocusWindow {
                     }
                 },
             );
+            let feed = {
+                let window = self.downgrade();
+                move |input: postio_focus::Input| {
+                    if let Some(window) = window.upgrade()
+                        && let Some(pane) = window.pane()
+                    {
+                        pane.feed().input(input);
+                    }
+                }
+            };
+            settings
+                .panel()
+                .connect_calendars(postio_widgets::settings::CalendarsHooks {
+                    opened: Rc::new({
+                        let feed = feed.clone();
+                        move || feed(postio_focus::Input::CalendarsSettingsOpened)
+                    }),
+                    sync_now: Rc::new({
+                        let feed = feed.clone();
+                        move || feed(postio_focus::Input::CalendarsSyncNow)
+                    }),
+                    turn_on: Rc::new({
+                        let window = self.downgrade();
+                        move |account| {
+                            let Some(window) = window.upgrade() else {
+                                return;
+                            };
+                            if let Some(settings) = window.settings() {
+                                settings.close();
+                            }
+                            window.act(postio_core::CommandId::GoToCalendar);
+                            if let Some(pane) = window.pane() {
+                                pane.feed()
+                                    .input(postio_focus::Input::CalendarAccountsOpened(Some(
+                                        account,
+                                    )));
+                            }
+                        }
+                    }),
+                    turn_off: Rc::new({
+                        let feed = feed.clone();
+                        move |account| feed(postio_focus::Input::CalendarsTurnOff(account))
+                    }),
+                    reminder: Rc::new({
+                        let feed = feed.clone();
+                        move |calendar, minutes| {
+                            feed(postio_focus::Input::CalendarReminderSet { calendar, minutes })
+                        }
+                    }),
+                    shown: Rc::new({
+                        let feed = feed.clone();
+                        move |calendar, shown| {
+                            feed(postio_focus::Input::CalendarShownSet { calendar, shown })
+                        }
+                    }),
+                    default_for: Rc::new({
+                        let feed = feed.clone();
+                        move |calendar, default_for| {
+                            feed(postio_focus::Input::CalendarDefaultSet {
+                                calendar,
+                                default_for,
+                            })
+                        }
+                    }),
+                });
             if let Some(path) = self.config_path() {
                 settings.panel().load(&path);
             }
@@ -500,6 +574,10 @@ impl crate::window::FocusWindow {
                 let window = self.downgrade();
                 move |_| {
                     if let Some(window) = window.upgrade() {
+                        if let Some(pane) = window.pane() {
+                            pane.feed()
+                                .input(postio_focus::Input::CalendarsSettingsClosed);
+                        }
                         window.sync_surfaces();
                     }
                 }
@@ -601,7 +679,7 @@ impl crate::window::FocusWindow {
 
     pub(crate) fn settings_takes_every_key(&self) -> bool {
         self.settings()
-            .is_some_and(|settings| settings.is_open() && settings.panel().is_capturing())
+            .is_some_and(|settings| settings.is_open() && settings.panel().holds_the_keyboard())
     }
 
     /// What Settings' "Revert file" goes back to.
@@ -619,6 +697,10 @@ impl crate::window::FocusWindow {
     }
 
     pub fn set_reader_config(&self, reader: &postio_config::ReaderConfig) {
+        let read_back = self.imp().zoom_saves.borrow_mut().read_back(reader.zoom);
+        if read_back == postio_ui::reader::zoom_saves::ReadBack::Overtaken {
+            return;
+        }
         self.imp().zoom.set(Some(reader.zoom));
         if let Some(reading) = self.reading() {
             reading.reader().set_zoom(reader.zoom);

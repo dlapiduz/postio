@@ -12,12 +12,14 @@ public final class FocusStates {
         case syncLabel
         case empty
         case footer
+        case skeleton
     }
 
     public private(set) var banner: BannerFfi?
     public private(set) var syncLabel: SyncLabel?
     public private(set) var empty: EmptyPageFfi?
     public private(set) var footer: FooterViewFfi?
+    public private(set) var skeleton = false
 
     public init() {}
 
@@ -36,6 +38,9 @@ public final class FocusStates {
         case let .focusFooter(view):
             footer = view
             return .footer
+        case let .focusSkeleton(shown):
+            skeleton = shown
+            return .skeleton
         default:
             return nil
         }

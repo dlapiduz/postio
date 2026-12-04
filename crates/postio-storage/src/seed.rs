@@ -604,6 +604,10 @@ async fn thread_in_runs(
             "UPDATE threads SET
                  message_count = (SELECT count(*) FROM messages m
                                    WHERE m.thread_id = threads.id AND m.deleted_locally = 0),
+                 kept_count    = (SELECT count(*) FROM messages m
+                                   WHERE m.thread_id = threads.id AND m.deleted_locally = 0
+                                     AND m.mailbox_id NOT IN
+                                         (SELECT id FROM mailboxes WHERE role IN ('trash', 'junk'))),
                  unread_count  = (SELECT count(*) FROM messages m
                                    WHERE m.thread_id = threads.id AND m.deleted_locally = 0
                                      AND m.seen = 0),

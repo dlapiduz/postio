@@ -1,0 +1,121 @@
+# Writing a table (spec 014 US5, scenarios 1 to 4): a pipe row, Enter
+# and a delimiter row make a two-column table with Qty right-aligned; Tab
+# walks the cells and adds a row from the last one; Enter on an empty last
+# row leaves the table; `table` outside one puts a two-by-two table there,
+# and inside one opens the Table picker, where 3 then c adds and centres a
+# column.
+#
+# New behaviour, red on `main`: the rows stay as typed, and `table` says it
+# is in the Markdown view.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/014-compose-formatting US5" }
+proof  = "base"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "A reply opens with the caret in the body, above the quote."
+
+[[step]]
+type    = "| Item | Qty |"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "|---|--:|"
+check   = { keyboard.field = "body" }
+expect  = "Two lines read | Item | Qty | and |---|--:| as typed."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "The two lines are a table: a bold header row, Item and Qty, on a faint ground, one empty row under it, ruled into two cells, and the caret in the empty row's first cell."
+
+[[step]]
+type    = "milk"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Tab"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "12"
+check   = { keyboard.field = "body" }
+expect  = "milk sits under Item; 12 sits under Qty, its right edge lined up with Qty's."
+
+[[step]]
+key     = "Tab"
+check   = { keyboard.field = "body" }
+expect  = "Tab from the last cell added a third row, and the caret is in its first cell."
+
+[[step]]
+type    = "eggs"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Tab"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "6"
+check   = { keyboard.field = "body" }
+expect  = "eggs lines up under milk and 6 under 12, right-aligned; the columns are as wide as their widest words."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "Enter added an empty fourth row, the caret in its Qty cell."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "Enter on the empty last row took it back and left the table: the caret is on the line under it."
+
+[[step]]
+type    = "Thanks"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+command = "table"
+check   = { keyboard.field = "body" }
+expect  = "A second table, two columns by a header and one row, all empty, sits under Thanks, with the caret in its first header cell. Nothing says it is in the Markdown view."
+
+[[step]]
+type    = "Day"
+check   = { keyboard.field = "body" }
+
+[[step]]
+command = "table"
+check   = { overlay.kind = "picker", keyboard.region = "picker" }
+expect  = "table inside a table opens the Table picker at the caret: it acts on Header, column 1 and lists Add row below 1 through Delete table Delete, each with its key."
+
+[[step]]
+key     = "3"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+expect  = "3 added a column to the right of Day and closed the picker; the caret is in the new header cell."
+
+[[step]]
+command = "table"
+check   = { overlay.kind = "picker", keyboard.region = "picker" }
+expect  = "The picker acts on Header, column 2."
+
+[[step]]
+key     = "c"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+
+[[step]]
+type    = "Note"
+check   = { keyboard.field = "body" }
+expect  = "c centred the new column: Note sits centred in its header cell, between Day and the empty third column."

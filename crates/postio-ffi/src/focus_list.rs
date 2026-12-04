@@ -54,6 +54,7 @@ pub enum SurfaceKindFfi {
     Contacts,
     ThreadMenu,
     Outline,
+    Calendar,
     Source,
 }
 
@@ -76,14 +77,14 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
             SurfaceKindFfi::Contacts => Kind::Contacts,
             SurfaceKindFfi::ThreadMenu => Kind::ThreadMenu,
             SurfaceKindFfi::Outline => Kind::Outline,
+            SurfaceKindFfi::Calendar => Kind::Calendar,
             SurfaceKindFfi::Source => Kind::Source,
         }
     }
 }
 
 impl SurfaceKindFfi {
-    /// The controller's kind, as the boundary names it; `None` for one this
-    /// build does not draw.
+    /// The controller's kind, as the boundary names it; `None` for one this build does not draw.
     fn of(kind: postio_focus::SurfaceKind) -> Option<Self> {
         use postio_focus::SurfaceKind as Kind;
         Some(match kind {
@@ -102,6 +103,7 @@ impl SurfaceKindFfi {
             Kind::Contacts => SurfaceKindFfi::Contacts,
             Kind::ThreadMenu => SurfaceKindFfi::ThreadMenu,
             Kind::Outline => SurfaceKindFfi::Outline,
+            Kind::Calendar => SurfaceKindFfi::Calendar,
             Kind::Source => SurfaceKindFfi::Source,
             _ => return None,
         })
@@ -178,12 +180,15 @@ pub struct FocusRowActionFfi {
 pub struct MarkerLineFfi {
     /// The kind chip: "Invite", "Question", "To-do" or "No reply".
     pub chip: String,
+    pub spoken: String,
+    pub automated: bool,
     /// The date: "Tue 29 Sep · 10:00–10:45".
     pub date: Option<String>,
     /// The sentence the marker is about, verbatim.
     pub quote: Option<String>,
     /// What stands where the actions would: "Accepted", "Past".
     pub status: Option<String>,
+    pub note: Option<String>,
     pub actions: Vec<FocusRowActionFfi>,
 }
 
@@ -197,8 +202,7 @@ pub struct FocusRowFfi {
     pub threads: Vec<i64>,
     pub sender: String,
     /// The address of the sender the column names first: what a click on
-    /// the name asks the popover about. `None` for a digest, or a message
-    /// with no sender.
+    /// the name asks the popover about. `None` for a digest, or a message with no sender.
     pub from_address: Option<String>,
     pub subject: String,
     pub preview: Option<String>,
@@ -208,6 +212,7 @@ pub struct FocusRowFfi {
     pub day_heading: String,
     pub unread: bool,
     pub count_badge: Option<String>,
+    pub blocked_badge: Option<String>,
     pub has_attachments: bool,
     pub send_state: Option<String>,
     /// The label pills, at most two.
@@ -255,6 +260,7 @@ impl FocusRowFfi {
                     day_heading,
                     unread: false,
                     count_badge: focus_row::count_badge(digest.count),
+                    blocked_badge: None,
                     has_attachments: false,
                     send_state: None,
                     pills: Vec::new(),
@@ -284,9 +290,12 @@ fn conversation_row(
         );
         MarkerLineFfi {
             chip: line.chip.to_owned(),
+            spoken: line.spoken.to_owned(),
+            automated: line.automated,
             date: line.date,
             quote: line.quote,
             status: line.status.map(str::to_owned),
+            note: line.note,
             actions: line
                 .actions
                 .iter()
@@ -315,6 +324,7 @@ fn conversation_row(
         day_heading,
         unread: summary.has_unread(),
         count_badge: focus_row::count_badge(summary.message_count),
+        blocked_badge: focus_row::blocked_badge(summary),
         has_attachments: summary.has_attachments,
         send_state: message
             .send_state
@@ -435,6 +445,7 @@ pub(crate) struct FocusDriver {
     /// Each search lane's task in flight: a newer request aborts it, which drops the client's call,
     /// and the host stops the read when its reply channel closes.
     lanes: Mutex<std::collections::HashMap<postio_focus::Lane, tokio::task::AbortHandle>>,
+    calendar_popped: tokio::sync::mpsc::UnboundedSender<bool>,
     config_path: Mutex<Option<std::path::PathBuf>>,
     /// The thread open in place, read by the table through display positions. A leaf lock: nothing
     /// is taken while held.
@@ -455,6 +466,8 @@ impl FocusDriver {
         runtime: tokio::runtime::Handle,
         local: async_channel::Sender<UiEvent>,
     ) -> Arc<Self> {
+        let calendar_popped =
+            Self::one_writer_saves_calendar_popped_in_order(client.clone(), &runtime);
         Arc::new(FocusDriver {
             focus: Mutex::new(FocusController::new(Policy::for_platform(crate::PLATFORM))),
             list: Mutex::new(ListWindow::new()),
@@ -464,6 +477,7 @@ impl FocusDriver {
             page_reads: std::sync::atomic::AtomicUsize::new(0),
             search_reads: std::sync::atomic::AtomicUsize::new(0),
             lanes: Mutex::new(std::collections::HashMap::new()),
+            calendar_popped,
             config_path: Mutex::new(None),
             expanded: Mutex::new(None),
             me: Mutex::new(Vec::new()),
@@ -484,6 +498,18 @@ impl FocusDriver {
             }
         });
         self
+    }
+
+    fn remake_times(&self) {
+        for held in self
+            .list
+            .lock()
+            .expect("list lock")
+            .resident_mut()
+            .collect::<Vec<_>>()
+        {
+            held.ffi = FocusRowFfi::of(&held.row);
+        }
     }
 
     fn splice(&self) -> Option<Splice> {
@@ -555,6 +581,7 @@ impl FocusDriver {
             day_heading,
             unread: child.bold,
             count_badge: None,
+            blocked_badge: None,
             has_attachments: child.attachment,
             send_state: None,
             pills: Vec::new(),
@@ -581,6 +608,11 @@ impl FocusDriver {
 
     pub(crate) fn open(self: &Arc<Self>, scope: ListScope) {
         let effects = self.focus.lock().expect("focus lock").open(scope);
+        self.apply(effects);
+    }
+
+    pub(crate) fn resume(self: &Arc<Self>) {
+        let effects = self.focus.lock().expect("focus lock").resume();
         self.apply(effects);
     }
 
@@ -640,6 +672,10 @@ impl FocusDriver {
             .lock()
             .expect("focus lock")
             .press(chord, context, in_text_entry, now)
+    }
+
+    pub(crate) fn section(&self) -> postio_focus::Section {
+        self.focus.lock().expect("focus lock").section()
     }
 
     pub(crate) fn keymap(&self) -> postio_core::Keymap {
@@ -728,6 +764,13 @@ impl FocusDriver {
         &self,
     ) -> Option<postio_ui::contacts_settings::SuggestionsView> {
         self.focus.lock().expect("focus lock").contacts_settings()
+    }
+
+    pub(crate) fn calendars_settings(&self) -> postio_ui::calendar::settings::CalendarsSettings {
+        self.focus
+            .lock()
+            .expect("focus lock")
+            .calendars_settings_view()
     }
 
     pub(crate) fn contact_edit(&self) -> Option<postio_ui::contact_edit::EditView> {
@@ -886,8 +929,7 @@ impl FocusDriver {
                 self.list.lock().expect("list lock").abandon(stamp, page);
             }
             Intent::RefreshList => {
-                // Re-read the pages held in place: each keeps drawing until its page returns;
-                // blanking them first made the list collapse and regrow on every delete.
+                // Re-read in place: blanking first made the list collapse and regrow on every delete.
                 let (held, stamp) = {
                     let mut list = self.list.lock().expect("list lock");
                     let held: Vec<u32> = list
@@ -1006,6 +1048,10 @@ impl FocusDriver {
             Intent::OutlineFocusFilter => self.say(UiEvent::FocusOutlineFocusFilter),
             Intent::ReplyTo(text) => self.say(UiEvent::FocusReplyTo { text }),
             Intent::KeyboardHome => self.say(UiEvent::FocusKeyboardHome),
+            Intent::TimesChanged => {
+                self.remake_times();
+                self.say(UiEvent::FocusTimesChanged);
+            }
             Intent::ListToTop => self.say(UiEvent::FocusListToTop),
             Intent::Toast {
                 text,
@@ -1074,6 +1120,13 @@ impl FocusDriver {
             Intent::Place { name } => self.say(UiEvent::FocusPlace { name }),
             Intent::OpenPlaces => self.say(UiEvent::FocusOpenPlaces),
             Intent::PlacesChanged => self.say(UiEvent::FocusPlacesChanged),
+            Intent::RenameFolder { token, name } => {
+                self.say(UiEvent::FocusRenameFolder { token, name });
+            }
+            Intent::ProposalsWaiting(line) => self.say(UiEvent::FocusProposalsWaiting { line }),
+            Intent::ProposalReview(view) => self.say(UiEvent::FocusProposalReview {
+                view: view.map(|view| (&*view).into()),
+            }),
             Intent::ShowFiltered => self.say(UiEvent::FocusShowFiltered),
             Intent::Run(command) => self.say(UiEvent::FocusRun {
                 command: command.to_string(),
@@ -1081,6 +1134,9 @@ impl FocusDriver {
             Intent::OpenPicker(view) => self.say(UiEvent::FocusOpenPicker { view: view.into() }),
             Intent::PickerRows(view) => self.say(UiEvent::FocusPickerRows { view: view.into() }),
             Intent::PickerField => self.say(UiEvent::FocusPickerField),
+            Intent::RenamePickerRow { token, name } => {
+                self.say(UiEvent::FocusRenamePickerRow { token, name });
+            }
             Intent::Banner(banner) => self.say(UiEvent::FocusBanner {
                 banner: banner.map(Into::into),
             }),
@@ -1091,12 +1147,12 @@ impl FocusDriver {
             Intent::Empty(page) => self.say(UiEvent::FocusEmpty {
                 page: page.map(Into::into),
             }),
+            Intent::Skeleton(shown) => self.say(UiEvent::FocusSkeleton { shown }),
             Intent::OpenKeyMap => {
                 let sheet = crate::focus_keymap::sheet(&self.keymap());
                 self.say(UiEvent::FocusOpenKeyMap { sheet });
             }
-            // The digest's window draws its own email via `FocusDigest`, so a message hosted there
-            // has no event.
+            // The digest's window draws its own email via `FocusDigest`, so hosted there has none.
             Intent::OpenMessage {
                 host: postio_focus::Host::Digest,
                 ..
@@ -1126,6 +1182,9 @@ impl FocusDriver {
             }),
             Intent::OpenRule(view) => self.say(UiEvent::FocusOpenRule {
                 view: (*view).into(),
+            }),
+            Intent::RulesList(view) => self.say(UiEvent::FocusRulesList {
+                view: view.map(|view| (*view).into()),
             }),
             Intent::Rule(view) => self.say(UiEvent::FocusRule {
                 view: (*view).into(),
@@ -1159,7 +1218,35 @@ impl FocusDriver {
             Intent::ContactsSettings(view) => self.say(UiEvent::FocusContactsSettings {
                 view: (*view).into(),
             }),
+            Intent::CalendarsSettings(view) => self.say(UiEvent::FocusCalendarsSettings {
+                view: (*view).into(),
+            }),
             Intent::ContactsFocusFilter => self.say(UiEvent::FocusContactsFocusFilter),
+            Intent::OpenInBrowser(url) => self.say(UiEvent::FocusOpenInBrowser { url }),
+            Intent::Calendar(view) => self.say(UiEvent::FocusCalendarSheets {
+                editor: view.editor.map(Into::into),
+                quick_add: view.quick.map(Into::into),
+            }),
+            Intent::CalendarAccounts(view) => self.say(UiEvent::FocusAddCalendarAccount {
+                view: view.map(|view| (*view).into()),
+            }),
+            Intent::AddMailAccount => self.say(UiEvent::FocusAddMailAccount),
+            Intent::OpenSettings(section) => self.say(UiEvent::FocusOpenSettings {
+                key: section.key().to_string(),
+            }),
+            Intent::CalendarScreen(screen) => self.say(UiEvent::FocusCalendar {
+                screen: (*screen).into(),
+            }),
+            Intent::CalendarWindow(open) => {
+                let _ = self.calendar_popped.send(open);
+                self.say(UiEvent::FocusCalendarWindow { open });
+            }
+            Intent::PresentWindow(window) => self.say(UiEvent::FocusPresentWindow {
+                window: window.into(),
+            }),
+            Intent::Section(section) => self.say(UiEvent::FocusSection {
+                section: section.into(),
+            }),
             Intent::Composer { kind, message } => {
                 // A thread's unsent reply has no message: its own id rides in `message`.
                 let message = match kind {
@@ -1256,6 +1343,38 @@ impl FocusDriver {
         self.runtime.spawn(async move {
             tokio::time::sleep(after).await;
             driver.input(Input::Timer(token));
+        });
+    }
+
+    fn one_writer_saves_calendar_popped_in_order(
+        client: Client,
+        runtime: &tokio::runtime::Handle,
+    ) -> tokio::sync::mpsc::UnboundedSender<bool> {
+        let (sender, mut asked) = tokio::sync::mpsc::unbounded_channel();
+        runtime.spawn(async move {
+            while let Some(popped) = asked.recv().await {
+                let stored = client.calendar_window().await.unwrap_or_default();
+                let state = postio_model::calendar::CalendarWindowState { popped, ..stored };
+                if client.set_calendar_window(state).await.is_err() {
+                    tracing::warn!("the calendar window's state was not saved");
+                }
+            }
+        });
+        sender
+    }
+
+    pub(crate) fn restore_calendar_window(self: &Arc<Self>) {
+        let driver = Arc::clone(self);
+        self.runtime.spawn(async move {
+            if driver
+                .client
+                .calendar_window()
+                .await
+                .is_ok_and(|state| state.popped)
+            {
+                driver.input(Input::Command(postio_core::CommandId::GoToCalendar));
+                driver.input(Input::Command(postio_core::CommandId::PopOut));
+            }
         });
     }
 

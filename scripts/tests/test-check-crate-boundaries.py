@@ -105,6 +105,7 @@ def build_fixture(
     for bystander in (
         "postio-dav",
         "postio-demo",
+        "postio-extract-helper",
         "postio-ffi",
         "postio-gmail",
         "postio-jmap",

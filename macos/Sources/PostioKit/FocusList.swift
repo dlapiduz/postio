@@ -119,9 +119,12 @@ public struct FocusRowModel: Equatable, Sendable {
 
     public struct Marker: Equatable, Sendable {
         public let chip: String
+        public let spoken: String
+        public let automated: Bool
         public let date: String?
         public let quoted: String?
         public let status: String?
+        public let note: String?
         public let actions: [Action]
     }
 
@@ -144,6 +147,7 @@ public struct FocusRowModel: Equatable, Sendable {
     public let marker: Marker?
     public let newBadge: String?
     public let mutedBadge: String?
+    public let blockedBadge: String?
     public let chevron: Chevron?
     public let child: Child?
     public var heading: String?
@@ -158,6 +162,7 @@ public struct FocusRowModel: Equatable, Sendable {
         preview = row.threadRow.map { $0.latestLine.isEmpty ? nil : $0.latestLine } ?? row.preview
         newBadge = row.threadRow?.new
         mutedBadge = row.threadRow?.mutedBadge
+        blockedBadge = row.blockedBadge
         chevron = row.threadRow?.chevron.map { $0 == .expanded ? Chevron.expanded : .collapsed }
         child = row.child.map {
             Child(
@@ -178,9 +183,12 @@ public struct FocusRowModel: Equatable, Sendable {
         marker = row.marker.map { line in
             Marker(
                 chip: line.chip,
+                spoken: line.spoken,
+                automated: line.automated,
                 date: line.date,
                 quoted: line.quote.map { "\u{201c}\($0)\u{201d}" },
                 status: line.status,
+                note: line.note,
                 actions: line.actions.map {
                     Action(
                         command: $0.command,
@@ -217,12 +225,14 @@ public struct FocusRowModel: Equatable, Sendable {
         if let count = countBadge, chevron != nil { parts.append("\(count) messages") }
         if let newBadge { parts.append(newBadge) }
         if let mutedBadge { parts.append(mutedBadge) }
+        if let blockedBadge { parts.append(blockedBadge) }
         if let preview, !preview.isEmpty { parts.append(preview) }
         if unread { parts.append("unread") }
         if let sendState { parts.append(sendState) }
         if let marker {
-            var said = marker.chip
+            var said = marker.spoken
             if let date = marker.date { said += " \(date)" }
+            if let note = marker.note { said += ", \(note)" }
             if let quoted = marker.quoted { said += ": \(quoted)" }
             if let status = marker.status { said += ", \(status)" }
             parts.append(said)
@@ -381,6 +391,11 @@ public final class FocusListModel {
 
     public func keymapChanged() {
         caps = [:]
+    }
+
+    /// The day a row was learned under is drawn as its heading, and the day may have moved.
+    public func timesChanged() {
+        shapes = [:]
     }
 
     public func row(at index: Int) -> FocusRowModel? {

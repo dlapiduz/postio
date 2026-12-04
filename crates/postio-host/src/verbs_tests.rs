@@ -2289,3 +2289,47 @@ fn a_merge_puts_the_absorbed_address_under_the_kept_pin_and_undo_takes_it_away()
         "undone: the other address is its own person again"
     );
 }
+
+#[test]
+fn filtered_out_from_the_popover_reaches_the_filing_pass_and_undo_takes_it_back() {
+    let world = World::new();
+    world.host().enable_focus(crate::FocusSetup::default());
+    let (client, events) = world.frontend(ClientKind::Focus);
+    world.rt.block_on(async {
+        let connection = world.database().connect().await.unwrap();
+        postio_storage::repository::ContactRepository::new(&connection)
+            .person_for_email(&postio_model::EmailAddress::new(
+                Some("Tove"),
+                "tove@example.org",
+            ))
+            .await
+            .unwrap();
+    });
+    assert!(engine(&world).filtered_out_addresses().is_empty());
+
+    world.send(
+        &client,
+        Command::ContactSetArrival {
+            address: "Tove@Example.org".to_owned(),
+            arrival: Some(postio_model::ContactArrival::Filtered),
+        },
+    );
+    world.hear(&events, |event| {
+        matches!(event, Event::ActionCompleted { .. })
+    });
+    assert_eq!(
+        engine(&world)
+            .filtered_out_addresses()
+            .keys()
+            .map(String::as_str)
+            .collect::<Vec<_>>(),
+        ["tove@example.org"],
+        "the pass is built from this config"
+    );
+
+    world.send(&client, Command::Undo);
+    world.hear(&events, |event| {
+        matches!(event, Event::UndoPerformed { .. })
+    });
+    assert!(engine(&world).filtered_out_addresses().is_empty());
+}

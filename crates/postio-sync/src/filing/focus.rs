@@ -68,6 +68,8 @@ pub struct FocusFiling {
     classifier: Arc<dyn Classifier>,
     filtering: bool,
     filter: FocusFilter,
+    blocked: BTreeSet<String>,
+    filtered_out: BTreeMap<String, String>,
 }
 
 impl Default for FocusFiling {
@@ -86,13 +88,33 @@ impl FocusFiling {
             classifier,
             filtering: true,
             filter: FocusFilter::default(),
+            blocked: BTreeSet::new(),
+            filtered_out: BTreeMap::new(),
         }
     }
 
     pub fn configured(mut self, config: &FocusConfig) -> Self {
         self.filtering = config.filtering;
         self.filter = config.filter.clone();
+        self.blocked = config.blocked_addresses();
+        self.filtered_out = config.filtered_out_addresses();
         self
+    }
+
+    fn blocks(&self, message: &postio_model::Message) -> bool {
+        !self.blocked.is_empty()
+            && message
+                .from
+                .iter()
+                .any(|sender| self.blocked.contains(&sender.address.to_lowercase()))
+    }
+
+    fn filtered_out_by(&self, message: &postio_model::Message) -> Option<&str> {
+        message.from.iter().find_map(|sender| {
+            self.filtered_out
+                .get(&sender.address.to_lowercase())
+                .map(String::as_str)
+        })
     }
 
     fn acts(&self, outcome: &Outcome) -> bool {
@@ -169,23 +191,29 @@ async fn written_to(
         .collect())
 }
 
+struct Decided {
+    reason: FilterReason,
+    source: Option<String>,
+    layer: FilterLayer,
+}
+
 #[derive(Default)]
 struct Plan<'m> {
+    blocks: Vec<&'m postio_model::Message>,
     holds: Vec<(MessageId, postio_classify::RuleName)>,
-    filings: Vec<(
-        &'m postio_model::Message,
-        postio_classify::Reason,
-        MailboxId,
-    )>,
+    filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
 }
 
 impl FocusFiling {
-    /// A sweep of the inbox: filtering with every guard and no digest rule, since a rule holds
-    /// later arrivals, not mail already there.
+    /// A sweep of the inbox: filtering with every guard, and no digest rule or block, since those
+    /// act on later arrivals; a block offers its own move (`Command::BlockSweep`).
     pub fn sweeping(config: &FocusConfig) -> Self {
         let mut config = config.clone();
         config.digests.clear();
-        FocusFiling::from_config(&config)
+        let mut pass = FocusFiling::from_config(&config);
+        pass.blocked.clear();
+        pass.filtered_out.clear();
+        pass
     }
 
     /// Which of `filed` this pass would file away, writing nothing; decides exactly as `file_away`,
@@ -197,9 +225,10 @@ impl FocusFiling {
     ) -> Result<Vec<MessageId>, SyncError> {
         let plan = self.plan(connection, filed).await?;
         Ok(plan
-            .filings
+            .blocks
             .iter()
-            .map(|(message, _, _)| message.id)
+            .map(|message| message.id)
+            .chain(plan.filings.iter().map(|(message, _, _)| message.id))
             .collect())
     }
 
@@ -235,14 +264,32 @@ impl FocusFiling {
         let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
         let mut plan = Plan::default();
         for message in filed {
+            if self.blocks(message.message) {
+                plan.blocks.push(message.message);
+                continue;
+            }
             let outcome = self.decide(transaction, message, &mut own).await?;
             // A user-written rule wins over a guessed reason (FR-121).
             if let Some(rule) = outcome.hold {
                 plan.holds.push((message.message.id, rule));
                 continue;
             }
-            let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
-                continue;
+            let decided = match self.filtered_out_by(message.message) {
+                Some(name) => Decided {
+                    reason: FilterReason::Chosen,
+                    source: Some(name.to_owned()),
+                    layer: FilterLayer::Contact,
+                },
+                None => {
+                    let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
+                        continue;
+                    };
+                    Decided {
+                        reason: stored_reason(reason.kind),
+                        source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
+                        layer: stored_layer(reason.layer),
+                    }
+                }
             };
             let account = message.message.account_id;
             let archive = match archives.get(&account) {
@@ -262,7 +309,7 @@ impl FocusFiling {
             if message.message.mailbox_id == archive {
                 continue;
             }
-            plan.filings.push((message.message, reason, archive));
+            plan.filings.push((message.message, decided, archive));
         }
         Ok(plan)
     }
@@ -276,6 +323,32 @@ impl FocusFiling {
         now: jiff::Timestamp,
     ) -> Result<FilingEffects, SyncError> {
         let mut effects = FilingEffects::default();
+        let mut blocking: BTreeMap<AccountId, BTreeMap<MailboxId, Vec<MessageId>>> =
+            BTreeMap::new();
+        for message in plan.blocks {
+            blocking
+                .entry(message.account_id)
+                .or_default()
+                .entry(message.mailbox_id)
+                .or_default()
+                .push(message.id);
+            effects.blocked.push(message.id);
+        }
+        for (account, mut by_source) in blocking {
+            let folder = actions::blocked_folder(transaction, account, now).await?;
+            by_source.remove(&folder);
+            if !by_source.is_empty() {
+                actions::relocate(
+                    transaction,
+                    account,
+                    &by_source,
+                    folder,
+                    Relocation::Move,
+                    now,
+                )
+                .await?;
+            }
+        }
         if holding {
             for (message, rule) in plan.holds {
                 DigestRepository::new(transaction)
@@ -288,14 +361,14 @@ impl FocusFiling {
             BTreeMap::new();
         let mut marking: BTreeMap<(AccountId, FilterReason), Vec<&postio_model::Message>> =
             BTreeMap::new();
-        for (message, reason, archive) in plan.filings {
-            let stored = stored_reason(reason.kind);
+        for (message, decided, archive) in plan.filings {
+            let stored = decided.reason;
             FilterDecisionRepository::new(transaction)
                 .record(&FilterDecision {
                     message: message.id,
                     reason: stored,
-                    source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
-                    layer: stored_layer(reason.layer),
+                    source: decided.source,
+                    layer: decided.layer,
                     decided_at: now,
                 })
                 .await?;
@@ -341,9 +414,10 @@ impl FilingPass for FocusFiling {
         let plan = self.plan(transaction, filed).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
-        if !effects.filtered.is_empty() || !effects.held.is_empty() {
+        if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
             tracing::debug!(
                 arrivals = filed.len(),
+                blocked = effects.blocked.len(),
                 filtered = effects.filtered.len(),
                 held = effects.held.len(),
                 "Focus filed arrivals"
@@ -451,6 +525,7 @@ mod tests {
         let mut reached: Vec<&str> = ReasonKind::ALL
             .into_iter()
             .map(|kind| stored_reason(kind).as_str())
+            .chain([FilterReason::Chosen.as_str()])
             .collect();
         reached.sort_unstable();
         let mut stored: Vec<&str> = FilterReason::ALL
@@ -469,6 +544,7 @@ mod tests {
         let mut reached: Vec<&str> = Layer::ALL
             .into_iter()
             .map(|layer| stored_layer(layer).as_str())
+            .chain([FilterLayer::Contact.as_str()])
             .collect();
         reached.sort_unstable();
         let mut stored: Vec<&str> = FilterLayer::ALL

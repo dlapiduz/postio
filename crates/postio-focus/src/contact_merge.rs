@@ -13,6 +13,8 @@ pub(crate) struct MergeSheet {
     groups: Vec<MergeGroup>,
     kept: usize,
     manual: bool,
+    taken: Option<Vec<ContactId>>,
+    undoing: Option<Vec<ContactId>>,
 }
 
 impl MergeSheet {
@@ -165,7 +167,19 @@ impl FocusController {
             if groups.is_empty() {
                 return self.merge_advance_to(Vec::new());
             }
-            if ids(&groups[0]) != ids(&sheet.groups[0]) {
+            let mut groups = groups;
+            if let Some(back) = sheet.undoing.as_ref()
+                && let Some(at) = groups.iter().position(|group| ids(group) == *back)
+            {
+                let group = groups.remove(at);
+                groups.insert(0, group);
+                sheet.undoing = None;
+            }
+            if sheet
+                .groups
+                .first()
+                .is_none_or(|shown| ids(&groups[0]) != ids(shown))
+            {
                 sheet.kept = 0;
             }
             sheet.groups = groups;
@@ -178,6 +192,8 @@ impl FocusController {
             groups,
             kept: 0,
             manual: false,
+            taken: None,
+            undoing: None,
         })
     }
 
@@ -192,6 +208,8 @@ impl FocusController {
             groups: vec![group],
             kept: 0,
             manual: true,
+            taken: None,
+            undoing: None,
         })
     }
 
@@ -237,6 +255,16 @@ impl FocusController {
         self.contact_merge_keep(to)
     }
 
+    pub(crate) fn contact_merge_undoing(&mut self) {
+        if let Some(sheet) = self
+            .contacts
+            .as_mut()
+            .and_then(|contacts| contacts.merge.as_mut())
+        {
+            sheet.undoing = sheet.taken.take();
+        }
+    }
+
     pub(crate) fn contact_merge_later(&mut self) -> Vec<Step> {
         if let Some(contacts) = self.contacts.as_mut() {
             contacts.merge = None;
@@ -252,6 +280,7 @@ impl FocusController {
             return Vec::new();
         };
         let group = sheet.groups.remove(0);
+        sheet.taken = Some(group.people.iter().map(|p| p.id).collect());
         let manual = sheet.manual;
         let into = group.people[sheet.kept.min(group.people.len() - 1)].clone();
         let others: Vec<ContactId> = group
@@ -290,6 +319,7 @@ impl FocusController {
             return Vec::new();
         };
         let group = sheet.groups.remove(0);
+        sheet.taken = Some(group.people.iter().map(|p| p.id).collect());
         let mut pairs = Vec::new();
         for (index, a) in group.people.iter().enumerate() {
             for b in &group.people[index + 1..] {

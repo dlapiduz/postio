@@ -48,8 +48,9 @@ impl Inner {
     fn fold(&self, folded: bool) {
         self.quote_folded.set(folded);
         let quotes: Vec<std::ops::Range<u32>> = self
-            .projection
+            .session
             .borrow()
+            .projection()
             .runs()
             .filter(|(_, run)| {
                 matches!(

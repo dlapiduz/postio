@@ -11,7 +11,7 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use postio_body::{Block, Document, Inline, WebHref};
 use postio_model::{AccountId, Draft, EmailAddress, Identity, mime, outgoing};
 use postio_session::attaching::{
-    FetchError, FetchRefusal, Fetcher, REMOTE_IMAGE_LIMIT, fetch_remote_image,
+    Download, FetchError, FetchRefusal, Fetcher, REMOTE_IMAGE_LIMIT, fetch_remote_image,
 };
 use postio_storage::test_support;
 
@@ -22,11 +22,19 @@ const DRAFT: postio_model::DraftId = postio_model::DraftId::new(41);
 /// Answers with what it was told to, and counts every request.
 struct Counting {
     requests: AtomicUsize,
-    answer: Mutex<Result<Vec<u8>, FetchError>>,
+    answer: Mutex<Result<Download, FetchError>>,
 }
 
 impl Counting {
     fn answering(answer: Result<Vec<u8>, FetchError>) -> Self {
+        Counting::naming(answer, None)
+    }
+
+    fn naming(answer: Result<Vec<u8>, FetchError>, filename: Option<&str>) -> Self {
+        let answer = answer.map(|bytes| Download {
+            bytes,
+            unsanitised_filename: filename.map(str::to_owned),
+        });
         Counting {
             requests: AtomicUsize::new(0),
             answer: Mutex::new(answer),
@@ -39,7 +47,7 @@ impl Counting {
 }
 
 impl Fetcher for Counting {
-    fn get(&self, _href: &WebHref) -> Result<Vec<u8>, FetchError> {
+    fn get(&self, _href: &WebHref) -> Result<Download, FetchError> {
         self.requests.fetch_add(1, Ordering::SeqCst);
         self.answer.lock().expect("never poisoned").clone()
     }
@@ -113,7 +121,10 @@ fn each_press_is_one_request_and_a_failure_is_not_retried() {
     // Back online, nothing is retried on its own.
     assert_eq!(fetcher.requests(), 1);
     // Pressed again: one more.
-    *fetcher.answer.lock().unwrap() = Ok(PNG.to_vec());
+    *fetcher.answer.lock().unwrap() = Ok(Download {
+        bytes: PNG.to_vec(),
+        unsanitised_filename: None,
+    });
     let attached =
         fetch_remote_image(&fetcher, &blobs, DRAFT, &chart(), true).expect("it attaches");
     assert_eq!(fetcher.requests(), 2);
@@ -122,6 +133,64 @@ fn each_press_is_one_request_and_a_failure_is_not_retried() {
         "an inline part, by content id"
     );
     assert_eq!(attached.mime_type, "image/png");
+}
+
+fn attached_name(address: &str, server_name: Option<&str>, bytes: &[u8]) -> String {
+    let (blobs, _scratch) = a_store();
+    let fetcher = Counting::naming(Ok(bytes.to_vec()), server_name);
+    let href = WebHref::parse(address).expect("a web address");
+    fetch_remote_image(&fetcher, &blobs, DRAFT, &href, true)
+        .expect("it attaches")
+        .filename
+        .expect("an attached picture has a name")
+}
+
+#[test]
+fn a_downloaded_picture_is_named_by_its_address() {
+    for (address, name) in [
+        ("https://example.com/reports/chart.png", "chart.png"),
+        (
+            "https://example.com/weekly%20chart.png?w=640#top",
+            "weekly chart.png",
+        ),
+        ("https://example.com/chart", "chart.png"),
+        ("https://example.com/render.php?id=7", "render.png"),
+        ("https://example.com/", "inline-image.png"),
+        (
+            "https://example.com/%2E%2E%2F%2E%2E%2Fhosts.png",
+            "hosts.png",
+        ),
+    ] {
+        assert_eq!(attached_name(address, None, PNG), name, "{address}");
+    }
+}
+
+#[test]
+fn the_servers_file_name_wins_and_is_made_safe() {
+    let address = "https://example.com/download?id=7";
+    for (header_name, name) in [
+        ("q3 chart.png", "q3 chart.png"),
+        ("../../etc/q3 chart.png", "q3 chart.png"),
+        ("C:\\temp\\q3.png", "q3.png"),
+        ("chart\u{7}.png", "chart-.png"),
+        ("...", "download.png"),
+    ] {
+        assert_eq!(
+            attached_name(address, Some(header_name), PNG),
+            name,
+            "{header_name:?}"
+        );
+    }
+    let jpeg = [0xff, 0xd8, 0xff, 0xe0, 0, 0x10, b'J', b'F', b'I', b'F'];
+    assert_eq!(
+        attached_name(address, Some("photo.png"), &jpeg),
+        "photo.jpg",
+        "the name says what the bytes are"
+    );
+    assert_eq!(
+        attached_name(address, Some("photo.JPEG"), &jpeg),
+        "photo.JPEG"
+    );
 }
 
 #[test]
@@ -203,4 +272,29 @@ fn the_log_says_what_happened_and_never_where() {
         !log.contains("example.com"),
         "the address reached the log: {log}"
     );
+}
+
+#[test]
+fn a_content_disposition_names_its_file() {
+    use postio_session::attaching::disposition_filename;
+    for (header, name) in [
+        (
+            "attachment; filename=\"q3 chart.png\"",
+            Some("q3 chart.png"),
+        ),
+        ("inline; filename=chart.png", Some("chart.png")),
+        (
+            "attachment; filename=\"fallback.png\"; filename*=UTF-8''r%C3%A9sum%C3%A9.png",
+            Some("résumé.png"),
+        ),
+        ("attachment; FILENAME=\"Upper.png\"", Some("Upper.png")),
+        (
+            "attachment; filename=\"a \\\"quoted\\\" name.png\"",
+            Some("a \"quoted\" name.png"),
+        ),
+        ("attachment", None),
+        ("attachment; filename=\"\"", None),
+    ] {
+        assert_eq!(disposition_filename(header).as_deref(), name, "{header}");
+    }
 }

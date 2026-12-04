@@ -78,7 +78,6 @@ public final class MessageWindowModel {
     @ObservationIgnored private let gate = RenderGate()
     @ObservationIgnored private let documentGate = RenderGate()
     @ObservationIgnored private var pending: [Task<Void, Never>] = []
-    /// Set once, after `self` is.
     @ObservationIgnored private var dwell: DwellClock?
     @ObservationIgnored private let markRead: (Int64) -> Void
     @ObservationIgnored private let matchEdge: (Bool) -> Void
@@ -140,8 +139,7 @@ public final class MessageWindowModel {
         markRead(message)
     }
 
-    /// `true` when the window was closed and opens now, which sets its frame; a step answers
-    /// `false`.
+    /// `true` when the window was closed and opens now, which sets its frame; a step answers `false`.
     @discardableResult
     public func open(message: Int64, index: UInt32, total: UInt32, mainWidth: Int32) -> Bool {
         let fresh = place == nil
@@ -220,8 +218,7 @@ public final class MessageWindowModel {
             })
     }
 
-    /// `true` deletes, `false` archives, `nil` dismisses. One command on those messages, so one
-    /// undo.
+    /// `true` deletes, `false` archives, `nil` dismisses. One command on those messages, so one undo.
     public func clearListMail(delete: Bool?) {
         guard let message = displayed else { return }
         unsubscribing.answerSweep(message)
@@ -236,6 +233,12 @@ public final class MessageWindowModel {
             case .clearing(let sweep) = unsubscribing.state(of: message)
         else { return }
         clearListMail(delete: sweep.delete)
+    }
+
+    /// The header's date was made when the view was read; the scroll is kept (#2356).
+    public func timesChanged() {
+        guard let message = displayed else { return }
+        read(message, keepingScroll: true)
     }
 
     /// A failure is a sentence, never an empty file. Off the main actor: it may reach the server.

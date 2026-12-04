@@ -1,9 +1,11 @@
-use chrono::{DateTime, NaiveDate, Utc, Weekday};
 use ical::component::IcalComponent;
 use ical::param::IcalParam;
 use ical::prop::IcalPropKind;
 use ical::recur::{IcalRecurFreq, IcalRecurRule, IcalRecurWeekday};
 use ical::value::IcalValue;
+use jiff::civil::{Date, Weekday};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use postio_model::EmailAddress;
 use postio_model::calendar::{Frequency, Repeat};
 
@@ -16,6 +18,7 @@ pub struct Event {
     pub title: String,
     pub location: String,
     pub notes: String,
+    conference: Option<String>,
     pub organiser: Option<EmailAddress>,
     pub attendees: Vec<Attendee>,
     pub status: Status,
@@ -24,6 +27,15 @@ pub struct Event {
     pub zone: Option<String>,
     pub repeat: Option<Repeat>,
     pub alarms: Vec<Alarm>,
+}
+
+impl Event {
+    /// The `CONFERENCE` link on any host, else a meeting link in the location or the notes.
+    pub fn call(&self) -> Option<String> {
+        self.conference
+            .clone()
+            .or_else(|| crate::call_link(&self.location, &self.notes))
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -44,7 +56,7 @@ pub enum AlarmAction {
 pub enum Trigger {
     SecondsBeforeStart(i64),
     SecondsBeforeEnd(i64),
-    At(DateTime<Utc>),
+    At(Timestamp),
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -86,6 +98,12 @@ fn event(component: &IcalComponent<'_>) -> Result<Event, CalendarError> {
         title: field(IcalPropKind::Summary),
         location: field(IcalPropKind::Location),
         notes: field(IcalPropKind::Description),
+        conference: ics::props(component, IcalPropKind::Conference)
+            .filter_map(|prop| match &prop.value {
+                IcalValue::Uri(uri) => Some(uri.0.trim().to_owned()),
+                _ => None,
+            })
+            .find(|uri| uri.starts_with("https://")),
         organiser: ics::props(component, IcalPropKind::Organizer)
             .next()
             .and_then(person),
@@ -147,27 +165,30 @@ fn repeat(rule: &IcalRecurRule) -> Option<Repeat> {
             .by_day
             .iter()
             .filter(|day| day.ordinal.is_none())
-            .map(|day| postio_model::chrono_bridge::to_weekday(weekday(day.weekday)))
+            .map(|day| weekday(day.weekday))
             .collect(),
-        until: rule
-            .until
-            .and_then(|until| {
-                NaiveDate::from_ymd_opt(until.year, u32::from(until.month), u32::from(until.day))
-            })
-            .map(postio_model::chrono_bridge::to_date),
+        until: rule.until.and_then(|until| {
+            let year = i16::try_from(until.year).ok()?;
+            Date::new(
+                year,
+                i8::try_from(until.month).ok()?,
+                i8::try_from(until.day).ok()?,
+            )
+            .ok()
+        }),
         count: rule.count,
     })
 }
 
 fn weekday(day: IcalRecurWeekday) -> Weekday {
     match day {
-        IcalRecurWeekday::Monday => Weekday::Mon,
-        IcalRecurWeekday::Tuesday => Weekday::Tue,
-        IcalRecurWeekday::Wednesday => Weekday::Wed,
-        IcalRecurWeekday::Thursday => Weekday::Thu,
-        IcalRecurWeekday::Friday => Weekday::Fri,
-        IcalRecurWeekday::Saturday => Weekday::Sat,
-        IcalRecurWeekday::Sunday => Weekday::Sun,
+        IcalRecurWeekday::Monday => Weekday::Monday,
+        IcalRecurWeekday::Tuesday => Weekday::Tuesday,
+        IcalRecurWeekday::Wednesday => Weekday::Wednesday,
+        IcalRecurWeekday::Thursday => Weekday::Thursday,
+        IcalRecurWeekday::Friday => Weekday::Friday,
+        IcalRecurWeekday::Saturday => Weekday::Saturday,
+        IcalRecurWeekday::Sunday => Weekday::Sunday,
     }
 }
 
@@ -202,11 +223,10 @@ fn alarm(component: &IcalComponent<'_>) -> Option<Alarm> {
     Some(Alarm { action, trigger })
 }
 
-fn utc_stamp(text: &str) -> Option<DateTime<Utc>> {
+fn utc_stamp(text: &str) -> Option<Timestamp> {
     let text = text.trim().trim_end_matches('Z');
-    chrono::NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%S")
-        .ok()
-        .map(|local| local.and_utc())
+    let local = jiff::civil::DateTime::strptime("%Y%m%dT%H%M%S", text).ok()?;
+    TimeZone::UTC.to_timestamp(local).ok()
 }
 
 fn person(prop: &ical::prop::IcalProp<'_>) -> Option<EmailAddress> {
@@ -329,7 +349,7 @@ mod tests {
             Some(Repeat {
                 frequency: Frequency::Weekly,
                 interval: 1,
-                weekdays: vec![postio_model::chrono_bridge::to_weekday(Weekday::Tue)],
+                weekdays: vec![Weekday::Tuesday],
                 until: None,
                 count: Some(8),
             })
@@ -353,13 +373,13 @@ mod tests {
     }
 }
 
-pub fn due_times(alarms: &[Alarm], start: DateTime<Utc>, end: DateTime<Utc>) -> Vec<DateTime<Utc>> {
-    let mut due: Vec<DateTime<Utc>> = alarms
+pub fn due_times(alarms: &[Alarm], start: Timestamp, end: Timestamp) -> Vec<Timestamp> {
+    let mut due: Vec<Timestamp> = alarms
         .iter()
         .filter(|alarm| matches!(alarm.action, AlarmAction::Display | AlarmAction::Audio))
         .map(|alarm| match alarm.trigger {
-            Trigger::SecondsBeforeStart(seconds) => start - chrono::Duration::seconds(seconds),
-            Trigger::SecondsBeforeEnd(seconds) => end - chrono::Duration::seconds(seconds),
+            Trigger::SecondsBeforeStart(seconds) => start - SignedDuration::from_secs(seconds),
+            Trigger::SecondsBeforeEnd(seconds) => end - SignedDuration::from_secs(seconds),
             Trigger::At(at) => at,
         })
         .collect();
@@ -370,25 +390,60 @@ pub fn due_times(alarms: &[Alarm], start: DateTime<Utc>, end: DateTime<Utc>) -> 
 
 #[cfg(test)]
 mod due_tests {
-    use chrono::TimeZone;
-
     use super::*;
+    use crate::test_support::utc;
 
     #[test]
     fn display_and_audio_alarms_are_due_and_an_email_alarm_never_is() {
         let ics = include_bytes!("../tests/fixtures/email-alarm.ics");
         let event = &crate::parse_object(ics).expect("parses")[0];
-        let start = Utc.with_ymd_and_hms(2026, 11, 12, 15, 0, 0).unwrap();
+        let start = utc("2026-11-12T15:00:00Z");
 
-        let due = due_times(&event.alarms, start, start + chrono::Duration::minutes(30));
+        let due = due_times(&event.alarms, start, start + SignedDuration::from_mins(30));
 
         assert_eq!(
             due,
-            [
-                Utc.with_ymd_and_hms(2026, 11, 12, 14, 45, 0).unwrap(),
-                Utc.with_ymd_and_hms(2026, 11, 12, 14, 50, 0).unwrap(),
-            ],
+            [utc("2026-11-12T14:45:00Z"), utc("2026-11-12T14:50:00Z"),],
             "the absolute audio alarm and ten minutes before; never the email alarm, which would send mail unasked"
+        );
+    }
+}
+
+#[cfg(test)]
+mod conference_tests {
+    fn event(extra: &str) -> super::Event {
+        let ics = format!(
+            "BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:call@example.test\r\n\
+             DTSTAMP:20260101T000000Z\r\nDTSTART:20260602T090000Z\r\nSUMMARY:Standup\r\n\
+             LOCATION:Room 3B\r\n{extra}END:VEVENT\r\nEND:VCALENDAR\r\n"
+        );
+        crate::parse_object(ics.as_bytes())
+            .expect("parses")
+            .remove(0)
+    }
+
+    #[test]
+    fn a_conference_property_is_the_call_whatever_its_host() {
+        let event = event(
+            "CONFERENCE;VALUE=URI;FEATURE=VIDEO:https://calls.example.test/room/7\r\n\
+             DESCRIPTION:Or https://meet.google.com/abc-defg-hij\r\n",
+        );
+
+        assert_eq!(
+            event.call().as_deref(),
+            Some("https://calls.example.test/room/7")
+        );
+    }
+
+    #[test]
+    fn a_conference_that_is_not_https_is_no_call_and_the_notes_still_are() {
+        let event = event(
+            "CONFERENCE;VALUE=URI:tel:+15550100\r\nDESCRIPTION:https://meet.google.com/abc-defg-hij\r\n",
+        );
+
+        assert_eq!(
+            event.call().as_deref(),
+            Some("https://meet.google.com/abc-defg-hij")
         );
     }
 }

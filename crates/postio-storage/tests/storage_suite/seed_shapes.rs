@@ -49,6 +49,18 @@ async fn conversations_come_out_as_long_as_they_were_asked_to_be() {
 }
 
 #[tokio::test]
+async fn a_seeded_thread_counts_the_messages_it_keeps() {
+    let database = test_support::memory().await;
+    seed_conversations(&database, 7, LONG_THREAD).await;
+    let connection = database.connect().await.expect("checkout");
+    let kept = count(&connection, "SELECT kept_count FROM threads").await;
+    assert_eq!(
+        kept, 7,
+        "a row's badge reads kept_count, so 0 shows a thread as one message"
+    );
+}
+
+#[tokio::test]
 async fn a_second_account_is_a_whole_account_with_its_own_mail() {
     let database = test_support::memory().await;
     let first = seed_small(&database, 1).await;
@@ -176,5 +188,60 @@ async fn dressing_a_store_for_a_picture_leaves_what_a_picture_shows() {
         drafts
             .iter()
             .any(|draft| draft.subject.starts_with("Re: maildir index"))
+    );
+}
+
+#[tokio::test]
+async fn a_copy_of_a_seeded_store_is_the_same_mail_and_its_own() {
+    let template = test_support::memory().await;
+    seed_conversations(&template, 3, LONG_THREAD).await;
+    let copy = test_support::copy_of(&template).await;
+
+    let kept = |store: &postio_storage::Store| {
+        let store = store.clone();
+        async move {
+            let connection = store.connect().await.expect("checkout");
+            count(&connection, "SELECT count(*) FROM messages").await
+        }
+    };
+    let held = kept(&template).await;
+    assert_eq!(
+        kept(&copy).await,
+        held,
+        "the copy holds what the template did"
+    );
+
+    let connection = copy.connect().await.expect("checkout");
+    postio_storage::sql::execute(&connection, "DELETE FROM messages", ())
+        .await
+        .expect("a write");
+    assert_eq!(
+        kept(&template).await,
+        held,
+        "a write to the copy leaves the template alone"
+    );
+}
+
+#[tokio::test]
+async fn a_scratch_store_starts_from_the_kept_schema_file_and_stays_its_own() {
+    let first = test_support::memory().await;
+    assert!(
+        test_support::schema_file().is_file(),
+        "the first store leaves its migrated file for the next"
+    );
+    let second = test_support::memory().await;
+    let connection = first.connect().await.expect("checkout");
+    postio_storage::sql::execute(&connection, "CREATE TABLE only_in_first (x)", ())
+        .await
+        .expect("a write");
+    let other = second.connect().await.expect("checkout");
+    let tables = count(
+        &other,
+        "SELECT count(*) FROM sqlite_schema WHERE name = 'only_in_first'",
+    )
+    .await;
+    assert_eq!(
+        tables, 0,
+        "a write to one scratch store never reaches another"
     );
 }

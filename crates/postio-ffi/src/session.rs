@@ -697,6 +697,16 @@ impl Session {
 
     /// One picture in draft `draft`'s own body, by its `Content-ID`, for the composer's
     /// `postio-cid:` handler. `nil` is a broken picture, never a fetch.
+    #[uniffi::method(name = "attachRemoteImage")]
+    pub fn attach_remote_image_ffi(
+        &self,
+        draft: crate::DraftFfi,
+        href: String,
+        key: String,
+    ) -> crate::RemoteAttachFfi {
+        blocking(self.attach_remote_image(draft, href, key))
+    }
+
     #[uniffi::method(name = "resolveDraftCid")]
     pub fn resolve_draft_cid_ffi(
         &self,
@@ -756,25 +766,6 @@ impl Session {
     #[uniffi::method(name = "richHtmlOf")]
     pub fn rich_html_of_ffi(&self, text: String) -> String {
         self.rich_html_of(&text)
-    }
-
-    /// The script that applies a mark to the composer's selection; `nil` for a command that is not
-    /// a mark.
-    #[uniffi::method(name = "markScript")]
-    pub fn mark_script_ffi(&self, command: String) -> Option<String> {
-        self.mark_script(&command)
-    }
-
-    /// The script that links the selection to `href`, or `nil` when a message may not point there.
-    #[uniffi::method(name = "linkScript")]
-    pub fn link_script_ffi(&self, href: String) -> Option<String> {
-        self.link_script(&href)
-    }
-
-    /// The one script the composer's editing surface runs, so both frontends run one dialect.
-    #[uniffi::method(name = "editorScript")]
-    pub fn editor_script_ffi(&self) -> String {
-        self.editor_script().to_owned()
     }
 
     /// Throw a draft away: the row and the server copy.
@@ -1309,6 +1300,14 @@ impl Session {
     #[uniffi::method(name = "isOffline")]
     pub fn is_offline_ffi(&self) -> bool {
         self.is_offline()
+    }
+
+    pub fn system_will_sleep(&self) -> u32 {
+        self.tell_engines(|engine| async move { engine.sleeping().await })
+    }
+
+    pub fn system_did_wake(&self) -> u32 {
+        self.tell_engines(|engine| async move { engine.woke().await })
     }
 
     /// Start syncing every configured account; answers how many started. Zero is not an error: no
@@ -1861,79 +1860,18 @@ impl Session {
         let Ok(connection) = database.connect().await else {
             return empty;
         };
-        let repository = postio_storage::repository::MessageRepository::new(&connection);
-        let accounts = postio_storage::repository::AccountRepository::new(&connection);
         let offline = self.offline.load(std::sync::atomic::Ordering::SeqCst);
-        let mut own: std::collections::HashMap<postio_model::ids::AccountId, Vec<String>> =
-            std::collections::HashMap::new();
-        let newest = rows.last().map(|row| row.id);
-        let many = rows.len() > 1;
-
-        let mut messages = Vec::with_capacity(rows.len());
-        let mut caveats: Vec<Option<String>> = Vec::with_capacity(rows.len());
-        for row in &rows {
-            let id = postio_model::ids::MessageId::new(row.id);
-            let Ok(Some(stored)) = repository.get(id).await else {
-                continue;
-            };
-            if let std::collections::hash_map::Entry::Vacant(slot) = own.entry(stored.account_id) {
-                let addresses = match accounts.get(stored.account_id).await {
-                    Ok(Some(account)) => std::iter::once(account.address.address.to_lowercase())
-                        .chain(
-                            account
-                                .identities
-                                .iter()
-                                .map(|identity| identity.address.address.to_lowercase()),
-                        )
-                        .collect(),
-                    _ => Vec::new(),
-                };
-                slot.insert(addresses);
-            }
-            let from = stored.from.first();
-            let address = from.map(|from| from.address.clone()).unwrap_or_default();
-            let mine = own
-                .get(&stored.account_id)
-                .is_some_and(|own| own.contains(&address.to_lowercase()));
-            let (body, broken) = match postio_session::reading::load_body_or_reason(
-                &connection,
-                id,
-                offline,
-            )
-            .await
-            {
-                postio_session::reading::Body::Ready {
-                    body,
-                    encoding_problems,
-                    ..
-                } => (Some(body), encoding_problems),
-                _ => (None, false),
-            };
-            caveats.push(postio_ui::reader::document::decode_caveat(broken).map(str::to_owned));
-            let absent = body.is_none();
-            let latest = newest == Some(row.id);
-            messages.push(postio_ui::reader::thread::ThreadMessage {
-                scope: row.id.to_string(),
-                sender: from.and_then(|from| from.name.clone()).unwrap_or_else(|| {
-                    if address.is_empty() {
-                        "Unknown sender".to_owned()
-                    } else {
-                        address.clone()
-                    }
-                }),
-                address,
-                when: postio_ui::row::timestamp(stored.received_at, now.clone()),
-                recipients: postio_ui::reader::header::recipient_line(&stored.to),
-                cc: postio_ui::reader::header::recipient_line(&stored.cc),
-                preview: stored.preview.clone().unwrap_or_default(),
-                expanded: !absent || latest,
-                absent,
-                latest: latest && many,
-                draft: row.send_state.is_some(),
-                mine,
-                body: body.unwrap_or_default(),
-            });
-        }
+        let ids: Vec<(postio_model::ids::MessageId, bool)> = rows
+            .iter()
+            .map(|row| {
+                (
+                    postio_model::ids::MessageId::new(row.id),
+                    row.send_state.is_some(),
+                )
+            })
+            .collect();
+        let postio_session::thread_messages::Gathered { messages, caveats } =
+            postio_session::thread_messages::gather(&connection, &ids, offline, now).await;
 
         let chosen: std::collections::HashMap<String, postio_ui::reader::document::Rendering> =
             reduced
@@ -2833,27 +2771,6 @@ impl Session {
         postio_body::render(&postio_body::Document::from_text_quoting(text)).1
     }
 
-    /// The script that applies a mark (`postio_ui::compose::mark_script`), shared so both composers
-    /// do the same for `bold`.
-    pub fn mark_script(&self, command: &str) -> Option<String> {
-        postio_ui::compose::mark_script(command)
-    }
-
-    /// The script that links the selection to `href`, or `None` when a message may not point there.
-    /// Gated before the
-    /// document is touched, so a refused scheme is not a link that vanishes at the next parse.
-    pub fn link_script(&self, href: &str) -> Option<String> {
-        postio_ui::compose::link_script(href)
-    }
-
-    /// The composer's editing bridge (`postio_ui::compose::editor_script`): it decides the dialect
-    /// the surface emits, so it
-    /// crosses rather than being rewritten in Swift. Assembled, not the bare constant: the body
-    /// reads `POSTIO_MARKDOWN` without defining it.
-    pub fn editor_script(&self) -> &'static str {
-        postio_ui::compose::editor_script()
-    }
-
     /// Write the draft to the store and answer it with its id; idempotent on that id, or every
     /// autosave would insert a row.
     pub async fn save_draft(&self, edited: crate::DraftFfi) -> Option<crate::DraftFfi> {
@@ -2922,8 +2839,8 @@ impl Session {
         self.write_draft(&database, draft, &edited).await
     }
 
-    /// The bytes first, then the row, and the script only once both are written, so nothing draws a
-    /// picture whose part is not in the store.
+    /// The bytes first, then the row, and the content id only once both are written, so nothing
+    /// draws a picture whose part is not in the store.
     pub async fn insert_inline_image(
         &self,
         edited: crate::DraftFfi,
@@ -2937,15 +2854,15 @@ impl Session {
         };
         let attachment = postio_session::attaching::inline_image(&blobs, &bytes, &mime_type)
             .map_err(|message| crate::ComposeError::Refused { message })?;
-        let script = attachment
+        let alt = attachment
+            .filename
+            .clone()
+            .unwrap_or_else(|| "image".to_owned());
+        let content_id = attachment
             .content_id
             .as_deref()
-            .and_then(|id| {
-                postio_ui::compose::image_script(
-                    id,
-                    attachment.filename.as_deref().unwrap_or("image"),
-                )
-            })
+            .and_then(postio_body::ContentId::parse)
+            .map(|id| id.as_str().to_owned())
             .ok_or_else(|| crate::ComposeError::Refused {
                 message: "The picture could not be given a name the message can refer to."
                     .to_owned(),
@@ -2958,7 +2875,66 @@ impl Session {
         })?;
         draft.attachments.push(attachment);
         let draft = self.write_draft(&database, draft, &edited).await?;
-        Ok(crate::InlineImageFfi { draft, script })
+        Ok(crate::InlineImageFfi {
+            draft,
+            content_id,
+            alt,
+        })
+    }
+
+    pub async fn attach_remote_image(
+        &self,
+        edited: crate::DraftFfi,
+        href: String,
+        key: String,
+    ) -> crate::RemoteAttachFfi {
+        let refused =
+            |refusal: &postio_ui::compose::RemoteRefusal| crate::RemoteAttachFfi::Refused {
+                words: postio_ui::compose::remote_refusal_with_key(
+                    refusal,
+                    &postio_ui::compose::remote_host(&href),
+                    &key,
+                ),
+            };
+        let unreachable = |why: &str| {
+            refused(&postio_ui::compose::RemoteRefusal::Unreachable(
+                why.to_owned(),
+            ))
+        };
+        let (Some(client), Some((database, _))) = (self.client(), self.store_and_blobs()) else {
+            return unreachable("the store is not open");
+        };
+        let id = postio_model::ids::DraftId::new(edited.id);
+        let attachment = match client.attach_remote_image(id, href.clone()).await {
+            Ok(Ok(attachment)) => attachment,
+            Ok(Err(refusal)) => return refused(&refusal),
+            Err(_) => return unreachable("the store did not answer"),
+        };
+        let (Some(content_id), Some(web)) = (
+            attachment
+                .content_id
+                .as_deref()
+                .and_then(postio_body::ContentId::parse),
+            postio_body::WebHref::parse(&href),
+        ) else {
+            return refused(&postio_ui::compose::RemoteRefusal::NotAnImage);
+        };
+        let mut document = postio_body::parse(edited.body_html.as_deref().unwrap_or_default());
+        document.attach_remote(&web, &content_id);
+        let mut edited = edited;
+        edited.body_html = Some(document.editor_html());
+        let Some(mut draft) = self.rehydrate(&database, &edited).await else {
+            return unreachable("this draft is no longer in the store");
+        };
+        draft.attachments.push(attachment);
+        match self.write_draft(&database, draft, &edited).await {
+            Ok(draft) => crate::RemoteAttachFfi::Attached {
+                draft: draft.id,
+                attachments: draft.attachments,
+                content_id: content_id.as_str().to_owned(),
+            },
+            Err(_) => unreachable("the draft could not be saved"),
+        }
     }
 
     pub async fn resolve_draft_cid(
@@ -3403,22 +3379,17 @@ impl Session {
     }
 
     /// Whether `id` can run in `context`, given the open view: what a menu asks per item to grey
-    /// the ones it cannot run
-    /// (#1158), by the same rule as the palette.
+    /// the ones it cannot run (#1158), by the same rule as the palette.
     pub fn is_available(&self, id: &str, context: crate::UiContext) -> bool {
         let Ok(id) = id.parse::<postio_core::ActionId>() else {
             return false;
         };
-        // A command this platform does not offer is never available on it,
-        // whatever the context: see `postio_core::registry::offered_on`.
-        if !postio_core::registry::offered_on(id, crate::PLATFORM) {
+        let context = postio_core::Context::from(context);
+        // A command this platform withholds here is never available, whatever the view.
+        if !postio_core::registry::offered_in(id, context, crate::PLATFORM) {
             return false;
         }
-        postio_core::registry::reachable_in(
-            postio_core::Context::from(context),
-            self.availability(),
-        )
-        .any(|spec| spec.id == id)
+        postio_core::registry::reachable_in(context, self.availability()).any(|spec| spec.id == id)
     }
 
     /// Watch `source`'s file, if it has one, and follow it: `[keys]` reaches Focus's controller,
@@ -4228,6 +4199,32 @@ impl Session {
         if was && !offline {
             self.reconnect();
         }
+    }
+
+    fn tell_engines<F, Fut>(&self, tell: F) -> u32
+    where
+        F: Fn(postio_runtime::Engine) -> Fut,
+        Fut: std::future::Future<Output = Result<(), postio_runtime::EngineError>> + Send + 'static,
+    {
+        let Some((_, runtime)) = self.reader() else {
+            return 0;
+        };
+        let engines: Vec<postio_runtime::Engine> = self
+            .engines
+            .lock()
+            .expect("engines lock")
+            .iter()
+            .map(|(_, engine)| engine.clone())
+            .collect();
+        for engine in &engines {
+            let told = tell(engine.clone());
+            runtime.spawn(async move {
+                if let Err(error) = told.await {
+                    tracing::debug!(%error, "an engine missed a sleep or wake");
+                }
+            });
+        }
+        engines.len() as u32
     }
 
     pub fn is_offline(&self) -> bool {

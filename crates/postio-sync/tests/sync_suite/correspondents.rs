@@ -90,11 +90,8 @@ async fn a_sent_copy_a_sync_adopts_is_not_counted_twice() {
         .expect("the first sync of an empty Sent");
 
     let raw = sent_mail(7, "quinn@example.com");
-    let mut copy = postio_model::mime::parse(&raw).into_message(
-        account.id,
-        sent.id,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut copy =
+        postio_model::mime::parse(&raw).into_message(account.id, sent.id, jiff::Timestamp::now());
     copy.rfc_message_id = Some(RfcMessageId::new("<sent-7@example.com>"));
     let copy_id = MessageRepository::new(&connection)
         .create(&mut copy)

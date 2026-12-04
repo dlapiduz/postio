@@ -16,7 +16,7 @@ pub(super) fn paste(
     }
     let at = collapse(blocks, selection);
     let offset = at.offset as usize;
-    if matches!(block_at(blocks, &at.path)?, Block::Code { .. }) {
+    if matches!(block_at(blocks, &at.path), Some(Block::Code { .. })) {
         let text = Document { blocks: pasted }.to_text();
         return splice(
             blocks,

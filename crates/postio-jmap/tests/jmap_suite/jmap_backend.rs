@@ -548,3 +548,231 @@ async fn a_create_the_server_refuses_is_a_rejection() {
         "the server's own reason reaches the person: {error:?}"
     );
 }
+
+const COUNTED: &str = r#"["Mailbox/get", {"state": "s1", "list": [
+    {"id": "mb-inbox", "name": "Inbox", "role": "inbox"},
+    {"id": "mb-projects", "name": "Projects", "totalEmails": 0},
+    {"id": "mb-receipts", "name": "Receipts", "totalEmails": 1}
+  ], "notFound": []}, "c0"]"#;
+
+#[tokio::test]
+async fn a_folder_counts_the_servers_total_emails() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(COUNTED));
+    server.on("Mailbox/get", &wrap(COUNTED));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    assert_eq!(
+        backend
+            .mailbox_message_count("Projects")
+            .await
+            .expect("count"),
+        0
+    );
+    assert_eq!(
+        backend
+            .mailbox_message_count("Receipts")
+            .await
+            .expect("count"),
+        1
+    );
+}
+
+#[tokio::test]
+async fn an_empty_folder_is_destroyed_without_taking_mail_and_leaves_the_listing() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "destroyed": ["mb-postio"]}, "c0"]"#),
+    );
+    server.on(
+        "Mailbox/get",
+        &wrap(
+            r#"["Mailbox/get", {"state": "s2", "list": [
+            {"id": "mb-inbox", "name": "Inbox", "role": "inbox"},
+            {"id": "mb-projects", "name": "Projects"}], "notFound": []}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .delete_mailbox("Projects/Postio")
+        .await
+        .expect("delete");
+
+    let request = set_request(&server).expect("a Mailbox/set request");
+    let body: serde_json::Value =
+        serde_json::from_str(request.split_once('\n').expect("a body").1).expect("json");
+    let arguments = &body["methodCalls"][0][1];
+    assert_eq!(arguments["destroy"], serde_json::json!(["mb-postio"]));
+    assert_eq!(
+        arguments["onDestroyRemoveEmails"],
+        serde_json::json!(false),
+        "the server must refuse rather than take mail with the folder: {arguments}"
+    );
+    let paths: Vec<String> = backend
+        .list_mailboxes(&MailboxFilter::default())
+        .await
+        .expect("list")
+        .into_iter()
+        .map(|mailbox| mailbox.path)
+        .collect();
+    assert!(!paths.contains(&"Projects/Postio".to_owned()), "{paths:?}");
+}
+
+#[tokio::test]
+async fn deleting_a_folder_the_server_no_longer_has_succeeds_without_asking() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .delete_mailbox("Receipts")
+        .await
+        .expect("already gone is what the caller asked for");
+
+    assert_eq!(set_request(&server), None);
+}
+
+#[tokio::test]
+async fn a_folder_the_server_will_not_destroy_is_a_rejection() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "destroyed": [],
+            "notDestroyed": {"mb-projects": {"type": "mailboxHasEmail"}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    let error = backend
+        .delete_mailbox("Projects")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("mailboxHasEmail")
+        ),
+        "{error:?}"
+    );
+}
+
+fn set_update(server: &ScriptedServer) -> serde_json::Value {
+    let request = set_request(server).expect("a Mailbox/set request");
+    let body: serde_json::Value =
+        serde_json::from_str(request.split_once('\n').expect("a body").1).expect("json");
+    body["methodCalls"][0][1]["update"].clone()
+}
+
+#[tokio::test]
+async fn a_rename_patches_the_name_and_the_children_follow_by_parent_id() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2",
+            "updated": {"mb-projects": null}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        set_update(&server),
+        serde_json::json!({"mb-projects": {"name": "Work"}}),
+        "Projects/Postio names its parent by id, so it moves without a patch of its own"
+    );
+}
+
+#[tokio::test]
+async fn a_rename_into_another_folder_reparents_it() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2",
+            "updated": {"mb-postio": null}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    backend
+        .rename_mailbox("Projects/Postio", "Archive/Postio 2026")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        set_update(&server),
+        serde_json::json!({"mb-postio": {"name": "Postio 2026", "parentId": "mb-archive"}})
+    );
+}
+
+#[tokio::test]
+async fn a_rename_the_server_refuses_is_a_rejection() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    server.on(
+        "Mailbox/set",
+        &wrap(
+            r#"["Mailbox/set", {"accountId": "acc1", "newState": "s2", "updated": {},
+            "notUpdated": {"mb-projects": {"type": "invalidProperties",
+            "description": "a sibling has that name", "properties": ["name"]}}}, "c0"]"#,
+        ),
+    );
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    let error = backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect_err("refused");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. }
+                if reason.contains("a sibling has that name")
+        ),
+        "the server's own reason reaches the person: {error:?}"
+    );
+}
+
+#[tokio::test]
+async fn a_rename_onto_a_listed_name_is_refused_without_asking_the_server() {
+    let server = ScriptedServer::start();
+    server.on("Mailbox/get", &wrap(MAILBOXES));
+    let backend = server.backend();
+    backend.connect().await.expect("connect");
+
+    let error = backend
+        .rename_mailbox("Projects", "Archive")
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(
+            &error,
+            postio_account::backend::BackendError::Rejected { reason, .. } if reason.contains("exists")
+        ),
+        "{error:?}"
+    );
+    assert_eq!(set_request(&server), None);
+}

@@ -13,7 +13,11 @@ export POSTIO_FFI_FEATURES="${POSTIO_FFI_FEATURES:-demo}"
 scripts/macos-build.sh --lib-only
 
 TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+# Same fix as `macos-build.sh`: without it the test binary is stamped as linked against the 14.0
+# deployment target rather than the real SDK, same as every other plain `swift build`/`swift test`.
+SDK_VERSION=$(xcrun --show-sdk-version)
 cd macos
 exec swift test \
     -Xlinker -L"$REPO_ROOT/$TARGET_DIR/debug" \
-    -Xlinker -lpostio_ffi "$@"
+    -Xlinker -lpostio_ffi \
+    -Xlinker -platform_version -Xlinker macos -Xlinker 14.0 -Xlinker "$SDK_VERSION" "$@"

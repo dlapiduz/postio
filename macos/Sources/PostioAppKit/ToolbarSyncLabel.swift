@@ -4,10 +4,10 @@ import SwiftUI
 public struct ToolbarSyncLabel: View {
     let label: SyncLabel
 
-    /// From macOS 26 the toolbar puts the label and search field on one glass capsule that the
-    /// label starts, so its symbol sat on the rounded end.
+    /// The glass capsule (macOS 26+) wraps the label alone and adds no inset: even ends keep both
+    /// the symbol and the time off its rounded ends.
     public static let leading: CGFloat = 10
-    public static let trailing: CGFloat = 4
+    public static var trailing: CGFloat { ToolbarGlass.isDrawn ? leading : 4 }
 
     public init(label: SyncLabel) { self.label = label }
 

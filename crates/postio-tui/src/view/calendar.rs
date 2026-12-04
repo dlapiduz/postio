@@ -137,6 +137,19 @@ fn editor(
             if chosen { Role::Focus } else { Role::Text },
         ));
     }
+    if let Some(guests) = &view.guests {
+        let chosen = at == view.fields.len() + usize::from(view.scope.is_some());
+        lines.push((
+            format!(
+                "{} {:<7} [{}] {}",
+                if chosen { "\u{25b8}" } else { " " },
+                "Guests",
+                if guests.on { "tell" } else { "don't tell" },
+                guests.said
+            ),
+            if chosen { Role::Focus } else { Role::Text },
+        ));
+    }
     if let Some(error) = &view.error {
         lines.push((error.clone(), Role::Error));
     }

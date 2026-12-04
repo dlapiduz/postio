@@ -161,6 +161,7 @@ impl FocusController {
     pub(crate) fn contacts_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
         let contacts = self.contacts.as_mut()?;
         if id == CommandId::Undo && contacts.edit.is_none() {
+            self.contact_merge_undoing();
             return None;
         }
         if contacts.merge.is_some() {

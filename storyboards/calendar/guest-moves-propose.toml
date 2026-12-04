@@ -1,0 +1,34 @@
+# `v` on an event the person was only invited to proposes a new time to its
+# organiser instead of moving the person's copy (spec 017 T072): a guest has
+# no say over when it happens, only what to ask for. The prompt is the same one
+# `p` opens, headed with the event and its organiser, and Esc sends nothing.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar T072" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "mod+2"
+check   = { app.focus.calendar.view = "plan" }
+
+[[step]]
+key     = "l"
+check   = { app.focus.calendar.anchor = { changed = true } }
+
+[[step]]
+key     = "j"
+check   = { app.focus.calendar.cursor = { changed = true } }
+
+[[step]]
+id      = "asked"
+key     = "v"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "A prompt headed “Propose a new time for Design sync to Hollis Varga” opens over Plan, not a prompt to move the event; its start is filled with the first free time of the same length, a dim “Free:” line names it and the next two, and its keys teach Tab and Return to send by email."
+
+[[step]]
+id      = "nothing-sent"
+key     = "Escape"
+check   = { app.focus.calendar.view = "plan" }
+expect  = "The prompt closes; nothing was proposed and Design sync is where it was."

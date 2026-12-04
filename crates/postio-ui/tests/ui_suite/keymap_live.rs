@@ -139,7 +139,7 @@ fn a_rebind_takes_the_key_and_the_command_that_had_it_is_told() {
     );
 
     assert_eq!(
-        service.config().keys.overrides().len(),
+        service.config().keys.entries().count(),
         1,
         "the override is applied, not discarded"
     );
@@ -158,13 +158,8 @@ fn an_unknown_command_id_is_reported_rather_than_ignored() {
     );
 
     assert_eq!(
-        service
-            .config()
-            .keys
-            .overrides()
-            .get("teleport")
-            .map(String::as_str),
-        Some("ctrl+t")
+        service.config().keys.binding("teleport"),
+        Some(&["ctrl+t".to_owned()][..])
     );
 
     let (mut resolver, problems) = Resolver::from_commands(service.keymap());

@@ -6,8 +6,7 @@ import SwiftUI
 import os
 
 /// Holds the session or the reason the store would not open. An ad-hoc-signed build has a new
-/// code identity on every rebuild, so the Keychain asks again each time and the app must render
-/// that.
+/// code identity on every rebuild, so the Keychain asks again each time and the app must render that.
 // `@MainActor`: everything it holds is, the table and the views that read it.
 @MainActor
 @Observable
@@ -103,6 +102,10 @@ final class Engine {
             makeContactPopover(session)
             makeThreadPopovers(session)
             contactsView = ContactsModel(engine: session)
+            calendar = CalendarModel(engine: session)
+            rulesList = RulesListModel(engine: session)
+            sectionsChanged?()
+            calendarsSettings = CalendarsSettingsModel(engine: session)
             contactsSettings = ContactsSettingsModel(
                 engine: session,
                 makeBook: {
@@ -136,6 +139,16 @@ final class Engine {
             }
             notifications.start()
             notifications.open = { _, _ in }
+            notifications.reminded = { [weak self] action, notice in
+                guard let session = self?.session else { return }
+                switch action {
+                case .open: session.focusReminderOpen(notice)
+                case .snooze: session.focusReminderSnooze(notice)
+                }
+            }
+            notifications.newMailPressed = { [weak self] action, messages in
+                self?.session?.newMailPressed(action, messages: messages)
+            }
             consumeEvents(from: session)
             NotificationCenter.default.addObserver(
                 forName: NSWindow.didBecomeKeyNotification, object: nil, queue: .main
@@ -158,12 +171,20 @@ final class Engine {
                 }
             }
             refreshUndo()
-            openFocus(.inbox)
+            resumeFocus()
             // Keystrokes, resolved by the core (#656), only once there is a
             // keymap to ask: a monitor that swallowed keys to answer nothing
             // would make the unavailable screen unusable as well as empty.
             installKeyboard(session)
             installMenuBar()
+            clock.start { [weak self] in
+                guard let session = self?.session else { return }
+                session.setHourCycle(ClockTicker.hourCycle())
+                session.focusClockTick()
+            }
+            sleep.start(
+                slept: { [weak self] in self?.session?.systemWillSleep() },
+                woke: { [weak self] in self?.session?.systemDidWake() })
             // The boundary absorbs repeats; no debounce here.
             reachability.start { [weak self] offline in
                 Task { @MainActor in
@@ -307,13 +328,19 @@ final class Engine {
 
     private let notifications = MailNotifications()
     private let reachability = Reachability()
+    private let clock = ClockTicker()
+    private let sleep = SleepWatcher()
     private var keys: KeyMonitor?
+
+    /// Set once Settings' Shortcuts page exists, which the key monitor predates.
+    var shortcutRecorderPress: ((KeyEvent.Reduced) -> Bool)?
 
     /// The key monitor sees every key press in the app, compose windows included.
     let keyWindow = KeyWindowTracker()
 
     var mainContext: UiContext {
         if commandBar?.isOpen == true { return .search }
+        if calendar?.shownInMain == true { return .calendar }
         if results?.isOpen == true { return .results }
         if contactPopover?.isOpen == true { return .contactPopover }
         if contactsView?.isOpen == true { return .contacts }
@@ -328,8 +355,6 @@ final class Engine {
     }
 
     private(set) var focusTable: FocusListTable?
-
-    private(set) var focusScope: FocusScopeFfi = .inbox
 
     private(set) var focusStrip: FocusStripFfi?
 
@@ -366,9 +391,8 @@ final class Engine {
 
     var actionBarWords: ActionBarWords? {
         _ = keymapVersion
-        // `vault: false`: the boundary does not say yet whether capture has
-        // a vault to write to (C9), and a Task button that can only fail is
-        // worse than none.
+        // `vault: false`: the boundary does not say yet whether capture has a vault to write to
+        // (C9), and a Task button that can only fail is worse than none.
         return ActionBarWords(
             summary: focus.summary, hasSelection: focus.hasSelection, vault: false
         ) { [weak self] command in self?.session?.binding(for: command) }
@@ -388,16 +412,16 @@ final class Engine {
         _ = keymapVersion
         // On while the controller's `!` heading stands (`toggle_has_action`).
         return HeaderStripWords(
-            strip: focusStrip, place: places?.placeName ?? "Inbox", hasActionOn: focus.heading != nil
+            strip: focusStrip, place: places?.placeName ?? "Inbox",
+            hasActionOn: focus.heading != nil, proposals: proposals.waiting
         ) {
             [weak self] command in self?.session?.binding(for: command)
         }
     }
 
-    func openFocus(_ scope: FocusScopeFfi) {
+    func resumeFocus() {
         guard let session else { return }
-        focusScope = scope
-        session.openFocus(scope)
+        session.resumeFocus()
         refreshCounts()
     }
 
@@ -725,6 +749,7 @@ final class Engine {
     }
 
     @ObservationIgnored private(set) var contactsSettings: ContactsSettingsModel?
+    @ObservationIgnored private(set) var calendarsSettings: CalendarsSettingsModel?
 
     let settingsSection = SettingsSectionRequest()
 
@@ -751,6 +776,22 @@ final class Engine {
     @ObservationIgnored private(set) var contactsIo: ContactsIoModel?
 
     @ObservationIgnored private(set) var contactsView: ContactsModel?
+
+    @ObservationIgnored private(set) var calendar: CalendarModel?
+    @ObservationIgnored private(set) var rulesList: RulesListModel?
+
+    @ObservationIgnored var sectionsChanged: (() -> Void)?
+    @ObservationIgnored private var calendarWindow: CalendarWindowController?
+
+    private func calendarWindow(_ open: Bool, _ model: CalendarModel) {
+        guard open else {
+            calendarWindow?.close()
+            calendarWindow = nil
+            return
+        }
+        guard calendarWindow == nil, let session else { return }
+        calendarWindow = CalendarWindowController(model: model, session: session)
+    }
 
     @ObservationIgnored private(set) var contactPopover: ContactPopoverModel?
     @ObservationIgnored private(set) var contactPresenter: ContactPopover?
@@ -922,6 +963,8 @@ final class Engine {
             pickerPopover?.reload()
         case .field:
             pickerPopover?.focusField()
+        case .renaming:
+            pickerPopover?.reload()
         case .close:
             pickerPopover?.close()
         }
@@ -1175,7 +1218,7 @@ final class Engine {
         case .open:
             placesPopover?.anchor = placesAnchor
             placesPopover?.show()
-        case .entries:
+        case .entries, .renaming:
             placesPopover?.reload()
         case .place:
             break
@@ -1183,8 +1226,7 @@ final class Engine {
     }
 
     /// The popover closed: the keyboard goes back to the list, unless what
-    /// was opened from it is the bar (a label is its search), which holds
-    /// the keyboard now.
+    /// was opened from it is the bar (a label is its search), which holds the keyboard now.
     private func placesClosed() {
         guard commandBar?.isOpen != true else { return }
         guard let table = focusTable?.tableView, let window = table.window else { return }
@@ -1192,6 +1234,8 @@ final class Engine {
     }
 
     let keyMap = KeyMapModel()
+
+    let proposals = ProposalModel()
 
     func keyMapDismissed() {
         guard keyMap.closedByToolkit() else { return }
@@ -1231,8 +1275,7 @@ final class Engine {
         session?.setReachableAccounts(VouchedFor.accounts(accounts, offline: session?.isOffline ?? true))
     }
 
-    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not
-    /// exist.
+    /// Created empty if missing: a first run has none and `NSWorkspace` cannot open what does not exist.
     private func openConfigFile() {
         guard let path = try? settingsPath() else {
             complain("Postio could not work out where its configuration file lives.")
@@ -1277,6 +1320,7 @@ final class Engine {
         // Before the surfaces: the controller put it on its stack, so its opening is not reported
         // back.
         if keyMap.apply(event) != nil { return }
+        if proposals.apply(event) != nil { return }
         if let change = picker?.apply(event) {
             apply(change)
             return
@@ -1300,6 +1344,21 @@ final class Engine {
             return
         }
         if contactsSettings?.apply(event) == true { return }
+        if calendarsSettings?.apply(event) == true { return }
+        if rulesList?.apply(event) == true { return }
+        if case let .focusPresentWindow(window) = event {
+            switch window {
+            case .calendar: calendarWindow?.present()
+            case .main: mainWindow?.makeKeyAndOrderFront(nil)
+            case .composer: break
+            }
+            return
+        }
+        if let calendar, calendar.apply(event) {
+            if case .focusSection = event { sectionsChanged?() }
+            if case let .focusCalendarWindow(open) = event { calendarWindow(open, calendar) }
+            return
+        }
         if contactsView?.apply(event) != nil { return }
         if case let .focusWriteTo(address) = event {
             if let encoded = address.addingPercentEncoding(withAllowedCharacters: .urlPathAllowed),
@@ -1355,8 +1414,7 @@ final class Engine {
         }
         if let change = focus.apply(event) {
             focusTable?.apply(change)
-            // Every verb and every undo says a toast, and either may have
-            // moved the stack's top.
+            // Every verb and every undo says a toast, and either may have moved the stack's top.
             if change == .toast { refreshUndo() }
             return
         }
@@ -1395,13 +1453,20 @@ final class Engine {
             if !listLanded {
                 listLanded = true
                 for route in waitingLinks.take() { follow(route) }
+                session?.focusRestoreCalendarWindow()
             }
+        case .focusTimesChanged:
+            focusTable?.timesChanged()
+            messageWindow?.timesChanged()
         case .keymapChanged:
             keymapVersion += 1
             focusTable?.keymapChanged()
             keycapsChanged?()
             if menuPlan.apply(event) { mountMenuBar() }
             if keyMap.isOpen, let session { keyMap.refresh(session.focusKeyMap()) }
+        case let .focusOpenSettings(key):
+            settingsSection.ask(key)
+            settingsWindow.raise()
         case .noticesChanged:
             notifications.unread(focusStrip?.unread, badge: session?.notices().badge ?? true)
         case .surfacedChanged:
@@ -1409,6 +1474,8 @@ final class Engine {
         case let .newMail(account, mailbox, messages):
             mailMoved()
             arrived(MailArrival(account: account, mailbox: mailbox, messages: messages))
+        case .reminderDue:
+            if let notice = ReminderNotifier.notice(event) { notifications.post(notice) }
         case let .messagesChanged(_, messages):
             mailMoved()
             if let shown = source?.message, messages.contains(shown) { source?.refresh() }
@@ -1460,7 +1527,7 @@ final class Engine {
                 if self.replayIntoField(key) { continue }
                 let searching = self.commandBar?.isOpen == true
                 if case let .command(id) = session.key(
-                    key, in: searching ? .search : .list, typing: searching)
+                    key, in: searching ? .search : self.context, typing: searching)
                 {
                     self.run(id)
                 }
@@ -1504,14 +1571,16 @@ final class Engine {
         }
     }
 
-    /// A demo's click on a filter button (`@from`, `@to`, `@date`, `@anywhere`, `@label`,
-    /// `@reply`):
-    /// the `POSTIO_DEMO_KEYS` format has no pointer. `false` for any other key.
+    /// `POSTIO_DEMO_KEYS` has no pointer, so `@from`, `@to`, ... click their button. `false` otherwise.
     private func replayClick(_ key: KeyEvent.Reduced) -> Bool {
         guard key.name == nil, let word = key.character, word.hasPrefix("@"), word.count > 1 else { return false }
         let kinds: [String: FilterKindFfi] = [
             "@from": .from, "@to": .to, "@date": .date, "@anywhere": .anywhere, "@label": .label,
         ]
+        if word.lowercased() == "@rich", let model = composer?.model, let session {
+            model.switchedToRich(html: session.richHtmlOf(model.plainText))
+            return true
+        }
         if word.lowercased() == "@reply" {
             _ = session?.demoArrive(what: "reply")
             return true
@@ -1676,7 +1745,8 @@ final class Engine {
             },
             run: { [weak self] id in self?.run(id) ?? false },
             pending: { [weak self] description in self?.pendingChord = description },
-            context: { [weak self] in self?.context ?? .list }
+            context: { [weak self] in self?.context ?? .list },
+            recording: { [weak self] reduced in self?.shortcutRecorderPress?(reduced) ?? false }
         )
         monitor.start()
         keys = monitor
@@ -1713,12 +1783,19 @@ final class Engine {
         }
         // Space and Return in a picker are about the highlighted row, which only the popover knows.
         if let picker, picker.isOpen {
+            if id == Intercepted.back, picker.renameCancelled() {
+                pickerPopover?.reload()
+                return true
+            }
             if picker.run(id) { return true }
+            // The folder verbs are about the highlighted row, for the same reason.
+            if picker.verb(id) { return true }
             if id == Intercepted.back {
                 picker.back()
                 return true
             }
         }
+        if let places, places.verb(id) { return true }
         switch id {
         case Intercepted.back where keyWindow.current == .compose && composer?.model?.suggesting != nil:
             composer?.model?.dismissSuggestions()
@@ -1733,6 +1810,9 @@ final class Engine {
             }
         case Intercepted.clearListMail where keyWindow.current == .message && messageWindow?.displayed != nil:
             messageWindow?.takeUpOffer()
+        case Intercepted.back where places?.renaming != nil:
+            places?.renameCancelled()
+            placesPopover?.reload()
         case Intercepted.back where placesPopover?.isShown == true:
             placesPopover?.close()
         case Intercepted.contactsSync:
@@ -1779,13 +1859,14 @@ final class Engine {
             let session = session
             Task { await settingsActions.reindex(account, through: session) }
         case Intercepted.quit:
-            // Through AppKit, so the delegate's termination path runs as for
-            // `⌘Q`.
+            // Through AppKit, so the delegate's termination path runs as for `⌘Q`.
             NSApplication.shared.terminate(nil)
         default:
             if keyWindow.current == .compose,
                let composer = composer?.model,
-               ComposeCommands.run(id, on: composer, through: session)
+               ComposeCommands.run(
+                   id, on: composer, through: session,
+                   pasteboardText: { NSPasteboard.general.string(forType: .string) })
             {
                 if composer.sent { secondary.close(.composer) }
                 return true
@@ -1832,6 +1913,7 @@ final class Engine {
     func shutdown() {
         keys?.stop()
         keys = nil
+        clock.stop()
         reachability.stop()
         session?.shutdown()
         session = nil

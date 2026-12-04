@@ -33,4 +33,4 @@ expect  = "The cursor is on Announcements, the second of the two mailing lists; 
 [[step]]
 id      = "card"
 command = "next_message"
-expect  = "A newsletter's card: “Newsletter · recognised from its unsubscribe header · stays in Postio, not synced”, All issues as the primary button, Digest chosen, “In the weekly digest, Saturday 16:00” on, Its mail with issues this year, you opened, how often and the last issue, and Recent issues with whether each was opened."
+expect  = "A newsletter's card: “Newsletter · recognised from its unsubscribe header · stays in Postio, not synced”, All issues as the primary button, Digest chosen, “In the weekly digest, <the demo's weekday> 16:00” on, the same day the Newsletters rule names, Its mail with issues this year, you opened, how often and the last issue, and Recent issues with whether each was opened."

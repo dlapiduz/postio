@@ -12,13 +12,13 @@ repository.workspace = true
 serde_json = { workspace = true }
 # Queue rows are stamped with when the user performed the action, so the
 # drainer replays them in the order they happened.
-chrono = { workspace = true, features = ["std"] }
 jiff = { workspace = true }
 postio-config.workspace = true
 # `postio-diag classify` (spec 007 T224): the needs-action guard and detector
 # over stored mail, counted. Already in the graph under `postio-sync`.
 postio-classify.workspace = true
 postio-core.workspace = true
+postio-dav.workspace = true
 # `maildir` on: the composition root is where a stored account's backend is
 # chosen, so it has to be able to build every kind an account row can name.
 postio-account = { workspace = true, features = ["maildir"] }
@@ -92,6 +92,8 @@ postio-extract = { workspace = true }
 # The `.eml` corpus, so a conversation search's passages are cut from mail
 # as clients actually quote it (spec 010 T028).
 postio-model = { workspace = true, features = ["test-corpus"] }
+# A discovery transport that answers without dialing, for turning on calendars.
+async-trait = { workspace = true }
 
 # Platform sections at the foot, after every plain table
 # (`check-target-sections-last.py`).

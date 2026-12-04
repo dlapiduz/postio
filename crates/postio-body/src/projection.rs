@@ -1,13 +1,16 @@
 use std::ops::Range;
 
-use crate::document::{Block, ContentId, Document, HeadingLevel, ListKind, Task, WebHref};
+use crate::Document;
+use crate::document::{Alignment, Block, ContentId, HeadingLevel, ListKind, Task, WebHref};
 use crate::edit_ops::BlockRange;
 use crate::edit_ops::flat::{self, Atom, MarkSet};
 use crate::position::DocPosition;
 
 /// A list break inside a paragraph, which a text view lays out as a new line of the same paragraph.
-pub const LINE_BREAK: char = '\u{2028}';
+pub const LINE_BREAK: char = '\u{2029}';
 pub const OBJECT: char = '\u{FFFC}';
+/// Before each cell of a table row; a frontend sets its stops so the columns line up.
+pub const CELL_GAP: char = '\t';
 
 static SEPARATOR: Run = Run::Separator;
 
@@ -20,6 +23,7 @@ pub enum Run {
     Prefix { kind: PrefixKind, len: u32 },
     Atomic { kind: AtomicKind, len: u32 },
     Separator,
+    CellGap,
     Preedit { len: u32 },
 }
 
@@ -30,7 +34,11 @@ impl Run {
             | Run::Prefix { len, .. }
             | Run::Atomic { len, .. }
             | Run::Preedit { len } => *len,
-            Run::Break | Run::Image { .. } | Run::RemoteImage { .. } | Run::Separator => 1,
+            Run::Break
+            | Run::Image { .. }
+            | Run::RemoteImage { .. }
+            | Run::Separator
+            | Run::CellGap => 1,
         }
     }
 
@@ -50,7 +58,6 @@ pub enum PrefixKind {
 pub enum AtomicKind {
     Quoted,
     Rule,
-    Table,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -58,6 +65,12 @@ pub enum LineKind {
     Paragraph,
     Heading(HeadingLevel),
     Code,
+    /// Row 0 is the header. A row's cells share one buffer line, each after a [`CELL_GAP`].
+    Cell {
+        row: u32,
+        column: u32,
+        alignment: Alignment,
+    },
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -263,6 +276,52 @@ impl Projection {
             }
         }
         units
+    }
+
+    pub fn offset_of_utf16(&self, utf16: u32) -> u32 {
+        let mut left = utf16;
+        let mut offset = 0;
+        for (index, unit) in self.units.iter().enumerate() {
+            if index > 0 {
+                if left == 0 {
+                    return offset;
+                }
+                left -= 1;
+                offset += 1;
+            }
+            for c in unit.text.chars() {
+                let width = c.len_utf16() as u32;
+                if left < width {
+                    return offset;
+                }
+                left -= width;
+                offset += 1;
+            }
+        }
+        offset
+    }
+
+    pub fn slice(&self, range: Range<u32>) -> String {
+        let mut out = String::new();
+        for u in self.units_over(range.clone()) {
+            let start = self.starts[u];
+            if u > 0 && range.contains(&(start - 1)) {
+                out.push('\n');
+            }
+            let from = range.start.saturating_sub(start);
+            let to = range
+                .end
+                .min(start + self.units[u].len)
+                .saturating_sub(start);
+            out.extend(
+                self.units[u]
+                    .text
+                    .chars()
+                    .skip(from as usize)
+                    .take(to.saturating_sub(from) as usize),
+            );
+        }
+        out
     }
 
     pub fn preedit(&self) -> Option<&Preedit> {
@@ -483,12 +542,24 @@ fn block_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Op
             atomic_into(out, &text, AtomicKind::Quoted);
         }
         Block::Rule => atomic_into(out, &OBJECT.to_string(), AtomicKind::Rule),
-        Block::Table(_) => {
-            let text = Document {
-                blocks: vec![block.clone()],
+        Block::Table(table) => {
+            for row in 0..table.height() {
+                out.separate();
+                for (column, alignment) in table.alignments().iter().enumerate() {
+                    out.tail.extend([row as u32, column as u32]);
+                    let cells = table
+                        .cell(row, column)
+                        .map(|inlines| flat::flatten(inlines))
+                        .unwrap_or_default();
+                    let kind = LineKind::Cell {
+                        row: row as u32,
+                        column: column as u32,
+                        alignment: *alignment,
+                    };
+                    line_into(out, &cells, kind, context, Lead::Gap);
+                    out.tail.truncate(out.tail.len() - 2);
+                }
             }
-            .to_text();
-            atomic_into(out, text.trim_end_matches('\n'), AtomicKind::Table);
         }
     }
 }
@@ -501,19 +572,45 @@ fn atomic_into(out: &mut UnitBuilder, text: &str, kind: AtomicKind) {
 
 fn leaf_into(out: &mut UnitBuilder, block: &Block, context: Context, prefix: Option<PrefixKind>) {
     out.separate();
-    let start = out.unit.len;
-    if let Some(kind) = prefix {
-        let text = prefix_text(kind);
-        let len = text.chars().count() as u32;
-        out.push(&text, len, Run::Prefix { kind, len });
-    }
-    let text_start = out.unit.len;
     let kind = match block {
         Block::Heading { level, .. } => LineKind::Heading(*level),
         Block::Code { .. } => LineKind::Code,
         _ => LineKind::Paragraph,
     };
     let cells = flat::of_block(block).unwrap_or_default();
+    line_into(
+        out,
+        &cells,
+        kind,
+        context,
+        prefix.map_or(Lead::None, Lead::Prefix),
+    );
+}
+
+enum Lead {
+    None,
+    Prefix(PrefixKind),
+    Gap,
+}
+
+fn line_into(
+    out: &mut UnitBuilder,
+    cells: &[flat::Cell],
+    kind: LineKind,
+    context: Context,
+    lead: Lead,
+) {
+    let start = out.unit.len;
+    match lead {
+        Lead::None => {}
+        Lead::Prefix(kind) => {
+            let text = prefix_text(kind);
+            let len = text.chars().count() as u32;
+            out.push(&text, len, Run::Prefix { kind, len });
+        }
+        Lead::Gap => out.push(&CELL_GAP.to_string(), 1, Run::CellGap),
+    }
+    let text_start = out.unit.len;
     let hole = match &out.preedit {
         Some((tail, at, text)) if *tail == out.tail => {
             Some(((*at as usize).min(cells.len()), text.clone()))
@@ -603,7 +700,6 @@ fn prefix_text(kind: PrefixKind) -> String {
             _ => "\u{25AA} ".to_owned(),
         },
         PrefixKind::Number(n) => format!("{n}. "),
-        PrefixKind::Task(Task::Open) => "\u{2610} ".to_owned(),
-        PrefixKind::Task(Task::Done) => "\u{2611} ".to_owned(),
+        PrefixKind::Task(_) => format!("{OBJECT} "),
     }
 }

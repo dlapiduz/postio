@@ -103,6 +103,17 @@ fn items<'a>(app: &App, strip: &Strip, theme: &Theme) -> (Vec<Item<'a>>, Vec<Ite
             command: Some("go_to_digest_rules"),
         });
     }
+    if let Some(proposals) = &strip.proposals {
+        right.push(Item {
+            pieces: keyed(
+                proposals.clone(),
+                theme.style(Role::Dim),
+                app.hint(CommandId::GoToProposals),
+                theme,
+            ),
+            command: Some("go_to_proposals"),
+        });
+    }
     (left, right)
 }
 

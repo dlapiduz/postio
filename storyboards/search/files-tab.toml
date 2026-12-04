@@ -55,7 +55,7 @@ expect  = "The results open on Threads with one thread, “Atlas budget template
 id      = "files"
 command = "results_files"
 check   = { keyboard.region = "results" }
-expect  = "The Files tab's key (⌘2, ctrl+2 off the Mac) shows the Files tab: one card, ringed, under the heading “1 file”. Its preview is a sheet with the matching row marked in highlight yellow; the XLSX tile, “Atlas-budget-template.xlsx”, “Ada Moreno · <date> · <size>”; “Sheet ‘Summary’, row 14: Total Atlas budget FY26” with “FY26” marked; and “in ‘Atlas budget template v2’”. The header line says contents are indexed on this Mac, or “on this computer” off the Mac."
+expect  = "The Files tab's key (⌥⌘2, ctrl+alt+2 off the Mac) shows the Files tab: one card, ringed, under the heading “1 file”. Its preview is a sheet with the matching row marked in highlight yellow; the XLSX tile, “Atlas-budget-template.xlsx”, “Ada Moreno · <date> · <size>”; “Sheet ‘Summary’, row 14: Total Atlas budget FY26” with “FY26” marked; and “in ‘Atlas budget template v2’”. The header line says contents are indexed on this Mac, or “on this computer” off the Mac."
 
 [[step]]
 command = "history_back"

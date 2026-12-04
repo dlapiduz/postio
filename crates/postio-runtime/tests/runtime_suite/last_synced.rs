@@ -1,6 +1,5 @@
 use std::sync::Arc;
 
-use chrono::Utc;
 use postio_account::backend::{MockBackend, MockMailbox, MockMessage};
 use postio_core::bridge::event_channel;
 use postio_runtime::engine::{Engine, EngineParts, NetworkSource, SystemClock};
@@ -68,7 +67,7 @@ async fn a_folder_that_has_synced_says_when() {
     })
     .expect("the engine starts");
 
-    let before = Utc::now();
+    let before = jiff::Timestamp::now();
     let summary = engine.sync(inbox.id).await.expect("a sync pass");
     assert!(
         summary.inserted > 0,
@@ -85,8 +84,7 @@ async fn a_folder_that_has_synced_says_when() {
         .last_synced_at
         .expect("a completed pass records when it happened");
     assert!(
-        recorded
-            >= postio_model::chrono_bridge::to_timestamp(before - chrono::Duration::seconds(2)),
+        recorded >= before - jiff::SignedDuration::from_secs(2),
         "the recorded time is not this pass: {recorded}"
     );
     assert_eq!(

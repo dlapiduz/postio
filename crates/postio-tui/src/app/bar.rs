@@ -249,6 +249,11 @@ impl App {
         self.tell(Told::ResultsPoint(position))
     }
 
+    pub(super) fn result_open(&mut self) -> Option<Vec<Effect>> {
+        let at = self.results.as_ref()?.cursor;
+        Some(self.tell(Told::ResultsOpen(at)))
+    }
+
     pub(super) fn result_tab(&mut self, index: usize) -> Vec<Effect> {
         let tab = self
             .results
@@ -276,11 +281,7 @@ impl App {
     }
 
     fn open_result(&mut self, message: postio_model::MessageId) -> Vec<Effect> {
-        let found = self
-            .results
-            .as_ref()
-            .and_then(|results| self.ctl.result_row(results.cursor))
-            .filter(|row| row.message == message);
+        let found = self.ctl.result_row_of(message);
         let Some(found) = found else {
             return Vec::new();
         };

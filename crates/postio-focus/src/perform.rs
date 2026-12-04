@@ -22,6 +22,10 @@ pub fn perform_now(client: &Client, request: Request) -> Result<Reply, Request> 
             client.note_removed(mailbox, messages);
             Ok(Reply::Noted)
         }
+        Request::RememberPlace(place) => {
+            client.keep_last_place(place);
+            Ok(Reply::Noted)
+        }
         // Only ever one of `file_copies`' own: a path from anywhere else is left alone.
         Request::RemoveCopy(path) => {
             crate::results::remove_copy(&path);
@@ -29,6 +33,19 @@ pub fn perform_now(client: &Client, request: Request) -> Result<Reply, Request> 
         }
         other => Err(other),
     }
+}
+
+fn refused<T>(
+    answer: Result<
+        Result<T, postio_model::proposal::ProposalRefusal>,
+        postio_model::listing::StoreError,
+    >,
+) -> Result<T, postio_model::proposal::ProposalRefusal> {
+    answer.unwrap_or_else(|error| {
+        Err(postio_model::proposal::ProposalRefusal::Store(
+            error.to_string(),
+        ))
+    })
 }
 
 pub async fn perform(client: &Client, request: Request) -> Reply {
@@ -109,6 +126,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
         }
         Request::Surfaced => {
             Reply::Surfaced(client.surfaced().await.map_err(|error| error.to_string()))
+        }
+        Request::RememberPlace(place) => {
+            client.keep_last_place(place);
+            Reply::Noted
         }
         Request::NoteRemoved { mailbox, messages } => {
             client.note_removed(mailbox, messages);
@@ -364,6 +385,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .map_err(|error| error.to_string()),
         ),
         Request::RoleFolder(role) => Reply::RoleFolder(role_folder(client, role).await),
+        Request::LastPlace => Reply::LastPlace(client.last_place().await.unwrap_or_else(|error| {
+            tracing::warn!(%error, "Focus could not read where it was left");
+            None
+        })),
         Request::Labels {
             message,
             account,
@@ -484,6 +509,36 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::Proposals => {
+            Reply::Proposals(client.proposals().await.map_err(|error| error.to_string()))
+        }
+        Request::ReviewProposal(id) => Reply::ProposalReview {
+            id,
+            answer: refused(client.review_proposal(id).await).map(Box::new),
+        },
+        Request::AcceptProposal { id, expect } => Reply::ProposalAccepted {
+            id,
+            answer: refused(client.accept_proposal(id, expect).await).map(|_| ()),
+        },
+        Request::DismissProposal(id) => Reply::ProposalDismissed {
+            id,
+            answer: refused(client.dismiss_proposal(id).await),
+        },
+        Request::DigestWaiting { names, stamp } => Reply::DigestWaiting {
+            stamp,
+            answer: client
+                .digest_waiting(names)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::DeleteDigestRule { name, stamp } => Reply::DigestRuleDeleted {
+            stamp,
+            answer: client
+                .delete_digest_rule(name.clone())
+                .await
+                .map_err(|error| error.to_string()),
+            name,
+        },
         Request::DigestLikeThis { message, stamp } => Reply::LikeThis {
             stamp,
             answer: client
@@ -528,6 +583,103 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .capture_note(note, entry)
                 .await
                 .map(|_| ())
+                .map_err(|error| error.to_string()),
+        },
+        Request::Calendars { stamp } => Reply::Calendars {
+            stamp,
+            answer: match (client.calendars().await, client.accounts().await) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::CalendarSync { stamp } => Reply::CalendarSync {
+            stamp,
+            answer: client
+                .calendar_sync()
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::SnoozeReminder { event, starts, due } => Reply::Sent(
+            client
+                .snooze_reminder(event, starts, due)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::SyncCalendarsNow { stamp } => Reply::CalendarSync {
+            stamp,
+            answer: client
+                .sync_calendars_now()
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::SetCalendarReminder { calendar, minutes } => Reply::Calendars {
+            stamp: 0,
+            answer: match (
+                client.set_calendar_reminder(calendar, minutes).await,
+                client.accounts().await,
+            ) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::CalendarOffers => Reply::CalendarOffers(
+            client
+                .calendar_offers()
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::TurnOffCalendars(account) => Reply::TurnedOff(
+            client
+                .turn_off_calendars(account)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::TurnOnCalendars(asked) => Reply::TurnedOn(
+            client
+                .turn_on_calendars(asked)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::SetCalendarShown { calendar, shown } => Reply::Calendars {
+            stamp: 0,
+            answer: match (
+                client.set_calendar_shown(calendar, shown).await,
+                client.accounts().await,
+            ) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::SetCalendarDefault {
+            calendar,
+            default_for,
+        } => Reply::Calendars {
+            stamp: 0,
+            answer: match (
+                client.set_calendar_default(calendar, default_for).await,
+                client.accounts().await,
+            ) {
+                (Ok(calendars), Ok(accounts)) => Ok((calendars, accounts)),
+                (Err(error), _) | (_, Err(error)) => Err(error.to_string()),
+            },
+        },
+        Request::EventConflict(event) => Reply::EventConflict(
+            client
+                .event_conflict(event)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::ResolveConflict { event, resolution } => Reply::ConflictResolved(
+            client
+                .resolve_conflict(event, resolution)
+                .await
+                .map_err(|error| error.to_string()),
+        ),
+        Request::CalendarRange { from, to, stamp } => Reply::CalendarRange {
+            stamp,
+            answer: client
+                .occurrences_in(from, to)
+                .await
                 .map_err(|error| error.to_string()),
         },
         Request::AgendaPage {
@@ -854,8 +1006,21 @@ async fn folders(client: &Client) -> Result<crate::FoldersRead, String> {
     for account in accounts.iter().filter(|account| account.enabled) {
         folders.extend(client.mailboxes(account.id).await.unwrap_or_default());
     }
+    let mut conversations = Vec::new();
+    for folder in folders
+        .iter()
+        .filter(|folder| postio_ui::pickers::is_destination(folder))
+    {
+        if let Ok(held) = client.list_count(ListScope::Mailbox(folder.id)).await {
+            conversations.push((folder.id, held));
+        }
+    }
     let recent = client.move_recent().await.unwrap_or_default();
-    Ok(crate::FoldersRead { folders, recent })
+    Ok(crate::FoldersRead {
+        folders,
+        conversations,
+        recent,
+    })
 }
 
 /// A role, not a name: what a provider calls its sent mail does not matter.
@@ -1002,6 +1167,27 @@ mod tests {
         for left_out in [MailboxRole::Drafts, MailboxRole::Junk, MailboxRole::Trash] {
             assert_eq!(held(left_out), 0, "{left_out:?} is not searched (#1523)");
         }
+    }
+
+    #[test]
+    fn places_are_kept_now_in_the_order_they_were_left() {
+        use postio_model::{FocusScope, LastPlace, ListScope};
+        let (client, transport) = client(Vec::new());
+        let inbox = LastPlace::Scope(ListScope::Focus(FocusScope::Inbox));
+        let flagged = LastPlace::Scope(ListScope::Focus(FocusScope::Flagged));
+        for place in [&inbox, &flagged] {
+            assert!(
+                matches!(
+                    perform_now(&client, Request::RememberPlace(place.clone())),
+                    Ok(Reply::Noted)
+                ),
+                "spawned, two places race and the earlier can land last"
+            );
+        }
+        assert_eq!(
+            *transport.asked.lock().unwrap(),
+            vec![Req::SetLastPlace(inbox), Req::SetLastPlace(flagged)]
+        );
     }
 
     #[test]

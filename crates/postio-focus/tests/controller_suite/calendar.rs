@@ -24,7 +24,9 @@ fn stamp(day: u32, hour: u32) -> jiff::Timestamp {
 }
 
 fn linux() -> FocusController {
-    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let mut policy = Policy::for_platform(Platform::Freedesktop);
+    policy.caps.calendar_grids = false;
+    let mut focus = FocusController::new(policy);
     let _ = focus.handle(Input::Keymap(postio_core::Keymap::resolve_on(
         &postio_config::KeyBindings::default(),
         Platform::Freedesktop,
@@ -52,6 +54,7 @@ fn entry(id: i64, start: jiff::Timestamp, title: &str) -> AgendaEntry {
         status: EventStatus::Confirmed,
         my_partstat: None,
         queued: false,
+        conflict: false,
     }
 }
 
@@ -228,6 +231,10 @@ fn return_opens_the_event_and_escape_climbs_back_to_the_inbox() {
         repeat: None,
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
+        invitation: None,
+        related: Vec::new(),
+        call: None,
     };
     let effects = focus.handle_on(
         Input::Reply(
@@ -445,7 +452,7 @@ fn a_mail_search_counts_its_events_on_a_tab_of_their_own() {
     let tab = events_tab(&view);
     assert!(!tab.selected);
     assert_eq!(tab.count, "1");
-    assert_eq!(tab.key.as_deref(), Some("ctrl+4"));
+    assert_eq!(tab.key.as_deref(), Some("ctrl+alt+4"));
 
     let view = results_view(&run(&mut focus, CommandId::ResultsEvents)).expect("redrawn");
     assert!(events_tab(&view).selected);
@@ -525,6 +532,44 @@ fn destinations_go_to_the_window_that_shows_them() {
     assert_eq!(focus.key_context(), KeyContext::CalendarWindow);
 }
 
+fn focused(focus: &mut FocusController, window: postio_focus::Window) -> Vec<Effect> {
+    focus.handle_on(Input::WindowFocused(window), &NoRows)
+}
+
+#[test]
+fn a_late_main_window_activation_after_g_e_keeps_the_calendar_window_focused() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::PopOut);
+    let _ = focused(&mut focus, postio_focus::Window::Calendar);
+    let _ = run(&mut focus, CommandId::GoToInbox);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+
+    let effects = focused(&mut focus, postio_focus::Window::Main);
+
+    assert_eq!(focus.focused_window(), postio_focus::Window::Calendar);
+    assert_eq!(focus.key_context(), KeyContext::CalendarWindow);
+    assert_eq!(
+        shown(&effects),
+        [Intent::PresentWindow(postio_focus::Window::Calendar)],
+        "the Calendar window comes forward again"
+    );
+}
+
+#[test]
+fn a_person_switching_to_the_main_window_gives_it_the_keyboard() {
+    let (mut focus, _) = opened();
+    let _ = run(&mut focus, CommandId::PopOut);
+    let _ = run(&mut focus, CommandId::GoToInbox);
+    let _ = focused(&mut focus, postio_focus::Window::Main);
+    let _ = run(&mut focus, CommandId::GoToCalendar);
+
+    let effects = focused(&mut focus, postio_focus::Window::Main);
+
+    assert_eq!(focus.focused_window(), postio_focus::Window::Main);
+    assert_eq!(focus.key_context(), KeyContext::List);
+    assert!(shown(&effects).is_empty(), "{effects:?}");
+}
+
 #[test]
 fn close_window_pops_calendar_in_closes_a_detached_composer_and_quits_the_main_window() {
     let (mut focus, _) = opened();
@@ -590,6 +635,10 @@ fn detail_of(item: AgendaEntry, repeat: bool) -> EventDetail {
         }),
         minutes_before: Vec::new(),
         writable: true,
+        role: postio_model::calendar::EventRole::Alone,
+        invitation: None,
+        related: Vec::new(),
+        call: None,
     }
 }
 
@@ -782,6 +831,7 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
             event,
             start,
             scope: None,
+            ..
         },
     ] = &posted(&effects)[..]
     else {
@@ -795,10 +845,52 @@ fn v_moves_the_ringed_event_to_next_week_at_its_own_time() {
 }
 
 #[test]
+fn an_empty_move_card_says_where_the_event_is_and_return_moves_nothing() {
+    let (mut focus, _) = opened();
+    let view = frame(&run(&mut focus, CommandId::MoveEvent)).expect("redrawn");
+    assert_eq!(
+        view.editor.expect("the move prompt").when.as_deref(),
+        Ok("Now Tue 24 Nov, 14:00 \u{2013} 14:30")
+    );
+
+    let effects = run(&mut focus, CommandId::OpenMessage);
+    assert!(posted(&effects).is_empty(), "nothing typed, nothing moved");
+    let editor = frame(&effects)
+        .and_then(|view| view.editor)
+        .expect("still open");
+    assert_eq!(editor.error.as_deref(), Some("Type when to move it to"));
+}
+
+fn deleted_alone(focus: &mut FocusController) -> Vec<Effect> {
+    let asked = run(focus, CommandId::Delete);
+    let [(ticket, Request::EventDetail { stamp, .. })] = asks(&asked)[..] else {
+        panic!("who is on it is read first: {asked:?}");
+    };
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::EventDetail {
+                stamp,
+                answer: Ok(Some(Box::new(detail_of(
+                    entry(2, local(24, 14), "Review"),
+                    false,
+                )))),
+            },
+        ),
+        &NoRows,
+    )
+}
+
+#[test]
 fn hash_deletes_a_single_event_at_once_and_asks_which_for_a_series() {
     let (mut focus, _) = opened();
-    let effects = run(&mut focus, CommandId::Delete);
-    let [postio_core::Command::DeleteEvent { event, scope: None }] = &posted(&effects)[..] else {
+    let effects = deleted_alone(&mut focus);
+    let [
+        postio_core::Command::DeleteEvent {
+            event, scope: None, ..
+        },
+    ] = &posted(&effects)[..]
+    else {
         panic!("one delete: {effects:?}");
     };
     assert_eq!(event.occurrence.event, EventId::new(2));
@@ -815,13 +907,26 @@ fn hash_deletes_a_single_event_at_once_and_asks_which_for_a_series() {
         .expect("the picker");
     assert_eq!(picker.heading, "Delete event");
     assert_eq!(picker.scope, Some(EditScope::This));
+    assert_eq!(
+        picker
+            .scope_sentences
+            .iter()
+            .map(|(_, said)| said.as_str())
+            .collect::<Vec<_>>(),
+        [
+            "Only Tuesday 24 November is deleted. The others stay.",
+            "Tuesday 24 November and the ones after are deleted. Earlier ones stay.",
+            "Every one is deleted.",
+        ],
+        "each option says what it does (screen 09)"
+    );
 
     focus.handle_on(
         Input::EventEditorScope(EditScope::ThisAndFollowing),
         &NoRows,
     );
     let effects = run(&mut focus, CommandId::Delete);
-    let [postio_core::Command::DeleteEvent { event, scope }] = &posted(&effects)[..] else {
+    let [postio_core::Command::DeleteEvent { event, scope, .. }] = &posted(&effects)[..] else {
         panic!("one delete: {effects:?}");
     };
     assert_eq!(event.recurrence_id.as_deref(), Some("20261124T140000"));
@@ -850,7 +955,7 @@ fn undo_in_calendar_reaches_the_undo_stack() {
 #[test]
 fn undoing_a_delete_rings_the_event_it_brings_back() {
     let (mut focus, _) = opened();
-    run(&mut focus, CommandId::Delete);
+    deleted_alone(&mut focus);
     let heard = focus.handle_on(Input::Event(postio_core::Event::CalendarChanged), &NoRows);
     let mut without = today();
     without.remove(1);

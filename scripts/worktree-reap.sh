@@ -5,6 +5,7 @@
 #   scripts/worktree-reap.sh --reap     # remove what the report says can go
 #   scripts/worktree-reap.sh --days 3   # a tree is stale after 3 quiet days (default 1)
 #   scripts/worktree-reap.sh --merged-hours 6   # rule 2's quiet (default 2)
+#   scripts/worktree-reap.sh --dirty-days 5     # rule 1's quiet (default 3)
 #
 # Fifty-two worktrees once held a 475 GB disk at 100%, each keeping its own
 # 11 GB target/ -- deliberately, since #76 forbids sharing one -- and more
@@ -16,7 +17,9 @@
 #
 # Four rules, checked in this order; the first that applies wins:
 #
-#   1. A tree with uncommitted changes is reported and never touched.
+#   1. A tree with uncommitted changes keeps its source. Quiet for --dirty-days (default 3), it
+#      loses its build: a session that stopped mid-edit is not coming back for its target/, and
+#      eleven such trees held most of a Mac's 211 GB (2026-12-04).
 #   2. A clean tree whose branch's pull request has merged, quiet for
 #      --merged-hours (default 2), loses only target/. Squash merges put the
 #      work on main as a commit whose patch matches none of the branch's, so
@@ -37,30 +40,36 @@
 # branch unlanded for ever. A base origin no longer has cannot be reasoned
 # about, and such a tree is kept.
 #
+# "Its build" is target/ and, where `build-dir` keeps the units outside the tree (the Linux box),
+# that directory too: target/ there is about 15% of it.
+#
 # Quiet means nothing has touched the tree's git index, HEAD or landing log
 # for --days. A session between commits touches those every few minutes, so
 # a day of silence is a session that is gone, not one that is thinking. The
 # tree this runs from is never a candidate, and the main checkout is not a
 # worktree and is never listed.
 #
-# This runs when asked. `issue-claim.sh` prints the report before seeding a
-# fresh tree onto a disk below its floor, which is the moment the space is
-# wanted; putting `--reap` on a timer is the maintainer's call.
+# `issue-land.sh` runs `--reap` after every landing, detached, and `issue-claim.sh` before seeding
+# onto a disk below its floor.
 set -euo pipefail
 
-REPO_ROOT=$(git -C "$(dirname "${BASH_SOURCE[0]}")/.." rev-parse --show-toplevel)
+HERE_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+source "$HERE_DIR/lib/build-dir.sh"
+REPO_ROOT=$(git -C "$HERE_DIR/.." rev-parse --show-toplevel)
 WORKTREES="${POSTIO_WORKTREES:-$HOME/src/postio-worktrees}"
 CLAIMS="${POSTIO_CLAIMS:-$HOME/.cache/postio/claims}"
 
 REAP=0
 DAYS=1
 MERGED_HOURS=2
+DIRTY_DAYS=3
 while [ $# -gt 0 ]; do
     case "$1" in
         --reap) REAP=1; shift ;;
         --days) DAYS="${2:?--days needs a number}"; shift 2 ;;
         --merged-hours) MERGED_HOURS="${2:?--merged-hours needs a number}"; shift 2 ;;
-        -h|--help) sed -n '2,48p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
+        --dirty-days) DIRTY_DAYS="${2:?--dirty-days needs a number}"; shift 2 ;;
+        -h|--help) sed -n '2,52p' "$0" | sed 's/^# \{0,1\}//'; exit 0 ;;
         *) echo "unknown argument: $1" >&2; exit 2 ;;
     esac
 done
@@ -114,8 +123,22 @@ is_merged() {
 # them per tree (11 GB each freed ~5 GB; docs/notes/2026-09-09-where-475-gigabytes-went.md).
 size_of() {
     local size
-    size=$(du -sh "$1" 2>/dev/null | cut -f1)
+    size=$(du -shc "$@" 2>/dev/null | tail -1 | cut -f1)
     echo "up to ${size:-0}"
+}
+
+# target/ and the build-dir behind it; the build-dir is found before anything is removed, since
+# `cargo metadata` needs the tree.
+build_of() { # <tree>
+    [ -d "$1/target" ] && printf '%s\n' "$1/target"
+    build_dir_of "$1"
+}
+
+drop_build() { # <tree>
+    local path
+    while IFS= read -r path; do
+        [ -n "$path" ] && rm -rf "$path"
+    done < <(build_of "$1")
 }
 
 kept=0
@@ -138,8 +161,20 @@ while IFS= read -r tree; do
     branch=$(git -C "$tree" rev-parse --abbrev-ref HEAD)
 
     if [ -n "$(git -C "$tree" --no-optional-locks status --porcelain)" ]; then
-        echo "keep    $name: uncommitted changes -- never touched"
-        kept=$((kept + 1))
+        dirty_age=$(( (NOW - $(last_touched "$gitdir" "$tree")) / 86400 ))
+        builds=$(build_of "$tree")
+        if [ "$dirty_age" -lt "$DIRTY_DAYS" ] || [ -z "$builds" ]; then
+            echo "keep    $name: uncommitted changes, touched ${dirty_age}d ago (its build goes after ${DIRTY_DAYS}d)"
+            kept=$((kept + 1))
+        elif [ "$REAP" = 1 ]; then
+            size=$(size_of $builds)
+            drop_build "$tree"
+            echo "dropped $name's build ($size): uncommitted changes, quiet ${dirty_age}d; the source stays"
+            gone=$((gone + 1))
+        else
+            echo "build   $name: uncommitted changes, quiet ${dirty_age}d; would drop its build ($(size_of $builds)) and keep the source"
+            going=$((going + 1))
+        fi
         continue
     fi
 
@@ -160,14 +195,15 @@ while IFS= read -r tree; do
             kept=$((kept + 1))
             continue
         fi
-        if [ -d "$tree/target" ]; then
-            size=$(size_of "$tree/target")
+        builds=$(build_of "$tree")
+        if [ -n "$builds" ]; then
+            size=$(size_of $builds)
             if [ "$REAP" = 1 ]; then
-                rm -rf "$tree/target"
-                echo "dropped $name/target ($size): its pull request merged"
+                drop_build "$tree"
+                echo "dropped $name's build ($size): its pull request merged"
                 gone=$((gone + 1))
             else
-                echo "target  $name: its pull request merged; would drop target/ ($size) and keep the rest"
+                echo "target  $name: its pull request merged; would drop its build ($size) and keep the rest"
                 going=$((going + 1))
             fi
             continue
@@ -182,21 +218,24 @@ while IFS= read -r tree; do
     fi
 
     if [ "${unlanded:-0}" -ne 0 ]; then
-        size=$(size_of "$tree/target")
+        builds=$(build_of "$tree")
+        size=$(size_of $builds)
         if [ "$REAP" = 1 ]; then
-            rm -rf "$tree/target"
-            echo "dropped $name/target ($size): $unlanded commit(s) not on origin/$base stay on $branch"
+            drop_build "$tree"
+            echo "dropped $name's build ($size): $unlanded commit(s) not on origin/$base stay on $branch"
             gone=$((gone + 1))
         else
-            echo "target  $name: $unlanded commit(s) not on origin/$base; would drop target/ ($size) and keep the rest"
+            echo "target  $name: $unlanded commit(s) not on origin/$base; would drop its build ($size) and keep the rest"
             going=$((going + 1))
         fi
         continue
     fi
 
-    size=$(size_of "$tree")
+    outside=$(build_dir_of "$tree")
+    size=$(size_of "$tree" $outside)
     if [ "$REAP" = 1 ]; then
         if git -C "$REPO_ROOT" worktree remove "$tree" 2>/dev/null; then
+            [ -z "$outside" ] || rm -rf "$outside"
             git -C "$REPO_ROOT" branch -D "$branch" >/dev/null 2>&1 || true
             case "$name" in
                 issue-[0-9]*) rm -rf "$CLAIMS/${name%%-[a-z]*}" 2>/dev/null || true ;;

@@ -7,7 +7,7 @@
 pub mod auth;
 pub mod backend;
 pub mod cancel;
-pub mod chrono_edge;
+pub mod date_header;
 pub mod discovery;
 #[cfg(feature = "imap")]
 pub mod imap;

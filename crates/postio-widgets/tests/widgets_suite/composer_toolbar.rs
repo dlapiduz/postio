@@ -1,5 +1,6 @@
 use crate::support_compose::find;
 use crate::support_compose::settle as pump;
+use crate::support_compose::settle_until as settle;
 use std::time::{Duration, Instant};
 
 use crate::support_compose::Window;
@@ -9,49 +10,8 @@ use gtk::gdk;
 use gtk::prelude::*;
 use postio_body::{Block, Inline};
 
-/// 20 s is still 20x a bridge round trip, so a real stall has room but a gate run cannot lose two
-/// minutes (#741).
+/// A real stall has room, but a gate run cannot lose two minutes (#741).
 const SETTLE_DEADLINE: Duration = Duration::from_secs(20);
-
-/// Turns a timeout into a diagnosis: slow means a contended machine, fast means the awaited report
-/// was never going to arrive.
-fn bridge_latency(composer: &composer::Composer) -> Duration {
-    let start = Instant::now();
-    composer.test_body_eval("'ping'");
-    start.elapsed()
-}
-
-fn settle(composer: &composer::Composer, what: &str, done: impl Fn() -> bool) {
-    let limit = postio_test_support::scaled(SETTLE_DEADLINE);
-    let deadline = Instant::now() + limit;
-    while Instant::now() < deadline {
-        while glib::MainContext::default().iteration(false) {}
-        if done() {
-            return;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(10));
-    }
-    if done() {
-        return;
-    }
-    let bridge = bridge_latency(composer);
-    if bridge > Duration::from_secs(1) {
-        panic!(
-            "timed out waiting for {what} after {limit:?} -- but a trivial \
-             bridge round trip alone just took {bridge:?}, so this machine is \
-             contended and the wait above was racing load, not a real regression; \
-             re-run somewhere quieter"
-        );
-    }
-    panic!(
-        "timed out waiting for {what} after {limit:?} -- the bridge answered a \
-         trivial round trip in {bridge:?} once the wait was over, so it is alive \
-         now. That is one sample taken after the fact and it does not establish \
-         that the report never came: a starved web process can be idle and \
-         responsive the moment it is finally asked. Raise POSTIO_TEST_PATIENCE \
-         and see whether it still fails before concluding anything (#957)"
-    );
-}
 
 fn toggle(composer: &composer::Composer, class: &str) -> gtk::ToggleButton {
     find(composer.upcast_ref::<gtk::Widget>(), class)
@@ -87,15 +47,15 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
 
     let bold = toggle(&composer, "postio-toolbar-bold");
     let italic = toggle(&composer, "postio-toolbar-italic");
-    let heading = toggle(&composer, "postio-toolbar-heading");
-    // Postio's own glyph (#1485): Adwaita draws no heading, and a name the theme cannot find shows
+    let code = toggle(&composer, "postio-toolbar-inline-code");
+    // Postio's own glyph: Adwaita draws no code icon, and a name the theme cannot find shows
     // the missing-image icon.
-    let glyph = heading
+    let glyph = code
         .child()
         .and_then(|face| face.first_child())
         .and_downcast::<gtk::Image>()
         .and_then(|image| image.icon_name())
-        .expect("the Heading toggle has an icon");
+        .expect("the Inline code toggle has an icon");
     assert!(
         gtk::IconTheme::for_display(&display).has_icon(&glyph),
         "the icon theme cannot find {glyph}"
@@ -111,7 +71,7 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     for button in [
         bold.clone().upcast::<gtk::Widget>(),
         italic.clone().upcast(),
-        heading.clone().upcast(),
+        code.clone().upcast(),
         bullet.clone().upcast(),
         numbered.clone().upcast(),
         quote.clone().upcast(),
@@ -128,13 +88,12 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
         );
     }
 
-    // Focus the body first: WebKit only arms editing commands in a focused frame.
     composer.test_focus_field(composer::Field::Body);
     pump();
     composer.test_set_body("make this strong");
     composer.test_select_body(0, 5, 9);
     bold.emit_clicked();
-    settle(&composer, "bold from the toolbar to land as Strong", || {
+    settle("bold from the toolbar to land as Strong", || {
         matches!(
             composer.document().blocks.first(),
             Some(Block::Paragraph(inlines))
@@ -142,7 +101,7 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
         )
     });
     assert!(!italic.is_active(), "italic was never applied");
-    assert!(!heading.is_active());
+    assert!(!code.is_active());
     assert!(!bullet.is_active());
     assert!(!numbered.is_active());
     assert!(!quote.is_active());
@@ -151,28 +110,27 @@ pub fn the_toolbar_reaches_the_registry_commands_and_reflects_the_caret() {
     // caret does.
     composer.test_select_body(0, 0, 2);
     settle(
-        &composer,
         "the bold toggle to clear once the caret leaves Strong",
         || !bold.is_active(),
     );
     composer.test_select_body(1, 1, 3);
-    settle(&composer, "the bold toggle to light inside Strong", || {
+    settle("the bold toggle to light inside Strong", || {
         bold.is_active()
     });
 
     composer.test_select_body(1, 0, 4);
     bold.emit_clicked();
-    settle(&composer, "bold to toggle back off", || {
+    settle("bold to toggle back off", || {
         matches!(
             composer.document().blocks.first(),
             Some(Block::Paragraph(inlines))
                 if !inlines.iter().any(|inline| matches!(inline, Inline::Strong(_)))
         )
     });
-    settle(&composer, "the toggle to follow", || !bold.is_active());
+    settle("the toggle to follow", || !bold.is_active());
 
     quote.emit_clicked();
-    settle(&composer, "the quote block to land", || {
+    settle("the quote block to land", || {
         matches!(composer.document().blocks.first(), Some(Block::Quote(_)))
     });
 }
@@ -251,6 +209,30 @@ fn opened_wide() -> (Window, postio_widgets::composer::Composer) {
         gdk::ModifierType::empty(),
     );
     pump();
+    let toolbar = find(
+        composer.upcast_ref::<gtk::Widget>(),
+        "postio-toolbar-bullet-list",
+    )
+    .and_then(|button| button.parent())
+    .expect("the toolbar");
+    let allocated = || {
+        let mut child = toolbar.first_child();
+        while let Some(button) = child {
+            if button.is_visible() && button.width() == 0 {
+                return false;
+            }
+            child = button.next_sibling();
+        }
+        toolbar.width() > 0
+    };
+    let give_up =
+        std::time::Instant::now() + postio_test_support::scaled(std::time::Duration::from_secs(5));
+    while !allocated() && std::time::Instant::now() < give_up {
+        toolbar.queue_draw();
+        std::thread::sleep(std::time::Duration::from_millis(10));
+        pump();
+    }
+    assert!(allocated(), "the toolbar was never laid out");
     (window, composer)
 }
 
@@ -366,7 +348,9 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
         ("postio-toolbar-strikethrough", CommandId::Strikethrough),
         ("postio-toolbar-bullet-list", CommandId::BulletList),
         ("postio-toolbar-numbered-list", CommandId::NumberedList),
+        ("postio-toolbar-task-list", CommandId::TaskList),
         ("postio-toolbar-quote-block", CommandId::QuoteBlock),
+        ("postio-toolbar-inline-code", CommandId::InlineCode),
         ("postio-toolbar-link", CommandId::InsertLink),
         ("postio-toolbar-image", CommandId::InsertImage),
     ];
@@ -380,28 +364,24 @@ pub fn each_formatting_button_shows_its_key_from_the_keymap() {
             "{class} teaches its key inside it"
         );
     }
-    let heading = find(
+    let formatting = find(
         composer.upcast_ref::<gtk::Widget>(),
-        "postio-toolbar-heading",
+        "postio-toolbar-formatting",
     )
     .unwrap();
     assert!(
-        caps_in(&heading).is_empty(),
-        "ctrl+alt+1 is too long for a cap"
+        caps_in(&formatting).is_empty(),
+        "ctrl+alt+f is too long for a cap"
     );
     assert_eq!(
-        heading.tooltip_text().as_deref(),
-        Some("Heading 1 (Ctrl+Alt+1)"),
+        formatting.tooltip_text().as_deref(),
+        Some("Formatting (Ctrl+Alt+F)"),
         "the tooltip teaches a key the cap cannot"
     );
 
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("bold".to_owned(), "ctrl+j".to_owned());
-    overrides
-        .overrides_mut()
-        .insert("italic".to_owned(), "ctrl+alt+i".to_owned());
+    overrides.set("bold", "ctrl+j");
+    overrides.set("italic", "ctrl+alt+i");
     composer.set_keymap(&postio_core::Keymap::resolve(&overrides));
     let bold = find(composer.upcast_ref::<gtk::Widget>(), "postio-toolbar-bold").unwrap();
     assert_eq!(caps_in(&bold), ["ctrl+j"], "a rebind reaches the cap");

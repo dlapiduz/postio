@@ -75,10 +75,10 @@ auth = ["app-password"]
 #
 # A name below wins the tie only when the server declares nothing; the user's
 # own [mailboxes] mapping still outranks this.
-# A [caldav] table without `url` leaves the server to RFC 6764 discovery from
-# the address's domain; `oauth_scopes` are asked for only when the person
-# turns the account's calendars on.
-[provider.icloud.caldav]
+# A [calendar] table without `url` leaves a CalDAV server to RFC 6764
+# discovery from the address's domain; `oauth_scopes` are asked for only when
+# the person turns the account's calendars on.
+[provider.icloud.calendar]
 url = "https://caldav.icloud.com/"
 schedules = true
 
@@ -108,6 +108,11 @@ smtp_security = "tls"
 requires_app_password = true
 password_help_url = "https://myaccount.google.com/apppasswords"
 auth = ["oauth2", "app-password"]
+
+[provider.gmail.calendar]
+# Google's Calendar API v3, not its CalDAV (spec 017 Q11).
+protocol = "google"
+oauth_scopes = ["https://www.googleapis.com/auth/calendar"]
 
 [provider.gmail.oauth]
 # RFC 8414/OpenID metadata resolves the endpoints from the issuer, so a
@@ -184,6 +189,6 @@ auth = ["app-password"]
 [provider.fastmail.jmap]
 session_url = "https://api.fastmail.com/jmap/session/"
 
-[provider.fastmail.caldav]
+[provider.fastmail.calendar]
 url = "https://caldav.fastmail.com/"
 schedules = true

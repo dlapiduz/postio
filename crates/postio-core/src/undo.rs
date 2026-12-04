@@ -40,7 +40,9 @@ pub enum UndoKind {
     RetriedSend,
     CancelledSend,
     MapMailboxRole,
+    RenameFolder,
     CreateFolder,
+    DeleteFolder,
     JoinContacts,
     KeptApart,
     SuggestedAgain,
@@ -70,6 +72,7 @@ pub enum UndoKind {
     MoveEvent,
     DuplicateEvent,
     InviteToEvent,
+    ProposeTime,
 }
 
 impl UndoKind {
@@ -97,7 +100,9 @@ impl UndoKind {
             // Says where the message went, so the person knows the reply was not thrown away.
             UndoKind::CancelledSend => "Send cancelled \u{2014} back in Drafts".to_owned(),
             UndoKind::MapMailboxRole => "Changed a folder's role".to_owned(),
+            UndoKind::RenameFolder => "Renamed a folder".to_owned(),
             UndoKind::CreateFolder => "Created a folder".to_owned(),
+            UndoKind::DeleteFolder => "Deleted a folder".to_owned(),
             UndoKind::JoinContacts => "Merged contacts".to_owned(),
             UndoKind::KeptApart => "Marked as not the same person".to_owned(),
             UndoKind::SuggestedAgain => "Suggested as the same person again".to_owned(),
@@ -122,6 +127,7 @@ impl UndoKind {
             UndoKind::MoveEvent => "Event moved".to_owned(),
             UndoKind::DuplicateEvent => "Event duplicated".to_owned(),
             UndoKind::InviteToEvent => "Invitations on their way".to_owned(),
+            UndoKind::ProposeTime => "Proposal on its way".to_owned(),
             UndoKind::Unsplit => "Joined the thread again".to_owned(),
             UndoKind::AcceptKey => "Accepted the key".to_owned(),
             UndoKind::UnacceptKey => "Took back accepting the key".to_owned(),
@@ -178,6 +184,8 @@ pub struct UndoEntry {
     /// one row.
     #[serde(default)]
     rows: Option<Rows>,
+    #[serde(default)]
+    folder: Option<String>,
     inverse: Vec<Command>,
 }
 
@@ -188,6 +196,7 @@ impl UndoEntry {
             window: None,
             count: messages.len(),
             rows: None,
+            folder: None,
             messages,
             inverse,
         }
@@ -202,6 +211,7 @@ impl UndoEntry {
             messages: Vec::new(),
             count,
             rows: None,
+            folder: None,
             inverse,
         }
     }
@@ -214,6 +224,12 @@ impl UndoEntry {
             chosen: rows,
             holding,
         });
+        self
+    }
+
+    #[must_use]
+    pub fn into_folder(mut self, name: impl Into<String>) -> Self {
+        self.folder = Some(name.into());
         self
     }
 
@@ -251,7 +267,11 @@ impl UndoEntry {
     /// Derived, not stored, so a coalesced unit describes itself correctly.
     pub fn description(&self) -> String {
         let shown = self.shown();
-        self.kind.describe(shown.chosen, shown.holding)
+        let said = self.kind.describe(shown.chosen, shown.holding);
+        match &self.folder {
+            Some(folder) => format!("{said} to {folder}"),
+            None => said,
+        }
     }
 
     pub fn undone_description(&self) -> String {
@@ -364,6 +384,7 @@ impl UndoStack {
 
         if let Some(last) = self.entries.back_mut()
             && last.entry.kind == entry.kind
+            && last.entry.folder == entry.folder
             && last.entry.window.is_none()
             && entry.window.is_none()
             && now.duration_since(last.at) <= self.coalesce_within
@@ -436,6 +457,19 @@ mod tests {
         let merged = stack.record_at(entry(UndoKind::Flag, 2), now);
 
         assert_eq!(merged.description(), "Flagged 2 messages");
+    }
+
+    #[test]
+    fn moves_to_two_folders_stay_two_toasts() {
+        let mut stack = UndoStack::new();
+        let now = Instant::now();
+        stack.record_at(entry(UndoKind::Move, 1).into_folder("Receipts"), now);
+        let next = stack.record_at(entry(UndoKind::Move, 2).into_folder("Travel"), now);
+
+        assert_eq!(next.description(), "Moved 1 message to Travel");
+        assert_eq!(stack.depth(), 2, "one toast cannot name two folders");
+        let again = stack.record_at(entry(UndoKind::Move, 3).into_folder("Travel"), now);
+        assert_eq!(again.description(), "Moved 2 messages to Travel");
     }
 
     #[test]

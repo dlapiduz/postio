@@ -1,5 +1,7 @@
 use postio_model::calendar::{
-    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, EventStatus, NewCalendar,
+    AgendaAnchor, AgendaCursor, AgendaEntry, Calendar, CalendarDefault, CalendarMark,
+    CalendarServer, CalendarSync, EventStatus, NewCalendar, QueuedChange, QueuedKind,
+    RangeOccurrence,
 };
 use postio_model::ids::{AccountId, CalendarId, EventChangeId, EventId, MessageId};
 use turso::Row;
@@ -14,8 +16,7 @@ pub struct CalendarRepository<'a> {
     connection: &'a Connection,
 }
 
-const COLUMNS: &str =
-    "id, account_id, href, name, colour, writable, shown, schedules, default_alarm_minutes";
+const COLUMNS: &str = "id, account_id, href, name, colour, writable, shown, schedules, default_alarm_minutes, default_for";
 
 impl<'a> CalendarRepository<'a> {
     pub fn new(connection: &'a Connection) -> Self {
@@ -121,6 +122,13 @@ pub struct EventChange {
     pub href: Option<String>,
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StandingConflict {
+    pub base: Option<Vec<u8>>,
+    pub theirs: Vec<u8>,
+    pub theirs_etag: String,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct PlannedReminder {
     pub event: EventId,
@@ -189,14 +197,49 @@ pub struct StoredOccurrence {
 
 const OCCURRENCE_CHUNK: usize = 200;
 
-const AGENDA: &str = "SELECT o.event_id, e.calendar_id, c.name, c.colour, e.title, e.location,
+macro_rules! agenda_columns {
+    () => {
+        "o.event_id, e.calendar_id, c.name, c.colour, e.title, e.location,
         o.start_utc, o.end_utc, o.all_day, o.floating, o.recurrence_id, e.status, e.my_partstat,
         c.account_id IS NOT NULL
         AND EXISTS (SELECT 1 FROM event_changes x
-                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed'))
-   FROM event_occurrences o
+                     WHERE x.event_id = o.event_id AND x.state IN ('queued', 'conflict', 'failed')),
+        EXISTS (SELECT 1 FROM event_changes x
+                 WHERE x.event_id = o.event_id AND x.state = 'conflict'
+                   AND x.theirs_object IS NOT NULL)"
+    };
+}
+
+macro_rules! agenda_from {
+    () => {
+        "FROM event_occurrences o
    JOIN events e ON e.id = o.event_id
-   JOIN calendars c ON c.id = e.calendar_id";
+   JOIN calendars c ON c.id = e.calendar_id"
+    };
+}
+
+const AGENDA: &str = concat!("SELECT ", agenda_columns!(), "\n   ", agenda_from!());
+
+fn looked_back(from: jiff::Timestamp) -> i64 {
+    from.checked_sub(LONGEST_EVENT)
+        .unwrap_or(jiff::Timestamp::MIN)
+        .as_millisecond()
+}
+
+pub const LONGEST_EVENT: jiff::SignedDuration = jiff::SignedDuration::from_hours(60 * 24);
+
+const IN_RANGE: &str = concat!(
+    "SELECT ",
+    agenda_columns!(),
+    ", e.uid, c.writable\n   ",
+    agenda_from!(),
+    " WHERE o.start_utc >= ?1 AND o.start_utc < ?2 AND (o.end_utc > ?3 OR o.start_utc >= ?3)"
+);
+
+const CLASHING: &str = " AND o.all_day = 0 AND e.status <> 'cancelled'
+    AND coalesce(e.my_partstat, '') <> 'DECLINED' AND e.uid <> ?4";
+
+const CLASH_LIMIT: u32 = 20;
 
 impl CalendarRepository<'_> {
     pub async fn put_event(&self, event: &StoredEvent) -> Result<EventId> {
@@ -315,6 +358,57 @@ impl CalendarRepository<'_> {
         Ok(rows)
     }
 
+    pub async fn occurrences_in(
+        &self,
+        from: jiff::Timestamp,
+        to: jiff::Timestamp,
+    ) -> Result<Vec<RangeOccurrence>> {
+        let rows = sql::all(
+            self.connection,
+            &format!("{IN_RANGE} AND c.shown = 1 ORDER BY o.start_utc, o.event_id"),
+            bind![
+                looked_back(from),
+                to.as_millisecond(),
+                from.as_millisecond()
+            ],
+            read_copy,
+        )
+        .await?;
+        Ok(fold_copies(rows))
+    }
+
+    pub async fn clashes(
+        &self,
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
+        except: &str,
+    ) -> Result<Vec<RangeOccurrence>> {
+        let rows = sql::all(
+            self.connection,
+            &format!("{IN_RANGE}{CLASHING} ORDER BY o.start_utc, o.event_id LIMIT ?5"),
+            bind![
+                looked_back(start),
+                end.as_millisecond(),
+                start.as_millisecond(),
+                except,
+                CLASH_LIMIT
+            ],
+            read_copy,
+        )
+        .await?;
+        Ok(fold_copies(rows))
+    }
+
+    pub async fn uid_of(&self, event: EventId) -> Result<Option<String>> {
+        sql::first(
+            self.connection,
+            "SELECT uid FROM events WHERE id = ?1",
+            [event.get()],
+            |row| row.col(0),
+        )
+        .await
+    }
+
     pub async fn occurrence(&self, cursor: AgendaCursor) -> Result<Option<AgendaEntry>> {
         sql::first(
             self.connection,
@@ -381,6 +475,169 @@ impl CalendarRepository<'_> {
             self.connection,
             "UPDATE events SET status = 'cancelled' WHERE uid = ?1 AND my_partstat IS NOT NULL",
             [uid],
+        )
+        .await
+    }
+
+    pub async fn set_shown(&self, calendar: CalendarId, shown: bool) -> Result<u64> {
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET shown = ?2 WHERE id = ?1",
+            (calendar.get(), i64::from(shown)),
+        )
+        .await
+    }
+
+    pub async fn set_default_for(
+        &self,
+        calendar: CalendarId,
+        default_for: Option<CalendarDefault>,
+    ) -> Result<()> {
+        let word = |default_for| match default_for {
+            CalendarDefault::WorkHours => "work",
+            CalendarDefault::OutsideWorkHours => "outside",
+        };
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET default_for = NULL WHERE id = ?1 OR default_for = ?2",
+            (calendar.get(), default_for.map(word)),
+        )
+        .await?;
+        if let Some(default_for) = default_for {
+            sql::execute(
+                self.connection,
+                "UPDATE calendars SET default_for = ?2 WHERE id = ?1",
+                (calendar.get(), word(default_for)),
+            )
+            .await?;
+        }
+        Ok(())
+    }
+
+    pub async fn set_default_alarm(
+        &self,
+        calendar: CalendarId,
+        minutes: Option<u32>,
+    ) -> Result<u64> {
+        sql::execute(
+            self.connection,
+            "UPDATE calendars SET default_alarm_minutes = ?2 WHERE id = ?1",
+            (calendar.get(), minutes.map(i64::from)),
+        )
+        .await
+    }
+
+    pub async fn related_mail(
+        &self,
+        invitation: Option<MessageId>,
+        subject: &str,
+        people: &[String],
+        limit: u32,
+    ) -> Result<Vec<postio_model::calendar::RelatedMail>> {
+        let mut threads: Vec<i64> = Vec::new();
+        if let Some(invitation) = invitation {
+            let found: Option<Option<i64>> = sql::first(
+                self.connection,
+                "SELECT thread_id FROM messages WHERE id = ?1",
+                [invitation.get()],
+                |row| row.col(0),
+            )
+            .await?;
+            threads.extend(found.flatten());
+        }
+        let wanted: Vec<String> = people.iter().map(|person| person.to_lowercase()).collect();
+        if !wanted.is_empty() {
+            let mut arguments: Vec<turso::Value> = vec![
+                turso::Value::Text(postio_model::subject::normalize_subject(subject)),
+                turso::Value::Integer(threads.first().copied().unwrap_or(-1)),
+                turso::Value::Integer(i64::from(limit)),
+            ];
+            let marks = super::messages::placeholders(wanted.len(), arguments.len() + 1);
+            arguments.extend(wanted.into_iter().map(turso::Value::Text));
+            let others: Vec<i64> = sql::all(
+                self.connection,
+                &format!(
+                    "SELECT t.id FROM threads t
+                      WHERE t.subject = ?1 AND t.id <> ?2
+                        AND EXISTS (SELECT 1 FROM messages m
+                                      JOIN recipients r ON r.message_id = m.id
+                                      JOIN addresses a ON a.id = r.address_id
+                                     WHERE m.thread_id = t.id
+                                       AND a.address_normalized IN ({marks}))
+                      ORDER BY t.last_at DESC LIMIT ?3"
+                ),
+                arguments,
+                |row| row.col(0),
+            )
+            .await?;
+            threads.extend(others);
+        }
+        let mut found = Vec::new();
+        for thread in threads.into_iter().take(limit as usize) {
+            let newest = sql::first(
+                self.connection,
+                "SELECT m.id, coalesce(m.subject, ''), m.received_at,
+                        (SELECT coalesce(r.name, a.address) FROM recipients r
+                           JOIN addresses a ON a.id = r.address_id
+                          WHERE r.message_id = m.id AND r.kind = 'from'
+                          ORDER BY r.position LIMIT 1)
+                   FROM messages m WHERE m.thread_id = ?1 AND m.deleted_locally = 0
+                  ORDER BY m.received_at DESC, m.id DESC LIMIT 1",
+                [thread],
+                |row| {
+                    Ok(postio_model::calendar::RelatedMail {
+                        message: MessageId::new(row.col(0)?),
+                        subject: row.col(1)?,
+                        at: from_millis(row.col(2)?),
+                        from: row.col::<Option<String>>(3)?.unwrap_or_default(),
+                    })
+                },
+            )
+            .await?;
+            found.extend(newest);
+        }
+        Ok(found)
+    }
+
+    pub async fn turn_off(&self, account: AccountId) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "DELETE FROM calendar_servers WHERE account_id = ?1",
+            [account.get()],
+        )
+        .await?;
+        sql::execute(
+            self.connection,
+            "DELETE FROM calendars WHERE account_id = ?1",
+            [account.get()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn set_server(&self, server: &CalendarServer) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "INSERT INTO calendar_servers (account_id, url, username) VALUES (?1, ?2, ?3)
+             ON CONFLICT (account_id) DO UPDATE SET url = excluded.url, username = excluded.username",
+            (server.account.get(), server.url.as_str(), server.username.as_str()),
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn servers(&self) -> Result<Vec<CalendarServer>> {
+        sql::all_unbounded(
+            self.connection,
+            "SELECT account_id, url, username FROM calendar_servers ORDER BY account_id",
+            (),
+            |row| {
+                Ok(CalendarServer {
+                    account: AccountId::new(row.col(0)?),
+                    url: row.col(1)?,
+                    username: row.col(2)?,
+                })
+            },
         )
         .await
     }
@@ -655,6 +912,110 @@ impl CalendarRepository<'_> {
         .await
     }
 
+    pub async fn sync_overview(&self) -> Result<Vec<CalendarSync>> {
+        let mut accounts: Vec<CalendarSync> = sql::all_unbounded(
+            self.connection,
+            "SELECT account_id, MIN(synced_at) FROM (
+                 SELECT account_id, synced_at FROM calendars WHERE account_id IS NOT NULL
+                 UNION ALL SELECT account_id, NULL FROM calendar_servers
+             ) GROUP BY account_id ORDER BY account_id",
+            (),
+            |row| {
+                Ok(CalendarSync {
+                    account: AccountId::new(row.col(0)?),
+                    synced_at: row.col::<Option<i64>>(1)?.map(from_millis),
+                    trouble: None,
+                    queued: Vec::new(),
+                })
+            },
+        )
+        .await?;
+        let queued: Vec<(AccountId, QueuedChange)> = sql::all_unbounded(
+            self.connection,
+            "SELECT c.account_id, e.title, x.kind FROM event_changes x
+               JOIN calendars c ON c.id = x.calendar_id
+               LEFT JOIN events e ON e.id = x.event_id
+              WHERE x.state = 'queued' AND c.account_id IS NOT NULL ORDER BY x.id",
+            (),
+            |row| {
+                Ok((
+                    AccountId::new(row.col(0)?),
+                    QueuedChange {
+                        title: row.col(1)?,
+                        kind: match row.col::<String>(2)?.as_str() {
+                            "create" => QueuedKind::New,
+                            "delete" => QueuedKind::Removed,
+                            _ => QueuedKind::Changed,
+                        },
+                    },
+                ))
+            },
+        )
+        .await?;
+        for (account, change) in queued {
+            if let Some(sync) = accounts.iter_mut().find(|sync| sync.account == account) {
+                sync.queued.push(change);
+            }
+        }
+        Ok(accounts)
+    }
+
+    pub async fn hold_theirs(
+        &self,
+        change: EventChangeId,
+        theirs: &[u8],
+        etag: &str,
+    ) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET theirs_object = ?2, theirs_etag = ?3 WHERE id = ?1",
+            bind![change.get(), theirs.to_vec(), etag.to_owned()],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn in_conflict(&self, event: EventId) -> Result<bool> {
+        sql::one(
+            self.connection,
+            "SELECT EXISTS (SELECT 1 FROM event_changes WHERE event_id = ?1 AND state = 'conflict')",
+            [event.get()],
+            |row| row.col(0),
+        )
+        .await
+    }
+
+    pub async fn conflict_of(&self, event: EventId) -> Result<Option<StandingConflict>> {
+        sql::first(
+            self.connection,
+            "SELECT (SELECT base_object FROM event_changes
+                      WHERE event_id = ?1 AND state = 'conflict' ORDER BY id LIMIT 1),
+                    theirs_object, theirs_etag
+               FROM event_changes
+              WHERE event_id = ?1 AND state = 'conflict' AND theirs_object IS NOT NULL
+              ORDER BY id DESC LIMIT 1",
+            [event.get()],
+            |row| {
+                Ok(StandingConflict {
+                    base: row.col(0)?,
+                    theirs: row.col(1)?,
+                    theirs_etag: row.col(2)?,
+                })
+            },
+        )
+        .await
+    }
+
+    pub async fn settle_conflicts(&self, event: EventId) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "UPDATE event_changes SET state = 'sent' WHERE event_id = ?1 AND state = 'conflict'",
+            [event.get()],
+        )
+        .await?;
+        Ok(())
+    }
+
     pub async fn settle(&self, change: EventChangeId, state: ChangeState) -> Result<()> {
         sql::execute(
             self.connection,
@@ -739,11 +1100,17 @@ impl CalendarRepository<'_> {
         .await
     }
 
-    pub async fn recurring(&self) -> Result<Vec<(EventId, Vec<u8>)>> {
-        sql::all_unbounded(
+    /// Up to `limit` recurring events with an id above `after`, oldest id first; the next page
+    /// starts after the last one returned, and an empty page ends the walk.
+    pub async fn recurring_after(
+        &self,
+        after: EventId,
+        limit: u32,
+    ) -> Result<Vec<(EventId, Vec<u8>)>> {
+        sql::all(
             self.connection,
-            "SELECT id, object FROM events WHERE recurs = 1 ORDER BY id",
-            (),
+            "SELECT id, object FROM events WHERE recurs = 1 AND id > ?1 ORDER BY id LIMIT ?2",
+            bind![after.get(), limit],
             |row| Ok((EventId::new(row.col(0)?), row.col(1)?)),
         )
         .await
@@ -756,6 +1123,70 @@ fn status_text(status: EventStatus) -> &'static str {
         EventStatus::Tentative => "tentative",
         EventStatus::Cancelled => "cancelled",
     }
+}
+
+struct Copy {
+    entry: AgendaEntry,
+    uid: String,
+    writable: bool,
+}
+
+fn read_copy(row: &Row) -> Result<Copy> {
+    Ok(Copy {
+        entry: read_entry(row)?,
+        uid: row.col(15)?,
+        writable: row.col(16)?,
+    })
+}
+
+fn fold_copies(rows: Vec<Copy>) -> Vec<RangeOccurrence> {
+    let mut folded: Vec<RangeOccurrence> = Vec::new();
+    let mut at: std::collections::HashMap<(String, Option<String>, i64), usize> =
+        std::collections::HashMap::new();
+    let mut primary: Vec<(bool, CalendarId)> = Vec::new();
+    for Copy {
+        entry,
+        uid,
+        writable,
+    } in rows
+    {
+        let mark = CalendarMark {
+            calendar: entry.calendar,
+            name: entry.calendar_name.clone(),
+            colour: entry.colour.clone(),
+            writable,
+        };
+        let key = (
+            uid.clone(),
+            entry.recurrence_id.clone(),
+            entry.start.as_millisecond(),
+        );
+        let rank = (!writable, entry.calendar);
+        match at.get(&key) {
+            None => {
+                at.insert(key, folded.len());
+                primary.push(rank);
+                folded.push(RangeOccurrence {
+                    entry,
+                    uid,
+                    calendars: vec![mark],
+                });
+            }
+            Some(&slot) => {
+                if rank < primary[slot] {
+                    primary[slot] = rank;
+                    folded[slot].entry = entry;
+                }
+                folded[slot].calendars.push(mark);
+            }
+        }
+    }
+    for found in &mut folded {
+        found
+            .calendars
+            .sort_by_key(|mark| (!mark.writable, mark.calendar));
+    }
+    folded
 }
 
 fn read_entry(row: &Row) -> Result<AgendaEntry> {
@@ -779,6 +1210,7 @@ fn read_entry(row: &Row) -> Result<AgendaEntry> {
         },
         my_partstat: row.col(12)?,
         queued: row.col(13)?,
+        conflict: row.col(14)?,
     })
 }
 
@@ -795,5 +1227,10 @@ fn read_calendar(row: &Row) -> Result<Calendar> {
         shown: row.col(6)?,
         schedules: row.col(7)?,
         default_alarm_minutes: minutes.and_then(|minutes| u32::try_from(minutes).ok()),
+        default_for: match row.col::<Option<String>>(9)?.as_deref() {
+            Some("work") => Some(CalendarDefault::WorkHours),
+            Some("outside") => Some(CalendarDefault::OutsideWorkHours),
+            _ => None,
+        },
     })
 }

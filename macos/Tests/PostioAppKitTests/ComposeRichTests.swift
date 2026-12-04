@@ -1,6 +1,5 @@
 import PostioFFI
 import Testing
-import WebKit
 
 @testable import PostioAppKit
 @testable import PostioKit
@@ -120,7 +119,7 @@ import WebKit
     }
 
     @Test func linkIsTheOneMarkThatCarriesAnAddress() {
-        // `markScript` has no answer for `insert_link` on purpose: a link needs somewhere to point.
+        // A link needs somewhere to point, so it is the one mark with an address.
         let model = ComposeModel(id: 4, draft: draft(rich: true, html: "<p>a</p>"))
         model.applyMark(ComposeFormat.link, href: "https://example.com")
 
@@ -163,18 +162,6 @@ import WebKit
         let model = ComposeModel(id: 4, draft: draft(rich: true, html: "<p>marks</p>", body: "typed"))
         model.switchedToPlain(text: "marks")
         #expect(model.body == "typed")
-    }
-
-    @Test func theEditorAnswersEverySchemeItsShellNames() {
-        // With no handler for `postio-editor:///` WebKit never started the load: Rich was an empty
-        // box with nothing logged.
-        let configuration = WKWebViewConfiguration()
-        ComposeEditor.answerSchemes(
-            in: configuration, cid: CidSchemeHandler { _, _ in nil })
-        let base = URL(string: ComposeEditor.Coordinator.base)?.scheme
-        #expect(base == "postio-editor")
-        #expect(configuration.urlSchemeHandler(forURLScheme: base ?? "") != nil)
-        #expect(configuration.urlSchemeHandler(forURLScheme: "postio-cid") != nil)
     }
 
     @Test func switchingToRichCarriesThePlainWordsIntoTheDocument() {

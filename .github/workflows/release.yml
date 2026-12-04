@@ -174,7 +174,7 @@ jobs:
       # The attachment text helper rides in the archive to the shards
       # (`profile.ci-storyboards.archive`) (#2178).
       - name: cargo build (postio-extract-helper)
-        run: cargo build -p postio-session --bin postio-extract-helper
+        run: cargo build -p postio-extract-helper --bin postio-extract-helper
 
       - name: cargo nextest archive (focus_suite)
         run: >-
@@ -664,7 +664,7 @@ jobs:
       - name: Is the terminal binary under half the desktop one?
         run: |
           cargo build --release -p postio-gtk --bin postio \
-            -p postio-session --bin postio-extract-helper
+            -p postio-extract-helper --bin postio-extract-helper
           tar --zstd -xf "assets/postio-tui-${VERSION}-linux-x86_64.tar.zst"
           scripts/measure-package-size.sh binaries \
             "postio-tui-${VERSION}-linux-x86_64/postio-tui" \

@@ -30,8 +30,7 @@ public final class FilePreview: NSObject {
 
     public func apply(_ copy: FileCopyFfi?, over window: NSWindow?) {
         guard let copy else {
-            // The controller closed it: the copy is its to remove, so this
-            // says nothing back.
+            // The controller closed it: the copy is its to remove, so this says nothing back.
             let panel = QLPreviewPanel.sharedPreviewPanelExists() ? QLPreviewPanel.shared() : nil
             url = nil
             if panel?.isVisible == true { panel?.orderOut(nil) }

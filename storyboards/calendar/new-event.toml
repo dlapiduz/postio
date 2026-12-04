@@ -1,11 +1,11 @@
-# A person presses `c` in Calendar, types a title and "thu 3pm", and saves
-# with `mod+s`; the event is in the agenda at once (spec 017 US3, scenario 1).
-# The editor says what the typed time reads as before anything is saved, and
-# Escape on a second one leaves without saving.
+# A person presses `c` in Calendar and types one line in plain words; quick
+# add reads it into its fields as it is typed, Tab moves it to another
+# calendar, and Return puts it on the grid (spec 017 D5, screen 05). Escape
+# on a second line leaves without saving.
 #
-# Keys rather than commands, so it loads, and is red, before the editor exists.
+# Keys rather than commands, so it loads, and is red, before quick add exists.
 apps   = ["focus"]
-source = { kind = "spec", ref = "specs/017-calendar US3" }
+source = { kind = "spec", ref = "specs/017-calendar D5" }
 seed   = "small"
 
 [[step]]
@@ -16,36 +16,35 @@ key     = "g"
 
 [[step]]
 key     = "e"
-check   = { view = "calendar", app.focus.calendar.view = "agenda" }
+check   = { view = "calendar", app.focus.calendar.view = "plan" }
 
 [[step]]
 id      = "new"
 key     = "c"
-check   = { app.focus.calendar.editor = "New event", keyboard.typing = true }
-expect  = "A New event card opens over the dimmed agenda with the keyboard in its empty Title. Starts holds the next whole hour and Ends \"1h\", and the line under them says what those read as. Its keys are save and cancel; nothing invites anyone yet."
+check   = { app.focus.calendar.quick = "", keyboard.typing = true }
+expect  = "A New event card opens over the dimmed grid with the keyboard in its one line, which shows an example in grey. Under it, When says the next hour and where that came from, and Calendar says which calendar and why. Its keys are Return create, Tab calendar and Escape cancel."
 
 [[step]]
-type    = "Dentist"
-check   = { app.focus.calendar.editor = "New event" }
+id      = "typed"
+type    = "Dentist thu 3pm"
+check   = { app.focus.calendar.quick.what = "Dentist", app.focus.calendar.quick.when = "Thu 4 Jun, 15:00–16:00" }
+expect  = "As it is typed the card reads the line: What is Dentist, When is Thu 4 Jun, 15:00 to 16:00, from “thu 3pm” with 1 hour as the default length. The strip under the rows says what else is on that afternoon."
 
 [[step]]
+id      = "calendar"
 key     = "Tab"
-
-[[step]]
-id      = "when"
-type    = "thu 3pm"
-check   = { app.focus.calendar.editor.when = "Thu 4 Jun, 15:00 – 16:00" }
-expect  = "Starts reads \"thu 3pm\", and the line under it says Thu 4 Jun, 15:00 to 16:00 before anything is saved."
+check   = { app.focus.calendar.quick.calendar = { changed = true }, keyboard.typing = true }
+expect  = "Tab moves Calendar to the next one and says it was chosen with Tab; the line keeps the keyboard."
 
 [[step]]
 id      = "saved"
-key     = "mod+s"
-check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
-expect  = "The card is gone and Dentist is in the agenda under Thursday 4 June, at 15:00, ringed, with the keyboard back on the agenda. A toast says Event added, with Undo."
+key     = "Return"
+check   = { app.focus.calendar.quick = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
+expect  = "The card is gone and Dentist is on Plan's Thursday 4 June column at 15:00, ringed, with the keyboard back on the grid. A toast says Event added, with Undo."
 
 [[step]]
 key     = "c"
-check   = { app.focus.calendar.editor = "New event" }
+check   = { app.focus.calendar.quick = "" }
 
 [[step]]
 type    = "Not kept"
@@ -53,5 +52,5 @@ type    = "Not kept"
 [[step]]
 id      = "cancel"
 key     = "Escape"
-check   = { app.focus.calendar.editor = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
-expect  = "Escape closes the card without saving: no Not kept in the agenda, and the ring still on Dentist."
+check   = { app.focus.calendar.quick = { absent = true }, app.focus.calendar.cursor = "15:00 Dentist" }
+expect  = "Escape closes the card without saving: no Not kept on the grid, and the ring still on Dentist."

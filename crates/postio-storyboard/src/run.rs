@@ -83,6 +83,9 @@ pub struct StepRun {
     pub checks: Vec<CheckResult>,
     pub settle: Settle,
     pub frame: Option<Frame>,
+    /// The plain frame of a popped-out composer or Calendar shown beside the main window.
+    #[serde(default)]
+    pub second_window: Option<Frame>,
     pub outlined: Option<String>,
 }
 
@@ -190,6 +193,10 @@ impl RunWriter {
         format!("{step:02}.outlined.png")
     }
 
+    pub fn second_window(step: usize) -> String {
+        format!("{step:02}.window.png")
+    }
+
     pub fn extra(step: usize, n: usize) -> String {
         format!("{step:02}.s{n}.png")
     }
@@ -245,6 +252,7 @@ mod tests {
                 .collect(),
             settle,
             frame: None,
+            second_window: None,
             outlined: None,
         }
     }

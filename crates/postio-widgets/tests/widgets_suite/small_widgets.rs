@@ -75,9 +75,7 @@ pub fn an_action_bar_dispatches_the_command_its_cap_advertises() {
     );
 
     let mut overrides = postio_config::KeyBindings::default();
-    overrides
-        .overrides_mut()
-        .insert("reply".to_string(), "w".to_string());
+    overrides.set("reply", "w");
     bar.set_keymap(&Keymap::resolve(&overrides));
     assert_eq!(
         bar.button(CommandId::Reply).expect("still there").key(),

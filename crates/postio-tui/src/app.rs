@@ -20,6 +20,7 @@ mod list;
 mod open;
 mod picker;
 mod places;
+mod proposal;
 mod rules;
 mod sheet;
 mod surface;
@@ -75,6 +76,8 @@ pub enum Input {
     Key(KeyEvent),
     FocusReply(postio_focus::Ticket, postio_focus::Reply),
     FocusTimer(u64),
+    ClockTick,
+    HourCycle(postio_ui::times::HourCycle),
     Host(postio_core::Event),
     Addressed {
         message: postio_model::MessageId,
@@ -281,6 +284,8 @@ pub struct App {
     state: postio_core::SharedState,
     selection: postio_ui::selection::SelectionState,
     counts: Option<postio_client::protocol::FocusCounts>,
+    calendar_trouble: Option<String>,
+    calendars_settings: Option<postio_ui::calendar::settings::CalendarsSettings>,
     features: crate::places::Features,
     tracked: Vec<postio_model::AccountId>,
     last_synced: Option<jiff::Timestamp>,
@@ -339,6 +344,7 @@ pub struct Strip {
     pub showing: Option<String>,
     pub filtered: Option<String>,
     pub rules: Option<String>,
+    pub proposals: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -501,6 +507,8 @@ impl App {
             state: postio_core::SharedState::default(),
             selection: postio_ui::selection::SelectionState::new(),
             counts: None,
+            calendar_trouble: None,
+            calendars_settings: None,
             features: crate::places::Features::default(),
             tracked: Vec::new(),
             last_synced: None,
@@ -803,6 +811,9 @@ impl App {
                 KeyCode::Enter if matches!(was, Section::Accounts | Section::Privacy) => {
                     settings.set_in_list(true);
                 }
+                KeyCode::Enter if was == Section::Calendars => {
+                    return self.tell(postio_focus::Input::CalendarsSyncNow);
+                }
                 KeyCode::Enter => return vec![Effect::EditConfig(Some(was))],
                 _ => {
                     if let Outcome::Command(id) = self.keys.press(key, KeyContext::Global, false) {
@@ -810,10 +821,13 @@ impl App {
                     }
                 }
             }
-            if settings.current() == Section::Privacy && was != Section::Privacy {
+            let now = settings.current();
+            if now == Section::Privacy && was != Section::Privacy {
                 return vec![Effect::ReadPrivacy, Effect::Redraw];
             }
-            return vec![Effect::Redraw];
+            let mut effects = self.calendars_pane(was, now);
+            effects.push(Effect::Redraw);
+            return effects;
         }
         match key.code {
             KeyCode::Up | KeyCode::Char('k') => settings.step_row(-1, count),
@@ -834,6 +848,22 @@ impl App {
             }
         }
         vec![Effect::Redraw]
+    }
+
+    fn calendars_pane(
+        &mut self,
+        was: postio_ui::settings::Section,
+        now: postio_ui::settings::Section,
+    ) -> Vec<Effect> {
+        use postio_ui::settings::Section;
+        match (was == Section::Calendars, now == Section::Calendars) {
+            (false, true) => self.tell(postio_focus::Input::CalendarsSettingsOpened),
+            (true, false) => {
+                self.calendars_settings = None;
+                self.tell(postio_focus::Input::CalendarsSettingsClosed)
+            }
+            _ => Vec::new(),
+        }
     }
 
     fn settings_command(&mut self, id: &str) -> Vec<Effect> {
@@ -865,9 +895,12 @@ impl App {
             .cloned();
         let op = match (id, &account) {
             ("back", _) => {
+                let was = settings.current();
                 self.settings = None;
                 self.focus = Focus::List;
-                return vec![Effect::Redraw];
+                let mut effects = self.calendars_pane(was, postio_ui::settings::Section::Accounts);
+                effects.push(Effect::Redraw);
+                return effects;
             }
             ("undo", _) => settings.take_removed().map(AccountOp::Restore),
             ("toggle_account_enabled", Some(account)) => Some(AccountOp::SetEnabled {
@@ -1487,7 +1520,7 @@ impl App {
                 Ok(command) => self.tell(postio_focus::Input::Command(command)),
                 Err(_) => Vec::new(),
             },
-            "detach_composer" => {
+            "pop_out" => {
                 self.detached = !self.detached;
                 vec![Effect::Redraw]
             }
@@ -1675,7 +1708,16 @@ impl App {
             showing,
             filtered,
             rules,
+            proposals: self.surfaces.proposals_waiting.clone(),
         }
+    }
+
+    pub fn calendars_settings(&self) -> Option<&postio_ui::calendar::settings::CalendarsSettings> {
+        self.calendars_settings.as_ref()
+    }
+
+    pub fn calendar_trouble(&self) -> Option<&str> {
+        self.calendar_trouble.as_deref()
     }
 
     pub fn sync_label(&self) -> postio_ui::focus_state::SyncLabel {
@@ -1707,7 +1749,11 @@ impl App {
                 },
             })
             .collect();
-        postio_ui::focus_state::banner(&self.trackers.statuses(&self.tracked), &facts)
+        postio_ui::focus_state::banner(
+            &self.trackers.statuses(&self.tracked),
+            &facts,
+            postio_ui::clock::now().timestamp(),
+        )
     }
 
     pub fn empty_inbox(
@@ -1944,6 +1990,9 @@ impl App {
                 ));
             }
             "open_message" if self.focus == Focus::List => {
+                if let Some(effects) = self.result_open() {
+                    return effects;
+                }
                 return self.tell(postio_focus::Input::Command(
                     postio_core::CommandId::OpenMessage,
                 ));
@@ -2577,6 +2626,27 @@ impl App {
         }
         match event {
             Event::Error { message, .. } => return self.say_as(Tone::Failed, message, None),
+            Event::ReminderDue {
+                event,
+                title,
+                starts,
+                missed,
+                ..
+            } => {
+                let notice = postio_ui::notify::reminder(
+                    event.get(),
+                    title,
+                    *starts,
+                    jiff::Timestamp::now(),
+                    *missed,
+                    &jiff::tz::TimeZone::system(),
+                );
+                let safe = |text: &str| postio_ui::terminal::SafeText::new(text).to_string();
+                let (title, body) = (safe(&notice.title), safe(&notice.body));
+                let mut effects = self.say(&format!("{title} — {body}"));
+                effects.push(Effect::DesktopNotify { title, body });
+                return effects;
+            }
             // Only a message already drawn is read again: a read still on its way will see the
             // words, and the list is never re-read (#1788).
             Event::BodyLoaded { message, .. }
@@ -2620,6 +2690,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             app.find_key(&key)
         }
         Input::Key(key) if app.surfaces.confirm.is_some() => app.confirm_key(&key),
+        Input::Key(key) if app.surfaces.proposal.is_some() => app.proposal_key(&key),
         Input::Key(key) if app.focus == Focus::FirstRun => app.first_run_key(&key),
         Input::Key(key) if app.focus == Focus::Settings => app.settings_key(&key),
         Input::Key(key) if app.focus == Focus::Composer => app.composer_key(&key),
@@ -2640,6 +2711,8 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
         Input::FocusReply(ticket, reply) => app.tell(postio_focus::Input::Reply(ticket, reply)),
         Input::SearchSaved(saved) => app.tell(postio_focus::Input::SearchSaved(saved)),
         Input::FocusTimer(token) => app.tell(postio_focus::Input::Timer(token)),
+        Input::ClockTick => app.clock_tick(),
+        Input::HourCycle(cycle) => app.hour_cycle(cycle),
         Input::Host(event) => app.hear(&event),
         Input::Answer(answer) => app.rules_answered(answer),
         Input::Places(contents) => {

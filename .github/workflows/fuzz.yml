@@ -92,7 +92,7 @@ jobs:
             cargo install cargo-fuzz --locked --version 0.13.2 --force
           fi
 
-      # No target links GTK, WebKit or SQLite (they reach the pure leaves), so no apt step.
+      # No target links GTK or SQLite (they reach the pure leaves), so no apt step.
 
       - name: Seed the corpus
         run: scripts/fuzz-seed.sh ${{ matrix.target }}

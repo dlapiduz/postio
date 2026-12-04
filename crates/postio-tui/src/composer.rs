@@ -484,7 +484,7 @@ impl Composer {
                 let words = match self.remote.get(href.as_str()) {
                     Some(Remote::Downloading) => postio_ui::compose::DOWNLOADING.to_owned(),
                     Some(Remote::Refused(refusal)) => {
-                        postio_ui::compose::remote_refusal(refusal, &host, key)
+                        postio_ui::compose::remote_refusal_with_key(refusal, &host, key)
                     }
                     None => host,
                 };

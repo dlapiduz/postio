@@ -3,11 +3,8 @@
 # "Message body" that speaks through GtkAccessibleText, so the text, the
 # caret and the selection reach it. Each formatting command's name is
 # `composer_native_a11y`'s case; a film cannot hear.
-#
-# On the native surface by its preset until spec 015's step 4.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/015-native-composer US3" }
-preset = "native-composer"
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }

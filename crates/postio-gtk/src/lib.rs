@@ -16,6 +16,7 @@ pub mod contacts;
 pub mod controller_picker;
 #[cfg(feature = "demo")]
 pub mod demo;
+pub mod desktop_clock;
 pub mod digest;
 pub mod drag;
 pub mod dropdown;
@@ -30,6 +31,7 @@ pub mod open;
 mod open_header;
 pub mod places;
 mod position_list;
+pub mod proposal;
 pub mod reading_pane;
 mod rebuild;
 pub mod results;

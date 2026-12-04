@@ -27,8 +27,10 @@ mod composer_markdown;
 mod composer_markdown_source;
 mod composer_native_a11y;
 mod composer_native_basic;
+mod composer_native_blocks;
 mod composer_native_caret;
 mod composer_native_clipboard;
+mod composer_native_conformance;
 mod composer_native_counts;
 mod composer_native_css;
 mod composer_native_format;
@@ -39,6 +41,8 @@ mod composer_native_input;
 mod composer_native_patch;
 mod composer_native_quote;
 mod composer_native_render;
+mod composer_native_table;
+mod composer_pickers;
 mod composer_recipient_select;
 mod composer_recipients;
 mod composer_remote_image;
@@ -48,17 +52,8 @@ mod composer_signature_default;
 mod composer_size;
 mod composer_toolbar;
 mod composer_tracking_notice;
-mod composer_warm;
 mod display_required;
 mod drag_out;
-mod editable_dialect;
-mod editor_appearance;
-mod editor_bridge;
-mod editor_format;
-mod editor_images;
-mod editor_markdown;
-mod editor_profile;
-mod editor_teardown;
 mod first_frame;
 mod harness;
 mod jank;
@@ -70,6 +65,7 @@ mod onboarding;
 mod onboarding_enter;
 mod onboarding_sync_window;
 mod one_allowlist;
+mod picker_frame;
 mod pickers;
 mod present_compose;
 mod present_config;
@@ -179,12 +175,40 @@ const CASES: &[(&str, fn())] = &[
         composer_native_image::an_inserted_image_is_anchored_and_one_backspace_takes_it_whole as fn(),
     ),
     (
+        "composer_pickers::table_inside_a_table_opens_its_picker_where_3_then_c_adds_and_centres_a_column",
+        composer_pickers::table_inside_a_table_opens_its_picker_where_3_then_c_adds_and_centres_a_column as fn(),
+    ),
+    (
+        "composer_pickers::the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level",
+        composer_pickers::the_formatting_picker_names_the_paragraph_and_its_digits_choose_the_level as fn(),
+    ),
+    (
+        "composer_pickers::the_formatting_picker_filters_says_when_nothing_matches_and_runs_a_chord",
+        composer_pickers::the_formatting_picker_filters_says_when_nothing_matches_and_runs_a_chord as fn(),
+    ),
+    (
+        "composer_pickers::the_toolbar_ends_with_formatting_and_teaches_the_new_marks",
+        composer_pickers::the_toolbar_ends_with_formatting_and_teaches_the_new_marks as fn(),
+    ),
+    (
+        "composer_pickers::the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_seen",
+        composer_pickers::the_formatting_picker_opens_on_the_checked_block_so_return_runs_what_is_seen as fn(),
+    ),
+    (
+        "composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four",
+        composer_pickers::the_code_language_picker_names_the_block_and_keeps_the_last_four as fn(),
+    ),
+    (
         "composer_native_clipboard::hostile_html_pastes_narrowed",
         composer_native_clipboard::hostile_html_pastes_narrowed as fn(),
     ),
     (
         "composer_native_clipboard::plain_text_pastes_a_paragraph_per_line",
         composer_native_clipboard::plain_text_pastes_a_paragraph_per_line as fn(),
+    ),
+    (
+        "composer_native_clipboard::paste_as_markdown_brings_its_constructs_and_plain_paste_its_text",
+        composer_native_clipboard::paste_as_markdown_brings_its_constructs_and_plain_paste_its_text as fn(),
     ),
     (
         "composer_native_clipboard::cut_then_paste_gives_the_marks_back",
@@ -209,6 +233,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_native_caret::a_selection_keeps_its_place_across_a_patch_of_another_block",
         composer_native_caret::a_selection_keeps_its_place_across_a_patch_of_another_block as fn(),
+    ),
+    (
+        "composer_native_caret::the_caret_crosses_the_views_as_a_place_in_the_document",
+        composer_native_caret::the_caret_crosses_the_views_as_a_place_in_the_document as fn(),
+    ),
+    (
+        "composer_native_caret::a_loaded_body_takes_typing_at_its_start",
+        composer_native_caret::a_loaded_body_takes_typing_at_its_start as fn(),
     ),
     (
         "composer_native_ime::a_cjk_composition_in_a_list_item_is_one_commit_and_one_undo",
@@ -243,8 +275,76 @@ const CASES: &[(&str, fn())] = &[
         composer_native_input::a_composer_command_reaches_its_intent as fn(),
     ),
     (
+        "composer_native_table::the_typed_rows_become_a_table_that_tab_walks",
+        composer_native_table::the_typed_rows_become_a_table_that_tab_walks as fn(),
+    ),
+    (
+        "composer_native_table::the_columns_line_up_and_qty_is_right_aligned",
+        composer_native_table::the_columns_line_up_and_qty_is_right_aligned as fn(),
+    ),
+    (
+        "composer_native_table::the_header_is_bold_and_a_grid_is_drawn_around_the_cells",
+        composer_native_table::the_header_is_bold_and_a_grid_is_drawn_around_the_cells as fn(),
+    ),
+    (
         "composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes",
         composer_native_patch::a_keystroke_is_a_patch_of_its_block_and_nothing_else_writes as fn(),
+    ),
+    (
+        "picker_frame::a_picker_can_name_its_own_digits_and_check_its_rows",
+        picker_frame::a_picker_can_name_its_own_digits_and_check_its_rows as fn(),
+    ),
+    (
+        "picker_frame::a_key_the_frame_does_not_answer_goes_to_its_owner",
+        picker_frame::a_key_the_frame_does_not_answer_goes_to_its_owner as fn(),
+    ),
+    (
+        "picker_frame::a_picker_opens_above_its_point_when_there_is_no_room_below",
+        picker_frame::a_picker_opens_above_its_point_when_there_is_no_room_below as fn(),
+    ),
+    (
+        "picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only",
+        picker_frame::the_frame_takes_0_and_5_to_9_and_chooses_with_1_to_4_only as fn(),
+    ),
+    (
+        "composer_native_blocks::four_hashes_and_a_space_make_a_level_4_heading",
+        composer_native_blocks::four_hashes_and_a_space_make_a_level_4_heading as fn(),
+    ),
+    (
+        "composer_native_blocks::equals_under_a_line_make_it_a_level_1_heading",
+        composer_native_blocks::equals_under_a_line_make_it_a_level_1_heading as fn(),
+    ),
+    (
+        "composer_native_blocks::dashes_alone_are_a_divider_and_under_a_break_a_level_2_heading",
+        composer_native_blocks::dashes_alone_are_a_divider_and_under_a_break_a_level_2_heading as fn(),
+    ),
+    (
+        "composer_native_blocks::a_tasks_box_is_a_checkbox_that_marks_it_done",
+        composer_native_blocks::a_tasks_box_is_a_checkbox_that_marks_it_done as fn(),
+    ),
+    (
+        "composer_native_blocks::seven_dot_space_starts_a_list_at_7",
+        composer_native_blocks::seven_dot_space_starts_a_list_at_7 as fn(),
+    ),
+    (
+        "composer_native_blocks::a_rust_fence_opens_a_labelled_code_block_that_keeps_markers_literal",
+        composer_native_blocks::a_rust_fence_opens_a_labelled_code_block_that_keeps_markers_literal as fn(),
+    ),
+    (
+        "composer_native_blocks::every_line_of_a_code_block_sits_on_its_ground_while_typed",
+        composer_native_blocks::every_line_of_a_code_block_sits_on_its_ground_while_typed as fn(),
+    ),
+    (
+        "composer_native_blocks::a_divider_spans_the_body",
+        composer_native_blocks::a_divider_spans_the_body as fn(),
+    ),
+    (
+        "composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper",
+        composer_native_blocks::a_quote_marker_inside_a_quote_quotes_one_level_deeper as fn(),
+    ),
+    (
+        "composer_native_blocks::enter_at_the_end_of_code_draws_the_new_line_at_once",
+        composer_native_blocks::enter_at_the_end_of_code_draws_the_new_line_at_once as fn(),
     ),
     (
         "composer_formatting::typed_inline_sequences_become_their_marks",
@@ -259,6 +359,18 @@ const CASES: &[(&str, fn())] = &[
         composer_formatting::strikethrough_and_inline_code_mark_the_selection as fn(),
     ),
     (
+        "composer_formatting::shift_return_runs_line_break_in_both_views",
+        composer_formatting::shift_return_runs_line_break_in_both_views as fn(),
+    ),
+    (
+        "composer_formatting::the_rich_view_runs_its_block_commands",
+        composer_formatting::the_rich_view_runs_its_block_commands as fn(),
+    ),
+    (
+        "composer_formatting::normal_text_and_clear_formatting_undo_a_heading_and_a_mark",
+        composer_formatting::normal_text_and_clear_formatting_undo_a_heading_and_a_mark as fn(),
+    ),
+    (
         "composer_formatting::a_backslash_keeps_the_marker_after_it_literal",
         composer_formatting::a_backslash_keeps_the_marker_after_it_literal as fn(),
     ),
@@ -270,6 +382,10 @@ const CASES: &[(&str, fn())] = &[
         "composer_native_render::struck_words_are_muted_and_inline_code_sits_on_the_code_ground",
         composer_native_render::struck_words_are_muted_and_inline_code_sits_on_the_code_ground
             as fn(),
+    ),
+    (
+        "composer_native_render::an_empty_code_block_already_sits_on_the_code_ground",
+        composer_native_render::an_empty_code_block_already_sits_on_the_code_ground as fn(),
     ),
     (
         "composer_native_render::the_reply_quote_is_one_unit_no_caret_enters",
@@ -379,6 +495,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "storyboard_chain_delivery::return_in_a_text_field_activates_it",
         storyboard_chain_delivery::return_in_a_text_field_activates_it as fn(),
+    ),
+    (
+        "storyboard_chain_delivery::return_or_space_on_a_button_presses_it",
+        storyboard_chain_delivery::return_or_space_on_a_button_presses_it as fn(),
     ),
     (
         "jank::a_blocked_main_loop_is_reported_with_the_action_before_it",
@@ -546,14 +666,6 @@ const CASES: &[(&str, fn())] = &[
         composer_document::the_body_round_trips_through_the_neutral_document as fn(),
     ),
     (
-        "composer_document::gtk_injects_the_one_bridge_postio_ui_assembles",
-        composer_document::gtk_injects_the_one_bridge_postio_ui_assembles as fn(),
-    ),
-    (
-        "composer_document::the_caret_crosses_the_bridge_as_a_place_in_the_document",
-        composer_document::the_caret_crosses_the_bridge_as_a_place_in_the_document as fn(),
-    ),
-    (
         "composer_focus::focus_lands_when_the_composer_opens_before_the_window_is_ever_mapped",
         composer_focus::focus_lands_when_the_composer_opens_before_the_window_is_ever_mapped as fn(),
     ),
@@ -630,8 +742,8 @@ const CASES: &[(&str, fn())] = &[
         composer_markdown_source::a_draft_saved_in_the_view_reopens_in_it as fn(),
     ),
     (
-        "composer_markdown_source::the_rich_view_says_where_a_waiting_command_is",
-        composer_markdown_source::the_rich_view_says_where_a_waiting_command_is as fn(),
+        "composer_markdown_source::the_rich_view_makes_a_table_at_the_caret",
+        composer_markdown_source::the_rich_view_makes_a_table_at_the_caret as fn(),
     ),
     (
         "composer_markdown_source::the_strip_says_markdown",
@@ -654,8 +766,25 @@ const CASES: &[(&str, fn())] = &[
         composer_remote_image::remove_turns_the_chip_into_a_link as fn(),
     ),
     (
+        "composer_remote_image::the_inline_chip_names_its_host_and_its_press_attaches_it",
+        composer_remote_image::the_inline_chip_names_its_host_and_its_press_attaches_it as fn(),
+    ),
+    (
+        "composer_remote_image::the_key_attaches_the_chip_at_the_caret",
+        composer_remote_image::the_key_attaches_the_chip_at_the_caret as fn(),
+    ),
+    (
+        "composer_remote_image::an_inline_picture_and_its_row_are_one_thing",
+        composer_remote_image::an_inline_picture_and_its_row_are_one_thing as fn(),
+    ),
+    (
         "composer_remote_image::a_press_with_no_image_says_so",
         composer_remote_image::a_press_with_no_image_says_so as fn(),
+    ),
+    (
+        "composer_native_conformance::every_script_in_the_conformance_table_leaves_its_draft_on_the_text_view",
+        composer_native_conformance::every_script_in_the_conformance_table_leaves_its_draft_on_the_text_view
+            as fn(),
     ),
     (
         "composer_resume::resuming_replaces_the_draft_the_composer_was_holding",
@@ -668,6 +797,11 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_resume::a_draft_holding_every_construct_reopens_as_the_same_document",
         composer_resume::a_draft_holding_every_construct_reopens_as_the_same_document as fn(),
+    ),
+    (
+        "composer_resume::a_resumed_reply_carries_on_after_the_persons_words_not_in_the_attribution",
+        composer_resume::a_resumed_reply_carries_on_after_the_persons_words_not_in_the_attribution
+            as fn(),
     ),
     (
         "composer_schedule_send::ctrl_shift_return_opens_the_schedule_send_picker",
@@ -700,54 +834,6 @@ const CASES: &[(&str, fn())] = &[
     (
         "composer_tracking_notice::replying_to_a_tracking_link_shows_the_notice_and_a_same_domain_link_does_not",
         composer_tracking_notice::replying_to_a_tracking_link_shows_the_notice_and_a_same_domain_link_does_not as fn(),
-    ),
-    (
-        "composer_warm::the_editing_surface_can_be_warmed_before_anyone_composes",
-        composer_warm::the_editing_surface_can_be_warmed_before_anyone_composes as fn(),
-    ),
-    (
-        "editor_appearance::the_editing_surface_is_dark_in_dark_mode_and_never_white",
-        editor_appearance::the_editing_surface_is_dark_in_dark_mode_and_never_white as fn(),
-    ),
-    (
-        "editor_bridge::an_edit_becomes_the_document_and_undo_walks_typing_runs",
-        editor_bridge::an_edit_becomes_the_document_and_undo_walks_typing_runs as fn(),
-    ),
-    (
-        "editor_bridge::the_editor_page_says_when_its_script_is_listening",
-        editor_bridge::the_editor_page_says_when_its_script_is_listening as fn(),
-    ),
-    (
-        "editor_bridge::a_loaded_page_takes_typing_at_the_start_of_the_body",
-        editor_bridge::a_loaded_page_takes_typing_at_the_start_of_the_body as fn(),
-    ),
-    (
-        "editor_bridge::the_caret_is_drawn_only_while_the_body_has_the_keyboard",
-        editor_bridge::the_caret_is_drawn_only_while_the_body_has_the_keyboard as fn(),
-    ),
-    (
-        "editor_format::every_formatting_command_lands_as_canonical_structure",
-        editor_format::every_formatting_command_lands_as_canonical_structure as fn(),
-    ),
-    (
-        "editor_images::inline_images_render_from_the_blob_store_and_remote_ones_never_load",
-        editor_images::inline_images_render_from_the_blob_store_and_remote_ones_never_load as fn(),
-    ),
-    (
-        "editor_markdown::typed_markdown_becomes_the_formatting_its_command_produces",
-        editor_markdown::typed_markdown_becomes_the_formatting_its_command_produces as fn(),
-    ),
-    (
-        "editor_profile::the_editing_profile_runs_our_script_and_nothing_else",
-        editor_profile::the_editing_profile_runs_our_script_and_nothing_else as fn(),
-    ),
-    (
-        "editor_teardown::closing_editors_releases_their_webviews",
-        editor_teardown::closing_editors_releases_their_webviews as fn(),
-    ),
-    (
-        "editable_dialect::webkit_editing_gestures_stay_inside_the_canonical_subset",
-        editable_dialect::webkit_editing_gestures_stay_inside_the_canonical_subset as fn(),
     ),
     (
         "onboarding::a_repair_arrives_with_the_address_and_the_servers_already_filled_in",
@@ -898,12 +984,36 @@ const CASES: &[(&str, fn())] = &[
         settings_keys::rows_render_one_per_command_with_its_current_binding as fn(),
     ),
     (
-        "settings_keys::capturing_a_free_key_writes_the_new_binding_to_the_buffer",
-        settings_keys::capturing_a_free_key_writes_the_new_binding_to_the_buffer as fn(),
+        "settings_keys::recording_a_sequence_writes_it_to_the_buffer",
+        settings_keys::recording_a_sequence_writes_it_to_the_buffer as fn(),
     ),
     (
-        "settings_keys::capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten",
-        settings_keys::capturing_a_binding_already_in_use_is_surfaced_not_silently_overwritten as fn(),
+        "settings_keys::a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys",
+        settings_keys::a_taken_key_is_asked_about_and_moving_it_spares_its_holders_other_keys as fn(),
+    ),
+    (
+        "settings_keys::reset_gives_one_command_its_default_back",
+        settings_keys::reset_gives_one_command_its_default_back as fn(),
+    ),
+    (
+        "settings_keys::the_key_a_rebind_changes_comes_first_and_its_alternates_follow_it",
+        settings_keys::the_key_a_rebind_changes_comes_first_and_its_alternates_follow_it as fn(),
+    ),
+    (
+        "settings_keys::backspace_on_a_changed_key_resets_it_and_the_reset_wears_backspace",
+        settings_keys::backspace_on_a_changed_key_resets_it_and_the_reset_wears_backspace as fn(),
+    ),
+    (
+        "settings_keys::a_held_first_key_still_says_escape_cancels",
+        settings_keys::a_held_first_key_still_says_escape_cancels as fn(),
+    ),
+    (
+        "settings_keys::the_footer_says_valid_once",
+        settings_keys::the_footer_says_valid_once as fn(),
+    ),
+    (
+        "settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names",
+        settings_keys::find_a_setting_narrows_the_shortcuts_to_the_commands_it_names as fn(),
     ),
     (
         "settings_privacy::allowed_senders_render_as_rows_and_hide_when_there_are_none",

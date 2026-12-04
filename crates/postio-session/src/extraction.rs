@@ -2,7 +2,7 @@
 //! `pdf-extract` can overflow its stack or loop, so each goes to `postio-extract-helper`, one
 //! process per attachment.
 //! A helper past `Limits::max_time` plus `HELPER_GRACE` is killed. With no helper (or another
-//! version) a PDF is skipped and OOXML and plain text are read in process.
+//! version) binary formats (PDF and OOXML) are skipped and plain text is read in process.
 //! The request goes over a socket pair, not a pipe: a write to a dead pipe raises `SIGPIPE`, which
 //! would end the Mac app (Swift's `main` does not ignore it).
 
@@ -138,13 +138,15 @@ impl Extractor {
         let bytes = Arc::new(bytes);
         match run_helper(&self.inner.helper, &bytes, mime_type, name, limits) {
             Ok(extraction) => extraction,
-            Err(Unusable) if postio_extract::is_pdf(mime_type, name, &bytes) => Extraction {
-                extracted: Extracted {
-                    units: Vec::new(),
-                    outcome: Outcome::Skipped(Skip::Unavailable),
-                },
-                via: Via::Refused,
-            },
+            Err(Unusable) if postio_extract::requires_helper(mime_type, name, &bytes) => {
+                Extraction {
+                    extracted: Extracted {
+                        units: Vec::new(),
+                        outcome: Outcome::Skipped(Skip::Unavailable),
+                    },
+                    via: Via::Refused,
+                }
+            }
             Err(Unusable) => Extraction {
                 extracted: postio_extract::extract(&bytes, mime_type, name, limits),
                 via: Via::InProcess,

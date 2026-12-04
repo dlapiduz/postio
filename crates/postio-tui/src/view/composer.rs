@@ -38,15 +38,12 @@ pub fn screen(
         );
     };
 
-    let detach = match app.hint(postio_core::CommandId::DetachComposer) {
-        Some(key) => format!("Detach {}", cap(&key)),
-        None => "Detach".to_owned(),
-    };
+    let detach = "Detach";
     frame.render_widget(
-        Line::styled(detach.clone(), dim),
+        Line::styled(detach, dim),
         Rect::new(area.x + 1, area.y, area.width - 1, 1),
     );
-    click(hits, area.x + 1, area.y, detach.width(), "detach_composer");
+    click(hits, area.x + 1, area.y, detach.width(), "pop_out");
     let close = match app.hint(postio_core::CommandId::Back) {
         Some(key) => format!("{} ✕", cap(&key)),
         None => "✕".to_owned(),
@@ -276,7 +273,7 @@ fn thread_rows(
             .to_zoned_datetime(jiff::tz::TimeZone::system());
         let said = format!(
             "{who} \u{b7} {}  {}",
-            when.strftime("%a %-d %b %H:%M"),
+            postio_ui::times::day_time(when.datetime()),
             newer.preview.as_deref().unwrap_or_default()
         );
         put(
@@ -550,9 +547,9 @@ pub fn draw_schedule(
     )];
     for (index, (label, when)) in times.iter().enumerate() {
         let at = if when.date() == now.date() {
-            when.strftime("%H:%M").to_string()
+            postio_ui::times::time(when.time())
         } else {
-            when.strftime("%a %H:%M").to_string()
+            postio_ui::times::weekday_time(when.datetime())
         };
         lines.push(Line::from(vec![
             Span::styled(format!("{} ", index + 1), theme.style(Role::Accent)),
@@ -616,7 +613,7 @@ mod tests {
 
     use crate::app::{App, Effect, Front, Input, Pointer, update};
     use crate::test_support::{
-        alt, app, conversation, ctrl, hits_of, key, local, places, press, screen, seed_places,
+        app, conversation, ctrl, hits_of, key, local, places, press, screen, seed_places,
         show_focus, type_text, unread,
     };
 
@@ -658,11 +655,7 @@ mod tests {
         let lines = lines_of(&drawn);
         let top: Vec<char> = lines[1].chars().collect();
         assert_eq!((top[14], top[105]), ('╭', '╮'), "{drawn}");
-        let detach = app.hint(postio_core::CommandId::DetachComposer).unwrap();
-        assert!(
-            lines[2].contains(&format!("Detach {}", crate::view::bottom::cap(&detach))),
-            "{drawn}"
-        );
+        assert!(lines[2].contains("Detach"), "{drawn}");
         assert!(lines[2].contains("Reply"), "{drawn}");
         assert!(lines[2].contains("Esc ✕"), "{drawn}");
         assert!(lines[3].contains("Markdown · 0 words"), "{drawn}");
@@ -763,14 +756,6 @@ mod tests {
         assert!(!app.composer_detached());
         assert_eq!(app.front(), Front::Composer);
         assert!(screen(120, 36, &app).contains('╭'));
-        assert_eq!(
-            app.hint(postio_core::CommandId::DetachComposer).as_deref(),
-            Some("alt+o")
-        );
-        update(&mut app, alt('o'));
-        assert!(app.composer_detached());
-        update(&mut app, alt('o'));
-        assert!(!app.composer_detached());
     }
 
     #[test]

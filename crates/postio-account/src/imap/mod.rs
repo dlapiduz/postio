@@ -18,6 +18,7 @@ mod pool;
 mod selection;
 mod settings;
 mod transport;
+mod wire_date;
 
 use std::collections::BTreeMap;
 use std::fmt;
@@ -57,7 +58,7 @@ pub use self::dispatch::{
 };
 pub use self::fetch::{fetch_flags, fetch_headers, fetch_headers_for_filing};
 pub use self::idle::idle;
-pub use self::mailboxes::{create_mailbox, list_mailboxes};
+pub use self::mailboxes::{create_mailbox, delete_mailbox, list_mailboxes, rename_mailbox};
 pub use self::mutate::{append, copy_messages, expunge, move_messages, store_flags};
 pub use self::pool::{
     ConnectionPool, DEFAULT_ACQUIRE_TIMEOUT, DEFAULT_IDLE_TIMEOUT, DEFAULT_MAX_CONNECTIONS,
@@ -506,6 +507,7 @@ fn reads_as_throttling(reason: &str) -> bool {
         "[unavailable]",
         "[inuse]",
         "[limit]",
+        "[throttled]",
     ];
     let lowered = reason.to_ascii_lowercase();
     PHRASES.iter().any(|phrase| lowered.contains(phrase))
@@ -712,6 +714,7 @@ mod throttling_is_not_refusal {
             "NO Too many simultaneous connections",
             "NO please try again later",
             "NO [INUSE] Mailbox in use",
+            "NO [THROTTLED] Account exceeded command or bandwidth limits",
         ] {
             assert!(
                 reads_as_throttling(reason),

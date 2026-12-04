@@ -19,7 +19,20 @@ CREATE TABLE calendars (
     synced_at             INTEGER,
     -- A fixed vocabulary, never a server's body.
     error                 TEXT,
+    -- Where a new event goes when nothing else decides (spec 017 D14).
+    default_for           TEXT    CHECK (default_for IN ('work', 'outside')),
     UNIQUE (account_id, href)
+);
+
+CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
+    WHERE default_for IS NOT NULL;
+
+-- Where a mail account's calendars live once the person turns them on. The
+-- password is in the keyring, never here.
+CREATE TABLE calendar_servers (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT    NOT NULL,
+    username   TEXT    NOT NULL
 );
 
 CREATE TABLE events (
@@ -66,7 +79,10 @@ CREATE TABLE event_changes (
     state       TEXT    NOT NULL CHECK (state IN ('queued', 'sent', 'conflict', 'failed')),
     created_at  INTEGER NOT NULL,
     -- Where the server keeps it: a delete must name it after the event row is gone.
-    href        TEXT
+    href        TEXT,
+    -- The server's version when the same field changed on both sides (spec 017 D16).
+    theirs_object BLOB,
+    theirs_etag   TEXT
 );
 
 CREATE INDEX idx_event_changes_state ON event_changes (state, id);

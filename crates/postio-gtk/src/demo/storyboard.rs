@@ -145,12 +145,12 @@ pub enum Preset {
     Locked,
     AgentsShared,
     Vault,
-    NativeComposer,
 }
 
 impl Preset {
     pub const ALL: [Preset; 22] = [
         Preset::Settings(Section::Accounts),
+        Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
         Preset::Settings(Section::Filters),
         Preset::Settings(Section::Composing),
@@ -171,12 +171,12 @@ impl Preset {
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
-        Preset::NativeComposer,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
     pub fn id(self) -> &'static str {
         match self {
+            Preset::Settings(Section::Calendars) => "settings/calendars",
             Preset::Settings(Section::Filtering) => "settings/filtering",
             Preset::Settings(Section::Filters) => "settings/saved-searches",
             Preset::Settings(Section::Composing) => "settings/composing",
@@ -198,7 +198,6 @@ impl Preset {
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
-            Preset::NativeComposer => "native-composer",
         }
     }
 
@@ -209,7 +208,7 @@ impl Preset {
     fn apply(self, started: &Started) -> Result<(), String> {
         let window = &started.window;
         match self {
-            Preset::Vault | Preset::NativeComposer => Ok(()),
+            Preset::Vault => Ok(()),
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -497,8 +496,13 @@ async fn acting(
     name: &str,
     hold_body: bool,
     vault: bool,
+    reuse_seed: bool,
 ) -> Result<Started, String> {
-    let (database, account) = super::seeded(seed).await;
+    let (database, account) = if reuse_seed {
+        seeded_once_then_copied(seed).await
+    } else {
+        super::seeded(seed).await
+    };
     if hold_body {
         super::hold_back_body(&database, account).await?;
     }
@@ -514,7 +518,21 @@ async fn acting(
         ),
         None => super::config(),
     };
-    let mut started = super::start(database, account, &config, &config_path(name), size)?;
+    let config = if seed == Seed::Proposal {
+        format!("{config}\n{}", proposal_sharing(&database, account).await?)
+    } else {
+        config
+    };
+    let mut started = super::start(database, account, &config, &config_path(name), size, seed)?;
+    if seed == Seed::Proposal {
+        started
+            .session
+            .client()
+            .propose(account, PROPOSED.to_owned())
+            .await
+            .map_err(|error| error.to_string())?
+            .map_err(|refused| format!("the demo's proposal was refused: {refused:?}"))?;
+    }
     if let Some(vault) = vault {
         started.keep(vault);
     }
@@ -535,6 +553,57 @@ async fn acting(
         wait_for_attachment_text(&started.store).await?;
     }
     Ok(started)
+}
+
+async fn seeded_once_then_copied(seed: Seed) -> (postio_storage::Store, postio_model::AccountId) {
+    thread_local! {
+        static TEMPLATES: std::cell::RefCell<Vec<(Seed, postio_storage::Store, postio_model::AccountId)>> =
+            const { std::cell::RefCell::new(Vec::new()) };
+    }
+    if !matches!(seed, Seed::Small | Seed::LongThread) {
+        return super::seeded(seed).await;
+    }
+    let held = TEMPLATES.with(|all| {
+        all.borrow()
+            .iter()
+            .find(|(each, ..)| *each == seed)
+            .map(|(_, store, account)| (store.clone(), *account))
+    });
+    let (template, account) = match held {
+        Some(held) => held,
+        None => {
+            let (store, account) = super::seeded(seed).await;
+            postio_session::index_local_bodies(&store)
+                .await
+                .expect("the demo's mail is indexed");
+            TEMPLATES.with(|all| all.borrow_mut().push((seed, store.clone(), account)));
+            (store, account)
+        }
+    };
+    (
+        postio_storage::test_support::copy_of(&template).await,
+        account,
+    )
+}
+
+const PROPOSED: &str = "from:pim@example.net";
+
+async fn proposal_sharing(
+    store: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<String, String> {
+    use postio_storage::repository::AccountRepository;
+    let connection = store.read().await.map_err(|error| error.to_string())?;
+    let address = AccountRepository::new(&connection)
+        .get(account)
+        .await
+        .map_err(|error| error.to_string())?
+        .ok_or("the demo has no account")?
+        .address
+        .address;
+    Ok(format!(
+        "[mcp.accounts.\"{address}\"]\nmailboxes = [\"*\"]\nactions = [\"propose_cleanup\"]\n"
+    ))
 }
 
 /// Without it, a file found only by its contents is a card on one runner and missing on another
@@ -574,7 +643,10 @@ fn wait_for_first_page(window: &FocusWindow, seed: Seed) {
             let rows = pane.rows_on_screen();
             !rows.is_empty() && rows.iter().all(|row| !row.drawn().texts.is_empty())
         });
-        if drawn || (seed == Seed::Empty && window.observe().rows.count == Some(0)) {
+        if drawn
+            || (matches!(seed, Seed::Empty | Seed::FirstSync)
+                && window.observe().rows.count == Some(0))
+        {
             break;
         }
         context.iteration(true);
@@ -782,26 +854,10 @@ fn deliver_input(
             delivered.context = Some(context_name(window));
             press(window, &binding, delivery)
         }
-        Input::Type(text) => {
-            // The composer's body is a web view, not a `GtkText`: it takes text through the editor.
-            let composer_body = |_widget: &gtk::Widget, typed: &str| -> bool {
-                let Some(composer) = window.composer() else {
-                    return false;
-                };
-                if composer.focused_field() != Some(postio_widgets::composer::Field::Body) {
-                    return false;
-                }
-                let escaped = serde_json::to_string(typed).unwrap_or_default();
-                composer.test_body_eval(&format!(
-                    "document.execCommand('insertText', false, {escaped})"
-                ));
-                true
-            };
-            match deliver::type_text(window.upcast_ref(), text, Some(&composer_body)) {
-                deliver::TypeOutcome::Typed => StepOutcome::Delivered,
-                deliver::TypeOutcome::NothingToTypeInto => StepOutcome::NothingToTypeInto,
-            }
-        }
+        Input::Type(text) => match deliver::type_text(window.upcast_ref(), text, None) {
+            deliver::TypeOutcome::Typed => StepOutcome::Delivered,
+            deliver::TypeOutcome::NothingToTypeInto => StepOutcome::NothingToTypeInto,
+        },
         Input::Wait(Wait::Ms(ms)) => {
             pump(Duration::from_millis(*ms));
             StepOutcome::Delivered
@@ -819,6 +875,26 @@ fn deliver_input(
                     account,
                     state: ConnectionState::Online,
                 }),
+                EnvEvent::FirstSyncProgress => {
+                    acting.sink.emit(Event::ConnectionChanged {
+                        account,
+                        state: ConnectionState::Online,
+                    }) && acting.sink.emit(Event::SyncProgress {
+                        account,
+                        done: 0,
+                        total: 8_400,
+                    })
+                }
+                EnvEvent::FirstSyncThrottled => {
+                    acting.sink.emit(Event::ConnectionChanged {
+                        account,
+                        state: ConnectionState::Connecting,
+                    }) && acting.sink.emit(Event::SyncThrottled {
+                        account,
+                        since: postio_ui::clock::now().timestamp()
+                            - jiff::SignedDuration::from_mins(5),
+                    })
+                }
                 EnvEvent::BackfillProgress => acting.sink.emit(Event::BackfillProgress {
                     account,
                     done: 12_400,
@@ -947,7 +1023,7 @@ fn settle_and_capture(
     step: usize,
     settings: &settle::Settings,
     writer: Option<&RunWriter>,
-) -> (Settle, Option<Frame>, Option<String>) {
+) -> Captured {
     // Settled the same whether or not frames are kept: a check run that waited less would disagree
     // with a filmed one about anything on a timer (#1744).
     let settled = settle::settle(window.upcast_ref(), settings);
@@ -958,7 +1034,7 @@ fn settle_and_capture(
             settle::Verdict::Blanked { .. } => Settle::Blanked { frames: vec![] },
             settle::Verdict::Unsettled { ms } => Settle::Unsettled { ms },
         };
-        return (verdict, None, None);
+        return Captured::unfilmed(verdict);
     }
     let mut extra_names = Vec::new();
     if let Some(writer) = writer {
@@ -980,7 +1056,7 @@ fn settle_and_capture(
         settle::Verdict::Unsettled { ms } => Settle::Unsettled { ms },
     };
     let Some(writer) = writer else {
-        return (verdict, None, None);
+        return Captured::unfilmed(verdict);
     };
     let plain = RunWriter::frame(step);
     let frame = settled
@@ -991,13 +1067,30 @@ fn settle_and_capture(
             path: plain,
             hash: settled.hash.clone(),
         });
-    let region = region_name(&window.observe());
+    let observation = window.observe();
+    let region = region_name(&observation);
     let outlined_name = RunWriter::outlined(step);
-    let detached = window
-        .composer()
-        .and_then(|composer| composer.detached_window())
-        .filter(|host| host.is_visible());
-    let outlined = match detached {
+    let second = second_window(
+        window
+            .composer()
+            .and_then(|composer| composer.detached_window())
+            .filter(|host| host.is_visible()),
+        window.calendar_window_host(),
+        observation
+            .app
+            .get("focus.window.focused")
+            .and_then(|focused| focused.as_str()),
+    );
+    let second_window = second.as_ref().and_then(|host| {
+        let texture = postio_widgets::capture::texture_now(host).ok()?;
+        let path = RunWriter::second_window(step);
+        texture.save_to_png(writer.dir().join(&path)).ok()?;
+        Some(Frame {
+            path,
+            hash: settle::hash(&texture),
+        })
+    });
+    let outlined = match second {
         Some(host) => {
             outline::outlined_with_window(window.upcast_ref(), host.upcast_ref(), &region)
         }
@@ -1006,7 +1099,34 @@ fn settle_and_capture(
     .save_to_png(writer.dir().join(&outlined_name))
     .ok()
     .map(|()| outlined_name);
-    (verdict, frame, outlined)
+    Captured {
+        settle: verdict,
+        frame,
+        second_window,
+        outlined,
+    }
+}
+
+struct Captured {
+    settle: Settle,
+    frame: Option<Frame>,
+    second_window: Option<Frame>,
+    outlined: Option<String>,
+}
+
+impl Captured {
+    fn unfilmed(settle: Settle) -> Self {
+        Self {
+            settle,
+            frame: None,
+            second_window: None,
+            outlined: None,
+        }
+    }
+}
+
+fn second_window<W>(composer: Option<W>, calendar: Option<W>, focused: Option<&str>) -> Option<W> {
+    composer.or(calendar.filter(|_| focused == Some("calendar")))
 }
 
 fn settle_settings(options: &Options, step: Option<&Step>) -> settle::Settings {
@@ -1098,11 +1218,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let native = board.preset.as_deref() == Some(Preset::NativeComposer.id());
-    postio_widgets::composer::surface::test_choose(
-        native.then_some(postio_widgets::composer::surface::SurfaceKind::Native),
-    );
-    let started = match acting(base, size, &board.name, hold_body, vault).await {
+    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1136,7 +1252,12 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
     let resolve = |reference: &StepRef| step_number(board, reference);
     let mut history: Vec<serde_json::Value> = Vec::new();
 
-    let (settle, frame, outlined) = settle_and_capture(
+    let Captured {
+        settle,
+        frame,
+        second_window,
+        outlined,
+    } = settle_and_capture(
         &window,
         options,
         0,
@@ -1155,6 +1276,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         checks: vec![],
         settle,
         frame,
+        second_window,
         outlined,
     });
 
@@ -1201,7 +1323,12 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             }
         }
 
-        let (settle, frame, outlined) = settle_and_capture(
+        let Captured {
+            settle,
+            frame,
+            second_window,
+            outlined,
+        } = settle_and_capture(
             &window,
             options,
             number,
@@ -1233,6 +1360,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
             checks: results,
             settle,
             frame,
+            second_window,
             outlined,
         });
     }
@@ -1254,6 +1382,7 @@ pub const NEVER_PRESSED: &[(&str, &str)] = &[
     ("edit_externally", "opens an external editor"),
     ("attach_file", "opens a file chooser"),
     ("insert_image", "opens a file chooser"),
+    ("print", "opens the system print dialog"),
     ("add_account", "may open a browser to sign in"),
     ("update_credential", "may open a browser to sign in"),
 ];
@@ -1472,7 +1601,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false)
+    let started = acting(seed, size, "every-command", false, false, true)
         .await
         .ok()?;
     deliver::drain();
@@ -1485,22 +1614,38 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
         );
         pump(Duration::from_millis(200));
     }
-    // The composer's body paints and listens only once its script has loaded (#1716): judged
-    // earlier, any press "changes" the frame as the editor finishes drawing.
-    if started.window.observe().composer.open
-        && let Some(composer) = started.window.composer()
-    {
-        pump_until(Duration::from_secs(5), || {
-            composer.test_body_eval("window.postioEditorReady === true ? 'ready' : ''") == "ready"
-        });
-        pump(Duration::from_millis(300));
-    }
     Some(started)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::chrome_faces;
+    use super::{chrome_faces, second_window};
+
+    #[test]
+    fn the_popped_out_calendar_is_filmed_while_it_has_the_keyboard() {
+        assert_eq!(
+            second_window(None, Some("calendar"), Some("calendar")),
+            Some("calendar")
+        );
+    }
+
+    #[test]
+    fn the_calendar_behind_the_main_window_is_not_filmed() {
+        assert_eq!(second_window(None, Some("calendar"), Some("main")), None);
+        assert_eq!(second_window::<&str>(None, None, Some("calendar")), None);
+    }
+
+    #[test]
+    fn a_detached_composer_is_filmed_whoever_has_the_keyboard() {
+        assert_eq!(
+            second_window(Some("composer"), Some("calendar"), Some("calendar")),
+            Some("composer")
+        );
+        assert_eq!(
+            second_window(Some("composer"), None, Some("main")),
+            Some("composer")
+        );
+    }
 
     #[test]
     fn the_chrome_faces_are_found_under_the_system_font_roots() {

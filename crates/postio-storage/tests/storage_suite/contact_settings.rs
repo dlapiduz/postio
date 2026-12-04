@@ -70,6 +70,91 @@ async fn settings_round_trip_and_a_default_row_is_no_row() {
 }
 
 #[tokio::test]
+async fn a_blocked_sender_is_kept() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.unwrap();
+    let ada = person(&connection, "ada@example.org").await;
+    let settings = ContactSettingsRepository::new(&connection);
+    let blocked = ContactSettings {
+        arrival: Some(ContactArrival::Blocked),
+        ..ContactSettings::default()
+    };
+    settings.put(ada, &blocked).await.unwrap();
+    assert_eq!(settings.get(ada).await.unwrap(), blocked);
+}
+
+#[tokio::test]
+async fn a_blocked_persons_addresses_are_found_among_those_asked_and_no_one_else_s() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.unwrap();
+    let contacts = ContactRepository::new(&connection);
+    let settings = ContactSettingsRepository::new(&connection);
+    let ada = contacts
+        .create(
+            Some("Ada Lovelace"),
+            &[
+                EmailAddress::new(None::<String>, "Ada@Work.example"),
+                EmailAddress::new(None::<String>, "ada@home.example"),
+            ],
+        )
+        .await
+        .unwrap();
+    let bob = person(&connection, "bob@example.org").await;
+    let blocked = |arrival| ContactSettings {
+        arrival: Some(arrival),
+        ..ContactSettings::default()
+    };
+    settings
+        .put(ada, &blocked(ContactArrival::Blocked))
+        .await
+        .unwrap();
+    settings
+        .put(bob, &blocked(ContactArrival::Filtered))
+        .await
+        .unwrap();
+    let asked = ["ada@work.example", "bob@example.org", "eve@example.org"].map(String::from);
+    assert_eq!(
+        settings.blocked_among(&asked).await.unwrap(),
+        ["ada@work.example"].map(String::from).into_iter().collect()
+    );
+    assert!(settings.blocked_among(&[]).await.unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn naming_the_blocked_among_a_page_is_one_statement_whoever_else_is_blocked() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.unwrap();
+    let settings = ContactSettingsRepository::new(&connection);
+    for n in 0..200 {
+        let who = person(&connection, &format!("blocked{n}@example.org")).await;
+        let decided = ContactSettings {
+            arrival: Some(ContactArrival::Blocked),
+            ..ContactSettings::default()
+        };
+        settings.put(who, &decided).await.unwrap();
+    }
+    let page: Vec<String> = [
+        "blocked7@example.org",
+        "blocked9@example.org",
+        "fine@example.org",
+    ]
+    .map(String::from)
+    .into();
+    let _ = settings.blocked_among(&page).await.unwrap();
+    let mut found = 0;
+    let counts = counted_async(|| async {
+        found = settings.blocked_among(&page).await.unwrap().len();
+    })
+    .await;
+    assert_eq!(found, 2);
+    assert_eq!(counts.statements, 1, "{counts:?}");
+    assert_eq!(
+        counts.rows, 2,
+        "the rows are the page's blocked senders, not everyone blocked: {counts:?}"
+    );
+}
+
+#[tokio::test]
 async fn the_engine_reads_every_live_persons_decisions_with_their_addresses_in_one_statement() {
     let database = test_support::memory().await;
     let connection = database.connect().await.unwrap();

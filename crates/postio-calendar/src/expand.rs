@@ -1,10 +1,11 @@
 use std::ops::Range;
 
-use chrono::{DateTime, Datelike, TimeZone, Utc};
 use ical::prop::IcalPropKind;
 use ical::recur::IcalRecurDateTime;
 use ical::recur::instant::IcalRecurTimeline;
 use ical::recur::set::IcalRecurZone;
+use jiff::Timestamp;
+use jiff::tz::TimeZone;
 
 use crate::invitation::local_instant;
 use crate::{CalendarError, MAX_OCCURRENCES, ics};
@@ -15,27 +16,28 @@ use crate::{CalendarError, MAX_OCCURRENCES, ics};
 pub struct Occurrence {
     pub uid: String,
     pub recurrence_id: Option<String>,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     pub all_day: bool,
     pub floating: bool,
 }
 
 impl Occurrence {
-    pub fn on<Z: TimeZone>(&self, zone: &Z) -> Range<DateTime<Utc>> {
+    pub fn on(&self, zone: &TimeZone) -> Range<Timestamp> {
         if !(self.floating || self.all_day) {
             return self.start..self.end;
         }
-        local_instant(zone, self.start.naive_utc())..local_instant(zone, self.end.naive_utc())
+        let wall = |at| TimeZone::UTC.to_datetime(at);
+        local_instant(zone, wall(self.start))..local_instant(zone, wall(self.end))
     }
 }
 
-pub fn expand(ics: &[u8], window: Range<DateTime<Utc>>) -> Result<Vec<Occurrence>, CalendarError> {
+pub fn expand(ics: &[u8], window: Range<Timestamp>) -> Result<Vec<Occurrence>, CalendarError> {
     let cst = ics::parse(ics)?;
     let calendar = cst.decode();
     let events: Vec<_> = ics::events(&calendar).cloned().collect();
-    let zones = ics::zones(&calendar, window.end.year() + 1);
-    let (from, until) = (window.start.timestamp(), window.end.timestamp());
+    let zones = ics::zones(&calendar, ics::utc_year(window.end) + 1);
+    let (from, until) = (window.start.as_second(), window.end.as_second());
     let mut occurrences = Vec::new();
     for uid in ics::uids(&calendar) {
         let recurs = events.iter().any(|event| {
@@ -77,13 +79,13 @@ fn identity(id: IcalRecurDateTime, date: bool, utc: bool) -> String {
     format!("{day}T{:02}{:02}{:02}{zone}", id.hour, id.minute, id.second)
 }
 
-fn seconds(at: i64) -> DateTime<Utc> {
-    DateTime::from_timestamp(at, 0).unwrap_or_default()
+fn seconds(at: i64) -> Timestamp {
+    Timestamp::from_second(at).unwrap_or(Timestamp::UNIX_EPOCH)
 }
 
 #[cfg(test)]
 mod tests {
-    use chrono::TimeDelta;
+    use jiff::SignedDuration;
 
     use super::*;
     use crate::test_support::utc;
@@ -95,15 +97,15 @@ mod tests {
     const NO_VTIMEZONE: &[u8] = include_bytes!("../tests/fixtures/zone-without-vtimezone.ics");
     const VTODO: &[u8] = include_bytes!("../tests/fixtures/unknown-properties.ics");
 
-    fn autumn() -> Range<DateTime<Utc>> {
+    fn autumn() -> Range<Timestamp> {
         utc("2026-09-01T00:00:00Z")..utc("2027-01-01T00:00:00Z")
     }
 
-    fn starts(ics: &[u8], window: Range<DateTime<Utc>>) -> Vec<String> {
+    fn starts(ics: &[u8], window: Range<Timestamp>) -> Vec<String> {
         expand(ics, window)
             .expect("expands")
             .iter()
-            .map(|occurrence| occurrence.start.format("%m-%d %H:%M").to_string())
+            .map(|occurrence| occurrence.start.strftime("%m-%d %H:%M").to_string())
             .collect()
     }
 
@@ -131,11 +133,11 @@ mod tests {
             .expect("the moved occurrence");
 
         assert_eq!(moved.recurrence_id.as_deref(), Some("20261027T093000"));
-        assert_eq!(moved.end - moved.start, TimeDelta::minutes(30));
+        assert_eq!(moved.end - moved.start, SignedDuration::from_mins(30));
         assert!(
             occurrences
                 .iter()
-                .all(|occurrence| occurrence.start.format("%m-%d").to_string() != "10-20")
+                .all(|occurrence| occurrence.start.strftime("%m-%d").to_string() != "10-20")
         );
     }
 
@@ -252,8 +254,7 @@ mod tests {
 
     #[test]
     fn a_floating_occurrence_is_read_on_the_reader_s_clock_and_a_zoned_one_is_not() {
-        let new_york: chrono::FixedOffset =
-            chrono::FixedOffset::west_opt(5 * 3600).expect("offset");
+        let new_york = TimeZone::fixed(jiff::tz::offset(-5));
         let floating = &expand(FLOATING, autumn()).expect("expands")[0];
         let zoned = &expand(WINDOWS, autumn()).expect("expands")[0];
 

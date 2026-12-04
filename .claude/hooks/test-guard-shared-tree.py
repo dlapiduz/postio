@@ -93,6 +93,8 @@ ALLOW = [
     "git diff --name-only HEAD -- '*.rs'",
     "git status --porcelain",
     "cat > doc.md <<'EOF'\nNever run rustfmt $(git diff --name-only HEAD) here.\nEOF",
+    r'git commit -m "handle \"git stash\" in parser"',
+    r'python3 -c "print(\"cd /tmp && git reset --hard\")"',
 ]
 
 
@@ -184,6 +186,8 @@ worktree_cds = [
     f'cd "{WORKTREE}" && git reset --hard',
     f"set -e; cd {WORKTREE} && git add -A",
     f"export CARGO_TARGET_DIR=~/src/postio/target && cd {WORKTREE} && git add -A",
+    f"builtin cd {WORKTREE} && git add -A",
+    f"builtin cd '{WORKTREE}' && cargo fmt --all",
 ]
 for cmd in worktree_cds:
     got = decide(cmd, cwd=SHARED)
@@ -203,6 +207,8 @@ shared_cds = [
     f"cd {WORKTREE} && cd ../../postio && cargo fmt --all",
     "cd .. && git reset --hard",
     "cd ~/src/postio-worktrees && git add -A",
+    "builtin cd ~/src/postio && git add -A",
+    r'echo "trailing backslash\\" && git stash',
 ]
 for cmd in shared_cds:
     got = decide(cmd, cwd=SHARED)

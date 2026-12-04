@@ -211,8 +211,7 @@ public final class ComposeModel: Identifiable {
         labels = draft.labels
         labelsFromThread =
             draft.id == 0 && !draft.labels.isEmpty && (draft.kind == .reply || draft.kind == .replyAll)
-        // A rich draft keeps its document whole: the editing surface is the one `editor.js` shared
-        // with GTK.
+        // A rich draft keeps its document whole: the quote is a block of it, not a fold.
         if !draft.rich, let fold = Self.fold(draft.body) {
             body = fold.written
             quoteFold = fold
@@ -261,6 +260,195 @@ public final class ComposeModel: Identifiable {
     public private(set) var markRequest: MarkRequest?
     private var marksAsked = 0
 
+    public struct PasteMarkdownRequest: Equatable, Sendable {
+        public let text: String
+        public let serial: Int
+    }
+
+    public private(set) var pasteMarkdownRequest: PasteMarkdownRequest?
+    private var pastesAsked = 0
+
+    public func wantsPasteMarkdown(_ text: String) {
+        guard marksApply, !sourceShown else { return }
+        pastesAsked += 1
+        pasteMarkdownRequest = PasteMarkdownRequest(text: text, serial: pastesAsked)
+    }
+
+    public private(set) var codeLanguageRequest = 0
+
+    /// Only the surface knows the caret, so this only asks the coordinator to look.
+    public func wantsCodeLanguage() {
+        guard marksApply else { return }
+        guard !sourceShown else {
+            editorNotice = codeLanguageWords().notInACodeBlock
+            return
+        }
+        codeLanguageRequest += 1
+    }
+
+    /// The coordinator's: it alone can see the caret is outside a code block.
+    public func refuseCodeLanguage(_ reason: String) {
+        editorNotice = reason
+    }
+
+    public private(set) var formattingRequest = 0
+
+    public func wantsFormatting() {
+        guard marksApply, !sourceShown else { return }
+        formattingRequest += 1
+    }
+
+    public private(set) var source: (any MarkdownSourceProtocol)?
+    public var sourceShown: Bool { source != nil }
+    public private(set) var sourceText = ""
+    public var sourceSelection = NSRange(location: 0, length: 0)
+    public private(set) var sourceRevision = 0
+    public private(set) var editorNotice: String?
+    public private(set) var noticeUndoes = false
+    @ObservationIgnored var makeSource: (String) -> any MarkdownSourceProtocol = { MarkdownSource(html: $0) }
+    @ObservationIgnored private var htmlAtSource: String?
+    @ObservationIgnored private var typedBeforeNarrowing: String?
+
+    public func toggleSource() {
+        guard marksApply else { return }
+        guard let source else {
+            openSource(typed: nil)
+            return
+        }
+        let closed = source.close(text: sourceText)
+        typedBeforeNarrowing = closed.notice == nil ? nil : sourceText
+        bodyHtml = closed.html
+        self.source = nil
+        editorNotice = closed.notice
+        noticeUndoes = closed.notice != nil
+    }
+
+    public func sourceChanged(_ text: String) {
+        guard let source, text != sourceText else { return }
+        sourceText = text
+        bodyHtml = source.close(text: text).html
+    }
+
+    /// Markdown pasted while the source is shown is already its own words: a splice, not a parse.
+    public func pasteIntoSource(_ text: String) {
+        guard sourceShown else { return }
+        let replaced = (sourceText as NSString).replacingCharacters(in: sourceSelection, with: text)
+        let caret = sourceSelection.location + (text as NSString).length
+        sourceSelection = NSRange(location: caret, length: 0)
+        sourceChanged(replaced)
+    }
+
+    public func formatSource(_ command: String) -> Bool {
+        guard let source else { return false }
+        let start = UInt32(sourceSelection.location)
+        let end = UInt32(sourceSelection.location + sourceSelection.length)
+        guard let edit = source.edit(command: command, text: sourceText, startUtf16: start, endUtf16: end)
+        else { return false }
+        sourceSelection = NSRange(location: Int(edit.startUtf16), length: Int(edit.endUtf16 - edit.startUtf16))
+        sourceChanged(edit.text)
+        sourceRevision += 1
+        return true
+    }
+
+    public func sayInMarkdownView(_ command: String, key: String) {
+        guard marksApply, let words = inMarkdownViewForNow(command: command, key: key) else { return }
+        typedBeforeNarrowing = nil
+        editorNotice = words
+        noticeUndoes = false
+    }
+
+    public enum RemoteState: Equatable {
+        case downloading
+        case refused(String)
+    }
+
+    public private(set) var remoteStates: [String: RemoteState] = [:]
+    public private(set) var bodyRevision = 0
+
+    public var remoteImages: [RemoteImageFfi] {
+        guard marksApply else { return [] }
+        let html = bodyHtml ?? ""
+        if let remoteRead, remoteRead.html == html { return remoteRead.images }
+        let images = PostioFFI.remoteImages(html: html)
+        remoteRead = (html, images)
+        return images
+    }
+
+    @ObservationIgnored private var remoteRead: (html: String, images: [RemoteImageFfi])?
+
+    public func remoteWarning(key: String) -> String? {
+        remoteImagesWarning(count: UInt32(remoteImages.count), key: key)
+    }
+
+    public func attachRemote(_ href: String?, key: String, through session: PostioSession?) {
+        guard marksApply else { return }
+        let target = href ?? remoteImages.map(\.href).first { remoteStates[$0] != .downloading }
+        guard let target, let session else {
+            editorNotice = remoteImageWords().none
+            noticeUndoes = false
+            return
+        }
+        remoteStates[target] = .downloading
+        let draft = edited
+        Task { @MainActor [weak self] in
+            let answer = await session.attachRemoteImage(draft, href: target, key: key)
+            self?.settleRemote(target, answer)
+        }
+    }
+
+    func settleRemote(_ href: String, _ answer: RemoteAttachFfi) {
+        switch answer {
+        case let .refused(words):
+            remoteStates[href] = .refused(words)
+        case let .attached(id, attachments, contentId):
+            remoteStates[href] = nil
+            draft.id = id
+            draft.attachments = attachments
+            rewriteBody(attachRemoteImageInto(html: bodyHtml ?? "", href: href, contentId: contentId))
+        }
+    }
+
+    public func unlinkRemote(_ href: String) {
+        remoteStates[href] = nil
+        rewriteBody(unlinkRemoteImage(html: bodyHtml ?? "", href: href))
+    }
+
+    private func rewriteBody(_ html: String) {
+        bodyHtml = html
+        bodyRevision += 1
+        guard source != nil else { return }
+        let reopened = makeSource(html)
+        source = reopened
+        sourceText = reopened.text()
+        sourceSelection = NSRange(location: min(sourceSelection.location, (sourceText as NSString).length), length: 0)
+        sourceRevision += 1
+    }
+
+    public func richEdited(_ html: String) {
+        bodyHtml = html
+        editorNotice = nil
+        noticeUndoes = false
+        typedBeforeNarrowing = nil
+    }
+
+    public func undoNarrowing() {
+        guard let typed = typedBeforeNarrowing else { return }
+        bodyHtml = htmlAtSource
+        openSource(typed: typed)
+    }
+
+    private func openSource(typed: String?) {
+        htmlAtSource = bodyHtml
+        let opened = makeSource(bodyHtml ?? "")
+        source = opened
+        sourceText = typed ?? opened.text()
+        sourceSelection = NSRange(location: (sourceText as NSString).length, length: 0)
+        sourceRevision += 1
+        typedBeforeNarrowing = nil
+        editorNotice = nil
+        noticeUndoes = false
+    }
+
     /// A request, not a call: the address comes from a sheet, which a command cannot put up.
     public var wantsLink = false
 
@@ -273,10 +461,11 @@ public final class ComposeModel: Identifiable {
 
     public var wantsImage = false
 
-    /// The part is already in the store and on the draft; what is left is running `script` in the
+    /// The part is already in the store and on the draft; what is left is placing it in the
     /// document, once.
     public struct ImageRequest: Equatable, Sendable {
-        public let script: String
+        public let contentId: String
+        public let alt: String
         public let serial: Int
     }
 
@@ -351,8 +540,7 @@ public final class ComposeModel: Identifiable {
         do {
             bytes = try Data(contentsOf: file)
         } catch {
-            // The name is not in the sentence: it is the user's, and a status line is
-            // screenshotted.
+            // The name is not in the sentence: it is the user's, and a status line is screenshotted.
             status = "That picture could not be read."
             return
         }
@@ -363,7 +551,9 @@ public final class ComposeModel: Identifiable {
         draft = inserted.draft
         syncFromDraft()
         imagesAsked += 1
-        imageRequest = ImageRequest(script: inserted.script, serial: imagesAsked)
+        imageRequest = ImageRequest(
+            contentId: inserted.contentId, alt: inserted.alt,
+            serial: imagesAsked)
         status = nil
     }
 
@@ -450,8 +640,7 @@ public final class ComposeModel: Identifiable {
     }
 
     /// Each is stored as it is taken and the draft saved, so an attachment survives the window
-    /// closing.
-    /// A file that will not attach stops that file only, and says which.
+    /// closing. A file that will not attach stops that file only, and says which.
     public func attach(_ files: [URL], through session: PostioSession?) {
         guard let session, !files.isEmpty else { return }
         var refused: [String] = []

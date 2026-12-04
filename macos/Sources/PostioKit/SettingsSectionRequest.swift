@@ -5,8 +5,7 @@ import Observation
 @MainActor
 @Observable
 public final class SettingsSectionRequest {
-    /// Moves on every request, so asking for the same section twice in a row
-    /// still moves the window.
+    /// Moves on every request, so asking for the same section twice in a row still moves the window.
     public private(set) var token = 0
     @ObservationIgnored private var section: String?
 

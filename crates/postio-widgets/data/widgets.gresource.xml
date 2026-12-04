@@ -22,5 +22,6 @@
     <file compressed="true" alias="scalable/apps/dev.postio.Postio-symbolic.svg">scalable/apps/dev.postio.Postio-symbolic.svg</file>
     <!-- The composer's heading toggle: Adwaita draws none. -->
     <file compressed="true" alias="scalable/actions/postio-heading-symbolic.svg">scalable/actions/postio-heading-symbolic.svg</file>
+    <file compressed="true" alias="scalable/actions/postio-code-symbolic.svg">scalable/actions/postio-code-symbolic.svg</file>
   </gresource>
 </gresources>

@@ -20,6 +20,28 @@ fn png_bytes() -> Vec<u8> {
     texture.save_to_png_bytes().to_vec()
 }
 
+fn drawn_pictures(composer: &composer::Composer) -> usize {
+    let view = composer
+        .test_body_widget()
+        .downcast::<gtk::TextView>()
+        .expect("the body is a text view");
+    let mut at = view.buffer().start_iter();
+    let mut drawn = 0;
+    loop {
+        if let Some(anchor) = at.child_anchor() {
+            drawn += anchor
+                .widgets()
+                .iter()
+                .filter_map(|widget| widget.downcast_ref::<gtk::Picture>())
+                .filter(|picture| picture.paintable().is_some())
+                .count();
+        }
+        if !at.forward_char() {
+            return drawn;
+        }
+    }
+}
+
 pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
     let display = gdk::Display::default().unwrap();
     fonts::install().expect("the embedded fonts should install");
@@ -85,15 +107,7 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
         .expect("the attachment rides the draft");
     assert_eq!(attachment.disposition, Disposition::Inline);
     let what = "the pasted image to render from the store";
-    settle(what, || {
-        composer.test_body_eval("String(document.images.length)") == "1"
-            && crate::support_compose::cid_image_decoded(
-                &composer.test_body_eval(&crate::support_compose::image_state_js(
-                    "document.images[0]",
-                )),
-                what,
-            )
-    });
+    settle(what, || drawn_pictures(&composer) == 1);
 
     let html = draft.body.html.expect("an image is structure");
     assert!(
@@ -124,7 +138,7 @@ pub fn a_pasted_image_becomes_an_inline_attachment_and_renders_at_the_caret() {
     assert!(
         composer.test_paste(),
         "a clipboard holding pixels must be claimed by the composer -- \
-         letting it through writes an unresolvable URL into the DOM (#341)"
+         letting it through leaves the image out of the draft (#341)"
     );
     settle("the pasted texture to become a part", || {
         composer.test_attachment_count() > before

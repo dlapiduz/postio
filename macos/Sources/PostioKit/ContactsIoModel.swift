@@ -47,8 +47,7 @@ public final class ContactsIoModel {
             bytes = engine.demoContactsFile()
         } else {
             // POSTIO-CONSENT: a file is read only because somebody chose it
-            // in an open panel (`ContactsPanels`); it is parsed on this Mac
-            // and nothing is uploaded.
+            // in an open panel (`ContactsPanels`); it is parsed on this Mac and nothing is uploaded.
             guard let url = panels.chooseCards(words) else { return }
             guard let read = try? Data(contentsOf: url) else {
                 error = "Postio could not read that file."

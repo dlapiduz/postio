@@ -8,6 +8,7 @@ public struct HeaderStripWords: Equatable, Sendable {
         public static let hasAction = "toggle_has_action"
         public static let filtered = "go_to_filtered"
         public static let digestRules = "go_to_digest_rules"
+        public static let proposals = "go_to_proposals"
     }
 
     public let place: String
@@ -20,10 +21,12 @@ public struct HeaderStripWords: Equatable, Sendable {
     public let filteredCap: String?
     public let digestRules: String?
     public let digestRulesCap: String?
+    public let proposals: String?
+    public let proposalsCap: String?
 
     public init(
         strip: FocusStripFfi?, place: String = "Inbox", hasActionOn: Bool,
-        binding: (String) -> String?
+        proposals: String? = nil, binding: (String) -> String?
     ) {
         self.place = place
         placeCap = KeyCapSpelling.cap(binding(Command.folders))
@@ -35,6 +38,8 @@ public struct HeaderStripWords: Equatable, Sendable {
         filteredCap = KeyCapSpelling.cap(binding(Command.filtered))
         digestRules = strip?.digestRules
         digestRulesCap = KeyCapSpelling.cap(binding(Command.digestRules))
+        self.proposals = proposals
+        proposalsCap = KeyCapSpelling.cap(binding(Command.proposals))
     }
 }
 
@@ -101,6 +106,16 @@ public struct HeaderStrip<PlaceAnchor: View>: View {
                     HStack(spacing: 5) {
                         Text(filtered).font(.system(size: 13).monospacedDigit())
                         if let cap = words.filteredCap { KeyCap(cap) }
+                    }
+                    .foregroundStyle(.secondary)
+                }
+                .buttonStyle(.plain)
+            }
+            if let proposals = words.proposals {
+                Button { run(HeaderStripWords.Command.proposals) } label: {
+                    HStack(spacing: 5) {
+                        Text(proposals).font(.system(size: 13).monospacedDigit())
+                        if let cap = words.proposalsCap { KeyCap(cap) }
                     }
                     .foregroundStyle(.secondary)
                 }

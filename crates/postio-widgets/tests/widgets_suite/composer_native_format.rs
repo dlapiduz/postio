@@ -13,7 +13,7 @@ fn place(view: &gtk::TextView, offset: i32) {
 pub fn the_toolbar_lights_what_the_caret_is_in() {
     let window = Window::default();
     window.present();
-    let composer = composer::install_native(&window);
+    let composer = composer::install(&window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: None,
@@ -29,7 +29,11 @@ pub fn the_toolbar_lights_what_the_caret_is_in() {
         .unwrap();
 
     place(&view, 2);
-    assert_eq!(composer.marks_lit(), ["heading_1"], "in the heading");
+    assert_eq!(
+        composer.marks_lit(),
+        Vec::<&str>::new(),
+        "a heading has no toolbar button: the formatting picker checks it"
+    );
     place(&view, 8);
     assert_eq!(composer.marks_lit(), ["bold"], "inside the bold word");
     place(&view, 13);

@@ -24,6 +24,9 @@ public final class ToolbarSearchBox: NSView {
 
     public var ringed: Bool { frameView.ringed }
 
+    /// AppKit ends and restarts a live edit to swap the placeholder: that end is not a leave.
+    public private(set) var restyling = false
+
     public var restingCap: String? { didSet { placeCap() } }
     public var openCap: String? { didSet { placeCap() } }
 
@@ -134,6 +137,8 @@ public final class ToolbarSearchBox: NSView {
         field.textFont = .systemFont(ofSize: ringed ? 15 : 13)
         magnifier.symbolConfiguration = .init(pointSize: ringed ? 14 : 13, weight: .regular)
         magnifier.contentTintColor = ringed ? .secondaryLabelColor : .tertiaryLabelColor
+        restyling = true
+        defer { restyling = false }
         field.placeholderAttributedString = NSAttributedString(
             string: ringed ? placeholder : restingPlaceholder,
             attributes: [
@@ -157,6 +162,8 @@ public final class SearchFieldFrameView: NSView {
     public var ringed = false { didSet { needsDisplay = true } }
     var radius: CGFloat = 7 { didSet { needsDisplay = true } }
 
+    private static var restingFill: NSColor { ToolbarGlass.isDrawn ? .clear : .quaternarySystemFill }
+
     init() {
         super.init(frame: .zero)
         wantsLayer = true
@@ -170,7 +177,7 @@ public final class SearchFieldFrameView: NSView {
     public override func updateLayer() {
         chrome.apply(
             to: layer, appearance: effectiveAppearance, ringed: ringed, radius: radius,
-            fill: ringed ? .textBackgroundColor : .quaternarySystemFill, hairline: ringed ? 0 : 0.5)
+            fill: ringed ? .textBackgroundColor : Self.restingFill, hairline: ringed || ToolbarGlass.isDrawn ? 0 : 0.5)
     }
 
     public override func viewDidChangeEffectiveAppearance() {

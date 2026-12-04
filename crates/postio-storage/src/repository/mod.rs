@@ -29,6 +29,7 @@ mod mailboxes;
 mod markers;
 mod messages;
 mod operations;
+mod proposals;
 mod reminders;
 mod sweeps;
 mod sync_state;
@@ -39,7 +40,8 @@ mod unsubscribe;
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
 pub use calendar::{
     CalendarRepository, ChangeKind, ChangeState, DueReminder, EventChange, HeldEvent,
-    PlannedReminder, ReminderState, RemoteCalendar, StoredEvent, StoredOccurrence,
+    PlannedReminder, ReminderState, RemoteCalendar, StandingConflict, StoredEvent,
+    StoredOccurrence,
 };
 pub use contact_groups::ContactGroupRepository;
 pub use contact_settings::{ContactSettingsRepository, DerivedSettings};
@@ -69,6 +71,7 @@ pub use mailbox_roles::MailboxRoleRepository;
 pub use mailboxes::{DraftCounts, MailboxRepository};
 pub use markers::{InviteIdentity, InviteState, Marker, MarkerRepository, MarkerSource};
 pub use operations::{OperationQueueRepository, QueuedOperation};
+pub use proposals::ProposalRepository;
 pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
 pub use sweeps::{Found, ListMail, SweepRepository};

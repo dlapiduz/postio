@@ -15,10 +15,11 @@ pub enum Group {
     InSearch,
     DigestsAndFiltering,
     Obsidian,
+    Calendar,
 }
 
 impl Group {
-    pub const ALL: [Group; 8] = [
+    pub const ALL: [Group; 9] = [
         Group::MoveAndSelect,
         Group::Open,
         Group::Act,
@@ -27,6 +28,7 @@ impl Group {
         Group::InSearch,
         Group::DigestsAndFiltering,
         Group::Obsidian,
+        Group::Calendar,
     ];
 
     pub fn title(self) -> &'static str {
@@ -39,6 +41,7 @@ impl Group {
             Group::InSearch => "In search",
             Group::DigestsAndFiltering => "Digests and filtering",
             Group::Obsidian => "Obsidian",
+            Group::Calendar => "Calendar",
         }
     }
 }
@@ -54,6 +57,8 @@ pub const KEY_MAP_CONTEXTS: &[Context] = &[
     Context::Filtered,
     Context::Capture,
     Context::Results,
+    Context::Calendar,
+    Context::CalendarWindow,
 ];
 
 /// `None` for a command the key map does not show; each case is commented.
@@ -86,6 +91,7 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ThreadOutline
         | C::ThreadMenu
         | C::ViewSource
+        | C::Print
         | C::OpenAttachmentOrLink
         | C::ViewOriginal
         | C::ToggleReaderView
@@ -127,14 +133,22 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CancelSend
         | C::DismissMarker
         | C::MoreActions
+        | C::PickerChoose0
         | C::PickerChoose1
         | C::PickerChoose2
         | C::PickerChoose3
         | C::PickerChoose4
+        | C::PickerChoose5
+        | C::PickerChoose6
+        | C::PickerChoose7
+        | C::PickerChoose8
+        | C::PickerChoose9
         | C::PickerTypeDate
         | C::PickerToggle
         | C::PickerConfirm
-        | C::CreateFolder => Some(G::Act),
+        | C::RenameFolder
+        | C::CreateFolder
+        | C::DeleteFolder => Some(G::Act),
 
         C::AcceptInvite | C::DeclineInvite | C::TentativeInvite => Some(G::Invites),
 
@@ -164,7 +178,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::EditConfig
         | C::Quit
         | C::CloseWindow
-        | C::GoToCalendar => Some(G::GoAndFind),
+        | C::GoToCalendar
+        | C::GoToMail
+        | C::GoToProposals => Some(G::GoAndFind),
 
         C::SaveSearch
         | C::BackToWords
@@ -219,19 +235,50 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::CaptureUseSubject
         | C::CaptureWrite => Some(G::Obsidian),
 
-        C::CalendarAgenda
+        C::CalendarDay
+        | C::CalendarPlan
+        | C::CalendarWeek
+        | C::CalendarMonth
+        | C::CalendarPreviousDay
+        | C::CalendarNextDay
         | C::CalendarPrevious
         | C::CalendarNext
         | C::CalendarToday
-        | C::PopOut
-        | C::PopIn
         | C::NewEvent
         | C::EditEvent
         | C::MoveEvent
         | C::DuplicateEvent
+        | C::EmailAttendees
+        | C::RescheduleEvent
+        | C::ProposeTime
+        | C::JoinCall
+        | C::CalendarsPopover
+        | C::PopOut
+        | C::PopIn
         | C::SaveEvent
-        | C::SaveAndSendEvent
-        | C::EmailAttendees => None,
+        | C::SaveAndSendEvent => Some(G::Calendar),
+
+        C::ToggleCalendar1
+        | C::ToggleCalendar2
+        | C::ToggleCalendar3
+        | C::ToggleCalendar4
+        | C::ToggleCalendar5
+        | C::ToggleCalendar6
+        | C::ToggleCalendar7
+        | C::ToggleCalendar8
+        | C::ToggleCalendar9
+        | C::ShowAllCalendars
+        | C::ConflictNextField
+        | C::ConflictPreviousField
+        | C::ConflictChooseMine
+        | C::ConflictChooseTheirs
+        | C::KeepMine
+        | C::KeepTheirs
+        | C::SaveMix
+        | C::AcceptProposal
+        | C::DismissProposal
+        | C::NextProposal
+        | C::PreviousProposal => None,
 
         // Contacts has a surface of its own still to be drawn; `OpenContacts` is in Go and find
         // above.
@@ -270,7 +317,6 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::SaveDraft
         | C::DiscardDraft
         | C::AttachFile
-        | C::DetachComposer
         | C::CopyFields
         | C::InsertImage
         | C::Bold
@@ -285,11 +331,15 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::Strikethrough
         | C::InlineCode
         | C::CodeBlock
+        | C::CodeLanguage
         | C::TaskList
         | C::ToggleTask
         | C::Indent
         | C::Outdent
         | C::Divider
+        | C::LineBreak
+        | C::PasteMarkdown
+        | C::Formatting
         | C::Table
         | C::ClearFormatting
         | C::ToggleMarkdownSource
@@ -303,7 +353,17 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::OutlineFirstUnread
         | C::ForwardWhat1
         | C::ForwardWhat2
-        | C::ForwardWhat3 => None,
+        | C::ForwardWhat3
+        | C::TableRowBelow
+        | C::TableRowAbove
+        | C::TableColumnRight
+        | C::TableColumnLeft
+        | C::TableDeleteRow
+        | C::TableDeleteColumn
+        | C::TableAlignLeft
+        | C::TableAlignCenter
+        | C::TableAlignRight
+        | C::TableDelete => None,
         C::EditExternally | C::TogglePreview => None,
         C::ToggleFold | C::ExpandAll => None,
         C::SourceTabVerification

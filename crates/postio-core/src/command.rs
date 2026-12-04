@@ -202,6 +202,7 @@ commands! {
     ViewSource {
         message: Option<MessageId> = None,
     } => "view_source",
+    Print => "print",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",
@@ -271,8 +272,6 @@ commands! {
     AttachFile {
         path: Option<PathBuf> = None,
     } => "attach_file",
-    /// Detaching moves the draft rather than forking it. Purely a view concern.
-    DetachComposer => "detach_composer",
     /// Raising always works; putting away only works while both fields are empty, since a hidden
     /// row holding addresses would still send to them.
     /// Otherwise the keyboard moves to `Cc`.
@@ -301,14 +300,28 @@ commands! {
     Strikethrough => "strikethrough",
     InlineCode => "inline_code",
     CodeBlock => "code_block",
+    CodeLanguage => "code_language",
     TaskList => "task_list",
     ToggleTask => "toggle_task",
     Indent => "indent",
     Outdent => "outdent",
     Divider => "divider",
+    LineBreak => "line_break",
     /// In the Markdown view and the terminal, a two-by-two template to type over.
     Table => "table",
     ClearFormatting => "clear_formatting",
+    TableRowBelow => "table_row_below",
+    TableRowAbove => "table_row_above",
+    TableColumnRight => "table_column_right",
+    TableColumnLeft => "table_column_left",
+    TableDeleteRow => "table_delete_row",
+    TableDeleteColumn => "table_delete_column",
+    TableAlignLeft => "table_align_left",
+    TableAlignCenter => "table_align_center",
+    TableAlignRight => "table_align_right",
+    TableDelete => "table_delete",
+    PasteMarkdown => "paste_markdown",
+    Formatting => "formatting",
     ToggleMarkdownSource => "toggle_markdown_source",
     /// The one composer gesture that reaches the network, only on this press.
     AttachRemoteImage => "attach_remote_image",
@@ -371,11 +384,18 @@ commands! {
         role: Option<MailboxRole> = None,
         path: Option<String> = None,
     } => "map_mailbox_role",
+    RenameFolder {
+        mailbox: Option<MailboxId> = None,
+        name: Option<String> = None,
+    } => "rename_folder",
     CreateFolder {
         account: Option<AccountId> = None,
         parent: Option<MailboxId> = None,
         name: Option<String> = None,
     } => "create_folder",
+    DeleteFolder {
+        mailbox: Option<MailboxId> = None,
+    } => "delete_folder",
     /// Cycling because a keystroke has no argument to carry a scope; the sidebar's rows name one
     /// directly.
     NextScope => "next_scope",
@@ -385,10 +405,16 @@ commands! {
     ScrollReaderUp => "scroll_reader_up",
 
     /// One variant per option, like the saved searches.
+    PickerChoose0 => "picker_choose_0",
     PickerChoose1 => "picker_choose_1",
     PickerChoose2 => "picker_choose_2",
     PickerChoose3 => "picker_choose_3",
     PickerChoose4 => "picker_choose_4",
+    PickerChoose5 => "picker_choose_5",
+    PickerChoose6 => "picker_choose_6",
+    PickerChoose7 => "picker_choose_7",
+    PickerChoose8 => "picker_choose_8",
+    PickerChoose9 => "picker_choose_9",
     PickerTypeDate => "picker_type_date",
     PickerToggle => "picker_toggle",
     PickerConfirm => "picker_confirm",
@@ -545,10 +571,16 @@ commands! {
     ShowNewer => "show_newer",
     ExpandQuoted => "expand_quoted",
     GoToCalendar => "go_to_calendar",
-    CalendarAgenda => "calendar_agenda",
     CalendarPrevious => "calendar_previous",
     CalendarNext => "calendar_next",
     CalendarToday => "calendar_today",
+    GoToMail => "go_to_mail",
+    CalendarDay => "calendar_day",
+    CalendarPlan => "calendar_plan",
+    CalendarWeek => "calendar_week",
+    CalendarMonth => "calendar_month",
+    CalendarPreviousDay => "calendar_previous_day",
+    CalendarNextDay => "calendar_next_day",
     PopOut => "pop_out",
     PopIn => "pop_in",
     CloseWindow => "close_window",
@@ -573,6 +605,35 @@ commands! {
         scope: Option<EditScope> = None,
     } => "save_and_send_event",
     EmailAttendees => "email_attendees",
+    RescheduleEvent => "reschedule_event",
+    ProposeTime {
+        event: Option<EventTarget> = None,
+        start: Option<jiff::Timestamp> = None,
+    } => "propose_time",
+    JoinCall => "join_call",
+    CalendarsPopover => "calendars_popover",
+    ToggleCalendar1 => "toggle_calendar_1",
+    ToggleCalendar2 => "toggle_calendar_2",
+    ToggleCalendar3 => "toggle_calendar_3",
+    ToggleCalendar4 => "toggle_calendar_4",
+    ToggleCalendar5 => "toggle_calendar_5",
+    ToggleCalendar6 => "toggle_calendar_6",
+    ToggleCalendar7 => "toggle_calendar_7",
+    ToggleCalendar8 => "toggle_calendar_8",
+    ToggleCalendar9 => "toggle_calendar_9",
+    ShowAllCalendars => "show_all_calendars",
+    ConflictNextField => "conflict_next_field",
+    ConflictPreviousField => "conflict_previous_field",
+    ConflictChooseMine => "conflict_choose_mine",
+    ConflictChooseTheirs => "conflict_choose_theirs",
+    KeepMine => "keep_mine",
+    KeepTheirs => "keep_theirs",
+    SaveMix => "save_mix",
+    GoToProposals => "go_to_proposals",
+    AcceptProposal => "accept_proposal",
+    DismissProposal => "dismiss_proposal",
+    NextProposal => "next_proposal",
+    PreviousProposal => "previous_proposal",
     ;
     /// The same verb as `ToggleRead` (same handler, one registry entry), differing only in not
     /// being recorded on the undo stack.
@@ -592,17 +653,26 @@ commands! {
     UnsweepInbox {
         target: MessageTarget,
     } => SweepInbox,
-    DiscardFolder {
+    BlockSweep {
+        address: String,
+    } => ContactSetArrival,
+    RestoreFolder {
         mailbox: MailboxId,
-    } => CreateFolder,
+        account: AccountId,
+        path: String,
+        delimiter: Option<char>,
+        parent: Option<MailboxId>,
+    } => DeleteFolder,
     DeleteEvent {
         event: EventTarget,
         scope: Option<EditScope>,
+        tell_guests: bool,
     } => Delete,
     MoveEventTo {
         event: EventTarget,
         start: jiff::Timestamp,
         scope: Option<EditScope>,
+        tell_guests: bool,
     } => MoveEvent,
     DuplicateEventOf {
         event: EventId,
@@ -610,6 +680,15 @@ commands! {
     RevertEventChange {
         change: EventChangeId,
     } => SaveEvent,
+    AcceptEvent {
+        event: EventTarget,
+    } => AcceptInvite,
+    DeclineEvent {
+        event: EventTarget,
+    } => DeclineInvite,
+    TentativeEvent {
+        event: EventTarget,
+    } => TentativeInvite,
 }
 
 impl fmt::Display for CommandId {

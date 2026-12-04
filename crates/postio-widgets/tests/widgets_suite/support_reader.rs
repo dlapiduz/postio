@@ -7,18 +7,11 @@ pub fn reader_deadline() -> std::time::Duration {
     postio_test_support::scaled(std::time::Duration::from_secs(30))
 }
 
-/// 120 seconds before scaling: these wait on WebKit loading a document.
 pub fn settle_until(what: &str, done: impl Fn() -> bool) {
     postio_test_support::settle_until_within(
         postio_test_support::scaled(std::time::Duration::from_secs(120)),
         what,
-        || {
-            while glib::MainContext::default().iteration(false) {}
-            // A document held by a dead web process never arrives; fail now, naming the death.
-            if let Some(reason) = postio_widgets::composer::web_process::take_death() {
-                panic!("a WebKit web process died ({reason}) while waiting for {what}");
-            }
-        },
+        || while glib::MainContext::default().iteration(false) {},
         done,
     );
 }

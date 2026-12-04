@@ -128,13 +128,9 @@ export MESA_SHADER_CACHE_DIR="${MESA_SHADER_CACHE_DIR:-$XDG_RUNTIME_DIR/postio-m
 export GTK_A11Y="${GTK_A11Y:-none}"
 unset DISPLAY            # or GDK falls back through XWayland to the real session
 
-# WebKit's DMA-BUF renderer has wedged at 0% CPU against a nested headless mutter (#272); software
-# rendering is harmless for tests.
-export WEBKIT_DISABLE_DMABUF_RENDERER="${WEBKIT_DISABLE_DMABUF_RENDERER:-1}"
-
 case "$(basename "${1:-}")" in
 e2e-*|widgets_suite-*|focus_suite-*)
-    # The WebKit binaries (shared widgets' suite, desktop app) run under a watchdog: own process
+    # The GTK binaries (shared widgets' suite, desktop app) run under a watchdog: own process
     # group, hard deadline, kernel-state dump before the kill (#272). 900s, scaled by
     # POSTIO_TEST_PATIENCE (#842) with `awk` (POSIX sh, fractional). It bounds a hang, which never
     # finishes, so a generous limit costs only how long a wedged run takes to fail; 300 killed a

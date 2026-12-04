@@ -101,6 +101,15 @@ pub trait DiscoveryTransport: Send + Sync {
 
     /// Hostnames only. An empty list is a domain with no MX: a miss, not a failure.
     async fn mx(&self, domain: &str, cancel: &CancelToken) -> Result<Vec<String>, TransportError>;
+
+    async fn caldav(
+        &self,
+        domain: &str,
+        cancel: &CancelToken,
+    ) -> Result<Option<url::Url>, TransportError> {
+        let _ = (domain, cancel);
+        Ok(None)
+    }
 }
 
 /// The ceiling on an abandoned request's life, close to the probe's per-step budget: it bounds
@@ -443,6 +452,61 @@ impl DiscoveryTransport for PimalayaTransport {
                 }
             };
             mx_lookup(&query, resolver, tcp).map_err(|err| transport_error(&cancel, err))
+        })
+        .await
+    }
+
+    async fn caldav(
+        &self,
+        domain: &str,
+        cancel: &CancelToken,
+    ) -> Result<Option<url::Url>, TransportError> {
+        use io_pim_discovery::rfc6764::client::{
+            DiscoveryWebdavClientStd, DiscoveryWebdavClientStdError,
+        };
+        use io_pim_discovery::rfc6764::resolve::DiscoveryDavResolveError;
+        use io_pim_discovery::rfc6764::service::DiscoveryDavService;
+
+        let resolver = self.resolver.clone();
+        let domain = domain.to_owned();
+        let cancel = cancel.clone();
+        let egress = self.egress.clone();
+
+        blocking(move || {
+            let tcp = {
+                let cancel = cancel.clone();
+                let egress = egress.clone();
+                move |url: &url::Url| {
+                    let stream = connect_tcp(url, &cancel);
+                    if let (Some(host), Some(port)) = (url.host_str(), url.port_or_known_default())
+                    {
+                        report_egress(&egress, host, port, stream.is_ok());
+                    }
+                    stream
+                }
+            };
+            let https = {
+                let cancel = cancel.clone();
+                move |url: &url::Url| {
+                    let host = url
+                        .host_str()
+                        .ok_or_else(|| anyhow::anyhow!("HTTPS URL `{url}` has no host"))?;
+                    let port = url.port_or_known_default().unwrap_or(443);
+                    let stream = connect_https(host, port, &cancel, DISCOVERY_IO_TIMEOUT);
+                    report_egress(&egress, host, port, stream.is_ok());
+                    stream
+                }
+            };
+            let mut client = DiscoveryWebdavClientStd::new(resolver)
+                .with_factory("tcp", tcp)
+                .with_factory("https", https);
+            match client.resolve(&domain, DiscoveryDavService::Caldav) {
+                Ok(root) => Ok(Some(root)),
+                Err(DiscoveryWebdavClientStdError::Resolve(
+                    DiscoveryDavResolveError::NotFound(_),
+                )) => Ok(None),
+                Err(err) => Err(transport_error(&cancel, err)),
+            }
         })
         .await
     }

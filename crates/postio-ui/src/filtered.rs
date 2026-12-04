@@ -77,7 +77,10 @@ pub fn sweep_action(count: u32) -> String {
     format!("Move {count} to Filtered")
 }
 
+pub const CHOSEN: &str = "Filtered out by you";
+
 pub fn pill(reason: &str, source: Option<&str>) -> String {
+    let reason = if reason == "chosen" { CHOSEN } else { reason };
     match source.map(str::trim).filter(|source| !source.is_empty()) {
         Some(source) => format!("{reason} \u{b7} {source}"),
         None => reason.to_owned(),
@@ -197,6 +200,21 @@ mod tests {
         assert_eq!(
             sweep_body(1, None),
             "1 message in the inbox would move to Filtered, each with its reason."
+        );
+    }
+
+    #[test]
+    fn a_person_filtered_out_says_the_person_chose_it_and_has_no_tab_of_its_own() {
+        assert_eq!(
+            pill("chosen", Some("Tove Jansson")),
+            "Filtered out by you \u{b7} Tove Jansson"
+        );
+        assert!(TABS.iter().all(|(reason, _)| *reason != Some("chosen")));
+        let counts = tab_counts(&[("chosen".to_owned(), 2), ("spam".to_owned(), 1)]);
+        assert_eq!(
+            (counts[0], counts[3]),
+            (3, 0),
+            "in All, not in Notifications"
         );
     }
 

@@ -48,6 +48,7 @@ fn conversation(id: i64) -> FocusRow {
         marker: None,
         copies: Vec::new(),
         muted: None,
+        blocked: false,
     })
 }
 

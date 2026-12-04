@@ -62,8 +62,8 @@ public struct PickerView<Field: View>: View {
     @ViewBuilder
     private var rows: some View {
         if model.rows.isEmpty {
-            if !model.typed.isEmpty {
-                Text(nothing)
+            if let noMatch = model.noMatch {
+                Text(noMatch)
                     .font(.system(size: 13))
                     .foregroundStyle(.secondary)
                     .padding(.horizontal, 16)
@@ -82,9 +82,13 @@ public struct PickerView<Field: View>: View {
                                     .frame(height: PickerMetrics.section, alignment: .bottom)
                                     .accessibilityAddTraits(.isHeader)
                             }
-                            PickerRowView(row: row, highlighted: model.highlighted == row.id)
-                                .id(row.id)
-                                .onTapGesture { model.choose(row.id) }
+                            if model.renaming?.token == row.id {
+                                PickerRenameRow(model: model).id(row.id)
+                            } else {
+                                PickerRowView(row: row, highlighted: model.highlighted == row.id)
+                                    .id(row.id)
+                                    .onTapGesture { model.choose(row.id) }
+                            }
                         }
                     }
                     .padding(.vertical, 4)
@@ -97,11 +101,6 @@ public struct PickerView<Field: View>: View {
                 }
             }
         }
-    }
-
-    private var nothing: String {
-        let thing = model.kind == .move ? "folder" : "label"
-        return "No \(thing) matches \u{201c}\(model.typed)\u{201d}"
     }
 
     private var dateField: some View {
@@ -140,10 +139,36 @@ public enum PickerMetrics {
 
     @MainActor
     public static func rowsHeight(for model: PickerModel) -> CGFloat {
-        if model.rows.isEmpty { return model.typed.isEmpty ? 0 : row }
+        if model.rows.isEmpty { return model.noMatch == nil ? 0 : row }
         return model.rows.reduce(CGFloat(8)) { height, line in
             height + row + (line.section == nil ? 0 : section)
         }
+    }
+}
+
+/// The field is the row, not the filter above it, and claims the keyboard from it.
+private struct PickerRenameRow: View {
+    let model: PickerModel
+    @FocusState private var editing: Bool
+
+    var body: some View {
+        TextField(
+            "",
+            text: Binding(
+                get: { model.renaming?.name ?? "" },
+                // Not `set: model.renameTyped`: that thunk crashed Swift 6.2's IRGen on CI.
+                set: { model.renameTyped($0) }))
+            .textFieldStyle(.plain)
+            .font(.system(size: 14))
+            .focused($editing)
+            .onSubmit { model.renameSubmit() }
+            .onExitCommand { model.renameCancelled() }
+            .accessibilityLabel("Rename \(model.renaming?.name ?? "")")
+            .padding(.horizontal, 10)
+            .frame(height: PickerMetrics.row)
+            .background(RoundedRectangle(cornerRadius: 6).strokeBorder(.tint, lineWidth: 1.5))
+            .padding(.horizontal, 6)
+            .onAppear { editing = true }
     }
 }
 

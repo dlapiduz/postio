@@ -7,7 +7,7 @@
 - The crate is `crates/postio-workspace-hack`, generated from `.config/hakari.toml` for Linux on both arches and the Mac, and depended on through `postio-workspace-hack.workspace = true`. After any dependency change: `cargo hakari generate && cargo hakari manage-deps --yes`.
 - Boundary rules (`ARCHITECTURE.md`, ADR 0042) mean crates reachable through real dependencies, with features as built. A banned crate the hack names is a violation once a real dependency reaches it. A feature the hack switches on in a crate a guarded crate calls is still that crate's feature.
 - Excluded from unification:
-  - `postio-ffi`: its `uniffi` takes `cli` (hence `default-members` omits it, #1306), and unified every crate would build `uniffi_bindgen` and `clap`.
+  - `postio-uniffi-bindgen`: its `uniffi` takes `cli` (hence `default-members` omits it, #1306), and unified every crate would build `uniffi_bindgen` and `clap`.
   - `glib-sys`, `gobject-sys`, `gio-sys`: unified, every Linux build links GLib, including the terminal's Flatpak.
   - `image`: the renderer decodes hostile images with exactly four decoders (ADR 0042).
 - A crate whose unified features change what it does in a way no check sees is excluded.

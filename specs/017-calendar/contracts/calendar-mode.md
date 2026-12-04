@@ -83,7 +83,7 @@ The verbs' rules are `event-verbs.md`'s. Their keys:
 | `duplicate_event` | Duplicate | `mod+shift+d`, `alt+D` | — |
 | `save_event` | Save | `mod+s`; `Return` in quick add | — |
 | `save_and_send_event` | Save and send | `mod+Return`, `alt+Return` | — |
-| `calendars_popover` | Calendars… | `C` (recommended, O2) | new |
+| `calendars_popover` | Calendars… | `C` (O2, confirmed) | new |
 
 ### Inside the Calendars popover (`Context::CalendarsPopover`, new)
 
@@ -126,9 +126,9 @@ closes with nothing written.
 `t` (new task), `b` (block time), `x` (done), `mod+t` (Event or Task in
 quick add). None is bound until that slice.
 
-### Moved out of Calendar's way (O1, for the maintainer to confirm)
+### Moved out of Calendar's way (O1, confirmed)
 
-| Id | Title | Was | Recommended |
+| Id | Title | Was | Now |
 |---|---|---|---|
 | `results_threads` | Show threads | `mod+1` | `mod+alt+1` |
 | `results_files` | Show files | `mod+2` | `mod+alt+2` |

@@ -19,8 +19,10 @@ import Testing
         id: Int64 = 1,
         unread: Bool = false,
         heading: String = "Today · Saturday 26 September",
+        time: String = "15:51",
         pills: [LabelPillFfi] = [],
-        marker: MarkerLineFfi? = nil
+        marker: MarkerLineFfi? = nil,
+        blockedBadge: String? = nil
     ) -> FocusRowFfi {
         FocusRowFfi(
             kind: kind,
@@ -30,10 +32,11 @@ import Testing
             sender: "Ada Moreno", fromAddress: "ada@example.org",
             subject: "Re: Atlas Q3 budget, final numbers",
             preview: "Hi, the final Q3 numbers are in the attached sheet.",
-            time: "15:51",
+            time: time,
             dayHeading: heading,
             unread: unread,
             countBadge: nil,
+            blockedBadge: blockedBadge,
             hasAttachments: false,
             sendState: nil,
             pills: pills,
@@ -43,11 +46,11 @@ import Testing
     }
 
     static let question = MarkerLineFfi(
-        chip: "Question",
+            chip: "Question", spoken: "Question", automated: false,
         date: nil,
         quote: "Can you approve these by Friday so finance can close the quarter?",
         status: nil,
-        actions: [FocusRowActionFfi(command: "reply", label: "Reply")]
+        note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")]
     )
 
     @Test func aConversationWithNoMarkerIsOneLine() {
@@ -63,8 +66,8 @@ import Testing
 
     @Test func aReminderWithItsMarkerIsTwoLinesLikeAConversation() {
         let marker = MarkerLineFfi(
-            chip: "No reply", date: "since Sat 26 Sep", quote: nil, status: nil,
-            actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
+            chip: "No reply", spoken: "No reply", automated: false, date: "since Sat 26 Sep", quote: nil, status: nil,
+            note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
         let model = FocusRowModel(Self.row(kind: .reminder, marker: marker), binding: Self.binding)
         #expect(model.layout == .twoLine)
     }
@@ -127,8 +130,8 @@ import Testing
 
     @Test func anInvitesTwoAnswersKeepTheirOwnKeys() {
         let invite = MarkerLineFfi(
-            chip: "Invite", date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: nil,
-            actions: [
+            chip: "Invite", spoken: "Invite", automated: false, date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: nil,
+            note: nil, actions: [
                 FocusRowActionFfi(command: "accept_invite", label: "Accept"),
                 FocusRowActionFfi(command: "decline_invite", label: "Decline"),
             ])
@@ -169,13 +172,40 @@ import Testing
         )
     }
 
+    @Test func anInviteSaysWhatItClashesWithAndSaysItAloud() {
+        let invite = MarkerLineFfi(
+            chip: "Invite", spoken: "Invite", automated: false, date: "Tue 29 Sep · 10:00–10:45", quote: nil,
+            status: nil, note: "Clashes with Standup",
+            actions: [FocusRowActionFfi(command: "accept_invite", label: "Accept")])
+        let model = FocusRowModel(Self.row(marker: invite), binding: Self.binding)
+        #expect(model.marker?.note == "Clashes with Standup")
+        #expect(model.accessibilityLabel.contains("Invite Tue 29 Sep · 10:00–10:45, Clashes with Standup"))
+    }
+
     @Test func aStatusStandsWhereTheActionsWouldBe() {
         let answered = MarkerLineFfi(
-            chip: "Invite", date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: "Accepted",
-            actions: [])
+            chip: "Invite", spoken: "Invite", automated: false, date: "Tue 29 Sep · 10:00–10:45", quote: nil, status: "Accepted",
+            note: nil, actions: [])
         let model = FocusRowModel(Self.row(marker: answered), binding: Self.binding)
         #expect(model.marker?.status == "Accepted")
         #expect(model.marker?.actions.isEmpty == true)
+    }
+
+    @Test func anAutomatedSendersTodoIsHeardAsAutomatedAndKeepsTheFlagForTheInk() {
+        let notice = MarkerLineFfi(
+            chip: "To-do", spoken: "To-do from an automated sender", automated: true,
+            date: "Fri 2 Oct", quote: "Send the weir readings.", status: nil, note: nil, actions: [])
+        let model = FocusRowModel(Self.row(marker: notice), binding: Self.binding)
+        #expect(model.marker?.automated == true)
+        #expect(model.accessibilityLabel.contains("To-do from an automated sender Fri 2 Oct"))
+        #expect(!model.accessibilityLabel.contains(", To-do Fri"))
+    }
+
+    @Test func aBlockedSendersRowWearsTheBlockedWordAndNoOtherRowDoes() {
+        let blocked = FocusRowModel(Self.row(blockedBadge: "blocked"), binding: Self.binding)
+        #expect(blocked.blockedBadge == "blocked")
+        #expect(blocked.accessibilityLabel.contains("blocked"))
+        #expect(FocusRowModel(Self.row(), binding: Self.binding).blockedBadge == nil)
     }
 
     @Test func unreadIsBold() {
@@ -226,8 +256,10 @@ import Testing
     static let today = "Today · Saturday 26 September"
     static let yesterday = "Yesterday · Friday 25 September"
 
-    static func row(_ id: Int64, _ heading: String, marker: MarkerLineFfi? = nil) -> FocusRowFfi {
-        FocusRowModelTests.row(id: id, heading: heading, marker: marker)
+    static func row(
+        _ id: Int64, _ heading: String, time: String = "15:51", marker: MarkerLineFfi? = nil
+    ) -> FocusRowFfi {
+        FocusRowModelTests.row(id: id, heading: heading, time: time, marker: marker)
     }
 
     static func list(_ rows: [FocusRowFfi?]) -> (FocusListModel, Rows) {
@@ -252,6 +284,30 @@ import Testing
             Self.row(4, Self.yesterday),
         ])
         #expect((0..<4).map { model.row(at: $0)?.heading } == [Self.today, nil, Self.yesterday, nil])
+    }
+
+    @Test func aZoneChangeDrawsTheRowsTimeAgainInTheNewZone() {
+        let (model, source) = Self.list([
+            Self.row(1, Self.today, time: "23:49"), Self.row(2, Self.today, time: "23:12"),
+        ])
+        #expect(model.row(at: 0)?.time == "23:49")
+        #expect(model.row(at: 1)?.heading == nil, "the second row is the same day")
+
+        // Five hours west, the older row falls into the day before, so the heading moves with it.
+        source.rows = [
+            Self.row(1, Self.today, time: "16:49"), Self.row(2, Self.yesterday, time: "16:12"),
+        ]
+        model.timesChanged()
+
+        #expect(model.row(at: 0)?.time == "16:49")
+        #expect(model.row(at: 1)?.time == "16:12")
+        #expect(model.row(at: 0)?.heading == Self.today)
+        #expect(
+            model.row(at: 1)?.heading == Self.yesterday,
+            "the second row starts a day now, and a day it was learned under is not the day it is")
+        #expect(
+            model.height(at: 1) == FocusRowMetrics.height(.oneLine, headed: true),
+            "so it is a headed row's height too")
     }
 
     @Test func aRowWhosePageHasNotArrivedIsAPlaceholder() {

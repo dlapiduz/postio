@@ -28,6 +28,12 @@ import Testing
         }
     }
 
+    @Test func thePoppedOutCalendarAnswersAsItsOwnWindow() {
+        for pane in [UiContext.list, .calendar, .search] {
+            #expect(KeyboardContext.resolving(keyWindow: .calendar, mainWindow: pane) == .calendarWindow)
+        }
+    }
+
     @Test func theSettingsWindowIsNotTheListEither() {
         // `d` in the settings window must not delete a message.
         #expect(KeyboardContext.resolving(keyWindow: .settings, mainWindow: .list) != .list)

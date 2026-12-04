@@ -16,6 +16,8 @@ final class KeyMonitor {
     private let run: (String) -> Bool
     private let pending: (String?) -> Void
     private let context: () -> UiContext
+    /// `true` claims the key for Settings' Shortcuts page, ahead of every other disposition.
+    private let recording: (KeyEvent.Reduced) -> Bool
 
     private var monitor: Any?
 
@@ -23,12 +25,14 @@ final class KeyMonitor {
         resolve: @escaping (KeyEvent.Reduced, UiContext, Bool) -> KeyOutcomeFfi,
         run: @escaping (String) -> Bool,
         pending: @escaping (String?) -> Void,
-        context: @escaping () -> UiContext
+        context: @escaping () -> UiContext,
+        recording: @escaping (KeyEvent.Reduced) -> Bool
     ) {
         self.resolve = resolve
         self.run = run
         self.pending = pending
         self.context = context
+        self.recording = recording
     }
 
     /// A *local* monitor: a global one needs accessibility permission and reads every keystroke on
@@ -49,6 +53,7 @@ final class KeyMonitor {
     /// Separated from the monitor closure so the decision can be exercised without a window server.
     func handle(_ event: NSEvent) -> Bool {
         guard let reduced = KeyEvent.reduce(event) else { return false }
+        if recording(reduced) { return true }
         // Mid-composition the key is the input method's (`KeyDisposition.belongsToInputMethod`).
         if KeyDisposition.belongsToInputMethod(reduced, composing: isComposing()) { return false }
 

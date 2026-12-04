@@ -87,12 +87,13 @@ pub struct AttachmentFfi {
     pub size: String,
 }
 
-/// A picture put into a draft's body (#1571): the draft with the part on it, and the script that
-/// draws the picture at the caret.
+/// A picture put into a draft's body (#1571): the draft with the part on it, and the part's
+/// content id for the composer to place at the caret.
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct InlineImageFfi {
     pub draft: DraftFfi,
-    pub script: String,
+    pub content_id: String,
+    pub alt: String,
 }
 
 /// What will be sent, in the composer footer's words: `html + text/plain`, or `text/plain,
@@ -280,8 +281,7 @@ pub fn schedule_presets() -> Vec<SchedulePresetFfi> {
 pub struct QuoteFoldFfi {
     pub written: String,
     pub quote: String,
-    /// What the fold says: "On 2026-09-26, Lena Park wrote · 18 quoted
-    /// lines".
+    /// What the fold says: "On 2026-09-26, Lena Park wrote · 18 quoted lines".
     pub summary: String,
 }
 
@@ -325,8 +325,7 @@ pub fn draft_saved_words(at: i64) -> String {
 }
 
 /// What the reminder verb says in full: "Remind if no reply", and the day
-/// once one is chosen ("Remind if no reply · Tue 29 Sep"); `at` in epoch
-/// milliseconds.
+/// once one is chosen ("Remind if no reply · Tue 29 Sep"); `at` in epoch milliseconds.
 #[uniffi::export]
 pub fn remind_meaning(at: Option<i64>) -> String {
     postio_ui::compose::remind_meaning(

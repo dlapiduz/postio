@@ -25,6 +25,7 @@ pub mod retry;
 pub mod send;
 pub mod status;
 pub mod threaded;
+pub mod wake;
 pub mod watch;
 
 pub use backfill::{

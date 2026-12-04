@@ -30,6 +30,7 @@ pub enum SurfaceKind {
     ThreadMenu,
     Outline,
     Source,
+    Proposal,
 }
 
 impl SurfaceKind {
@@ -58,6 +59,7 @@ impl SurfaceKind {
             SurfaceKind::ThreadMenu => KeyContext::Reader,
             SurfaceKind::Outline => KeyContext::Outline,
             SurfaceKind::Source => KeyContext::Source,
+            SurfaceKind::Proposal => KeyContext::Proposal,
             // Their keys are the list's context, and only the ones that
             // close them are the window's (GTK's dialog close rule).
             SurfaceKind::Settings
@@ -85,6 +87,7 @@ impl SurfaceKind {
                 | SurfaceKind::ThreadMenu
                 | SurfaceKind::Outline
                 | SurfaceKind::Source
+                | SurfaceKind::Proposal
         )
     }
 }
@@ -254,7 +257,8 @@ impl Surfaces {
             | SurfaceKind::Contacts
             | SurfaceKind::Calendar
             | SurfaceKind::ThreadMenu
-            | SurfaceKind::Outline => Route::Controller,
+            | SurfaceKind::Outline
+            | SurfaceKind::Proposal => Route::Controller,
             SurfaceKind::Digest
             | SurfaceKind::Capture
             | SurfaceKind::Composer

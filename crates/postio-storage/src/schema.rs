@@ -717,8 +717,111 @@ CREATE INDEX idx_markers_dismissed ON markers (dismissed_at, message_id);
     },
     Migration {
         from: stamp(0x9364_970d),
-        to: FINGERPRINT,
+        to: stamp(0xa85c_b0e7),
         statements: "ALTER TABLE mailboxes ADD COLUMN pending_create INTEGER NOT NULL DEFAULT 0;",
+    },
+    Migration {
+        from: stamp(0xa85c_b0e7),
+        to: stamp(0xcdd6_1ec0),
+        statements: "ALTER TABLE calendars ADD COLUMN default_for TEXT CHECK (default_for IN ('work', 'outside'));
+CREATE UNIQUE INDEX idx_calendars_default_for ON calendars (default_for)
+    WHERE default_for IS NOT NULL;",
+    },
+    Migration {
+        from: stamp(0xcdd6_1ec0),
+        to: stamp(0xbf22_3fd6),
+        statements: "ALTER TABLE event_changes ADD COLUMN theirs_object BLOB;
+ALTER TABLE event_changes ADD COLUMN theirs_etag TEXT;",
+    },
+    Migration {
+        from: stamp(0xbf22_3fd6),
+        to: stamp(0x2435_c052),
+        statements: "CREATE TABLE calendar_servers (
+    account_id INTEGER PRIMARY KEY REFERENCES accounts(id) ON DELETE CASCADE,
+    url        TEXT    NOT NULL,
+    username   TEXT    NOT NULL
+);",
+    },
+    Migration {
+        from: stamp(0x2435_c052),
+        to: stamp(0x7764_bbb9),
+        statements: "CREATE TABLE proposals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    query           TEXT    NOT NULL,
+    proposed_count  INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,
+    state           TEXT    NOT NULL DEFAULT 'waiting'
+                            CHECK (state IN ('waiting', 'accepted', 'dismissed'))
+);
+CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);",
+    },
+    Migration {
+        from: stamp(0x7764_bbb9),
+        to: stamp(0xcf19_f2d9),
+        statements: "ALTER TABLE mailboxes ADD COLUMN pending_rename TEXT;",
+    },
+    Migration {
+        from: stamp(0xcf19_f2d9),
+        to: stamp(0x15dd_cfe1),
+        statements: "ALTER TABLE mailboxes ADD COLUMN pending_delete INTEGER NOT NULL DEFAULT 0;",
+    },
+    Migration {
+        from: stamp(0x15dd_cfe1),
+        to: stamp(0x4750_5746),
+        statements: include_str!("schema/kept-count.sql"),
+    },
+    Migration {
+        from: stamp(0x4750_5746),
+        to: stamp(0xc716_7eb1),
+        statements: r#"
+CREATE TABLE contact_settings_rows AS SELECT * FROM contact_settings;
+DROP TABLE contact_settings;
+CREATE TABLE contact_settings (
+    contact_id         INTEGER PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
+    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered',
+                                                  'blocked')),
+    digest_name        TEXT,
+    digest_cadence     TEXT,
+    digest_day         TEXT,
+    digest_at          TEXT,
+    stop_markers       INTEGER NOT NULL DEFAULT 0,
+    notify             INTEGER NOT NULL DEFAULT 0,
+    html_treatment     TEXT    CHECK (html_treatment IN ('app', 'paper')),
+    remind_days        INTEGER,
+    archive_after_days INTEGER,
+    ignored            INTEGER NOT NULL DEFAULT 0
+);
+INSERT INTO contact_settings SELECT * FROM contact_settings_rows;
+DROP TABLE contact_settings_rows;
+"#,
+    },
+    Migration {
+        from: stamp(0xc716_7eb1),
+        to: FINGERPRINT,
+        statements: r#"
+CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
+DROP TABLE filter_decisions;
+CREATE TABLE filter_decisions (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    reason      TEXT    NOT NULL
+                        CHECK (reason IN ('spam', 'promotion', 'notification',
+                                          'receipt', 'shipping', 'social', 'chosen')),
+    source      TEXT,
+    layer       TEXT    NOT NULL
+                        CHECK (layer IN ('header', 'senders', 'server', 'model',
+                                         'contact')),
+    decided_at  INTEGER NOT NULL,
+    restored_at INTEGER
+);
+INSERT INTO filter_decisions SELECT * FROM filter_decisions_rows;
+DROP TABLE filter_decisions_rows;
+CREATE INDEX idx_filter_decisions_decided ON filter_decisions (decided_at);
+CREATE INDEX idx_filter_decisions_reason
+    ON filter_decisions (reason, restored_at, decided_at DESC);
+CREATE INDEX idx_filter_decisions_standing
+    ON filter_decisions (restored_at, decided_at DESC);
+"#,
     },
 ];
 
@@ -930,8 +1033,10 @@ CREATE TABLE contact_settings (
     -- What the user decided about a correspondent (specs/011-focus-contacts
     -- S3, ADR 0048). A person with nothing decided has no row.
     contact_id         INTEGER PRIMARY KEY REFERENCES contacts(id) ON DELETE CASCADE,
-    -- Where their mail arrives; NULL is by the default rules.
-    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered')),
+    -- Where their mail arrives; NULL is by the default rules. `blocked` moves
+    -- it to the Blocked folder.
+    arrival            TEXT    CHECK (arrival IN ('inbox', 'digest', 'filtered',
+                                                  'blocked')),
     -- The digest `arrival = 'digest'` names, as a `[[focus.digests]]` rule
     -- with one `from:` query per address would write it. The name is the one
     -- the held mail and the deliveries are filed under.
@@ -1280,14 +1385,16 @@ CREATE TABLE filter_decisions (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     reason      TEXT    NOT NULL
                         CHECK (reason IN ('spam', 'promotion', 'notification',
-                                          'receipt', 'shipping', 'social')),
+                                          'receipt', 'shipping', 'social', 'chosen')),
     -- Shown after the reason, "notification · Forge": a sender's or a
     -- list's name, or NULL when there is none to show.
     source      TEXT,
     -- Which layer decided: the message's headers, the shipped senders
-    -- table, the server's `$Junk`, or the person's model (milestone 2).
+    -- table, the server's `$Junk`, the person's model (milestone 2), or the
+    -- person's own choice on a contact (Filtered out).
     layer       TEXT    NOT NULL
-                        CHECK (layer IN ('header', 'senders', 'server', 'model')),
+                        CHECK (layer IN ('header', 'senders', 'server', 'model',
+                                         'contact')),
     -- When. Local midnight bounds "filtered today".
     decided_at  INTEGER NOT NULL,
     -- When the person restored the message to the inbox (`R`, FR-116): it
@@ -1386,7 +1493,12 @@ CREATE TABLE mailboxes (
     last_synced_at     INTEGER,
     -- Created here and not yet on the server (ADR 0050): discovery must not
     -- retire it, and a move into it waits for its create.
-    pending_create     INTEGER NOT NULL DEFAULT 0
+    pending_create     INTEGER NOT NULL DEFAULT 0,
+    -- The path the server still has while a rename is queued (ADR 0050):
+    -- discovery matches the folder by it until the rename lands.
+    pending_rename     TEXT,
+    -- Hidden until the server agrees it is gone (ADR 0050).
+    pending_delete     INTEGER NOT NULL DEFAULT 0
 );
 
 -- Focus's markers (spec 007): what a conversation's row calls out, at most
@@ -1669,6 +1781,16 @@ CREATE TABLE operation_queue (
     updated_at           INTEGER NOT NULL
 );
 
+CREATE TABLE proposals (
+    id              INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id      INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    query           TEXT    NOT NULL,
+    proposed_count  INTEGER NOT NULL,
+    created_at      INTEGER NOT NULL,
+    state           TEXT    NOT NULL DEFAULT 'waiting'
+                            CHECK (state IN ('waiting', 'accepted', 'dismissed'))
+);
+
 CREATE TABLE recipients (
     id          INTEGER PRIMARY KEY AUTOINCREMENT,
     message_id  INTEGER REFERENCES messages(id) ON DELETE CASCADE,
@@ -1813,7 +1935,8 @@ CREATE TABLE threads (
     has_attachments  INTEGER NOT NULL DEFAULT 0,
     is_flagged       INTEGER NOT NULL DEFAULT 0,
     first_at         INTEGER NOT NULL DEFAULT 0,
-    last_at          INTEGER NOT NULL DEFAULT 0
+    last_at          INTEGER NOT NULL DEFAULT 0,
+    kept_count       INTEGER NOT NULL DEFAULT 0
 );
 
 CREATE TABLE unsubscribe_activations (
@@ -1988,6 +2111,8 @@ CREATE INDEX idx_operation_queue_target ON operation_queue (target_kind, target_
 -- 'pending' or 'in_flight' among a table that also keeps every settled row
 -- for the undo window. Without this the batch read all of them, per batch.
 CREATE INDEX idx_operation_queue_state ON operation_queue (state, op_type);
+
+CREATE INDEX idx_proposals_waiting ON proposals (state, account_id);
 
 CREATE INDEX idx_recipients_address ON recipients (address_id, kind);
 

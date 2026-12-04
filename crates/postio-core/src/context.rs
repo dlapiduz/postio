@@ -16,8 +16,6 @@ pub enum Context {
     /// messages inside the stack.
     Conversation,
     Reader,
-    /// One context either way: the composer is the same widget reparented
-    /// (`CommandId::DetachComposer`).
     Composer,
     Search,
     Palette,
@@ -53,6 +51,13 @@ pub enum Context {
     Source,
     Calendar,
     CalendarWindow,
+    CalendarsPopover,
+    CalendarConflict,
+    /// Its own, so the chord that popped the composer out (`pop_out`) brings it back in here.
+    ComposerWindow,
+    Proposal,
+    /// Not the picker's context, which already gives each digit to `picker_choose_n`.
+    TablePicker,
 }
 
 impl Context {
@@ -82,6 +87,11 @@ impl Context {
         Context::Source,
         Context::Calendar,
         Context::CalendarWindow,
+        Context::CalendarsPopover,
+        Context::CalendarConflict,
+        Context::ComposerWindow,
+        Context::Proposal,
+        Context::TablePicker,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -108,6 +118,11 @@ impl Context {
             Context::Source => "source",
             Context::Calendar => "calendar",
             Context::CalendarWindow => "calendar_window",
+            Context::CalendarsPopover => "calendars_popover",
+            Context::CalendarConflict => "calendar_conflict",
+            Context::ComposerWindow => "composer_window",
+            Context::Proposal => "proposal",
+            Context::TablePicker => "table_picker",
         }
     }
 

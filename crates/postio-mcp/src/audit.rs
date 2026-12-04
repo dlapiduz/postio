@@ -10,6 +10,8 @@ pub struct Access {
     pub messages: Vec<i64>,
     pub drafts: Vec<i64>,
     pub labels: Vec<i64>,
+    pub proposals: Vec<i64>,
+    pub count: Option<u64>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -74,6 +76,8 @@ impl Audit {
             "messages": access.messages,
             "drafts": access.drafts,
             "labels": access.labels,
+            "proposals": access.proposals,
+            "count": access.count,
             "outcome": outcome.as_str(),
         });
         let written = (|| {

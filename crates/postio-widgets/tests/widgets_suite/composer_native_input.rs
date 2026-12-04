@@ -217,7 +217,7 @@ pub fn a_typed_sequence_converts_in_place() {
 pub fn a_composer_command_reaches_its_intent() {
     let window = Window::default();
     window.present();
-    let composer = composer::install_native(&window);
+    let composer = composer::install(&window);
     let mut draft = Draft::new(AccountId::new(1));
     draft.body = MessageBody {
         text: Some("hello".into()),

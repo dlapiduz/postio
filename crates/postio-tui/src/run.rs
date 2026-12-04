@@ -250,6 +250,21 @@ async fn main_loop(
     let (inputs, arriving) = async_channel::unbounded::<Input>();
     let (drafts, draft_jobs) = async_channel::unbounded::<Effect>();
     let writer = tokio::spawn(write_drafts(client.clone(), draft_jobs, inputs.clone()));
+    let ticks = inputs.clone();
+    tokio::spawn(async move {
+        let mut every = tokio::time::interval(std::time::Duration::from_secs(60));
+        loop {
+            every.tick().await;
+            if let Some(cycle) = desktop_hour_cycle().await
+                && ticks.send(Input::HourCycle(cycle)).await.is_err()
+            {
+                break;
+            }
+            if ticks.send(Input::ClockTick).await.is_err() {
+                break;
+            }
+        }
+    });
     let senders = Senders {
         inputs,
         drafts,
@@ -1227,8 +1242,7 @@ fn draw<W: io::Write>(
         terminal.backend_mut(),
         crossterm::terminal::BeginSynchronizedUpdate
     )?;
-    terminal
-        .draw(|frame| hits = crate::view::draw(frame, app, theme, jiff::ZonedDateTime::now()))?;
+    terminal.draw(|frame| hits = crate::view::draw(frame, app, theme, postio_ui::clock::now()))?;
     crossterm::execute!(
         terminal.backend_mut(),
         crossterm::terminal::EndSynchronizedUpdate
@@ -1251,6 +1265,13 @@ mod tests {
         assert!(said.contains("postio-store reset"), "{said}");
         assert!(said.contains("add your accounts again"), "{said}");
         assert!(!said.contains("keeping your accounts"), "{said}");
+    }
+
+    #[test]
+    fn gsettings_says_the_desktop_s_clock_quoted() {
+        use postio_ui::times::HourCycle;
+        assert_eq!(super::hour_cycle_said("'12h'\n"), HourCycle::Twelve);
+        assert_eq!(super::hour_cycle_said("'24h'\n"), HourCycle::TwentyFour);
     }
 
     #[derive(Clone, Default)]
@@ -1374,5 +1395,28 @@ mod waits {
         say(Waiting::Keyring);
         say(Waiting::Store);
         assert_eq!(*said.borrow(), ["Opening your mailbox…"]);
+    }
+}
+
+async fn desktop_hour_cycle() -> Option<postio_ui::times::HourCycle> {
+    let asked = tokio::task::spawn_blocking(|| {
+        std::process::Command::new("gsettings")
+            .args(["get", "org.gnome.desktop.interface", "clock-format"])
+            .stderr(std::process::Stdio::null())
+            .output()
+    })
+    .await
+    .ok()?
+    .ok()?;
+    asked
+        .status
+        .success()
+        .then(|| hour_cycle_said(&String::from_utf8_lossy(&asked.stdout)))
+}
+
+fn hour_cycle_said(said: &str) -> postio_ui::times::HourCycle {
+    match said.trim().trim_matches('\'') {
+        "12h" => postio_ui::times::HourCycle::Twelve,
+        _ => postio_ui::times::HourCycle::TwentyFour,
     }
 }

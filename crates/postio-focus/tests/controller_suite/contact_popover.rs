@@ -59,6 +59,7 @@ impl Rows for List {
                 marker: None,
                 copies: Vec::new(),
                 muted: None,
+                blocked: false,
             })
         })
     }
@@ -204,11 +205,51 @@ fn the_arrows_change_where_mail_arrives_at_once_and_stop_at_the_ends() {
 
     let effects = run(&mut focus, CommandId::ContactArrivalNext);
     assert_eq!(on(&drawn(&effects).unwrap()), ["Filtered out"]);
-    let effects = run(&mut focus, CommandId::ContactArrivalNext);
-    assert!(asks(&effects).is_empty(), "{effects:?}");
-
     let effects = run(&mut focus, CommandId::ContactArrivalPrev);
     assert_eq!(on(&drawn(&effects).unwrap()), ["Digest"]);
+
+    let mut focus = ready();
+    let _ = open(&mut focus, Some(ContactArrival::Blocked));
+    let effects = run(&mut focus, CommandId::ContactArrivalNext);
+    assert!(
+        asks(&effects).is_empty(),
+        "Blocked is the line's end: {effects:?}"
+    );
+}
+
+#[test]
+fn blocking_puts_the_popover_away_and_moves_what_they_already_sent_at_once() {
+    let mut focus = ready();
+    let view = open(&mut focus, Some(ContactArrival::Filtered));
+    assert_eq!(
+        view.arrival.last().map(|option| option.label.as_str()),
+        Some("Blocked")
+    );
+
+    let effects = run(&mut focus, CommandId::ContactArrivalNext);
+    assert!(
+        matches!(
+            &asks(&effects)[..],
+            [
+                (_, Request::Post(Command::ContactSetArrival { address, arrival })),
+                (_, Request::Post(Command::BlockSweep { address: swept })),
+            ] if address == "ada@example.com"
+                && swept == "ada@example.com"
+                && *arrival == Some(ContactArrival::Blocked)
+        ),
+        "the block and the move are made at once: {effects:?}"
+    );
+    let intents = shown(&effects);
+    assert!(
+        intents.contains(&Intent::CloseSurface(SurfaceKind::ContactPopover)),
+        "{intents:?}"
+    );
+    assert!(
+        !intents
+            .iter()
+            .any(|intent| matches!(intent, Intent::Confirm(_))),
+        "nothing is asked: {intents:?}"
+    );
 }
 
 #[test]
@@ -510,6 +551,37 @@ fn a_change_to_the_people_while_it_is_up_asks_about_the_sender_again() {
             .iter()
             .any(|(_, request)| matches!(request, Request::ContactGlance { address, .. } if address == "ada@example.com")),
         "{effects:?}"
+    );
+}
+
+#[test]
+fn a_late_read_does_not_undo_the_arrow_pressed_after_it_was_asked() {
+    let mut focus = ready();
+    let _ = open(&mut focus, None);
+    let _ = run(&mut focus, CommandId::ContactArrivalNext);
+    let effects = focus.handle(Input::Event(postio_core::Event::ContactsChanged {
+        names_changed: false,
+    }));
+    let [(ticket, Request::ContactGlance { stamp, .. })] = asks(&effects)[..] else {
+        panic!("the change is read again: {effects:?}");
+    };
+    let _ = run(&mut focus, CommandId::ContactArrivalNext);
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ContactGlance {
+                stamp,
+                glance: Ok(Some(Box::new(ada(Some(ContactArrival::Digest))))),
+            },
+        ),
+        &List,
+    );
+    let effects = run(&mut focus, CommandId::ContactArrivalNext);
+    assert!(
+        asks(&effects)
+            .iter()
+            .any(|(_, request)| matches!(request, Request::Post(Command::BlockSweep { .. }))),
+        "the third arrow reaches Blocked: {effects:?}"
     );
 }
 

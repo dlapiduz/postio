@@ -20,11 +20,7 @@ async fn local(connection: &Connection) -> (Account, Mailbox) {
 }
 
 fn message(account: &Account, mailbox: &Mailbox, uid: u32, subject: &str) -> Message {
-    let mut message = Message::new(
-        account.id,
-        mailbox.id,
-        postio_model::chrono_bridge::to_timestamp(chrono::Utc::now()),
-    );
+    let mut message = Message::new(account.id, mailbox.id, jiff::Timestamp::now());
     message.subject = Some(subject.to_string());
     message.from = vec![EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")];
     message.to = vec![EmailAddress::new(Some("Bob"), "bob@example.com")];

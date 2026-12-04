@@ -7,6 +7,7 @@ pub enum Section {
     Accounts,
     /// Kept in the store, not `config.toml`; the terminal has no pane.
     Contacts,
+    Calendars,
     Filtering,
     Filters,
     Composing,
@@ -40,9 +41,10 @@ impl Group {
 }
 
 impl Section {
-    pub const ALL: [Section; 11] = [
+    pub const ALL: [Section; 12] = [
         Section::Accounts,
         Section::Contacts,
+        Section::Calendars,
         Section::Filtering,
         Section::Filters,
         Section::Composing,
@@ -58,6 +60,7 @@ impl Section {
         match self {
             Section::Accounts
             | Section::Contacts
+            | Section::Calendars
             | Section::Filtering
             | Section::Filters
             | Section::Composing => Group::Mail,
@@ -78,6 +81,7 @@ impl Section {
             Section::Keyboard => "keys",
             Section::Accounts => "accounts",
             Section::Contacts => "contacts",
+            Section::Calendars => "calendars",
             Section::Filtering => "focus",
             Section::Sync => "sync",
             Section::Filters => "saved_searches",
@@ -92,11 +96,12 @@ impl Section {
         match self {
             Section::Accounts => "Accounts",
             Section::Contacts => crate::contacts_settings::TITLE,
+            Section::Calendars => crate::calendar::settings::TITLE,
             Section::Filtering => "Filtering",
             Section::Filters => "Saved searches",
             Section::Composing => "Composing",
             Section::Appearance => "Appearance",
-            Section::Keyboard => "Keyboard",
+            Section::Keyboard => crate::shortcuts::TITLE,
             Section::Sync => "Sync & storage",
             Section::Privacy => "Privacy",
             Section::Agents => crate::agent_access::TITLE,
@@ -108,13 +113,16 @@ impl Section {
         match self {
             Section::Accounts => "Every account this installation signs in to.",
             Section::Contacts => crate::contacts_settings::DESCRIPTION,
+            Section::Calendars => crate::calendar::settings::DESCRIPTION,
             Section::Filtering => "Spam and updates, archived as they arrive, with a reason.",
             Section::Filters => {
                 "Saved searches, and which of them are pinned across the command bar."
             }
             Section::Composing => "Signatures, and where one goes when a quote sits under it.",
             Section::Appearance => "How the message list is drawn, and how much of it fits.",
-            Section::Keyboard => "Every command and the key that runs it.",
+            Section::Keyboard => {
+                "Every command and its keys. Click a key, or press Return on it, to change it."
+            }
             Section::Sync => "When mail syncs, and what the local store keeps.",
             Section::Privacy => "What Postio will not do without being asked.",
             Section::Agents => crate::agent_access::DESCRIPTION,
@@ -131,6 +139,9 @@ impl Section {
                 "contacts people suggestions save automatically signature duplicates merge \
                  newsletter list automated kind address book sync"
             }
+            Section::Calendars => {
+                "calendars calendar events show hide default work hours outside new event"
+            }
             Section::Filtering => {
                 "filtering filtered spam promotion notification receipt shipping social \
                  automated updates archive never pinned restore sweep marker"
@@ -138,12 +149,26 @@ impl Section {
             Section::Filters => "saved search query pinned command bar filter",
             Section::Composing => "signature reply forward quote compose",
             Section::Appearance => "theme dark light density row height avatars hover font",
-            Section::Keyboard => "key binding shortcut rebind keys chord",
+            Section::Keyboard => "keyboard key binding shortcuts rebind keys chord sequence",
             Section::Sync => "sync idle poll interval storage index attachments notify size",
             Section::Privacy => "remote images trackers unsubscribe read receipts connections",
             Section::Agents => "agents ai mcp assistant model shared access revoke log activity",
             Section::ConfigFile => "toml file text editor raw",
         }
+    }
+
+    pub fn names(self, query: &str) -> bool {
+        let haystack = format!(
+            "{} {} {}",
+            self.label(),
+            self.description(),
+            self.keywords()
+        )
+        .to_lowercase();
+        query
+            .to_lowercase()
+            .split_whitespace()
+            .all(|word| haystack.contains(word))
     }
 
     /// Focus honours none of Appearance's `[ui]` keys, so a control there would change nothing
@@ -164,7 +189,7 @@ impl Section {
         match self {
             // Not `[accounts]`: #470 retired that table, and a footer naming it sends people to a
             // file that does not describe their account.
-            Section::Accounts | Section::Contacts => None,
+            Section::Accounts | Section::Contacts | Section::Calendars => None,
             Section::Filtering => Some("[focus]"),
             Section::Filters => Some("[saved_searches]"),
             Section::Composing => Some("[compose]"),
@@ -181,6 +206,7 @@ impl Section {
         match self {
             Section::Accounts => "accounts are in the encrypted store, not in config.toml",
             Section::Contacts => crate::contacts_settings::STORED_IN,
+            Section::Calendars => crate::calendar::settings::STORED_IN,
             Section::Filtering => "[focus] in config.toml · applied live",
             Section::Filters => "[saved_searches] in config.toml · applied live",
             Section::Composing => "[compose] in config.toml · applied live",
@@ -288,6 +314,7 @@ mod tests {
             [
                 Section::Accounts,
                 Section::Contacts,
+                Section::Calendars,
                 Section::Filtering,
                 Section::Filters,
                 Section::Composing,
@@ -301,7 +328,12 @@ mod tests {
         assert!(
             Section::ALL
                 .into_iter()
-                .filter(|section| !matches!(section, Section::Contacts | Section::Agents))
+                .filter(|section| {
+                    !matches!(
+                        section,
+                        Section::Contacts | Section::Calendars | Section::Agents
+                    )
+                })
                 .all(|section| section.shown_in(postio_core::Frontend::Terminal)),
             "the terminal shows the other nine: filtering runs while it has the store"
         );
@@ -403,11 +435,15 @@ idle = true
     }
 
     #[test]
-    fn every_section_that_owns_a_table_names_one_and_the_four_that_do_not_say_so() {
+    fn every_section_that_owns_a_table_names_one_and_the_five_that_do_not_say_so() {
         for section in Section::ALL {
             match section {
-                // Accounts and Contacts keep their state in the store, not in `config.toml` (#470).
-                Section::Accounts | Section::Contacts | Section::Privacy | Section::ConfigFile => {
+                // Kept in the store, not in `config.toml` (#470).
+                Section::Accounts
+                | Section::Contacts
+                | Section::Calendars
+                | Section::Privacy
+                | Section::ConfigFile => {
                     assert_eq!(
                         section.table(),
                         None,

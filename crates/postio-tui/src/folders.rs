@@ -17,6 +17,8 @@ pub enum Step {
     Filter,
     Go(u64),
     Run(CommandId),
+    Verb { token: u64, verb: CommandId },
+    Rename { token: u64, name: String },
 }
 
 #[derive(Debug)]
@@ -26,6 +28,7 @@ pub struct Folders {
     from: Focus,
     entries: Vec<(u64, Entry)>,
     held: Option<KeyEvent>,
+    renaming: Option<(u64, tui_input::Input)>,
 }
 
 impl Folders {
@@ -36,6 +39,7 @@ impl Folders {
             from,
             entries,
             held: None,
+            renaming: None,
         }
     }
 
@@ -77,6 +81,18 @@ impl Folders {
         }
     }
 
+    pub fn rename(&mut self, token: u64, name: &str) {
+        if let Some(at) = self.entries.iter().position(|(each, _)| *each == token) {
+            self.selected = at;
+            self.renaming = Some((token, tui_input::Input::new(name.to_owned())));
+        }
+    }
+
+    pub fn renaming(&self) -> Option<(u64, &str, usize)> {
+        let (token, field) = self.renaming.as_ref()?;
+        Some((*token, field.value(), field.cursor()))
+    }
+
     pub fn wheel(&mut self, down: bool) {
         let last = self.entries.len().saturating_sub(1);
         self.selected = if down {
@@ -89,6 +105,37 @@ impl Folders {
     /// With nothing typed, `g` and the key after it are the keymap's own:
     /// `g a` goes to the archive from here as from the list.
     pub fn key(&mut self, key: &KeyEvent, keys: &mut Keys) -> Step {
+        if let Some((token, field)) = self.renaming.as_mut() {
+            let token = *token;
+            return match key.code {
+                KeyCode::Esc => {
+                    self.renaming = None;
+                    Step::Stay
+                }
+                KeyCode::Enter => {
+                    let name = field.value().to_owned();
+                    self.renaming = None;
+                    self.filter = tui_input::Input::new(name.trim().to_owned());
+                    Step::Rename { token, name }
+                }
+                _ => {
+                    field.handle_event(&crossterm::event::Event::Key(*key));
+                    Step::Stay
+                }
+            };
+        }
+        if matches!(key.code, KeyCode::F(_))
+            && let Outcome::Command(id) = keys.press(key, KeyContext::Sidebar, false)
+            && let Ok(verb @ (CommandId::RenameFolder | CommandId::DeleteFolder)) = id.parse()
+        {
+            return match self.entries.get(self.chosen()) {
+                Some((token, _)) => Step::Verb {
+                    token: *token,
+                    verb,
+                },
+                None => Step::Stay,
+            };
+        }
         let typing = !self.filter.value().is_empty();
         let outcome = keys.press(key, KeyContext::Search, typing);
         if let Outcome::Command(id) = &outcome

@@ -744,6 +744,67 @@ fn shift_tab_on_a_nested_item_carries_the_items_after_it() {
 }
 
 #[test]
+fn enter_on_a_code_blocks_second_empty_last_line_leaves_it() {
+    let code = |text: &str| Block::Code {
+        language: None,
+        text: text.into(),
+    };
+    let inside = apply(
+        &doc(vec![code("x\n")]),
+        &caret(&[0], 2),
+        EditIntent::SplitBlock,
+    );
+    assert_eq!(
+        inside.document,
+        doc(vec![code("x\n\n")]),
+        "one blank line is code"
+    );
+    let out = apply(
+        &doc(vec![code("x\n\n"), p("after")]),
+        &caret(&[0], 3),
+        EditIntent::SplitBlock,
+    );
+    assert_eq!(out.document, doc(vec![code("x"), p(""), p("after")]));
+    assert_eq!(out.selection, caret(&[1], 0));
+    let middle = apply(
+        &doc(vec![code("x\n\ny")]),
+        &caret(&[0], 2),
+        EditIntent::SplitBlock,
+    );
+    assert_eq!(
+        middle.document,
+        doc(vec![code("x\n\n\ny")]),
+        "blank lines inside the code stay code"
+    );
+}
+
+#[test]
+fn toggling_a_task_marks_its_item_done_and_back_and_a_plain_item_not_at_all() {
+    use postio_body::Task;
+    let tasks = doc(vec![ul(vec![
+        ListItem::task(Task::Open, vec![p("milk")]),
+        li(vec![p("plain")]),
+    ])]);
+    let done = apply(&tasks, &caret(&[0, 0, 0], 2), EditIntent::ToggleTask);
+    assert_eq!(
+        done.document,
+        doc(vec![ul(vec![
+            ListItem::task(Task::Done, vec![p("milk")]),
+            li(vec![p("plain")]),
+        ])])
+    );
+    assert_eq!(done.selection, caret(&[0, 0, 0], 2), "the caret stays");
+    let open = apply(
+        &done.document,
+        &caret(&[0, 0, 0], 0),
+        EditIntent::ToggleTask,
+    );
+    assert_eq!(open.document, tasks);
+    let plain = apply(&tasks, &caret(&[0, 1, 0], 0), EditIntent::ToggleTask);
+    assert_eq!(plain.document, tasks, "a plain item has no box to tick");
+}
+
+#[test]
 fn a_rule_goes_after_the_text_with_a_line_for_the_caret() {
     let at_end = apply(
         &doc(vec![p("abc")]),
@@ -759,10 +820,85 @@ fn a_rule_goes_after_the_text_with_a_line_for_the_caret() {
     );
     assert_eq!(
         empty.document,
-        doc(vec![Block::Rule, p("next")]),
-        "an empty line becomes the rule"
+        doc(vec![Block::Rule, p(""), p("next")]),
+        "an empty line becomes the rule, and the caret never lands in the words after it"
     );
     assert_eq!(empty.selection, caret(&[1], 0));
+    let blank_after = apply(
+        &doc(vec![p(""), p("")]),
+        &caret(&[0], 0),
+        EditIntent::InsertRule,
+    );
+    assert_eq!(
+        blank_after.document,
+        doc(vec![Block::Rule, p("")]),
+        "an empty line after it is the caret's"
+    );
+}
+
+#[test]
+fn a_rule_in_code_goes_after_the_block_and_leaves_the_code_whole() {
+    let code = Block::Code {
+        language: None,
+        text: "let x = 1;".into(),
+    };
+    let ruled = apply(
+        &doc(vec![code.clone()]),
+        &caret(&[0], 4),
+        EditIntent::InsertRule,
+    );
+    assert_eq!(ruled.document, doc(vec![code, Block::Rule, p("")]));
+    assert_eq!(ruled.selection, caret(&[2], 0));
+}
+
+#[test]
+fn normal_text_takes_the_heading_off_every_selected_block() {
+    let headed = doc(vec![
+        h(HeadingLevel::Two, "one"),
+        p("two"),
+        h(HeadingLevel::Four, "three"),
+    ]);
+    let plain = apply(&headed, &span((&[0], 1), (&[2], 2)), EditIntent::NormalText);
+    assert_eq!(plain.document, doc(vec![p("one"), p("two"), p("three")]));
+    let one = apply(&headed, &caret(&[2], 0), EditIntent::NormalText);
+    assert_eq!(
+        one.document.blocks[2],
+        p("three"),
+        "a caret's block, and no other"
+    );
+    assert_eq!(one.document.blocks[0], headed.blocks[0]);
+}
+
+#[test]
+fn clear_formatting_drops_marks_and_links_from_the_selection_or_the_caret_line() {
+    let href = Href::parse("https://example.com/").unwrap();
+    let marked = doc(vec![Block::Paragraph(vec![
+        strong("big"),
+        t(" "),
+        Inline::Link {
+            href,
+            inlines: vec![t("site")],
+        },
+    ])]);
+    let whole_line = apply(&marked, &caret(&[0], 1), EditIntent::ClearFormatting);
+    assert_eq!(whole_line.document, doc(vec![p("big site")]));
+    let part = apply(
+        &marked,
+        &span((&[0], 0), (&[0], 2)),
+        EditIntent::ClearFormatting,
+    );
+    assert_eq!(
+        part.document.blocks[0],
+        Block::Paragraph(vec![
+            t("bi"),
+            strong("g"),
+            t(" "),
+            Inline::Link {
+                href: Href::parse("https://example.com/").unwrap(),
+                inlines: vec![t("site")],
+            },
+        ])
+    );
 }
 
 #[test]
@@ -905,6 +1041,23 @@ fn a_line_prefix_becomes_its_block_in_one_call() {
 }
 
 #[test]
+fn a_box_typed_at_the_start_of_a_bullet_item_makes_that_item_a_task() {
+    use postio_body::Task;
+    let edited = convert(
+        doc(vec![bullets(&["[ ] "])]),
+        caret(&[0, 0, 0], 4),
+        4,
+        postio_body::ConversionKind::Task(Task::Open),
+    );
+    assert_eq!(
+        edited.document,
+        doc(vec![ul(vec![ListItem::task(Task::Open, vec![p("")])])]),
+        "the item gets the box; no list is nested inside it"
+    );
+    assert_eq!(edited.selection, caret(&[0, 0, 0], 0));
+}
+
+#[test]
 fn a_prefix_inside_a_list_of_its_kind_stays_typed() {
     let start = doc(vec![bullets(&["- "])]);
     let edited = convert(
@@ -1010,6 +1163,33 @@ fn a_line_complete_sequence_becomes_a_rule_a_code_block_or_a_heading_over_its_li
         doc(vec![h(HeadingLevel::One, "Title"), p("")])
     );
     assert_eq!(setext.selection, caret(&[1], 0));
+
+    let under = convert(
+        doc(vec![p("Plan"), p("===")]),
+        caret(&[1], 3),
+        3,
+        K::Setext(HeadingLevel::One),
+    );
+    assert_eq!(
+        under.document,
+        doc(vec![h(HeadingLevel::One, "Plan"), p("")]),
+        "the paragraph above is the heading and the === line is gone"
+    );
+    assert_eq!(under.selection, caret(&[1], 0));
+    let alone = doc(vec![p("===")]);
+    assert_eq!(
+        apply(
+            &alone,
+            &caret(&[0], 3),
+            EditIntent::Convert(postio_body::Conversion {
+                trigger_len: 3,
+                kind: K::Setext(HeadingLevel::One)
+            })
+        )
+        .document,
+        alone,
+        "with no paragraph above there is nothing to head"
+    );
 }
 
 #[test]
@@ -1411,4 +1591,33 @@ fn a_copy_is_the_selected_part_of_the_document() {
     );
     let inside = postio_body::slice(&start, &span((&[2], 1), (&[2], 3)));
     assert_eq!(inside, doc(vec![Block::Paragraph(vec![strong("ol")])]));
+}
+
+#[test]
+fn a_code_block_takes_a_language_and_gives_it_back_and_nothing_else_has_one() {
+    let code = |language: Option<&str>| Block::Code {
+        language: language.and_then(postio_body::Language::parse),
+        text: "let x = 1;".to_owned(),
+    };
+    let rust = postio_body::Language::parse("rust");
+    let named = apply(
+        &doc(vec![code(None)]),
+        &caret(&[0], 3),
+        EditIntent::SetLanguage(rust.clone()),
+    );
+    expect(&named, vec![code(Some("rust"))], caret(&[0], 3));
+    assert_eq!(named.join, Join::New, "naming the language is its own step");
+    let cleared = apply(
+        &doc(vec![code(Some("rust"))]),
+        &caret(&[0], 0),
+        EditIntent::SetLanguage(None),
+    );
+    expect(&cleared, vec![code(None)], caret(&[0], 0));
+    let paragraph = apply(
+        &doc(vec![p("prose")]),
+        &caret(&[0], 2),
+        EditIntent::SetLanguage(rust),
+    );
+    assert!(paragraph.changed.is_empty(), "prose has no language");
+    assert_eq!(paragraph.document, doc(vec![p("prose")]));
 }

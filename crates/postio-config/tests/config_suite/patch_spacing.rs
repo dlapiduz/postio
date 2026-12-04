@@ -1,5 +1,3 @@
-use std::collections::BTreeMap;
-
 use postio_config::{
     ComposeConfig, Config, ReaderConfig, SyncConfig, patch_compose, patch_keys, patch_reader,
     patch_sync, patch_ui,
@@ -23,8 +21,8 @@ fn every_pane_s_section_is_set_off_by_a_blank_line() {
     assert_eq!(crowded_headers(&starter), Vec::<String>::new(), "{starter}");
 
     let defaults = Config::default();
-    let mut keys = BTreeMap::new();
-    keys.insert("archive".to_owned(), "e".to_owned());
+    let mut keys = postio_config::KeyBindings::default();
+    keys.set("archive", "e");
     let mut text = starter;
     text = patch_compose(&text, &ComposeConfig::default()).expect("compose");
     text = patch_sync(&text, &SyncConfig::default()).expect("sync");

@@ -148,11 +148,9 @@ fn attribute_value(tag: &str, name: &str) -> Option<String> {
     Some(tag[start..end].to_owned())
 }
 
-/// The caret line is a `Break` paragraph, since `parse` narrows an empty one away on the first
-/// editor round trip.
 pub fn quoted_reply(source: &Quoted, attribution: &str) -> Document {
     let mut blocks = vec![
-        Block::Paragraph(vec![Inline::Break]),
+        Block::Paragraph(Vec::new()),
         Block::Paragraph(vec![Inline::Text(attribution.to_owned())]),
     ];
     if !source.is_empty() {
@@ -172,7 +170,7 @@ pub fn forwarded(source: &Quoted, header_lines: &[String]) -> Document {
         }
         header.push(Inline::Text(line.clone()));
     }
-    let mut blocks = vec![Block::Paragraph(vec![Inline::Break])];
+    let mut blocks = vec![Block::Paragraph(Vec::new())];
     if !header.is_empty() {
         blocks.push(Block::Paragraph(header));
     }
@@ -472,4 +470,25 @@ pub fn source_document(source: &postio_model::Message) -> Document {
         (None, Some(text)) => Document::from_text(text),
         (None, None) => Document::new(),
     }
+}
+
+/// The end of the person's own words: above an attribution or forward header, a signature, a quote.
+pub fn resume_at(document: &Document) -> crate::DocPosition {
+    let projection = crate::project(document, None);
+    let blocks = &document.blocks;
+    let Some(quote) = blocks
+        .iter()
+        .position(|block| matches!(block, Block::Quoted(_)))
+    else {
+        return projection.position_of(projection.len());
+    };
+    let above = match existing_signature(&blocks[..quote]) {
+        Some(signature) if signature.end == quote => signature.start,
+        _ => quote,
+    };
+    let Some(heading) = above.checked_sub(1).filter(|&at| at > 0) else {
+        return crate::DocPosition::new([0], 0);
+    };
+    let at = projection.offset_of(&crate::DocPosition::new([heading as u32], 0));
+    projection.position_of(at.saturating_sub(1))
 }

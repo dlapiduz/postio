@@ -86,3 +86,12 @@ pub fn message_body(document: &Document) -> postio_model::MessageBody {
         html: (!document.is_plain_text()).then(|| harden(&document.to_html())),
     }
 }
+
+/// Inverse of [`message_body`]: its HTML when there is one (ADR 0004 Q3), else its flowed text.
+pub fn draft_document(body: &postio_model::MessageBody) -> Document {
+    match (&body.html, &body.text) {
+        (Some(html), _) => crate::parse(html),
+        (None, Some(text)) => Document::from_flowed_text(text),
+        (None, None) => Document::new(),
+    }
+}

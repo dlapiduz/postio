@@ -53,16 +53,14 @@ struct ReaderEgressTests {
     /// fetched" that passes because nothing could have been fetched is the
     /// exact shape that stops protecting anything. Hence `#require` rather
     /// than `#expect` — a run whose document never rendered has proved
-    /// nothing, and should say that instead of reporting a zero it came by
-    /// honestly.
+    /// nothing, and should say that instead of reporting a zero it came by honestly.
     ///
     /// POSTIO-FIXED-DEADLINE: the grace period *after* the load is the
     /// subject. An image fetch is dispatched during layout and lands a moment
     /// after the document itself is done, so at that point there is nothing
     /// left to wait *for* — the window is spent in full whatever the result,
     /// to give a fetch that must not happen every chance to happen.
-    /// Shortening it would weaken these cases; lengthening it would only make
-    /// a passing run slower.
+    /// Shortening it would weaken these cases; lengthening it would only make a passing run slower.
     private func renderCompletely(
         _ html: String, configuration: WKWebViewConfiguration? = nil
     ) async throws {

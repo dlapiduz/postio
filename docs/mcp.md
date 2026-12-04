@@ -93,10 +93,10 @@ Any MCP client that launches a stdio server works the same way. If your
 | `add_label` | Puts a label on messages, making the label if it does not exist. Needs `"label"`. |
 | `remove_label` | Takes a label off messages. Needs `"label"`. |
 | `create_folder` | Makes a folder for `move_messages` to use. Needs `"folders"`. |
+| `propose_cleanup` | Files a search as a cleanup you review and decide on in Postio, at most ten waiting per account. Deletes nothing. Needs `"propose_cleanup"`. |
 
-There is no tool to send, forward, delete, flag or mark mail read. These
-tools do not exist, so no message can trick an agent into calling one.
-Reading a message does not mark it read.
+No tool sends, forwards, deletes, flags or marks mail read: these do not
+exist, so no message can trick an agent into calling one.
 
 ## Letting an agent organize mail
 
@@ -106,7 +106,7 @@ them on, account by account, with `actions`:
 ```toml
 [mcp.accounts."ada@example.com"]
 mailboxes = ["INBOX", "Archive", "Receipts"]
-actions = ["archive", "move", "label", "folders"]   # any of the four
+actions = ["archive", "move", "label", "folders", "propose_cleanup"]   # any of these
 ```
 
 Each tool does what the same key does in Postio: the change is made on
@@ -188,7 +188,7 @@ replaces it.
 Each tool call adds one line to `mcp-access.log`, in the same folder as
 Postio's store (`~/.local/share/postio/` on Linux, or
 `~/Library/Application Support/Postio/` on a Mac). Each line records the
-time, the tool, the ids of the accounts, folders, messages and drafts it
-touched, and whether the call was answered, refused or failed. The log never
+time, the tool, the ids of the accounts, folders, messages, drafts and
+proposals it touched, a proposal's count, and whether the call was answered, refused or failed. The log never
 contains a subject, an address, a body or the words of a search. Use
 `--audit <file>` to keep it somewhere else.

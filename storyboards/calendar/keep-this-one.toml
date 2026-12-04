@@ -1,0 +1,75 @@
+# A conflict is chosen field by field (spec 017 D16, screen 12): an event
+# changed here and on the server shows it on its card, `Return` opens the
+# table, `j` and `k` walk only the fields that differ, `h` and `l` choose a
+# side, Escape leaves the conflict standing, and `Return` saves the mix.
+#
+# Keys rather than commands, so it loads, and is red, before the table exists.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/017-calendar D16" }
+seed   = "small"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "g"
+
+[[step]]
+id      = "plan"
+key     = "e"
+check   = { app.focus.calendar.view = "plan", app.focus.calendar.cursor = "17:00 Dentist" }
+
+[[step]]
+key     = "k"
+
+[[step]]
+key     = "k"
+
+[[step]]
+key     = "k"
+
+[[step]]
+id      = "marked"
+key     = "k"
+check   = { app.focus.calendar.cursor = "12:30 Lunch with Ana" }
+expect  = "The ring is on Lunch with Ana, whose card says it was changed elsewhere too."
+
+[[step]]
+id      = "table"
+key     = "Return"
+check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places", app.focus.calendar.view = "plan" }
+expect  = "A dialog opens over the calendar: “Lunch with Ana changed in two places”, a line saying what happened, and a table of Time, Where, Notes, Reminder and Guests with On this computer and the demo account's side, changed on another device. Time and Notes differ and are bold; Time's own side is ringed and Notes' is theirs. Its buttons are Keep mine 1, Keep theirs 2 and Save the mix ↵."
+
+[[step]]
+id      = "theirs"
+key     = "l"
+check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places" }
+expect  = "Time's ring moves to the other side's time."
+
+[[step]]
+id      = "next"
+key     = "j"
+check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places" }
+expect  = "The cursor moves to Notes, skipping Where, which is the same on both sides."
+
+[[step]]
+id      = "left"
+key     = "Escape"
+check   = { app.focus.calendar.conflict = { absent = true }, app.focus.calendar.cursor = "12:30 Lunch with Ana", view = "calendar" }
+expect  = "The dialog closes and nothing changed: the card still says it was changed elsewhere too."
+
+[[step]]
+key     = "Return"
+check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places" }
+
+[[step]]
+id      = "mixed"
+key     = "h"
+check   = { app.focus.calendar.conflict = "Lunch with Ana changed in two places" }
+expect  = "The dialog comes back as it was left, and h rings this computer's empty Notes, so the time is theirs and the notes are mine: a real mix."
+
+[[step]]
+id      = "saved"
+key     = "Return"
+check   = { app.focus.calendar.conflict = { absent = true }, view = "calendar" }
+expect  = "The dialog closes and Lunch with Ana moves to the other side's time, 13:00 to 13:45, keeping this computer's empty notes; its card no longer says it changed elsewhere and keeps the ring."

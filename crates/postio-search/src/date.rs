@@ -30,6 +30,11 @@ pub fn parse_when(text: &str, now: ZonedDateTime) -> Option<ZonedDateTime> {
     when.resolve(now)
 }
 
+pub(crate) fn names_a_time(text: &str) -> Option<bool> {
+    let when = When::read(&pieces(text)?)?;
+    Some(when.time.is_some() || when.part.is_some() || when.span.is_some())
+}
+
 const MORNING: (u32, u32) = (8, 0);
 const AFTERNOON: (u32, u32) = (13, 0);
 const EVENING: (u32, u32) = (18, 0);

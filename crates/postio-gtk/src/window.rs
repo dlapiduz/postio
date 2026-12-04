@@ -56,6 +56,7 @@ type ReminderSink = Rc<dyn Fn(&postio_ui::notify::ReminderNotice)>;
 const STOP_DIALOG: &str = "focus-stop-digesting";
 
 const SWEEP_DIALOG: &str = "focus-sweep";
+const CONFIRM_DIALOG: &str = "focus-confirm";
 
 const RULES: &str = "rules";
 
@@ -71,6 +72,7 @@ const MAIL: &str = "mail";
 const LIST: &str = "list";
 const KEY_MAP: &str = "focus-key-map";
 const EMPTY: &str = "empty";
+const SKELETON: &str = "skeleton";
 
 mod imp {
     use super::*;
@@ -90,6 +92,8 @@ mod imp {
         pub pane: RefCell<Option<ListPane>>,
         pub chrome: RefCell<Option<Rc<Chrome>>>,
         pub client: RefCell<Option<Client>>,
+        pub print_export: RefCell<Option<std::path::PathBuf>>,
+        pub printed_pages: Cell<usize>,
         pub source: RefCell<Option<(MessageId, postio_widgets::source::SourceDialog)>>,
         pub waiting: Cell<Option<Waiting>>,
         pub waiting_since: Cell<Option<std::time::Instant>>,
@@ -124,6 +128,7 @@ mod imp {
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
         pub reading: RefCell<Option<Rc<crate::open::OpenMessage>>>,
+        pub last_heard_active: Cell<bool>,
         pub reading_pane: RefCell<Option<Rc<crate::reading_pane::ReadingPane>>>,
         pub split: RefCell<Option<gtk::Box>>,
         pub placement: Cell<postio_ui::focus_dialog::Placement>,
@@ -151,6 +156,7 @@ mod imp {
         pub config_path: RefCell<Option<std::path::PathBuf>>,
         pub timeline: RefCell<Option<postio_widgets::startup::Timeline>>,
         pub rules_view: RefCell<Option<Rc<crate::rules::RulesView>>>,
+        pub proposal: RefCell<Option<crate::proposal::ProposalDialog>>,
         pub rule_dialog: RefCell<Option<Rc<crate::rule_dialog::RuleDialog>>>,
         pub digest_window: RefCell<Option<Rc<crate::digest::DigestWindow>>>,
         pub filtered: RefCell<Option<Rc<crate::filtered::FilteredView>>>,
@@ -158,6 +164,7 @@ mod imp {
         pub calendar: RefCell<Option<Rc<crate::calendar::AgendaView>>>,
         pub calendar_size: Cell<(i32, i32)>,
         pub calendar_window: RefCell<Option<(adw::Window, Rc<crate::calendar::AgendaView>)>>,
+        pub composer_popped: Cell<bool>,
         pub results: RefCell<Option<Rc<crate::results::ResultsPane>>>,
         pub contacts_io: RefCell<Option<postio_ui::contacts_io::IoSheetView>>,
         pub contact_popover:
@@ -166,17 +173,18 @@ mod imp {
         pub pending_mailto: RefCell<Option<postio_model::mailto::Mailto>>,
         pub driven_picker: RefCell<Option<Rc<crate::controller_picker::ControllerPicker>>>,
         pub compose: RefCell<Option<Rc<crate::compose::Compose>>>,
-        pub warm: Cell<bool>,
         pub capture: RefCell<Option<Rc<crate::capture::CaptureSheet>>>,
         pub surfaces: RefCell<Vec<postio_focus::SurfaceKind>>,
         pub told_shown: Cell<Option<MessageId>>,
         pub adding_account: RefCell<Option<adw::Dialog>>,
+        pub in_calendar: Cell<bool>,
         pub start_syncing: RefCell<Option<Rc<dyn Fn()>>>,
         pub settings: RefCell<Option<Rc<crate::settings::Settings>>>,
         pub settings_seams: RefCell<Option<crate::settings::Seams>>,
         pub editor: RefCell<Option<super::Editor>>,
         pub compose_config: RefCell<postio_config::ComposeConfig>,
         pub zoom: Cell<Option<u16>>,
+        pub zoom_saves: RefCell<postio_ui::reader::zoom_saves::ZoomSaves>,
     }
 
     impl Default for FocusWindow {
@@ -196,6 +204,8 @@ mod imp {
                 pane: RefCell::default(),
                 chrome: RefCell::default(),
                 client: RefCell::default(),
+                print_export: RefCell::default(),
+                printed_pages: Cell::default(),
                 source: RefCell::default(),
                 waiting: Cell::default(),
                 waiting_since: Cell::default(),
@@ -224,6 +234,7 @@ mod imp {
                 list_or_empty: RefCell::default(),
                 empty: RefCell::default(),
                 reading: RefCell::default(),
+                last_heard_active: Cell::new(true),
                 reading_pane: RefCell::default(),
                 split: RefCell::default(),
                 placement: Cell::default(),
@@ -246,18 +257,19 @@ mod imp {
                 pending_link: RefCell::default(),
                 pending_mailto: RefCell::default(),
                 compose: RefCell::default(),
-                warm: Cell::default(),
                 filtered: RefCell::default(),
                 contacts: RefCell::default(),
                 calendar: RefCell::default(),
                 calendar_size: Cell::new((900, 700)),
                 calendar_window: RefCell::default(),
+                composer_popped: Cell::new(false),
                 results: RefCell::default(),
                 contacts_io: RefCell::default(),
                 contact_popover: RefCell::default(),
                 digest_window: RefCell::default(),
                 rule_dialog: RefCell::default(),
                 rules_view: RefCell::default(),
+                proposal: RefCell::default(),
                 config_path: RefCell::default(),
                 timeline: RefCell::default(),
                 notifier: RefCell::default(),
@@ -267,12 +279,14 @@ mod imp {
                 surfaces: RefCell::default(),
                 told_shown: Cell::default(),
                 adding_account: RefCell::default(),
+                in_calendar: Cell::default(),
                 start_syncing: RefCell::default(),
                 settings: RefCell::default(),
                 settings_seams: RefCell::default(),
                 editor: RefCell::default(),
                 compose_config: RefCell::default(),
                 zoom: Cell::default(),
+                zoom_saves: RefCell::default(),
             }
         }
     }
@@ -679,6 +693,11 @@ impl FocusWindow {
     /// The whole keyboard path in one call: a test presses a key through it without synthesizing a
     /// GDK event, which GTK4 gives no supported way to do.
     pub fn handle_key(&self, key: gdk::Key, state: gdk::ModifierType) -> glib::Propagation {
+        if self.key_context() == KeyContext::ComposerWindow
+            && let Some(compose) = self.compose()
+        {
+            return compose.composer().handle_key(key, state);
+        }
         // A picker at the row has the keyboard: its keys are the picker context's. The row menu has
         // it while up: Escape closes it, a verb's key runs that verb, and the arrows and Enter walk
         // and press its items as GTK does.
@@ -689,7 +708,7 @@ impl FocusWindow {
                     &chord,
                     KeyContext::List,
                     false,
-                    std::time::Instant::now(),
+                    postio_ui::clock::instant(),
                 ) {
                     Outcome::Command(id) => id.parse::<CommandId>().ok(),
                     _ => None,
@@ -708,8 +727,8 @@ impl FocusWindow {
                 glib::Propagation::Proceed
             };
         }
-        // A Keyboard row in Settings waiting for its key takes every key, Escape included, until it
-        // has one.
+        // A Shortcuts row waiting for its key, or asking to move one, takes every key, Escape
+        // included, until it is answered.
         if self.settings_takes_every_key() {
             return glib::Propagation::Proceed;
         }
@@ -736,7 +755,7 @@ impl FocusWindow {
             let Some(resolver) = resolver.as_mut() else {
                 return glib::Propagation::Proceed;
             };
-            resolver.press(&chord, context, typing, std::time::Instant::now())
+            resolver.press(&chord, context, typing, postio_ui::clock::instant())
         };
         let command = match &outcome {
             Outcome::Command(id) => id.parse::<CommandId>().ok(),
@@ -751,7 +770,8 @@ impl FocusWindow {
             return match outcome {
                 Outcome::Command(id) => match id.parse::<CommandId>() {
                     Ok(
-                        id @ (CommandId::ReplyToLatest
+                        id @ (CommandId::PopOut
+                        | CommandId::ReplyToLatest
                         | CommandId::ShowNewer
                         | CommandId::ExpandQuoted
                         | CommandId::ForwardWhat1
@@ -921,6 +941,8 @@ impl FocusWindow {
                 SurfaceKind::KeyMap
             } else if name == postio_widgets::source::DIALOG_NAME {
                 SurfaceKind::Source
+            } else if name == crate::proposal::DIALOG_NAME {
+                SurfaceKind::Proposal
             } else {
                 SurfaceKind::Dialog
             });
@@ -961,7 +983,7 @@ impl FocusWindow {
 
     /// The open message's More menu and find are said first: Back closes them before it closes the
     /// message.
-    fn run_in_controller(&self, command: CommandId) {
+    pub(crate) fn run_in_controller(&self, command: CommandId) {
         let Some(pane) = self.pane() else {
             return;
         };
@@ -988,6 +1010,7 @@ impl FocusWindow {
                     dialog.close();
                 }
             }
+            SurfaceKind::Proposal => self.show_proposal(None),
             SurfaceKind::Source => {
                 if let Some(dialog) = self
                     .visible_dialog()
@@ -1021,6 +1044,14 @@ impl FocusWindow {
             SurfaceKind::Contacts => self.show_mail(),
             SurfaceKind::Calendar => self.show_mail(),
             SurfaceKind::ContactPopover => self.close_contact_popover(),
+            SurfaceKind::Composer => {
+                if let Some(compose) = self
+                    .compose()
+                    .filter(|compose| compose.composer().is_open())
+                {
+                    compose.composer().close();
+                }
+            }
             SurfaceKind::ThreadMenu => {
                 if let Some(menu) = self.imp().thread_menu.borrow().as_ref() {
                     menu.close();
@@ -1500,7 +1531,6 @@ impl FocusWindow {
         glib::Propagation::Stop
     }
 
-    /// A `WebView`, which no type test says is being typed in (#602).
     pub(crate) fn composer_body_has_keyboard(&self) -> bool {
         self.compose().is_some_and(|compose| {
             compose.composer().focused_field() == Some(postio_widgets::composer::Field::Body)
@@ -1518,7 +1548,7 @@ impl FocusWindow {
         let mut resolver = self.imp().resolver.borrow_mut();
         match resolver
             .as_mut()?
-            .press(&chord, context, typing, std::time::Instant::now())
+            .press(&chord, context, typing, postio_ui::clock::instant())
         {
             Outcome::Command(id) => id.parse::<CommandId>().ok(),
             _ => None,
@@ -1567,9 +1597,6 @@ impl FocusWindow {
             self,
             move || window.run_in_controller(CommandId::ExpandQuoted)
         ));
-        if self.imp().warm.get() {
-            compose.warm();
-        }
         crate::settings::place_signatures(compose.composer(), &self.imp().compose_config.borrow());
         if let Some(pane) = self.imp().reading_pane.borrow().as_ref()
             && self.imp().placement.get() == postio_ui::focus_dialog::Placement::Pane
@@ -1648,8 +1675,7 @@ impl FocusWindow {
             let mut last = None;
             for account in &enabled {
                 use postio_model::listing::MailStore as _;
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let read = client.mailboxes(account.id).await;
                 if let Ok(mailboxes) = read {
                     last = last.max(
@@ -1775,13 +1801,6 @@ impl FocusWindow {
         }
     }
 
-    pub fn warm_composer(&self) {
-        self.imp().warm.set(true);
-        if let Some(compose) = self.compose() {
-            compose.warm();
-        }
-    }
-
     pub fn act(&self, id: CommandId) {
         postio_widgets::jank::note_action(id);
         // A search's results are the controller's to drive, but not a message open over them: its
@@ -1900,12 +1919,11 @@ impl FocusWindow {
                 None => self.open_message(),
             },
             CommandId::NextScope => self.next_scope(),
-            CommandId::ViewSource => self.run_in_controller(id),
+            CommandId::ViewSource | CommandId::Print => self.run_in_controller(id),
             CommandId::OpenContacts
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
             | CommandId::GoToCalendar
-            | CommandId::CalendarAgenda
             | CommandId::CalendarPrevious
             | CommandId::CalendarNext
             | CommandId::CalendarToday => {
@@ -1955,10 +1973,21 @@ impl FocusWindow {
             CommandId::DigestRule => self.new_digest_rule(),
             CommandId::ToggleReadingPane => self.toggle_reading_pane(),
             CommandId::GoToDigestRules => self.show_rules(),
+            CommandId::GoToProposals
+            | CommandId::AcceptProposal
+            | CommandId::DismissProposal
+            | CommandId::NextProposal
+            | CommandId::PreviousProposal => self.run_in_controller(id),
             CommandId::Snooze => self.open_when(When::Snooze),
             CommandId::RemindIfNoReply => self.open_when(When::Remind),
             CommandId::AddLabel => self.open_labels(),
             CommandId::Move | CommandId::CreateFolder => self.run_in_controller(id),
+            CommandId::RenameFolder | CommandId::DeleteFolder => {
+                match self.places().filter(|places| places.is_open()) {
+                    Some(places) => places.run_verb(id),
+                    None => self.run_in_controller(id),
+                }
+            }
             CommandId::AcceptInvite | CommandId::DeclineInvite | CommandId::TentativeInvite => {
                 if let Some(message) = self.aimed_message() {
                     self.answer(message, id);
@@ -2019,6 +2048,7 @@ impl FocusWindow {
             | CommandId::ForwardWhat3
             | CommandId::ShowNewer
             | CommandId::ExpandQuoted => self.run_in_controller(id),
+            CommandId::AddAccount if self.imp().in_calendar.get() => self.run_in_controller(id),
             CommandId::AddAccount => self.open_add_account(),
             CommandId::ZoomIn | CommandId::ZoomOut | CommandId::ZoomReset => {
                 if let Some(reading) = self.reading().filter(|reading| reading.is_open()) {
@@ -2237,8 +2267,17 @@ impl FocusWindow {
                     outline.focus_filter();
                 }
             }
+            Intent::TimesChanged => {
+                if let Some(pane) = self.pane() {
+                    pane.redraw_rows();
+                }
+                if let Some(reading) = self.reading() {
+                    reading.redraw_times();
+                }
+            }
             Intent::Counts(_) => self.show_counts(),
             Intent::Empty(page) => self.show_empty(page.as_ref()),
+            Intent::Skeleton(shown) => self.show_skeleton(*shown),
             Intent::Toast { text, kind } => self.show_toast(text, kind),
             Intent::Reader(verb) => self.show_reader_verb(*verb),
             Intent::OpenSource { message, .. } => self.view_source(*message),
@@ -2321,9 +2360,27 @@ impl FocusWindow {
                 }
             }
             Intent::Calendar(view) => self.show_calendar(view),
+            Intent::CalendarScreen(screen) => self.show_calendar_screen(screen),
+            Intent::Section(section) => {
+                self.imp()
+                    .in_calendar
+                    .set(*section == postio_focus::Section::Calendar);
+                if let Some(chrome) = self.imp().chrome.borrow().as_ref() {
+                    chrome.show_section(*section == postio_focus::Section::Calendar);
+                }
+            }
             Intent::CalendarWindow(open) => self.calendar_window(*open),
+            Intent::ComposerWindow(open) => self.composer_window(*open),
             Intent::PresentWindow(postio_focus::Window::Calendar) => {
                 if let Some((host, _)) = self.imp().calendar_window.borrow().as_ref() {
+                    host.present();
+                }
+            }
+            Intent::PresentWindow(postio_focus::Window::Composer) => {
+                if let Some(host) = self
+                    .compose()
+                    .and_then(|compose| compose.composer().detached_window())
+                {
                     host.present();
                 }
             }
@@ -2423,6 +2480,16 @@ impl FocusWindow {
             }
             Intent::Place { name } => self.show_place(name),
             Intent::OpenPlaces => self.open_places(),
+            Intent::RenameFolder { token, name } => {
+                if let Some(places) = self.places() {
+                    places.rename(*token, name);
+                }
+            }
+            Intent::RenamePickerRow { token, name } => {
+                if let Some(driven) = self.imp().driven_picker.borrow().as_ref() {
+                    driven.rename(*token, name);
+                }
+            }
             Intent::PlacesChanged => {
                 if let Some(bar) = self.bar() {
                     bar.places_read();
@@ -2466,9 +2533,36 @@ impl FocusWindow {
             }
             Intent::Run(id) => self.act(*id),
             Intent::ContactPopover(view) => self.show_contact_popover(view),
+            Intent::Print { message } => self.print(*message),
+            Intent::Confirm(question) => self.ask_controller(question),
             Intent::ContactsSettings(view) => {
                 if let Some(settings) = self.settings() {
                     settings.panel().show_suggestions(view);
+                }
+            }
+            Intent::CalendarsSettings(view) => {
+                if let Some(settings) = self.settings() {
+                    settings.panel().show_calendars(view);
+                }
+            }
+            Intent::CalendarAccounts(view) => {
+                let popped = self
+                    .imp()
+                    .calendar_window
+                    .borrow()
+                    .as_ref()
+                    .map(|(_, view)| Rc::clone(view));
+                if let Some(host) = popped.or_else(|| self.calendar_host()) {
+                    host.show_accounts(view.as_deref());
+                }
+            }
+            Intent::AddMailAccount => self.open_add_account(),
+            Intent::OpenSettings(section) => self.open_settings_at(*section),
+            Intent::OpenInBrowser(link) => self.launch(link),
+            Intent::OpenKeyMap => self.show_key_map(),
+            Intent::CalendarTrouble(line) => {
+                if let Some(chrome) = self.chrome() {
+                    chrome.set_calendar_trouble(line.as_deref());
                 }
             }
             Intent::ContactEdit(edit) => {
@@ -2476,6 +2570,12 @@ impl FocusWindow {
                     view.show_edit(edit.as_deref().cloned());
                 }
             }
+            Intent::ProposalsWaiting(line) => {
+                if let Some(chrome) = self.chrome() {
+                    chrome.set_proposals(line.as_deref());
+                }
+            }
+            Intent::ProposalReview(view) => self.show_proposal(view.as_deref()),
             Intent::ContactMerge(sheet) => {
                 if let Some(view) = self.contacts() {
                     view.show_merge(sheet.as_deref().cloned());
@@ -2486,6 +2586,7 @@ impl FocusWindow {
                     view.focus_filter();
                 }
             }
+            Intent::Mailto(mailto) => self.open_mailto((**mailto).clone()),
             Intent::WriteTo(address) => {
                 self.open_mailto(postio_model::mailto::Mailto {
                     to: vec![postio_model::EmailAddress::new(None::<String>, address)],
@@ -2760,6 +2861,11 @@ impl FocusWindow {
             self,
             move |id| window.act(id)
         ));
+        chrome.connect_calendar_trouble(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move || window.open_settings_at(postio_ui::settings::Section::Calendars)
+        ));
         let titlebar = gtk::WindowHandle::new();
         titlebar.set_child(Some(chrome.top_bar()));
         self.follow_maximized(chrome.maximize());
@@ -2882,6 +2988,7 @@ impl FocusWindow {
         list_or_empty.set_vexpand(true);
         list_or_empty.add_named(pane.widget(), Some(LIST));
         list_or_empty.add_named(empty.widget(), Some(EMPTY));
+        list_or_empty.add_named(&crate::list::skeleton::skeleton(), Some(SKELETON));
         list_or_empty.set_visible_child_name(LIST);
         let bar = crate::bar::Bar::new(&self.keymap());
         bar.connect_input({
@@ -2947,6 +3054,19 @@ impl FocusWindow {
         let scope_footer = Rc::new(crate::scope_footer::ScopeFooter::new());
         imp.mail.append(scope_footer.widget());
         imp.scope_footer.replace(Some(scope_footer));
+        glib::timeout_add_seconds_local(
+            60,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                #[upgrade_or]
+                glib::ControlFlow::Break,
+                move || {
+                    window.tick_clock();
+                    glib::ControlFlow::Continue
+                }
+            ),
+        );
         self.refresh_accounts(client.clone());
         pane.set_capture(imp.focus_config.borrow().vault.is_some());
         imp.pane.replace(Some(pane));
@@ -2958,7 +3078,7 @@ impl FocusWindow {
         crate::a11y::teach_shortcuts(self);
         crate::motion::keep_to_budget(self);
         self.place_reading();
-        feed.open(ListScope::Focus(FocusScope::Inbox));
+        feed.resume();
         self.focus_list();
         let window = self.downgrade();
         let reopen = client.clone();
@@ -3174,6 +3294,40 @@ impl FocusWindow {
 
     fn show_empty(&self, page: Option<&postio_ui::focus_state::EmptyInbox>) {
         let imp = self.imp();
+        let name = match (page, imp.empty.borrow().as_ref()) {
+            (Some(page), Some(widget)) => {
+                widget.show(page);
+                EMPTY
+            }
+            _ => LIST,
+        };
+        self.show_list_page(name);
+    }
+
+    fn show_skeleton(&self, shown: bool) {
+        let showing = self
+            .imp()
+            .list_or_empty
+            .borrow()
+            .as_ref()
+            .and_then(gtk::Stack::visible_child_name);
+        match (shown, showing.as_deref()) {
+            (true, _) => self.show_list_page(SKELETON),
+            (false, Some(SKELETON)) => self.show_list_page(LIST),
+            (false, _) => {}
+        }
+    }
+
+    pub fn skeleton_showing(&self) -> bool {
+        self.imp()
+            .list_or_empty
+            .borrow()
+            .as_ref()
+            .is_some_and(|stack| stack.visible_child_name().as_deref() == Some(SKELETON))
+    }
+
+    fn show_list_page(&self, name: &str) {
+        let imp = self.imp();
         let Some(stack) = imp.list_or_empty.borrow().clone() else {
             return;
         };
@@ -3182,13 +3336,7 @@ impl FocusWindow {
         let was_home =
             gtk::prelude::GtkWindowExt::focus(self).is_none_or(|focus| focus.is_ancestor(&stack));
         let before = stack.visible_child_name();
-        match (page, imp.empty.borrow().as_ref()) {
-            (Some(page), Some(widget)) => {
-                widget.show(page);
-                stack.set_visible_child_name(EMPTY);
-            }
-            _ => stack.set_visible_child_name(LIST),
-        }
+        stack.set_visible_child_name(name);
         if was_home && before != stack.visible_child_name() && self.keyboard_is_free() {
             self.focus_list();
         }
@@ -3277,6 +3425,8 @@ impl FocusWindow {
                 if let Some(shown) = self.source_of().filter(|shown| messages.contains(shown)) {
                     self.refresh_source(shown);
                 }
+            }
+            Event::AuthenticityChanged { messages, .. } => {
                 if let Some(reading) = self.reading() {
                     for message in messages {
                         reading.header_changed(*message);
@@ -3288,15 +3438,19 @@ impl FocusWindow {
                 event,
                 title,
                 starts,
+                due,
                 missed,
-            } => self.remind(&postio_ui::notify::reminder(
-                event.get(),
-                title,
-                *starts,
-                (postio_ui::clock::now()).clone().timestamp(),
-                *missed,
-                &jiff::tz::TimeZone::system(),
-            )),
+            } => self.remind(
+                &postio_ui::notify::reminder(
+                    event.get(),
+                    title,
+                    *starts,
+                    (postio_ui::clock::now()).clone().timestamp(),
+                    *missed,
+                    &jiff::tz::TimeZone::system(),
+                ),
+                (event.get(), starts.as_millisecond(), due.as_millisecond()),
+            ),
             _ => {}
         }
         self.hear_sync(event);
@@ -3321,7 +3475,30 @@ impl FocusWindow {
         self.imp().reminder_sink.replace(Some(Rc::new(sink)));
     }
 
-    fn remind(&self, notice: &postio_ui::notify::ReminderNotice) {
+    pub fn reminder_pressed(
+        &self,
+        action: postio_ui::notify::ReminderAction,
+        event: postio_model::ids::EventId,
+        starts: jiff::Timestamp,
+        due: jiff::Timestamp,
+    ) {
+        let Some(pane) = self.pane() else {
+            return;
+        };
+        match action {
+            postio_ui::notify::ReminderAction::Open => {
+                self.present();
+                pane.feed()
+                    .input(postio_focus::Input::ReminderOpened { event, starts });
+            }
+            postio_ui::notify::ReminderAction::Snooze => {
+                pane.feed()
+                    .input(postio_focus::Input::ReminderSnoozed { event, starts, due });
+            }
+        }
+    }
+
+    fn remind(&self, notice: &postio_ui::notify::ReminderNotice, which: (i64, i64, i64)) {
         let sink = self.imp().reminder_sink.borrow().clone();
         if let Some(sink) = sink {
             sink(notice);
@@ -3330,21 +3507,48 @@ impl FocusWindow {
         let Some(application) = gtk::prelude::GtkWindowExt::application(self) else {
             return;
         };
-        if application.lookup_action("open-calendar").is_none() {
-            let open = gio::SimpleAction::new("open-calendar", None);
-            open.connect_activate(glib::clone!(
+        if application.lookup_action("reminder").is_none() {
+            let pressed = gio::SimpleAction::new(
+                "reminder",
+                Some(&<(u8, i64, i64, i64)>::static_variant_type()),
+            );
+            pressed.connect_activate(glib::clone!(
                 #[weak(rename_to = window)]
                 self,
-                move |_, _| {
-                    window.present();
-                    window.act(CommandId::GoToCalendar);
+                move |_, target| {
+                    let Some((action, event, starts, due)) =
+                        target.and_then(|target| target.get::<(u8, i64, i64, i64)>())
+                    else {
+                        return;
+                    };
+                    let (Some((_, action)), Ok(starts), Ok(due)) = (
+                        postio_ui::notify::REMINDER_ACTIONS.get(usize::from(action)),
+                        jiff::Timestamp::from_millisecond(starts),
+                        jiff::Timestamp::from_millisecond(due),
+                    ) else {
+                        return;
+                    };
+                    window.reminder_pressed(
+                        *action,
+                        postio_model::ids::EventId::new(event),
+                        starts,
+                        due,
+                    );
                 }
             ));
-            application.add_action(&open);
+            application.add_action(&pressed);
         }
         let built = gio::Notification::new(&notice.title);
         built.set_body(Some(&notice.body));
-        built.add_button("Open", "app.open-calendar");
+        let (event, starts, due) = which;
+        for (index, (label, _)) in postio_ui::notify::REMINDER_ACTIONS.iter().enumerate() {
+            let index = u8::try_from(index).unwrap_or(u8::MAX);
+            built.add_button_with_target_value(
+                label,
+                "app.reminder",
+                Some(&(index, event, starts, due).to_variant()),
+            );
+        }
         application.send_notification(Some(&notice.identifier), &built);
     }
 
@@ -3394,9 +3598,64 @@ impl FocusWindow {
         let Some(application) = gtk::prelude::GtkWindowExt::application(self) else {
             return;
         };
+        if application.lookup_action("new-mail").is_none() {
+            let pressed = gio::SimpleAction::new(
+                "new-mail",
+                Some(&<(u8, i64, Vec<i64>)>::static_variant_type()),
+            );
+            pressed.connect_activate(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, target| {
+                    let Some((action, mailbox, messages)) =
+                        target.and_then(|target| target.get::<(u8, i64, Vec<i64>)>())
+                    else {
+                        return;
+                    };
+                    let Some((_, action)) =
+                        postio_ui::notify::NEW_MAIL_ACTIONS.get(usize::from(action))
+                    else {
+                        return;
+                    };
+                    let mailbox = postio_model::MailboxId::new(mailbox);
+                    window.new_mail_pressed(
+                        *action,
+                        &postio_ui::notify::Notification {
+                            identifier: postio_ui::notify::identifier(mailbox),
+                            title: String::new(),
+                            body: String::new(),
+                            mailbox,
+                            message: None,
+                            messages: messages.into_iter().map(MessageId::new).collect(),
+                        },
+                    );
+                }
+            ));
+            application.add_action(&pressed);
+        }
         let built = gio::Notification::new(&notification.title);
         built.set_body(Some(&notification.body));
+        let messages: Vec<i64> = notification.messages.iter().map(|id| id.get()).collect();
+        for (index, (label, _)) in postio_ui::notify::NEW_MAIL_ACTIONS.iter().enumerate() {
+            let index = u8::try_from(index).unwrap_or(u8::MAX);
+            built.add_button_with_target_value(
+                label,
+                "app.new-mail",
+                Some(&(index, notification.mailbox.get(), messages.clone()).to_variant()),
+            );
+        }
         application.send_notification(Some(&notification.identifier), &built);
+    }
+
+    pub fn new_mail_pressed(
+        &self,
+        action: postio_ui::notify::NewMailAction,
+        notification: &postio_ui::notify::Notification,
+    ) {
+        self.post(action.command(notification.messages.clone()));
+        if let Some(application) = gtk::prelude::GtkWindowExt::application(self) {
+            application.withdraw_notification(&notification.identifier);
+        }
     }
 
     fn dismiss_marker(&self) {
@@ -3575,6 +3834,81 @@ impl FocusWindow {
         dialog.present(Some(self));
     }
 
+    pub fn print_to_file(&self, path: std::path::PathBuf) {
+        self.imp().print_export.replace(Some(path));
+    }
+
+    pub fn printed_pages(&self) -> usize {
+        self.imp().printed_pages.get()
+    }
+
+    fn print(&self, message: MessageId) {
+        let Some(client) = self.imp().client.borrow().clone() else {
+            return;
+        };
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            async move {
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
+                let printed = match client.print_messages(message).await {
+                    Ok(printed) => printed,
+                    Err(error) => {
+                        window.imp().toast.show_notice(&error.to_string());
+                        window.follow_toast();
+                        return;
+                    }
+                };
+                let allowed = postio_ui::allowlist::RemoteImageAllowList::load();
+                let document = postio_ui::reader::print::print_document(
+                    &printed.subject,
+                    &printed.messages,
+                    |address| allowed.is_allowed(address),
+                    &mut postio_ui::reader::document::RenderCache::default(),
+                );
+                let export = window.imp().print_export.borrow().clone();
+                let shown = window.clone();
+                postio_widgets::print::print(window.upcast_ref(), document, export, move |pages| {
+                    shown.imp().printed_pages.set(pages);
+                });
+            }
+        ));
+    }
+
+    fn ask_controller(&self, question: &postio_focus::Confirm) {
+        let dialog = adw::AlertDialog::new(Some(&question.heading), Some(&question.body));
+        dialog.set_widget_name(CONFIRM_DIALOG);
+        dialog.add_response("cancel", "Cancel");
+        dialog.add_response("yes", &question.confirm);
+        if question.destructive {
+            dialog.set_response_appearance("yes", adw::ResponseAppearance::Destructive);
+        }
+        dialog.set_default_response(Some("yes"));
+        dialog.set_close_response("cancel");
+        let token = question.token;
+        dialog.connect_response(
+            None,
+            glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_, response| {
+                    if response == "yes"
+                        && let Some(pane) = window.pane()
+                    {
+                        pane.feed().input(postio_focus::Input::Confirmed(token));
+                    }
+                }
+            ),
+        );
+        dialog.present(Some(self));
+    }
+
+    pub fn controller_confirmation(&self) -> Option<adw::AlertDialog> {
+        self.visible_dialog()
+            .filter(|dialog| dialog.widget_name() == CONFIRM_DIALOG)
+            .and_then(|dialog| dialog.downcast().ok())
+    }
+
     pub fn stop_digesting_confirmation(&self) -> Option<adw::AlertDialog> {
         self.visible_dialog()
             .filter(|dialog| dialog.widget_name() == STOP_DIALOG)
@@ -3736,6 +4070,50 @@ impl FocusWindow {
         if let Some(pane) = self.pane() {
             pane.feed().input(postio_focus::Input::SearchSaved(saved));
         }
+    }
+
+    fn show_proposal(&self, view: Option<&postio_ui::proposal::ReviewView>) {
+        let imp = self.imp();
+        let Some(view) = view else {
+            if let Some(open) = imp.proposal.take() {
+                open.dialog().force_close();
+            }
+            return;
+        };
+        let fresh = imp.proposal.borrow().is_none();
+        if fresh {
+            let open = crate::proposal::ProposalDialog::new(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |command| window.run_in_controller(command)
+            ));
+            open.dialog().connect_closed(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |_| {
+                    window.imp().proposal.take();
+                    window.sync_surfaces();
+                }
+            ));
+            imp.proposal.replace(Some(open));
+        }
+        let open = imp.proposal.borrow();
+        let Some(open) = open.as_ref() else {
+            return;
+        };
+        open.show(view);
+        if fresh {
+            open.dialog().present(Some(self));
+        }
+        open.focus_away_from_delete();
+    }
+
+    pub fn proposal_said(&self) -> Option<Vec<String>> {
+        self.imp()
+            .proposal
+            .borrow()
+            .as_ref()
+            .map(crate::proposal::ProposalDialog::texts)
     }
 
     pub fn rules(&self) -> Option<Rc<crate::rules::RulesView>> {
@@ -3916,8 +4294,7 @@ impl FocusWindow {
             #[weak(rename_to = window)]
             self,
             async move {
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let counted = client.sweep_preview().await;
                 let count = match counted {
                     Ok(count) => count,
@@ -4006,6 +4383,15 @@ impl FocusWindow {
         view.focus_list();
     }
 
+    pub fn chrome_section(&self) -> String {
+        self.imp()
+            .chrome
+            .borrow()
+            .as_ref()
+            .map(|chrome| chrome.section_said())
+            .unwrap_or_default()
+    }
+
     pub fn calendar(&self) -> Option<Rc<crate::calendar::AgendaView>> {
         let imp = self.imp();
         if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
@@ -4014,11 +4400,37 @@ impl FocusWindow {
         imp.calendar.borrow().clone()
     }
 
-    fn show_calendar(&self, frame: &postio_focus::CalendarView) {
-        let imp = self.imp();
-        let Some(pane) = self.pane() else {
+    fn show_calendar_screen(&self, screen: &postio_ui::calendar::screen::CalendarScreen) {
+        if let Some((_, popped)) = self.imp().calendar_window.borrow().as_ref() {
+            popped.show_screen(screen);
+            return;
+        }
+        let Some(view) = self.calendar_host() else {
             return;
         };
+        let imp = self.imp();
+        view.show_screen(screen);
+        if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
+            imp.body.set_visible_child_name(CALENDAR);
+            view.focus_list();
+        }
+    }
+
+    fn show_calendar(&self, frame: &postio_focus::CalendarView) {
+        let Some(view) = self.calendar_host() else {
+            return;
+        };
+        let imp = self.imp();
+        view.show_frame(frame);
+        if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
+            imp.body.set_visible_child_name(CALENDAR);
+            view.focus_list();
+        }
+    }
+
+    fn calendar_host(&self) -> Option<Rc<crate::calendar::AgendaView>> {
+        let imp = self.imp();
+        let pane = self.pane()?;
         let view = imp.calendar.borrow().clone();
         let view = view.unwrap_or_else(|| {
             let view = crate::calendar::AgendaView::new(
@@ -4033,11 +4445,7 @@ impl FocusWindow {
             imp.calendar.replace(Some(Rc::clone(&view)));
             view
         });
-        view.show_frame(frame);
-        if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
-            imp.body.set_visible_child_name(CALENDAR);
-            view.focus_list();
-        }
+        Some(view)
     }
 
     pub fn contacts(&self) -> Option<Rc<crate::contacts::ContactsView>> {
@@ -4417,7 +4825,11 @@ impl FocusWindow {
     fn show_state(&self) {
         let imp = self.imp();
         let statuses = imp.trackers.borrow().statuses(&imp.tracked.borrow());
-        let banner = postio_ui::focus_state::banner(&statuses, &imp.facts.borrow());
+        let banner = postio_ui::focus_state::banner(
+            &statuses,
+            &imp.facts.borrow(),
+            postio_ui::clock::now().timestamp(),
+        );
         if let Some(slot) = imp.state_banner.borrow().as_ref() {
             let key = banner
                 .as_ref()
@@ -4463,7 +4875,11 @@ impl FocusWindow {
         };
         let statuses = imp.trackers.borrow().statuses(&imp.tracked.borrow());
         let Some(postio_ui::focus_state::Banner::SignIn { address, .. }) =
-            postio_ui::focus_state::banner(&statuses, &imp.facts.borrow())
+            postio_ui::focus_state::banner(
+                &statuses,
+                &imp.facts.borrow(),
+                postio_ui::clock::now().timestamp(),
+            )
         else {
             return;
         };
@@ -4510,8 +4926,7 @@ impl FocusWindow {
             self,
             async move {
                 use postio_model::listing::MailStore as _;
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let found = client.message_rows(vec![message]).await;
                 let Some(row) = found.ok().and_then(|rows| rows.into_iter().next()) else {
                     window.imp().toast.show_notice(postio_ui::links::GONE);
@@ -4743,6 +5158,7 @@ impl FocusWindow {
                     move |_| window.focus_cursor_soon()
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
+                reading.set_window_active(self.imp().last_heard_active.get());
                 reading.set_accounts(
                     self.imp()
                         .facts
@@ -4760,10 +5176,11 @@ impl FocusWindow {
                     #[weak(rename_to = window)]
                     self,
                     move |percent| {
-                        if let Some(path) = window.config_path()
-                            && let Err(error) = postio_config::save_zoom(&path, percent)
-                        {
-                            tracing::warn!(%error, "could not save the zoom");
+                        if let Some(path) = window.config_path() {
+                            match postio_config::save_zoom(&path, percent) {
+                                Ok(()) => window.imp().zoom_saves.borrow_mut().saved(percent),
+                                Err(error) => tracing::warn!(%error, "could not save the zoom"),
+                            }
                         }
                     }
                 ));
@@ -4977,9 +5394,9 @@ impl FocusWindow {
         match launch {
             Some(launch) => launch(uri),
             None => {
-                // POSTIO-CONSENT: runs only when the person chooses a link or
-                // a part in the open-with chooser (`A`, then a row), one at a
-                // time; nothing opens on render, on arrival or from a setting.
+                // POSTIO-CONSENT: runs only when the person chooses a link, a part in the open-with
+                // chooser (`A`, then a row) or an event's call (`join_call`), one at a time;
+                // nothing opens on render, on arrival or from a setting.
                 gtk::UriLauncher::new(uri).launch(Some(self), None::<&gio::Cancellable>, |_| {})
             }
         }
@@ -5147,8 +5564,7 @@ impl FocusWindow {
         let window = self.downgrade();
         self.pick_place(crate::chooser::SavePick::File { suggested }, move |to| {
             glib::spawn_future_local(async move {
-                // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the
-                // host answers on its own runtime (ADR 0041).
+                // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                 let saved = client.save_part(message, id, to).await;
                 let Some(window) = window.upgrade() else {
                     return;
@@ -5475,6 +5891,16 @@ impl FocusWindow {
                     let feed = pane.feed().clone();
                     move |token| feed.input(postio_focus::Input::OpenPlace(token))
                 });
+                places.connect_verb({
+                    let feed = pane.feed().clone();
+                    move |token, verb| feed.input(postio_focus::Input::PlaceVerb { token, verb })
+                });
+                places.connect_renamed({
+                    let feed = pane.feed().clone();
+                    move |token, name| {
+                        feed.input(postio_focus::Input::RenameFolderTo { token, name });
+                    }
+                });
                 // Chosen from or dismissed, the keyboard goes back to the list, not to the button
                 // the popover hangs from.
                 places.connect_closed(glib::clone!(
@@ -5685,8 +6111,70 @@ impl FocusWindow {
         });
     }
 
+    fn composer_window(&self, open: bool) {
+        let Some(compose) = self.compose() else {
+            return;
+        };
+        let imp = self.imp();
+        imp.composer_popped.set(open);
+        {
+            let mut surfaces = imp.surfaces.borrow_mut();
+            surfaces.retain(|kind| *kind != SurfaceKind::Composer);
+            if !open {
+                surfaces.push(SurfaceKind::Composer);
+            }
+        }
+        if !open {
+            compose.composer().attach();
+            return;
+        }
+        compose.composer().detach();
+        if let Some(host) = compose.composer().detached_window() {
+            host.add_css_class("focus-window");
+            host.add_css_class(crate::compose::NAME);
+            host.connect_is_active_notify(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |host| {
+                    if host.is_active()
+                        && let Some(pane) = window.pane()
+                    {
+                        pane.feed().input(postio_focus::Input::WindowFocused(
+                            postio_focus::Window::Composer,
+                        ));
+                    }
+                }
+            ));
+        }
+    }
+
+    pub(crate) fn toggle_composer_window(&self) {
+        self.run_in_controller(if self.imp().composer_popped.get() {
+            CommandId::PopIn
+        } else {
+            CommandId::PopOut
+        });
+    }
+
+    pub(crate) fn composer_closed(&self) {
+        if self.imp().composer_popped.replace(false)
+            && let Some(pane) = self.pane()
+        {
+            pane.feed()
+                .input(postio_focus::Input::SurfaceClosed(SurfaceKind::Composer));
+        }
+    }
+
     pub fn calendar_window_open(&self) -> bool {
         self.imp().calendar_window.borrow().is_some()
+    }
+
+    pub fn calendar_window_host(&self) -> Option<adw::Window> {
+        self.imp()
+            .calendar_window
+            .borrow()
+            .as_ref()
+            .map(|(host, _)| host.clone())
     }
 
     pub fn calendar_window_agenda(&self) -> Option<Rc<crate::calendar::AgendaView>> {
@@ -5698,6 +6186,7 @@ impl FocusWindow {
     }
 
     pub fn focus_changed(&self, active: bool) {
+        self.imp().last_heard_active.set(active);
         if active && let Some(pane) = self.pane() {
             pane.feed().input(postio_focus::Input::WindowFocused(
                 postio_focus::Window::Main,
@@ -5713,7 +6202,11 @@ impl FocusWindow {
     }
 
     fn show_key_map(&self) {
-        let dialog = crate::keymap_dialog::build(&self.keymap());
+        let lead = self
+            .calendar()
+            .is_some()
+            .then_some(postio_ui::keymap_sheet::Group::Calendar);
+        let dialog = crate::keymap_dialog::build_leading(&self.keymap(), lead);
         dialog.set_widget_name(KEY_MAP);
         crate::motion::keep_to_budget(&dialog);
         dialog.present(Some(self));
@@ -6039,6 +6532,22 @@ impl FocusWindow {
         self.compose().map(|compose| compose.composer().clone())
     }
 
+    pub fn tick_clock(&self) {
+        self.show_state();
+        if let Some(pane) = self.pane() {
+            pane.feed()
+                .input(postio_focus::Input::ClockTick(postio_ui::clock::now()));
+        }
+    }
+
+    pub fn desktop_clock_format(&self, format: &str) {
+        let cycle = crate::desktop_clock::hour_cycle(format);
+        match self.pane() {
+            Some(pane) => pane.feed().input(postio_focus::Input::HourCycle(cycle)),
+            None => postio_ui::times::set_hour_cycle(cycle),
+        }
+    }
+
     pub fn pane(&self) -> Option<ListPane> {
         self.imp().pane.borrow().clone()
     }
@@ -6164,6 +6673,7 @@ impl FocusWindow {
         let small_dialog = [
             postio_widgets::source::DIALOG_NAME,
             crate::chooser::DIALOG_NAME,
+            CONFIRM_DIALOG,
         ]
         .into_iter()
         .find(|name| dialog_named(name));
@@ -6392,6 +6902,10 @@ impl FocusWindow {
             serde_json::Value::String(self.sync_said()),
         );
         app.insert(
+            "focus.skeleton".to_owned(),
+            serde_json::Value::Bool(self.skeleton_showing()),
+        );
+        app.insert(
             "focus.close_button".to_owned(),
             serde_json::Value::Bool(self.close_button_showing()),
         );
@@ -6432,6 +6946,10 @@ impl FocusWindow {
                 } else {
                     "quiet"
                 }),
+            );
+            app.insert(
+                "focus.contacts.merge_group".to_owned(),
+                serde_json::json!(view.merge_names().join(" | ")),
             );
             app.insert(
                 "focus.contacts.merge_keys".to_owned(),
@@ -6513,6 +7031,7 @@ impl FocusWindow {
         let popped = self.calendar_window_agenda();
         let focused = match self.pane().map(|pane| pane.feed().focused_window()) {
             Some(postio_focus::Window::Calendar) if popped.is_some() => "calendar",
+            Some(postio_focus::Window::Composer) if imp.composer_popped.get() => "composer",
             _ => "main",
         };
         app.insert(
@@ -6520,9 +7039,46 @@ impl FocusWindow {
             serde_json::json!(focused),
         );
         if let Some(calendar) = self.calendar().or_else(|| popped.clone()) {
+            let grid = calendar.grid();
             app.insert(
                 "focus.calendar.view".to_owned(),
-                serde_json::json!("agenda"),
+                serde_json::json!(
+                    grid.view_said()
+                        .map_or("agenda", |view| view.label())
+                        .to_lowercase()
+                ),
+            );
+            app.insert(
+                "focus.calendar.anchor".to_owned(),
+                serde_json::json!(grid.anchor_said()),
+            );
+            app.insert(
+                "focus.calendar.popover".to_owned(),
+                serde_json::json!(
+                    grid.popover_said()
+                        .map(|_| "day")
+                        .or(grid.invitation_said().map(|_| "invitation"))
+                        .or(grid.calendars_popover_said().map(|_| "calendars"))
+                ),
+            );
+            app.insert(
+                "focus.calendar.invitation".to_owned(),
+                serde_json::json!(grid.invitation_said()),
+            );
+            app.insert(
+                "focus.calendar.panel".to_owned(),
+                serde_json::json!(grid.panel_said()),
+            );
+            app.insert(
+                "focus.calendar.conflict".to_owned(),
+                serde_json::json!(
+                    grid.conflict_said()
+                        .and_then(|said| said.into_iter().next())
+                ),
+            );
+            app.insert(
+                "focus.calendar.calendars".to_owned(),
+                serde_json::json!(grid.calendars_said()),
             );
             app.insert(
                 "focus.calendar.window".to_owned(),
@@ -6532,23 +7088,59 @@ impl FocusWindow {
                 "focus.calendar.open".to_owned(),
                 serde_json::json!(calendar.open_event().is_some()),
             );
+            let quick = calendar.quick();
+            if quick.is_open() {
+                app.insert(
+                    "focus.calendar.quick".to_owned(),
+                    serde_json::json!(quick.entry().text().to_string()),
+                );
+                for (label, value) in quick.rows_said() {
+                    app.insert(
+                        format!("focus.calendar.quick.{}", label.to_lowercase()),
+                        serde_json::json!(value),
+                    );
+                }
+            }
             let editor = calendar.editor().shown();
             app.insert(
                 "focus.calendar.editor".to_owned(),
                 serde_json::json!(editor.as_ref().map(|editor| editor.heading.clone())),
             );
+            app.insert(
+                "focus.calendar.banner".to_owned(),
+                serde_json::json!(calendar.open_event().and_then(|open| open.banner)),
+            );
             if let Some(editor) = editor {
+                app.insert(
+                    "focus.calendar.editor.guests".to_owned(),
+                    serde_json::json!(editor.guests.as_ref().map(|guests| guests.on)),
+                );
                 app.insert(
                     "focus.calendar.editor.when".to_owned(),
                     serde_json::json!(editor.when.unwrap_or_else(|why| why)),
                 );
             }
-            if let Some(row) = calendar.ringed() {
+            let accounts = calendar.accounts().shown();
+            app.insert(
+                "focus.calendar.accounts".to_owned(),
+                serde_json::json!(
+                    accounts
+                        .as_ref()
+                        .and_then(|view| view.rows.get(view.selected).map(|row| row.title.clone()))
+                ),
+            );
+            if let Some(ringed) = grid.ringed_said() {
                 app.insert(
                     "focus.calendar.cursor".to_owned(),
-                    serde_json::json!(format!("{} {}", row.time, row.title)),
+                    serde_json::json!(ringed),
                 );
             }
+        }
+        if let Some(chrome) = self.chrome() {
+            app.insert(
+                "focus.section".to_owned(),
+                serde_json::json!(chrome.section_said().to_lowercase()),
+            );
         }
         if let Some(chrome) = self.chrome() {
             app.insert(
@@ -6607,6 +7199,67 @@ impl FocusWindow {
                 "focus.composer.not_attached".to_owned(),
                 serde_json::json!(composer.not_attached()),
             );
+            if let Some(compose) = self.compose() {
+                app.insert(
+                    "focus.composer.kind".to_owned(),
+                    serde_json::json!(
+                        compose
+                            .subtitle_text()
+                            .split(" \u{b7} ")
+                            .next()
+                            .unwrap_or_default()
+                    ),
+                );
+            }
+            app.insert(
+                "focus.composer.image_rows".to_owned(),
+                serde_json::json!(
+                    composer
+                        .remote_row_notes()
+                        .into_iter()
+                        .chain(composer.attachment_notes())
+                        .collect::<Vec<_>>()
+                        .join(" | ")
+                ),
+            );
+            app.insert(
+                "focus.composer.pictures".to_owned(),
+                serde_json::json!(composer.pictures_drawn().join(" ")),
+            );
+            app.insert(
+                "focus.composer.attachments".to_owned(),
+                serde_json::json!(
+                    composer
+                        .draft()
+                        .attachments
+                        .iter()
+                        .filter_map(|attachment| attachment.filename.clone())
+                        .collect::<Vec<_>>()
+                        .join(", ")
+                ),
+            );
+            if let Some(drawn) = self
+                .compose_dialog()
+                .and_then(|dialog| dialog.child())
+                .and_then(|content| content.compute_bounds(self))
+            {
+                app.insert(
+                    "focus.composer.frame".to_owned(),
+                    serde_json::json!(postio_ui::focus_dialog::frame_said(
+                        (self.width(), self.height()),
+                        (drawn.x(), drawn.y(), drawn.width(), drawn.height()),
+                    )),
+                );
+            }
+        }
+        if let Some(open) = self.imp().proposal.borrow().as_ref() {
+            app.insert(
+                "focus.proposal.count".to_owned(),
+                serde_json::json!(open.headline()),
+            );
+        }
+        if let Some(waiting) = self.chrome().and_then(|chrome| chrome.proposals_said()) {
+            app.insert("focus.proposals".to_owned(), serde_json::json!(waiting));
         }
         app.insert(
             "focus.bulk".to_owned(),
@@ -6840,6 +7493,10 @@ impl FocusWindow {
                 .muted
                 .map(postio_ui::thread_outline::muted_badge);
             app.insert("focus.row.muted".to_owned(), serde_json::json!(badge));
+            app.insert(
+                "focus.row.blocked".to_owned(),
+                serde_json::json!(postio_ui::focus_row::blocked_badge(&conversation.summary)),
+            );
             if conversation.summary.message_count > 1 {
                 let me = pane
                     .as_ref()

@@ -9,6 +9,7 @@ pub enum ContactArrivalFfi {
     Inbox,
     Digest,
     Filtered,
+    Blocked,
 }
 
 impl From<ContactArrivalFfi> for postio_model::ContactArrival {
@@ -17,6 +18,7 @@ impl From<ContactArrivalFfi> for postio_model::ContactArrival {
             ContactArrivalFfi::Inbox => Self::Inbox,
             ContactArrivalFfi::Digest => Self::Digest,
             ContactArrivalFfi::Filtered => Self::Filtered,
+            ContactArrivalFfi::Blocked => Self::Blocked,
         }
     }
 }
@@ -27,6 +29,7 @@ impl From<postio_model::ContactArrival> for ContactArrivalFfi {
             postio_model::ContactArrival::Inbox => Self::Inbox,
             postio_model::ContactArrival::Digest => Self::Digest,
             postio_model::ContactArrival::Filtered => Self::Filtered,
+            postio_model::ContactArrival::Blocked => Self::Blocked,
         }
     }
 }

@@ -163,7 +163,7 @@ magick -background none crates/postio-widgets/data/icons/scalable/apps/dev.posti
 | Flag | Why |
 |---|---|
 | `--share=network` | IMAP/SMTP |
-| `--share=ipc`, `--socket=wayland`, `--socket=fallback-x11`, `--device=dri` | GTK4/WebKitGTK windowing and GPU rendering |
+| `--share=ipc`, `--socket=wayland`, `--socket=fallback-x11`, `--device=dri` | GTK4 windowing and GPU rendering |
 | `--talk-name=org.freedesktop.secrets` | Secret Service keyring, where account passwords live (never in `config.toml`) |
 | `--filesystem=xdg-download` | Saving attachments directly; ordinary file *choosers* go through the portal and need no static permission |
 | `--filesystem=xdg-data/postio:create`, `xdg-config/postio:create` | The store and `config.toml`, shared with the other Postio package (above) |

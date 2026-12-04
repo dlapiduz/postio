@@ -187,8 +187,7 @@ public enum MessageBodyMeasure {
             arguments: [:], in: nil, contentWorld: .defaultClient)
     }
 
-    /// A sentence the sender's markup split across elements is left unmarked rather than guessed
-    /// at.
+    /// A sentence the sender's markup split across elements is left unmarked rather than guessed at.
     public static func highlight(
         _ sentence: String, in view: WKWebView, fill: String, line: String
     ) async throws -> Bool {

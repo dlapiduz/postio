@@ -1,0 +1,29 @@
+# The Move to… card claims no destination before anything is typed: it says
+# where the event is now, and Return with an empty field moves nothing (#2389).
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2389" }
+seed   = "small"
+proof  = "base"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+key     = "g"
+
+[[step]]
+id      = "plan"
+key     = "e"
+check   = { app.focus.calendar.view = "plan", app.focus.calendar.cursor = "17:00 Dentist" }
+
+[[step]]
+id      = "ask"
+key     = "v"
+check   = { app.focus.calendar.editor.when = "Now Tue 2 Jun, 17:00 – 17:30" }
+expect  = "The Move to… card opens with its field empty, and the line under it says where Dentist is now, Tuesday 2 June at 17:00, not a place it would go."
+
+[[step]]
+id      = "empty-return"
+key     = "Return"
+check   = { app.focus.calendar.editor.when = "Now Tue 2 Jun, 17:00 – 17:30", app.focus.calendar.cursor = "17:00 Dentist" }
+expect  = "Return with nothing typed leaves the card open, says Type when to move it to, and Dentist stays at 17:00."

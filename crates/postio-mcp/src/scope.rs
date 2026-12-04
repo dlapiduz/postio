@@ -5,7 +5,7 @@ use std::path::Path;
 
 use postio_config::McpConfig;
 
-pub const EVERY_FOLDER: &str = "*";
+use postio_config::mcp::{EVERY_FOLDER, same_folder};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Scope {
@@ -18,6 +18,7 @@ pub struct Actions {
     pub move_: bool,
     pub label: bool,
     pub folders: bool,
+    pub propose_cleanup: bool,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -26,6 +27,7 @@ pub enum Action {
     Move,
     Label,
     Folders,
+    ProposeCleanup,
 }
 
 impl Action {
@@ -35,6 +37,7 @@ impl Action {
             Action::Move => "move",
             Action::Label => "label",
             Action::Folders => "folders",
+            Action::ProposeCleanup => "propose_cleanup",
         }
     }
 
@@ -44,6 +47,7 @@ impl Action {
             Action::Move => "move this mail",
             Action::Label => "label this mail",
             Action::Folders => "make folders in this account",
+            Action::ProposeCleanup => "propose a cleanup of this account",
         }
     }
 }
@@ -59,6 +63,7 @@ impl Actions {
                 "move" => actions.move_ = true,
                 "label" => actions.label = true,
                 "folders" => actions.folders = true,
+                "propose_cleanup" => actions.propose_cleanup = true,
                 _ => {}
             }
         }
@@ -71,6 +76,7 @@ impl Actions {
             Action::Move => self.move_,
             Action::Label => self.label,
             Action::Folders => self.folders,
+            Action::ProposeCleanup => self.propose_cleanup,
         }
     }
 }
@@ -82,14 +88,10 @@ pub enum Folders {
 }
 
 impl Folders {
-    /// Paths are compared as written, except `INBOX`, which IMAP names case-insensitively.
     pub fn allows(&self, path: &str) -> bool {
         match self {
             Folders::Every => true,
-            Folders::Only(paths) => paths.iter().any(|shared| {
-                shared == path
-                    || (shared.eq_ignore_ascii_case("INBOX") && path.eq_ignore_ascii_case("INBOX"))
-            }),
+            Folders::Only(paths) => paths.iter().any(|shared| same_folder(shared, path)),
         }
     }
 }

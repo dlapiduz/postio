@@ -18,8 +18,7 @@ fn press(focus: &mut FocusController, key: &str) -> Outcome {
 
 fn rebound(command: &str, key: &str) -> Keymap {
     let mut keys = KeyBindings::default();
-    keys.overrides_mut()
-        .insert(command.to_owned(), key.to_owned());
+    keys.set(command.to_owned(), key.to_owned());
     let keymap = Keymap::resolve_on(&keys, Platform::Apple);
     assert!(
         keymap.problems().is_empty(),

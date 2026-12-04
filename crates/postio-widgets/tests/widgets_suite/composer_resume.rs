@@ -185,3 +185,32 @@ pub fn a_draft_holding_every_construct_reopens_as_the_same_document() {
         "reopening the draft changed the HTML it would save"
     );
 }
+
+pub fn a_resumed_reply_carries_on_after_the_persons_words_not_in_the_attribution() {
+    let display = gdk::Display::default().unwrap();
+    fonts::install().expect("the embedded fonts should install");
+    style::install(&display);
+    app::install_icons(&display);
+    let window = Window::default();
+    window.present();
+    settle();
+    let composer = composer::install(&window);
+
+    let source = postio_body::quote_of(Some("<p>Six?</p>"), "Six?", "q1");
+    let mut reply = postio_body::quoted_reply(&source, "On Monday, Bo wrote:");
+    reply.blocks[0] =
+        postio_body::Block::Paragraph(vec![postio_body::Inline::Text("Thanks, Monday.".into())]);
+    let mut draft = a_draft(4, "Re: Six", "bo@example.net");
+    draft.body = postio_body::message_body(&reply);
+
+    composer.resume(draft);
+    settle();
+    assert_eq!(
+        composer.test_caret(),
+        Some(postio_body::markdown::DocPosition {
+            path: vec![0],
+            offset: 15
+        }),
+        "the next word typed would land inside \"On Monday, Bo wrote:\""
+    );
+}

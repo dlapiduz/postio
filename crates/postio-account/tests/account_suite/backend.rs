@@ -1647,3 +1647,74 @@ async fn the_mock_answers_a_filing_fetch_as_a_server_would_and_a_first_sync_s_wi
         "a first sync's fetch asks for none of them"
     );
 }
+
+async fn paths_and_counts(backend: &dyn MailBackend) -> Vec<(String, u32)> {
+    let mut listed = Vec::new();
+    for summary in backend
+        .list_mailboxes(&MailboxFilter::all())
+        .await
+        .expect("list")
+    {
+        let exists = backend.status(&summary.path).await.expect("status").exists;
+        listed.push((summary.path, exists));
+    }
+    listed.sort();
+    listed
+}
+
+#[tokio::test]
+async fn a_renamed_mock_folder_lists_under_its_new_path_with_its_mail_and_subfolders() {
+    let backend = MockBackend::builder()
+        .mailbox(MockMailbox::new("INBOX"))
+        .mailbox(
+            MockMailbox::new("Projects")
+                .delimiter('/')
+                .corpus(["plain-text-simple"]),
+        )
+        .mailbox(
+            MockMailbox::new("Projects/Postio")
+                .delimiter('/')
+                .corpus(["attachment-pdf", "html-newsletter"]),
+        )
+        .mailbox(MockMailbox::new("Projects2").delimiter('/'))
+        .build();
+    backend.connect().await.expect("connect");
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        paths_and_counts(&backend).await,
+        [
+            ("INBOX".to_owned(), 0),
+            ("Projects2".to_owned(), 0),
+            ("Work".to_owned(), 1),
+            ("Work/Postio".to_owned(), 2),
+        ],
+        "a sibling that only shares the prefix stays put"
+    );
+}
+
+#[tokio::test]
+async fn a_mock_rename_onto_a_taken_name_is_refused() {
+    let backend = connected().await;
+
+    let error = backend
+        .rename_mailbox("Archive", "Sent Messages")
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(&error, BackendError::Rejected { reason, .. } if reason.contains("exists")),
+        "{error:?}"
+    );
+    assert!(
+        paths_and_counts(&backend)
+            .await
+            .iter()
+            .any(|(path, _)| path == "Archive"),
+        "a refused rename leaves the folder where it was"
+    );
+}

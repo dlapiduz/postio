@@ -126,6 +126,9 @@ pub struct PickerViewFfi {
     /// The rows, top to bottom. A label or move picker opens with none, and
     /// `FocusPickerRows` brings them once read.
     pub rows: Vec<PickerRowFfi>,
+    /// The row to highlight after a redraw, by token; `None` leaves the first. A renamed folder
+    /// comes back here, so the highlight stays on it however the rows moved.
+    pub current: Option<u64>,
     pub footnote: String,
 }
 
@@ -141,6 +144,7 @@ impl From<postio_focus::PickerView> for PickerViewFfi {
             typed: view.typed,
             hint: view.hint,
             rows: view.rows.into_iter().map(PickerRowFfi::from).collect(),
+            current: view.current,
             footnote: view.footnote,
         }
     }
@@ -168,5 +172,21 @@ impl Session {
     pub fn focus_picker_toggle(&self, token: u64) {
         self.focus_driver()
             .input(postio_focus::Input::PickerToggle(token));
+    }
+
+    /// Rename answers `FocusRenamePickerRow`; delete acts at once or is refused out loud, as is a
+    /// row that takes neither.
+    pub fn focus_picker_verb(&self, token: u64, verb: String) {
+        let Ok(postio_core::ActionId::Builtin(verb)) = verb.parse() else {
+            return;
+        };
+        self.focus_driver()
+            .input(postio_focus::Input::PickerVerb { token, verb });
+    }
+
+    /// Say this before the new name reaches the filter: a redraw retires every token.
+    pub fn focus_picker_rename_to(&self, token: u64, name: String) {
+        self.focus_driver()
+            .input(postio_focus::Input::PickerRenameTo { token, name });
     }
 }

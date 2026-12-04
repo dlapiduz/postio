@@ -1,14 +1,15 @@
 use std::ops::Range;
 
 use gtk::prelude::*;
-use postio_body::projection::{AtomicKind, PrefixKind};
+use postio_body::projection::AtomicKind;
 use postio_body::{LineKind, Run};
 
 use super::Inner;
 
-const INDENT: i32 = 24;
+pub(super) const INDENT: i32 = 24;
 const READER_PARAGRAPH_MARGIN: i32 = 12;
 const HEADING_SCALE: [f64; 6] = [1.6, 1.35, 1.2, 1.1, 1.0, 0.9];
+pub(super) const GROUND_ON_EITHER_SCHEME: gtk::gdk::RGBA = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12);
 
 pub(super) fn tags() -> gtk::TextTagTable {
     let table = gtk::TextTagTable::new();
@@ -21,7 +22,6 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .style(gtk::pango::Style::Italic)
         .build());
     let muted_ink = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 1.0);
-    let ground_on_either_scheme = gtk::gdk::RGBA::new(0.5, 0.5, 0.5, 0.12);
     add(gtk::TextTag::builder()
         .name("strikethrough")
         .strikethrough(true)
@@ -30,7 +30,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("code")
         .family("monospace")
-        .background_rgba(&ground_on_either_scheme)
+        .background_rgba(&GROUND_ON_EITHER_SCHEME)
         .build());
     add(gtk::TextTag::builder()
         .name("link")
@@ -47,6 +47,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("code-block")
         .family("monospace")
+        .paragraph_background_rgba(&GROUND_ON_EITHER_SCHEME)
         .build());
     add(gtk::TextTag::builder()
         .name("prefix")
@@ -55,7 +56,7 @@ pub(super) fn tags() -> gtk::TextTagTable {
     add(gtk::TextTag::builder()
         .name("quoted")
         .editable(false)
-        .paragraph_background_rgba(&ground_on_either_scheme)
+        .paragraph_background_rgba(&GROUND_ON_EITHER_SCHEME)
         .left_margin(INDENT / 2)
         .build());
     add(gtk::TextTag::builder()
@@ -63,6 +64,17 @@ pub(super) fn tags() -> gtk::TextTagTable {
         .invisible(true)
         .build());
     add(gtk::TextTag::builder().name("rule").editable(false).build());
+    add(gtk::TextTag::builder()
+        .name("table-header")
+        .weight(700)
+        .build());
+    // Before `block-end`, which must win on a table's last row: a later tag outranks an earlier.
+    add(gtk::TextTag::builder()
+        .name("table-row")
+        .pixels_above_lines(super::table::ROW_PAD)
+        .pixels_below_lines(super::table::ROW_PAD)
+        .build());
+
     add(gtk::TextTag::builder()
         .name("block-end")
         .pixels_below_lines(READER_PARAGRAPH_MARGIN)
@@ -83,7 +95,8 @@ pub(super) fn tags() -> gtk::TextTagTable {
 
 pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
     let buffer = &inner.buffer;
-    let projection = inner.projection.borrow();
+    let session = inner.session.borrow();
+    let projection = session.projection();
     let span = |from: u32, to: u32| {
         (
             buffer.iter_at_offset(from as i32),
@@ -116,10 +129,7 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
                     }
                 }
             }
-            Run::Prefix { kind, .. } => {
-                let _: &PrefixKind = kind;
-                tag("prefix", at, to);
-            }
+            Run::Prefix { .. } => tag("prefix", at, to),
             Run::Atomic { kind, .. } => match kind {
                 AtomicKind::Quoted => {
                     tag("quoted", at, to);
@@ -136,7 +146,6 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
                         }
                     }
                 }
-                AtomicKind::Table => tag("quoted", at, to),
                 AtomicKind::Rule => tag("rule", at, to),
             },
             _ => {}
@@ -152,7 +161,13 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
         let end = line.text_start + line.len;
         match line.style.kind {
             LineKind::Heading(level) => tag(&format!("heading-{}", level.digit()), line.start, end),
-            LineKind::Code => tag("code-block", line.start, end),
+            LineKind::Code => tag("code-block", line.start, end.max(line.start + 1)),
+            LineKind::Cell { row, .. } => {
+                tag("table-row", line.start, end.max(line.start + 1));
+                if row == 0 {
+                    tag("table-header", line.start, end);
+                }
+            }
             LineKind::Paragraph => {}
         }
         if line.style.list_depth > 0 {
@@ -169,5 +184,8 @@ pub(super) fn retag(inner: &Inner, range: Range<u32>) -> u32 {
             );
         }
     }
+    drop(session);
+    super::table::refresh(inner);
+    super::overlays::queue(inner);
     applied
 }

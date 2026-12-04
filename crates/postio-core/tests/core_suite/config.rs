@@ -14,8 +14,7 @@ const PATIENCE: Duration = Duration::from_secs(120);
 fn bindings(overrides: &[(&str, &str)]) -> KeyBindings {
     let mut keys = KeyBindings::default();
     for (command, binding) in overrides {
-        keys.overrides_mut()
-            .insert((*command).to_string(), (*binding).to_string());
+        keys.set(*command, *binding);
     }
     keys
 }
@@ -38,9 +37,7 @@ fn an_override_that_takes_a_default_key_is_reported() {
         (CommandId::Reply, "flag", "s"),
     ] {
         let mut overrides = KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert(taker.as_str().to_owned(), key.to_owned());
+        overrides.set(taker.as_str().to_owned(), key.to_owned());
         let keymap = Keymap::resolve_on(&overrides, Platform::Freedesktop);
 
         assert_eq!(keymap.binding(taker), Some(key));

@@ -24,6 +24,7 @@ pub struct SyncStatus {
     /// The folder's own fact: only that folder's next completed pass clears it, no connection
     /// change does (#1731).
     pub failing: Vec<(MailboxId, String)>,
+    pub throttled_since: Option<jiff::Timestamp>,
 }
 
 impl Default for SyncStatus {
@@ -36,6 +37,7 @@ impl Default for SyncStatus {
             detail: None,
             footprint: None,
             failing: Vec::new(),
+            throttled_since: None,
         }
     }
 }
@@ -136,6 +138,7 @@ impl Trackers {
     pub fn apply(&mut self, event: &Event, current: Option<AccountId>) -> bool {
         let account = match event {
             Event::ConnectionChanged { account, .. }
+            | Event::SyncThrottled { account, .. }
             | Event::SyncProgress { account, .. }
             | Event::BackfillProgress { account, .. }
             | Event::MailboxSyncChanged { account, .. }
@@ -206,8 +209,12 @@ impl SyncTracker {
     pub fn apply(&mut self, event: &Event) -> bool {
         let before = self.status.clone();
         match event {
+            Event::SyncThrottled { since, .. } => {
+                self.status.throttled_since = Some(*since);
+            }
             Event::ConnectionChanged { state, .. } => {
                 self.status.state = *state;
+                self.status.throttled_since = None;
                 if matches!(state, ConnectionState::Failing { .. }) {
                     self.status.detail = self.reason.clone();
                 } else {

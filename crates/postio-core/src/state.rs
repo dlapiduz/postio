@@ -342,10 +342,6 @@ impl AppState {
         self.open_view(ViewScope::Mailbox(mailbox))
     }
 
-    pub fn open_flagged(&mut self, account: AccountId) -> Vec<Event> {
-        self.open_view(ViewScope::Flagged(account))
-    }
-
     /// A selection is relative to the list in view; a predicate carried across would name rows the
     /// user cannot see.
     pub fn open_view(&mut self, scope: ViewScope) -> Vec<Event> {
@@ -652,7 +648,7 @@ mod tests {
     #[test]
     fn select_all_in_a_smart_folder_is_about_the_smart_folder() {
         let mut state = AppState::new();
-        state.open_flagged(AccountId::new(3));
+        state.open_view(ViewScope::Flagged(AccountId::new(3)));
         state.select_all();
         state.toggle_selection(MessageId::new(9));
 
@@ -668,7 +664,7 @@ mod tests {
     #[test]
     fn a_smart_folder_still_refuses_to_call_itself_a_mailbox() {
         let mut state = AppState::new();
-        state.open_flagged(AccountId::new(3));
+        state.open_view(ViewScope::Flagged(AccountId::new(3)));
 
         assert_eq!(state.mailbox(), None);
         assert_eq!(
@@ -680,7 +676,7 @@ mod tests {
     #[test]
     fn leaving_a_smart_folder_drops_its_selection() {
         let mut state = AppState::new();
-        state.open_flagged(AccountId::new(3));
+        state.open_view(ViewScope::Flagged(AccountId::new(3)));
         state.select_all();
         state.open_mailbox(MailboxId::new(4));
 

@@ -1,20 +1,19 @@
 # A gap without a why predates this check; a new one needs `# why`.
 postio-ffi Input::Accounts
 postio-ffi Input::ArchiveDigest
-postio-ffi Input::CalendarPoint # the Mac's Agenda is PostioKit work (specs/017 T016), built on a Mac
+postio-ffi Input::CalendarPoint # the Mac draws the grids, never Agenda (spec 017 Q9)
 postio-ffi Input::Clock
+postio-ffi Input::ConflictPick # the Mac's conflict dialog is T071's Mac part, built on a Mac
 postio-ffi Input::EditRule
 postio-ffi Input::Follow
-postio-ffi Input::PlacesShown
-postio-ffi Input::Post
 postio-ffi Input::Shown
 postio-ffi Input::Verb
-postio-ffi Input::WindowFocused # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
-postio-ffi Intent::Calendar # the Mac's Agenda is PostioKit work (specs/017 T016), built on a Mac
-postio-ffi Intent::CalendarWindow # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
+postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
+postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)
 postio-ffi Intent::Counts
 postio-ffi Intent::DraftReminder
-postio-ffi Intent::PresentWindow # the Mac's Calendar window is PostioKit work (specs/017 T024), built on a Mac
+postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
+postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half (#2490)
 postio-ffi Intent::Quit
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
@@ -22,7 +21,6 @@ postio-gtk Input::CaptureProject
 postio-gtk Input::CaptureTyped
 postio-gtk Input::Clock
 postio-gtk Input::ComposerEdited
-postio-gtk Input::Confirmed
 postio-gtk Input::ContactPopoverAt
 postio-gtk Input::DigestPoint
 postio-gtk Input::DigestReference
@@ -35,27 +33,38 @@ postio-gtk Input::RuleLikeThis
 postio-gtk Input::RuleMatchInstead
 postio-gtk Input::RuleQuery
 postio-gtk Input::RuleSchedule
+postio-gtk Input::RulesPoint # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Input::SearchExclude
 postio-gtk Input::SearchForget
 postio-gtk Input::SendQueued
 postio-gtk Intent::Banner
 postio-gtk Intent::Capture
-postio-gtk Intent::Confirm
 postio-gtk Intent::Digest
 postio-gtk Intent::DraftReminder
 postio-gtk Intent::KeyboardHome
 postio-gtk Intent::OpenCapture
-postio-gtk Intent::OpenKeyMap
 postio-gtk Intent::OpenRule
 postio-gtk Intent::PickerField
 postio-gtk Intent::Quit
 postio-gtk Intent::Rule
+postio-gtk Intent::RulesList # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Intent::SaveDraft
 postio-gtk Intent::SyncLabel
 postio-tui Input::Accounts
 postio-tui Input::ArchiveDigest
 postio-tui Input::AtTop
 postio-tui Input::BarRoom
+postio-tui Input::CalendarAccountAction # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountConnect # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountPicked # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountTyped # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarAccountsOpened # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Input::CalendarDefaultSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
+postio-tui Input::CalendarPick # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
+postio-tui Input::CalendarPickDay # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
+postio-tui Input::CalendarReminderSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
+postio-tui Input::CalendarShownSet # the terminal's Calendars pane reads; showing and defaults are set in the window (specs/017 T036)
+postio-tui Input::CalendarWidth # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Input::Config
 postio-tui Input::ContactArrival
 postio-tui Input::ContactCardSwitch
@@ -82,7 +91,10 @@ postio-tui Input::PopoverDone
 postio-tui Input::PopoverFilter
 postio-tui Input::PopoverToggle
 postio-tui Input::Post
+postio-tui Input::QuickAddNextCalendar # the terminal keeps the editor for c (specs/017 D5)
+postio-tui Input::QuickAddTyped # the terminal keeps the editor for c (specs/017 D5)
 postio-tui Input::ResultsOrder
+postio-tui Input::RulesPoint # the terminal has its own rules screen (app/rules.rs)
 postio-tui Input::SavedSearches
 postio-tui Input::SearchExclude
 postio-tui Input::SearchForget
@@ -94,8 +106,12 @@ postio-tui Input::ThreadMenuPick
 postio-tui Input::Timer
 postio-tui Input::Verb
 postio-tui Input::WindowFocused # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::AddMailAccount # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::Banner
+postio-tui Intent::CalendarAccounts # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
+postio-tui Intent::CalendarScreen # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::CalendarWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::ComposerWindow # a terminal has no second window; its full-screen composer is its own toggle (#2241)
 postio-tui Intent::ContactEdit
 postio-tui Intent::ContactMerge
 postio-tui Intent::ContactPopover
@@ -109,17 +125,26 @@ postio-tui Intent::Empty
 postio-tui Intent::Footer
 postio-tui Intent::KeyboardHome
 postio-tui Intent::ListToTop
+postio-tui Intent::Mailto # the terminal's Agenda has no E; email_attendees is graphical (specs/017 D4)
+postio-tui Intent::OpenSettings # the terminal has no Add account from Calendar: a password is typed in the window (specs/017 T070)
 postio-tui Intent::Outline
 postio-tui Intent::OutlineFocusFilter
 postio-tui Intent::Place
 postio-tui Intent::PresentWindow # the terminal has one screen, so Calendar never pops out of it (spec 017 D12)
+postio-tui Intent::Print # the terminal has no print path in v1; it prints with the terminal's own tools
 postio-tui Intent::Quit
+postio-tui Intent::RulesList # the terminal has its own rules screen (app/rules.rs)
 postio-tui Intent::Run
+postio-tui Intent::Section # the terminal keeps Agenda, its only view; grids in character cells are deferred (spec 017 D2)
 postio-tui Intent::SingleHeading
+postio-tui Intent::Skeleton # the terminal draws neither the empty page nor the banner it stands beside (Intent::Empty, Intent::Banner)
 postio-tui Intent::Splice
 postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
-postio-ffi Input::EventEditorTyped # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
-postio-ffi Input::EventEditorScope # the Mac's editor is PostioKit work (specs/017 T030), built on a Mac
+postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)
+postio-tui Input::ConflictPick # the terminal has no pointer
+postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
+postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
+postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)

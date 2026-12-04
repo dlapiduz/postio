@@ -1,9 +1,9 @@
 # The command bar is the one search, in Calendar as in mail (spec 017 D9,
-# Q7). `/` in Calendar opens it over the agenda, and what is typed searches
+# Q7). `/` in Calendar opens it over the grid, and what is typed searches
 # mail and events together. Searched from Calendar, the results open on
-# their Events tab; Return on an event opens Calendar on it with the event
-# shown, as a mail result opens its message, and two Escapes climb back to
-# the results it was found in.
+# their Events tab; Return on an event opens its day in Calendar, ringed, as
+# a mail result opens its message, and Escape climbs back to the results it
+# was found in.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/017-calendar D9" }
 seed   = "small"
@@ -15,16 +15,16 @@ wait    = { until = { cursor.index = 0 } }
 key     = "g"
 
 [[step]]
-id      = "agenda"
+id      = "plan"
 key     = "e"
-check   = { view = "calendar", app.focus.calendar.view = "agenda" }
-expect  = "Agenda fills the main window. Its strip says Calendar and Agenda and holds no search field of its own: the command bar at the top is the one search."
+check   = { view = "calendar", app.focus.calendar.view = "plan" }
+expect  = "Plan fills the main window under Calendar's bar, which holds no search field of its own: the command bar at the top is the one search."
 
 [[step]]
 id      = "bar"
 key     = "/"
 check   = { overlay.kind = "finder", keyboard.region = "search" }
-expect  = "The command bar opens over the agenda, the same box with the same placeholder as in mail, the keyboard in it. The agenda stays under it."
+expect  = "The command bar opens over Calendar, the same box with the same placeholder as in mail, the keyboard in it. Plan stays under it."
 
 [[step]]
 id      = "typed"
@@ -41,13 +41,8 @@ expect  = "The main window is the results for “dentist”. The tabs read Threa
 [[step]]
 id      = "opened"
 key     = "Return"
-check   = { view = "calendar", app.focus.calendar.open = true }
-expect  = "Calendar opens on the event's day and the Dentist event is shown in the one dialog over the dimmed agenda, as Return in the agenda shows it."
-
-[[step]]
-key     = "Escape"
-check   = { view = "calendar", app.focus.calendar.open = false }
-expect  = "The dialog closes on the agenda, Dentist ringed."
+check   = { view = "calendar", app.focus.calendar.view = "day", app.focus.calendar.cursor = "17:00 Dentist" }
+expect  = "Calendar opens on the event's day, in Day, with Dentist ringed at 17:00."
 
 [[step]]
 key     = "Escape"

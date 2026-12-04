@@ -21,6 +21,8 @@ vars=(
     "POSTIO_CONFIG="
     "POSTIO_STORE="
     "POSTIO_EXPORT_DIR="
+    # The desktop's settings (a 12-hour clock, #2421) must not reach what a test draws.
+    "GSETTINGS_BACKEND=memory"
 )
 
 if [ "${1:-}" = "--export" ]; then

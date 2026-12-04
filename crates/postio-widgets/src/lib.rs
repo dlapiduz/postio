@@ -11,6 +11,7 @@ pub mod keys;
 pub mod list_model;
 pub mod onboarding;
 pub mod present;
+pub mod print;
 pub mod reader;
 pub mod settings;
 pub mod source;

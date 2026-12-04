@@ -1,0 +1,44 @@
+# Naming a code block's language (spec 014 T061, spec 015 T067): mod+alt+C
+# in a code block opens the Code language picker at the caret, a typed word
+# labels the block, and the keyboard goes back to the body. A refused word
+# is `composer_pickers`'s case: a film cannot clear the field.
+#
+# New behaviour, red on `main`: the key reaches nothing there.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/014-compose-formatting US2" }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "A reply opens with the caret in the body, above the quote."
+
+[[step]]
+type    = "```"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "let total = 2;"
+check   = { keyboard.field = "body" }
+expect  = "A code block with no label holds let total = 2; in the monospace face on its code ground."
+
+[[step]]
+command = "code_language"
+check   = { overlay.kind = "picker", keyboard.region = "picker", keyboard.typing = true }
+expect  = "The Code language picker opens under the code line, names Code block, and its field has the keyboard."
+
+[[step]]
+type    = "rust"
+check   = { overlay.kind = "picker" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body", overlay.kind = "none" }
+expect  = "The picker has closed, the code block is labelled rust, and the caret is back in the code."

@@ -141,17 +141,37 @@ pub(super) fn insert_image(
     Outcome::at(DocPosition::new(at.path, at.offset + 1), Join::New)
 }
 
+pub(super) fn clear(blocks: &mut Vec<Block>, selection: &Selection) -> Option<Outcome> {
+    let spans = if selection.is_collapsed() {
+        let path = selection.head.path.clone();
+        let len = crate::position::leaf_len(blocks, &path)? as usize;
+        vec![(path, 0, len)]
+    } else {
+        covered(blocks, selection)
+    };
+    for (path, from, to) in &spans {
+        tree::edit_cells(blocks, path, |cells| {
+            for cell in &mut cells[*from..*to] {
+                cell.marks = Rc::default();
+            }
+        });
+    }
+    Some(Outcome {
+        selection: selection.clone(),
+        join: Join::New,
+    })
+}
+
 fn covered(blocks: &[Block], selection: &Selection) -> Vec<(Vec<u32>, usize, usize)> {
     let (start, end) = (selection.start(), selection.end());
-    tree::leaves(blocks, start.top()..end.top() + 1)
+    tree::text_leaves(blocks, start.top()..end.top() + 1)
         .into_iter()
         .filter(|path| *path >= start.path && *path <= end.path)
         .filter_map(|path| {
-            let block = block_at(blocks, &path)?;
-            if matches!(block, Block::Code { .. }) {
+            if matches!(block_at(blocks, &path), Some(Block::Code { .. })) {
                 return None;
             }
-            let len = crate::position::text_len(block)? as usize;
+            let len = crate::position::leaf_len(blocks, &path)? as usize;
             let from = if path == start.path {
                 start.offset as usize
             } else {

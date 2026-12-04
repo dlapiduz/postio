@@ -196,6 +196,29 @@ mod tests {
     }
 
     #[test]
+    fn every_listed_gap_is_a_command_offered_in_its_context() {
+        let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../storyboards/gaps/focus.toml");
+        let gaps = load_gaps(&path).expect("the gap list parses");
+        assert!(!gaps.is_empty(), "the gap list is at {}", path.display());
+        let dead: Vec<String> = gaps
+            .iter()
+            .filter(|gap| {
+                let Ok(context) = gap.context.parse::<postio_core::Context>() else {
+                    return true;
+                };
+                !postio_core::registry::for_context(context)
+                    .any(|spec| spec.id.as_str() == gap.command)
+            })
+            .map(|gap| format!("{} in {}", gap.command, gap.context))
+            .collect();
+        assert!(
+            dead.is_empty(),
+            "listed gaps the pass can never press (renamed, removed or moved out of the context):\n  {}",
+            dead.join("\n  ")
+        );
+    }
+
+    #[test]
     fn the_tally_counts_each_result() {
         let o = observation();
         let presses = [

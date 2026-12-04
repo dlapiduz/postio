@@ -1,6 +1,7 @@
 mod auth;
 mod backend;
 mod backend_parity;
+mod caldav_discovery;
 mod discovery;
 mod egress;
 mod imap_body;
@@ -14,6 +15,7 @@ mod imap_session;
 mod imap_stalls;
 mod io_imap_search_defect;
 mod keychain;
+mod mailbox_delete;
 #[cfg(feature = "maildir")]
 mod maildir;
 mod oauth_flow;

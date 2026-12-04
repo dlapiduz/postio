@@ -211,6 +211,13 @@ const FOCUS_GRAPHICAL_MAIL: RequirementSet = needs(&[
 const CHROME: RequirementSet = RequirementSet::NONE;
 
 const MESSAGE_SURFACES: &[Context] = &[Context::List, Context::Conversation, Context::Reader];
+const SHEET_SURFACES: &[Context] = &[
+    Context::List,
+    Context::Conversation,
+    Context::Reader,
+    Context::Calendar,
+    Context::CalendarWindow,
+];
 const CAPTURE_SURFACES: &[Context] = &[
     Context::List,
     Context::Conversation,
@@ -249,6 +256,18 @@ const GO_SURFACES: &[Context] = &[
 ];
 
 const CALENDAR: &[Context] = &[Context::Calendar, Context::CalendarWindow];
+
+const SECTIONED: &[Context] = &[
+    Context::List,
+    Context::Conversation,
+    Context::Reader,
+    Context::Search,
+    Context::Sidebar,
+    Context::Results,
+    Context::Contacts,
+    Context::Calendar,
+    Context::CalendarWindow,
+];
 
 const CONTACTS: &[Context] = &[Context::Contacts];
 
@@ -702,6 +721,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::Print,
+        title: "Print…",
+        default_binding: "mod+p",
+        contexts: ctx(MESSAGE_SURFACES),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::OpenAttachmentOrLink,
         title: "Open attachment or link…",
         default_binding: "A",
@@ -811,7 +838,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsConversations,
         title: "Show threads",
-        default_binding: "mod+1",
+        default_binding: "mod+alt+1",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -819,7 +846,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsFiles,
         title: "Show files",
-        default_binding: "mod+2",
+        default_binding: "mod+alt+2",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -827,7 +854,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsPeople,
         title: "Show people",
-        default_binding: "mod+3",
+        default_binding: "mod+alt+3",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -835,7 +862,7 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::ResultsEvents,
         title: "Show events",
-        default_binding: "mod+4",
+        default_binding: "mod+alt+4",
         contexts: Context::Results.as_set(),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
@@ -1050,16 +1077,6 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
-        id: CommandId::DetachComposer,
-        title: "Detach composer",
-        // Not next to `ctrl+d`. Discard is the one composer verb that cannot
-        // be undone, and a fat-fingered neighbour of it is a draft gone.
-        default_binding: "mod+shift+o",
-        alternate_bindings: &["alt+o"],
-        contexts: Context::Composer.as_set(),
-        ..BASE
-    },
-    CommandSpec {
         id: CommandId::CopyFields,
         title: "Cc and Bcc",
         default_binding: "mod+shift+c",
@@ -1244,6 +1261,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::CodeLanguage,
+        title: "Code language",
+        default_binding: "mod+alt+C",
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::TaskList,
         title: "Task list",
         // Beside the lists' and the quote's mod+shift+7 to 9.
@@ -1286,6 +1311,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::LineBreak,
+        title: "Line break",
+        default_binding: "shift+Return",
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::Table,
         title: "Table",
         // Not mod+alt+t, which is GNOME's terminal.
@@ -1301,6 +1334,104 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+backslash",
         alternate_bindings: &["alt+backslash"],
         contexts: Context::Composer.as_set(),
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableRowBelow,
+        title: "Add row below",
+        default_binding: "1",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableRowAbove,
+        title: "Add row above",
+        default_binding: "2",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableColumnRight,
+        title: "Add column right",
+        default_binding: "3",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableColumnLeft,
+        title: "Add column left",
+        default_binding: "4",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDeleteRow,
+        title: "Delete row",
+        default_binding: "5",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDeleteColumn,
+        title: "Delete column",
+        default_binding: "6",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignLeft,
+        title: "Align column left",
+        default_binding: "l",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignCenter,
+        title: "Align column center",
+        default_binding: "c",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableAlignRight,
+        title: "Align column right",
+        default_binding: "r",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TableDelete,
+        title: "Delete table",
+        default_binding: "Delete",
+        contexts: Context::TablePicker.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PasteMarkdown,
+        title: "Paste as Markdown",
+        default_binding: "mod+alt+v",
+        alternate_bindings: &["alt+V"],
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::Formatting,
+        title: "Formatting",
+        default_binding: "mod+alt+f",
+        alternate_bindings: &["alt+F"],
+        contexts: Context::Composer.as_set(),
+        requires: GRAPHICAL_MAIL,
         ..BASE
     },
     CommandSpec {
@@ -1357,7 +1488,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Keyboard shortcuts",
         default_binding: "?",
         // Not while composing or searching: there `?` is a character.
-        contexts: ctx(MESSAGE_SURFACES),
+        contexts: ctx(SHEET_SURFACES),
         requires: CHROME,
         ..BASE
     },
@@ -1610,10 +1741,26 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::RenameFolder,
+        title: "Rename folder",
+        default_binding: "F2",
+        contexts: ctx(&[Context::List, Context::Sidebar, Context::Picker]),
+        recovery: Recovery::Undo,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::CreateFolder,
         title: "New folder",
         default_binding: "F7",
         contexts: ctx(&[Context::List, Context::Sidebar]),
+        recovery: Recovery::Undo,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DeleteFolder,
+        title: "Delete folder",
+        default_binding: "shift+F7",
+        contexts: ctx(&[Context::List, Context::Sidebar, Context::Picker]),
         recovery: Recovery::Undo,
         ..BASE
     },
@@ -1654,6 +1801,14 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::PickerChoose0,
+        title: "Choose option 0",
+        default_binding: "0",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::PickerChoose1,
         title: "Choose option 1",
         default_binding: "1",
@@ -1681,6 +1836,46 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::PickerChoose4,
         title: "Choose option 4",
         default_binding: "4",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose5,
+        title: "Choose option 5",
+        default_binding: "5",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose6,
+        title: "Choose option 6",
+        default_binding: "6",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose7,
+        title: "Choose option 7",
+        default_binding: "7",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose8,
+        title: "Choose option 8",
+        default_binding: "8",
+        contexts: Context::Picker.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PickerChoose9,
+        title: "Choose option 9",
+        default_binding: "9",
         contexts: Context::Picker.as_set(),
         requires: FOCUS_MAIL,
         ..BASE
@@ -2393,15 +2588,8 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::GoToCalendar,
         title: "Calendar",
         default_binding: "g e",
-        contexts: ctx(GO_SURFACES),
-        requires: FOCUS_MAIL,
-        ..BASE
-    },
-    CommandSpec {
-        id: CommandId::CalendarAgenda,
-        title: "Agenda",
-        default_binding: "1",
-        contexts: ctx(CALENDAR),
+        alternate_bindings: &["mod+2"],
+        contexts: ctx(SECTIONED),
         requires: FOCUS_MAIL,
         ..BASE
     },
@@ -2424,16 +2612,74 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::CalendarToday,
         title: "Today",
-        default_binding: "t",
+        default_binding: ".",
         contexts: ctx(CALENDAR),
         requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {
+        id: CommandId::GoToMail,
+        title: "Mail",
+        default_binding: "mod+1",
+        contexts: ctx(SECTIONED),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarDay,
+        title: "Day",
+        default_binding: "1",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarPlan,
+        title: "Plan",
+        default_binding: "2",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarWeek,
+        title: "Week",
+        default_binding: "3",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarMonth,
+        title: "Month",
+        default_binding: "4",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarPreviousDay,
+        title: "Previous day",
+        default_binding: "h",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarNextDay,
+        title: "Next day",
+        default_binding: "l",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::PopOut,
         title: "Open in its own window",
+        // Not next to `ctrl+d`. Discard is the one composer verb that cannot
+        // be undone, and a fat-fingered neighbour of it is a draft gone.
         default_binding: "mod+shift+o",
-        contexts: Context::Calendar.as_set(),
+        contexts: ctx(&[Context::Calendar, Context::Composer]),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
@@ -2441,7 +2687,7 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::PopIn,
         title: "Back into the main window",
         default_binding: "mod+shift+o",
-        contexts: Context::CalendarWindow.as_set(),
+        contexts: ctx(&[Context::CalendarWindow, Context::ComposerWindow]),
         requires: FOCUS_GRAPHICAL_MAIL,
         ..BASE
     },
@@ -2524,9 +2770,225 @@ static SPECS: &[CommandSpec] = &[
     CommandSpec {
         id: CommandId::EmailAttendees,
         title: "Email attendees",
-        default_binding: "alt+e",
+        default_binding: "E",
         contexts: ctx(CALENDAR),
         requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RescheduleEvent,
+        title: "Reschedule",
+        default_binding: "r",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ProposeTime,
+        title: "Propose a time",
+        default_binding: "p",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::JoinCall,
+        title: "Join the call",
+        default_binding: "mod+j",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CalendarsPopover,
+        title: "Calendars\u{2026}",
+        default_binding: "C",
+        contexts: ctx(CALENDAR),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar1,
+        title: "Show or hide calendar 1",
+        default_binding: "1",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar2,
+        title: "Show or hide calendar 2",
+        default_binding: "2",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar3,
+        title: "Show or hide calendar 3",
+        default_binding: "3",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar4,
+        title: "Show or hide calendar 4",
+        default_binding: "4",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar5,
+        title: "Show or hide calendar 5",
+        default_binding: "5",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar6,
+        title: "Show or hide calendar 6",
+        default_binding: "6",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar7,
+        title: "Show or hide calendar 7",
+        default_binding: "7",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar8,
+        title: "Show or hide calendar 8",
+        default_binding: "8",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ToggleCalendar9,
+        title: "Show or hide calendar 9",
+        default_binding: "9",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ShowAllCalendars,
+        title: "Show all calendars",
+        default_binding: "0",
+        contexts: Context::CalendarsPopover.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictNextField,
+        title: "Next field that differs",
+        default_binding: "j",
+        alternate_bindings: &["Down"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictPreviousField,
+        title: "Previous field that differs",
+        default_binding: "k",
+        alternate_bindings: &["Up"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictChooseMine,
+        title: "Choose this computer's",
+        default_binding: "h",
+        alternate_bindings: &["Left"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ConflictChooseTheirs,
+        title: "Choose the other side's",
+        default_binding: "l",
+        alternate_bindings: &["Right"],
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::KeepMine,
+        title: "Keep mine",
+        default_binding: "1",
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::KeepTheirs,
+        title: "Keep theirs",
+        default_binding: "2",
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::SaveMix,
+        title: "Save the mix",
+        default_binding: "Return",
+        contexts: Context::CalendarConflict.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::GoToProposals,
+        title: "Go to cleanup proposals",
+        default_binding: "g p",
+        contexts: ctx(GO_SURFACES),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::AcceptProposal,
+        title: "Accept the cleanup",
+        default_binding: "#",
+        alternate_bindings: &["Delete"],
+        contexts: Context::Proposal.as_set(),
+        destructive: true,
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+    },
+    CommandSpec {
+        id: CommandId::DismissProposal,
+        title: "Dismiss the cleanup",
+        default_binding: "-",
+        contexts: Context::Proposal.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::NextProposal,
+        title: "Next proposal",
+        default_binding: "j",
+        alternate_bindings: &["Down"],
+        contexts: Context::Proposal.as_set(),
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::PreviousProposal,
+        title: "Previous proposal",
+        default_binding: "k",
+        alternate_bindings: &["Up"],
+        contexts: Context::Proposal.as_set(),
+        requires: FOCUS_MAIL,
         ..BASE
     },
 ];
@@ -2584,39 +3046,6 @@ pub fn lookup_binding_on(
     })
 }
 
-/// `Some` names the command the rebind would silently shadow in a context the two share (#881).
-/// Scoped by context: commands may share a binding in disjoint contexts.
-pub fn binding_conflict(
-    command: CommandId,
-    proposed: &str,
-    bindings: &postio_config::KeyBindings,
-    platform: Platform,
-) -> Option<&'static CommandSpec> {
-    let mine = get(command);
-    let expanded = postio_config::keys::expand_mod(proposed, platform);
-    all().find(|other| {
-        other.id != command
-            && mine.contexts.intersects(other.contexts)
-            && binding_in_force(other, bindings, platform) == expanded
-    })
-}
-
-/// Built here, not asked of `postio-config`'s `KeyBindings`: it cannot see this registry and
-/// answered
-/// from a short table, so most commands read as unbound (#1227).
-fn binding_in_force(
-    spec: &CommandSpec,
-    bindings: &postio_config::KeyBindings,
-    platform: Platform,
-) -> String {
-    let raw = bindings
-        .overrides()
-        .get(spec.id.as_str())
-        .map(String::as_str)
-        .unwrap_or(spec.default_binding);
-    postio_config::keys::expand_mod(raw, platform)
-}
-
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ActionSpec {
     pub id: ActionId,
@@ -2662,45 +3091,72 @@ pub fn reachable(context: Context) -> impl Iterator<Item = ActionSpec> {
 }
 
 /// For a command whose surface a platform's design does not have, so a menu item would be a key
-/// that
-/// does nothing (#1571, #1573). Every surface asks this, so a platform answers once.
+/// that does nothing (#1571, #1573). Every surface asks this, so a platform answers once.
 pub fn offered_on(action: ActionId, platform: Platform) -> bool {
     use CommandId as C;
     !matches!(
         (action, platform),
-        // The Mac's compose is a window of its own, so there is nothing to detach.
-        (ActionId::Builtin(C::DetachComposer), Platform::Apple)
-            // The Mac's sidebar lists every account's folders at once; no account strip for `g a`
-            // to cycle.
-            | (ActionId::Builtin(C::NextScope), Platform::Apple)
+        // The Mac's sidebar lists every account's folders at once; no account strip for `g a` to
+        // cycle.
+        (ActionId::Builtin(C::NextScope), Platform::Apple)
             // The Mac reads mail in a web view with no contrast repair, so recolouring would break
             // the contrast floor (#1705).
             | (ActionId::Builtin(C::DarkenMessage), Platform::Apple)
             | (ActionId::Builtin(C::ContactsSync), Platform::Freedesktop)
-            // AppKit's own Close takes ⌘W, and the Mac has no Calendar until its PostioKit side.
+            // AppKit's own Close takes ⌘W; the rest still has no Mac surface to draw it.
             | (
                 ActionId::Builtin(
                     C::CloseWindow
-                        | C::GoToCalendar
-                        | C::CalendarAgenda
-                        | C::CalendarPrevious
-                        | C::CalendarNext
-                        | C::CalendarToday
-                        | C::PopOut
-                        | C::PopIn
-                        | C::NewEvent
-                        | C::EditEvent
-                        | C::MoveEvent
                         | C::DuplicateEvent
                         | C::TentativeInvite
-                        | C::SaveEvent
                         | C::SaveAndSendEvent
                         | C::EmailAttendees
+                        | C::RescheduleEvent
+                        | C::ProposeTime
+                        | C::JoinCall
+                        | C::CalendarsPopover
+                        | C::ToggleCalendar1
+                        | C::ToggleCalendar2
+                        | C::ToggleCalendar3
+                        | C::ToggleCalendar4
+                        | C::ToggleCalendar5
+                        | C::ToggleCalendar6
+                        | C::ToggleCalendar7
+                        | C::ToggleCalendar8
+                        | C::ToggleCalendar9
+                        | C::ShowAllCalendars
+                        | C::ConflictNextField
+                        | C::ConflictPreviousField
+                        | C::ConflictChooseMine
+                        | C::ConflictChooseTheirs
+                        | C::KeepMine
+                        | C::KeepTheirs
+                        | C::SaveMix
                         | C::ResultsEvents
                 ),
                 Platform::Apple
             )
     )
+}
+
+/// `offered_on` for a command a platform withholds in one surface and keeps in another.
+pub fn contexts_on(action: ActionId, platform: Platform) -> ContextSet {
+    if !offered_on(action, platform) {
+        return ContextSet::EMPTY;
+    }
+    let contexts = spec(action).map_or(ContextSet::ANY, |spec| spec.contexts);
+    match (action, platform) {
+        // The Mac's compose is a window already and M4 keeps one over the list, so there is
+        // nothing to pop out; Calendar is why the command is still offered (#2410).
+        (ActionId::Builtin(CommandId::PopOut), Platform::Apple) => {
+            contexts.without(Context::Composer)
+        }
+        _ => contexts,
+    }
+}
+
+pub fn offered_in(action: ActionId, context: Context, platform: Platform) -> bool {
+    contexts_on(action, platform).contains(context)
 }
 
 /// `alt+BackSpace` is the Mac's `forget_recent` alone: the terminal reads it as back to words, so
@@ -2752,27 +3208,36 @@ mod tests {
     use crate::Scope;
     use postio_config::paths::Platform;
 
-    const NOT_ON_THE_MAC: [CommandId; 20] = [
+    const NOT_ON_THE_MAC: [CommandId; 29] = [
         CommandId::DarkenMessage,
         CommandId::ResultsEvents,
-        CommandId::DetachComposer,
         CommandId::NextScope,
-        CommandId::GoToCalendar,
-        CommandId::CalendarAgenda,
-        CommandId::CalendarPrevious,
-        CommandId::CalendarNext,
-        CommandId::CalendarToday,
-        CommandId::PopOut,
-        CommandId::PopIn,
         CommandId::CloseWindow,
-        CommandId::NewEvent,
-        CommandId::EditEvent,
-        CommandId::MoveEvent,
         CommandId::DuplicateEvent,
         CommandId::TentativeInvite,
-        CommandId::SaveEvent,
         CommandId::SaveAndSendEvent,
         CommandId::EmailAttendees,
+        CommandId::RescheduleEvent,
+        CommandId::ProposeTime,
+        CommandId::JoinCall,
+        CommandId::CalendarsPopover,
+        CommandId::ToggleCalendar1,
+        CommandId::ToggleCalendar2,
+        CommandId::ToggleCalendar3,
+        CommandId::ToggleCalendar4,
+        CommandId::ToggleCalendar5,
+        CommandId::ToggleCalendar6,
+        CommandId::ToggleCalendar7,
+        CommandId::ToggleCalendar8,
+        CommandId::ToggleCalendar9,
+        CommandId::ShowAllCalendars,
+        CommandId::ConflictNextField,
+        CommandId::ConflictPreviousField,
+        CommandId::ConflictChooseMine,
+        CommandId::ConflictChooseTheirs,
+        CommandId::KeepMine,
+        CommandId::KeepTheirs,
+        CommandId::SaveMix,
     ];
 
     const NOT_ON_LINUX: [CommandId; 1] = [CommandId::ContactsSync];
@@ -2807,6 +3272,43 @@ mod tests {
     }
 
     #[test]
+    fn the_mac_is_offered_pop_out_in_calendar_and_not_in_the_composer() {
+        let pop_out = ActionId::Builtin(CommandId::PopOut);
+        assert!(
+            !offered_in(pop_out, Context::Composer, Platform::Apple),
+            "compose is a window here already, so the key would do nothing"
+        );
+        assert!(
+            offered_in(pop_out, Context::Calendar, Platform::Apple),
+            "and Calendar is why the command cannot be withheld outright"
+        );
+        for context in [Context::Composer, Context::Calendar] {
+            assert!(
+                offered_in(pop_out, context, Platform::Freedesktop),
+                "{context:?} on Linux"
+            );
+        }
+    }
+
+    #[test]
+    fn no_other_command_is_withheld_in_one_surface_alone() {
+        let narrowed: Vec<(CommandId, Platform)> = CommandId::ALL
+            .iter()
+            .copied()
+            .flat_map(|id| [(id, Platform::Freedesktop), (id, Platform::Apple)])
+            .filter(|(id, platform)| {
+                let action = ActionId::Builtin(*id);
+                offered_on(action, *platform) && contexts_on(action, *platform) != get(*id).contexts
+            })
+            .collect();
+        assert_eq!(
+            narrowed,
+            vec![(CommandId::PopOut, Platform::Apple)],
+            "a command lost a surface on one platform without anyone deciding it"
+        );
+    }
+
+    #[test]
     fn the_table_is_ordered_like_command_id_all() {
         // `get` indexes the table by discriminant; this is what makes that safe.
         assert_eq!(SPECS.len(), CommandId::ALL.len());
@@ -2815,7 +3317,6 @@ mod tests {
         }
     }
 
-    /// `space` pages and `Z` folds in a conversation (#1402).
     #[test]
     fn space_pages_in_a_conversation_and_shift_z_folds() {
         let keymap = crate::config::Keymap::defaults();
@@ -2840,89 +3341,6 @@ mod tests {
                  serving different surfaces is what this issue found"
             );
         }
-    }
-
-    #[test]
-    fn rebinding_over_another_commands_binding_in_a_shared_context_is_a_conflict() {
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "k",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict.map(|spec| spec.id), Some(CommandId::PrevMessage));
-    }
-
-    #[test]
-    fn the_same_binding_in_disjoint_contexts_is_not_a_conflict() {
-        // Reusing a key across disjoint contexts is deliberate (`j` is three commands).
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "mod+i",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict, None);
-    }
-
-    #[test]
-    fn a_binding_nothing_else_uses_is_not_a_conflict() {
-        let bindings = postio_config::KeyBindings::default();
-        let conflict = binding_conflict(
-            CommandId::NextMessage,
-            "ctrl+shift+9",
-            &bindings,
-            Platform::Freedesktop,
-        );
-        assert_eq!(conflict, None);
-    }
-
-    #[test]
-    fn a_command_config_has_no_default_for_still_holds_its_key() {
-        // #1227: the check asked a table that lacked `Flag`, so its key read as free.
-        let bindings = postio_config::KeyBindings::default();
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "s",
-                &bindings,
-                Platform::Freedesktop
-            )
-            .map(|spec| spec.id),
-            Some(CommandId::Flag),
-            "`s` is Flag's default and Flag shares a context with NextMessage"
-        );
-    }
-
-    #[test]
-    fn the_check_sees_overrides_not_just_defaults() {
-        let mut bindings = postio_config::KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert(CommandId::PrevMessage.as_str().to_owned(), "p".to_owned());
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "k",
-                &bindings,
-                Platform::Freedesktop
-            ),
-            None,
-            "k is free now that PrevMessage moved off it"
-        );
-        assert_eq!(
-            binding_conflict(
-                CommandId::NextMessage,
-                "p",
-                &bindings,
-                Platform::Freedesktop
-            )
-            .map(|spec| spec.id),
-            Some(CommandId::PrevMessage),
-            "p is where PrevMessage actually lives now"
-        );
     }
 
     #[test]
@@ -3324,20 +3742,99 @@ mod tests {
     }
 
     #[test]
-    fn no_held_formatting_command_is_registered() {
-        // Held for ADR 0039's native composer (spec 014 D8): a row nothing
-        // runs is a key that does nothing.
-        for held in [
-            "code_language",
-            "line_break",
-            "formatting",
-            "paste_markdown",
-            "table_row_below",
-            "table_delete",
-            "picker_choose_0",
-            "picker_choose_9",
+    fn line_break_is_shift_return_in_the_graphical_composer_only() {
+        let spec = get(CommandId::LineBreak);
+        assert_eq!(spec.title, "Line break");
+        assert_eq!(spec.default_binding, "shift+Return");
+        assert!(spec.alternate_bindings.is_empty());
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "the terminal cannot offer it"
+        );
+    }
+
+    #[test]
+    fn formatting_opens_the_picker_in_the_graphical_composer() {
+        let spec = get(CommandId::Formatting);
+        assert_eq!(spec.title, "Formatting");
+        assert_eq!(spec.default_binding, "mod+alt+f");
+        assert_eq!(spec.alternate_bindings, &["alt+F"]);
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "a picker the terminal cannot draw"
+        );
+    }
+
+    #[test]
+    fn code_language_opens_its_picker_in_the_graphical_composer() {
+        let spec = get(CommandId::CodeLanguage);
+        assert_eq!(spec.title, "Code language");
+        assert_eq!(spec.default_binding, "mod+alt+C");
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "a picker the terminal cannot draw"
+        );
+    }
+
+    #[test]
+    fn the_table_pickers_ten_live_only_in_its_context() {
+        for (id, title, key) in [
+            (CommandId::TableRowBelow, "Add row below", "1"),
+            (CommandId::TableRowAbove, "Add row above", "2"),
+            (CommandId::TableColumnRight, "Add column right", "3"),
+            (CommandId::TableColumnLeft, "Add column left", "4"),
+            (CommandId::TableDeleteRow, "Delete row", "5"),
+            (CommandId::TableDeleteColumn, "Delete column", "6"),
+            (CommandId::TableAlignLeft, "Align column left", "l"),
+            (CommandId::TableAlignCenter, "Align column center", "c"),
+            (CommandId::TableAlignRight, "Align column right", "r"),
+            (CommandId::TableDelete, "Delete table", "Delete"),
         ] {
-            assert!(held.parse::<CommandId>().is_err(), "`{held}` is registered");
+            let spec = get(id);
+            assert_eq!((spec.title, spec.default_binding), (title, key), "{id}");
+            assert_eq!(spec.contexts, Context::TablePicker.as_set(), "{id}");
+            assert_eq!(
+                spec.requires, GRAPHICAL_MAIL,
+                "{id}: a picker the terminal cannot draw"
+            );
+            assert_eq!(
+                lookup_binding(Context::TablePicker, key).map(|spec| spec.id),
+                Some(id),
+                "{key} in the table picker"
+            );
+        }
+    }
+
+    #[test]
+    fn paste_markdown_is_mod_alt_v_in_the_graphical_composer() {
+        let spec = get(CommandId::PasteMarkdown);
+        assert_eq!(spec.title, "Paste as Markdown");
+        assert_eq!(spec.default_binding, "mod+alt+v");
+        assert_eq!(spec.alternate_bindings, &["alt+V"]);
+        assert_eq!(spec.contexts, Context::Composer.as_set());
+        assert_eq!(
+            spec.requires, GRAPHICAL_MAIL,
+            "the terminal's body is Markdown already"
+        );
+    }
+
+    #[test]
+    fn the_picker_frame_answers_every_digit() {
+        for (id, digit) in [
+            (CommandId::PickerChoose0, "0"),
+            (CommandId::PickerChoose1, "1"),
+            (CommandId::PickerChoose4, "4"),
+            (CommandId::PickerChoose5, "5"),
+            (CommandId::PickerChoose9, "9"),
+        ] {
+            let spec = get(id);
+            assert_eq!(spec.title, format!("Choose option {digit}"));
+            assert_eq!(spec.default_binding, digit);
+            assert_eq!(spec.contexts, Context::Picker.as_set());
+            assert_eq!(spec.requires, FOCUS_MAIL);
         }
     }
 }

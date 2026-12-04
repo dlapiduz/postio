@@ -1,0 +1,54 @@
+# A line break at the end of a line draws its new line at once (#2315):
+# Shift+Enter after the last word, and Enter at the end of a code block,
+# each put the caret on a line of its own before anything is typed there.
+#
+# A guard: green on `main` since the projection writes a break as U+2029
+# (#2308), filmed so the empty line's caret and ground stay drawn.
+apps   = ["focus"]
+source = { kind = "issue", ref = "#2315" }
+proof  = "pinned"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { cursor.index = 0 }
+
+[[step]]
+command = "reply"
+check   = { composer.open = true, keyboard.field = "body", keyboard.typing = true }
+expect  = "A reply opens with the caret in the body, above the quote."
+
+[[step]]
+type    = "Thanks"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "shift+Return"
+check   = { keyboard.field = "body" }
+expect  = "The caret is at the start of a new line under Thanks, in the same paragraph, before anything is typed on it."
+
+[[step]]
+type    = "Ada"
+check   = { keyboard.field = "body" }
+expect  = "Ada is on the line under Thanks, with no blank line between them."
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+
+[[step]]
+type    = "```"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "An empty code block is open on its grey ground, with the caret on it."
+
+[[step]]
+type    = "let x = 1;"
+check   = { keyboard.field = "body" }
+
+[[step]]
+key     = "Return"
+check   = { keyboard.field = "body" }
+expect  = "The caret is on a new empty line inside the code block, under let x = 1;, and the grey ground runs under it with no gap."

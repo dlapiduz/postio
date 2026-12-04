@@ -70,6 +70,10 @@ fn frame(texture: gdk::Texture) -> Frame {
     }
 }
 
+pub fn hash(texture: &gdk::Texture) -> String {
+    frame(texture.clone()).hash
+}
+
 /// A visibly empty frame for a window with nothing to draw.
 fn empty_texture(width: i32, height: i32) -> gdk::Texture {
     let (width, height) = (width.max(1), height.max(1));

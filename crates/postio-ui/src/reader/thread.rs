@@ -190,6 +190,16 @@ pub fn compose(
     originals: &std::collections::HashMap<String, super::document::Rendering>,
     renders: &mut super::document::RenderCache,
 ) -> String {
+    compose_with(messages, allowed, originals, renders, "")
+}
+
+pub fn compose_with(
+    messages: &[ThreadMessage],
+    allowed: impl Fn(&str) -> bool,
+    originals: &std::collections::HashMap<String, super::document::Rendering>,
+    renders: &mut super::document::RenderCache,
+    after_styles: &str,
+) -> String {
     use super::document::{Absent, Rendered, absent_html};
 
     // Rendered first and held, because `Entry` borrows the markup.
@@ -255,7 +265,7 @@ pub fn compose(
     // The CSP is one policy per page (ADR 0032), so it opens only when some sender is allowed;
     // the sanitizer keeps blocked senders' images out.
     let anyone_allowed = messages.iter().any(|message| allowed(&message.address));
-    conversation_document(
+    conversation_document_with(
         &entries,
         if anyone_allowed {
             RemoteImages::Allowed
@@ -263,12 +273,22 @@ pub fn compose(
             RemoteImages::Blocked
         },
         super::document::Sheet::Theme,
+        after_styles,
     )
 }
 
 /// Each message is a `<details>`; bodies sit in `.postio-body` so several senders on one page keep
 /// a visible edge (#323).
 pub fn conversation_document(entries: &[Entry<'_>], remote: RemoteImages, sheet: Sheet) -> String {
+    conversation_document_with(entries, remote, sheet, "")
+}
+
+fn conversation_document_with(
+    entries: &[Entry<'_>],
+    remote: RemoteImages,
+    sheet: Sheet,
+    after_styles: &str,
+) -> String {
     let mut content = String::new();
     // Postio's styles first, then the senders': theirs win where they collide.
     // Safe because every sender rule is rewritten under its message's container (#1326).
@@ -284,6 +304,7 @@ pub fn conversation_document(entries: &[Entry<'_>], remote: RemoteImages, sheet:
         .collect::<Vec<_>>()
         .join("\n");
     content.push_str(&senders_stylesheet(&senders));
+    content.push_str(after_styles);
     content.push_str(r#"<div class="postio-thread">"#);
     for entry in entries {
         content.push_str(&entry_html(entry));
@@ -398,7 +419,7 @@ fn recipients_html(recipients: &str, cc: &str) -> String {
 
 /// Sender-controlled strings (name, preview) go into markup here; the body arrives already
 /// sanitised.
-fn escape(value: &str) -> String {
+pub(crate) fn escape(value: &str) -> String {
     let mut out = String::with_capacity(value.len());
     for character in value.chars() {
         match character {

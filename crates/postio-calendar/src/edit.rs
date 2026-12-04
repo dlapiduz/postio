@@ -1,6 +1,5 @@
 use std::borrow::Cow;
 
-use chrono::{DateTime, Duration, NaiveDate, NaiveDateTime, TimeZone, Utc};
 use ical::component::{IcalComponent, IcalComponentKind};
 use ical::ical::Ical;
 use ical::param::IcalParam;
@@ -13,7 +12,11 @@ use ical::value::cal_address::IcalCalAddress;
 use ical::value::datetime::{IcalDate, IcalDateTime};
 use ical::value::text::IcalText;
 use ical::version::IcalVersion;
+use jiff::civil::{Date, DateTime};
+use jiff::tz::TimeZone;
+use jiff::{SignedDuration, Timestamp};
 use postio_model::EmailAddress;
+use postio_model::calendar::{ConflictField, ConflictSide};
 
 use crate::{CalendarError, Method};
 
@@ -22,10 +25,10 @@ pub struct Edits {
     pub title: Option<String>,
     pub location: Option<String>,
     pub notes: Option<String>,
-    pub start: Option<DateTime<Utc>>,
-    pub end: Option<DateTime<Utc>>,
-    pub shift: Option<Duration>,
-    pub length: Option<Duration>,
+    pub start: Option<Timestamp>,
+    pub end: Option<Timestamp>,
+    pub shift: Option<SignedDuration>,
+    pub length: Option<SignedDuration>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -45,8 +48,8 @@ pub struct Edited {
 pub struct NewEvent {
     pub uid: String,
     pub title: String,
-    pub start: DateTime<Utc>,
-    pub end: DateTime<Utc>,
+    pub start: Timestamp,
+    pub end: Timestamp,
     pub all_day: bool,
     pub location: String,
     pub notes: String,
@@ -122,40 +125,38 @@ fn set_or_add(cst: &mut IcalCst<'static>, name: &'static str, value: &str) {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Civil {
-    Day(NaiveDate),
-    Local(NaiveDateTime),
-    Utc(NaiveDateTime),
+    Day(Date),
+    Local(DateTime),
+    Utc(DateTime),
 }
 
 impl Civil {
     fn read(text: &str) -> Option<Civil> {
         let text = text.trim();
         if let Some(utc) = text.strip_suffix('Z') {
-            return NaiveDateTime::parse_from_str(utc, "%Y%m%dT%H%M%S")
+            return DateTime::strptime("%Y%m%dT%H%M%S", utc)
                 .ok()
                 .map(Civil::Utc);
         }
         if text.len() == 8 {
-            return NaiveDate::parse_from_str(text, "%Y%m%d")
-                .ok()
-                .map(Civil::Day);
+            return Date::strptime("%Y%m%d", text).ok().map(Civil::Day);
         }
-        NaiveDateTime::parse_from_str(text, "%Y%m%dT%H%M%S")
+        DateTime::strptime("%Y%m%dT%H%M%S", text)
             .ok()
             .map(Civil::Local)
     }
 
     fn write(self) -> String {
         match self {
-            Civil::Day(day) => day.format("%Y%m%d").to_string(),
-            Civil::Local(at) => at.format("%Y%m%dT%H%M%S").to_string(),
-            Civil::Utc(at) => at.format("%Y%m%dT%H%M%SZ").to_string(),
+            Civil::Day(day) => day.strftime("%Y%m%d").to_string(),
+            Civil::Local(at) => at.strftime("%Y%m%dT%H%M%S").to_string(),
+            Civil::Utc(at) => at.strftime("%Y%m%dT%H%M%SZ").to_string(),
         }
     }
 
-    fn shifted(self, by: Duration) -> Civil {
+    fn shifted(self, by: SignedDuration) -> Civil {
         match self {
-            Civil::Day(day) => Civil::Day(day + Duration::days(by.num_days())),
+            Civil::Day(day) => Civil::Day(day + by),
             Civil::Local(at) => Civil::Local(at + by),
             Civil::Utc(at) => Civil::Utc(at + by),
         }
@@ -170,19 +171,19 @@ fn tzid(line: &IcalLine<'_>) -> Option<String> {
         .map(|value| value.get().trim_matches('"').to_owned())
 }
 
-fn civil_for<Z: TimeZone>(line: &IcalLine<'_>, at: DateTime<Utc>, reader: &Z) -> Option<Civil> {
+fn civil_for(line: &IcalLine<'_>, at: Timestamp, reader: &TimeZone) -> Option<Civil> {
     let held = Civil::read(&line.raw_value_str())?;
     Some(match held {
-        Civil::Day(_) => Civil::Day(at.with_timezone(reader).date_naive()),
-        Civil::Utc(_) => Civil::Utc(at.naive_utc()),
+        Civil::Day(_) => Civil::Day(reader.to_datetime(at).date()),
+        Civil::Utc(_) => Civil::Utc(TimeZone::UTC.to_datetime(at)),
         Civil::Local(_) => match tzid(line).and_then(|zone| crate::ics::zone_local(&zone, at)) {
             Some(local) => Civil::Local(local),
-            None => Civil::Local(at.with_timezone(reader).naive_local()),
+            None => Civil::Local(reader.to_datetime(at)),
         },
     })
 }
 
-fn apply<Z: TimeZone>(event: &mut IcalCst<'static>, edits: &Edits, reader: &Z) {
+fn apply(event: &mut IcalCst<'static>, edits: &Edits, reader: &TimeZone) {
     if let Some(title) = &edits.title {
         set_or_add(event, "SUMMARY", title);
     }
@@ -251,7 +252,7 @@ fn bump_sequence(event: &mut IcalCst<'static>) {
     set_or_add(event, "SEQUENCE", &next.to_string());
 }
 
-fn shift_exceptions(root: &mut IcalCst<'static>, by: Duration) {
+fn shift_exceptions(root: &mut IcalCst<'static>, by: SignedDuration) {
     for item in &mut root.items {
         let IcalItem::Component(child) = item else {
             continue;
@@ -293,12 +294,12 @@ fn component_mut<'c>(root: &'c mut IcalCst<'static>, index: usize) -> &'c mut Ic
     }
 }
 
-fn length_of(master: &IcalCst<'_>) -> Option<Duration> {
+fn length_of(master: &IcalCst<'_>) -> Option<SignedDuration> {
     let start = Civil::read(&lines(master, "DTSTART").next()?.raw_value_str())?;
     let end = Civil::read(&lines(master, "DTEND").next()?.raw_value_str())?;
     Some(match (start, end) {
-        (Civil::Day(a), Civil::Day(b)) => b - a,
-        (Civil::Local(a), Civil::Local(b)) | (Civil::Utc(a), Civil::Utc(b)) => b - a,
+        (Civil::Day(a), Civil::Day(b)) => a.duration_until(b),
+        (Civil::Local(a), Civil::Local(b)) | (Civil::Utc(a), Civil::Utc(b)) => a.duration_until(b),
         _ => return None,
     })
 }
@@ -321,11 +322,11 @@ fn instance_of(master: &IcalCst<'static>, rid: &str) -> Option<IcalCst<'static>>
     Some(instance)
 }
 
-pub fn patch<Z: TimeZone>(
+pub fn patch(
     ics: &[u8],
     edits: &Edits,
     scope: &Scope,
-    reader: &Z,
+    reader: &TimeZone,
 ) -> Result<Edited, CalendarError> {
     let mut root = parse_owned(ics)?;
     let master = master_index(&root).ok_or(CalendarError::NoEvent)?;
@@ -408,8 +409,8 @@ pub fn patch<Z: TimeZone>(
     }
 }
 
-fn last_instance(ics: &[u8]) -> Option<DateTime<Utc>> {
-    let forever = DateTime::<Utc>::UNIX_EPOCH..DateTime::<Utc>::MAX_UTC;
+fn last_instance(ics: &[u8]) -> Option<Timestamp> {
+    let forever = Timestamp::UNIX_EPOCH..Timestamp::MAX;
     crate::expand(ics, forever)
         .ok()?
         .last()
@@ -426,12 +427,14 @@ fn end_series_before(
         .cloned()
         .ok_or(CalendarError::NoStart)?;
     let until = match Civil::read(rid).ok_or(CalendarError::NoStart)? {
-        Civil::Day(day) => Civil::Day(day - Duration::days(1)),
-        Civil::Utc(at) => Civil::Utc(at - Duration::seconds(1)),
+        Civil::Day(day) => Civil::Day(day - SignedDuration::from_hours(24)),
+        Civil::Utc(at) => Civil::Utc(at - SignedDuration::from_secs(1)),
         Civil::Local(at) => {
             match tzid(&start_line).and_then(|zone| crate::ics::zone_instant(&zone, at)) {
-                Some(instant) => Civil::Utc((instant - Duration::seconds(1)).naive_utc()),
-                None => Civil::Local(at - Duration::seconds(1)),
+                Some(instant) => {
+                    Civil::Utc(TimeZone::UTC.to_datetime(instant - SignedDuration::from_secs(1)))
+                }
+                None => Civil::Local(at - SignedDuration::from_secs(1)),
             }
         }
     };
@@ -537,11 +540,11 @@ fn person(name: &'static str, address: &EmailAddress) -> IcalProp<'static> {
     }
 }
 
-fn utc(at: DateTime<Utc>) -> String {
-    at.format("%Y%m%dT%H%M%SZ").to_string()
+fn utc(at: Timestamp) -> String {
+    at.strftime("%Y%m%dT%H%M%SZ").to_string()
 }
 
-pub fn new_object<Z: TimeZone>(event: &NewEvent, stamp: DateTime<Utc>, reader: &Z) -> Vec<u8> {
+pub fn new_object(event: &NewEvent, stamp: Timestamp, reader: &TimeZone) -> Vec<u8> {
     let mut props = vec![
         text("UID", &event.uid),
         IcalProp {
@@ -550,16 +553,13 @@ pub fn new_object<Z: TimeZone>(event: &NewEvent, stamp: DateTime<Utc>, reader: &
             value: IcalValue::DateTime(IcalDateTime(Cow::Owned(utc(stamp)))),
         },
     ];
-    let time = |name: &'static str, at: DateTime<Utc>| {
+    let time = |name: &'static str, at: Timestamp| {
         if event.all_day {
             IcalProp {
                 name: name.into(),
                 params: vec![IcalParam::Value(Cow::Borrowed("DATE"))],
                 value: IcalValue::Date(IcalDate(Cow::Owned(
-                    at.with_timezone(reader)
-                        .date_naive()
-                        .format("%Y%m%d")
-                        .to_string(),
+                    reader.to_datetime(at).date().strftime("%Y%m%d").to_string(),
                 ))),
             }
         } else {
@@ -648,7 +648,58 @@ fn highest_sequence(ics: &[u8]) -> u32 {
         .unwrap_or(0)
 }
 
-pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8]) -> Result<Option<Vec<u8>>, CalendarError> {
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Merged {
+    Clean(Vec<u8>),
+    Collided(Vec<ConflictField>),
+}
+
+fn field_named(name: &str) -> ConflictField {
+    let name = name.to_ascii_uppercase();
+    match name.as_str() {
+        "SUMMARY" => ConflictField::Title,
+        "DTSTART" | "DTEND" | "DURATION" => ConflictField::Time,
+        "RRULE" | "RDATE" | "EXDATE" | "EXRULE" => ConflictField::Repeats,
+        "LOCATION" => ConflictField::Where,
+        "DESCRIPTION" => ConflictField::Notes,
+        "ATTENDEE" | "ORGANIZER" => ConflictField::Guests,
+        _ => ConflictField::Other(name),
+    }
+}
+
+fn field_of(action: &ical::tree::merge::IcalMergeAction<'_>) -> ConflictField {
+    use ical::tree::merge::IcalMergeAction as Action;
+    let (component, name) = match action {
+        Action::ComponentAdded { at } | Action::ComponentRemoved { at } => (at, None),
+        Action::PropAdded { at, .. }
+        | Action::PropRemoved { at, .. }
+        | Action::ValueChanged { at, .. }
+        | Action::ValueItemAdded { at, .. }
+        | Action::ValueItemRemoved { at, .. }
+        | Action::ParamAdded { at, .. }
+        | Action::ParamRemoved { at, .. }
+        | Action::ParamChanged { at, .. } => (&at.component, Some(at.name.as_ref())),
+    };
+    if component
+        .0
+        .iter()
+        .any(|step| step.name.eq_ignore_ascii_case("VALARM"))
+    {
+        return ConflictField::Reminder;
+    }
+    match name {
+        Some(name) => field_named(name),
+        None => ConflictField::Other(
+            component
+                .0
+                .last()
+                .map(|step| step.name.to_ascii_uppercase())
+                .unwrap_or_default(),
+        ),
+    }
+}
+
+pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8]) -> Result<Merged, CalendarError> {
     let (base_cst, ours_cst, theirs_cst) =
         (parse_owned(base)?, parse_owned(ours)?, parse_owned(theirs)?);
     let report = ical::tree::merge::IcalMerge {
@@ -657,19 +708,126 @@ pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8]) -> Result<Option<Vec<u8>>,
         right: &theirs_cst,
     }
     .merge();
-    let collided = report
-        .conflicts
-        .iter()
-        .any(|conflict| match &conflict.left {
-            ical::tree::merge::IcalMergeReason::Divergent(left) => {
-                !(bookkeeping(left) && bookkeeping(&conflict.right))
-            }
-            ical::tree::merge::IcalMergeReason::Recurrence(_) => false,
-        });
-    if collided {
-        return Ok(None);
+    let mut collided: Vec<ConflictField> = Vec::new();
+    for conflict in &report.conflicts {
+        let ical::tree::merge::IcalMergeReason::Divergent(left) = &conflict.left else {
+            continue;
+        };
+        let field = match (bookkeeping(left), bookkeeping(&conflict.right)) {
+            (true, true) => continue,
+            (true, false) => field_of(&conflict.right),
+            (false, _) => field_of(left),
+        };
+        if !collided.contains(&field) {
+            collided.push(field);
+        }
     }
-    let mut merged = report.merged.into_static();
+    if !collided.is_empty() {
+        return Ok(Merged::Collided(collided));
+    }
+    Ok(Merged::Clean(sequenced(
+        report.merged.into_static(),
+        ours,
+        theirs,
+    )))
+}
+
+pub fn resolve(
+    base: &[u8],
+    ours: &[u8],
+    theirs: &[u8],
+    choices: &[(ConflictField, ConflictSide)],
+) -> Result<Vec<u8>, CalendarError> {
+    let (base_cst, ours_cst, theirs_cst) =
+        (parse_owned(base)?, parse_owned(ours)?, parse_owned(theirs)?);
+    let mut merged = ical::tree::merge::IcalMerge {
+        base: &base_cst,
+        left: &ours_cst,
+        right: &theirs_cst,
+    }
+    .merge()
+    .merged
+    .into_static();
+    for (field, side) in choices {
+        let source = match side {
+            ConflictSide::Mine => &ours_cst,
+            ConflictSide::Theirs => &theirs_cst,
+        };
+        take_field(&mut merged, source, field);
+    }
+    Ok(sequenced(merged, ours, theirs))
+}
+
+fn is_alarm(item: &IcalItem<'_>) -> bool {
+    matches!(item, IcalItem::Component(child) if child.begin.as_ref().is_some_and(|begin| {
+        begin.raw_value_str().eq_ignore_ascii_case("VALARM")
+    }))
+}
+
+fn event_key(event: &IcalCst<'_>) -> (Option<String>, Option<String>) {
+    let uid = lines(event, "UID")
+        .next()
+        .map(|line| line.raw_value_str().trim().to_owned());
+    (uid, rid_of(event))
+}
+
+fn take_field(target: &mut IcalCst<'static>, source: &IcalCst<'static>, field: &ConflictField) {
+    let names: &[&str] = match field {
+        ConflictField::Title => &["SUMMARY"],
+        ConflictField::Time => &["DTSTART", "DTEND", "DURATION"],
+        ConflictField::Repeats => &["RRULE", "RDATE", "EXDATE", "EXRULE"],
+        ConflictField::Where => &["LOCATION"],
+        ConflictField::Notes => &["DESCRIPTION"],
+        ConflictField::Guests => &["ATTENDEE", "ORGANIZER"],
+        ConflictField::Reminder => &[],
+        ConflictField::Other(name) => &[name.as_str()],
+    };
+    let belongs = |item: &IcalItem<'_>| match item {
+        IcalItem::Prop(line) => names
+            .iter()
+            .any(|name| line.name.get().eq_ignore_ascii_case(name)),
+        _ => *field == ConflictField::Reminder && is_alarm(item),
+    };
+    for item in &mut target.items {
+        let IcalItem::Component(event) = item else {
+            continue;
+        };
+        if !is_event(event) {
+            continue;
+        }
+        let key = event_key(event);
+        let Some(from) = source.items.iter().find_map(|item| match item {
+            IcalItem::Component(child) if is_event(child) && event_key(child) == key => Some(child),
+            _ => None,
+        }) else {
+            continue;
+        };
+        let at = event
+            .items
+            .iter()
+            .position(&belongs)
+            .or_else(|| {
+                (*field != ConflictField::Reminder).then(|| {
+                    event
+                        .items
+                        .iter()
+                        .position(|item| matches!(item, IcalItem::Component(_)))
+                })?
+            })
+            .unwrap_or(event.items.len());
+        event.items.retain(|item| !belongs(item));
+        let taken: Vec<IcalItem<'static>> = from
+            .items
+            .iter()
+            .filter(|item| belongs(item))
+            .cloned()
+            .collect();
+        let at = at.min(event.items.len());
+        event.items.splice(at..at, taken);
+    }
+}
+
+fn sequenced(mut merged: IcalCst<'static>, ours: &[u8], theirs: &[u8]) -> Vec<u8> {
     let next = highest_sequence(ours)
         .max(highest_sequence(theirs))
         .saturating_add(1);
@@ -680,7 +838,7 @@ pub fn merge(base: &[u8], ours: &[u8], theirs: &[u8]) -> Result<Option<Vec<u8>>,
             set_or_add(child, "SEQUENCE", &next.to_string());
         }
     }
-    Ok(Some(merged.to_bytes()))
+    merged.to_bytes()
 }
 
 pub fn answered(ics: &[u8], me: &str, partstat: &str) -> Result<Vec<u8>, CalendarError> {
@@ -713,12 +871,44 @@ pub fn answered(ics: &[u8], me: &str, partstat: &str) -> Result<Vec<u8>, Calenda
     Ok(root.to_bytes())
 }
 
+pub fn quiet(ics: &[u8]) -> Result<Vec<u8>, CalendarError> {
+    let mut root = parse_owned(ics)?;
+    for item in &mut root.items {
+        let IcalItem::Component(child) = item else {
+            continue;
+        };
+        if !is_event(child) {
+            continue;
+        }
+        for item in &mut child.items {
+            let IcalItem::Prop(line) = item else { continue };
+            if !line.name.get().eq_ignore_ascii_case("ATTENDEE") {
+                continue;
+            }
+            line.params
+                .retain(|param| !param.name.get().eq_ignore_ascii_case("SCHEDULE-AGENT"));
+            let mut param = ical::tree::param::node::IcalParamNode::parse("SCHEDULE-AGENT=CLIENT");
+            param.values = vec![ical::tree::leaf::IcalLeaf::from("CLIENT".to_owned())];
+            line.params.push(param);
+        }
+    }
+    Ok(root.to_bytes())
+}
+
 #[cfg(test)]
 mod tests {
-    use chrono::{FixedOffset, TimeDelta};
-
     use super::*;
     use crate::test_support::utc as at;
+
+    #[test]
+    fn a_quiet_copy_tells_a_scheduling_server_to_leave_every_guest_alone() {
+        let ics = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:q@example.test\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20260602T090000Z\r\nATTENDEE;PARTSTAT=ACCEPTED:mailto:ada@example.test\r\nATTENDEE;SCHEDULE-AGENT=SERVER:mailto:bo@example.test\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
+
+        let quiet = String::from_utf8(super::quiet(ics).expect("edits")).expect("utf-8");
+
+        assert_eq!(quiet.matches("SCHEDULE-AGENT=CLIENT").count(), 2, "{quiet}");
+        assert!(!quiet.contains("SCHEDULE-AGENT=SERVER"), "{quiet}");
+    }
 
     const DST: &[u8] = include_bytes!("../tests/fixtures/weekly-dst-exception.ics");
     const UNKNOWN: &[u8] = include_bytes!("../tests/fixtures/unknown-properties.ics");
@@ -727,12 +917,12 @@ mod tests {
         crate::expand(ics, at("2026-09-01T00:00:00Z")..at("2027-01-01T00:00:00Z"))
             .expect("expands")
             .iter()
-            .map(|occurrence| occurrence.start.format("%m-%d %H:%M").to_string())
+            .map(|occurrence| occurrence.start.strftime("%m-%d %H:%M").to_string())
             .collect()
     }
 
-    fn reader() -> FixedOffset {
-        FixedOffset::west_opt(5 * 3600).expect("offset")
+    fn reader() -> TimeZone {
+        TimeZone::fixed(jiff::tz::offset(-5))
     }
 
     #[test]
@@ -764,7 +954,7 @@ mod tests {
     #[test]
     fn moving_every_occurrence_keeps_each_on_its_own_clock() {
         let edits = Edits {
-            shift: Some(TimeDelta::days(7)),
+            shift: Some(SignedDuration::from_hours(24 * 7)),
             ..Edits::default()
         };
         let edited = patch(DST, &edits, &Scope::All, &reader())
@@ -783,7 +973,7 @@ mod tests {
     fn a_new_length_moves_the_end_and_a_duration_becomes_an_end() {
         let daily = b"BEGIN:VCALENDAR\r\nVERSION:2.0\r\nPRODID:-//t//EN\r\nBEGIN:VEVENT\r\nUID:d@example.com\r\nDTSTAMP:20260101T000000Z\r\nDTSTART:20261001T090000Z\r\nDURATION:PT15M\r\nSUMMARY:Standup\r\nEND:VEVENT\r\nEND:VCALENDAR\r\n";
         let edits = Edits {
-            length: Some(TimeDelta::minutes(45)),
+            length: Some(SignedDuration::from_mins(45)),
             ..Edits::default()
         };
         let edited = patch(daily, &edits, &Scope::All, &reader())
@@ -800,7 +990,10 @@ mod tests {
             at("2026-10-01T00:00:00Z")..at("2026-10-02T00:00:00Z"),
         )
         .expect("expands")[0];
-        assert_eq!(occurrence.end - occurrence.start, TimeDelta::minutes(45));
+        assert_eq!(
+            occurrence.end - occurrence.start,
+            SignedDuration::from_mins(45)
+        );
     }
 
     #[test]
@@ -816,7 +1009,7 @@ mod tests {
     #[test]
     fn this_occurrence_alone_moves_as_an_exception() {
         let edits = Edits {
-            shift: Some(TimeDelta::hours(1)),
+            shift: Some(SignedDuration::from_hours(1)),
             ..Edits::default()
         };
         let edited = patch(
@@ -989,9 +1182,9 @@ mod tests {
         .expect("theirs")
         .object;
 
-        let merged = merge(UNKNOWN, &ours, &theirs)
-            .expect("parsed")
-            .expect("no collision");
+        let Merged::Clean(merged) = merge(UNKNOWN, &ours, &theirs).expect("parsed") else {
+            panic!("different fields never collide");
+        };
         let event = &crate::parse_object(&merged).expect("parses")[0];
         assert_eq!(
             (event.title.as_str(), event.location.as_str()),
@@ -1002,19 +1195,130 @@ mod tests {
             "nothing else is lost"
         );
         assert!(highest_sequence(&merged) > highest_sequence(&ours));
+    }
 
-        let rival = patch(
-            UNKNOWN,
-            &Edits {
-                title: Some("Paint the stairs".to_owned()),
-                ..Edits::default()
-            },
-            &Scope::All,
-            &reader,
+    fn rewritten(from: &str, to: &str) -> Vec<u8> {
+        let text = String::from_utf8_lossy(UNKNOWN);
+        assert!(text.contains(from), "the fixture has {from:?}");
+        text.replacen(from, to, 1).into_bytes()
+    }
+
+    fn both_sides() -> (Vec<u8>, Vec<u8>) {
+        let ours = rewritten(
+            "SUMMARY:Paint the hallway\r\n",
+            "SUMMARY:Paint the hall\r\nLOCATION:Upstairs\r\n",
+        );
+        let theirs = rewritten(
+            "SUMMARY:Paint the hallway\r\n",
+            "SUMMARY;LANGUAGE=en:Paint the stairs and the long landing that turns twi\r\n ce\r\n\
+             LOCATION:Downstairs\r\nDESCRIPTION:Bring the ladder\r\n",
+        );
+        (ours, theirs)
+    }
+
+    #[test]
+    fn a_merge_names_each_field_both_sides_changed_and_no_other() {
+        let (ours, theirs) = both_sides();
+
+        assert_eq!(
+            merge(UNKNOWN, &ours, &theirs).expect("parsed"),
+            Merged::Collided(vec![ConflictField::Title, ConflictField::Where]),
+            "Notes changed on their side only, so it merges"
+        );
+    }
+
+    #[test]
+    fn a_resolution_takes_each_chosen_line_byte_for_byte_and_merges_the_rest() {
+        let (ours, theirs) = both_sides();
+
+        let resolved = String::from_utf8(
+            resolve(
+                UNKNOWN,
+                &ours,
+                &theirs,
+                &[(ConflictField::Title, ConflictSide::Theirs)],
+            )
+            .expect("resolved"),
         )
-        .expect("rival")
-        .object;
-        assert_eq!(merge(UNKNOWN, &ours, &rival).expect("parsed"), None);
+        .expect("utf-8");
+
+        assert!(
+            resolved.contains(
+                "SUMMARY;LANGUAGE=en:Paint the stairs and the long landing that turns twi\r\n ce\r\n"
+            ),
+            "their title, folded as they wrote it: {resolved}"
+        );
+        assert!(resolved.contains("LOCATION:Upstairs\r\n"), "{resolved}");
+        assert!(
+            resolved.contains("DESCRIPTION:Bring the ladder\r\n"),
+            "{resolved}"
+        );
+        assert!(
+            resolved.contains(
+                "X-EXAMPLE-NOTE:Kept exactly\\, with an escaped comma and a long tail that is fol\r\n \
+                 ded across a line boundary on purpose\r\n"
+            ),
+            "{resolved}"
+        );
+        assert!(highest_sequence(resolved.as_bytes()) > highest_sequence(&theirs));
+    }
+
+    #[test]
+    fn choosing_mine_for_a_field_only_they_changed_keeps_mine() {
+        let (ours, theirs) = both_sides();
+
+        let resolved = String::from_utf8(
+            resolve(
+                UNKNOWN,
+                &ours,
+                &theirs,
+                &[
+                    (ConflictField::Where, ConflictSide::Theirs),
+                    (ConflictField::Notes, ConflictSide::Mine),
+                ],
+            )
+            .expect("resolved"),
+        )
+        .expect("utf-8");
+
+        assert!(!resolved.contains("DESCRIPTION"), "{resolved}");
+        assert!(resolved.contains("LOCATION:Downstairs\r\n"), "{resolved}");
+        assert!(
+            resolved.contains("SUMMARY:Paint the hall\r\n"),
+            "{resolved}"
+        );
+    }
+
+    #[test]
+    fn a_reminder_changed_on_both_sides_is_one_field() {
+        let alarm = |minutes: u32| {
+            rewritten(
+                "CATEGORIES:home,chores\r\n",
+                &format!(
+                    "CATEGORIES:home,chores\r\nBEGIN:VALARM\r\nACTION:DISPLAY\r\n\
+                     DESCRIPTION:Paint\r\nTRIGGER:-PT{minutes}M\r\nEND:VALARM\r\n"
+                ),
+            )
+        };
+        let base = alarm(10);
+        let (ours, theirs) = (alarm(15), alarm(30));
+
+        assert_eq!(
+            merge(&base, &ours, &theirs).expect("parsed"),
+            Merged::Collided(vec![ConflictField::Reminder])
+        );
+        let resolved = String::from_utf8(
+            resolve(
+                &base,
+                &ours,
+                &theirs,
+                &[(ConflictField::Reminder, ConflictSide::Theirs)],
+            )
+            .expect("resolved"),
+        )
+        .expect("utf-8");
+        assert!(resolved.contains("TRIGGER:-PT30M\r\n"), "{resolved}");
+        assert!(!resolved.contains("TRIGGER:-PT15M"), "{resolved}");
     }
 
     #[test]

@@ -8,7 +8,7 @@ Mac at all. Too large and a host that could have tested a crate silently
 does not.
 
 The interesting case is neither root: **postio-bench dev-depends on
-postio-widgets**, so it needs WebKit and nothing in its own manifest says so.
+postio-widgets**, so it needs GTK and nothing in its own manifest says so.
 That edge is why the set is derived rather than named, and it is the case a
 hand-written list gets wrong the first time somebody adds one.
 
@@ -97,17 +97,17 @@ def main() -> int:
     case("a host with every library excludes nothing", run([]), [])
 
     case(
-        "a host missing webkitgtk cannot build the frontend",
-        run(["webkitgtk-6.0"]),
+        "a host missing libadwaita cannot build the frontend",
+        run(["libadwaita-1"]),
         ["postio-bench", "postio-gtk", "postio-widgets"],
     )
     case(
-        "a host missing all three says the same",
-        run(["gtk4", "libadwaita-1", "webkitgtk-6.0"]),
+        "a host missing both says the same",
+        run(["gtk4", "libadwaita-1"]),
         ["postio-bench", "postio-gtk", "postio-widgets"],
     )
 
-    got = run(["webkitgtk-6.0"])
+    got = run(["libadwaita-1"])
     case(
         "a dev-dependency on the frontend makes a crate unbuildable too",
         ["postio-bench"] if "postio-bench" in got else [],
@@ -122,8 +122,8 @@ def main() -> int:
 
     case(
         "--libs names what is missing",
-        run(["webkitgtk-6.0"], "--libs"),
-        ["webkitgtk-6.0"],
+        run(["libadwaita-1"], "--libs"),
+        ["libadwaita-1"],
     )
 
     if FAILURES:

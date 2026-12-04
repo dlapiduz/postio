@@ -197,9 +197,7 @@ mod tests {
 
     fn rebound(command: CommandId, key: &str) -> Keymap {
         let mut overrides = postio_config::KeyBindings::default();
-        overrides
-            .overrides_mut()
-            .insert(command.as_str().to_owned(), key.to_owned());
+        overrides.set(command.as_str().to_owned(), key.to_owned());
         Keymap::resolve(&overrides)
     }
 

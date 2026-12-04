@@ -1,11 +1,12 @@
 use std::sync::Arc;
 
-use postio_account::backend::{MailboxFilter, MailboxSummary};
+use postio_account::backend::{BackendError, MailBackend, MailboxFilter, MailboxSummary};
 use postio_account::imap::{
-    ConnectionPool, ConnectionSettings, IMAPS_PORT, ImapScript, PoolConfig, Priority,
+    ConnectionPool, ConnectionSettings, IMAPS_PORT, ImapBackend, ImapScript, PoolConfig, Priority,
     RustlsConnector, ScriptedConnector, list_mailboxes,
 };
 use postio_account::secret::{AccountKey, MemorySecretStore, Password, SecretStore};
+use postio_account::test_server::{TestMailbox, TestServer};
 use postio_model::{MailboxRole, TransportSecurity};
 
 const ACCOUNT: &str = "someone@example.com";
@@ -398,4 +399,84 @@ async fn live_server_folders_map_to_the_right_roles() {
     }
 
     pool.close();
+}
+
+async fn imap_backend_over(server: &TestServer) -> ImapBackend {
+    let store = MemorySecretStore::new();
+    let key = AccountKey::new(server.account());
+    store
+        .store(&key, &Password::new(server.password()))
+        .await
+        .expect("seed the keyring");
+    let backend = ImapBackend::new(
+        server.settings(),
+        key,
+        Arc::new(store),
+        Arc::new(RustlsConnector::new().expect("a connector")),
+        PoolConfig::default(),
+    );
+    backend.connect().await.expect("connect");
+    backend
+}
+
+async fn listed_with_counts(backend: &ImapBackend) -> Vec<(String, u32)> {
+    let mut listed = Vec::new();
+    for summary in backend
+        .list_mailboxes(&MailboxFilter::all())
+        .await
+        .expect("list")
+    {
+        let exists = backend.status(&summary.path).await.expect("status").exists;
+        listed.push((summary.path, exists));
+    }
+    listed.sort();
+    listed
+}
+
+#[tokio::test]
+async fn an_imap_rename_moves_the_folder_its_mail_and_its_subfolders() {
+    let server = TestServer::builder()
+        .mailbox(TestMailbox::new("INBOX"))
+        .mailbox(TestMailbox::new("Projects").corpus(["plain-text-simple"]))
+        .mailbox(TestMailbox::new("Projects/Postio").corpus(["attachment-pdf", "html-newsletter"]))
+        .mailbox(TestMailbox::new("Projects2"))
+        .start()
+        .await;
+    let backend = imap_backend_over(&server).await;
+
+    backend
+        .rename_mailbox("Projects", "Work")
+        .await
+        .expect("rename");
+
+    assert_eq!(
+        listed_with_counts(&backend).await,
+        [
+            ("INBOX".to_owned(), 0),
+            ("Projects2".to_owned(), 0),
+            ("Work".to_owned(), 1),
+            ("Work/Postio".to_owned(), 2),
+        ]
+    );
+}
+
+#[tokio::test]
+async fn an_imap_rename_onto_a_taken_name_returns_the_servers_refusal() {
+    let server = TestServer::builder()
+        .mailbox(TestMailbox::new("INBOX"))
+        .mailbox(TestMailbox::new("Projects"))
+        .mailbox(TestMailbox::new("Archive"))
+        .start()
+        .await;
+    let backend = imap_backend_over(&server).await;
+
+    let error = backend
+        .rename_mailbox("Projects", "Archive")
+        .await
+        .expect_err("the name is taken");
+
+    assert!(
+        matches!(&error, BackendError::Rejected { command, reason } if command == "RENAME" && reason.contains("exists")),
+        "{error:?}"
+    );
 }

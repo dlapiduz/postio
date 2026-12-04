@@ -59,6 +59,7 @@ pub fn start(
     config: &str,
     config_path: &std::path::Path,
     size: (i32, i32),
+    seed: postio_demo::Seed,
 ) -> Result<Started, String> {
     if let Some(parent) = config_path.parent() {
         std::fs::create_dir_all(parent).map_err(|error| format!("no config folder: {error}"))?;
@@ -72,12 +73,8 @@ pub fn start(
         &postio_storage::test_support::blob_keys(),
     )
     .map_err(|error| format!("no blob store: {error}"))?;
-    // The search seed's files have their bytes on this machine, so the attachment indexer reads
-    // them; another seed names none of them.
-    postio_demo::store_search_blobs(&blobs).map_err(|error| format!("no search files: {error}"))?;
-    postio_demo::store_threads_blobs(&blobs)
-        .map_err(|error| format!("no thread sources: {error}"))?;
-    postio_demo::store_source_blobs(&blobs).map_err(|error| format!("no source: {error}"))?;
+    postio_demo::store_blobs_for(seed, &blobs)
+        .map_err(|error| format!("no seed files: {error}"))?;
     let store = database.clone();
     let files = blobs.clone();
     let sink = std::rc::Rc::new(std::cell::RefCell::new(None));
@@ -87,8 +84,7 @@ pub fn start(
             sink.replace(Some(wiring.events.clone()));
             // Download and attach answers from here: a storyboard must not
             // reach the network (spec 014 US8).
-            wiring.images =
-                std::sync::Arc::new(postio_session::attaching::LocalImage(DEMO_PICTURE.to_vec()));
+            wiring.images = std::sync::Arc::new(DemoImages);
             wiring
         }
     })
@@ -117,6 +113,7 @@ pub fn start(
     let window = FocusWindow::new(None);
     window.set_default_size(size.0, size.1);
     window.present();
+    host.read_config_at(config_path.to_path_buf());
     let session = crate::startup::adopt_at(&window, host, &config, Some(config_path));
     Ok(Started {
         window,
@@ -129,12 +126,44 @@ pub fn start(
     })
 }
 
-/// The picture the demo's Download and attach answers with: a one-pixel
-/// PNG, enough for the composer to show an attached image.
-const DEMO_PICTURE: &[u8] = &[
-    0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x48, 0x44, 0x52,
-    0x00, 0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x01, 0x08, 0x06, 0x00, 0x00, 0x00, 0x1f, 0x15, 0xc4,
-    0x89, 0x00, 0x00, 0x00, 0x0d, 0x49, 0x44, 0x41, 0x54, 0x78, 0x9c, 0x63, 0x60, 0x60, 0x60, 0xf8,
-    0x0f, 0x00, 0x01, 0x04, 0x01, 0x00, 0x5f, 0xe5, 0xc3, 0x4b, 0x00, 0x00, 0x00, 0x00, 0x49, 0x45,
-    0x4e, 0x44, 0xae, 0x42, 0x60, 0x82,
-];
+/// What the demo's Download and attach answers with: a bar chart large enough to see in a
+/// storyboard frame.
+const DEMO_PICTURE: &[u8] = include_bytes!("../data/demo-chart.png");
+
+/// The one address a storyboard can fail on: it is never dialled either.
+pub const DEMO_UNREACHABLE_HOST: &str = "unreachable.example";
+
+#[derive(Debug)]
+struct DemoImages;
+
+impl postio_session::attaching::Fetcher for DemoImages {
+    fn get(
+        &self,
+        href: &postio_body::WebHref,
+    ) -> Result<postio_session::attaching::Download, postio_session::attaching::FetchError> {
+        if href.as_str().contains(DEMO_UNREACHABLE_HOST) {
+            return Err(postio_session::attaching::FetchError::Unreachable(
+                "it did not answer".to_owned(),
+            ));
+        }
+        postio_session::attaching::LocalImage(DEMO_PICTURE.to_vec()).get(href)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use gtk::prelude::*;
+
+    #[test]
+    fn the_demo_picture_is_large_enough_to_see() {
+        let texture =
+            gtk::gdk::Texture::from_bytes(&gtk::glib::Bytes::from_static(super::DEMO_PICTURE))
+                .expect("the demo picture decodes");
+        assert!(
+            texture.width() >= 200 && texture.height() >= 100,
+            "a reviewer cannot see a {}x{} picture in a frame",
+            texture.width(),
+            texture.height()
+        );
+    }
+}

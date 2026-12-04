@@ -9,7 +9,9 @@ use adw::prelude::*;
 use gtk::{gio, glib};
 use postio_core::{CommandId, Keymap};
 use postio_model::{Draft, DraftKind, Label, LabelId};
-use postio_ui::compose::{remind_meaning, remind_words, saved_at, subtitle, summary, title};
+use postio_ui::compose::{
+    markdown_summary, remind_meaning, remind_words, saved_at, subtitle, summary, title,
+};
 use postio_ui::focus_dialog;
 use postio_ui::hints;
 use postio_widgets::composer::Composer;
@@ -37,7 +39,7 @@ pub struct Frame {
     subtitle: gtk::Label,
     summary: RefCell<String>,
     note: RefCell<String>,
-    detach: gtk::Button,
+    pub detach: gtk::Button,
     send_later: gtk::Button,
     send_later_menu: gtk::PopoverMenu,
     send: gtk::Button,
@@ -176,11 +178,6 @@ impl Frame {
             composer,
             move |_| composer.dispatch(CommandId::AttachFile)
         ));
-        self.detach.connect_clicked(glib::clone!(
-            #[weak]
-            composer,
-            move |_| composer.dispatch(CommandId::DetachComposer)
-        ));
 
         // Rebuilt as the menu opens: the presets are relative to the moment it does.
         let frame = Rc::downgrade(self);
@@ -208,9 +205,10 @@ impl Frame {
             .insert_action_group("focus-send-later", Some(&actions));
 
         let frame = Rc::downgrade(self);
+        let weak = composer.downgrade();
         composer.connect_changed(move |draft| {
-            if let Some(frame) = frame.upgrade() {
-                frame.follow(draft);
+            if let (Some(frame), Some(composer)) = (frame.upgrade(), weak.upgrade()) {
+                frame.follow(draft, composer.source_text().is_some());
             }
         });
         let frame = Rc::downgrade(self);
@@ -219,7 +217,7 @@ impl Frame {
             if let (Some(frame), Some(composer)) = (frame.upgrade(), weak.upgrade()) {
                 frame.thread_labels.set(false);
                 frame.note.replace(String::new());
-                frame.follow(&composer.draft());
+                frame.follow(&composer.draft(), composer.source_text().is_some());
                 frame.draw_labels(&composer);
             }
         });
@@ -245,7 +243,7 @@ impl Frame {
         );
         self.draw_remind(self.remind_at.get());
         self.detach
-            .set_tooltip_text(Some(&match key(CommandId::DetachComposer) {
+            .set_tooltip_text(Some(&match key(CommandId::PopOut) {
                 Some(key) => format!("Write in a window of its own ({key})"),
                 None => "Write in a window of its own".to_owned(),
             }));
@@ -263,9 +261,13 @@ impl Frame {
             .update_property(&[gtk::accessible::Property::Label(&meaning)]);
     }
 
-    fn follow(&self, draft: &Draft) {
+    fn follow(&self, draft: &Draft, in_markdown: bool) {
         self.title.set_text(title(draft.kind));
-        self.summary.replace(summary(draft));
+        self.summary.replace(if in_markdown {
+            markdown_summary(draft)
+        } else {
+            summary(draft)
+        });
         self.draw_subtitle();
         self.draw_remind(draft.remind_at);
     }
@@ -278,6 +280,10 @@ impl Frame {
     pub fn note(&self, note: &str) {
         self.note.replace(note.to_owned());
         self.draw_subtitle();
+    }
+
+    pub fn subtitle_text(&self) -> String {
+        self.subtitle.text().to_string()
     }
 
     fn draw_subtitle(&self) {
@@ -368,7 +374,7 @@ impl Frame {
             CommandId::Send,
             CommandId::ScheduleSend,
             CommandId::AttachFile,
-            CommandId::DetachComposer,
+            CommandId::PopOut,
             CommandId::RemindIfNoReply,
         ]
     }

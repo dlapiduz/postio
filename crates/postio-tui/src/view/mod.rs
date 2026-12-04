@@ -17,6 +17,7 @@ pub mod open;
 pub mod palette;
 pub mod pane;
 pub mod picker;
+pub mod proposal;
 pub mod results;
 pub mod rule_dialog;
 pub mod rules;
@@ -140,6 +141,7 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTim
             composer::screen(frame, inside, app, theme, now.clone(), &mut hits);
         }
         digest::over_list(frame, area, app, theme, now, &mut hits);
+        proposal::draw(frame, body, app, theme, &mut hits);
         confirm::draw(frame, body, app, theme, &mut hits);
         rules::remove(frame, body, app, theme, &mut hits);
         rule_dialog::draw(frame, body, app, theme, &mut hits);
@@ -564,9 +566,7 @@ mod tests {
         assert!(top.contains("Compose c"), "{top}");
 
         let mut bindings = postio_config::KeyBindings::default();
-        bindings
-            .overrides_mut()
-            .insert("compose".into(), "N".into());
+        bindings.set("compose", "N");
         let keymap = postio_core::Keymap::for_terminal(&bindings);
         let compose = postio_ui::terminal::deliverable_binding(
             &keymap,
@@ -903,6 +903,32 @@ mod tests {
         let cells: Vec<ratatui::buffer::Cell> = (0..160).map(|x| buffer[(x, 15)].clone()).collect();
         let text = cells.iter().map(|cell| cell.symbol().to_owned()).collect();
         (text, cells, theme)
+    }
+
+    #[test]
+    fn a_due_reminder_is_said_on_the_status_line_and_to_the_desktop() {
+        let mut app = with_places((160, 16));
+        let starts = jiff::Timestamp::now() + jiff::SignedDuration::from_mins(30);
+        let effects = update(
+            &mut app,
+            Input::Host(postio_core::Event::ReminderDue {
+                event: postio_model::ids::EventId::new(7),
+                title: "Standup".into(),
+                starts,
+                due: starts - jiff::SignedDuration::from_mins(10),
+                missed: false,
+            }),
+        );
+        let (text, _, _) = status_of(&app, Colour::TrueColor);
+        assert!(text.starts_with(" Reminder — Standup · "), "{text}");
+        assert!(
+            effects.iter().any(|effect| matches!(
+                effect,
+                crate::app::Effect::DesktopNotify { title, body }
+                    if title == "Reminder" && body.starts_with("Standup · ")
+            )),
+            "the desktop hears it too"
+        );
     }
 
     #[test]

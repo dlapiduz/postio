@@ -30,6 +30,10 @@ async fn opening(size: usize) -> Opened {
     let timeline = postio_widgets::startup::Timeline::start();
     postio_gtk::startup::time(&window, timeline.clone());
 
+    assert!(
+        crate::store_quiet().await,
+        "the store never went quiet before the window was pointed at it"
+    );
     let before = checkouts();
     let mut session = None;
     let counts = counted(|| {

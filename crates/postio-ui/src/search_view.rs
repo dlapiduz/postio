@@ -1028,9 +1028,9 @@ pub fn match_when(
 /// With its year when that is not this one's (#2082).
 pub fn sent_at(at: jiff::ZonedDateTime, now: jiff::ZonedDateTime) -> String {
     if at.year() == now.year() {
-        at.strftime("%a %-d %b, %H:%M").to_string()
+        crate::times::day_time(at.datetime())
     } else {
-        at.strftime("%a %-d %b %Y, %H:%M").to_string()
+        crate::times::day_time_year(at.datetime())
     }
 }
 
@@ -1843,8 +1843,7 @@ mod tests {
         // Space given to another command leaves Quick Look no key: its button is dropped and later
         // ones must not shift onto the wrong command.
         let mut keys = postio_config::KeyBindings::default();
-        keys.overrides_mut()
-            .insert("next_match".to_owned(), "space".to_owned());
+        keys.set("next_match", "space");
         let keymap =
             postio_core::Keymap::resolve_on(&keys, postio_config::paths::Platform::Freedesktop);
         assert_eq!(keymap.binding(CommandId::QuickLook), None, "space is taken");
@@ -1895,10 +1894,10 @@ mod tests {
         let hints = people_hints(&keymap);
         let said: Vec<&str> = hints.iter().map(|hint| hint.label.as_str()).collect();
         assert_eq!(said, ["move", "search their mail", "switch tab"]);
-        assert_eq!(hints[2].key, "cmd+1\u{2013}3");
+        assert_eq!(hints[2].key, "cmd+alt+1\u{2013}3");
         assert_eq!(
             files_hints(&keymap).last().map(|hint| hint.key.as_str()),
-            Some("cmd+1\u{2013}3")
+            Some("cmd+alt+1\u{2013}3")
         );
     }
 

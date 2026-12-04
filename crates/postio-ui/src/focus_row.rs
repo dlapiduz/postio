@@ -8,6 +8,10 @@ use postio_model::{EmailAddress, MessageId};
 
 pub const MAX_PILLS: usize = 2;
 
+pub fn blocked_badge(thread: &ThreadSummary) -> Option<String> {
+    thread.blocked.then(|| "blocked".to_owned())
+}
+
 pub fn day_heading(day: jiff::civil::Date, today: jiff::civil::Date) -> String {
     let date = if day.year() == today.year() {
         day.strftime("%A %-d %B").to_string()
@@ -24,9 +28,13 @@ pub fn day_heading(day: jiff::civil::Date, today: jiff::civil::Date) -> String {
 pub fn message_date(at: jiff::Timestamp, now: jiff::ZonedDateTime) -> String {
     let local = at.to_zoned_datetime(now.time_zone().clone());
     if local.date() == now.date() {
-        return format!("Today, {}", local.strftime("%H:%M"));
+        return format!("Today, {}", crate::times::time(local.time()));
     }
-    local.strftime("%-d %b %Y, %H:%M").to_string()
+    format!(
+        "{}, {}",
+        local.strftime("%-d %b %Y"),
+        crate::times::time(local.time())
+    )
 }
 
 pub fn count_badge(message_count: u32) -> Option<String> {
@@ -378,10 +386,12 @@ pub fn marker_line(
     };
     let date = marker.when.as_ref().map(|when| match when {
         MarkerWhen::Event { starts_at, ends_at } => format!(
-            "{} \u{b7} {}\u{2013}{}",
+            "{} \u{b7} {}",
             day(starts_at),
-            starts_at.to_zoned_datetime(zone.clone()).strftime("%H:%M"),
-            ends_at.to_zoned_datetime(zone.clone()).strftime("%H:%M"),
+            crate::times::span(
+                starts_at.to_zoned_datetime(zone.clone()).time(),
+                ends_at.to_zoned_datetime(zone.clone()).time()
+            ),
         ),
         MarkerWhen::Due(at) if marker.kind == MarkerKind::NoReply => format!("since {}", day(at)),
         MarkerWhen::Due(at) => day(at),
@@ -423,9 +433,7 @@ pub fn marker_line(
         _ if !open => None,
         (Some(MarkerWhen::Event { starts_at, .. }), Some(_)) => Some(format!(
             "Moved to {}",
-            starts_at
-                .to_zoned_datetime(zone.clone())
-                .strftime("%a %H:%M")
+            crate::times::weekday_time(starts_at.to_zoned_datetime(zone.clone()).datetime())
         )),
         _ => marker
             .clash
@@ -1192,6 +1200,7 @@ mod thread_words_tests {
             marker: None,
             copies: Vec::new(),
             muted: None,
+            blocked: false,
         }
     }
 
@@ -1224,6 +1233,14 @@ mod thread_words_tests {
             ThreadRowView::new(&summary(6, 2), &[], &me(), true, now.clone()).chevron,
             Some(Chevron::Expanded)
         );
+    }
+
+    #[test]
+    fn a_blocked_senders_row_wears_the_blocked_word_and_no_other_row_does() {
+        let mut blocked = summary(1, 0);
+        blocked.blocked = true;
+        assert_eq!(blocked_badge(&blocked).as_deref(), Some("blocked"));
+        assert_eq!(blocked_badge(&summary(1, 0)), None);
     }
 
     #[test]

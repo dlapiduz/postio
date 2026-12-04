@@ -3,12 +3,10 @@
 # before and Shift+Tab takes it back out, and Enter in an empty item leaves
 # the list. The bullets are drawn, never written into the draft.
 #
-# On the native surface by its preset until spec 015's step 4 makes it the
-# only one. The WebView it replaces cannot play this: a synthesised key
-# never reaches WebKit's page, so these keys are new to the films.
+# The WebView it replaced could not play this: a synthesised key never
+# reached WebKit's page, so these keys are new to the films.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/015-native-composer US3" }
-preset = "native-composer"
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }

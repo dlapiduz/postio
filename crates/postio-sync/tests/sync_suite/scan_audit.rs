@@ -1,4 +1,3 @@
-use chrono::{DateTime, TimeDelta, TimeZone, Utc};
 use postio_account::backend::{MailBackend, MockBackend, MockMailbox, MockMessage};
 use postio_account::cancel::CancelToken;
 use postio_model::{Flag, FlagSet, Generation, Mailbox, MessageId, Uid, UidValidity};
@@ -16,8 +15,12 @@ const ALLOWED: &[(&str, &str)] = &[(
          to join replies filed before the message they answer",
 )];
 
-fn at(second: i64) -> DateTime<Utc> {
-    Utc.with_ymd_and_hms(2026, 3, 1, 9, 0, 0).unwrap() + TimeDelta::seconds(second)
+fn at(second: i64) -> jiff::Timestamp {
+    jiff::civil::datetime(2026, 3, 1, 9, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::UTC)
+        .unwrap()
+        .timestamp()
+        + jiff::SignedDuration::from_secs(second)
 }
 
 fn mail(mailbox: &str, n: u32) -> Vec<u8> {
@@ -60,7 +63,7 @@ fn mailbox_of(path: &str, count: u32) -> MockMailbox {
         mailbox = mailbox.message(
             MockMessage::new(mail(path, n))
                 .with_flags(flags)
-                .with_internal_date(postio_model::chrono_bridge::to_timestamp(at(n as i64))),
+                .with_internal_date(at(n as i64)),
         );
     }
     mailbox
@@ -114,7 +117,7 @@ async fn a_first_sync_issues_no_full_scan_of_a_table_that_grows() {
             size: 1_024,
             text_size: 1_024,
             rank: postio_sync::order::sync_priority(inbox.role),
-            received_at: postio_model::chrono_bridge::to_timestamp(at(uid as i64)),
+            received_at: at(uid as i64),
             want: Want::Text,
         };
         fetch_body(

@@ -1,3 +1,4 @@
+#[cfg(feature = "ooxml")]
 use std::io::{self, Read};
 use std::time::Instant;
 
@@ -92,10 +93,12 @@ fn floor_char_boundary(text: &str, at: usize) -> usize {
 }
 
 /// Inflated bytes before the ratio is judged: small honest parts compress well.
+#[cfg(feature = "ooxml")]
 const RATIO_GRACE: u64 = 1024 * 1024;
 
 /// Stops at the entry and ratio limits whatever its header claims: the sizes
 /// there are the attacker's to write.
+#[cfg(feature = "ooxml")]
 pub(crate) struct Guarded<R> {
     inner: R,
     read: u64,
@@ -106,6 +109,7 @@ pub(crate) struct Guarded<R> {
     pub(crate) tripped: Option<Limit>,
 }
 
+#[cfg(feature = "ooxml")]
 impl<R: Read> Guarded<R> {
     pub(crate) fn new(inner: R, compressed: u64, limits: &Limits, deadline: Instant) -> Self {
         Self {
@@ -125,6 +129,7 @@ impl<R: Read> Guarded<R> {
     }
 }
 
+#[cfg(feature = "ooxml")]
 impl<R: Read> Read for Guarded<R> {
     fn read(&mut self, buf: &mut [u8]) -> io::Result<usize> {
         if let Some(limit) = self.tripped {
@@ -198,6 +203,7 @@ mod tests {
         assert_eq!(budget.push(Location::Line(1), "late"), Err(Limit::Time));
     }
 
+    #[cfg(feature = "ooxml")]
     #[test]
     fn an_entry_that_inflates_too_well_is_stopped() {
         let limits = Limits::default();
@@ -208,6 +214,7 @@ mod tests {
         assert_eq!(guarded.tripped, Some(Limit::Ratio));
     }
 
+    #[cfg(feature = "ooxml")]
     #[test]
     fn an_entry_larger_than_the_limit_is_stopped() {
         let limits = Limits {

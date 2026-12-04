@@ -1,0 +1,120 @@
+import Observation
+import PostioFFI
+
+public protocol CalendarEngine: AnyObject {
+    func focusCalendarWidth(_ width: Double)
+    func focusCalendarPick(_ id: String)
+    func focusCalendarPickDay(_ day: Int32)
+    func focusQuickAddTyped(_ text: String)
+    func focusQuickAddNextCalendar()
+    func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String)
+    func focusEventEditorScope(_ scope: EditScopeFfi)
+    func focusEventEditorTellGuests(_ on: Bool)
+    func focusEventEditorNextOffer()
+    func focusSections() -> [SectionTabFfi]
+    func invoke(_ id: String)
+}
+
+extension PostioSession: CalendarEngine {}
+
+@MainActor
+@Observable
+public final class CalendarModel {
+    public private(set) var screen: CalendarScreenFfi?
+    public private(set) var sections: [SectionTabFfi]
+    public private(set) var quickAdd: QuickAddFfi?
+    public private(set) var editor: EventEditorFfi?
+
+    @ObservationIgnored private let engine: CalendarEngine
+    @ObservationIgnored private var width: Double?
+
+    public init(engine: CalendarEngine) {
+        self.engine = engine
+        sections = engine.focusSections()
+    }
+
+    public var isOpen: Bool { screen != nil }
+    public private(set) var popped = false
+    public var shownInMain: Bool { isOpen && !popped }
+
+    @discardableResult
+    public func apply(_ event: UiEvent) -> Bool {
+        switch event {
+        case let .focusCalendar(next):
+            screen = next
+            return true
+        case .focusSection:
+            sections = engine.focusSections()
+            return true
+        case let .focusCalendarWindow(open):
+            popped = open
+            return true
+        case .focusCloseSurface(.calendar):
+            screen = nil
+            return true
+        case let .focusCalendarSheets(editor: nextEditor, quickAdd: nextQuickAdd):
+            editor = nextEditor
+            quickAdd = nextQuickAdd
+            return true
+        default:
+            return false
+        }
+    }
+
+    public func laidOut(width next: Double) {
+        let rounded = next.rounded()
+        guard rounded > 0, rounded != width else { return }
+        width = rounded
+        engine.focusCalendarWidth(rounded)
+    }
+
+    public func pick(_ id: String) {
+        guard screen != nil else { return }
+        engine.focusCalendarPick(id)
+    }
+
+    public func open(_ id: String) {
+        guard screen != nil else { return }
+        engine.focusCalendarPick(id)
+        engine.invoke("open_message")
+    }
+
+    public func pick(day: Int32) {
+        guard screen != nil else { return }
+        engine.focusCalendarPickDay(day)
+    }
+
+    public func quickAddTyped(_ text: String) {
+        guard quickAdd != nil else { return }
+        engine.focusQuickAddTyped(text)
+    }
+
+    public func quickAddNextCalendar() {
+        guard quickAdd != nil else { return }
+        engine.focusQuickAddNextCalendar()
+    }
+
+    public func editorTyped(_ field: EditorFieldFfi, _ text: String) {
+        guard editor != nil else { return }
+        engine.focusEventEditorTyped(field, text)
+    }
+
+    public func editorScope(_ scope: EditScopeFfi) {
+        guard editor != nil else { return }
+        engine.focusEventEditorScope(scope)
+    }
+
+    public func editorTellGuests(_ on: Bool) {
+        guard editor != nil else { return }
+        engine.focusEventEditorTellGuests(on)
+    }
+
+    public func editorNextOffer() {
+        guard editor != nil else { return }
+        engine.focusEventEditorNextOffer()
+    }
+
+    public func run(_ command: String) {
+        engine.invoke(command)
+    }
+}

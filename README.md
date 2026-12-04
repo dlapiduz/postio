@@ -132,7 +132,7 @@ Postio is not on Flathub yet; when it is, this section collapses to one
 System dependencies on Fedora:
 
 ```bash
-sudo dnf install gtk4-devel libadwaita-devel webkitgtk6.0-devel \
+sudo dnf install gtk4-devel libadwaita-devel \
                  libsecret-devel glib2-devel pkgconf-pkg-config
 ```
 
@@ -141,7 +141,7 @@ floor):
 
 ```bash
 sudo apt install build-essential pkg-config libgtk-4-dev libadwaita-1-dev \
-                 libwebkitgtk-6.0-dev libsecret-1-dev \
+                 libsecret-1-dev \
                  libglib2.0-dev libpango1.0-dev
 ```
 
@@ -247,10 +247,9 @@ with its activation log in Privacy settings, and repairing an account
 whose credential has expired, by password or by browser, whichever it
 broke by.
 
-**Deliberately not on the Mac:** three commands its design has no place
-for — `detach_composer` (compose is already a window of its own),
-`next_scope` (the sidebar lists every account at once, so there is no account
-strip to cycle), and `darken_message` (a newsletter is drawn on its own light
+**Deliberately not on the Mac:** two commands its design has no place
+for — `next_scope` (the sidebar lists every account at once, so there is no
+account strip to cycle) and `darken_message` (a newsletter is drawn on its own light
 paper inside the dark window instead, as canvas 20 draws it). They are absent
 from its menus, palette and cheat sheet rather than drawn and dead.
 
@@ -345,7 +344,7 @@ check_for_mail = "idle"   # idle (push) | poll
 attachment_fetch = "on_open"
 
 [keys]
-archive = "w"             # overrides the default binding for `archive`
+archive = ["w"]           # replaces the default key for `archive`
 
 [saved_searches.needs-reply]
 query  = "is:unread from:team"

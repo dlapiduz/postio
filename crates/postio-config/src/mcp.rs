@@ -27,6 +27,26 @@ pub struct McpAccount {
     pub extra: Extras,
 }
 
+pub const EVERY_FOLDER: &str = "*";
+
+pub fn same_folder(shared: &str, path: &str) -> bool {
+    shared == path || (shared.eq_ignore_ascii_case("INBOX") && path.eq_ignore_ascii_case("INBOX"))
+}
+
+impl McpConfig {
+    pub fn shares(&self, address: &str, path: &str) -> bool {
+        let address = address.trim();
+        self.accounts
+            .iter()
+            .filter(|(shared, _)| shared.trim().eq_ignore_ascii_case(address))
+            .flat_map(|(_, account)| &account.mailboxes)
+            .map(|shared| shared.trim())
+            .any(|shared| {
+                shared == EVERY_FOLDER || (!shared.is_empty() && same_folder(shared, path))
+            })
+    }
+}
+
 /// A table left empty by the removal goes with it (ADR 0010 Q6: revoking takes effect on the next
 /// call).
 pub fn revoke_mcp_account(text: &str, address: &str) -> Result<String> {
@@ -72,6 +92,21 @@ fn tidy(mut doc: toml_edit::DocumentMut) -> toml_edit::DocumentMut {
 #[cfg(test)]
 mod tests {
     use crate::Config;
+
+    #[test]
+    fn a_folder_is_shared_by_path_inbox_by_any_case_or_by_the_star() {
+        let config = Config::from_toml_str(
+            "[mcp.accounts.\"Ada@Example.com\"]\nmailboxes = [\"inbox\", \"Lists\"]\n\
+             [mcp.accounts.\"bo@example.com\"]\nmailboxes = [\"*\"]\n",
+        )
+        .expect("parses");
+        assert!(config.mcp.shares("ada@example.com", "INBOX"));
+        assert!(config.mcp.shares("ada@example.com", "Lists"));
+        assert!(!config.mcp.shares("ada@example.com", "lists"));
+        assert!(!config.mcp.shares("ada@example.com", "Archive"));
+        assert!(config.mcp.shares("bo@example.com", "Archive"));
+        assert!(!config.mcp.shares("cy@example.com", "INBOX"));
+    }
 
     #[test]
     fn nothing_is_shared_until_the_file_says_so() {

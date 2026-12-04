@@ -5,6 +5,7 @@ public enum KeyWindow: Equatable, Sendable, CaseIterable {
     case compose
     case settings
     case message
+    case calendar
 }
 
 /// The window decides first, and a pane only gets a say when the keyboard is in the window that has
@@ -24,6 +25,8 @@ public enum KeyboardContext {
             return .accounts
         case .message:
             return .reader
+        case .calendar:
+            return .calendarWindow
         }
     }
 }

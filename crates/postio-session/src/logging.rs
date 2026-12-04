@@ -158,6 +158,7 @@ const OURS: &[&str] = &[
     "postio_core",
     "postio_demo",
     "postio_extract",
+    "postio_extract_helper",
     "postio_ffi",
     "postio_focus",
     "postio_gtk",
@@ -335,7 +336,7 @@ mod tests {
         let crates = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .parent()
             .expect("the crate directory has a parent");
-        const SILENT: &[&str] = &["postio_workspace_hack"];
+        const SILENT: &[&str] = &["postio_workspace_hack", "postio_uniffi_bindgen"];
         let mut missing = Vec::new();
         for entry in std::fs::read_dir(crates).expect("the crates directory") {
             let name = entry.expect("a directory entry").file_name();

@@ -41,6 +41,7 @@ decline_invite	Y
 digest_rule	d
 stop_digesting_sender	D
 view_source	V
+print	ctrl+p
 open_attachment_or_link	A
 dismiss_marker	-
 more_actions	.
@@ -53,10 +54,10 @@ forget_recent	alt+Delete
 exclude_suggestion	alt+Return
 history_back	ctrl+bracketleft
 history_forward	ctrl+bracketright
-results_threads	ctrl+1
-results_files	ctrl+2
-results_people	ctrl+3
-results_events	ctrl+4
+results_threads	ctrl+alt+1
+results_files	ctrl+alt+2
+results_people	ctrl+alt+3
+results_events	ctrl+alt+4
 filter_from	alt+f
 filter_to	alt+t
 filter_date	alt+d
@@ -81,7 +82,6 @@ mark_sent	ctrl+shift+m | alt+m
 retry_send	ctrl+shift+y | alt+r
 cancel_send	ctrl+shift+x | alt+x
 attach_file	ctrl+shift+a | alt+a
-detach_composer	ctrl+shift+o | alt+o
 copy_fields	ctrl+shift+c | alt+c
 insert_image	ctrl+shift+g | alt+g
 edit_externally	ctrl+shift+e | alt+shift+e
@@ -102,13 +102,27 @@ quote_block	ctrl+shift+9 | alt+9
 strikethrough	ctrl+shift+s | alt+asciitilde
 inline_code	ctrl+e | alt+grave
 code_block	ctrl+alt+c | alt+C
+code_language	ctrl+alt+C
 task_list	ctrl+shift+6 | alt+t
 toggle_task	ctrl+alt+x | alt+X
 indent	ctrl+bracketright | alt+greater
 outdent	ctrl+bracketleft | alt+less
 divider	ctrl+alt+minus | alt+minus
+line_break	shift+Return
 table	ctrl+shift+t | alt+bar
 clear_formatting	ctrl+backslash | alt+backslash
+table_row_below	1
+table_row_above	2
+table_column_right	3
+table_column_left	4
+table_delete_row	5
+table_delete_column	6
+table_align_left	l
+table_align_center	c
+table_align_right	r
+table_delete	Delete
+paste_markdown	ctrl+alt+v | alt+V
+formatting	ctrl+alt+f | alt+F
 toggle_markdown_source	ctrl+alt+s
 attach_remote_image	ctrl+alt+i | alt+I
 undo	z | ctrl+z
@@ -145,15 +159,23 @@ update_credential	c
 rebuild_account_index	r
 set_default_account	m
 map_mailbox_role	M
+rename_folder	F2
 create_folder	F7
+delete_folder	shift+F7
 next_scope	g n
 refresh	F5
 scroll_reader_down	Page_Down | space
 scroll_reader_up	Page_Up | shift+space
+picker_choose_0	0
 picker_choose_1	1
 picker_choose_2	2
 picker_choose_3	3
 picker_choose_4	4
+picker_choose_5	5
+picker_choose_6	6
+picker_choose_7	7
+picker_choose_8	8
+picker_choose_9	9
 picker_type_date	tab
 picker_toggle	space
 picker_confirm	Return
@@ -235,11 +257,17 @@ forward_what_2	2
 forward_what_3	3
 show_newer	ctrl+shift+Down
 expand_quoted	ctrl+shift+q
-go_to_calendar	g e
-calendar_agenda	1
+go_to_calendar	g e | ctrl+2
 calendar_previous	[
 calendar_next	]
-calendar_today	t
+calendar_today	.
+go_to_mail	ctrl+1
+calendar_day	1
+calendar_plan	2
+calendar_week	3
+calendar_month	4
+calendar_previous_day	h
+calendar_next_day	l
 pop_out	ctrl+shift+o
 pop_in	ctrl+shift+o
 close_window	ctrl+w
@@ -250,4 +278,30 @@ duplicate_event	ctrl+shift+d | alt+D
 tentative_invite	alt+y
 save_event	ctrl+s
 save_and_send_event	ctrl+Return | alt+Return
-email_attendees	alt+e
+email_attendees	E
+reschedule_event	r
+propose_time	p
+join_call	ctrl+j
+calendars_popover	C
+toggle_calendar_1	1
+toggle_calendar_2	2
+toggle_calendar_3	3
+toggle_calendar_4	4
+toggle_calendar_5	5
+toggle_calendar_6	6
+toggle_calendar_7	7
+toggle_calendar_8	8
+toggle_calendar_9	9
+show_all_calendars	0
+conflict_next_field	j | Down
+conflict_previous_field	k | Up
+conflict_choose_mine	h | Left
+conflict_choose_theirs	l | Right
+keep_mine	1
+keep_theirs	2
+save_mix	Return
+go_to_proposals	g p
+accept_proposal	# | Delete
+dismiss_proposal	-
+next_proposal	j | Down
+previous_proposal	k | Up

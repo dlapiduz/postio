@@ -196,8 +196,7 @@ public final class FocusListTable: NSObject {
         }
     }
 
-    /// Never `reloadData()`: a page landing behind the reader must not move the list they are
-    /// looking at.
+    /// Never `reloadData()`: a page landing behind the reader must not move the list they are looking at.
     public func pageArrived(_ page: UInt32) {
         let changed = model.pageArrived(page)
         guard !changed.isEmpty else { return }
@@ -208,6 +207,15 @@ public final class FocusListTable: NSObject {
     public func keymapChanged() {
         model.keymapChanged()
         redrawVisible()
+    }
+
+    /// Heights too: a day heading appearing or going makes its row taller or shorter.
+    public func timesChanged() {
+        model.timesChanged()
+        redrawVisible()
+        let visible = tableView.rows(in: tableView.visibleRect)
+        guard visible.length > 0 else { return }
+        noteHeights(IndexSet(integersIn: visible.location..<(visible.location + visible.length)))
     }
 
     public var cursor: Int? { model.cursor }
@@ -604,6 +612,9 @@ final class FocusRowCell: NSView {
         if let muted = row.mutedBadge, let at = trailing.muted {
             Ink.draw(muted, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
         }
+        if let blocked = row.blockedBadge, let at = trailing.blocked {
+            Ink.draw(blocked, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
+        }
         if let state = row.sendState, let at = trailing.sendState {
             Ink.draw(state, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
         }
@@ -722,7 +733,7 @@ final class FocusRowCell: NSView {
 
     private func trailingColumn(of row: FocusRowModel, width: CGFloat) -> (
         timeFont: NSFont, time: CGFloat, badge: NSRect?, newPill: NSRect?, muted: CGFloat?,
-        sendState: CGFloat?, clip: CGFloat?, end: CGFloat
+        blocked: CGFloat?, sendState: CGFloat?, clip: CGFloat?, end: CGFloat
     ) {
         let gap = CGFloat(FocusRowMetrics.gap)
         let timeFont = row.bold || row.layout == .digest ? Ink.timeBold : Ink.time
@@ -749,13 +760,18 @@ final class FocusRowCell: NSView {
             x -= gap + Ink.width(badge, Ink.body)
             muted = x
         }
+        var blocked: CGFloat?
+        if let badge = row.blockedBadge {
+            x -= gap + Ink.width(badge, Ink.body)
+            blocked = x
+        }
         var newPill: NSRect?
         if let new = row.newBadge {
             let boxed = Ink.width(new, Ink.newPill) + 16
             x -= gap + boxed
             newPill = NSRect(x: x, y: firstLine - 9, width: boxed, height: 18)
         }
-        return (timeFont, time, badge, newPill, muted, sendState, clip, x - gap)
+        return (timeFont, time, badge, newPill, muted, blocked, sendState, clip, x - gap)
     }
 
     private func drawMarker(_ marker: FocusRowModel.Marker, width: CGFloat, x start: CGFloat) {
@@ -768,20 +784,24 @@ final class FocusRowCell: NSView {
         }
         right -= CGFloat(FocusRowMetrics.gap)
 
+        let ink: NSColor = marker.automated ? .secondaryLabelColor : .controlAccentColor
         var x = start
         let chip = Ink.width(marker.chip, Ink.chip) + 12
         let frame = NSRect(x: x, y: line - 9, width: chip, height: 18)
-        NSColor.controlAccentColor.setStroke()
+        ink.setStroke()
         let outline = NSBezierPath(roundedRect: frame.insetBy(dx: 0.5, dy: 0.5), xRadius: 4, yRadius: 4)
         outline.lineWidth = 1
         outline.stroke()
-        Ink.draw(marker.chip, Ink.chip, colour: .controlAccentColor, x: x + 6, middle: line, room: chip)
+        Ink.draw(marker.chip, Ink.chip, colour: ink, x: x + 6, middle: line, room: chip)
         x += chip + 10
         if let date = marker.date {
-            x += Ink.draw(date, Ink.date, colour: .controlAccentColor, x: x, middle: line, room: max(0, right - x)) + 10
+            x += Ink.draw(date, Ink.date, colour: ink, x: x, middle: line, room: max(0, right - x)) + 10
+        }
+        if let note = marker.note, right - x >= 40 {
+            x += Ink.draw(note, Ink.body, colour: .labelColor, x: x, middle: line, room: right - x) + 10
         }
         if let quoted = marker.quoted, right - x >= 40 {
-            Ink.draw(quoted, Ink.quote, colour: .controlAccentColor, x: x, middle: line, room: right - x)
+            Ink.draw(quoted, Ink.quote, colour: ink, x: x, middle: line, room: right - x)
         }
     }
 

@@ -1,5 +1,6 @@
-use super::tree;
-use crate::document::{Block, ListItem};
+use super::{Join, Outcome, tree};
+use crate::document::{Block, ListItem, Task};
+use crate::position::Selection;
 
 pub(super) fn is_nested(blocks: &[Block], list: &[u32]) -> bool {
     tree::split(list)
@@ -161,4 +162,20 @@ pub(super) fn enclosing_item(blocks: &[Block], path: &[u32]) -> Option<(Vec<u32>
             tree::Owner::Top => return None,
         }
     }
+}
+
+pub(super) fn toggle_task(blocks: &mut Vec<Block>, selection: &Selection) -> Option<Outcome> {
+    let (list, item) = enclosing_item(blocks, &selection.head.path)?;
+    let Block::List { items, .. } = tree::block_mut(blocks, &list)? else {
+        return None;
+    };
+    let task = items[item].task.as_mut()?;
+    *task = match task {
+        Task::Open => Task::Done,
+        Task::Done => Task::Open,
+    };
+    Some(Outcome {
+        selection: selection.clone(),
+        join: Join::New,
+    })
 }

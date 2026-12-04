@@ -61,6 +61,9 @@ public final class PostioSession {
 
     public func openFocus(_ scope: FocusScopeFfi) { inner.openFocus(scope: scope) }
 
+    /// The first list of a start: it names the place it opens with `FocusPlace`, as navigation does.
+    public func resumeFocus() { inner.resumeFocus() }
+
     /// Nothing moves until the controller answers with `FocusCursor`.
     public func focusPoint(_ position: Int) {
         guard let row = UInt32(exactly: position) else { return }
@@ -118,6 +121,10 @@ public final class PostioSession {
     public func notices() -> NoticesFfi { inner.notices() }
 
     /// On the Mac it replaces the secondary window that was open.
+    public func focusClockTick() { inner.focusClockTick() }
+
+    public func setHourCycle(_ cycle: HourCycleFfi) { inner.setHourCycle(cycle: cycle) }
+
     public func focusSurfaceOpened(_ kind: SurfaceKindFfi) { inner.focusSurfaceOpened(kind: kind) }
 
     public func focusSurfaceClosed(_ kind: SurfaceKindFfi) { inner.focusSurfaceClosed(kind: kind) }
@@ -191,6 +198,8 @@ public final class PostioSession {
 
     public func focusSearchPoint(_ position: UInt64) { inner.focusSearchPoint(position: position) }
 
+    public func focusSearchOpen(_ position: UInt64) { inner.focusSearchOpen(position: position) }
+
     public func focusSearchSave(_ name: String, pin: Bool, notify: Bool, rolling: Bool) {
         inner.focusSearchSave(name: name, pin: pin, notify: notify, rolling: rolling)
     }
@@ -210,14 +219,34 @@ public final class PostioSession {
     public func focusPlaces(_ filter: String) -> [PlaceEntryFfi] { inner.focusPlaces(filter: filter) }
 
     public func focusOpenPlace(_ token: UInt64) { inner.focusOpenPlace(token: token) }
+    public func focusRulesPoint(_ index: UInt32) { inner.focusRulesPoint(index: index) }
+    public func focusPlacesShown(_ shown: Bool) { inner.focusPlacesShown(shown: shown) }
 
     public func focusPlacesPlaceholder() -> String { inner.focusPlacesPlaceholder() }
+
+    public func focusPlaceVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPlaceVerb(token: token, verb: verb)
+    }
+
+    public func focusRenameFolderTo(_ token: UInt64, name: String) {
+        inner.focusRenameFolderTo(token: token, name: name)
+    }
+
+    public func focusPlacesRenamingFooter() -> String { inner.focusPlacesRenamingFooter() }
 
     public func focusPickerTyped(_ text: String) { inner.focusPickerTyped(text: text) }
 
     public func focusPickerChoose(_ token: UInt64) { inner.focusPickerChoose(token: token) }
 
     public func focusPickerToggle(_ token: UInt64) { inner.focusPickerToggle(token: token) }
+
+    public func focusPickerVerb(_ token: UInt64, _ verb: String) {
+        inner.focusPickerVerb(token: token, verb: verb)
+    }
+
+    public func focusPickerRenameTo(_ token: UInt64, name: String) {
+        inner.focusPickerRenameTo(token: token, name: name)
+    }
 
     public func focusFilteredPoint(_ index: UInt32) { inner.focusFilteredPoint(index: index) }
 
@@ -244,6 +273,46 @@ public final class PostioSession {
     public func focusRuleCreate() { inner.focusRuleCreate() }
 
     /// `nil` while its page is on its way.
+    public func focusCalendarWidth(_ width: Double) { inner.focusCalendarWidth(width: width) }
+    public func focusWindowFocused(_ window: WindowFfi) { inner.focusWindowFocused(window: window) }
+
+    public func focusRestoreCalendarWindow() { inner.focusRestoreCalendarWindow() }
+
+    public func focusReminderOpen(_ notice: ReminderNotice) {
+        inner.focusReminderOpen(event: notice.event, startsMs: notice.startsMs)
+    }
+
+    public func focusReminderSnooze(_ notice: ReminderNotice) {
+        inner.focusReminderSnooze(
+            event: notice.event, startsMs: notice.startsMs, dueMs: notice.dueMs)
+    }
+
+    /// Writes the store and enqueues through the controller, as a key would: works offline, needs
+    /// no open window.
+    public func newMailPressed(_ action: NewMailActionFfi, messages: [Int64]) {
+        inner.newMailPressed(action: action, messages: messages)
+    }
+
+    public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
+
+    public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+
+    public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
+
+    public func focusQuickAddNextCalendar() { inner.focusQuickAddNextCalendar() }
+
+    public func focusEventEditorTyped(_ field: EditorFieldFfi, _ text: String) {
+        inner.focusEventEditorTyped(field: field, text: text)
+    }
+
+    public func focusEventEditorScope(_ scope: EditScopeFfi) { inner.focusEventEditorScope(scope: scope) }
+
+    public func focusEventEditorTellGuests(_ on: Bool) { inner.focusEventEditorTellGuests(on: on) }
+
+    public func focusEventEditorNextOffer() { inner.focusEventEditorNextOffer() }
+
+    public func focusSections() -> [SectionTabFfi] { inner.focusSections() }
+
     public func focusContactsRow(_ index: UInt32) -> ContactRowViewFfi? {
         inner.focusContactsRow(index: index)
     }
@@ -299,6 +368,28 @@ public final class PostioSession {
     public func focusContactsSuggestion(_ index: UInt32) { inner.focusContactsSuggestion(index: index) }
 
     public func focusContactsSettings() -> SuggestionsViewFfi? { inner.focusContactsSettings() }
+
+    public func focusCalendarsSettingsOpened() { inner.focusCalendarsSettingsOpened() }
+
+    public func focusCalendarsSettingsClosed() { inner.focusCalendarsSettingsClosed() }
+
+    public func focusCalendarsSettings() -> CalendarsSettingsFfi { inner.focusCalendarsSettings() }
+
+    public func focusCalendarsSyncNow() { inner.focusCalendarsSyncNow() }
+
+    public func focusCalendarsTurnOff(_ account: Int64) { inner.focusCalendarsTurnOff(account: account) }
+
+    public func focusCalendarSetShown(_ calendar: Int64, _ shown: Bool) {
+        inner.focusCalendarSetShown(calendar: calendar, shown: shown)
+    }
+
+    public func focusCalendarSetReminder(_ calendar: Int64, _ minutes: UInt32?) {
+        inner.focusCalendarSetReminder(calendar: calendar, minutes: minutes)
+    }
+
+    public func focusCalendarSetDefaultFor(_ calendar: Int64, _ defaultFor: CalendarDefaultFfi?) {
+        inner.focusCalendarSetDefaultFor(calendar: calendar, defaultFor: defaultFor)
+    }
 
     public func focusContactEdit() -> ContactEditViewFfi? { inner.focusContactEdit() }
 
@@ -378,6 +469,14 @@ public final class PostioSession {
     /// other side, and `NWPathMonitor` repeats itself.
     public func setOffline(_ offline: Bool) { inner.setOffline(offline: offline) }
 
+    @discardableResult
+    public func systemWillSleep() -> UInt32 { inner.systemWillSleep() }
+
+    /// Safe in a burst: an engine waits for the wake and network signals to settle, then checks
+    /// once.
+    @discardableResult
+    public func systemDidWake() -> UInt32 { inner.systemDidWake() }
+
     /// Read when a whole-view selection is made, not when a verb runs (#811). The default is the
     /// empty set, so `⌘A` in the unified list selects nothing until this is reported.
     public func setReachableAccounts(_ accounts: [Int64]) {
@@ -388,8 +487,7 @@ public final class PostioSession {
 
 
     /// One call, one body load and one render for everything the pane asks about a message (#1589).
-    /// `nonisolated`: call from a task and publish the answer; the drawing actor must not pay for a
-    /// render.
+    /// `nonisolated`: call from a task and publish the answer; the drawing actor must not pay for a render.
     public nonisolated func messageFacts(_ message: Int64) -> MessageFactsFfi {
         inner.messageFacts(message: message)
     }
@@ -530,19 +628,10 @@ public final class PostioSession {
         MenuPlan.accelerator(among: bindings(for: command))
     }
 
-    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does
-    /// `⌘R`.
+    /// Both keyboard layers are two bindings on one command, not a mode: `e` replies and so does `⌘R`.
     public func bindings(for command: String) -> [String] {
         inner.bindingsFor(command: command)
     }
-
-    /// `nil` when nothing is held back: a notice with nothing to report teaches people to dismiss
-    /// the one that matters.
-    /// Who `message` was addressed to; `nil` for a message the store does not hold. A read of its
-    /// own: the list draws no recipients.
-    /// `postio_ui::compose::EDITOR_SCRIPT`, crossing rather than copied because it decides the
-    /// dialect the surface emits; a second copy would produce `<div>`s where this produces `<p>`s.
-    public func editorScript() -> String { inner.editorScript() }
 
     /// Named for the Rich/Plain flip (#1293) rather than reusing `narrowPaste`, which would suggest
     /// a paste.
@@ -554,18 +643,7 @@ public final class PostioSession {
         inner.richHtmlOf(text: text)
     }
 
-    /// `nil` for a command that is not one of the marks.
-    public func markScript(_ command: String) -> String? {
-        inner.markScript(command: command)
-    }
-
-    /// `nil` when a message may not point there.
-    public func linkScript(_ href: String) -> String? {
-        inner.linkScript(href: href)
-    }
-
-    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers
-    /// agree.
+    /// Pure: no store, no network. The sentence in `dropped` is the engine's, so both composers agree.
     public func narrowPaste(_ html: String) -> PastedFfi {
         inner.narrowPaste(html: html)
     }
@@ -581,8 +659,6 @@ public final class PostioSession {
     }
 
 
-    /// Always allow this address's remote images, across restarts.
-    ///
     /// POSTIO-CONSENT: only ever from the popover's own item, which names
     /// the address it is about.
     public func allowSender(_ address: String) { inner.allowSender(address: address) }
@@ -740,6 +816,11 @@ public final class PostioSession {
         try inner.insertInlineImage(draft: draft, bytes: bytes, mimeType: mimeType)
     }
 
+    public func attachRemoteImage(_ draft: DraftFfi, href: String, key: String) async -> RemoteAttachFfi {
+        let inner = inner
+        return await Task.detached { inner.attachRemoteImage(draft: draft, href: href, key: key) }.value
+    }
+
     public func resolveDraftCid(draft: Int64, contentId: String) -> InlinePart? {
         inner.resolveDraftCid(draft: draft, contentId: contentId)
     }
@@ -787,3 +868,5 @@ extension PostioSession: FocusRowSource {
         inner.focusResidentRowAt(position: position)
     }
 }
+
+extension PostioSession: RulesListEngine {}

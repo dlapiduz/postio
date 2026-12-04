@@ -62,6 +62,7 @@ fn main() {
         "apps/dev.postio.Postio.svg",
         "apps/dev.postio.Postio-symbolic.svg",
         "actions/postio-heading-symbolic.svg",
+        "actions/postio-code-symbolic.svg",
     ] {
         println!(
             "cargo:rerun-if-changed={}",

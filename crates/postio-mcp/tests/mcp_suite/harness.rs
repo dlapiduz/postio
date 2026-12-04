@@ -19,7 +19,7 @@ pub const OTHER: &str = "other@example.org";
 pub const INBOX_ONLY: &str = "[mcp.accounts.\"test@example.com\"]\nmailboxes = [\"INBOX\"]\n";
 pub const EVERY_FOLDER: &str = "[mcp.accounts.\"test@example.com\"]\nmailboxes = [\"*\"]\n";
 pub const ORGANIZE: &str = "[mcp.accounts.\"test@example.com\"]\nmailboxes = [\"*\"]\n\
-actions = [\"archive\", \"move\", \"label\", \"folders\"]\n";
+actions = [\"archive\", \"move\", \"label\", \"folders\", \"propose_cleanup\"]\n";
 
 pub const COMMON: &str = "harborview";
 
@@ -112,6 +112,7 @@ impl World {
 
         let config = directory.path().join("config.toml");
         std::fs::write(&config, shared).expect("the config");
+        host.read_config_at(config.clone());
         let audit = directory.path().join("mcp-access.log");
         let leases = Rc::new(Cell::new(0));
         let server = Server::new(
@@ -286,6 +287,11 @@ impl World {
 
     pub fn host(&self) -> &Host {
         &self.host
+    }
+
+    pub fn proposals(&self) -> Vec<postio_model::proposal::Proposal> {
+        let client = self.host.connect(postio_client::protocol::ClientKind::Test);
+        self.rt.block_on(client.proposals()).expect("the proposals")
     }
 }
 

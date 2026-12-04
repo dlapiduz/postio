@@ -12,6 +12,8 @@ mod attachment_text;
 pub mod auto_empty;
 pub mod blocking;
 pub mod calendar;
+pub mod calendar_servers;
+pub mod calendar_sync;
 pub mod checkup;
 pub mod diag;
 pub mod egress;
@@ -19,6 +21,7 @@ pub mod engine;
 mod extraction;
 pub mod focus;
 pub mod handoff;
+pub mod last_place;
 pub mod list_mail;
 pub mod logging;
 pub mod onboarding;
@@ -33,6 +36,7 @@ pub mod signature;
 pub mod signin;
 pub mod start_over;
 pub mod thread_compose;
+pub mod thread_messages;
 
 use std::path::Path;
 use std::sync::Arc;
@@ -227,6 +231,7 @@ pub struct Wiring {
     /// in the application. A part, like `discovery`, so a demo or a test
     /// answers without dialing.
     pub images: Arc<dyn attaching::Fetcher>,
+    pub calendars: Arc<calendar_servers::CalendarServers>,
 }
 
 #[derive(Clone, Debug)]
@@ -269,6 +274,9 @@ impl Wiring {
             filing: postio_runtime::FilingSlot::default(),
             focus: focus::FocusSettings::default(),
             images: Arc::new(attaching::HttpFetcher),
+            calendars: Arc::new(calendar_servers::CalendarServers::new(Arc::new(
+                calendar_servers::webdav,
+            ))),
         }
     }
 

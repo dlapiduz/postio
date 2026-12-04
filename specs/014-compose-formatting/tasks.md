@@ -151,7 +151,7 @@ unit cases, `composer_markdown_source.rs`, and
 - [x] T036 [US7] Add the quote chip: a `GtkTextChildAnchor` on the `U+E001` line, atomic deletion with undo, and `U+E001` stripped from typed and pasted text (FR-025)
 - [x] T037 [US7] Add the narrowing notice line with Undo on return (FR-026). Make the view session one undo step in `EditHistory`, and save `body_markdown` from the view and reopen into it (FR-028).
 - [x] T038 [US7] Answer every now-phase formatting command in the rich view with its reason and the view's key (FR-029), from one word in `crates/postio-ui/src/compose.rs`. The registry's coverage sweep and a `composer_formatting.rs` case are red first.
-- [ ] T039 [US7] Mac:
+- [x] T039 [US7] Mac:
   - add the now-phase ids to `ComposeCommands.handled` in `macos/Sources/PostioKit/ComposeCommands.swift`, with `ComposeCommandsTests` red first;
   - expose `from_document_mapped`, `to_document_mapped` and `markdown_edit` through `crates/postio-ffi/src/session.rs`;
   - build the source view as an `NSTextView` with the quote chip as an `NSTextAttachment`, with Swift tests first.
@@ -170,7 +170,7 @@ unit cases, `composer_markdown_source.rs`, and
 - [x] T045 [US8] Write failing cases in a new `crates/postio-widgets/tests/widgets_suite/composer_remote_image.rs` for "The composer". Then build the "Not attached yet" rows in the attachment list, the button with its keycap, remove-to-link, "Downloading…", and the warning line before Send, in `crates/postio-widgets/src/composer/mod.rs`. The words go in `crates/postio-ui/src/compose.rs`.
 - [x] T046 [US8] Add a log case: the fetch logs the draft id, the outcome and the byte count, and never the address
 - [x] T047 [P] [US8] Draw the same row in the terminal composer's attachment list, `crates/postio-tui/src/view/composer.rs`, with TUI cases first
-- [ ] T048 [US8] Mac: claim `attach_remote_image` in `ComposeCommands`, expose the fetch through `crates/postio-ffi/src/session.rs`, and draw the row in `macos/Sources/PostioKit/ComposeColumn.swift`, with tests first
+- [x] T048 [US8] Mac: claim `attach_remote_image` in `ComposeCommands`, expose the fetch through `crates/postio-ffi/src/session.rs`, and draw the row in `macos/Sources/PostioKit/ComposeColumn.swift`, with tests first
 - [x] T049 [US8] Make `storyboards/compose/remote-image.toml` green, and run `/ux-review`
 
 ## Phase A7: Polish, and land the now phase
@@ -194,9 +194,9 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B1: Foundational (held)
 
-- [ ] T054 ⛔ ADR 0039. Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
-- [ ] T055 ⛔ ADR 0039. Widen the picker frame's keys to `picker_choose_0`–`9` in `crates/postio-widgets/src/widgets/pickers/mod.rs`. A guard shows the four existing pickers ignore the new keys.
-- [ ] T056 ⛔ ADR 0039. Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
+- [x] T054 Register the **Held** rows of `data-model.md` in `crates/postio-core/src/registry.rs`, with `Context::TablePicker`, cases first. These are `code_language`, `line_break`, `formatting`, `paste_markdown`, the table picker's ten, and `picker_choose_0`, `5`–`9`.
+- [x] T055 Widen the picker frame's keys to `picker_choose_0`–`9` in `crates/postio-widgets/src/widgets/pickers/mod.rs`. A guard shows the four existing pickers ignore the new keys.
+- [x] T056 Write failing cases, then add the edit ops as arms of ADR 0039's `apply` in `crates/postio-body/` (research R6). Each is pinned linear in its block:
   - inline code over a selection;
   - toggle task list, and toggle task;
   - set a list's start, and set a code language;
@@ -210,26 +210,26 @@ On a later branch, `feature/compose-formatting-native`.
 
 ## Phase B3: User Story 2 — type the block constructs (P1) ⛔
 
-- [ ] T059 ⛔ ADR 0039. Write failing cases for US2's scenarios 1–8, and `storyboards/compose/formatting-blocks.toml` red
-- [ ] T060 ⛔ ADR 0039. Implement the block rows (`LinePrefix`, `LineComplete`), Tab and Shift+Tab in list items, `line_break`, and the drawing of each block. This covers the heading scale, the code ground and its label, nested quote rules, and the task box as a `role="checkbox"` control toggled by click. Retire their refusals.
-- [ ] T061 ⛔ ADR 0039. Build the code language picker's words in `crates/postio-ui/src/format_picker.rs`, cases first, and the picker on the frame
+- [x] T059 Write failing cases for US2's scenarios 1–8, and `storyboards/compose/formatting-blocks.toml` red
+- [x] T060 Implement the block rows (`LinePrefix`, `LineComplete`), Tab and Shift+Tab in list items, `line_break`, and the drawing of each block. This covers the heading scale, the code ground and its label, nested quote rules, and the task box as a `role="checkbox"` control toggled by click. Retire their refusals. **Done:** spec 015 T075 retired the last refusal
+- [x] T061 Build the code language picker's words in `crates/postio-ui/src/format_picker.rs`, cases first, and the picker on the frame
 
 ## Phase B4: User Story 4 — the formatting picker and toolbar (P2) ⛔
 
-- [ ] T062 ⛔ ADR 0039. Write failing cases, then implement `crates/postio-ui/src/format_picker.rs` (`contracts/formatting-picker.md`, "Model")
-- [ ] T063 ⛔ ADR 0039. Write failing `crates/postio-gtk/tests/focus_suite/formatting_picker.rs` cases for US4's scenarios 1–6, and `storyboards/compose/formatting-picker.toml` red
-- [ ] T064 ⛔ ADR 0039. Build the picker at the caret on the frame, and the toolbar's new buttons, their reflection and the overflow rule. Then the Mac's SwiftUI picker, and `/ux-review`.
+- [x] T062 Write failing cases, then implement `crates/postio-ui/src/format_picker.rs` (`contracts/formatting-picker.md`, "Model")
+- [x] T063 Write failing `crates/postio-gtk/tests/focus_suite/formatting_picker.rs` cases for US4's scenarios 1–6, and `storyboards/compose/formatting-picker.toml` red
+- [ ] T064 Build the picker at the caret on the frame, and the toolbar's new buttons, their reflection and the overflow rule. Then the Mac's SwiftUI picker, and `/ux-review`.
 
 ## Phase B5: User Story 5 — tables (P2) ⛔
 
-- [ ] T065 ⛔ ADR 0039. Write failing cases for US5's scenarios 1–5, and `storyboards/compose/formatting-table.toml` red
-- [ ] T066 ⛔ ADR 0039. Implement the delimiter-row sequence, `table` opening the table picker inside a table, the table picker, and cell navigation (Tab, Enter, Shift+Enter). Draw the grid, then run the PNG loop and `/ux-review`.
+- [x] T065 Write failing cases for US5's scenarios 1–5, and `storyboards/compose/formatting-table.toml` red
+- [x] T066 Implement the delimiter-row sequence, `table` opening the table picker inside a table, the table picker, and cell navigation (Tab, Enter, Shift+Enter). Draw the grid, then run the PNG loop and `/ux-review`.
 
 ## Phase B6: User Story 6 and 8, the rich parts ⛔
 
-- [ ] T067 ⛔ ADR 0039. Write failing cases for US6's scenarios 1–2, then implement `paste_markdown` on the native surface (FR-019)
-- [ ] T068 ⛔ ADR 0039. Draw the remote image chip inline at the image's place, pressing the same `attach_remote_image`, with cases first
-- [ ] T069 ⛔ ADR 0039. Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
+- [x] T067 Write failing cases for US6's scenarios 1–2, then implement `paste_markdown` on the native surface (FR-019)
+- [x] T068 Draw the remote image chip inline at the image's place, pressing the same `attach_remote_image`, with cases first
+- [x] T069 Assert no FR-029 refusal remains: every formatting command is answered in the rich view. Then land Part B with `--full-suite`.
 
 ---
 

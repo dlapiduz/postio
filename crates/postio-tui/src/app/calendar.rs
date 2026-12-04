@@ -41,12 +41,19 @@ impl App {
         use crossterm::event::{KeyCode, KeyModifiers};
         use postio_ui::calendar::editor::EditorField;
         let editor = self.calendar()?.editor.as_ref()?;
-        let stops = editor.fields.len() + usize::from(editor.scope.is_some());
+        let stops = editor.fields.len()
+            + usize::from(editor.scope.is_some())
+            + usize::from(editor.guests.is_some());
         if stops == 0 {
             return None;
         }
         let at = self.surfaces.editor_field.min(stops - 1);
         let field = editor.fields.get(at).map(|(field, _)| *field);
+        let turned = editor
+            .guests
+            .as_ref()
+            .filter(|_| at == stops - 1)
+            .map(|guests| !guests.on);
         let plain = key.modifiers.difference(KeyModifiers::SHIFT).is_empty();
         let typed = |field: EditorField| {
             editor
@@ -64,6 +71,9 @@ impl App {
             (KeyCode::BackTab, _) => {
                 self.surfaces.editor_field = (at + stops - 1) % stops;
                 return Some(vec![Effect::Redraw]);
+            }
+            (KeyCode::Left | KeyCode::Right | KeyCode::Char(' '), None) if turned.is_some() => {
+                return Some(self.tell(Told::EventEditorTellGuests(turned.unwrap_or(true))));
             }
             (KeyCode::Left | KeyCode::Right, None) => {
                 let scopes = [EditScope::This, EditScope::ThisAndFollowing, EditScope::All];
@@ -155,6 +165,7 @@ mod tests {
             status: EventStatus::Confirmed,
             my_partstat: None,
             queued: false,
+            conflict: false,
         }
     }
 
@@ -175,6 +186,124 @@ mod tests {
             }),
             _ => None,
         });
+    }
+
+    #[test]
+    fn settings_calendars_shows_each_account_s_sync_the_accounts_without_and_the_reminders() {
+        use crate::app::Input;
+        use postio_model::calendar::{Calendar, CalendarOffer, CalendarSync, OfferKind};
+        let mut app = app((120, 40));
+        let account = crate::test_support::account();
+        let work = Calendar {
+            id: CalendarId::new(2),
+            account: Some(account.id),
+            href: Some("work".to_owned()),
+            name: "Work".to_owned(),
+            colour: None,
+            writable: true,
+            shown: true,
+            schedules: false,
+            default_alarm_minutes: Some(10),
+            default_for: None,
+        };
+        let other = CalendarOffer {
+            account: postio_model::AccountId::new(99),
+            address: "ada@example.org".to_owned(),
+            username: "ada@example.org".to_owned(),
+            provider: None,
+            kind: OfferKind::Discovered,
+            password_help: None,
+            mail_password_serves: true,
+            on: false,
+        };
+        update(
+            &mut app,
+            Input::Key(crossterm::event::KeyEvent::new(
+                KeyCode::Char(','),
+                KeyModifiers::ALT,
+            )),
+        );
+        let opened = update(&mut app, key(KeyCode::Down, KeyModifiers::NONE));
+        serve_focus(&mut app, opened, |request| match request {
+            Request::Calendars { stamp } => Some(Reply::Calendars {
+                stamp: *stamp,
+                answer: Ok((vec![work.clone()], vec![account.clone()])),
+            }),
+            Request::CalendarSync { stamp } => Some(Reply::CalendarSync {
+                stamp: *stamp,
+                answer: Ok(vec![CalendarSync {
+                    account: account.id,
+                    synced_at: None,
+                    trouble: None,
+                    queued: Vec::new(),
+                }]),
+            }),
+            Request::CalendarOffers => Some(Reply::CalendarOffers(Ok(vec![other.clone()]))),
+            _ => None,
+        });
+
+        let drawn = screen(120, 40, &app);
+        assert!(drawn.contains("SYNC"), "{drawn}");
+        assert!(drawn.contains("not synced yet"), "{drawn}");
+        assert!(drawn.contains("ada@example.org"), "{drawn}");
+        assert!(drawn.contains("shown · 10 minutes before"), "{drawn}");
+
+        let synced = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            synced.iter().any(|effect| matches!(
+                effect,
+                crate::app::Effect::Focus {
+                    request: Request::SyncCalendarsNow { .. },
+                    ..
+                }
+            )),
+            "Enter syncs now"
+        );
+    }
+
+    #[test]
+    fn a_broken_calendar_account_takes_the_sync_label_until_it_is_fixed() {
+        use crate::app::Input;
+        use postio_model::calendar::{CalendarSync, SyncTrouble, TroubleKind};
+        let mut app = app((100, 24));
+        let account = crate::test_support::account();
+        let broken = CalendarSync {
+            account: account.id,
+            synced_at: None,
+            trouble: Some(SyncTrouble {
+                kind: TroubleKind::Password,
+                since: local(23, 9, 2),
+            }),
+            queued: Vec::new(),
+        };
+        let serve = |app: &mut App, sync: CalendarSync| {
+            let heard = update(app, Input::Host(postio_core::Event::CalendarChanged));
+            serve_focus(app, heard, |request| match request {
+                Request::CalendarSync { stamp } => Some(Reply::CalendarSync {
+                    stamp: *stamp,
+                    answer: Ok(vec![sync.clone()]),
+                }),
+                Request::Calendars { stamp } => Some(Reply::Calendars {
+                    stamp: *stamp,
+                    answer: Ok((Vec::new(), vec![account.clone()])),
+                }),
+                _ => None,
+            });
+        };
+
+        serve(&mut app, broken.clone());
+        let drawn = screen(100, 24, &app);
+        let line = format!("{} needs a new password", account.address.address);
+        assert!(drawn.contains(&line), "{drawn}");
+
+        serve(
+            &mut app,
+            CalendarSync {
+                trouble: None,
+                ..broken
+            },
+        );
+        assert!(!screen(100, 24, &app).contains(&line));
     }
 
     #[test]
@@ -205,6 +334,10 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    role: postio_model::calendar::EventRole::Alone,
+                    invitation: None,
+                    related: Vec::new(),
+                    call: None,
                 }))),
             }),
             _ => None,
@@ -257,6 +390,10 @@ mod tests {
                     repeat: None,
                     minutes_before: Vec::new(),
                     writable: true,
+                    role: postio_model::calendar::EventRole::Alone,
+                    invitation: None,
+                    related: Vec::new(),
+                    call: None,
                 }))),
             }),
             _ => None,
@@ -347,13 +484,40 @@ mod tests {
         assert!(!screen(100, 24, &app).contains("\u{25b8} Starts"));
     }
 
+    fn deleting_as(
+        app: &mut App,
+        role: postio_model::calendar::EventRole,
+    ) -> Vec<crate::app::Effect> {
+        let effects = update(app, press('#'));
+        serve_focus(app, effects, |request| match request {
+            Request::EventDetail { stamp, .. } => Some(Reply::EventDetail {
+                stamp: *stamp,
+                answer: Ok(Some(Box::new(EventDetail {
+                    entry: entry(2, 23, 15, "Review"),
+                    notes: String::new(),
+                    organiser: None,
+                    attendees: Vec::new(),
+                    zone: None,
+                    repeat: None,
+                    minutes_before: Vec::new(),
+                    writable: true,
+                    role: role.clone(),
+                    invitation: None,
+                    related: Vec::new(),
+                    call: None,
+                }))),
+            }),
+            _ => None,
+        })
+    }
+
     #[test]
     fn hash_deletes_the_ringed_event_and_z_asks_for_it_back() {
         let mut app = app((100, 24));
         app.clock_for_tests(now());
         agenda(&mut app);
 
-        let effects = update(&mut app, press('#'));
+        let effects = deleting_as(&mut app, postio_model::calendar::EventRole::Alone);
         assert!(
             matches!(
                 posted(&effects)[..],
@@ -364,6 +528,35 @@ mod tests {
         let effects = update(&mut app, press('z'));
         assert!(
             matches!(posted(&effects)[..], [postio_core::Command::Undo]),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn deleting_an_event_with_guests_asks_and_space_turns_telling_them_off() {
+        let mut app = app((100, 24));
+        app.clock_for_tests(now());
+        agenda(&mut app);
+
+        let effects = deleting_as(
+            &mut app,
+            postio_model::calendar::EventRole::Organiser { guests: 2 },
+        );
+        assert!(posted(&effects).is_empty(), "it asks first: {effects:?}");
+        let drawn = screen(100, 24, &app);
+        assert!(drawn.contains("Guests  [tell]"), "{drawn}");
+
+        update(&mut app, press(' '));
+        assert!(screen(100, 24, &app).contains("[don't tell]"));
+        let effects = update(&mut app, press('#'));
+        assert!(
+            matches!(
+                posted(&effects)[..],
+                [postio_core::Command::DeleteEvent {
+                    tell_guests: false,
+                    ..
+                }]
+            ),
             "{effects:?}"
         );
     }

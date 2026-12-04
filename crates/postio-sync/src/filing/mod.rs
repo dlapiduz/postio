@@ -20,6 +20,7 @@ pub use postio_model::filing::FiledMessage;
 pub struct FilingEffects {
     pub filtered: Vec<MessageId>,
     pub held: Vec<MessageId>,
+    pub blocked: Vec<MessageId>,
 }
 
 /// Called inside the pass's write transaction, once per write unit that filed something new.

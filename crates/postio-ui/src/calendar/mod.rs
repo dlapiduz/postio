@@ -1,4 +1,16 @@
+pub mod accounts;
+pub mod card;
+pub mod conflict;
+pub mod detail;
 pub mod editor;
+pub mod grid;
+pub mod load;
+pub mod month;
+pub mod popover;
+pub mod quick_add;
+pub mod screen;
+pub mod settings;
+pub mod slots;
 
 use jiff::civil::Weekday;
 use postio_model::calendar::{
@@ -84,12 +96,7 @@ fn time_label(entry: &AgendaEntry, zone: &jiff::tz::TimeZone) -> String {
     if entry.all_day {
         return "All day".to_owned();
     }
-    entry
-        .start
-        .to_zoned_datetime(zone.clone())
-        .datetime()
-        .strftime("%H:%M")
-        .to_string()
+    crate::times::time(entry.start.to_zoned_datetime(zone.clone()).time())
 }
 
 fn local_day(at: jiff::Timestamp, zone: &jiff::tz::TimeZone) -> jiff::civil::Date {
@@ -136,7 +143,7 @@ pub fn agenda_rows(
     rows
 }
 
-fn calendar_words(name: &str) -> String {
+pub(crate) fn calendar_words(name: &str) -> String {
     if name.to_lowercase().ends_with("calendar") || name == "On this computer" {
         name.to_owned()
     } else {
@@ -256,6 +263,7 @@ pub struct EventView {
     pub notes: String,
     pub calendar: String,
     pub reminders: Vec<String>,
+    pub banner: Option<String>,
 }
 
 pub fn event_view(
@@ -274,17 +282,11 @@ pub fn event_view(
         format!("{day_words} \u{b7} All day")
     } else {
         format!(
-            "{day_words} \u{b7} {}\u{2013}{}",
-            entry
-                .start
-                .to_zoned_datetime(zone.clone())
-                .datetime()
-                .strftime("%H:%M"),
-            entry
-                .end
-                .to_zoned_datetime(zone.clone())
-                .datetime()
-                .strftime("%H:%M")
+            "{day_words} \u{b7} {}",
+            crate::times::span(
+                entry.start.to_zoned_datetime(zone.clone()).time(),
+                entry.end.to_zoned_datetime(zone.clone()).time()
+            )
         )
     };
     let mut people = Vec::new();
@@ -315,7 +317,20 @@ pub fn event_view(
             .iter()
             .map(|minutes| reminder_words(*minutes))
             .collect(),
+        banner: match &detail.role {
+            postio_model::calendar::EventRole::Guest { organiser } => Some(guest_banner(organiser)),
+            _ => None,
+        },
     }
+}
+
+pub fn guest_banner(organiser: &postio_model::EmailAddress) -> String {
+    let full = person(organiser);
+    let first = full.split_whitespace().next().unwrap_or(&full).to_owned();
+    format!(
+        "You\u{2019}re a guest; {full} organises this. Your reply, reminders and private note \
+         are yours to change. A new time or new guests go to {first} as a proposal."
+    )
 }
 
 fn person(address: &postio_model::EmailAddress) -> String {
@@ -336,7 +351,7 @@ fn answer_words(answer: Participation) -> &'static str {
     }
 }
 
-fn reminder_words(minutes: i64) -> String {
+pub(crate) fn reminder_words(minutes: i64) -> String {
     match minutes {
         0 => "At the start".to_owned(),
         1 => "1 minute before".to_owned(),
@@ -455,4 +470,28 @@ pub fn open_keys(keymap: &postio_core::Keymap, writable: bool) -> Vec<crate::hin
         .filter_map(|(id, label)| crate::hints::hint(keymap, id, label))
         .chain(crate::hints::hint(keymap, CommandId::Back, "close"))
         .collect()
+}
+
+pub fn place_of(location: &str) -> String {
+    location
+        .split('\u{b7}')
+        .map(str::trim)
+        .filter(|part| {
+            !part.is_empty() && !part.starts_with("https://") && !part.starts_with("http://")
+        })
+        .collect::<Vec<_>>()
+        .join(" \u{b7} ")
+}
+
+#[cfg(test)]
+mod place_tests {
+    #[test]
+    fn a_location_s_links_are_not_its_place() {
+        assert_eq!(
+            super::place_of("https://meet.google.com/abc-defg-hij \u{b7} Room 3B"),
+            "Room 3B"
+        );
+        assert_eq!(super::place_of("https://zoom.us/j/1"), "");
+        assert_eq!(super::place_of("Harbor Caf\u{e9}"), "Harbor Caf\u{e9}");
+    }
 }

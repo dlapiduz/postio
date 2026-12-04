@@ -138,7 +138,7 @@ fi
     # The attachment text helper is found beside the executable and cargo builds only a package's
     # own binaries; without it every PDF is recorded `skipped` (#1824).
     cargo build --release -p postio-gtk --bin postio \
-        -p postio-session --bin postio-extract-helper
+        -p postio-extract-helper --bin postio-extract-helper
     echo "running — Ctrl-C to stop"
     exec "$TARGET/release/postio"
 }

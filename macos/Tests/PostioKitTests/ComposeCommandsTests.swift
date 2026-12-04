@@ -1,3 +1,4 @@
+import Foundation
 import PostioFFI
 import Testing
 
@@ -28,6 +29,130 @@ import Testing
                 (composer.markRequest?.serial ?? 0) > before,
                 "\(mark) did not ask again"
             )
+        }
+    }
+
+    final class Source: MarkdownSourceProtocol, @unchecked Sendable {
+        var opened: String
+        var closes: MarkdownClosedFfi
+        var edits: [String] = []
+        init(_ text: String, closes: MarkdownClosedFfi) { opened = text; self.closes = closes }
+        func text() -> String { opened }
+        func edit(command: String, text: String, startUtf16: UInt32, endUtf16: UInt32) -> MarkdownEditFfi? {
+            guard command != "send" else { return nil }
+            edits.append(command)
+            return MarkdownEditFfi(text: "## " + text, startUtf16: startUtf16 + 3, endUtf16: endUtf16 + 3)
+        }
+        func close(text: String) -> MarkdownClosedFfi { closes }
+    }
+
+    private func withSource(closes: MarkdownClosedFfi) -> (ComposeModel, Source) {
+        let composer = model()
+        composer.bodyHtml = "<p>Plan</p>"
+        let source = Source("Plan", closes: closes)
+        composer.makeSource = { html in
+            #expect(html == "<p>Plan</p>")
+            return source
+        }
+        return (composer, source)
+    }
+
+    @Test func theMarkdownViewOpensOnTheDocumentAndFormatsAsMarkdown() {
+        let (composer, source) = withSource(closes: MarkdownClosedFfi(html: "<h2>Plan</h2>", notice: nil))
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        #expect(composer.sourceShown)
+        #expect(composer.sourceText == "Plan")
+        composer.sourceSelection = NSRange(location: 4, length: 0)
+        #expect(ComposeCommands.run("heading_2", on: composer, through: nil))
+        #expect(ComposeCommands.run("bold", on: composer, through: nil))
+        #expect(source.edits == ["heading_2", "bold"], "a mark in the Markdown view is Markdown")
+        #expect(composer.markRequest == nil)
+        #expect(composer.sourceText == "## ## Plan")
+        #expect(composer.sourceSelection == NSRange(location: 10, length: 0))
+        #expect(composer.bodyHtml == "<h2>Plan</h2>", "a save while it is up keeps what it says")
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        #expect(!composer.sourceShown)
+        #expect(composer.editorNotice == nil)
+    }
+
+    @Test func whatTheDocumentCouldNotKeepIsSaidAndUndone() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>a</p>", notice: "1 table became text"))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        composer.sourceChanged("| a |")
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        #expect(composer.editorNotice == "1 table became text")
+        #expect(composer.noticeUndoes)
+        composer.undoNarrowing()
+        #expect(composer.sourceShown)
+        #expect(composer.sourceText == "| a |", "back to what was typed")
+        #expect(composer.bodyHtml == "<p>Plan</p>")
+        #expect(composer.editorNotice == nil)
+    }
+
+    @Test func theNextEditInTheRichViewEndsTheNotice() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>a</p>", notice: "1 table became text"))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        composer.richEdited("<p>ab</p>")
+        #expect(composer.bodyHtml == "<p>ab</p>")
+        #expect(composer.editorNotice == nil)
+        composer.undoNarrowing()
+        #expect(!composer.sourceShown, "an edit since leaves nothing to undo")
+    }
+
+    private func withRemoteImage() -> (ComposeModel, String) {
+        let composer = model()
+        composer.bodyHtml = MarkdownSource(html: "<p></p>")
+            .close(text: "![Plan](https://example.com/plan.png)").html
+        return (composer, "https://example.com/plan.png")
+    }
+
+    @Test func aDraftWithNoRemoteImageSaysSoWhenAskedToDownloadOne() {
+        let composer = model()
+        #expect(ComposeCommands.run("attach_remote_image", on: composer, through: nil))
+        #expect(composer.editorNotice == remoteImageWords().none)
+    }
+
+    @Test func aRefusalIsSaidOnTheRowAndAnAttachedPictureReplacesTheImage() {
+        let (composer, href) = withRemoteImage()
+        #expect(composer.remoteImages.map(\.host) == ["example.com"])
+        #expect(composer.remoteWarning(key: "⌃⌥I") == remoteImagesWarning(count: 1, key: "⌃⌥I"))
+        composer.settleRemote(href, .refused(words: "Couldn't download from example.com"))
+        #expect(composer.remoteStates[href] == .refused("Couldn't download from example.com"))
+
+        let attachments = [AttachmentFfi(id: 3, filename: "plan.png", mimeType: "image/png", size: "40 KB")]
+        composer.bodyHtml? += "<p>typed while it downloaded</p>"
+        composer.settleRemote(href, .attached(draft: 7, attachments: attachments, contentId: "plan@postio"))
+        #expect(composer.remoteImages.isEmpty)
+        #expect(composer.remoteStates.isEmpty)
+        #expect(composer.attachments.map(\.filename) == ["plan.png"])
+        #expect(composer.bodyHtml?.contains("postio-cid:plan%40postio") == true)
+        #expect(composer.bodyHtml?.contains("typed while it downloaded") == true, "the download keeps what was typed")
+        #expect(composer.remoteWarning(key: "⌃⌥I") == nil)
+    }
+
+    @Test func removingTheRowSendsALinkInstead() {
+        let (composer, href) = withRemoteImage()
+        #expect(composer.remoteImages.map(\.href) == [href])
+        composer.unlinkRemote(href)
+        #expect(composer.remoteImages.isEmpty)
+        #expect(composer.bodyHtml?.contains(href) == true)
+    }
+
+    @Test func aMarkdownOnlyCommandInTheRichViewSaysWhereItIs() {
+        let composer = model()
+        #expect(ComposeCommands.run("table", on: composer, through: nil))
+        #expect(composer.markRequest == nil)
+        #expect(composer.editorNotice == inMarkdownViewForNow(command: "table", key: ""))
+        #expect(composer.noticeUndoes == false)
+    }
+
+    @Test func everyBlockCommandIsAnEditTheSurfaceMakes() {
+        for id in ["heading_3", "indent", "toggle_task", "divider", "line_break"] {
+            let composer = model()
+            #expect(ComposeCommands.run(id, on: composer, through: nil))
+            #expect(composer.markRequest?.command == id)
+            #expect(composer.editorNotice == nil)
         }
     }
 
@@ -63,11 +188,12 @@ import Testing
         ]
         let before = composer.imageRequest?.serial ?? 0
 
-        composer.took(InlineImageFfi(draft: withPart, script: "insert();"))
+        composer.took(InlineImageFfi(
+            draft: withPart, contentId: "part1@example.com", alt: "inline-image.png"))
 
         #expect(composer.draft.id == 9, "the id the store assigned is kept")
         #expect(composer.attachments.count == 1)
-        #expect(composer.imageRequest?.script == "insert();")
+        #expect(composer.imageRequest?.contentId == "part1@example.com")
         #expect((composer.imageRequest?.serial ?? 0) == before + 1)
     }
 
@@ -84,6 +210,67 @@ import Testing
         let composer = model()
         #expect(!ComposeCommands.run("archive", on: composer, through: nil))
         #expect(!ComposeCommands.run("next_message", on: composer, through: nil))
+    }
+
+    @Test func pasteMarkdownInTheRichViewAsksTheSurface() {
+        let composer = model()
+        let before = composer.pasteMarkdownRequest?.serial ?? 0
+        #expect(ComposeCommands.run("paste_markdown", on: composer, through: nil) {
+            "a **bold** word"
+        })
+        #expect(composer.pasteMarkdownRequest?.text == "a **bold** word")
+        #expect((composer.pasteMarkdownRequest?.serial ?? 0) > before)
+        #expect(composer.sourceText.isEmpty, "the splice is the source view's, not taken here")
+    }
+
+    @Test func pasteMarkdownInTheMarkdownViewSplicesTheText() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        #expect(ComposeCommands.run("toggle_markdown_source", on: composer, through: nil))
+        composer.sourceSelection = NSRange(location: 4, length: 0)
+        #expect(ComposeCommands.run("paste_markdown", on: composer, through: nil) {
+            " B"
+        })
+        #expect(composer.sourceText == "Plan B")
+        #expect(composer.sourceSelection == NSRange(location: 6, length: 0))
+        #expect(composer.pasteMarkdownRequest == nil, "the rich surface never hears it")
+    }
+
+    @Test func pasteMarkdownWithNothingOnThePasteboardStillClaimsTheKey() {
+        let composer = model()
+        #expect(ComposeCommands.run("paste_markdown", on: composer, through: nil) { nil })
+        #expect(composer.pasteMarkdownRequest == nil)
+    }
+
+    @Test func codeLanguageAsksTheCoordinatorToOpen() {
+        let composer = model()
+        let before = composer.codeLanguageRequest
+        #expect(ComposeCommands.run("code_language", on: composer, through: nil))
+        #expect(composer.codeLanguageRequest > before, "only the coordinator can see the caret")
+    }
+
+    @Test func codeLanguageInTheMarkdownViewRefusesAtOnce() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        let before = composer.codeLanguageRequest
+        #expect(ComposeCommands.run("code_language", on: composer, through: nil))
+        #expect(composer.codeLanguageRequest == before, "the source view has no code block to be in")
+        #expect(composer.editorNotice == codeLanguageWords().notInACodeBlock)
+    }
+
+    @Test func formattingAsksTheCoordinatorToOpen() {
+        let composer = model()
+        let before = composer.formattingRequest
+        #expect(ComposeCommands.run("formatting", on: composer, through: nil))
+        #expect(composer.formattingRequest > before, "only the coordinator can draw the picker")
+    }
+
+    @Test func formattingInTheMarkdownViewIsSilentlyNotMine() {
+        let (composer, _) = withSource(closes: MarkdownClosedFfi(html: "<p>Plan</p>", notice: nil))
+        ComposeCommands.run("toggle_markdown_source", on: composer, through: nil)
+        let before = composer.formattingRequest
+        #expect(ComposeCommands.run("formatting", on: composer, through: nil))
+        #expect(composer.formattingRequest == before, "the source view has no rich marks to pick")
+        #expect(composer.editorNotice == nil, "GTK's own formatting button is silent here too")
     }
 
     @Test func everyClaimedIdIsAComposerCommand() {

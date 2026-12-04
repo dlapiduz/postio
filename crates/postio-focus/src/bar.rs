@@ -3,7 +3,9 @@
 
 use postio_client::protocol::SavedCount;
 use postio_core::{ActionId, CommandId, Context, Frontend, Keymap};
-use postio_model::{Contact, FocusScope, ListScope, MailboxId, MailboxRole, MessageId, ThreadId};
+use postio_model::{
+    Contact, FocusScope, LastPlace, ListScope, MailboxId, MailboxRole, MessageId, ThreadId,
+};
 use postio_ui::command_bar::{self as rules, BarAction, Line, Row, Run};
 use postio_ui::finder::{self, Destination, Place};
 use postio_ui::places::Entry;
@@ -92,6 +94,7 @@ pub(crate) struct Bar {
     names: postio_ui::names::Names,
     /// Moves with every read of the places: a popover token names its read.
     places_read: u64,
+    folders_by_replaced_read: std::collections::VecDeque<(u64, Vec<Option<MailboxId>>)>,
     places_shown: bool,
     places_asked: bool,
     /// Mail changed after the read on its way was asked for: it may miss the change, so another
@@ -181,6 +184,7 @@ impl Bar {
             places: PlacesRead::default(),
             names: postio_ui::names::Names::default(),
             places_read: 0,
+            folders_by_replaced_read: std::collections::VecDeque::new(),
             places_shown: false,
             places_asked: false,
             places_stale: false,
@@ -312,12 +316,16 @@ impl Bar {
     }
 
     /// Filtered is listed only while filtering, so the popover reads the places again.
-    pub(crate) fn set_filtering(&mut self, filtering: bool) -> Vec<Step> {
+    pub(crate) fn set_filtering(
+        &mut self,
+        filtering: bool,
+        filtered_today: Option<u32>,
+    ) -> Vec<Step> {
         if self.filtering == filtering {
             return Vec::new();
         }
+        self.retire(filtered_today);
         self.filtering = filtering;
-        self.places_read += 1;
         if self.places.entries.is_empty() {
             return Vec::new();
         }
@@ -330,8 +338,33 @@ impl Bar {
         if !self.filtering || before == Some(now) || self.places.entries.is_empty() {
             return Vec::new();
         }
-        self.places_read += 1;
+        self.retire(before);
         vec![Step::Show(Intent::PlacesChanged)]
+    }
+
+    fn retire(&mut self, filtered_today: Option<u32>) {
+        let folders = self
+            .listed(filtered_today, "")
+            .iter()
+            .map(postio_ui::places::folder_of)
+            .collect();
+        self.folders_by_replaced_read
+            .push_back((self.places_read, folders));
+        if self.folders_by_replaced_read.len() > 8 {
+            self.folders_by_replaced_read.pop_front();
+        }
+        self.places_read += 1;
+    }
+
+    pub(crate) fn folder_of_replaced_token(&self, token: u64) -> Option<MailboxId> {
+        let (_, folders) = self
+            .folders_by_replaced_read
+            .iter()
+            .find(|(read, _)| *read == token >> 32)?;
+        folders
+            .get((token & u64::from(u32::MAX)) as usize)
+            .copied()
+            .flatten()
     }
 
     fn open(&mut self, mode: BarMode, text: &str, aim: Option<MessageId>) -> Vec<Step> {
@@ -525,10 +558,14 @@ impl Bar {
             .map(|item| item.row.clone())
     }
 
-    fn places_landed(&mut self, read: Result<PlacesRead, String>) -> Vec<Step> {
+    fn places_landed(
+        &mut self,
+        read: Result<PlacesRead, String>,
+        filtered_today: Option<u32>,
+    ) -> Vec<Step> {
         self.places_asked = false;
         let again = std::mem::take(&mut self.places_stale) && self.places_shown;
-        let mut steps = self.places_read_landed(read);
+        let mut steps = self.places_read_landed(read, filtered_today);
         if again {
             steps.push(self.ask_places());
         }
@@ -547,6 +584,10 @@ impl Bar {
 
     pub(crate) fn places_forgotten(&mut self) {
         self.places_asked = false;
+    }
+
+    pub(crate) fn has_places(&self) -> bool {
+        !self.places.entries.is_empty()
     }
 
     pub(crate) fn places_shown(&self) -> bool {
@@ -581,12 +622,16 @@ impl Bar {
         vec![self.ask_places()]
     }
 
-    fn places_read_landed(&mut self, read: Result<PlacesRead, String>) -> Vec<Step> {
+    fn places_read_landed(
+        &mut self,
+        read: Result<PlacesRead, String>,
+        filtered_today: Option<u32>,
+    ) -> Vec<Step> {
         match read {
             Ok(read) => {
+                self.retire(filtered_today);
                 self.names = postio_ui::names::Names::new(&read.contacts);
                 self.places = read;
-                self.places_read += 1;
             }
             Err(error) => {
                 tracing::warn!(%error, "Focus could not read its places");
@@ -741,6 +786,7 @@ impl FocusController {
                     // Viewing a search that notifies is seeing it: its badge counts from now.
                     Some(search) => {
                         let mut steps = self.open_bar(BarMode::Search, &search.query, rows);
+                        steps.extend(self.remember(LastPlace::SavedSearch(search.key.clone())));
                         if search.notify {
                             steps.push(Step::Ask(Request::MarkSeen { key: search.key }));
                         }
@@ -823,36 +869,40 @@ impl FocusController {
         steps
     }
 
-    fn go_inbox(&mut self) -> Vec<Step> {
-        let mut steps = self.leave_for("Inbox");
-        steps.push(Step::Open(ListScope::Focus(FocusScope::Inbox)));
-        steps
+    pub(crate) fn go_inbox(&mut self) -> Vec<Step> {
+        self.go_to_scope(ListScope::Focus(FocusScope::Inbox), "Inbox")
     }
 
     fn go_view(&mut self, scope: FocusScope, name: &str) -> Vec<Step> {
+        self.go_to_scope(ListScope::Focus(scope), name)
+    }
+
+    pub(crate) fn go_to_scope(&mut self, scope: ListScope, name: &str) -> Vec<Step> {
         let mut steps = self.leave_for(name);
-        steps.push(Step::Open(ListScope::Focus(scope)));
+        steps.push(Step::Open(scope));
+        if crate::last_place::remembers(scope) {
+            steps.extend(self.remember(LastPlace::Scope(scope)));
+        }
         steps
     }
 
     /// A folder that is an inbox is Focus's; a label is its search, since Focus lists no label.
-    fn go_to(&mut self, destination: Destination, name: &str, rows: &dyn Rows) -> Vec<Step> {
+    pub(crate) fn go_to(
+        &mut self,
+        destination: Destination,
+        name: &str,
+        rows: &dyn Rows,
+    ) -> Vec<Step> {
         match destination {
             Destination::Mailbox(mailbox) if self.feed.is_inbox(mailbox) => self.go_inbox(),
-            Destination::Mailbox(mailbox) => {
-                let mut steps = self.leave_for(name);
-                steps.push(Step::Open(ListScope::Mailbox(mailbox)));
+            Destination::Mailbox(mailbox) => self.go_to_scope(ListScope::Mailbox(mailbox), name),
+            Destination::Label(label) => {
+                let mut steps = self.open_bar(BarMode::Search, &format!("label:\"{name}\""), rows);
+                steps.extend(self.remember(LastPlace::Label(label)));
                 steps
-            }
-            Destination::Label(_) => {
-                self.open_bar(BarMode::Search, &format!("label:\"{name}\""), rows)
             }
             Destination::Search(query) => self.open_bar(BarMode::Search, &query, rows),
-            Destination::Outbox(account) => {
-                let mut steps = self.leave_for(name);
-                steps.push(Step::Open(ListScope::Outbox(account)));
-                steps
-            }
+            Destination::Outbox(account) => self.go_to_scope(ListScope::Outbox(account), name),
         }
     }
 
@@ -1042,7 +1092,10 @@ impl FocusController {
     pub(crate) fn bar_reply(&mut self, reply: Reply, rows: &dyn Rows) -> Vec<Step> {
         match reply {
             Reply::Places(read) => {
-                let mut steps = self.bar.places_landed(read);
+                let mut steps = self
+                    .bar
+                    .places_landed(read, self.counts.map(|counts| counts.filtered_today));
+                steps.extend(self.folder_places_landed());
                 steps.extend(self.relabel());
                 steps
             }
@@ -1074,6 +1127,10 @@ impl FocusController {
             Input::SearchForget(token) => self.bar.forget(token),
             Input::SearchExclude(token) => self.bar.exclude(token),
             Input::OpenPlace(token) => self.open_place(token, rows),
+            Input::PlaceVerb { token, verb } => self.place_verb(token, verb),
+            Input::RenameFolderTo { token, name } => self.rename_folder_to(token, &name),
+            Input::PickerVerb { token, verb } => self.picker_verb(token, verb),
+            Input::PickerRenameTo { token, name } => self.picker_rename_to(token, &name),
             Input::PlacesShown(shown) => {
                 self.bar.set_places_shown(shown);
                 Vec::new()
@@ -1112,7 +1169,9 @@ impl FocusController {
                     })],
                 }
             }
-            Input::Filtering(filtering) => self.bar.set_filtering(filtering),
+            Input::Filtering(filtering) => self
+                .bar
+                .set_filtering(filtering, self.counts.map(|counts| counts.filtered_today)),
             _ => Vec::new(),
         }
     }
@@ -1133,6 +1192,13 @@ impl Bar {
             rules::Route::Plain => typed.is_empty() && self.mode == Some(BarMode::Search),
             rules::Route::Correspondent(_) => false,
         }
+    }
+
+    pub(crate) fn saved_query(&self, key: &str) -> Option<String> {
+        self.saved
+            .iter()
+            .find(|search| search.key == key)
+            .map(|search| search.query.clone())
     }
 
     fn set_saved(&mut self, saved: Vec<SavedSearch>) {

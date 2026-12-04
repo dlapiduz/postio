@@ -16,7 +16,9 @@ public struct SettingsPaneView: View {
     private let session: PostioSession?
 
     private let contacts: ContactsSettingsModel?
+    private let calendarsSettings: CalendarsSettingsModel?
     private let section: SettingsSectionRequest
+    @Bindable private var shortcuts: ShortcutsSettingsModel
 
     /// Held outside this view: the seven verbs in `Context::Accounts` act on it, and a command
     /// cannot reach an `@State` (`SettingsAccounts`).
@@ -46,7 +48,9 @@ public struct SettingsPaneView: View {
         reloadAccounts: (() -> Void)? = nil,
         session: PostioSession? = nil,
         contacts: ContactsSettingsModel? = nil,
+        calendarsSettings: CalendarsSettingsModel? = nil,
         section: SettingsSectionRequest = SettingsSectionRequest(),
+        shortcuts: ShortcutsSettingsModel,
         run: ((String) -> Void)? = nil
     ) {
         self.store = store
@@ -58,7 +62,9 @@ public struct SettingsPaneView: View {
         self.reloadAccounts = reloadAccounts
         self.session = session
         self.contacts = contacts
+        self.calendarsSettings = calendarsSettings
         self.section = section
+        self.shortcuts = shortcuts
         self.run = run
     }
 
@@ -190,11 +196,11 @@ public struct SettingsPaneView: View {
     }
 
     @ViewBuilder private var detail: some View {
-        if let section = store.current {
+        if let header = detailHeader {
             VStack(alignment: .leading, spacing: 0) {
                 VStack(alignment: .leading, spacing: 3) {
-                    Text(section.label).font(.system(size: 17, weight: .semibold))
-                    Text(section.description).font(.callout).foregroundStyle(.secondary)
+                    Text(header.label).font(.system(size: 17, weight: .semibold))
+                    Text(header.description).font(.callout).foregroundStyle(.secondary)
                 }
                 .padding(.horizontal, 24)
                 .padding(.top, 20)
@@ -206,9 +212,29 @@ public struct SettingsPaneView: View {
         }
     }
 
+    private var detailHeader: (label: String, description: String)? {
+        if store.selected == "calendars" {
+            return (calendarsSettingsTitle(), calendarsSettingsDescription())
+        }
+        guard let section = store.current else { return nil }
+        return (section.label, section.description)
+    }
+
     @ViewBuilder private var contactsPane: some View {
         if let contacts {
             ContactsSettingsView(model: contacts)
+        } else {
+            unbuilt
+        }
+    }
+
+    @ViewBuilder private var calendarsPane: some View {
+        if let calendarsSettings {
+            CalendarsSettingsView(model: calendarsSettings) { account in
+                if let found = accounts.first(where: { $0.id == account }) {
+                    repair.ask(found)
+                }
+            }
         } else {
             unbuilt
         }
@@ -220,10 +246,11 @@ public struct SettingsPaneView: View {
         case "compose": composing
         case "accounts": accountsPane
         case "sync": syncing
-        case "keys": keyboard
+        case "keys": shortcutsPane
         case "privacy": privacy
         case "mcp": agents
         case "contacts": contactsPane
+        case "calendars": calendarsPane
         case "saved_searches": filters
         case "": configFile
         default: unbuilt
@@ -888,38 +915,34 @@ public struct SettingsPaneView: View {
         }
     }
 
-    /// Read-only: rebinding is `[keys]` and the pane says where; a picker that looked editable and
-    /// wrote nothing would be worse.
-    /// Bindings come from the session so a rebound key shows; with no session the defaults stand
-    /// in.
-    @ViewBuilder private var keyboard: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: PostioTokens.space6) {
-                ForEach(MenuPlan.build(bindings: bindingsInForce), id: \.title) { menu in
-                    VStack(alignment: .leading, spacing: PostioTokens.space2) {
-                        Text(menu.title.uppercased())
-                            .font(.system(size: 10, weight: .semibold))
-                            .kerning(0.6)
-                            .foregroundStyle(.secondary)
-                        ForEach(menu.items, id: \.title) { item in
-                            HStack(alignment: .firstTextBaseline) {
-                                Text(item.title)
-                                Spacer(minLength: PostioTokens.space4)
-                                Text(item.shortcut ?? "—")
-                                    .font(.system(.callout, design: .monospaced))
-                                    .foregroundStyle(item.shortcut == nil ? .tertiary : .secondary)
+    @ViewBuilder private var shortcutsPane: some View {
+        VStack(alignment: .leading, spacing: PostioTokens.space4) {
+            TextField(
+                "Find a command or key",
+                text: Binding(get: { shortcuts.query }, set: { shortcuts.typed($0) }))
+                .textFieldStyle(.roundedBorder)
+            ScrollView {
+                VStack(alignment: .leading, spacing: PostioTokens.space6) {
+                    if shortcuts.sections.isEmpty {
+                        Text(settingsShortcutsNoMatches()).foregroundStyle(.secondary)
+                    }
+                    ForEach(shortcuts.sections, id: \.title) { section in
+                        VStack(alignment: .leading, spacing: PostioTokens.space2) {
+                            Text(section.title.uppercased())
+                                .font(.system(size: 10, weight: .semibold))
+                                .kerning(0.6)
+                                .foregroundStyle(.secondary)
+                            ForEach(section.rows, id: \.command) { row in
+                                ShortcutRowView(row: row, shortcuts: shortcuts)
                             }
-                            .accessibilityElement(children: .combine)
                         }
                     }
                 }
+                .padding(.trailing, PostioTokens.space4)
             }
-            .padding(.trailing, PostioTokens.space4)
+            Button(settingsShortcutsResetAllWord()) { shortcuts.resetAll() }
+                .disabled(!shortcuts.sections.flatMap(\.rows).contains { $0.changed })
         }
-    }
-
-    private func bindingsInForce(_ command: String) -> [String] {
-        session?.bindings(for: command) ?? []
     }
 
     @ViewBuilder private var syncing: some View {
@@ -1198,6 +1221,85 @@ public struct SettingsPaneView: View {
             get: { current.editor },
             set: { value in store.applyComposing { $0.editor = value } }
         )
+    }
+}
+
+private enum ShortcutRowState {
+    case idle
+    case recording(second: String?)
+    case invalid(String)
+    case ask(String)
+}
+
+private struct ShortcutRowView: View {
+    let row: ShortcutRowFfi
+    @Bindable var shortcuts: ShortcutsSettingsModel
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Text(row.title)
+                Spacer(minLength: PostioTokens.space4)
+                if row.changed {
+                    Button(settingsShortcutsResetWord()) { shortcuts.reset(row.command) }
+                        .buttonStyle(.plain)
+                        .foregroundStyle(.secondary)
+                        .accessibilityLabel(settingsShortcutsResetLabel(title: row.title))
+                }
+                ForEach(row.keys.dropFirst(), id: \.self) { key in
+                    KeyCap(KeyCapSpelling.cap(key) ?? key)
+                }
+                Button { shortcuts.startCapture(row.command) } label: {
+                    Text(keycapLabel)
+                        .font(.system(.callout, design: .monospaced))
+                        .frame(minWidth: 48)
+                }
+                .accessibilityLabel(settingsShortcutsRebindLabel(title: row.title, keys: row.keys))
+            }
+            if let note = noteLine {
+                Text(note).font(.caption).foregroundStyle(.secondary)
+            }
+            if case .ask = state {
+                HStack(spacing: PostioTokens.space2) {
+                    Button(settingsShortcutsMove()) { shortcuts.move() }
+                    Button(settingsShortcutsCancel()) { shortcuts.cancelAsk() }
+                }
+            }
+        }
+        .accessibilityElement(children: .combine)
+    }
+
+    private var state: ShortcutRowState {
+        if shortcuts.capturing == row.command {
+            if case .second(let first) = shortcuts.note?.kind { return .recording(second: first) }
+            return .recording(second: nil)
+        }
+        guard shortcuts.note?.command == row.command else { return .idle }
+        switch shortcuts.note?.kind {
+        case .invalid(let reason): return .invalid(reason)
+        case .ask(_, let question): return .ask(question)
+        case .second, nil: return .idle
+        }
+    }
+
+    private var keycapLabel: String {
+        switch state {
+        case .recording(.some(let first)): return first
+        case .recording(nil): return settingsShortcutsRecording()
+        case .idle, .invalid, .ask:
+            guard let key = row.keys.first else { return settingsShortcutsNoKey() }
+            return KeyCapSpelling.cap(key) ?? key
+        }
+    }
+
+    private var noteLine: String? {
+        switch state {
+        case .recording(.some(let first)): return settingsShortcutsSecondKeyHint(first: first)
+        case .recording(nil): return settingsShortcutsRecordHint()
+        case .invalid(let reason): return reason
+        case .ask(let question): return question
+        case .idle: return nil
+        }
     }
 }
 

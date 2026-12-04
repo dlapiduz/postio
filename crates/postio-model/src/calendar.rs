@@ -13,6 +13,13 @@ pub struct Calendar {
     pub shown: bool,
     pub schedules: bool,
     pub default_alarm_minutes: Option<u32>,
+    pub default_for: Option<CalendarDefault>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum CalendarDefault {
+    WorkHours,
+    OutsideWorkHours,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,6 +30,96 @@ pub struct NewCalendar {
     pub colour: Option<String>,
     pub writable: bool,
     pub schedules: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarServer {
+    pub account: AccountId,
+    pub url: String,
+    pub username: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarOffer {
+    pub account: AccountId,
+    pub address: String,
+    pub username: String,
+    pub provider: Option<String>,
+    pub kind: OfferKind,
+    pub password_help: Option<String>,
+    pub mail_password_serves: bool,
+    pub on: bool,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum OfferKind {
+    Google,
+    KnownServer,
+    Discovered,
+}
+
+#[derive(Clone, PartialEq, Eq)]
+pub struct TurnOn {
+    pub account: AccountId,
+    pub address: Option<String>,
+    pub username: Option<String>,
+    pub password: Option<String>,
+}
+
+impl std::fmt::Debug for TurnOn {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("TurnOn")
+            .field("account", &self.account)
+            .field("address", &self.address.is_some())
+            .field("password", &self.password.is_some())
+            .finish_non_exhaustive()
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum TurnOnRefusal {
+    NoServer,
+    NotHttps,
+    NeedsPassword,
+    Password,
+    Unreachable,
+    Refused,
+    Google,
+    Store(String),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CalendarSync {
+    pub account: AccountId,
+    pub synced_at: Option<jiff::Timestamp>,
+    pub trouble: Option<SyncTrouble>,
+    pub queued: Vec<QueuedChange>,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct SyncTrouble {
+    pub kind: TroubleKind,
+    pub since: jiff::Timestamp,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TroubleKind {
+    Password,
+    Unreachable,
+    Refused,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct QueuedChange {
+    pub title: Option<String>,
+    pub kind: QueuedKind,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum QueuedKind {
+    New,
+    Changed,
+    Removed,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -61,6 +158,7 @@ pub struct AgendaEntry {
     pub status: EventStatus,
     pub my_partstat: Option<String>,
     pub queued: bool,
+    pub conflict: bool,
 }
 
 impl AgendaEntry {
@@ -70,6 +168,31 @@ impl AgendaEntry {
             event: self.event,
         }
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CalendarMark {
+    pub calendar: CalendarId,
+    pub name: String,
+    pub colour: Option<String>,
+    pub writable: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RangeOccurrence {
+    pub entry: AgendaEntry,
+    pub uid: String,
+    pub calendars: Vec<CalendarMark>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ClashQuery {
+    Occurrence(AgendaCursor),
+    Proposed {
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
+        uid: Option<String>,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -109,6 +232,22 @@ pub struct EventDetail {
     pub repeat: Option<Repeat>,
     pub minutes_before: Vec<i64>,
     pub writable: bool,
+    pub role: EventRole,
+    pub invitation: Option<crate::ids::MessageId>,
+    pub related: Vec<RelatedMail>,
+    pub call: Option<String>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum EventRole {
+    #[default]
+    Alone,
+    Organiser {
+        guests: usize,
+    },
+    Guest {
+        organiser: crate::EmailAddress,
+    },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
@@ -183,4 +322,67 @@ mod weekday_names {
             })
             .collect()
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConflictField {
+    Title,
+    Time,
+    Repeats,
+    Where,
+    Notes,
+    Reminder,
+    Guests,
+    Other(String),
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+pub enum ConflictSide {
+    Mine,
+    Theirs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum FieldValue {
+    Text(String),
+    Time {
+        start: jiff::Timestamp,
+        end: jiff::Timestamp,
+        all_day: bool,
+    },
+    MinutesBefore(Vec<i64>),
+    People(Vec<String>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ConflictRow {
+    pub field: ConflictField,
+    pub mine: FieldValue,
+    pub theirs: FieldValue,
+    pub both_changed: bool,
+    pub merged: ConflictSide,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct EventConflict {
+    pub event: EventId,
+    pub title: String,
+    pub server: String,
+    pub changed_at: Option<jiff::Timestamp>,
+    pub rows: Vec<ConflictRow>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum ConflictResolution {
+    KeepMine,
+    KeepTheirs,
+    Mix(Vec<(ConflictField, ConflictSide)>),
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct RelatedMail {
+    pub message: crate::ids::MessageId,
+    pub subject: String,
+    pub from: String,
+    pub at: jiff::Timestamp,
 }

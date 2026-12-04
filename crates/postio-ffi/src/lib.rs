@@ -10,10 +10,17 @@ mod conversation;
 mod cost;
 mod demo;
 mod dwell;
+#[cfg(feature = "testing")]
+mod editor_conformance;
+mod editor_doc;
 mod event;
 mod finder;
 mod focus;
 mod focus_bar;
+mod focus_calendar;
+mod focus_calendar_accounts;
+mod focus_calendar_editor;
+mod focus_calendar_settings;
 mod focus_compose;
 mod focus_contact_edit;
 mod focus_contact_merge;
@@ -25,7 +32,9 @@ mod focus_keymap;
 mod focus_list;
 mod focus_message;
 mod focus_pickers;
+mod focus_proposal;
 mod focus_reader;
+mod focus_rules;
 mod focus_search;
 mod focus_source;
 mod focus_states;
@@ -37,6 +46,7 @@ mod links;
 mod list;
 mod logging;
 mod mailbox;
+mod markdown_source;
 mod notify;
 mod palette;
 mod parts;
@@ -72,11 +82,35 @@ pub use cost::{
     reader_renders_issued, reader_surfaces_created, reader_surfaces_held,
 };
 pub use dwell::{DwellArmFfi, dwell_on_cursor};
+#[cfg(feature = "testing")]
+pub use editor_conformance::{
+    ConformanceCaseFfi, ConformanceStepFfi, composer_conformance_cases,
+    composer_conformance_written,
+};
+pub use editor_doc::{
+    CodeBlockFfi, CodeLanguageWordsFfi, EditorChangeFfi, EditorCopyFfi, EditorDoc, EditorLineFfi,
+    EditorPatchFfi, EditorRunFfi, EditorRunKindFfi, FormatGroupFfi, FormatPickerViewFfi,
+    FormatRowFfi, code_language_words,
+};
 pub use event::{ConnectionStateFfi, FailureReasonFfi, NoticeKindFfi, ToastKindFfi, UiEvent};
 pub use finder::{FinderAnswerFfi, FinderHitFfi};
-pub use focus::{FocusCountsFfi, FocusStripFfi, NoticesFfi};
+pub use focus::{FocusCountsFfi, FocusStripFfi, HourCycleFfi, NoticesFfi};
 pub use focus_bar::{
     BarLineFfi, BarLineKindFfi, BarModeFfi, BarSelectFfi, BarViewFfi, PlaceEntryFfi, PlaceMarkFfi,
+};
+pub use focus_calendar::{
+    CalendarCardFfi, CalendarCardLineFfi, CalendarChipFfi, CalendarColumnFfi,
+    CalendarDayPopoverFfi, CalendarHourFfi, CalendarMonthCellFfi, CalendarMonthFfi,
+    CalendarMonthItemFfi, CalendarNowFfi, CalendarPopoverLineFfi, CalendarScreenFfi,
+    CalendarViewFfi, CalendarViewTabFfi, SectionFfi, SectionTabFfi, WindowFfi,
+};
+pub use focus_calendar_settings::{
+    CalendarDefaultChoiceFfi, CalendarDefaultFfi, CalendarOffRowFfi, CalendarReminderChoiceFfi,
+    CalendarSettingsGroupFfi, CalendarSettingsRowFfi, CalendarSyncRowFfi, CalendarsSettingsFfi,
+    CalendarsTurnOffQuestionFfi, SyncActionFfi, SyncStateFfi, calendars_reminders_note,
+    calendars_settings_description, calendars_settings_stored_in, calendars_settings_title,
+    calendars_sync_action_label, calendars_sync_heading, calendars_sync_note,
+    calendars_turn_off_label, calendars_turn_off_question,
 };
 pub use focus_compose::{
     BarActionFfi, ChooserCardFfi, ChooserFfi, ComposerKindFfi, DraftEditFfi, ForwardFormFfi,
@@ -117,10 +151,14 @@ pub use focus_message::{
 pub use focus_pickers::{
     PickerAnchorFfi, PickerFieldFfi, PickerKindFfi, PickerRowFfi, PickerViewFfi,
 };
+pub use focus_proposal::{
+    ProposalButtonFfi, ProposalEmptyFfi, ProposalReviewFfi, ProposalSampleFfi, ProposalSenderFfi,
+};
 pub use focus_reader::{
     FocusMessageColumnFfi, FocusMessageOpenFfi, FocusReaderDocumentFfi, RenderModeWordsFfi,
     TreatmentFfi, focus_message_column,
 };
+pub use focus_rules::{RuleButtonFfi, RuleRowFfi, RulesListFfi};
 pub use focus_search::{
     ConversationOrderFfi, DropdownRowFfi, DropdownRowKindFfi, DropdownSectionFfi, DropdownStateFfi,
     DropdownViewFfi, FileCardFfi, FileCopyFfi, FilePreviewFfi, FilesHeaderFfi, FilterButtonFfi,
@@ -157,9 +195,16 @@ pub use links::{link_gone, link_unknown, message_link, parse_message_link};
 pub use list::{RowFfi, ScopeFfi};
 pub use logging::start_logging;
 pub use mailbox::{MailboxFfi, MailboxRoleFfi, mailbox_role_name};
+pub use markdown_source::{
+    MarkdownClosedFfi, MarkdownEditFfi, MarkdownSource, RemoteAttachFfi, RemoteImageFfi,
+    RemoteImageWordsFfi, attach_remote_image_into, in_markdown_view_for_now, markdown_quote_mark,
+    markdown_source_strip, remote_image_words, remote_images, remote_images_warning,
+    unlink_remote_image,
+};
 pub use notify::{
-    MailArrivalFfi, MailNotificationFfi, NotificationDecisionFfi, SuppressedFfi,
-    decide_notification,
+    MailArrivalFfi, MailNotificationFfi, NewMailActionFfi, NewMailButtonFfi,
+    NotificationDecisionFfi, ReminderActionFfi, ReminderButtonFfi, SuppressedFfi,
+    decide_notification, reminder_actions,
 };
 pub use palette::{CheatRowFfi, CheatSectionFfi, PaletteEntryFfi};
 pub use parts::PartsError;
@@ -181,15 +226,23 @@ pub use settings::{
     AfterUnsubscribeFfi, AppearanceFfi, AttachmentFetchFfi, AutoEmptyChoiceFfi, BodyFetchFfi,
     CheckForMailFfi, ComposingFfi, DensityFfi, FilterFfi, FilteringEntryFfi, FilteringPageFfi,
     FilteringUndoFfi, FoundEditorFfi, GroupFfi, HandoffTargetFfi, KeyHintFfi, RowActionFfi,
-    RowMetricsFfi, SettingsError, SettingsSectionFfi, SettingsStatusFfi, SignaturePlacementFfi,
-    SyncingFfi, ThemeFfi, row_actions, row_metrics, row_timestamp, settings_add_filter,
-    settings_after_unsubscribe, settings_appearance, settings_auto_empty_choices,
-    settings_auto_empty_words, settings_composing, settings_filtering, settings_filters,
-    settings_group_label, settings_handoff_label, settings_handoff_target,
+    RowMetricsFfi, SettingsError, SettingsSectionFfi, SettingsStatusFfi, ShortcutRecorderFfi,
+    ShortcutRecordingFfi, ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi,
+    SignaturePlacementFfi, SyncingFfi, ThemeFfi, row_actions, row_metrics, row_timestamp,
+    settings_add_filter, settings_after_unsubscribe, settings_appearance,
+    settings_auto_empty_choices, settings_auto_empty_words, settings_composing, settings_filtering,
+    settings_filters, settings_group_label, settings_handoff_label, settings_handoff_target,
     settings_humanize_interval, settings_load, settings_patch_after_unsubscribe,
     settings_patch_appearance, settings_patch_composing, settings_patch_filter,
     settings_patch_filtering, settings_patch_syncing, settings_path, settings_remove_filter,
-    settings_save, settings_sections, settings_status, settings_syncing, settings_take_back_filter,
+    settings_save, settings_sections, settings_shortcut_assign, settings_shortcut_check,
+    settings_shortcut_reset, settings_shortcuts, settings_shortcuts_cancel,
+    settings_shortcuts_move, settings_shortcuts_no_key, settings_shortcuts_no_matches,
+    settings_shortcuts_rebind_label, settings_shortcuts_record_hint, settings_shortcuts_recording,
+    settings_shortcuts_reset_all, settings_shortcuts_reset_all_word,
+    settings_shortcuts_reset_label, settings_shortcuts_reset_word,
+    settings_shortcuts_second_key_hint, settings_status, settings_syncing,
+    settings_take_back_filter,
 };
 pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};

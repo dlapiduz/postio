@@ -147,6 +147,7 @@ def main() -> int:
     case("an empty list", "pull_request", [], "yes", "yes", "yes")
     case("a path nobody classified", "pull_request", ["something/new.txt"], "yes", "yes", "yes")
     case("a push with a range is classified like a PR", "push", ["docs/PRODUCT.md"], "no", "yes", "no")
+    case("a merge group is classified like a PR", "merge_group", ["docs/PRODUCT.md"], "no", "yes", "no")
     case("workflow_dispatch builds everything", "workflow_dispatch", ["docs/PRODUCT.md"], "yes", "yes", "yes")
     case("a schedule builds everything", "schedule", [], "yes", "yes", "yes")
 

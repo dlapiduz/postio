@@ -3,6 +3,7 @@
 
 pub mod fonts;
 mod present;
+pub mod print;
 pub mod render;
 pub mod resources;
 mod snapshot;
