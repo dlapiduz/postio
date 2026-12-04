@@ -162,11 +162,7 @@ public final class SearchFieldFrameView: NSView {
     public var ringed = false { didSet { needsDisplay = true } }
     var radius: CGFloat = 7 { didSet { needsDisplay = true } }
 
-    nonisolated static var onGlass: Bool {
-        if #available(macOS 26.0, *) { true } else { false }
-    }
-
-    private static var restingFill: NSColor { onGlass ? .clear : .quaternarySystemFill }
+    private static var restingFill: NSColor { ToolbarGlass.isDrawn ? .clear : .quaternarySystemFill }
 
     init() {
         super.init(frame: .zero)
@@ -181,7 +177,7 @@ public final class SearchFieldFrameView: NSView {
     public override func updateLayer() {
         chrome.apply(
             to: layer, appearance: effectiveAppearance, ringed: ringed, radius: radius,
-            fill: ringed ? .textBackgroundColor : Self.restingFill, hairline: ringed || Self.onGlass ? 0 : 0.5)
+            fill: ringed ? .textBackgroundColor : Self.restingFill, hairline: ringed || ToolbarGlass.isDrawn ? 0 : 0.5)
     }
 
     public override func viewDidChangeEffectiveAppearance() {

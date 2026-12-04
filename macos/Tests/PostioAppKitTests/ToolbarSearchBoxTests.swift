@@ -319,7 +319,7 @@ import Testing
         #expect(TypingResponder.isTyping(window.firstResponder), "still editing once the bar is open")
     }
 
-    @Test(.enabled(if: SearchFieldFrameView.onGlass))
+    @Test(.enabled(if: ToolbarGlass.isDrawn))
     func atRestOnGlassTheToolbarsCapsuleIsTheFieldsOnlyBackground() {
         let box = ToolbarSearchBox()
         box.frameView.updateLayer()
