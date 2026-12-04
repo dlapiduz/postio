@@ -97,8 +97,7 @@ Full principles live in `.specify/memory/constitution.md`; every diff obeys:
 
 Work only in your own worktree. Never pass `-j` (machine-wide jobserver).
 Seed manual worktrees with `scripts/worktree-seed.sh`. Never put a worktree
-path where rustc sees it. Sweep large targets with `scripts/target-sweep.py`.
-Mac loops: `macos/CLAUDE.md`.
+path where rustc sees it. Mac loops: `macos/CLAUDE.md`.
 
 ## Say it where it persists
 
