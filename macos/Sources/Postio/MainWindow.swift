@@ -438,8 +438,8 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private static let lights: CGFloat = 86
     private static let gaps: CGFloat = 32
 
-    /// The sync label gives way while grown: the field covers its place, and a toolbar that cannot
-    /// fit both would shrink the field. Rebuilt whole, like `showResults(_:)`, not mutated in place.
+    /// The sync label gives way while grown: the field covers its place. Only ever rebuilds what
+    /// comes before search -- removing search's own item ends its editing session mid-click.
     private func grow(_ shown: Bool) {
         if showingResults {
             queryBox.editing = shown
@@ -447,9 +447,9 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let items = shown ? Self.inboxItems.filter { $0 != Self.sync } : Self.inboxItems
-        while !toolbar.items.isEmpty { toolbar.removeItem(at: 0) }
-        for (index, identifier) in items.enumerated() {
+        let leading = Self.inboxItems.dropLast().filter { !shown || $0 != Self.sync }
+        while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
+        for (index, identifier) in leading.enumerated() {
             toolbar.insertItem(withItemIdentifier: identifier, at: index)
         }
         layoutSearch()

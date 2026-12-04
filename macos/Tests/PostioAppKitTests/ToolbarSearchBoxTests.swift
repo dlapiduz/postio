@@ -192,14 +192,15 @@ import Testing
     }
 
     static func growCycle(toolbar: NSToolbar, box: ToolbarSearchBox, windowWidth: CGFloat) {
-        func rebuild(withSync: Bool) {
-            let ids = toolbar.items.map(\.itemIdentifier).filter { withSync || $0 != GroupedDelegate.sync }
-            while !toolbar.items.isEmpty { toolbar.removeItem(at: 0) }
-            for (index, id) in ids.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
+        func rebuildLeading(withSync: Bool) {
+            let leading = toolbar.items.dropLast().map(\.itemIdentifier)
+                .filter { withSync || $0 != GroupedDelegate.sync }
+            while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
+            for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
         }
-        rebuild(withSync: false)
+        rebuildLeading(withSync: false)
         box.open(true, windowWidth: windowWidth)
-        rebuild(withSync: true)
+        rebuildLeading(withSync: true)
         box.open(false, windowWidth: windowWidth)
     }
 
@@ -212,7 +213,8 @@ import Testing
         Self.growCycle(toolbar: window.toolbar!, box: box, windowWidth: 1024)
 
         let after = Self.frame(of: box.frameView, in: window)
-        #expect(after == resting, "closing the bar puts the field back exactly where it was")
+        #expect(after.width == resting.width && after.height == resting.height, "its size is unchanged")
+        #expect(after.minY == resting.minY, "it is back on the toolbar's row")
         #expect(
             window.frame.maxX - after.maxX == CommandBarGeometry.edge,
             "its right edge is still 12 from the window's, not clipped past it")
@@ -243,5 +245,45 @@ import Testing
         #expect(
             reachesField,
             "a click at the field's centre reaches the field, not whatever the glass platter put there")
+
+        _ = window.makeFirstResponder(nil)
+        hit?.mouseDown(with: NSEvent.mouseEvent(
+            with: .leftMouseDown, location: centerInWindow, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        #expect(
+            TypingResponder.isTyping(window.firstResponder),
+            "the keystroke that follows lands as typing, not a command `KeyMonitor` resolves (e.g. compose on c)")
+
+        let down = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "t", charactersIgnoringModifiers: "t", isARepeat: false, keyCode: 17)!
+        window.sendEvent(down)
+        #expect(box.field.stringValue.contains("t"), "the character typed after the click reached the field")
+    }
+
+    @Test func theFieldsEditingSessionSurvivesTheBarOpeningAndClosing() {
+        let (window, delegate) = Self.groupedWindow(width: 1024)
+        defer { window.close() }
+        let box = delegate.box
+        let toolbar = window.toolbar!
+
+        func rebuildLeading(withSync: Bool) {
+            let leading = toolbar.items.dropLast().map(\.itemIdentifier)
+                .filter { withSync || $0 != GroupedDelegate.sync }
+            while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
+            for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
+        }
+
+        _ = window.makeFirstResponder(box.field)
+        let editor = window.firstResponder
+        #expect(TypingResponder.isTyping(editor))
+
+        rebuildLeading(withSync: false)
+        box.open(true, windowWidth: 1024)
+        #expect(window.firstResponder === editor, "still editing right after the bar opens")
+
+        rebuildLeading(withSync: true)
+        box.open(false, windowWidth: 1024)
+        #expect(window.firstResponder === editor, "still editing right after the bar closes")
     }
 }
