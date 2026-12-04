@@ -1,8 +1,8 @@
 # Postio domain language
 
-The words the code, the design and the people building Postio share. One
-word, one meaning; where two words were in use, the one named here wins and
-the other is listed under _Avoid_.
+Shared domain vocabulary where two words were in use (the named word wins;
+alternatives sit under _Avoid_). Currently covers **Search**; broader product
+and architecture terms live in `docs/PRODUCT.md` and `docs/ARCHITECTURE.md`.
 
 ## Search
 

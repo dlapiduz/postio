@@ -14,8 +14,8 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 BASELINE = ROOT / "scripts/checks/doc-budget.txt"
-GLOBS = ["CLAUDE.md", "macos/CLAUDE.md", "docs/*.md", "docs/gotchas/*.md",
-         "docs/decisions/*.md", ".specify/memory/constitution.md",
+GLOBS = ["CLAUDE.md", "macos/CLAUDE.md", "crates/*/CLAUDE.md", "docs/*.md",
+         "docs/gotchas/*.md", "docs/decisions/*.md", ".specify/memory/constitution.md",
          ".specify/templates/*.md", ".claude/skills/*/SKILL.md", ".claude/agents/*.md"]
 SKIP = {"docs/keybindings.md"}  # generated from the registry
 

@@ -43,7 +43,7 @@ Format, at most about 250 words: `# ADR NNNN — title`, then `Status` (Accepted
 | [0036](0036-a-sidebar-row-is-a-folder-or-a-view.md) | A sidebar row is a folder or a view | Built |
 | [0037](0037-a-misspelling-is-answered-with-a-suggestion.md) | A misspelling is answered with a suggestion | Built |
 | [0038](0038-the-store-is-turso-not-sqlcipher.md) | The store is Turso, and ADR 0014 keeps its threat model | Built |
-| [0039](0039-the-composer-is-a-native-surface-over-the-document.md) | The composer is a native surface over the document | Decided, not built; replaces 0003 Q2 |
+| [0039](0039-the-composer-is-a-native-surface-over-the-document.md) | The composer is a native surface over the document | Built (`postio-widgets`); replaces 0003 Q2 |
 | [0040](0040-the-store-keeps-few-connections-maintains-its-counts-and-budgets-its-index.md) | The store keeps few connections, maintains its counts, and budgets its index | Proposed; the connection half (§1) landed with #1602, the rest awaits the maintainer |
 | [0041](0041-one-app-opens-the-store-at-a-time.md) | One app opens the store at a time; each runs the host inside it | Built |
 | [0042](0042-the-reading-renderer-is-disconnected-and-memory-safe.md) | The reading renderer is disconnected and memory-safe | Built |
@@ -53,6 +53,6 @@ Format, at most about 250 words: `# ADR NNNN — title`, then `Status` (Accepted
 | [0046](0046-content-identity-is-distinct-from-mailbox-identity.md) | Content identity is distinct from mailbox identity | Accepted, built in #1780 |
 | [0047](0047-one-feature-set-for-the-workspace.md) | One feature set for the workspace: `postio-workspace-hack`, and a boundary is what a crate can call | Built |
 | [0048](0048-per-contact-settings-are-the-one-home-of-sender-keyed-settings.md) | Per-contact settings are the one home of sender-keyed settings | Built for pins, markers, one-sender digests and the HTML treatment |
-| [0049](0049-each-layer-asserts-its-own-question.md) | Each test layer asserts its own question: branches once, frontends assert composition | Accepted; enforced per surface by spec 012 |
+| [0049](0049-each-layer-asserts-its-own-question.md) | Each test layer asserts its own question: branches once, frontends assert composition | Built; enforced per surface (archived spec 012) |
 | [0050](0050-a-folder-is-created-locally-first.md) | A folder is created, renamed and deleted locally first | Accepted (#2271), amended (#2275) |
 | [0051](0051-ci-tests-what-a-change-reaches.md) | CI tests what a change reaches; the merge queue tests the combination | Accepted |
