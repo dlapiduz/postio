@@ -1,4 +1,6 @@
 import AppKit
+import PostioFFI
+import SwiftUI
 import Testing
 
 @testable import PostioAppKit
@@ -37,11 +39,67 @@ import Testing
         }
     }
 
+    @MainActor final class GroupedDelegate: NSObject, NSToolbarDelegate {
+        let box = ToolbarSearchBox()
+        static let compose = NSToolbarItem.Identifier("test.compose")
+        static let sections = NSToolbarItem.Identifier("test.sections")
+        static let sync = NSToolbarItem.Identifier("test.sync")
+        static let search = NSToolbarItem.Identifier("test.search")
+
+        func toolbarDefaultItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+            [Self.compose, .flexibleSpace, Self.sections, .flexibleSpace, Self.sync, Self.search]
+        }
+
+        func toolbarAllowedItemIdentifiers(_ toolbar: NSToolbar) -> [NSToolbarItem.Identifier] {
+            toolbarDefaultItemIdentifiers(toolbar)
+        }
+
+        func toolbar(
+            _ toolbar: NSToolbar, itemForItemIdentifier identifier: NSToolbarItem.Identifier,
+            willBeInsertedIntoToolbar flag: Bool
+        ) -> NSToolbarItem? {
+            switch identifier {
+            case Self.compose:
+                let item = NSToolbarItem(itemIdentifier: identifier)
+                item.image = NSImage(systemSymbolName: "square.and.pencil", accessibilityDescription: "Compose")
+                item.label = "Compose"
+                return item
+            case Self.sections:
+                let item = NSToolbarItem(itemIdentifier: identifier)
+                let tabs = [
+                    SectionTabFfi(label: "Mail", command: "mail", key: "⌘1", selected: true),
+                    SectionTabFfi(label: "Calendar", command: "calendar", key: "⌘2", selected: false),
+                ]
+                item.view = NSHostingView(rootView: SectionControl(tabs: tabs) { _ in })
+                item.label = "Sections"
+                return item
+            case Self.sync:
+                let item = NSToolbarItem(itemIdentifier: identifier)
+                item.view = NSHostingView(
+                    rootView: ToolbarSyncLabel(label: SyncLabel(text: "Synced 6:34 PM", mark: .synced)))
+                item.label = "Sync"
+                return item
+            case Self.search:
+                return box.item(identifier)
+            default:
+                return nil
+            }
+        }
+    }
+
     static func screenHolds(_ width: CGFloat) -> Bool {
         (NSScreen.main?.visibleFrame.width ?? 0) >= width
     }
 
     static func window(width: CGFloat) -> (NSWindow, Delegate) {
+        Self.makeWindow(width: width) { Delegate() }
+    }
+
+    static func groupedWindow(width: CGFloat) -> (NSWindow, GroupedDelegate) {
+        Self.makeWindow(width: width) { GroupedDelegate() }
+    }
+
+    static func makeWindow<D: NSToolbarDelegate>(width: CGFloat, _ makeDelegate: () -> D) -> (NSWindow, D) {
         let window = NSWindow(
             contentRect: NSRect(x: 0, y: 40, width: width, height: 700),
             styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
@@ -49,8 +107,8 @@ import Testing
         window.isReleasedWhenClosed = false
         window.titleVisibility = .hidden
         window.toolbarStyle = .unified
-        let delegate = Delegate()
-        let toolbar = NSToolbar(identifier: "ToolbarSearchBoxTests.\(Int(width))")
+        let delegate = makeDelegate()
+        let toolbar = NSToolbar(identifier: "ToolbarSearchBoxTests.\(Int(width)).\(UUID().uuidString)")
         toolbar.delegate = delegate
         toolbar.displayMode = .iconOnly
         toolbar.allowsUserCustomization = false
@@ -131,5 +189,101 @@ import Testing
     @Test func thePanelHangsFromTheBoxNotTheTextInsideIt() {
         let box = ToolbarSearchBox()
         #expect(box.field.frameView === box.frameView)
+    }
+
+    static func growCycle(toolbar: NSToolbar, box: ToolbarSearchBox, windowWidth: CGFloat) {
+        func rebuildLeading(withSync: Bool) {
+            let leading = toolbar.items.dropLast().map(\.itemIdentifier)
+                .filter { withSync || $0 != GroupedDelegate.sync }
+            while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
+            for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
+        }
+        rebuildLeading(withSync: false)
+        box.open(true, windowWidth: windowWidth)
+        rebuildLeading(withSync: true)
+        box.open(false, windowWidth: windowWidth)
+    }
+
+    @Test func theFieldReturnsToItsRestingEdgeAfterTheBarOpensAndCloses() {
+        let (window, delegate) = Self.groupedWindow(width: 1024)
+        defer { window.close() }
+        let box = delegate.box
+        let resting = Self.frame(of: box.frameView, in: window)
+
+        Self.growCycle(toolbar: window.toolbar!, box: box, windowWidth: 1024)
+
+        let after = Self.frame(of: box.frameView, in: window)
+        #expect(after.width == resting.width && after.height == resting.height, "its size is unchanged")
+        #expect(after.minY == resting.minY, "it is back on the toolbar's row")
+        #expect(
+            window.frame.maxX - after.maxX == CommandBarGeometry.edge,
+            "its right edge is still 12 from the window's, not clipped past it")
+    }
+
+    @Test(.enabled("the screen is narrower than the design's window") {
+        await ToolbarSearchBoxTests.screenHolds(1440)
+    })
+    func aClickInTheFieldAfterTheBarOpensAndClosesFocusesIt() {
+        let (window, delegate) = Self.groupedWindow(width: 1440)
+        defer { window.close() }
+        let box = delegate.box
+
+        Self.growCycle(toolbar: window.toolbar!, box: box, windowWidth: 1440)
+
+        let frame = Self.frame(of: box.frameView, in: window)
+        let centerInWindow = window.convertPoint(fromScreen: CGPoint(x: frame.midX, y: frame.midY))
+        let hit = window.contentView?.superview?.hitTest(centerInWindow)
+        var ancestor: NSView? = hit
+        var reachesField = false
+        while let view = ancestor {
+            if view === box.field || view === box.frameView {
+                reachesField = true
+                break
+            }
+            ancestor = view.superview
+        }
+        #expect(
+            reachesField,
+            "a click at the field's centre reaches the field, not whatever the glass platter put there")
+
+        _ = window.makeFirstResponder(nil)
+        hit?.mouseDown(with: NSEvent.mouseEvent(
+            with: .leftMouseDown, location: centerInWindow, modifierFlags: [], timestamp: 0,
+            windowNumber: window.windowNumber, context: nil, eventNumber: 0, clickCount: 1, pressure: 1)!)
+        #expect(
+            TypingResponder.isTyping(window.firstResponder),
+            "the keystroke that follows lands as typing, not a command `KeyMonitor` resolves (e.g. compose on c)")
+
+        let down = NSEvent.keyEvent(
+            with: .keyDown, location: .zero, modifierFlags: [], timestamp: 0, windowNumber: window.windowNumber,
+            context: nil, characters: "t", charactersIgnoringModifiers: "t", isARepeat: false, keyCode: 17)!
+        window.sendEvent(down)
+        #expect(box.field.stringValue.contains("t"), "the character typed after the click reached the field")
+    }
+
+    @Test func theFieldsEditingSessionSurvivesTheBarOpeningAndClosing() {
+        let (window, delegate) = Self.groupedWindow(width: 1024)
+        defer { window.close() }
+        let box = delegate.box
+        let toolbar = window.toolbar!
+
+        func rebuildLeading(withSync: Bool) {
+            let leading = toolbar.items.dropLast().map(\.itemIdentifier)
+                .filter { withSync || $0 != GroupedDelegate.sync }
+            while toolbar.items.count > 1 { toolbar.removeItem(at: 0) }
+            for (index, id) in leading.enumerated() { toolbar.insertItem(withItemIdentifier: id, at: index) }
+        }
+
+        _ = window.makeFirstResponder(box.field)
+        let editor = window.firstResponder
+        #expect(TypingResponder.isTyping(editor))
+
+        rebuildLeading(withSync: false)
+        box.open(true, windowWidth: 1024)
+        #expect(window.firstResponder === editor, "still editing right after the bar opens")
+
+        rebuildLeading(withSync: true)
+        box.open(false, windowWidth: 1024)
+        #expect(window.firstResponder === editor, "still editing right after the bar closes")
     }
 }
