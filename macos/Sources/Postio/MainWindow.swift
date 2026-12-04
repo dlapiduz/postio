@@ -439,7 +439,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private static let gaps: CGFloat = 32
 
     /// The sync label gives way while grown: the field covers its place, and a toolbar that cannot
-    /// fit both would shrink the field.
+    /// fit both would shrink the field. Rebuilt whole, like `showResults(_:)`, not mutated in place.
     private func grow(_ shown: Bool) {
         if showingResults {
             queryBox.editing = shown
@@ -447,13 +447,10 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
         }
         guard shown != barOpen else { return }
         barOpen = shown
-        let syncAt = toolbar.items.firstIndex { $0.itemIdentifier == Self.sync }
-        if shown, let syncAt {
-            toolbar.removeItem(at: syncAt)
-        } else if !shown, syncAt == nil,
-                  let searchAt = toolbar.items.firstIndex(where: { $0.itemIdentifier == Self.search })
-        {
-            toolbar.insertItem(withItemIdentifier: Self.sync, at: searchAt)
+        let items = shown ? Self.inboxItems.filter { $0 != Self.sync } : Self.inboxItems
+        while !toolbar.items.isEmpty { toolbar.removeItem(at: 0) }
+        for (index, identifier) in items.enumerated() {
+            toolbar.insertItem(withItemIdentifier: identifier, at: index)
         }
         layoutSearch()
     }
