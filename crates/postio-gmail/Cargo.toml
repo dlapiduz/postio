@@ -20,8 +20,8 @@ jiff = { workspace = true }
 io-gmail = { version = "0.10", default-features = false, features = ["std"] }
 pimalaya-stream = { workspace = true }
 
-postio-account = { version = "0.8.0", path = "../postio-account", default-features = false }
-postio-model = { version = "0.8.0", path = "../postio-model" }
+postio-account = { version = "0.8.1", path = "../postio-account", default-features = false }
+postio-model = { version = "0.8.1", path = "../postio-model" }
 
 tokio = { workspace = true, features = ["rt", "sync", "time"] }
 tracing = { workspace = true }
