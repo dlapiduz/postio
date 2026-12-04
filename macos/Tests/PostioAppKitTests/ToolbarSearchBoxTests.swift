@@ -87,6 +87,17 @@ import Testing
         }
     }
 
+    @MainActor final class EndsOfEditing: NSObject {
+        let box: ToolbarSearchBox
+        var readAsLeaving = 0
+
+        init(_ box: ToolbarSearchBox) { self.box = box }
+
+        @objc func ended(_ note: Notification) {
+            if !box.restyling { readAsLeaving += 1 }
+        }
+    }
+
     static func screenHolds(_ width: CGFloat) -> Bool {
         (NSScreen.main?.visibleFrame.width ?? 0) >= width
     }
@@ -285,6 +296,40 @@ import Testing
         rebuildLeading(withSync: true)
         box.open(false, windowWidth: 1024)
         #expect(window.firstResponder === editor, "still editing right after the bar closes")
+    }
+
+    @Test func aClickedFieldOpeningTheBarIsNotReadAsLeavingSearch() {
+        let (window, delegate) = Self.groupedWindow(width: 1024)
+        defer { window.close() }
+        let box = delegate.box
+        box.restingPlaceholder = "Search mail or run a command"
+        box.placeholder = "Search mail, people and files, or type > for commands"
+        _ = window.makeFirstResponder(box.field)
+
+        let ends = EndsOfEditing(box)
+        NotificationCenter.default.addObserver(
+            ends, selector: #selector(EndsOfEditing.ended), name: NSControl.textDidEndEditingNotification,
+            object: box.field)
+        defer { NotificationCenter.default.removeObserver(ends) }
+        box.open(true, windowWidth: 1024)
+
+        #expect(
+            ends.readAsLeaving == 0,
+            "the placeholder swap ends the edit; read as leaving, the bar closed and `c` composed")
+        #expect(TypingResponder.isTyping(window.firstResponder), "still editing once the bar is open")
+    }
+
+    @Test(.enabled(if: SearchFieldFrameView.onGlass))
+    func atRestOnGlassTheToolbarsCapsuleIsTheFieldsOnlyBackground() {
+        let box = ToolbarSearchBox()
+        box.frameView.updateLayer()
+        let layer = box.frameView.layer
+        #expect(layer?.backgroundColor?.alpha ?? 0 == 0, "no fill of its own inside the capsule")
+        #expect(layer?.borderWidth == 0, "no outline of its own inside the capsule")
+
+        box.open(true, windowWidth: 1024)
+        box.frameView.updateLayer()
+        #expect(layer?.borderWidth == SearchFieldChrome.ringWidth, "opened, it still rings")
     }
 
     @Test func aSpaceSitsBetweenSyncAndSearchSoTheyDoNotShareAGlassBackground() {

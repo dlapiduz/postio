@@ -549,6 +549,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     }
 
     func controlTextDidEndEditing(_ obj: Notification) {
+        guard !searchBox.restyling else { return }
         engine.searchFieldLeft()
     }
 
