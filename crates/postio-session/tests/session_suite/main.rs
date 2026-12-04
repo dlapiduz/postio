@@ -1,3 +1,4 @@
+mod actions;
 mod attaching;
 mod attachment_extraction;
 mod attachment_index_pass;
