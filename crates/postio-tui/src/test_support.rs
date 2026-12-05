@@ -143,6 +143,7 @@ pub fn conversation(
     ThreadSummary {
         id: Some(ThreadId::new(id)),
         representative: MessageSummary {
+            validation_code: None,
             id: MessageId::new(id),
             thread: Some(ThreadId::new(id)),
             from: Some(sender.clone()),

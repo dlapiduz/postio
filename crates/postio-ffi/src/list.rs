@@ -81,6 +81,10 @@ pub struct RowFfi {
     /// Who is in the conversation, elided: `Tessa, Mara, Pinepoint`. Empty on a message row, which
     /// is how the two are told apart.
     pub participants: String,
+    /// The one-time code the row can show, when detected.
+    pub validation_code: Option<String>,
+    /// The contextual action's words, shared with the reader.
+    pub copy_code_label: String,
 }
 
 impl ListRow for RowFfi {
@@ -139,6 +143,8 @@ impl From<MessageSummary> for RowFfi {
             thread_count: row.thread_count,
             is_thread: false,
             participants: String::new(),
+            validation_code: row.validation_code,
+            copy_code_label: postio_ui::focus_row::COPY_CODE.to_owned(),
         }
     }
 }

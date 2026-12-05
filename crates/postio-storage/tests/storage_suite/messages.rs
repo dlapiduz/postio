@@ -9,7 +9,211 @@ use postio_model::{
 use postio_storage::repository::{
     FlagSource, ListCursor, ListQuery, MessageRepository, StoredBody,
 };
+use postio_storage::sql::RowExt as _;
 use postio_storage::test_support;
+
+#[tokio::test]
+async fn a_validation_code_is_written_once_with_its_check_time_and_read_in_the_list() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let mut message = a_message(inbox, account.id, 100);
+    let id = messages.create(&mut message).await.expect("create");
+    let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
+
+    messages
+        .set_validation_code(id, Some("483920"), checked_at)
+        .await
+        .expect("code");
+    messages
+        .set_validation_code(id, Some("483920"), checked_at + Duration::from_secs(1))
+        .await
+        .expect("same code again");
+
+    let row = messages
+        .page(&ListQuery::mailbox(inbox))
+        .await
+        .expect("page")
+        .into_iter()
+        .next()
+        .expect("a row");
+    assert_eq!(row.validation_code.as_deref(), Some("483920"));
+    let stamp: Option<i64> = postio_storage::sql::one(
+        &connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    assert_eq!(stamp, Some(checked_at.as_millisecond()));
+}
+
+#[tokio::test]
+async fn a_body_with_no_code_is_recorded_as_checked() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let mut message = a_message(inbox, account.id, 100);
+    let id = messages.create(&mut message).await.expect("create");
+    let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
+
+    messages
+        .set_validation_code(id, None, checked_at)
+        .await
+        .expect("checked");
+
+    let row = messages
+        .page(&ListQuery::mailbox(inbox))
+        .await
+        .expect("page")
+        .into_iter()
+        .next()
+        .expect("a row");
+    assert_eq!(row.validation_code, None);
+    let stamp: Option<i64> = postio_storage::sql::one(
+        &connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    assert_eq!(stamp, Some(checked_at.as_millisecond()));
+}
+
+#[tokio::test]
+async fn validation_filing_state_reads_a_batch_and_pending_selection_waits_for_the_check() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
+    let mut code = a_message(inbox, account.id, 1);
+    let mut plain = a_message(inbox, account.id, 2);
+    let mut unchecked = a_message(inbox, account.id, 3);
+    let code = messages.create(&mut code).await.expect("code");
+    let plain = messages.create(&mut plain).await.expect("plain");
+    let unchecked = messages.create(&mut unchecked).await.expect("unchecked");
+    messages
+        .set_validation_code(code, Some("483920"), checked_at)
+        .await
+        .expect("code");
+    messages
+        .set_validation_code(plain, None, checked_at)
+        .await
+        .expect("plain");
+    messages
+        .set_auto_filing_pending(code, true)
+        .await
+        .expect("pending code");
+    messages
+        .set_auto_filing_pending(plain, true)
+        .await
+        .expect("pending plain");
+    messages
+        .set_auto_filing_pending(unchecked, true)
+        .await
+        .expect("pending unchecked");
+
+    let states = messages
+        .validation_filing_states(&[code, plain, unchecked])
+        .await
+        .expect("states");
+    assert_eq!(
+        states.get(&code),
+        Some(&postio_storage::repository::ValidationFilingState {
+            validation_code: Some("483920".to_owned()),
+            checked_at: Some(checked_at),
+            auto_filing_pending: true,
+            mailbox_id: inbox,
+            in_inbox: true,
+        })
+    );
+    assert_eq!(
+        states.get(&plain),
+        Some(&postio_storage::repository::ValidationFilingState {
+            validation_code: None,
+            checked_at: Some(checked_at),
+            auto_filing_pending: true,
+            mailbox_id: inbox,
+            in_inbox: true,
+        })
+    );
+    assert_eq!(
+        states.get(&unchecked),
+        Some(&postio_storage::repository::ValidationFilingState {
+            validation_code: None,
+            checked_at: None,
+            auto_filing_pending: true,
+            mailbox_id: inbox,
+            in_inbox: true,
+        })
+    );
+
+    let pending = messages
+        .pending_validation_filings(10)
+        .await
+        .expect("pending");
+    assert_eq!(
+        pending,
+        vec![code, plain],
+        "checked rows are offered wherever they are; an unchecked body still waits"
+    );
+    messages
+        .set_auto_filing_pending(code, false)
+        .await
+        .expect("clear");
+    let pending = messages.pending_validation_filings(1).await.expect("page");
+    assert_eq!(pending, vec![plain], "the limit is honoured after clearing");
+}
+
+#[tokio::test]
+async fn pending_validation_filings_still_settle_a_message_that_left_the_inbox() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let archive = test_support::mailbox(&connection, &account, "Archive").await;
+    let messages = MessageRepository::new(&connection);
+    let checked_at = jiff::Timestamp::new(1_770_000_100, 0).unwrap();
+    let mut message = a_message(inbox, account.id, 1);
+    let id = messages.create(&mut message).await.expect("create");
+    messages
+        .set_validation_code(id, None, checked_at)
+        .await
+        .expect("checked");
+    messages
+        .set_auto_filing_pending(id, true)
+        .await
+        .expect("pending");
+    MessageRepository::new(&connection)
+        .move_to(&[id], archive.id)
+        .await
+        .expect("moved");
+    assert_eq!(
+        messages
+            .pending_validation_filings(10)
+            .await
+            .expect("pending"),
+        vec![id],
+        "a message moved elsewhere is offered once so its pending flag clears"
+    );
+
+    let sql = "SELECT messages.id FROM messages
+          WHERE messages.auto_filing_pending = 1
+            AND messages.validation_checked_at IS NOT NULL
+            AND messages.deleted_locally = 0
+          ORDER BY messages.id ASC
+          LIMIT ?1";
+    let plan = postio_storage::test_support::plan(&connection, sql).await;
+    let scans = postio_storage::test_support::counting::scans(&connection, sql).await;
+    assert!(
+        !scans.iter().any(|step| step.starts_with("SCAN messages")),
+        "the pending read must not scan messages: {plan}"
+    );
+}
 
 fn at(seconds: i64) -> jiff::Timestamp {
     jiff::Timestamp::new(1_770_000_000 + seconds, 0).unwrap()

@@ -3,6 +3,8 @@
 
 use postio_session::Wiring;
 
+static DEFERRED_RESUME: tokio::sync::Mutex<()> = tokio::sync::Mutex::const_new(());
+
 /// Every body reaches the search index through the indexer and nothing else
 /// (`postio_session::spawn_body_indexer`), so a store with no account or network still becomes
 /// searchable.
@@ -40,7 +42,9 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
     build_contacts(wiring);
     reclaim_disk(wiring);
     empty_junk_and_trash(wiring);
+    expire_validation_codes(wiring);
     remind(wiring);
+    resume_deferred_filing(wiring);
 }
 
 const PLAN_AHEAD: jiff::SignedDuration = jiff::SignedDuration::from_hours(24 * 2);
@@ -118,6 +122,104 @@ pub fn empty_junk_and_trash(wiring: &Wiring) {
             tokio::time::sleep(AUTO_EMPTY_EVERY).await;
         }
     });
+}
+
+const VALIDATION_EXPIRY_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Codes expire to Trash, independently of the six-hour auto-empty policy.
+pub fn expire_validation_codes(wiring: &Wiring) {
+    let database = wiring.database.clone();
+    wiring.runtime.spawn(async move {
+        loop {
+            match postio_session::validation_expiry::run(&database, jiff::Timestamp::now()).await {
+                Ok(report) if report.moved > 0 => {
+                    tracing::info!(
+                        moved = report.moved,
+                        more = report.more,
+                        "validation codes expired to Trash"
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "could not expire validation codes"),
+            }
+            tokio::time::sleep(VALIDATION_EXPIRY_EVERY).await;
+        }
+    });
+}
+
+/// A body check can turn an arrival that was held for filing into ordinary inbox mail. Retry when
+/// bodies land and on the same one-minute cadence as expiry, so a missed event still settles.
+pub fn resume_deferred_filing(wiring: &Wiring) {
+    let database = wiring.database.clone();
+    let filing = wiring.filing.clone();
+    let events = wiring.events.clone();
+    let changed = wiring.events.subscribe("filing-resume");
+    wiring.runtime.spawn(async move {
+        let mut changed = changed;
+        loop {
+            resume_deferred(&database, &filing, &events).await;
+            let Some(stream) = changed.as_mut() else {
+                return;
+            };
+            loop {
+                tokio::select! {
+                    () = tokio::time::sleep(VALIDATION_EXPIRY_EVERY) => break,
+                    event = stream.next() => match event {
+                        None => return,
+                        Some(postio_core::Event::BodyLoaded { .. })
+                        | Some(postio_core::Event::BodyFailed { .. }) => break,
+                        Some(_) => {}
+                    },
+                }
+            }
+        }
+    });
+}
+
+pub async fn resume_deferred(
+    database: &postio_storage::Store,
+    filing: &postio_runtime::FilingSlot,
+    events: &postio_core::bridge::EventSink,
+) {
+    let Some(pass) = filing.get() else {
+        return;
+    };
+    let _serial = DEFERRED_RESUME.lock().await;
+    match postio_session::focus::resume_deferred_filings(database, pass.as_ref(), 500).await {
+        Ok((_, effects)) => announce_resumed(events, &effects),
+        Err(error) => tracing::warn!(%error, "could not resume deferred filing"),
+    }
+}
+
+/// The arrival's announcement was suppressed while it was deferred. A resumed arrival that is
+/// still in the inbox is ordinary new mail now; filtered ones have their own list events.
+pub fn announce_resumed(
+    events: &postio_core::bridge::EventSink,
+    effects: &postio_sync::FilingEffects,
+) {
+    let mut arrived: std::collections::BTreeMap<
+        (postio_model::AccountId, postio_model::MailboxId),
+        Vec<postio_model::MessageId>,
+    > = std::collections::BTreeMap::new();
+    for (account, mailbox, message) in &effects.stayed_in_inbox {
+        arrived
+            .entry((*account, *mailbox))
+            .or_default()
+            .push(*message);
+    }
+    for ((account, mailbox), messages) in arrived {
+        events.emit(postio_core::Event::NewMail {
+            account,
+            mailbox,
+            messages,
+        });
+    }
+    for account in &effects.accounts {
+        events.emit(postio_core::Event::MessagesChanged {
+            account: *account,
+            messages: Vec::new(),
+        });
+    }
 }
 
 /// Lowering it evicts without a restart (#929).

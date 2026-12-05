@@ -28,6 +28,9 @@ pub struct MessageSummary {
     pub from: Option<EmailAddress>,
     pub subject: Option<String>,
     pub preview: Option<String>,
+    /// The one-time code the row and reader can show, when detected.
+    #[serde(default)]
+    pub validation_code: Option<String>,
     /// What the row says, and the order of every list but a folder's, which a woken snooze tops.
     pub received_at: jiff::Timestamp,
     pub seen: bool,
@@ -317,6 +320,7 @@ mod tests {
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                 subject: Some("Tide gate".to_owned()),
                 preview: None,
+                validation_code: None,
                 received_at: at(9),
                 seen: false,
                 flagged: false,

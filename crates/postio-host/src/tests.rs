@@ -3440,6 +3440,39 @@ pub(crate) fn filed_where(
     })
 }
 
+/// Simulates the body stage's check for a message in a test world whose background fetching is
+/// off, then runs the deferred automatic filing it releases.
+fn checked_and_resumed(world: &World, subject: &str) {
+    let id = message_id(world, subject).expect("stored");
+    checked_body(world, id);
+    let pass = world
+        .host()
+        .wiring()
+        .filing
+        .get()
+        .expect("Focus mode's filing pass");
+    world.rt.block_on(async {
+        postio_session::focus::resume_deferred_filings(&world.database, pass.as_ref(), 500)
+            .await
+            .expect("resumed");
+    });
+}
+
+fn message_id(world: &World, subject: &str) -> Option<MessageId> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::sql::first(
+            &connection,
+            "SELECT id FROM messages WHERE subject = ?1",
+            [subject],
+            |row| postio_storage::sql::RowExt::col(row, 0),
+        )
+        .await
+        .expect("a read")
+        .map(MessageId::new)
+    })
+}
+
 pub(crate) fn marked_for(
     world: &World,
     subject: &str,
@@ -3473,6 +3506,7 @@ fn focus_mode_files_a_notification_away_as_it_arrives() {
 
     deliver_all(&world, &mock, &client, &[notification(), letter()]);
     eventually(&world, || row_titled(&world, &client, "Weir level"));
+    checked_and_resumed(&world, "Build 2231 passed");
 
     assert_eq!(
         filed_where(&world, "Build 2231 passed"),
@@ -3480,7 +3514,7 @@ fn focus_mode_files_a_notification_away_as_it_arrives() {
             postio_model::MailboxRole::Archive,
             Some(postio_storage::repository::FilterReason::Notification)
         )),
-        "filed away with its reason, in the pass that brought it"
+        "filed away with its reason once its body check landed"
     );
     assert!(row_titled(&world, &client, "Build 2231 passed").is_none());
 }
@@ -3611,6 +3645,88 @@ fn the_body_stage_catches_up_on_recent_inbox_mail_it_has_not_classified() {
     ] {
         assert_eq!(body_classified_at(&world, message), None, "{why}");
     }
+}
+
+fn validation_of(world: &World, message: MessageId) -> (Option<String>, bool) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let state = postio_storage::repository::MessageRepository::new(&connection)
+            .validation_filing_states(&[message])
+            .await
+            .expect("a read")
+            .remove(&message)
+            .expect("stored");
+        (state.validation_code, state.checked_at.is_some())
+    })
+}
+
+#[test]
+fn the_body_stage_checks_codes_on_bodies_stored_before_the_feature() {
+    let world = World::new();
+    let inbox = folder(&world, postio_model::MailboxRole::Inbox);
+    let hour = jiff::SignedDuration::from_hours(1);
+    let coded = received(
+        &world,
+        inbox,
+        hour,
+        Some("Your verification code is 483920."),
+    );
+    let plain = received(&world, inbox, hour, Some("Lunch on Thursday?"));
+    let bodiless = received(&world, inbox, hour, None);
+    let version = postio_classify::VERSION;
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::FocusClassifiedRepository::new(&connection)
+            .record(
+                &[coded, plain],
+                postio_storage::repository::FocusStage::Body,
+                version,
+            )
+            .await
+            .expect("an earlier classifier's record");
+    });
+    assert_eq!(validation_of(&world, coded), (None, false), "unchecked yet");
+
+    focus_caught_up(&world);
+
+    assert_eq!(
+        validation_of(&world, coded),
+        (Some("483920".to_owned()), true),
+        "the stored body was checked"
+    );
+    assert_eq!(
+        validation_of(&world, plain),
+        (None, true),
+        "a checked body with no code"
+    );
+    assert_eq!(
+        validation_of(&world, bodiless),
+        (None, false),
+        "no body is not a check"
+    );
+}
+
+#[test]
+fn a_code_body_landing_while_focus_runs_is_checked() {
+    let world = World::new();
+    let inbox = folder(&world, postio_model::MailboxRole::Inbox);
+    focus_caught_up(&world);
+
+    let landed = received(
+        &world,
+        inbox,
+        jiff::SignedDuration::from_mins(5),
+        Some("Your verification code is 483920."),
+    );
+    assert_eq!(validation_of(&world, landed), (None, false));
+    world.host().inner.hub.emit(Event::BodyLoaded {
+        account: world.account,
+        message: landed,
+        sections: postio_core::Sections::Text,
+    });
+
+    eventually(&world, || (validation_of(&world, landed).1).then_some(()));
+    assert_eq!(validation_of(&world, landed).0.as_deref(), Some("483920"));
 }
 
 #[test]
@@ -4501,11 +4617,6 @@ fn focus_mode_announces_no_arrival_it_filtered_or_held() {
         &[notification(), newsletter, letter()],
     );
     let letter = eventually(&world, || row_titled(&world, &client, "Weir level"));
-    assert_eq!(
-        filed_where(&world, "Build 2231 passed").map(|(role, _)| role),
-        Some(postio_model::MailboxRole::Archive),
-        "the fixture filters the notification"
-    );
 
     let announced: Vec<MessageId> = world
         .drain(&events)
@@ -4519,8 +4630,24 @@ fn focus_mode_announces_no_arrival_it_filtered_or_held() {
     assert_eq!(
         announced,
         vec![letter],
-        "only the letter reached Focus's inbox"
+        "neither the filtered notification nor the held digest is announced"
     );
+    checked_and_resumed(&world, "Build 2231 passed");
+    assert_eq!(
+        filed_where(&world, "Build 2231 passed").map(|(role, _)| role),
+        Some(postio_model::MailboxRole::Archive),
+        "the fixture filters the notification"
+    );
+}
+
+pub(crate) fn checked_body(world: &World, message: MessageId) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        MessageRepository::new(&connection)
+            .set_validation_code(message, None, jiff::Timestamp::now())
+            .await
+            .expect("checked");
+    });
 }
 
 pub(crate) fn filed_elsewhere(world: &World, from: &str, subject: &str) -> MessageId {
@@ -4538,10 +4665,22 @@ pub(crate) fn filed_elsewhere(world: &World, from: &str, subject: &str) -> Messa
             Some("Test User"),
             "test@example.com",
         )];
-        let id = MessageRepository::new(&connection)
-            .create(&mut message)
+        let messages = MessageRepository::new(&connection);
+        let id = messages.create(&mut message).await.expect("a message");
+        messages
+            .set_body(
+                id,
+                &postio_storage::repository::StoredBody {
+                    text: Some("A short note.".to_owned()),
+                    html: None,
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                postio_model::BodyState::Full,
+            )
             .await
-            .expect("a message");
+            .expect("a body");
         postio_storage::repository::ThreadingRepository::new(&connection, world.account)
             .thread(&message)
             .await
@@ -4571,6 +4710,8 @@ fn mail_another_app_filed_while_focus_was_closed_is_sorted_when_it_opens() {
     focus_ran_before(&world);
     let notification = filed_elsewhere(&world, "notifications@forge.example", "Build passed");
     let letter = filed_elsewhere(&world, "tove@example.org", "Lunch?");
+    checked_body(&world, notification);
+    checked_body(&world, letter);
 
     world.host().enable_focus(crate::FocusSetup::default());
 
@@ -4619,7 +4760,9 @@ fn the_catch_up_leaves_the_row_under_the_cursor_where_it_is() {
     let world = World::new();
     focus_ran_before(&world);
     let watched = filed_elsewhere(&world, "notifications@forge.example", "Build passed");
-    filed_elsewhere(&world, "alerts@builds.example", "Deploy finished");
+    let elsewhere = filed_elsewhere(&world, "alerts@builds.example", "Deploy finished");
+    checked_body(&world, watched);
+    checked_body(&world, elsewhere);
     let state = SharedState::default();
     let (quiet, _) = event_channel();
     state.update(&quiet, |app| {

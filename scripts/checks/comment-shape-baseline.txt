@@ -397,7 +397,7 @@ crates/postio-sync/src/discover.rs 7
 crates/postio-sync/src/drafts.rs 1
 crates/postio-sync/src/drain.rs 4
 crates/postio-sync/src/filing/facts.rs 1
-crates/postio-sync/src/filing/focus.rs 5
+crates/postio-sync/src/filing/focus.rs 3
 crates/postio-sync/src/filing/mod.rs 4
 crates/postio-sync/src/initial.rs 10
 crates/postio-sync/src/lib.rs 1

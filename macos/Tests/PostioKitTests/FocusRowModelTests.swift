@@ -22,7 +22,8 @@ import Testing
         time: String = "15:51",
         pills: [LabelPillFfi] = [],
         marker: MarkerLineFfi? = nil,
-        blockedBadge: String? = nil
+        blockedBadge: String? = nil,
+        validationCode: String? = nil
     ) -> FocusRowFfi {
         FocusRowFfi(
             kind: kind,
@@ -41,7 +42,8 @@ import Testing
             sendState: nil,
             pills: pills,
             marker: marker,
-            writes: false, threadRow: nil, child: nil
+            writes: false, threadRow: nil, child: nil,
+            validationCode: validationCode, copyCodeLabel: "Copy code", codeLabel: "Code"
         )
     }
 
@@ -75,6 +77,24 @@ import Testing
     @Test func aDigestIsItsOwnLayout() {
         let model = FocusRowModel(Self.row(kind: .digest), binding: Self.binding)
         #expect(model.layout == .digest)
+    }
+
+    @Test func aCodeIsShownAndCopiedFromTheRow() {
+        let model = FocusRowModel(Self.row(validationCode: "483920"), binding: Self.binding)
+        #expect(model.validationCode == "483920")
+        #expect(model.copyCodeLabel == "Copy code")
+        #expect(model.codeLabel == "Code")
+        #expect(model.showsCode)
+        #expect(model.codeLine == "Code: 483920")
+        #expect(model.accessibilityLabel.contains("Code: 483920"))
+    }
+
+    @Test func noCodeKeepsTheCopyWordsButShowsNothing() {
+        let model = FocusRowModel(Self.row(), binding: Self.binding)
+        #expect(model.validationCode == nil)
+        #expect(model.copyCodeLabel == "Copy code")
+        #expect(!model.showsCode)
+        #expect(!model.accessibilityLabel.contains("Code:"))
     }
 
     @Test func eachLayoutHasAFixedHeightSoNothingIsMeasured() {

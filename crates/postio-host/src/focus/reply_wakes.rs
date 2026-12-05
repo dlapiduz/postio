@@ -51,6 +51,22 @@ impl FilingPass for ReplyWakes {
         }
         Ok(effects)
     }
+
+    async fn resume_deferred(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        let (rest, mut effects) = super::mute::resume_deferred_muted(transaction, filed).await?;
+        let mut inner = self.inner.resume_deferred(transaction, &rest).await?;
+        effects.filtered.append(&mut inner.filtered);
+        effects.held.append(&mut inner.held);
+        effects.blocked.append(&mut inner.blocked);
+        effects.deferred.append(&mut inner.deferred);
+        effects.stayed_in_inbox.append(&mut inner.stayed_in_inbox);
+        effects.accounts.extend(inner.accounts);
+        Ok(effects)
+    }
 }
 
 fn waking(filed: &[FiledMessage<'_>]) -> Vec<ThreadId> {
