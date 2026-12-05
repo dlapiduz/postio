@@ -1675,6 +1675,10 @@ screen, not on what a layer was handed, that each surface shows what
   - it comes from a pinned sender;
   - it belongs to a conversation the user took part in.
 - **FR-112**: When a decision is uncertain, the message MUST go to the inbox.
+  So MUST automated mail whose subject says the person acts on it:
+  confirming an address or an account, a sign-in code, a booking or a
+  check-in, a support case. Its phrases are data (FR-114); bulk mail with
+  one is still filtered, except an account confirmation or a check-in.
 - **FR-113**: Every filtered message MUST keep its reason, from a fixed
   vocabulary with room for a source ("notification · Forge"), and which
   layer decided it.
