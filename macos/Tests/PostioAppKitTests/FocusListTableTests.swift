@@ -30,7 +30,8 @@ struct FocusListTableTests {
             chip: "Question", spoken: "Question", automated: false, date: nil, quote: "Do you have the numbers?", status: nil,
                     note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
                 : nil,
-            writes: false, threadRow: nil, child: nil)
+            writes: false, threadRow: nil, child: nil,
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     static func table(_ rows: [FocusRowFfi?]) -> FocusListTable {
@@ -85,6 +86,38 @@ struct FocusListTableTests {
         let plain = table.tableView.rowView(atRow: 1, makeIfNecessary: true) as? FocusRowView
         #expect(ring?.isCursor == true)
         #expect(plain?.isCursor == false)
+    }
+
+    @Test func aRowCodeShowsItsOwnCopyButtonAndCopiesExactlyTheCode() {
+        var coded = Self.row(1)
+        coded.validationCode = "483920"
+        let table = Self.table([coded, Self.row(2)])
+        table.pageArrived(0)
+        table.tableView.layoutSubtreeIfNeeded()
+        let cell = table.tableView(table.tableView, viewFor: nil, row: 0) as? FocusRowCell
+        let copy = try! #require(cell?.codeButton)
+        #expect(copy.isHidden == false)
+        #expect(copy.accessibilityLabel() == "Copy code")
+        var copied: String?
+        table.onCopyCode = { copied = $0 }
+        #expect(copy.accessibilityPerformPress())
+        #expect(copied == "483920")
+        let plain = table.tableView(table.tableView, viewFor: nil, row: 1) as? FocusRowCell
+        #expect(plain?.codeButton.isHidden == true)
+    }
+
+    @Test func aReusedRowClearsTheCodeButton() {
+        var coded = Self.row(1)
+        coded.validationCode = "483920"
+        let table = Self.table([coded])
+        table.pageArrived(0)
+        table.tableView.layoutSubtreeIfNeeded()
+        let cell = table.tableView(table.tableView, viewFor: nil, row: 0) as? FocusRowCell
+        #expect(cell?.codeButton.isHidden == false)
+        let reused = try! #require(table.cell(reusing: cell))
+        reused.show(
+            FocusRowModel(Self.row(2), binding: { _ in nil }), picked: false, cursor: false)
+        #expect(reused.codeButton.isHidden == true)
     }
 
     @Test func anActionsKeycapIsTheBindings() {

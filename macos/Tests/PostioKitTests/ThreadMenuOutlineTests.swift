@@ -51,7 +51,8 @@ struct ThreadMenuOutlineTests {
         let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
         let view = FocusMessageViewFfi(
             message: 7, subject: "Harbor", position: "", labels: [], addLabel: action, fields: [],
-            date: "", marker: nil, dismiss: action, actions: [], more: nil, attachments: [], signed: nil)
+            date: "", marker: nil, dismiss: action, actions: [], more: nil, attachments: [], signed: nil,
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
         let walking = MessageHeaderWords(view: view, thread: thread, binding: { _ in nil })
         let ids = MessageBlock.blocks(words: walking, document: nil, unsubscribe: .offered).map(\.id)
         #expect(Array(ids.prefix(2)) == ["olderBanner", "kicker"], "the text never moves when a reply arrives")
