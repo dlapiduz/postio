@@ -81,6 +81,7 @@ pub struct RowFfi {
     /// Who is in the conversation, elided: `Tessa, Mara, Pinepoint`. Empty on a message row, which
     /// is how the two are told apart.
     pub participants: String,
+    pub validation_code: Option<String>,
 }
 
 impl ListRow for RowFfi {
@@ -139,6 +140,7 @@ impl From<MessageSummary> for RowFfi {
             thread_count: row.thread_count,
             is_thread: false,
             participants: String::new(),
+            validation_code: row.validation_code,
         }
     }
 }

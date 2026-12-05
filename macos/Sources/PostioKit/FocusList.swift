@@ -150,6 +150,12 @@ public struct FocusRowModel: Equatable, Sendable {
     public let blockedBadge: String?
     public let chevron: Chevron?
     public let child: Child?
+    /// The one-time code shown on the row; nil for digest/child rows and non-code mail.
+    public let validationCode: String?
+    /// Shared word for the row and reader action, from `postio-ui`.
+    public let copyCodeLabel: String
+    /// Shared label for the code itself.
+    public let codeLabel: String
     public var heading: String?
 
     public init(_ row: FocusRowFfi, heading: String? = nil, binding: (String) -> String?) {
@@ -171,6 +177,9 @@ public struct FocusRowModel: Equatable, Sendable {
                 draft: $0.draft, hintKeys: $0.hint?.keys.compactMap { KeyCapSpelling.cap($0) } ?? [],
                 hintLabel: $0.hint?.label)
         }
+        validationCode = row.validationCode
+        copyCodeLabel = row.copyCodeLabel
+        codeLabel = row.codeLabel
         time = row.time
         dayHeading = row.dayHeading
         unread = row.unread
@@ -212,6 +221,11 @@ public struct FocusRowModel: Equatable, Sendable {
 
     public var dot: Bool { unread && layout != .digest && layout != .child }
 
+    /// A row only carries its own one-time code: child rows and the digest summary never do.
+    public var showsCode: Bool {
+        validationCode != nil && layout != .digest && layout != .child
+    }
+
     public var accessibilityLabel: String {
         if let child {
             var parts = [child.sender]
@@ -227,6 +241,7 @@ public struct FocusRowModel: Equatable, Sendable {
         if let mutedBadge { parts.append(mutedBadge) }
         if let blockedBadge { parts.append(blockedBadge) }
         if let preview, !preview.isEmpty { parts.append(preview) }
+        if let validationCode { parts.append("\(codeLabel): \(validationCode)") }
         if unread { parts.append("unread") }
         if let sendState { parts.append(sendState) }
         if let marker {

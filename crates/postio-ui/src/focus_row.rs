@@ -8,6 +8,15 @@ use postio_model::{EmailAddress, MessageId};
 
 pub const MAX_PILLS: usize = 2;
 
+/// The contextual action's words. It is data-dependent, so it is not a global `CommandId`.
+pub const COPY_CODE: &str = "Copy code";
+pub const CODE_LABEL: &str = "Code";
+
+/// A row's code value, when it has one. `None` for digest rows and messages without a code.
+pub fn validation_code_line(code: Option<&str>) -> Option<String> {
+    code.map(|code| format!("{CODE_LABEL}: {code}"))
+}
+
 pub fn blocked_badge(thread: &ThreadSummary) -> Option<String> {
     thread.blocked.then(|| "blocked".to_owned())
 }
@@ -831,6 +840,7 @@ mod strip_tests {
                 .iter()
                 .map(|(name, address)| EmailAddress::new(Some(*name), *address))
                 .collect(),
+            validation_code: None,
         }
     }
 
@@ -1189,6 +1199,7 @@ mod thread_words_tests {
                 has_attachments: false,
                 thread_count: count,
                 to: Vec::new(),
+                validation_code: None,
             },
             subject: Some("Q3 plan".into()),
             participants: vec![who("Ana Ruiz"), who("Ben Ortiz")],

@@ -36,7 +36,7 @@ struct FocusListThreadsTests {
                     participants: "Lena, Ben, Ana, you", count: "6",
                     latestLine: "Ben: Looks good\u{2026}", new: "2 new", chevron: .collapsed, mutedBadge: nil)
                 : nil,
-            child: nil)
+            child: nil, validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     static func child(_ line: String, unread: Bool = false, draft: Bool = false) -> FocusRowFfi {
@@ -49,7 +49,8 @@ struct FocusListThreadsTests {
                 initials: "AR", sender: draft ? "Draft \u{b7} you" : "Ana Ruiz", bold: unread,
                 tag: draft ? "not sent" : nil, line: line, placeholder: false, attachment: false,
                 time: "Mon", draft: draft,
-                hint: draft ? nil : ChildHintFfi(keys: ["r", "f"], label: "this one")))
+                hint: draft ? nil : ChildHintFfi(keys: ["r", "f"], label: "this one")),
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     static func table(_ rows: Rows) -> FocusListTable {

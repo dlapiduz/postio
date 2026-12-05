@@ -530,6 +530,11 @@ impl OpenMessage {
                 }
             }
         });
+        page.header_card.connect_copy_code(|code| {
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(&code);
+            }
+        });
         for (button, command) in [(up, CommandId::PrevMessage), (down, CommandId::NextMessage)] {
             let weak = weak.clone();
             button.connect_clicked(move |_| {
@@ -1110,6 +1115,7 @@ impl OpenMessage {
         self.body.replace(None);
         self.show_marker_card(message);
         self.header_card.clear();
+        self.header_card.set_validation_code(None);
         self.account_said.replace(None);
         self.draw_place_line();
         self.fold_line.set_visible(false);
@@ -1488,6 +1494,7 @@ impl OpenMessage {
                 return;
             };
             if let Some(row) = reading.row.as_deref() {
+                header_card.set_validation_code(row.validation_code.as_deref());
                 let account = accounts
                     .iter()
                     .find(|(id, _)| *id == row.account_id)

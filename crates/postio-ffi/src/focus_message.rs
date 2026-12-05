@@ -64,6 +64,9 @@ pub struct FocusMessageViewFfi {
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
     pub signed: Option<SignedMarkFfi>,
+    pub validation_code: Option<String>,
+    pub copy_code_label: String,
+    pub code_label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -247,6 +250,11 @@ impl Session {
                     command: CommandId::ViewSource.to_string(),
                 })
             }),
+            validation_code: summary
+                .as_ref()
+                .and_then(|summary| summary.validation_code.clone()),
+            copy_code_label: postio_ui::reader::header::COPY_CODE.to_owned(),
+            code_label: postio_ui::reader::header::CODE_LABEL.to_owned(),
         }
     }
 }

@@ -1183,13 +1183,15 @@ pub async fn fetch_body(
     }
     let reason = error.to_string();
     {
+        let now = jiff::Timestamp::now();
+        let messages = MessageRepository::new(connection);
         let _permit = connection
             .write_gate()
             .acquire(WritePriority::Background)
             .await;
-        MessageRepository::new(connection)
-            .mark_body_failed(request.message)
-            .await?;
+        messages.mark_body_failed(request.message).await?;
+        // A definitive refusal is a completed check, so deferred filing is released.
+        messages.set_validation(request.message, None, now).await?;
     }
     tracing::debug!(
         message = request.message.get(),
@@ -1319,6 +1321,9 @@ async fn fetch_body_unmarked(
         mime::parse(&raw)
     });
 
+    let validation_code = postio_body::validation_code(parsed.subject.as_deref(), &parsed.body);
+    let validation_checked_at = jiff::Timestamp::now();
+
     // Not read back off `raw_blob_id` at query time: eviction takes raw source first (PRODUCT.md
     // §6), which would silently break `header:` on old mail.
     let block = postio_model::headers::block_of(&raw);
@@ -1378,6 +1383,13 @@ async fn fetch_body_unmarked(
     // blob.
     messages
         .set_body(request.message, &stored, BodyState::Full)
+        .await?;
+    messages
+        .set_validation(
+            request.message,
+            validation_code.as_deref(),
+            validation_checked_at,
+        )
         .await?;
 
     // Not indexed here: a body without a `message_search_bodies` row is the indexer's queue, and
@@ -1543,6 +1555,8 @@ async fn fetch_text_parts(
         headers_truncated: block.as_ref().is_some_and(|block| block.truncated),
         encoding_problems,
     };
+    let validation_code = postio_body::validation_code(message.subject.as_deref(), &body);
+    let validation_checked_at = jiff::Timestamp::now();
 
     // Write phase: all store from here, so the gate is taken once and held to the end.
     let _permit = connection
@@ -1558,6 +1572,13 @@ async fn fetch_text_parts(
     let state = state_for(&message.attachments);
 
     messages.set_body(request.message, &stored, state).await?;
+    messages
+        .set_validation(
+            request.message,
+            validation_code.as_deref(),
+            validation_checked_at,
+        )
+        .await?;
 
     index_the_header_block(connection, request.message, block.as_ref()).await;
     Ok(Outcome::Stored { bytes })

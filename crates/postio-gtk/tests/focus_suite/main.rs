@@ -117,6 +117,7 @@ mod threads;
 mod times;
 mod treatments;
 mod unsubscribe;
+mod validation_code;
 mod view_source;
 mod visible_window;
 mod window_controls;
@@ -459,6 +460,18 @@ const CASES: &[(&str, fn())] = &[
     (
         "unsubscribe::the_setting_makes_the_one_action_delete",
         unsubscribe::the_setting_makes_the_one_action_delete as fn(),
+    ),
+    (
+        "validation_code::a_row_shows_the_code_and_copies_exactly_it",
+        validation_code::a_row_shows_the_code_and_copies_exactly_it as fn(),
+    ),
+    (
+        "validation_code::the_open_message_shows_the_same_code_and_copies_exactly_it",
+        validation_code::the_open_message_shows_the_same_code_and_copies_exactly_it as fn(),
+    ),
+    (
+        "validation_code::a_message_without_a_code_shows_neither_surface",
+        validation_code::a_message_without_a_code_shows_neither_surface as fn(),
     ),
     (
         "store_opening::a_start_past_its_budget_says_what_it_is_waiting_on",

@@ -7,6 +7,10 @@ use postio_model::address::EmailAddress;
 
 pub const NO_SUBJECT: &str = "(no subject)";
 
+/// The reader's Copy code words, shared with the row's action.
+pub const COPY_CODE: &str = "Copy code";
+pub const CODE_LABEL: &str = "Code";
+
 /// Strings, not addresses: two frontends given the same address drew different senders (#1150).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct MessageHeader {

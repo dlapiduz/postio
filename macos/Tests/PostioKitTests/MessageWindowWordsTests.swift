@@ -45,7 +45,8 @@ struct MessageWindowWordsTests {
             dismiss: FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss"),
             actions: actions, more: more,
             attachments: [FocusAttachmentFfi(id: 3, name: "draft-v3.pdf", size: "47 KB", saveName: "draft-v3.pdf")],
-            signed: signed)
+            signed: signed,
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     @Test func theTitleAreaIsTheSubjectThePositionAndOneKJCap() {

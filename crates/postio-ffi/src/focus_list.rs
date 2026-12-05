@@ -223,6 +223,9 @@ pub struct FocusRowFfi {
     pub writes: bool,
     pub thread_row: Option<ThreadRowFfi>,
     pub child: Option<ChildRowFfi>,
+    pub validation_code: Option<String>,
+    pub copy_code_label: String,
+    pub code_label: String,
 }
 
 impl FocusRowFfi {
@@ -268,6 +271,9 @@ impl FocusRowFfi {
                     writes: false,
                     thread_row: None,
                     child: None,
+                    validation_code: None,
+                    copy_code_label: postio_ui::focus_row::COPY_CODE.to_owned(),
+                    code_label: postio_ui::focus_row::CODE_LABEL.to_owned(),
                 }
             }
         }
@@ -348,6 +354,9 @@ fn conversation_row(
         writes: !postio_ui::focus_dialog::opens_to_read(message.send_state),
         thread_row: None,
         child: None,
+        validation_code: message.validation_code.clone(),
+        copy_code_label: postio_ui::focus_row::COPY_CODE.to_owned(),
+        code_label: postio_ui::focus_row::CODE_LABEL.to_owned(),
     }
 }
 
@@ -589,6 +598,9 @@ impl FocusDriver {
             writes: false,
             thread_row: None,
             child: Some(child),
+            validation_code: None,
+            copy_code_label: postio_ui::focus_row::COPY_CODE.to_owned(),
+            code_label: postio_ui::focus_row::CODE_LABEL.to_owned(),
         })
     }
 

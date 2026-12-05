@@ -15,6 +15,9 @@ public final class FocusListTable: NSObject {
 
     public var onAction: ((String, Int) -> Void)?
 
+    /// The row's contextual Copy code: the exact code, for the app to put on the pasteboard.
+    public var onCopyCode: ((String) -> Void)?
+
     /// The ring moves when the controller's `FocusCursor` comes back, never here.
     public var onPoint: ((Int) -> Void)?
     public var onActivate: ((Int) -> Void)?
@@ -359,6 +362,7 @@ extension FocusListTable: NSTableViewDelegate {
             shown, picked: shown.map { model.isPicked($0.id) } ?? false,
             cursor: row == model.cursor)
         cell.onAction = { [weak self] command in self?.onAction?(command, row) }
+        cell.onCopyCode = { [weak self] code in self?.onCopyCode?(code) }
         if let rowView = tableView.rowView(atRow: row, makeIfNecessary: false) as? FocusRowView {
             dress(rowView, row: row, shown: shown)
         }
@@ -471,6 +475,8 @@ final class FocusRowCell: NSView {
     private let clip = NSImageView()
     private var cursor = false
     private var buttons: [FocusActionButton] = []
+    let codeButton = FocusActionButton()
+    var onCopyCode: ((String) -> Void)?
 
     override var isFlipped: Bool { true }
 
@@ -484,6 +490,8 @@ final class FocusRowCell: NSView {
         clip.image = NSImage(systemSymbolName: "paperclip", accessibilityDescription: "Attachment")
         clip.contentTintColor = .secondaryLabelColor
         chevron.contentTintColor = .secondaryLabelColor
+        codeButton.isHidden = true
+        addSubview(codeButton)
         setAccessibilityElement(true)
         setAccessibilityRole(.row)
     }
@@ -511,6 +519,15 @@ final class FocusRowCell: NSView {
                 button.isHidden = true
                 button.run = nil
             }
+        }
+        if let code = row?.validationCode, row?.showsCode == true {
+            codeButton.configure(
+                label: row?.copyCodeLabel ?? "", cap: nil, outlined: false)
+            codeButton.run = { [weak self] in self?.onCopyCode?(code) }
+            codeButton.isHidden = false
+        } else {
+            codeButton.isHidden = true
+            codeButton.run = nil
         }
         setAccessibilityLabel(row?.accessibilityLabel ?? "Loading")
         needsLayout = true
@@ -572,6 +589,12 @@ final class FocusRowCell: NSView {
                 x: right, y: secondLine - size.height / 2, width: size.width, height: size.height)
             right -= 4
         }
+        if let shown, shown.showsCode {
+            let size = codeButton.intrinsicContentSize
+            let at = trailingColumn(of: shown, width: width).copyCode ?? 0
+            codeButton.frame = NSRect(
+                x: at, y: firstLine - size.height / 2, width: size.width, height: size.height)
+        }
     }
 
     override func draw(_ dirtyRect: NSRect) {
@@ -597,7 +620,9 @@ final class FocusRowCell: NSView {
         }
 
         let trailing = trailingColumn(of: row, width: width)
-        Ink.draw(row.time, trailing.timeFont, colour: .labelColor, x: trailing.time, middle: middle, room: width)
+        Ink.draw(
+            row.time, trailing.timeFont ?? Ink.time, colour: .labelColor,
+            x: trailing.time, middle: middle, room: width)
         if let badge = row.countBadge, let frame = trailing.badge {
             drawCount(badge, in: frame, middle: middle)
         }
@@ -617,6 +642,11 @@ final class FocusRowCell: NSView {
         }
         if let state = row.sendState, let at = trailing.sendState {
             Ink.draw(state, Ink.body, colour: .secondaryLabelColor, x: at, middle: middle, room: width)
+        }
+        if let at = trailing.code {
+            Ink.draw(
+                codeLine(row), Ink.code, colour: .labelColor, x: at, middle: middle,
+                room: codeWidth(row))
         }
         let end = trailing.end
 
@@ -731,47 +761,74 @@ final class FocusRowCell: NSView {
         Ink.draw(words, font, colour: colour, x: lineX, middle: middle, room: end - lineX)
     }
 
-    private func trailingColumn(of row: FocusRowModel, width: CGFloat) -> (
-        timeFont: NSFont, time: CGFloat, badge: NSRect?, newPill: NSRect?, muted: CGFloat?,
-        blocked: CGFloat?, sendState: CGFloat?, clip: CGFloat?, end: CGFloat
-    ) {
-        let gap = CGFloat(FocusRowMetrics.gap)
-        let timeFont = row.bold || row.layout == .digest ? Ink.timeBold : Ink.time
-        var x = width - CGFloat(FocusRowMetrics.trailing) - Ink.width(row.time, timeFont)
-        let time = x
+    private struct Trailing {
+        var timeFont: NSFont?
+        var time: CGFloat = 0
         var badge: NSRect?
+        var newPill: NSRect?
+        var muted: CGFloat?
+        var blocked: CGFloat?
+        var sendState: CGFloat?
+        var clip: CGFloat?
+        var code: CGFloat?
+        var copyCode: CGFloat?
+        var end: CGFloat = 0
+    }
+
+    private func codeLine(_ row: FocusRowModel) -> String {
+        "\(row.codeLabel): \(row.validationCode ?? "")"
+    }
+
+    private func codeWidth(_ row: FocusRowModel) -> CGFloat {
+        Ink.width(codeLine(row), Ink.code)
+    }
+
+    private func copyCodeWidth(_ row: FocusRowModel) -> CGFloat {
+        9 + Ink.width(row.copyCodeLabel, Ink.action) + 9
+    }
+
+    private func trailingColumn(of row: FocusRowModel, width: CGFloat) -> Trailing {
+        var out = Trailing()
+        let timeFont = row.bold || row.layout == .digest ? Ink.timeBold : Ink.time
+        out.timeFont = timeFont
+        let gap = CGFloat(FocusRowMetrics.gap)
+        var x = width - CGFloat(FocusRowMetrics.trailing)
+            - Ink.width(row.time, timeFont)
+        out.time = x
         if let count = row.countBadge, row.chevron == nil {
             let boxed = Ink.width(count, Ink.badge) + 10
             x -= gap + boxed
-            badge = NSRect(x: x, y: firstLine - 8, width: boxed, height: 16)
+            out.badge = NSRect(x: x, y: firstLine - 8, width: boxed, height: 16)
         }
-        var sendState: CGFloat?
         if let state = row.sendState {
             x -= gap + Ink.width(state, Ink.body)
-            sendState = x
+            out.sendState = x
         }
-        var clip: CGFloat?
         if row.hasAttachments {
             x -= gap + 16
-            clip = x
+            out.clip = x
         }
-        var muted: CGFloat?
         if let badge = row.mutedBadge {
             x -= gap + Ink.width(badge, Ink.body)
-            muted = x
+            out.muted = x
         }
-        var blocked: CGFloat?
         if let badge = row.blockedBadge {
             x -= gap + Ink.width(badge, Ink.body)
-            blocked = x
+            out.blocked = x
         }
-        var newPill: NSRect?
         if let new = row.newBadge {
             let boxed = Ink.width(new, Ink.newPill) + 16
             x -= gap + boxed
-            newPill = NSRect(x: x, y: firstLine - 9, width: boxed, height: 18)
+            out.newPill = NSRect(x: x, y: firstLine - 9, width: boxed, height: 18)
         }
-        return (timeFont, time, badge, newPill, muted, blocked, sendState, clip, x - gap)
+        if row.showsCode {
+            x -= gap + copyCodeWidth(row)
+            out.copyCode = x
+            x -= gap + codeWidth(row)
+            out.code = x
+        }
+        out.end = x - gap
+        return out
     }
 
     private func drawMarker(_ marker: FocusRowModel.Marker, width: CGFloat, x start: CGFloat) {
@@ -806,7 +863,9 @@ final class FocusRowCell: NSView {
     }
 
     override func accessibilityChildren() -> [Any]? {
-        buttons.filter { !$0.isHidden }
+        var children: [Any] = buttons.filter { !$0.isHidden }
+        if !codeButton.isHidden { children.append(codeButton) }
+        return children
     }
 }
 
@@ -927,6 +986,7 @@ enum Ink {
     static let timeBold = NSFont.monospacedDigitSystemFont(ofSize: 14, weight: .bold)
     static let badge = NSFont.monospacedSystemFont(ofSize: 11, weight: .regular)
     static let keycap = NSFont.monospacedSystemFont(ofSize: KeyCapMetrics.fontSize, weight: .regular)
+    static let code = NSFont.monospacedSystemFont(ofSize: 13, weight: .regular)
     static let newPill = NSFont.systemFont(ofSize: 11, weight: .bold)
     static let avatar = NSFont.systemFont(ofSize: 8, weight: .semibold)
     static let hint = NSFont.systemFont(ofSize: 12)

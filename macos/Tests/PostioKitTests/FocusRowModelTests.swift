@@ -22,7 +22,8 @@ import Testing
         time: String = "15:51",
         pills: [LabelPillFfi] = [],
         marker: MarkerLineFfi? = nil,
-        blockedBadge: String? = nil
+        blockedBadge: String? = nil,
+        validationCode: String? = nil
     ) -> FocusRowFfi {
         FocusRowFfi(
             kind: kind,
@@ -41,8 +42,8 @@ import Testing
             sendState: nil,
             pills: pills,
             marker: marker,
-            writes: false, threadRow: nil, child: nil
-        )
+            writes: false, threadRow: nil, child: nil,
+            validationCode: validationCode, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     static let question = MarkerLineFfi(
@@ -52,6 +53,21 @@ import Testing
         status: nil,
         note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")]
     )
+
+    @Test func aRowCarriesItsCodeAndTheSharedCopyWords() {
+        let model = FocusRowModel(Self.row(validationCode: "483920"), binding: Self.binding)
+        #expect(model.validationCode == "483920")
+        #expect(model.copyCodeLabel == "Copy code")
+        #expect(model.codeLabel == "Code")
+        #expect(model.accessibilityLabel.contains("Code: 483920"))
+    }
+
+    @Test func aRowWithoutACodeKeepsItsWordsButShowsNothing() {
+        let model = FocusRowModel(Self.row(), binding: Self.binding)
+        #expect(model.validationCode == nil)
+        #expect(model.copyCodeLabel == "Copy code", "the words are the same with or without a code")
+        #expect(!model.accessibilityLabel.contains("Code:"))
+    }
 
     @Test func aConversationWithNoMarkerIsOneLine() {
         let model = FocusRowModel(Self.row(), binding: Self.binding)
