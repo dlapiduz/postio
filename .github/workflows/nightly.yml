@@ -445,6 +445,9 @@ jobs:
     needs: changed
     if: needs.changed.outputs.run == 'true'
     runs-on: ubuntu-26.04
+    # `cargo bloat` reads the symbol table the linker shim strips; sizes stay comparable with history.
+    env:
+      POSTIO_KEEP_SYMBOLS: "1"
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/python

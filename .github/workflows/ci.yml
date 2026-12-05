@@ -420,6 +420,9 @@ jobs:
       - name: cargo clippy
         run: cargo clippy --workspace --all-targets -- -D warnings
 
+      - name: cargo clippy, each crate with features alone
+        run: scripts/clippy-alone.sh
+
       - name: Drop workspace artifacts before caching
         if: always()
         run: scripts/ci-drop-workspace-artifacts.sh

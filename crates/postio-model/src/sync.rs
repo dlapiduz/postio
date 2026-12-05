@@ -152,8 +152,9 @@ pub enum ResyncPlan {
     UpToDate,
 }
 
+#[cfg(test)]
 impl ResyncPlan {
-    pub fn is_full(self) -> bool {
+    fn is_full(self) -> bool {
         matches!(self, Self::Full(_))
     }
 }

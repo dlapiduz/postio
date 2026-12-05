@@ -32,7 +32,6 @@ pub fn reader_surfaces_held() -> i64 {
     test_support::surfaces_held()
 }
 
-#[uniffi::export]
 pub fn reader_renders_issued() -> u64 {
     test_support::renders_issued()
 }

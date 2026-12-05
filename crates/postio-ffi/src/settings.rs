@@ -519,7 +519,6 @@ pub fn settings_status(text: String) -> SettingsStatusFfi {
 
 /// `None` rather than defaults: a form of plausible values invites saving it over the file being
 /// fixed.
-#[uniffi::export]
 pub fn settings_appearance(text: String) -> Option<AppearanceFfi> {
     let ui = Config::from_toml_str(&text).ok()?.ui;
     Some(AppearanceFfi {
@@ -530,7 +529,6 @@ pub fn settings_appearance(text: String) -> Option<AppearanceFfi> {
     })
 }
 
-#[uniffi::export]
 pub fn settings_patch_appearance(
     text: String,
     appearance: AppearanceFfi,
@@ -981,7 +979,6 @@ pub struct RowMetricsFfi {
     pub snippet: bool,
 }
 
-#[uniffi::export]
 pub fn row_metrics(density: DensityFfi) -> RowMetricsFfi {
     let metrics = postio_ui::row::Metrics::for_density(density.into());
     RowMetricsFfi {
@@ -992,16 +989,6 @@ pub fn row_metrics(density: DensityFfi) -> RowMetricsFfi {
         subject_gap: metrics.subject_gap,
         snippet: metrics.snippet,
     }
-}
-
-/// Takes the instant, not a string built at row-build time: "today" moves, so a list open across
-/// midnight must not keep `09:14`.
-#[uniffi::export]
-pub fn row_timestamp(received_at: i64) -> String {
-    let received = jiff::Timestamp::from_second(received_at)
-        .ok()
-        .unwrap_or_default();
-    postio_ui::row::timestamp(received, jiff::ZonedDateTime::now())
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -1017,7 +1004,6 @@ pub struct RowActionFfi {
     pub title: String,
 }
 
-#[uniffi::export]
 pub fn row_actions() -> Vec<RowActionFfi> {
     postio_ui::row::RowAction::ALL
         .into_iter()

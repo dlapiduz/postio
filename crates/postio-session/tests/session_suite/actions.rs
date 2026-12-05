@@ -165,8 +165,9 @@ impl World {
 
     async fn everything_flagged(&self) {
         let account = self.account.id;
-        self.state
-            .update(&self.quiet, |app: &mut AppState| app.open_flagged(account));
+        self.state.update(&self.quiet, |app: &mut AppState| {
+            app.open_view(postio_core::state::ViewScope::Flagged(account))
+        });
         self.state
             .update(&self.quiet, |app: &mut AppState| app.select_all());
     }

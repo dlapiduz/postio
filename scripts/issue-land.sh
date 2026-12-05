@@ -175,18 +175,25 @@ fi
 # floor.
 DISK_FLOOR_GB="${POSTIO_LAND_DISK_FLOOR_GB:-4}"
 
-# Every landing reclaims what finished worktrees hold before measuring (30 GB of build output each
-# filled the disk twice in a day).
-# The reaper keeps anything uncommitted, recent or unlanded. POSTIO_LAND_REAP=0 skips it.
+# Every landing reclaims what finished worktrees hold (30 GB of build output each filled the disk
+# twice in a day): here, before the gates, only when they would need the space; otherwise in the
+# background once the PR is open, below. The reaper keeps uncommitted source, recent trees and
+# unlanded commits. POSTIO_LAND_REAP=0 skips both.
 REAPER="$(dirname "${BASH_SOURCE[0]}")/worktree-reap.sh"
-phase "reaping finished worktrees"
-if [ "${POSTIO_LAND_REAP:-1}" = 1 ] && [ -x "$REAPER" ]; then
+free_gb() {
+    local kb
+    kb=$(df -Pk "$TREE" 2>/dev/null | awk 'NR==2 { print $4 }')
+    [ -n "${kb:-}" ] && echo $((kb / 1024 / 1024))
+}
+FREE_GB=$(free_gb || true)
+if [ -n "${FREE_GB:-}" ] && [ "$FREE_GB" -lt $((DISK_FLOOR_GB * 4)) ] \
+    && [ "${POSTIO_LAND_REAP:-1}" = 1 ] && [ -x "$REAPER" ]; then
+    phase "reaping finished worktrees"
     timeout 120 "$REAPER" --reap 2>/dev/null | grep -E '^(dropped|removed) ' || true
+    FREE_GB=$(free_gb || true)
 fi
 
-FREE_KB=$(df -Pk "$TREE" 2>/dev/null | awk 'NR==2 { print $4 }')
-if [ -n "${FREE_KB:-}" ]; then
-    FREE_GB=$((FREE_KB / 1024 / 1024))
+if [ -n "${FREE_GB:-}" ]; then
     if [ "$FREE_GB" -lt "$DISK_FLOOR_GB" ]; then
         echo "Refusing to land with ${FREE_GB} GB free under $TREE (floor ${DISK_FLOOR_GB} GB; POSTIO_LAND_DISK_FLOOR_GB)." >&2
         echo "A gate chain needs more than that, and running out fails as a compile error or SIGBUS rather than as a full disk." >&2
@@ -796,6 +803,18 @@ if [ -n "$VERIFY_LABEL" ]; then
         echo "         Create the label, or add it by hand -- this PR was not" >&2
         echo "         verified against $UNBUILDABLE." >&2
     fi
+fi
+
+# The landing's reap, issue branch or hand-made, once the PR is open: detached, so the landing keeps
+# to its five minutes. Run from this tree, which the reaper never takes.
+if [ "${POSTIO_LAND_REAP:-1}" = 1 ] && [ -x "$REAPER" ]; then
+    REAP_LOG="$(git rev-parse --absolute-git-dir)/postio-reap.log"
+    # The redirections are on the group: on `setsid` alone the backgrounded shell around it keeps
+    # this landing's stdout, and a caller reading it to the end waits for the reaper.
+    DETACH=nohup
+    command -v setsid >/dev/null 2>&1 && DETACH=setsid
+    (cd "$TREE" && exec "$DETACH" "$REAPER" --reap) > "$REAP_LOG" 2>&1 < /dev/null &
+    echo "reclaiming finished worktrees' builds in the background: $REAP_LOG"
 fi
 
 # What this branch is landing, recorded before the merge: "did it land" is asked of the PR's squash

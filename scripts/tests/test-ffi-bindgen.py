@@ -10,7 +10,7 @@ guarantee that. `scripts/ffi-bindgen.sh` is that build step.
 The chain has four links, and a break in any of them is silent until somebody
 opens Xcode:
 
-  * the crate declares a `cdylib`, because library-mode generation reads its
+  * the script builds a `cdylib`, because library-mode generation reads its
     metadata rather than the source;
   * the in-workspace `uniffi-bindgen` binary builds and runs;
   * it emits Swift, a C header and a module map;

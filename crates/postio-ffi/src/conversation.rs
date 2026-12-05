@@ -85,13 +85,6 @@ fn local(seconds: i64) -> jiff::ZonedDateTime {
         .to_zoned_datetime(jiff::tz::TimeZone::system())
 }
 
-/// When one message arrived, as its own header says it: `Mon 25 Aug at 12:00`. The wording is
-/// `postio_ui::conversation`'s so both frontends read the same (ADR 0019 Q6).
-#[uniffi::export]
-pub fn message_when(received_at: i64) -> String {
-    postio_ui::conversation::message_when(local(received_at), jiff::ZonedDateTime::now())
-}
-
 /// A conversation drawn as one document (ADR 0032, #1595): the page, and where each message is in
 /// it.
 #[derive(Debug, Clone, PartialEq, Eq, Default, uniffi::Record)]
@@ -145,24 +138,14 @@ pub fn thread_verb(url: String) -> Option<ThreadVerbFfi> {
     })
 }
 
-#[uniffi::export]
 pub fn thread_scroll_script(anchor: String) -> String {
     postio_ui::reader::thread::scroll_script(&anchor)
 }
 
-#[uniffi::export]
 pub fn thread_toggle_script(anchor: String) -> String {
     postio_ui::reader::thread::toggle_script(&anchor)
 }
 
-#[uniffi::export]
 pub fn thread_expand_all_script() -> String {
     postio_ui::reader::thread::expand_all_script()
-}
-
-/// The host script that reports which message fills the pane to
-/// `window.webkit.messageHandlers.<handler>`.
-#[uniffi::export]
-pub fn thread_observer_script(handler: String) -> String {
-    postio_ui::reader::thread::observer_script(&handler)
 }

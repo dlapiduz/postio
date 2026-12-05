@@ -17,8 +17,9 @@ pub struct StorageConfig {
     pub extras: Extras,
 }
 
+#[cfg(test)]
 impl StorageConfig {
-    pub fn is_over(&self, bytes: u64) -> bool {
+    fn is_over(&self, bytes: u64) -> bool {
         self.max_bytes.is_some_and(|budget| bytes > budget)
     }
 }

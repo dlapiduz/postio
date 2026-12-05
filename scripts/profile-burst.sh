@@ -45,7 +45,8 @@
 # Usage:
 #   scripts/profile-burst.sh [--out DIR] [--threshold PERCENT] [--seconds N]
 #
-# Needs passwordless sudo for perf, and perf installed (`sudo dnf install perf`).
+# Needs passwordless sudo for perf, perf installed (`sudo dnf install perf`), and a `postio` linked
+# with `POSTIO_KEEP_SYMBOLS=1`: a stripped one profiles as bare addresses, and release builds are.
 set -uo pipefail
 
 out="${TMPDIR:-/tmp}/postio-burst"

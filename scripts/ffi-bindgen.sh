@@ -24,12 +24,15 @@ for arg in "$@"; do
 done
 
 # The cdylib carries the metadata `uniffi-bindgen` reads; build it with the caller's features
-# (`POSTIO_FFI_FEATURES`), or the bundle copies one without them.
+# (`POSTIO_FFI_FEATURES`), or the bundle copies one without them. The crate types are asked for here,
+# not in the manifest, so an ordinary workspace build does not write 0.7 GB of libraries nobody on
+# Linux links; the same types as `macos-build.sh`, so its build is reused.
 FEATURE_ARGS=()
 if [ -n "${POSTIO_FFI_FEATURES:-}" ]; then
     FEATURE_ARGS=(--features "$POSTIO_FFI_FEATURES")
 fi
-cargo build -p postio-ffi ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} ${FEATURE_ARGS[@]+"${FEATURE_ARGS[@]}"}
+cargo rustc -p postio-ffi --lib --crate-type staticlib,cdylib ${PROFILE_ARGS[@]+"${PROFILE_ARGS[@]}"} \
+    ${FEATURE_ARGS[@]+"${FEATURE_ARGS[@]}"}
 
 LIB=""
 for candidate in \
@@ -38,9 +41,8 @@ for candidate in \
     [ -f "$candidate" ] && LIB="$candidate" && break
 done
 if [ -z "$LIB" ]; then
-    echo "no postio-ffi cdylib under ${CARGO_TARGET_DIR:-target}/${PROFILE}." >&2
-    echo "The [lib] crate-type in crates/postio-ffi/Cargo.toml must include" >&2
-    echo "\`cdylib\` -- library-mode generation reads its metadata." >&2
+    echo "no postio-ffi cdylib under ${CARGO_TARGET_DIR:-target}/${PROFILE}: the cargo rustc" >&2
+    echo "call above must ask for \`cdylib\` -- library-mode generation reads its metadata." >&2
     exit 1
 fi
 
