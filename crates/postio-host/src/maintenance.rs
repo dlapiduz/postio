@@ -40,6 +40,7 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
     build_contacts(wiring);
     reclaim_disk(wiring);
     empty_junk_and_trash(wiring);
+    expire_validation_codes(wiring);
     remind(wiring);
 }
 
@@ -116,6 +117,44 @@ pub fn empty_junk_and_trash(wiring: &Wiring) {
                 Err(error) => tracing::warn!(%error, "could not empty Junk and Trash"),
             }
             tokio::time::sleep(AUTO_EMPTY_EVERY).await;
+        }
+    });
+}
+
+const VALIDATION_EXPIRY_EVERY: std::time::Duration = std::time::Duration::from_secs(60);
+
+/// Codes expire to Trash, independently of the six-hour auto-empty policy. The same tick retries
+/// automatic Focus filing for arrivals whose body checks have landed.
+pub fn expire_validation_codes(wiring: &Wiring) {
+    let database = wiring.database.clone();
+    let filing = wiring.filing.clone();
+    wiring.runtime.spawn(async move {
+        loop {
+            match postio_session::validation_expiry::run(&database, jiff::Timestamp::now()).await {
+                Ok(report) if report.moved > 0 => {
+                    tracing::info!(
+                        moved = report.moved,
+                        more = report.more,
+                        "validation codes expired to Trash"
+                    );
+                }
+                Ok(_) => {}
+                Err(error) => tracing::warn!(%error, "could not expire validation codes"),
+            }
+            if let Some(pass) = filing.get() {
+                match postio_session::focus::resume_deferred_filings(&database, pass.as_ref(), 500)
+                    .await
+                {
+                    Ok(0) => {}
+                    Ok(resumed) => {
+                        tracing::debug!(resumed, "deferred automatic filings resumed");
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "could not resume deferred filing");
+                    }
+                }
+            }
+            tokio::time::sleep(VALIDATION_EXPIRY_EVERY).await;
         }
     });
 }

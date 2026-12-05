@@ -61,6 +61,7 @@ pub(super) fn spawn(
     let events = inner.hub.subscribe("focus:body-stage");
     let database = inner.wiring.database.clone();
     let blobs = inner.wiring.blobs.clone();
+    let filing = inner.wiring.filing.clone();
     // Re-read per batch so a stopped kind or a changed model reaches the next message.
     let corrections = move || {
         let config = config.read().expect("never poisoned");
@@ -73,7 +74,7 @@ pub(super) fn spawn(
         .runtime()
         .spawn(async move {
             let version = postio_classify::VERSION;
-            if let Err(error) = catch_up(&database, &blobs, version, &corrections).await {
+            if let Err(error) = catch_up(&database, &blobs, &filing, version, &corrections).await {
                 tracing::warn!(%error, "Focus's body stage could not catch up: {error}");
             }
             caught_up.store(true, Ordering::Release);
@@ -104,7 +105,7 @@ pub(super) fn spawn(
                 landed.sort_unstable();
                 landed.dedup();
                 if let Err(error) =
-                    landed_bodies(&database, &blobs, &landed, version, &corrections).await
+                    landed_bodies(&database, &blobs, &filing, &landed, version, &corrections).await
                 {
                     tracing::warn!(
                         bodies = landed.len(),
@@ -130,6 +131,7 @@ fn since() -> Timestamp {
 async fn catch_up(
     database: &Store,
     blobs: &BlobStore,
+    filing: &postio_runtime::FilingSlot,
     version: u32,
     corrections: &(dyn Fn() -> Reading + Send + Sync),
 ) -> Result<usize, Failure> {
@@ -149,9 +151,27 @@ async fn catch_up(
             if batch.is_empty() {
                 break;
             }
-            classify(&connection, blobs, &batch, version, &corrections()).await?;
+            let checked = classify(&connection, blobs, &batch, version, &corrections()).await?;
             taken += batch.len();
             drop(connection);
+            resume_checked(database, filing, checked).await;
+            tokio::time::sleep(BREATHER).await;
+        }
+        // Bodies stored before the code check, or missed by sync, may already carry the
+        // classifier's version. Their validation state is the separate backlog.
+        loop {
+            super::yield_to_reads(database).await;
+            let connection = database.connect_background().await?;
+            let batch = FocusClassifiedRepository::new(&connection)
+                .validation_unchecked(inbox, since, BATCH)
+                .await?;
+            if batch.is_empty() {
+                break;
+            }
+            let checked = classify(&connection, blobs, &batch, version, &corrections()).await?;
+            taken += batch.len();
+            drop(connection);
+            resume_checked(database, filing, checked).await;
             tokio::time::sleep(BREATHER).await;
         }
     }
@@ -164,6 +184,7 @@ async fn catch_up(
 async fn landed_bodies(
     database: &Store,
     blobs: &BlobStore,
+    filing: &postio_runtime::FilingSlot,
     landed: &[MessageId],
     version: u32,
     corrections: &(dyn Fn() -> Reading + Send + Sync),
@@ -173,9 +194,27 @@ async fn landed_bodies(
         let batch = FocusClassifiedRepository::new(&connection)
             .bodies_to_classify(chunk, since(), version)
             .await?;
-        classify(&connection, blobs, &batch, version, &corrections()).await?;
+        let checked = classify(&connection, blobs, &batch, version, &corrections()).await?;
+        drop(connection);
+        resume_checked(database, filing, checked).await;
     }
     Ok(())
+}
+
+/// A checked body is what a deferred automatic filing waited for. The pass runs in the background
+/// lane; a failure is logged and left for the next maintenance tick.
+async fn resume_checked(database: &Store, filing: &postio_runtime::FilingSlot, checked: bool) {
+    if !checked {
+        return;
+    }
+    let Some(pass) = filing.get() else {
+        return;
+    };
+    if let Err(error) =
+        postio_session::focus::resume_deferred_filings(database, pass.as_ref(), BATCH).await
+    {
+        tracing::warn!(%error, "Focus could not resume deferred filing after a body check: {error}");
+    }
 }
 
 enum Found {
@@ -191,9 +230,9 @@ async fn classify(
     batch: &[MessageId],
     version: u32,
     corrections: &Reading,
-) -> Result<(), Failure> {
+) -> Result<bool, Failure> {
     if batch.is_empty() {
-        return Ok(());
+        return Ok(false);
     }
     let now = Timestamp::now();
     let mut people: HashMap<AccountId, Arc<Vec<Identity>>> = HashMap::new();
@@ -226,11 +265,17 @@ async fn classify(
             }
         }
     }
+    let mut codes = Vec::new();
     for &message in batch {
-        if let Some(line) = own_line_of(connection, message).await {
+        let (available, line, code) = read_body_derived(connection, message).await;
+        if let Some(line) = line {
             lines.push((message, line));
         }
+        if available {
+            codes.push((message, code));
+        }
     }
+    let checked = !codes.is_empty();
     for &message in batch {
         match found_in(connection, blobs, message, &mut people, corrections).await {
             Ok(Some(Found::Invitation(invitation, object))) => {
@@ -262,9 +307,13 @@ async fn classify(
             // described the structure.
             digests.release_waiting(*message).await?;
         }
+        let messages = MessageRepository::new(&transaction);
         for (message, line) in &lines {
-            MessageRepository::new(&transaction)
-                .set_own_line(*message, line)
+            messages.set_own_line(*message, line).await?;
+        }
+        for (message, code) in &codes {
+            messages
+                .set_validation_code(*message, code.as_deref(), now)
                 .await?;
         }
         let written = MarkerRepository::new(&transaction);
@@ -291,7 +340,7 @@ async fn classify(
     for (message, invitation, object) in invited {
         follow_answered(connection, *message, invitation, object, now).await;
     }
-    Ok(())
+    Ok(checked)
 }
 
 /// An update or a cancellation reaches the calendar's copy of an event the person answered, so it
@@ -344,20 +393,34 @@ async fn follow_answered(
     }
 }
 
-/// `None` when no body is here, which leaves the column NULL. Cutting parses and sanitises HTML, so
-/// it runs off the runtime's threads.
-async fn own_line_of(connection: &Checkout, message: MessageId) -> Option<String> {
-    let stored = MessageRepository::new(connection)
-        .body(message)
+/// `false` when no body is here, which leaves the columns NULL. Cutting parses and sanitises HTML,
+/// so it runs off the runtime's threads. The subject is read for the code's label.
+async fn read_body_derived(
+    connection: &Checkout,
+    message: MessageId,
+) -> (bool, Option<String>, Option<String>) {
+    let repository = MessageRepository::new(connection);
+    let Ok(Some(stored)) = repository.body(message).await else {
+        return (false, None, None);
+    };
+    let subject = repository
+        .get(message)
         .await
-        .ok()??;
+        .ok()
+        .flatten()
+        .and_then(|row| row.subject);
     let body = MessageBody {
         text: stored.text,
         html: stored.html,
     };
-    tokio::task::spawn_blocking(move || postio_body::own_line(&body))
-        .await
-        .ok()
+    let (line, code) = tokio::task::spawn_blocking(move || {
+        let code = postio_body::validation_code(subject.as_deref(), &body);
+        let line = postio_body::own_line(&body);
+        (Some(line), code)
+    })
+    .await
+    .unwrap_or((None, None));
+    (true, line, code)
 }
 
 async fn bounce_of(blobs: &BlobStore, row: &Message) -> Option<postio_classify::bounce::Bounce> {

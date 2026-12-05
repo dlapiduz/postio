@@ -51,6 +51,17 @@ impl FilingPass for ReplyWakes {
         }
         Ok(effects)
     }
+
+    /// Deferred arrivals come back through the same doors: a muted thread's reply is archived
+    /// now only if its body check cleared it, then the inner pass applies the automatic decision.
+    async fn resume_deferred(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        let rest = super::mute::resume_deferred_muted(transaction, filed).await?;
+        self.inner.resume_deferred(transaction, &rest).await
+    }
 }
 
 fn waking(filed: &[FiledMessage<'_>]) -> Vec<ThreadId> {
