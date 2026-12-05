@@ -229,6 +229,18 @@ async fn the_known_answer_corpus_is_filed_as_written_down_and_no_guarded_mail_is
         panic!("expected an incremental pass, got {outcome:?}");
     };
     assert_eq!(arrived.len(), corpus.len(), "every message arrived");
+    let now = jiff::Timestamp::now();
+    for id in &arrived {
+        MessageRepository::new(&connection)
+            .set_validation(*id, None, now)
+            .await
+            .expect("the body is checked");
+    }
+    let filing = FocusFiling::from_config(&config.focus);
+    filing
+        .resume_deferred(&connection, now)
+        .await
+        .expect("the deferred decisions");
 
     let mailboxes = MailboxRepository::new(&connection);
     let decisions = FilterDecisionRepository::new(&connection);

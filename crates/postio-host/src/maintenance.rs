@@ -41,6 +41,97 @@ pub fn spawn_idle_passes(wiring: &Wiring) {
     reclaim_disk(wiring);
     empty_junk_and_trash(wiring);
     remind(wiring);
+    resume_deferred_filing(wiring);
+    expire_validation_codes(wiring);
+}
+
+pub fn resume_deferred_filing(wiring: &Wiring) {
+    let database = wiring.database.clone();
+    let filing = wiring.filing.clone();
+    let events = wiring.events.clone();
+    let changed = wiring.events.subscribe("filing-resume");
+    wiring.runtime.spawn(async move {
+        let mut changed = changed;
+        loop {
+            resume_deferred(&database, &filing, &events).await;
+            let Some(stream) = changed.as_mut() else {
+                return;
+            };
+            loop {
+                tokio::select! {
+                    () = tokio::time::sleep(std::time::Duration::from_secs(60)) => break,
+                    event = stream.next() => match event {
+                        None => return,
+                        Some(postio_core::Event::BodyLoaded { .. })
+                        | Some(postio_core::Event::BodyFailed { .. }) => break,
+                        Some(_) => {}
+                    },
+                }
+            }
+        }
+    });
+}
+
+pub async fn resume_deferred(
+    database: &postio_storage::Store,
+    filing: &postio_runtime::FilingSlot,
+    events: &postio_core::bridge::EventSink,
+) {
+    let Some(pass) = filing.get() else {
+        return;
+    };
+    let connection = match database.connect_background().await {
+        Ok(connection) => connection,
+        Err(error) => {
+            tracing::warn!(%error, "could not open the store to resume filing");
+            return;
+        }
+    };
+    let now = jiff::Timestamp::now();
+    let result = postio_storage::transaction(&connection, |scope| async move {
+        pass.resume(&scope, now).await
+    })
+    .await;
+    drop(connection);
+    match result {
+        Ok(effects) => {
+            let mut arrived: std::collections::BTreeMap<
+                (postio_model::AccountId, postio_model::MailboxId),
+                Vec<postio_model::MessageId>,
+            > = std::collections::BTreeMap::new();
+            for (account, mailbox, message) in effects.stayed_in_inbox {
+                arrived.entry((account, mailbox)).or_default().push(message);
+            }
+            for ((account, mailbox), messages) in arrived {
+                events.emit(postio_core::Event::NewMail {
+                    account,
+                    mailbox,
+                    messages,
+                });
+            }
+            for account in effects.accounts {
+                events.emit(postio_core::Event::MessagesChanged {
+                    account,
+                    messages: Vec::new(),
+                });
+            }
+        }
+        Err(error) => tracing::warn!(%error, "could not resume deferred filing"),
+    }
+}
+
+pub fn expire_validation_codes(wiring: &Wiring) {
+    let database = wiring.database.clone();
+    wiring.runtime.spawn(async move {
+        loop {
+            if let Err(error) =
+                postio_session::validation_expiry::run(&database, jiff::Timestamp::now()).await
+            {
+                tracing::warn!(%error, "could not expire validation codes");
+            }
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
+    });
 }
 
 const PLAN_AHEAD: jiff::SignedDuration = jiff::SignedDuration::from_hours(24 * 2);

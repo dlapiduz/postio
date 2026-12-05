@@ -7,7 +7,7 @@
 mod facts;
 mod focus;
 
-use postio_model::{MailboxId, MessageId};
+use postio_model::{AccountId, MailboxId, MessageId};
 use postio_storage::Connection;
 
 use crate::drain::SyncError;
@@ -21,6 +21,9 @@ pub struct FilingEffects {
     pub filtered: Vec<MessageId>,
     pub held: Vec<MessageId>,
     pub blocked: Vec<MessageId>,
+    pub deferred: Vec<MessageId>,
+    pub stayed_in_inbox: Vec<(AccountId, MailboxId, MessageId)>,
+    pub accounts: std::collections::BTreeSet<AccountId>,
 }
 
 /// Called inside the pass's write transaction, once per write unit that filed something new.
@@ -33,6 +36,22 @@ pub trait FilingPass: Send + Sync + std::fmt::Debug {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError>;
+
+    async fn sweep(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        self.file(transaction, filed).await
+    }
+
+    async fn resume(
+        &self,
+        _transaction: &Connection,
+        _now: jiff::Timestamp,
+    ) -> Result<FilingEffects, SyncError> {
+        Ok(FilingEffects::default())
+    }
 }
 
 /// Runs `pass` in a scope of its own inside `transaction`. Errors never lose mail (ADR 0008 Q6,

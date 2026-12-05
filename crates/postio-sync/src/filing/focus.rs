@@ -11,8 +11,8 @@ use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{
     CorrespondentRepository, DigestRepository, FilterDecision, FilterDecisionRepository,
-    FilterLayer, FilterReason, IdentityRepository, MailboxRepository, ReminderRepository,
-    ThreadRepository,
+    FilterLayer, FilterReason, IdentityRepository, MailboxRepository, MessageRepository,
+    ReminderRepository, ThreadRepository,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -197,12 +197,22 @@ struct Decided {
     layer: FilterLayer,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum FilingMoment {
+    Arrival,
+    Sweep,
+}
+
 #[derive(Default)]
 struct Plan<'m> {
     blocks: Vec<&'m postio_model::Message>,
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
+    deferred: Vec<MessageId>,
+    settled: Vec<MessageId>,
 }
+
+const RESUME_BATCH: u32 = 50;
 
 impl FocusFiling {
     /// A sweep of the inbox: filtering with every guard, and no digest rule or block, since those
@@ -223,7 +233,7 @@ impl FocusFiling {
         connection: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<Vec<MessageId>, SyncError> {
-        let plan = self.plan(connection, filed).await?;
+        let plan = self.plan(connection, filed, FilingMoment::Sweep).await?;
         Ok(plan
             .blocks
             .iter()
@@ -250,15 +260,118 @@ impl FocusFiling {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
-        let plan = self.plan(transaction, filed).await?;
+        let plan = self.plan(transaction, filed, FilingMoment::Sweep).await?;
         self.carry_out(transaction, plan, false, jiff::Timestamp::now())
             .await
+    }
+
+    pub async fn resume_deferred(
+        &self,
+        transaction: &Connection,
+        now: jiff::Timestamp,
+    ) -> Result<FilingEffects, SyncError> {
+        let mut effects = FilingEffects::default();
+        let mut after = None;
+        let mailboxes = MailboxRepository::new(transaction);
+        loop {
+            let ids = MessageRepository::new(transaction)
+                .auto_filing_resume_after(after, RESUME_BATCH)
+                .await?;
+            if ids.is_empty() {
+                return Ok(effects);
+            }
+            after = ids.last().copied();
+            let mut rows = Vec::with_capacity(ids.len());
+            let mut roles = Vec::with_capacity(ids.len());
+            for id in &ids {
+                let Some(row) = MessageRepository::new(transaction).get(*id).await? else {
+                    continue;
+                };
+                let role = mailboxes
+                    .get(row.mailbox_id)
+                    .await?
+                    .map_or(MailboxRole::Regular, |mailbox| mailbox.role);
+                roles.push(role);
+                rows.push(row);
+            }
+            let filed: Vec<FiledMessage<'_>> = rows
+                .iter()
+                .zip(&roles)
+                .map(|(row, role)| FiledMessage {
+                    message: row,
+                    thread: row.thread_id,
+                    role: *role,
+                })
+                .collect();
+            let mut plan = self.automatic_plan(transaction, &filed).await?;
+            plan.settled = ids.clone();
+            let settled = self.carry_out(transaction, plan, false, now).await?;
+            for (row, role) in rows.iter().zip(&roles) {
+                if *role == MailboxRole::Inbox && !settled.filtered.contains(&row.id) {
+                    effects
+                        .stayed_in_inbox
+                        .push((row.account_id, row.mailbox_id, row.id));
+                }
+            }
+            effects.filtered.extend(settled.filtered);
+            effects.held.extend(settled.held);
+            effects.blocked.extend(settled.blocked);
+            effects.accounts.extend(settled.accounts);
+        }
+    }
+
+    async fn automatic_plan<'m>(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'m>],
+    ) -> Result<Plan<'m>, SyncError> {
+        let mut own: Option<Arc<BTreeSet<String>>> = None;
+        let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
+        let mut plan = Plan::default();
+        for message in filed {
+            if message.role != MailboxRole::Inbox || message.message.validation_code.is_some() {
+                continue;
+            }
+            let outcome = self.decide(transaction, message, &mut own).await?;
+            let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
+                continue;
+            };
+            let account = message.message.account_id;
+            let archive = match archives.get(&account) {
+                Some(archive) => *archive,
+                None => {
+                    let archive = MailboxRepository::new(transaction)
+                        .by_role(account, MailboxRole::Archive)
+                        .await?
+                        .map(|mailbox| mailbox.id);
+                    archives.insert(account, archive);
+                    archive
+                }
+            };
+            let Some(archive) = archive else {
+                continue;
+            };
+            if message.message.mailbox_id == archive {
+                continue;
+            }
+            plan.filings.push((
+                message.message,
+                Decided {
+                    reason: stored_reason(reason.kind),
+                    source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
+                    layer: stored_layer(reason.layer),
+                },
+                archive,
+            ));
+        }
+        Ok(plan)
     }
 
     async fn plan<'m>(
         &self,
         transaction: &Connection,
         filed: &[FiledMessage<'m>],
+        moment: FilingMoment,
     ) -> Result<Plan<'m>, SyncError> {
         let mut own: Option<Arc<BTreeSet<String>>> = None;
         let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
@@ -269,25 +382,30 @@ impl FocusFiling {
                 continue;
             }
             let outcome = self.decide(transaction, message, &mut own).await?;
-            // A user-written rule wins over a guessed reason (FR-121).
             if let Some(rule) = outcome.hold {
                 plan.holds.push((message.message.id, rule));
                 continue;
             }
-            let decided = match self.filtered_out_by(message.message) {
-                Some(name) => Decided {
-                    reason: FilterReason::Chosen,
-                    source: Some(name.to_owned()),
-                    layer: FilterLayer::Contact,
-                },
+            let explicit = self.filtered_out_by(message.message).map(|name| Decided {
+                reason: FilterReason::Chosen,
+                source: Some(name.to_owned()),
+                layer: FilterLayer::Contact,
+            });
+            let automatic = !explicit.is_some();
+            let decided = match explicit {
+                Some(decided) => Some(decided),
                 None => {
-                    let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
-                        continue;
-                    };
-                    Decided {
-                        reason: stored_reason(reason.kind),
-                        source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
-                        layer: stored_layer(reason.layer),
+                    if message.message.validation_code.is_some() {
+                        None
+                    } else {
+                        outcome
+                            .filter
+                            .filter(|_| self.filtering)
+                            .map(|reason| Decided {
+                                reason: stored_reason(reason.kind),
+                                source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
+                                layer: stored_layer(reason.layer),
+                            })
                     }
                 }
             };
@@ -307,6 +425,17 @@ impl FocusFiling {
                 continue;
             };
             if message.message.mailbox_id == archive {
+                continue;
+            }
+            let Some(decided) = decided else {
+                continue;
+            };
+            if automatic
+                && moment == FilingMoment::Arrival
+                && message.role == MailboxRole::Inbox
+                && message.message.validation_checked_at.is_none()
+            {
+                plan.deferred.push(message.message.id);
                 continue;
             }
             plan.filings.push((message.message, decided, archive));
@@ -333,6 +462,7 @@ impl FocusFiling {
                 .or_default()
                 .push(message.id);
             effects.blocked.push(message.id);
+            effects.accounts.insert(message.account_id);
         }
         for (account, mut by_source) in blocking {
             let folder = actions::blocked_folder(transaction, account, now).await?;
@@ -383,6 +513,7 @@ impl FocusFiling {
                 .or_default()
                 .push(message.id);
             effects.filtered.push(message.id);
+            effects.accounts.insert(message.account_id);
         }
         // Queued before the moves so the server moves messages that already say why (#2076).
         for ((account, reason), messages) in &marking {
@@ -399,6 +530,14 @@ impl FocusFiling {
             )
             .await?;
         }
+        let messages = MessageRepository::new(transaction);
+        for id in &plan.deferred {
+            messages.set_auto_filing_pending(*id, true).await?;
+        }
+        effects.deferred.extend(plan.deferred);
+        for id in plan.settled {
+            messages.set_auto_filing_pending(id, false).await?;
+        }
         Ok(effects)
     }
 }
@@ -411,7 +550,7 @@ impl FilingPass for FocusFiling {
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
         let now = jiff::Timestamp::now();
-        let plan = self.plan(transaction, filed).await?;
+        let plan = self.plan(transaction, filed, FilingMoment::Arrival).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
         if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
@@ -424,6 +563,26 @@ impl FilingPass for FocusFiling {
             );
         }
         Ok(effects)
+    }
+
+    async fn sweep(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        let now = jiff::Timestamp::now();
+        let plan = self.plan(transaction, filed, FilingMoment::Sweep).await?;
+        let effects = self.carry_out(transaction, plan, true, now).await?;
+        answer_reminders(transaction, filed, now).await?;
+        Ok(effects)
+    }
+
+    async fn resume(
+        &self,
+        transaction: &Connection,
+        now: jiff::Timestamp,
+    ) -> Result<FilingEffects, SyncError> {
+        self.resume_deferred(transaction, now).await
     }
 }
 

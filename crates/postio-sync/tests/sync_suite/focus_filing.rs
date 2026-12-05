@@ -138,6 +138,36 @@ impl World {
         arrived
     }
 
+    async fn check_bodies(&self) {
+        let now = jiff::Timestamp::now();
+        let messages = MessageRepository::new(&self.connection);
+        let ids = postio_storage::sql::all(
+            &self.connection,
+            "SELECT id FROM messages WHERE mailbox_id = ?1",
+            [self.inbox.id.get()],
+            |row| {
+                Ok(MessageId::new(postio_storage::sql::RowExt::col::<i64>(
+                    row, 0,
+                )?))
+            },
+        )
+        .await
+        .expect("a read");
+        for id in ids {
+            messages
+                .set_validation(id, None, now)
+                .await
+                .expect("the body was checked");
+        }
+    }
+
+    async fn resume(&self, filing: &dyn FilingPass) -> FilingEffects {
+        filing
+            .resume(&self.connection, jiff::Timestamp::now())
+            .await
+            .expect("the deferred pass")
+    }
+
     async fn where_is(&self, subject: &str) -> (Mailbox, Option<(FilterReason, FilterLayer)>) {
         let id: i64 = postio_storage::sql::first(
             &self.connection,
@@ -212,6 +242,8 @@ async fn a_filtered_arrival_is_archived_with_its_reason_and_the_move_queued() {
         .await;
 
     let arrived = world.pass(&pass()).await;
+    world.check_bodies().await;
+    world.resume(&pass()).await;
 
     assert_eq!(arrived.len(), 1);
     let archive = world.archive.as_ref().expect("an archive");
@@ -249,6 +281,8 @@ async fn a_filtered_arrival_can_be_asked_for_once_its_move_has_drained() {
         .deliver(mail(1, "Forge <notifications@forge.example>", ""))
         .await;
     world.pass(&pass()).await;
+    world.check_bodies().await;
+    world.resume(&pass()).await;
     let (id, _) = world.id_of("Arrival 1").await;
 
     let report = Drainer::new(&world.backend)
@@ -335,6 +369,8 @@ async fn each_guard_the_store_answers_keeps_mail_in_the_inbox() {
 
     let arrived = world.pass(&pass()).await;
     assert_eq!(arrived.len(), 4);
+    world.check_bodies().await;
+    world.resume(&pass()).await;
 
     for (subject, guard) in [
         ("Arrival 1", "the user wrote to the sender"),
@@ -391,6 +427,8 @@ async fn the_pass_reads_at_most_four_statements_per_arrival_and_scans_no_mail() 
 
     let arrived = world.pass(&counted).await;
     assert_eq!(arrived.len(), 6);
+    world.check_bodies().await;
+    world.resume(&pass()).await;
     let (_, decision) = world.where_is("Arrival 6").await;
     assert!(decision.is_some(), "the fixture files every arrival");
 
@@ -462,6 +500,8 @@ async fn a_sender_the_user_never_filters_is_not_filtered() {
             "[focus.filter]\nnever = [\"Notifications@Forge.example\", \"@lists.example.net\"]\n",
         ))
         .await;
+    world.check_bodies().await;
+    world.resume(&pass()).await;
 
     for subject in ["Arrival 1", "Arrival 2"] {
         let (mailbox, decision) = world.where_is(subject).await;
@@ -652,6 +692,8 @@ async fn a_message_filtered_on_one_machine_is_filtered_on_another() {
         .deliver(mail(1, "Forge <notifications@forge.example>", ""))
         .await;
     world.pass(&pass()).await;
+    world.check_bodies().await;
+    world.resume(&pass()).await;
     drain(&world).await;
 
     let (_database, other, inbox, archive) = another_machine().await;
@@ -703,4 +745,199 @@ impl Classifier for FilesNothing {
     fn at_filing(&self, _: &FiledMessage<'_>, _: &dyn Facts) -> Outcome {
         Outcome::default()
     }
+}
+
+async fn pending_of(world: &World, subject: &str) -> bool {
+    let id: i64 = postio_storage::sql::first(
+        &world.connection,
+        "SELECT id FROM messages WHERE subject = ?1",
+        [subject],
+        |row| postio_storage::sql::RowExt::col(row, 0),
+    )
+    .await
+    .expect("a read")
+    .expect("the message");
+    postio_storage::sql::first(
+        &world.connection,
+        "SELECT auto_filing_pending FROM messages WHERE id = ?1",
+        [id],
+        |row| postio_storage::sql::RowExt::col(row, 0),
+    )
+    .await
+    .expect("a read")
+    .expect("the flag")
+}
+
+async fn check(world: &World, subject: &str, code: Option<&str>) {
+    let (id, _) = world.id_of(subject).await;
+    MessageRepository::new(&world.connection)
+        .set_validation(id, code, jiff::Timestamp::now())
+        .await
+        .expect("the body check");
+}
+
+#[tokio::test]
+async fn an_unchecked_arrival_waits_for_its_body_before_it_is_filed() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+
+    let arrived = world.pass(&pass()).await;
+
+    assert_eq!(arrived.len(), 1);
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "it waits in the inbox");
+    assert_eq!(decision, None, "no automatic decision is recorded yet");
+    assert!(pending_of(&world, "Arrival 1").await);
+}
+
+#[tokio::test]
+async fn a_checked_body_with_a_code_is_never_filed_away_on_arrival_or_resume() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world.pass(&pass()).await;
+    check(&world, "Arrival 1", Some("483920")).await;
+
+    let effects = pass()
+        .resume_deferred(&world.connection, jiff::Timestamp::now())
+        .await
+        .expect("resume");
+
+    assert!(effects.filtered.is_empty(), "a code keeps it in the inbox");
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id);
+    assert_eq!(decision, None);
+    assert!(!pending_of(&world, "Arrival 1").await, "settled");
+}
+
+#[tokio::test]
+async fn a_checked_body_without_a_code_resumes_the_automatic_decision() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Forge <notifications@forge.example>", ""))
+        .await;
+    world.pass(&pass()).await;
+    check(&world, "Arrival 1", None).await;
+
+    let effects = pass()
+        .resume_deferred(&world.connection, jiff::Timestamp::now())
+        .await
+        .expect("resume");
+
+    assert_eq!(effects.filtered, vec![world.id_of("Arrival 1").await.0]);
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.archive.as_ref().expect("archive").id);
+    assert!(decision.is_some(), "the ordinary automatic decision ran");
+    assert!(!pending_of(&world, "Arrival 1").await);
+}
+
+#[tokio::test]
+async fn an_explicit_contact_rule_does_not_wait_for_the_body_check() {
+    let world = world(true).await;
+    let config = postio_config::Config::from_toml_str("[focus]\n")
+        .expect("config")
+        .focus
+        .with_contacts(&[postio_config::ContactRule {
+            contact: 1,
+            name: "Forge".into(),
+            addresses: vec!["forge@example.com".into()],
+            settings: postio_model::ContactSettings {
+                arrival: Some(postio_model::ContactArrival::Filtered),
+                ..postio_model::ContactSettings::default()
+            },
+        }]);
+    world
+        .deliver(mail(1, "Forge <forge@example.com>", ""))
+        .await;
+    world.pass(&pass().configured(&config)).await;
+
+    let (mailbox, decision) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.archive.as_ref().expect("archive").id);
+    assert_eq!(
+        decision,
+        Some((FilterReason::Chosen, FilterLayer::Contact)),
+        "the person's own rule is not deferred"
+    );
+    assert!(!pending_of(&world, "Arrival 1").await);
+}
+
+#[tokio::test]
+async fn a_sweep_does_not_move_a_code_but_still_moves_ordinary_mail() {
+    let world = world(true).await;
+    world
+        .deliver(mail(
+            1,
+            "Forge <notifications@forge.example>",
+            "Auto-Submitted: auto-generated\r\n",
+        ))
+        .await;
+    world
+        .deliver(mail(
+            2,
+            "Build <builds@forge.example>",
+            "Auto-Submitted: auto-generated\r\n",
+        ))
+        .await;
+    world.pass(&pass()).await;
+    check(&world, "Arrival 1", Some("483920")).await;
+    check(&world, "Arrival 2", None).await;
+
+    let sweep = pass();
+    let mut rows = Vec::new();
+    for subject in ["Arrival 1", "Arrival 2"] {
+        let (id, _) = world.id_of(subject).await;
+        let row = MessageRepository::new(&world.connection)
+            .get(id)
+            .await
+            .expect("a read")
+            .expect("the message");
+        rows.push(row);
+    }
+    let filed: Vec<FiledMessage<'_>> = rows
+        .iter()
+        .map(|row| FiledMessage {
+            message: row,
+            thread: row.thread_id,
+            role: postio_model::MailboxRole::Inbox,
+        })
+        .collect();
+    let effects = sweep
+        .file_away(&world.connection, &filed)
+        .await
+        .expect("a sweep");
+
+    assert_eq!(effects.filtered.len(), 1, "only ordinary mail moves");
+    let (mailbox, _) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "the code stays");
+    let (mailbox, _) = world.where_is("Arrival 2").await;
+    assert_eq!(mailbox.id, world.archive.as_ref().expect("archive").id);
+}
+
+#[tokio::test]
+async fn an_explicit_digest_rule_applies_even_with_a_code() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Ledger <news@ledger.example>", ""))
+        .await;
+    let filing = configured(
+        "[[focus.digests]]
+name = \"Ledger\"
+match = [\"from:news@ledger.example\"]
+cadence = \"daily\"
+at = \"09:00\"
+",
+    );
+    world.pass(&filing).await;
+    check(&world, "Arrival 1", Some("483920")).await;
+    let effects = filing
+        .resume_deferred(&world.connection, jiff::Timestamp::now())
+        .await
+        .expect("resume");
+
+    assert!(effects.filtered.is_empty(), "a held message is not filed");
+    let (mailbox, _) = world.where_is("Arrival 1").await;
+    assert_eq!(mailbox.id, world.inbox.id, "held for the digest");
 }

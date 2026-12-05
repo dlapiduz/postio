@@ -133,7 +133,7 @@ async fn sort_since(
                 // A failure takes back only what the pass wrote; the batch is recorded all the same
                 // so it is not retried.
                 let effects = postio_storage::transaction(&transaction, |scope| async move {
-                    pass.file(&scope, &filed).await
+                    pass.sweep(&scope, &filed).await
                 })
                 .await
                 .unwrap_or_else(|error| {

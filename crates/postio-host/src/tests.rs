@@ -3473,6 +3473,12 @@ fn focus_mode_files_a_notification_away_as_it_arrives() {
 
     deliver_all(&world, &mock, &client, &[notification(), letter()]);
     eventually(&world, || row_titled(&world, &client, "Weir level"));
+    bodies_checked(&world);
+    eventually(&world, || {
+        (filed_where(&world, "Build 2231 passed").map(|(role, _)| role)
+            == Some(postio_model::MailboxRole::Archive))
+        .then_some(())
+    });
 
     assert_eq!(
         filed_where(&world, "Build 2231 passed"),
@@ -4501,6 +4507,12 @@ fn focus_mode_announces_no_arrival_it_filtered_or_held() {
         &[notification(), newsletter, letter()],
     );
     let letter = eventually(&world, || row_titled(&world, &client, "Weir level"));
+    bodies_checked(&world);
+    eventually(&world, || {
+        (filed_where(&world, "Build 2231 passed").map(|(role, _)| role)
+            == Some(postio_model::MailboxRole::Archive))
+        .then_some(())
+    });
     assert_eq!(
         filed_where(&world, "Build 2231 passed").map(|(role, _)| role),
         Some(postio_model::MailboxRole::Archive),
@@ -4521,6 +4533,33 @@ fn focus_mode_announces_no_arrival_it_filtered_or_held() {
         vec![letter],
         "only the letter reached Focus's inbox"
     );
+}
+
+fn bodies_checked(world: &World) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let unchecked: Vec<MessageId> = postio_storage::sql::all(
+            &connection,
+            "SELECT id FROM messages WHERE validation_checked_at IS NULL",
+            (),
+            |row| Ok(MessageId::new(postio_storage::sql::RowExt::col(row, 0)?)),
+        )
+        .await
+        .expect("a read");
+        let messages = MessageRepository::new(&connection);
+        for message in unchecked {
+            messages
+                .set_validation(message, None, jiff::Timestamp::now())
+                .await
+                .expect("checked");
+        }
+    });
+    let wiring = world.host().wiring();
+    world.rt.block_on(crate::maintenance::resume_deferred(
+        &wiring.database,
+        &wiring.filing,
+        &wiring.events,
+    ));
 }
 
 pub(crate) fn filed_elsewhere(world: &World, from: &str, subject: &str) -> MessageId {
@@ -6147,5 +6186,43 @@ fn a_form_that_needs_a_message_not_here_is_refused_and_nothing_is_fetched() {
         (mock.body_fetches(), mock.header_fetches()),
         before,
         "nothing was fetched"
+    );
+}
+
+fn validation_of(world: &World, message: MessageId) -> (Option<String>, bool) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let row = MessageRepository::new(&connection)
+            .get(message)
+            .await
+            .expect("a read")
+            .expect("the message");
+        (row.validation_code, row.validation_checked_at.is_some())
+    })
+}
+
+#[test]
+fn the_body_stage_catches_up_a_code_already_in_the_store() {
+    let world = World::new();
+    let coded = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Your verification code is 483920. It expires in 10 minutes.",
+        |_| {},
+    );
+    let ordinary = letter_from_tove(&world, saturday_noon(), "Lunch is at noon.", |_| {});
+    assert_eq!(validation_of(&world, coded), (None, false));
+    assert_eq!(validation_of(&world, ordinary), (None, false));
+
+    focus_caught_up(&world);
+
+    assert_eq!(
+        validation_of(&world, coded),
+        (Some("483920".to_owned()), true)
+    );
+    assert_eq!(
+        validation_of(&world, ordinary),
+        (None, true),
+        "a body without a code is still checked"
     );
 }

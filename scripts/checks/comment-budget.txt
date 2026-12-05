@@ -28,7 +28,7 @@ postio-search 154
 postio-session 701
 postio-signature 19
 postio-smtp 167
-postio-storage 1426
+postio-storage 1425
 postio-storyboard 67
 postio-sync 782
 postio-test-support 50

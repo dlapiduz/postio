@@ -33,23 +33,50 @@ impl FilingPass for ReplyWakes {
         // A muted thread's replies are archived first and wake no snooze.
         let filed = &super::mute::archive_muted(transaction, filed).await?[..];
         let effects = self.inner.file(transaction, filed).await?;
-        let threads = waking(filed);
-        if !threads.is_empty() {
-            // Not an error to the filing: the arrivals are filed all the same.
-            match MessageRepository::new(transaction)
-                .unsnooze_threads(&threads)
-                .await
-            {
-                Ok(woken) if woken > 0 => {
-                    tracing::debug!(woken, "a reply ended a snooze");
-                }
-                Ok(_) => {}
-                Err(error) => {
-                    tracing::warn!(%error, "a reply could not end a snooze: {error}");
-                }
-            }
-        }
+        wake(transaction, filed).await;
         Ok(effects)
+    }
+
+    async fn sweep(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        let filed = &super::mute::archive_muted(transaction, filed).await?[..];
+        let effects = self.inner.sweep(transaction, filed).await?;
+        wake(transaction, filed).await;
+        Ok(effects)
+    }
+
+    async fn resume(
+        &self,
+        transaction: &Connection,
+        now: jiff::Timestamp,
+    ) -> Result<FilingEffects, SyncError> {
+        let accounts = super::mute::resume_muted(transaction).await?;
+        let mut effects = self.inner.resume(transaction, now).await?;
+        effects.accounts.extend(accounts);
+        Ok(effects)
+    }
+}
+
+async fn wake(transaction: &Connection, filed: &[FiledMessage<'_>]) {
+    let threads = waking(filed);
+    if threads.is_empty() {
+        return;
+    }
+    // Not an error to the filing: the arrivals are filed all the same.
+    match MessageRepository::new(transaction)
+        .unsnooze_threads(&threads)
+        .await
+    {
+        Ok(woken) if woken > 0 => {
+            tracing::debug!(woken, "a reply ended a snooze");
+        }
+        Ok(_) => {}
+        Err(error) => {
+            tracing::warn!(%error, "a reply could not end a snooze: {error}");
+        }
     }
 }
 

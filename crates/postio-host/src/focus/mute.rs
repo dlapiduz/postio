@@ -7,17 +7,26 @@
 use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, ThreadId};
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
-use postio_storage::repository::{IdentityRepository, MailboxRepository, ThreadRepository};
+use postio_storage::repository::{
+    IdentityRepository, MailboxRepository, MessageRepository, ThreadRepository,
+};
 use postio_sync::{FiledMessage, SyncError};
 use std::collections::{BTreeMap, BTreeSet};
+
+const RESUME_BATCH: u32 = 200;
+
+struct Archived<'a> {
+    rest: Vec<FiledMessage<'a>>,
+    accounts: BTreeSet<AccountId>,
+}
 
 /// A failure leaves the person's mail in the inbox: logged by count, and the batch goes on.
 pub(crate) async fn archive_muted<'a>(
     transaction: &Connection,
     filed: &[FiledMessage<'a>],
 ) -> Result<Vec<FiledMessage<'a>>, SyncError> {
-    match try_archive(transaction, filed).await {
-        Ok(rest) => Ok(rest),
+    match try_archive(transaction, filed, false).await {
+        Ok(archived) => Ok(archived.rest),
         Err(error) => {
             tracing::warn!(%error, "muted replies could not be archived: {error}");
             Ok(filed.to_vec())
@@ -25,24 +34,72 @@ pub(crate) async fn archive_muted<'a>(
     }
 }
 
+pub(crate) async fn resume_muted(
+    transaction: &Connection,
+) -> Result<BTreeSet<AccountId>, SyncError> {
+    let mut accounts = BTreeSet::new();
+    let mut after = None;
+    let mailboxes = MailboxRepository::new(transaction);
+    loop {
+        let ids = MessageRepository::new(transaction)
+            .auto_filing_resume_after(after, RESUME_BATCH)
+            .await?;
+        if ids.is_empty() {
+            return Ok(accounts);
+        }
+        after = ids.last().copied();
+        let mut rows = Vec::with_capacity(ids.len());
+        let mut roles = Vec::with_capacity(ids.len());
+        for id in &ids {
+            let Some(row) = MessageRepository::new(transaction).get(*id).await? else {
+                continue;
+            };
+            let role = mailboxes
+                .get(row.mailbox_id)
+                .await?
+                .map_or(MailboxRole::Regular, |mailbox| mailbox.role);
+            roles.push(role);
+            rows.push(row);
+        }
+        let filed: Vec<FiledMessage<'_>> = rows
+            .iter()
+            .zip(&roles)
+            .map(|(row, role)| FiledMessage {
+                message: row,
+                thread: row.thread_id,
+                role: *role,
+            })
+            .collect();
+        let archived = try_archive(transaction, &filed, true).await?;
+        accounts.extend(archived.accounts);
+    }
+}
+
 async fn try_archive<'a>(
     transaction: &Connection,
     filed: &[FiledMessage<'a>],
-) -> Result<Vec<FiledMessage<'a>>, postio_storage::Error> {
+    resumed: bool,
+) -> Result<Archived<'a>, postio_storage::Error> {
     let mut threads: Vec<ThreadId> = filed
         .iter()
         .filter(|message| message.role == MailboxRole::Inbox)
         .filter_map(|message| message.thread)
         .collect();
     if threads.is_empty() {
-        return Ok(filed.to_vec());
+        return Ok(Archived {
+            rest: filed.to_vec(),
+            accounts: BTreeSet::new(),
+        });
     }
     threads.sort_unstable();
     threads.dedup();
     let repository = ThreadRepository::new(transaction);
     let muted = repository.muted(&threads).await?;
     if muted.is_empty() {
-        return Ok(filed.to_vec());
+        return Ok(Archived {
+            rest: filed.to_vec(),
+            accounts: BTreeSet::new(),
+        });
     }
 
     let own: BTreeSet<String> = IdentityRepository::new(transaction)
@@ -62,6 +119,12 @@ async fn try_archive<'a>(
             rest.push(*message);
             continue;
         };
+        if message.message.validation_code.is_some()
+            || (message.message.auto_filing_pending && !resumed)
+        {
+            rest.push(*message);
+            continue;
+        }
         if addressed_to_you_alone(message.message, &own) {
             rest.push(*message);
             continue;
@@ -110,7 +173,8 @@ async fn try_archive<'a>(
         threads = counted.len(),
         "replies in muted threads were archived"
     );
-    Ok(rest)
+    let accounts = leaving.keys().map(|(account, _)| *account).collect();
+    Ok(Archived { rest, accounts })
 }
 
 fn addressed_to_you_alone(message: &postio_model::Message, own: &BTreeSet<String>) -> bool {
@@ -144,6 +208,25 @@ mod tests {
                 .lock()
                 .expect("never poisoned")
                 .extend(filed.iter().map(|message| message.message.id));
+            Ok(FilingEffects::default())
+        }
+
+        async fn resume(
+            &self,
+            transaction: &Connection,
+            _now: jiff::Timestamp,
+        ) -> Result<FilingEffects, SyncError> {
+            let messages = MessageRepository::new(transaction);
+            let pending = messages
+                .auto_filing_resume_after(None, 200)
+                .await
+                .expect("a read");
+            for id in pending {
+                messages
+                    .set_auto_filing_pending(id, false)
+                    .await
+                    .expect("settled");
+            }
             Ok(FilingEffects::default())
         }
     }
@@ -250,6 +333,13 @@ mod tests {
                 .expect("filed");
         }
 
+        async fn resumes(&self) -> FilingEffects {
+            self.pass
+                .resume(&self.connection, jiff::Timestamp::now())
+                .await
+                .expect("resumed")
+        }
+
         async fn mailbox_of(&self, message: &Message) -> MailboxId {
             MessageRepository::new(&self.connection)
                 .get(message.id)
@@ -322,6 +412,120 @@ mod tests {
             .expect("a read")
             .expect("stored");
         assert!(!stored.sync.deleted_locally);
+    }
+
+    #[tokio::test]
+    async fn a_reply_waiting_for_its_body_check_is_not_archived() {
+        let scene = a_muted_thread(true).await;
+        let (mut reply, thread) = scene
+            .arrival(
+                "m2",
+                &["m1"],
+                &["ada@example.com", "ben@example.com"],
+                &[],
+                2,
+            )
+            .await;
+        let messages = MessageRepository::new(&scene.connection);
+        messages
+            .set_auto_filing_pending(reply.id, true)
+            .await
+            .expect("deferred");
+        reply = messages
+            .get(reply.id)
+            .await
+            .expect("a read")
+            .expect("stored");
+
+        scene.files(&reply, thread, MailboxRole::Inbox).await;
+
+        assert_eq!(scene.mailbox_of(&reply).await, scene.inbox);
+        assert!(scene.handed_on(&reply), "the ordinary filing pass saw it");
+    }
+
+    #[tokio::test]
+    async fn a_reply_waiting_for_its_body_check_is_archived_when_the_check_completes() {
+        let scene = a_muted_thread(true).await;
+        let (mut reply, thread) = scene
+            .arrival(
+                "m2",
+                &["m1"],
+                &["ada@example.com", "ben@example.com"],
+                &[],
+                2,
+            )
+            .await;
+        let messages = MessageRepository::new(&scene.connection);
+        messages
+            .set_auto_filing_pending(reply.id, true)
+            .await
+            .expect("deferred");
+        reply = messages
+            .get(reply.id)
+            .await
+            .expect("a read")
+            .expect("stored");
+        scene.files(&reply, thread, MailboxRole::Inbox).await;
+        assert_eq!(scene.mailbox_of(&reply).await, scene.inbox);
+
+        messages
+            .set_validation(reply.id, None, jiff::Timestamp::now())
+            .await
+            .expect("checked");
+        let effects = scene.resumes().await;
+
+        let archive = scene.archive.expect("an archive");
+        assert_eq!(scene.mailbox_of(&reply).await, archive);
+        assert_eq!(scene.replies_since().await, Some(1));
+        assert!(
+            effects.accounts.contains(&scene.account),
+            "the host refreshes the account"
+        );
+        assert!(
+            FilterDecisionRepository::new(&scene.connection)
+                .get(reply.id)
+                .await
+                .expect("a read")
+                .is_none(),
+            "mute is the person's word, not a Filtered decision"
+        );
+        let stored = messages
+            .get(reply.id)
+            .await
+            .expect("a read")
+            .expect("stored");
+        assert!(
+            !stored.auto_filing_pending,
+            "the deferred pass clears the flag"
+        );
+    }
+
+    #[tokio::test]
+    async fn a_reply_whose_body_check_found_a_code_is_not_archived() {
+        let scene = a_muted_thread(true).await;
+        let (mut reply, thread) = scene
+            .arrival(
+                "m2",
+                &["m1"],
+                &["ada@example.com", "ben@example.com"],
+                &[],
+                2,
+            )
+            .await;
+        let messages = MessageRepository::new(&scene.connection);
+        messages
+            .set_validation(reply.id, Some("483920"), jiff::Timestamp::now())
+            .await
+            .expect("checked");
+        reply = messages
+            .get(reply.id)
+            .await
+            .expect("a read")
+            .expect("stored");
+
+        scene.files(&reply, thread, MailboxRole::Inbox).await;
+
+        assert_eq!(scene.mailbox_of(&reply).await, scene.inbox, "a code stays");
     }
 
     #[tokio::test]

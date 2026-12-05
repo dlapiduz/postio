@@ -61,6 +61,8 @@ pub(super) fn spawn(
     let events = inner.hub.subscribe("focus:body-stage");
     let database = inner.wiring.database.clone();
     let blobs = inner.wiring.blobs.clone();
+    let filing = inner.wiring.filing.clone();
+    let emitted = inner.wiring.events.clone();
     // Re-read per batch so a stopped kind or a changed model reaches the next message.
     let corrections = move || {
         let config = config.read().expect("never poisoned");
@@ -76,6 +78,7 @@ pub(super) fn spawn(
             if let Err(error) = catch_up(&database, &blobs, version, &corrections).await {
                 tracing::warn!(%error, "Focus's body stage could not catch up: {error}");
             }
+            crate::maintenance::resume_deferred(&database, &filing, &emitted).await;
             caught_up.store(true, Ordering::Release);
             said.notify_one();
             let Some(events) = events else {
@@ -103,18 +106,46 @@ pub(super) fn spawn(
                 }
                 landed.sort_unstable();
                 landed.dedup();
-                if let Err(error) =
-                    landed_bodies(&database, &blobs, &landed, version, &corrections).await
-                {
-                    tracing::warn!(
-                        bodies = landed.len(),
-                        %error,
-                        "Focus's body stage could not classify what landed: {error}"
-                    );
+                match landed_bodies(&database, &blobs, &landed, version, &corrections).await {
+                    Ok(()) => {
+                        crate::maintenance::resume_deferred(&database, &filing, &emitted).await;
+                    }
+                    Err(error) => {
+                        tracing::warn!(
+                            bodies = landed.len(),
+                            %error,
+                            "Focus's body stage could not classify what landed: {error}"
+                        );
+                    }
                 }
             }
         })
         .abort_handle()
+}
+
+async fn validation_of(connection: &Checkout, message: MessageId) -> Option<Option<String>> {
+    let row = MessageRepository::new(connection)
+        .get(message)
+        .await
+        .ok()??;
+    if row.validation_checked_at.is_some() {
+        return None;
+    }
+    let stored = MessageRepository::new(connection)
+        .body(message)
+        .await
+        .ok()??;
+    let body = MessageBody {
+        text: stored.text,
+        html: stored.html,
+    };
+    let subject = row.subject;
+    let code = tokio::task::spawn_blocking(move || {
+        postio_body::validation_code(subject.as_deref(), &body)
+    })
+    .await
+    .ok()?;
+    Some(code)
 }
 
 fn note(landed: &mut Vec<MessageId>, event: &postio_core::Event) {
@@ -202,6 +233,7 @@ async fn classify(
     let mut bounced = Vec::new();
     let mut noticed = Vec::new();
     let mut lines = Vec::new();
+    let mut validation_codes = Vec::new();
     // Whether to read signatures and forwarding headers; read once per batch.
     let suggestions = postio_storage::repository::ContactSuggestionRepository::new(connection)
         .get()
@@ -229,6 +261,9 @@ async fn classify(
     for &message in batch {
         if let Some(line) = own_line_of(connection, message).await {
             lines.push((message, line));
+        }
+        if let Some(code) = validation_of(connection, message).await {
+            validation_codes.push((message, code));
         }
     }
     for &message in batch {
@@ -265,6 +300,11 @@ async fn classify(
         for (message, line) in &lines {
             MessageRepository::new(&transaction)
                 .set_own_line(*message, line)
+                .await?;
+        }
+        for (message, code) in &validation_codes {
+            MessageRepository::new(&transaction)
+                .set_validation(*message, code.as_deref(), now)
                 .await?;
         }
         let written = MarkerRepository::new(&transaction);
