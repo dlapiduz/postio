@@ -21,6 +21,9 @@ pub struct FilingEffects {
     pub filtered: Vec<MessageId>,
     pub held: Vec<MessageId>,
     pub blocked: Vec<MessageId>,
+    /// Arrivals left in the inbox pending a body check; not announced as new mail until the
+    /// automatic decision resolves.
+    pub deferred: Vec<MessageId>,
 }
 
 /// Called inside the pass's write transaction, once per write unit that filed something new.
@@ -33,6 +36,17 @@ pub trait FilingPass: Send + Sync + std::fmt::Debug {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError>;
+
+    /// Applies the automatic decisions `file` deferred while the arrivals' bodies were checked.
+    /// Only the deferred decision applies: explicit user rules already ran. The default is for a
+    /// pass that defers nothing.
+    async fn resume_deferred(
+        &self,
+        _transaction: &Connection,
+        _filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        Ok(FilingEffects::default())
+    }
 }
 
 /// Runs `pass` in a scope of its own inside `transaction`. Errors never lose mail (ADR 0008 Q6,

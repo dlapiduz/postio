@@ -801,6 +801,16 @@ async fn offered_after_a_restart(local: &Local) -> usize {
     backfill.progress().pending
 }
 
+async fn validation_check(local: &Local, id: MessageId) -> (Option<String>, bool) {
+    let state = MessageRepository::new(&local.connection)
+        .validation_filing_states(&[id])
+        .await
+        .expect("state")
+        .remove(&id)
+        .expect("stored");
+    (state.validation_code, state.checked_at.is_some())
+}
+
 #[tokio::test]
 async fn a_body_the_server_refuses_is_remembered_across_a_restart() {
     let backend = server(1).await;
@@ -825,6 +835,11 @@ async fn a_body_the_server_refuses_is_remembered_across_a_restart() {
         messages.get(id).await.unwrap().unwrap().sync.body_state,
         BodyState::HeadersOnly,
         "the headers stay readable"
+    );
+    assert_eq!(
+        validation_check(&local, id).await,
+        (None, true),
+        "a definitive refusal releases the deferred automatic filing"
     );
 }
 
@@ -869,6 +884,11 @@ async fn a_dropped_connection_is_never_charged_to_the_message() {
             .expect("read"),
         "bytes that stop short are a bad link, not a bad message"
     );
+    assert_eq!(
+        validation_check(&local, id).await,
+        (None, false),
+        "a dropped link is retried, not released"
+    );
     assert_eq!(offered_after_a_restart(&local).await, 1);
 }
 
@@ -888,6 +908,11 @@ async fn a_timeout_is_never_charged_to_the_message() {
             .body_failed(id)
             .await
             .expect("read")
+    );
+    assert_eq!(
+        validation_check(&local, id).await,
+        (None, false),
+        "a timeout is retried, not released"
     );
     assert_eq!(offered_after_a_restart(&local).await, 1);
 }

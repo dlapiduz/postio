@@ -619,6 +619,7 @@ async fn incremental(
             filed_away.extend(effects.filtered);
             filed_away.extend(effects.held);
             filed_away.extend(effects.blocked);
+            filed_away.extend(effects.deferred);
             initial::unit_wrote(slice.len(), held);
             // One real yield per unit, as in `initial.rs`, or a pass whose awaits come back `Ready`
             // cannot be interrupted.

@@ -230,6 +230,42 @@ async fn the_known_answer_corpus_is_filed_as_written_down_and_no_guarded_mail_is
     };
     assert_eq!(arrived.len(), corpus.len(), "every message arrived");
 
+    // The body stage's check lands after arrival, then resumes the deferred automatic filing.
+    let messages = MessageRepository::new(&connection);
+    let now = jiff::Timestamp::now();
+    for id in messages
+        .auto_filing_pending_ids(500)
+        .await
+        .expect("pending")
+    {
+        messages
+            .set_validation_code(id, None, now)
+            .await
+            .expect("checked");
+    }
+    let mut stored_rows = Vec::new();
+    for id in messages
+        .pending_validation_filings(500)
+        .await
+        .expect("pending")
+    {
+        stored_rows.push(messages.get(id).await.expect("a read").expect("stored"));
+    }
+    let rows: Vec<postio_sync::FiledMessage<'_>> = stored_rows
+        .iter()
+        .map(|stored| postio_sync::FiledMessage {
+            message: stored,
+            thread: stored.thread_id,
+            role: MailboxRole::Inbox,
+        })
+        .collect();
+    let filing = FocusFiling::from_config(&config.focus);
+    postio_storage::transaction(&connection, |transaction| async move {
+        postio_sync::FilingPass::resume_deferred(&filing, &transaction, &rows).await
+    })
+    .await
+    .expect("resumed");
+
     let mailboxes = MailboxRepository::new(&connection);
     let decisions = FilterDecisionRepository::new(&connection);
     let mut wrong = Vec::new();

@@ -2,7 +2,8 @@
 //! then holds it under its digest or archives it with the move queued.
 //! A user-written rule wins over a guessed reason. With no Archive folder, filtered mail stays in
 //! the inbox so the decision and the list agree.
-//! At most four statements per arrival; a message no rule would act on costs no read.
+//! At most four statements per arrival plus one per batch for the body-check gate; a message no
+//! rule would act on costs no read.
 
 use postio_classify::{Digests, Facts, Layer, Outcome, ReasonKind, Rules, Senders};
 use postio_config::{FocusConfig, FocusFilter};
@@ -11,8 +12,8 @@ use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{
     CorrespondentRepository, DigestRepository, FilterDecision, FilterDecisionRepository,
-    FilterLayer, FilterReason, IdentityRepository, MailboxRepository, ReminderRepository,
-    ThreadRepository,
+    FilterLayer, FilterReason, IdentityRepository, MailboxRepository, MessageRepository,
+    ReminderRepository, ThreadRepository,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -128,6 +129,7 @@ impl FocusFiling {
             ThreadRepository::explain_took_part().to_owned(),
             MailboxRepository::explain_by_role(),
             ReminderRepository::explain_standing_on(2),
+            MessageRepository::explain_validation_filing_states(1),
         ]
     }
 
@@ -202,6 +204,16 @@ struct Plan<'m> {
     blocks: Vec<&'m postio_model::Message>,
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
+    /// Automatic candidates left in the inbox because the body check has not completed.
+    deferred: Vec<&'m postio_model::Message>,
+}
+
+/// Whether the plan is for new arrivals or a sweep of what is already in the inbox. Only an
+/// arrival may be deferred; a sweep simply leaves an unchecked or code-carrying message alone.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Arrival,
+    Sweep,
 }
 
 impl FocusFiling {
@@ -223,7 +235,7 @@ impl FocusFiling {
         connection: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<Vec<MessageId>, SyncError> {
-        let plan = self.plan(connection, filed).await?;
+        let plan = self.plan(connection, filed, Mode::Sweep).await?;
         Ok(plan
             .blocks
             .iter()
@@ -250,7 +262,7 @@ impl FocusFiling {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
-        let plan = self.plan(transaction, filed).await?;
+        let plan = self.plan(transaction, filed, Mode::Sweep).await?;
         self.carry_out(transaction, plan, false, jiff::Timestamp::now())
             .await
     }
@@ -259,10 +271,12 @@ impl FocusFiling {
         &self,
         transaction: &Connection,
         filed: &[FiledMessage<'m>],
+        mode: Mode,
     ) -> Result<Plan<'m>, SyncError> {
         let mut own: Option<Arc<BTreeSet<String>>> = None;
         let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
         let mut plan = Plan::default();
+        let mut automatic: Vec<(&'m postio_model::Message, Decided, MailboxId)> = Vec::new();
         for message in filed {
             if self.blocks(message.message) {
                 plan.blocks.push(message.message);
@@ -274,21 +288,29 @@ impl FocusFiling {
                 plan.holds.push((message.message.id, rule));
                 continue;
             }
-            let decided = match self.filtered_out_by(message.message) {
-                Some(name) => Decided {
-                    reason: FilterReason::Chosen,
-                    source: Some(name.to_owned()),
-                    layer: FilterLayer::Contact,
-                },
-                None => {
-                    let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
-                        continue;
-                    };
+            let explicit = self.filtered_out_by(message.message);
+            if explicit.is_none() && outcome.filter.as_ref().is_none_or(|_| !self.filtering) {
+                continue;
+            }
+            let (decided, automatic_decision) = match explicit {
+                Some(name) => (
                     Decided {
-                        reason: stored_reason(reason.kind),
-                        source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
-                        layer: stored_layer(reason.layer),
-                    }
+                        reason: FilterReason::Chosen,
+                        source: Some(name.to_owned()),
+                        layer: FilterLayer::Contact,
+                    },
+                    false,
+                ),
+                None => {
+                    let reason = outcome.filter.expect("checked above");
+                    (
+                        Decided {
+                            reason: stored_reason(reason.kind),
+                            source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
+                            layer: stored_layer(reason.layer),
+                        },
+                        true,
+                    )
                 }
             };
             let account = message.message.account_id;
@@ -309,9 +331,50 @@ impl FocusFiling {
             if message.message.mailbox_id == archive {
                 continue;
             }
-            plan.filings.push((message.message, decided, archive));
+            if automatic_decision {
+                automatic.push((message.message, decided, archive));
+            } else {
+                plan.filings.push((message.message, decided, archive));
+            }
         }
+        self.gate_automatic(transaction, &mut plan, automatic, mode)
+            .await?;
         Ok(plan)
+    }
+
+    /// A guessed reason waits for the body check: a stored code is never filed automatically, an
+    /// unchecked body defers an arrival (a sweep just leaves it), and a checked body files.
+    /// Explicit user rules never reach this gate.
+    async fn gate_automatic<'m>(
+        &self,
+        transaction: &Connection,
+        plan: &mut Plan<'m>,
+        automatic: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
+        mode: Mode,
+    ) -> Result<(), SyncError> {
+        if automatic.is_empty() {
+            return Ok(());
+        }
+        let ids: Vec<MessageId> = automatic.iter().map(|(message, _, _)| message.id).collect();
+        let states = MessageRepository::new(transaction)
+            .validation_filing_states(&ids)
+            .await?;
+        for (message, decided, archive) in automatic {
+            let state = states.get(&message.id);
+            if state.is_some_and(|state| state.validation_code.is_some()) {
+                continue;
+            }
+            if !state.is_some_and(|state| state.checked_at.is_some()) {
+                if mode == Mode::Arrival {
+                    plan.deferred.push(message);
+                }
+                // Leave it in the inbox. The caller's `file` records the deferral; a sweep only
+                // previews/leaves it.
+                continue;
+            }
+            plan.filings.push((message, decided, archive));
+        }
+        Ok(())
     }
 
     /// One move is queued per folder left, as a multi-select archive does.
@@ -384,6 +447,9 @@ impl FocusFiling {
                 .push(message.id);
             effects.filtered.push(message.id);
         }
+        for message in &plan.deferred {
+            effects.deferred.push(message.id);
+        }
         // Queued before the moves so the server moves messages that already say why (#2076).
         for ((account, reason), messages) in &marking {
             actions::mark_filtered(transaction, *account, messages, Some(*reason), now).await?;
@@ -399,6 +465,12 @@ impl FocusFiling {
             )
             .await?;
         }
+        if holding {
+            let messages = MessageRepository::new(transaction);
+            for message in plan.deferred {
+                messages.set_auto_filing_pending(message.id, true).await?;
+            }
+        }
         Ok(effects)
     }
 }
@@ -411,7 +483,7 @@ impl FilingPass for FocusFiling {
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
         let now = jiff::Timestamp::now();
-        let plan = self.plan(transaction, filed).await?;
+        let plan = self.plan(transaction, filed, Mode::Arrival).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
         if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
@@ -421,6 +493,76 @@ impl FilingPass for FocusFiling {
                 filtered = effects.filtered.len(),
                 held = effects.held.len(),
                 "Focus filed arrivals"
+            );
+        }
+        Ok(effects)
+    }
+
+    /// The state is re-read inside the transaction: the body check may have landed since the
+    /// caller picked the batch. The flag clears exactly once per pending row — a stored code, a
+    /// rule that no longer fires, a missing Archive or a move out of the inbox all settle the
+    /// deferral — and only the automatic decision is reconsidered; explicit rules already ran.
+    async fn resume_deferred(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+    ) -> Result<FilingEffects, SyncError> {
+        let now = jiff::Timestamp::now();
+        let messages = MessageRepository::new(transaction);
+        let ids: Vec<MessageId> = filed.iter().map(|message| message.message.id).collect();
+        let states = messages.validation_filing_states(&ids).await?;
+        let mut own: Option<Arc<BTreeSet<String>>> = None;
+        let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
+        let mut plan = Plan::default();
+        let mut settle: Vec<MessageId> = Vec::new();
+        for message in filed {
+            let Some(state) = states.get(&message.message.id) else {
+                continue;
+            };
+            if !state.auto_filing_pending || state.checked_at.is_none() {
+                continue;
+            }
+            settle.push(message.message.id);
+            if state.validation_code.is_some() || !state.in_inbox {
+                continue;
+            }
+            let outcome = self.decide(transaction, message, &mut own).await?;
+            let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
+                continue;
+            };
+            let account = message.message.account_id;
+            let archive = match archives.get(&account) {
+                Some(archive) => *archive,
+                None => {
+                    let archive = MailboxRepository::new(transaction)
+                        .by_role(account, MailboxRole::Archive)
+                        .await?
+                        .map(|mailbox| mailbox.id);
+                    archives.insert(account, archive);
+                    archive
+                }
+            };
+            let Some(archive) = archive.filter(|archive| *archive != state.mailbox_id) else {
+                continue;
+            };
+            plan.filings.push((
+                message.message,
+                Decided {
+                    reason: stored_reason(reason.kind),
+                    source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
+                    layer: stored_layer(reason.layer),
+                },
+                archive,
+            ));
+        }
+        let effects = self.carry_out(transaction, plan, false, now).await?;
+        for id in settle {
+            messages.set_auto_filing_pending(id, false).await?;
+        }
+        if !effects.filtered.is_empty() {
+            tracing::debug!(
+                filtered = effects.filtered.len(),
+                "Focus filed deferred arrivals"
             );
         }
         Ok(effects)
