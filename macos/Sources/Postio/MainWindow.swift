@@ -327,14 +327,14 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     static let compose = MainToolbarLayout.compose
     static let sync = MainToolbarLayout.sync
     static let search = MainToolbarLayout.search
-    static let back = NSToolbarItem.Identifier("postio.results.back")
-    static let query = NSToolbarItem.Identifier("postio.results.query")
-    static let save = NSToolbarItem.Identifier("postio.results.save")
+    static let back = MainToolbarLayout.back
+    static let query = MainToolbarLayout.query
+    static let save = MainToolbarLayout.save
 
     static let sections = MainToolbarLayout.sections
 
     static let inboxItems = MainToolbarLayout.inboxItems
-    static let resultsItems: [NSToolbarItem.Identifier] = [back, query, save]
+    static let resultsItems = MainToolbarLayout.resultsItems
 
     private var showingResults = false
     private lazy var queryBox: ResultsQueryBox = makeQueryBox()
@@ -608,7 +608,9 @@ private struct SaveSearchButton: View {
             .padding(.leading, 10)
             .padding(.trailing, 8)
             .frame(height: 30)
-            .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(.separator, lineWidth: 1))
+            .overlay(
+                RoundedRectangle(cornerRadius: 7)
+                    .strokeBorder(.separator, lineWidth: ToolbarGlass.isDrawn ? 0 : 1))
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)

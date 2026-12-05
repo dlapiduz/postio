@@ -337,7 +337,8 @@ public final class ResultsQueryBox: NSView {
     public override func updateLayer() {
         chrome.apply(
             to: layer, appearance: effectiveAppearance, ringed: ringed, radius: 8,
-            fill: .textBackgroundColor, hairline: 1)
+            fill: ringed || !ToolbarGlass.isDrawn ? .textBackgroundColor : .clear,
+            hairline: ToolbarGlass.isDrawn ? 0 : 1)
     }
 
     public override func viewDidChangeEffectiveAppearance() {

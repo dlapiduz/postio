@@ -348,4 +348,25 @@ import Testing
         #expect(items[syncAt + 1] == .space, "macOS 26+ only groups items with nothing between them")
     }
 
+    @Test func theResultsBarsBackQueryAndSaveEachHaveTheirOwnCapsule() {
+        let items = MainToolbarLayout.resultsItems
+        let controls = [MainToolbarLayout.back, MainToolbarLayout.query, MainToolbarLayout.save]
+        let at = controls.compactMap { items.firstIndex(of: $0) }
+        #expect(at.count == controls.count, "back, query and save are all in the results bar")
+        for (left, right) in zip(at, at.dropFirst()) {
+            #expect(right == left + 2 && items[left + 1] == .space, "a space between neighbours keeps them apart")
+        }
+    }
+
+    @Test(.enabled(if: ToolbarGlass.isDrawn))
+    func atRestOnGlassTheResultsQueryHasNoBoxInsideItsCapsule() {
+        let box = ResultsQueryBox()
+        box.updateLayer()
+        #expect(box.layer?.backgroundColor?.alpha ?? 0 == 0, "no fill of its own inside the capsule")
+        #expect(box.layer?.borderWidth == 0, "no outline of its own inside the capsule")
+
+        box.editing = true
+        box.updateLayer()
+        #expect(box.layer?.borderWidth == SearchFieldChrome.ringWidth, "editing, it still rings")
+    }
 }
