@@ -234,8 +234,6 @@ import Testing
         Self.expectRightEdge(of: box, at: after, in: window)
     }
 
-    /// The design's 12 from the window's edge; on glass the toolbar places the capsule, and the
-    /// field fills it so the ring traces it.
     static func expectRightEdge(of box: ToolbarSearchBox, at field: CGRect, in window: NSWindow) {
         if ToolbarGlass.isDrawn {
             #expect(box.frameView.frame == box.bounds, "the field is its capsule, with no gap inside it")

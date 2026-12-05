@@ -18,8 +18,7 @@ public final class ToolbarSearchBox: NSView {
     private var magnifierLeading: NSLayoutConstraint?
     private var trailingInset: NSLayoutConstraint?
 
-    /// On glass the frame is the toolbar's capsule (36 tall, no room kept for a halo), so the ring
-    /// traces it; the magnifier and keycap then sit 12 pt inside both of its ends.
+    /// On glass the frame is the toolbar's capsule (36 tall, no halo room), so the ring traces it.
     public static var restingHeight: CGFloat { ToolbarGlass.isDrawn ? 36 : 28 }
     public static var openHeight: CGFloat { ToolbarGlass.isDrawn ? 36 : 34 }
     public static var inset: CGFloat { ToolbarGlass.isDrawn ? 0 : SearchFieldChrome.haloWidth }
@@ -122,8 +121,7 @@ public final class ToolbarSearchBox: NSView {
     }
 
     /// Lays the toolbar out, reads where it put the item, and takes up the difference inside it;
-    /// the toolbar's room does not depend on the item's width, so one correction holds. Not on
-    /// glass: the capsule is drawn round the whole item, and a gap inside it would show.
+    /// one correction holds. Not on glass: the capsule wraps the item, and a gap inside it shows.
     public func keepRightEdge() {
         guard !ToolbarGlass.isDrawn, let window, let trailingInset else { return }
         let frame = window.contentView?.superview
