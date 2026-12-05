@@ -6,30 +6,27 @@
 # appends its own `-B <sysroot>/.../gcc-ld -fuse-ld=lld` even with `-C linker-flavor=gcc`. gcc
 # honours the LAST `-fuse-ld`, so `"$@"` goes first and ours last. Verify with `readelf -p .comment
 # <binary>`, which names the linker that actually ran. The no-mold path needs nothing: `"$@"`
-# already selects lld. Fail open, like `scripts/rustc-wrapper.sh` and `scripts/cc-wrapper.sh`. Test
-# binaries are stripped, and only those: close to a third is the symbol table (`ffi_suite` 124 MB to
-# 85 MB) and nothing reads it but a RUST_BACKTRACE dump. `POSTIO_KEEP_SYMBOLS=1` keeps them. Done
-# here, not `[profile.test] strip`, which gives every crate a second build. A test binary is one
-# built with `CARGO_TARGET_TMPDIR` set or linking libtest. On macOS this is also the linker, for the
-# strip alone: ld64 cannot drop global symbols, so `strip` runs after the link and re-signs (Apple
-# silicon requires it).
+# already selects lld. Fail open, like `scripts/rustc-wrapper.sh` and `scripts/cc-wrapper.sh`. Every
+# executable is stripped: a third to a half is the symbol table (`ffi_suite` 124 MB to 85 MB) and
+# only a backtrace, profiler or debugger reads it; `POSTIO_KEEP_SYMBOLS=1` keeps it for those. Done
+# here, not in a profile's `strip`, which rebuilds every unit. A shared library keeps its symbols:
+# rustc finds a proc macro by them and the bindings generator reads the cdylib's. On macOS this is
+# also the linker, for the strip alone: ld64 cannot drop global symbols, so `strip` runs after the
+# link and re-signs (Apple silicon requires it).
 set -euo pipefail
 
-test_binary=0
+strip_output=0
 if [ "${POSTIO_KEEP_SYMBOLS:-0}" != 1 ]; then
-    if [ -n "${CARGO_TARGET_TMPDIR:-}" ]; then
-        test_binary=1
-    else
-        for arg in "$@"; do
-            case "$arg" in
-                */libtest-*.rlib) test_binary=1; break ;;
-            esac
-        done
-    fi
+    strip_output=1
+    for arg in "$@"; do
+        case "$arg" in
+            -shared|-dynamiclib) strip_output=0; break ;;
+        esac
+    done
 fi
 
 if [ "$(uname -s)" = Darwin ]; then
-    if [ "$test_binary" = 0 ]; then
+    if [ "$strip_output" = 0 ]; then
         exec cc "$@"
     fi
     output=""
@@ -47,7 +44,7 @@ if [ "$(uname -s)" = Darwin ]; then
     exit 0
 fi
 
-if [ "$test_binary" = 1 ]; then
+if [ "$strip_output" = 1 ]; then
     set -- "$@" -Wl,--strip-all
 fi
 

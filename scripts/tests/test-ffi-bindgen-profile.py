@@ -35,7 +35,7 @@ CARGO_STUB = """#!/usr/bin/env bash
 printf '%s\\n' "$*" >> "$STUB_DIR/cargo-args"
 profile=debug
 for arg in "$@"; do [ "$arg" = --release ] && profile=release; done
-if [ "$1" = build ]; then
+if [ "$1" = rustc ] && [[ " $* " == *cdylib* ]]; then
     mkdir -p "$CARGO_TARGET_DIR/$profile"
     touch "$CARGO_TARGET_DIR/$profile/libpostio_ffi.so"
 fi
@@ -75,7 +75,7 @@ def generate(*args: str) -> tuple[int, list[str], str]:
 
 def main() -> int:
     status, calls, err = generate("--release")
-    builds = [c for c in calls if c.startswith("build")]
+    builds = [c for c in calls if c.startswith("rustc")]
     runs = [c for c in calls if c.startswith("run")]
     case("--release generates", status == 0, f"exit {status}: {err}")
     case("--release builds the library in release, and nothing in debug",

@@ -7,11 +7,6 @@ license.workspace = true
 repository.workspace = true
 publish = false
 
-# `staticlib` is what the macOS app links; `cdylib` is what `uniffi-bindgen` reads metadata from;
-# `lib` keeps it an ordinary dependency for tests.
-[lib]
-crate-type = ["lib", "staticlib", "cdylib"]
-
 [features]
 # A feature, not always-on: an in-RAM store is not a mode to reach by accident.
 testing = ["dep:tempfile", "dep:serde", "dep:toml", "postio-storage/test-support"]

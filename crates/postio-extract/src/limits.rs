@@ -203,6 +203,7 @@ mod tests {
         assert_eq!(budget.push(Location::Line(1), "late"), Err(Limit::Time));
     }
 
+    #[cfg(feature = "ooxml")]
     #[test]
     fn an_entry_that_inflates_too_well_is_stopped() {
         let limits = Limits::default();
@@ -213,6 +214,7 @@ mod tests {
         assert_eq!(guarded.tripped, Some(Limit::Ratio));
     }
 
+    #[cfg(feature = "ooxml")]
     #[test]
     fn an_entry_larger_than_the_limit_is_stopped() {
         let limits = Limits {

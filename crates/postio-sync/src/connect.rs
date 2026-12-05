@@ -115,7 +115,8 @@ impl Link {
         matches!(self, Self::Online { .. })
     }
 
-    pub fn recovers_on_its_own(&self) -> bool {
+    #[cfg(test)]
+    fn recovers_on_its_own(&self) -> bool {
         matches!(self, Self::Waiting { .. } | Self::Online { .. })
     }
 }

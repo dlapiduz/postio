@@ -1,19 +1,21 @@
 #!/usr/bin/env python3
 """Self-test for scripts/linker.sh, the `postio-linker` shim.
 
-A test binary links the crate's whole dependency stack, and close to a third
-of it is the symbol table: `ffi_suite` is 124 MB as linked and 85 MB
-stripped. Nothing reads those symbols but a `RUST_BACKTRACE` dump, and a
-failing test's own message carries its `file:line` as data. So the linker
-strips test binaries, and only those:
+An executable links the crate's whole dependency stack, and a third to a
+half of it is the symbol table: `ffi_suite` is 124 MB as linked and 85 MB
+stripped. Nothing reads those symbols but a `RUST_BACKTRACE` dump, a profiler
+or a debugger, and a panic's own message carries its `file:line` as data. So
+the linker strips every executable (test, application, example, build
+script) and nothing else:
 
-  * a test binary is one cargo builds with `CARGO_TARGET_TMPDIR` set (an
-    integration test or bench) or one that links libtest (a unit-test
-    binary); an application or library is linked untouched;
+  * a shared library is linked untouched (`-shared`, `-dynamiclib` on
+    macOS): rustc finds a proc macro by its symbols, and the bindings
+    generator reads the cdylib's;
   * on Linux the linker strips (`-Wl,--strip-all`); on macOS ld64 cannot
     drop global symbols, so `strip` runs on the output after a link that
     succeeded, which is what rustc's own `strip = "symbols"` does there;
-  * `POSTIO_KEEP_SYMBOLS=1` keeps them, for a backtrace with names in it;
+  * `POSTIO_KEEP_SYMBOLS=1` keeps them, for a backtrace or a profile with
+    names in it;
   * mold is still used when present, exactly as before.
 
 The cases run on a fake `cc`, `strip`, `mold` and `uname`, so both platforms
@@ -86,53 +88,43 @@ def link(root: Path, system: str, args: list[str], *, env: dict[str, str] | None
 
 def main() -> int:
     plain = ["main.o", "-o", "/t/deps/postio-1a2b"]
-    unit = ["main.o", "/sysroot/lib/libtest-9f8e7d.rlib", "-o", "/t/deps/postio_core-3c4d"]
-    tmpdir = {"CARGO_TARGET_TMPDIR": "/t/tmp"}
+    shared = ["lib.o", "-shared", "-o", "/t/deps/libpostio_ffi.so"]
+    dylib = ["lib.o", "-dynamiclib", "-o", "/t/deps/libpostio_ffi.dylib"]
 
     with tempfile.TemporaryDirectory() as raw:
         base = Path(raw)
 
-        status, calls = link(base / "l-int", "Linux", plain, env=tmpdir)
-        case("Linux strips an integration test as it links",
+        status, calls = link(base / "l-exe", "Linux", plain)
+        case("Linux strips an executable as it links",
              status == 0 and calls == ["cc " + " ".join(plain) + " -Wl,--strip-all"],
              f"exit {status}, calls {calls}")
 
-        status, calls = link(base / "l-unit", "Linux", unit)
-        case("Linux strips a unit-test binary, known by libtest",
-             calls == ["cc " + " ".join(unit) + " -Wl,--strip-all"],
+        status, calls = link(base / "l-lib", "Linux", shared)
+        case("Linux leaves a shared library its symbols",
+             calls == ["cc " + " ".join(shared)],
              f"calls {calls}")
 
-        status, calls = link(base / "l-app", "Linux", plain)
-        case("Linux links an application untouched",
-             calls == ["cc " + " ".join(plain)],
-             f"calls {calls}")
-
-        status, calls = link(base / "l-mold", "Linux", plain, env=tmpdir, mold=True)
+        status, calls = link(base / "l-mold", "Linux", plain, mold=True)
         case("Linux still links with mold when it is there",
              calls == ["cc " + " ".join(plain) + " -Wl,--strip-all -fuse-ld=mold"],
              f"calls {calls}")
 
-        status, calls = link(base / "d-int", "Darwin", plain, env=tmpdir)
-        case("macOS strips a test binary after the link",
+        status, calls = link(base / "d-exe", "Darwin", plain)
+        case("macOS strips an executable after the link",
              status == 0 and calls == ["cc " + " ".join(plain), "strip /t/deps/postio-1a2b"],
              f"exit {status}, calls {calls}")
 
-        status, calls = link(base / "d-unit", "Darwin", unit)
-        case("macOS strips a unit-test binary, known by libtest",
-             calls == ["cc " + " ".join(unit), "strip /t/deps/postio_core-3c4d"],
+        status, calls = link(base / "d-lib", "Darwin", dylib)
+        case("macOS leaves a dynamic library its symbols",
+             calls == ["cc " + " ".join(dylib)],
              f"calls {calls}")
 
-        status, calls = link(base / "d-app", "Darwin", plain)
-        case("macOS links an application untouched",
-             calls == ["cc " + " ".join(plain)],
-             f"calls {calls}")
-
-        status, calls = link(base / "d-fail", "Darwin", plain, env=tmpdir, cc_status=3)
+        status, calls = link(base / "d-fail", "Darwin", plain, cc_status=3)
         case("a failed link is reported as it failed, and nothing is stripped",
              status == 3 and calls == ["cc " + " ".join(plain)],
              f"exit {status}, calls {calls}")
 
-        keep = {**tmpdir, "POSTIO_KEEP_SYMBOLS": "1"}
+        keep = {"POSTIO_KEEP_SYMBOLS": "1"}
         status, calls = link(base / "l-keep", "Linux", plain, env=keep)
         case("POSTIO_KEEP_SYMBOLS=1 keeps them on Linux",
              calls == ["cc " + " ".join(plain)],

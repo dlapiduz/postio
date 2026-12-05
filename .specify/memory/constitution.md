@@ -115,10 +115,10 @@ satisfy them rather than argue with them. The crate-level rules are in
   first, and the terminal) with IMAP, SMTP, OAuth and one provider preset
   table (ADR 0006). Work outside scope belongs on the roadmap.
 - **No AI in Postio itself.** Postio embeds, bundles, downloads and starts no
-  model or inference engine. A model the user runs on this machine and names
-  in `config.toml` may be used: optional, off until named, local only, never
-  required (a rule-based detector answers without it; spec 007, FR-165 to
-  FR-170). Other AI features are deferred to epic E12.
+  model or inference engine. It may use a model the user runs on this machine
+  and names in `config.toml`: off until named, local only, never required.
+  Its uses (spec 007 FR-165 to FR-170, specs/018-ai-assistance) each have a
+  switch and a path that works without it.
 - **No backwards compatibility.** There are no installs to protect: no shims
   or deprecation paths. Migrations are still written.
 - **One fact, one home.** Cite a rule recorded elsewhere. Decisions go in
@@ -170,4 +170,4 @@ satisfy them rather than argue with them. The crate-level rules are in
   only the maintainer can make is labelled `needs-maintainer`; one an agent
   can make, `needs-architecture`.
 
-**Version**: 1.4.1 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-11-22
+**Version**: 1.5.0 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-11-30
