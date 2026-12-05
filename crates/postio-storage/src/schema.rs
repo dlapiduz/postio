@@ -827,7 +827,7 @@ CREATE INDEX idx_filter_decisions_standing
     // while filing waits on the body check and expiry seeks received time.
     Migration {
         from: stamp(0xe72d_e6b4),
-        to: FINGERPRINT,
+        to: stamp(0x4bc1_ae6b),
         statements: r#"
 ALTER TABLE messages ADD COLUMN validation_code TEXT;
 ALTER TABLE messages ADD COLUMN validation_checked_at INTEGER;
@@ -835,6 +835,18 @@ ALTER TABLE messages ADD COLUMN auto_filing_pending INTEGER NOT NULL DEFAULT 0;
 CREATE INDEX idx_messages_validation_expiry
     ON messages (validation_code, received_at)
     WHERE validation_code IS NOT NULL;
+CREATE INDEX idx_messages_auto_filing_pending
+    ON messages (auto_filing_pending, id);
+"#,
+    },
+    // A person's own move of coded mail is a choice expiry must not override.
+    Migration {
+        from: stamp(0x4bc1_ae6b),
+        to: FINGERPRINT,
+        statements: r#"
+ALTER TABLE messages ADD COLUMN validation_user_moved INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_messages_validation_unchecked
+    ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
 "#,
     },
 ];
@@ -1740,7 +1752,10 @@ CREATE TABLE messages (
     validation_checked_at       INTEGER,
     -- Focus left this arrival in the inbox while its body check decides
     -- whether an automatic filing rule applies.
-    auto_filing_pending         INTEGER NOT NULL DEFAULT 0
+    auto_filing_pending         INTEGER NOT NULL DEFAULT 0,
+    -- The person moved this occurrence to a non-inbox folder themselves, so
+    -- expiry leaves it where they put it; automatic filing never sets this.
+    validation_user_moved       INTEGER NOT NULL DEFAULT 0
 );
 
 -- The body folded for the full-text index, one row per indexed message.
@@ -2224,6 +2239,16 @@ CREATE INDEX idx_messages_uid_read ON messages (mailbox_id, uid_validity, uid);
 CREATE INDEX idx_messages_validation_expiry
     ON messages (validation_code, received_at)
     WHERE validation_code IS NOT NULL;
+
+-- The deferred-filing poll seeks the pending flag; this engine will not read
+-- a partial index, so it is whole and leads with the flag.
+CREATE INDEX idx_messages_auto_filing_pending
+    ON messages (auto_filing_pending, id);
+
+-- The body-stage backlog seeks unchecked rows in one mailbox, newest first,
+-- instead of walking every checked row to find the few that are not.
+CREATE INDEX idx_messages_validation_unchecked
+    ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
 
 CREATE INDEX idx_identities_default_read ON identities (account_id, is_default);
 
