@@ -64,6 +64,12 @@ pub struct FocusMessageViewFfi {
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
     pub signed: Option<SignedMarkFfi>,
+    /// The one-time code the reader can show, when detected.
+    pub validation_code: Option<String>,
+    /// The contextual action's words, shared with the row.
+    pub copy_code_label: String,
+    /// The label for the code itself, shared with the row.
+    pub code_label: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
@@ -247,6 +253,11 @@ impl Session {
                     command: CommandId::ViewSource.to_string(),
                 })
             }),
+            validation_code: summary
+                .as_ref()
+                .and_then(|summary| summary.validation_code.clone()),
+            copy_code_label: postio_ui::reader::header::COPY_CODE.to_owned(),
+            code_label: postio_ui::reader::header::CODE_LABEL.to_owned(),
         }
     }
 }
