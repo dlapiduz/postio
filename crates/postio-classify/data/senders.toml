@@ -79,3 +79,71 @@ local = ["automated"]
 [[sender]]
 name = "bulk-subdomain"
 domain = ["email", "e", "em", "news", "newsletter", "newsletters", "mailer", "mailing", "bulk", "campaigns"]
+
+# Automated mail the person acts on stays in the inbox, whatever the entries
+# above or its headers would file it as (FR-112). Each [[keep]] entry:
+#
+#   name     unique; what a load error names
+#   subject  phrases matched on the subject's words, in order and together,
+#            case ignored; `#` stands for a number, so "case #" matches
+#            "[Case 1796445]"
+#   bulk     true keeps it even when its headers say bulk mail; left out,
+#            bulk mail is still filed
+
+# What the person just asked for: confirming an address or an account,
+# signing in, resetting a password.
+[[keep]]
+name = "account"
+subject = [
+  "confirm your email",
+  "confirm your account",
+  "confirm your subscription",
+  "confirm your registration",
+  "verify",
+  "activate your account",
+  "verification code",
+  "security code",
+  "sign in code",
+  "login code",
+  "one time code",
+  "one time passcode",
+  "one time password",
+  "otp",
+  "reset your password",
+  "password reset",
+  "forgot password",
+  "forgot your password",
+]
+bulk = true
+
+# A trip: a booking, the flight, the stay.
+[[keep]]
+name = "travel"
+subject = [
+  "reservation",
+  "res #",
+  "your booking",
+  "booking confirmation",
+  "booking confirmed",
+  "itinerary",
+  "your flight",
+  "flight status",
+  "flight delayed",
+  "flight cancelled",
+  "flight canceled",
+  "gate change",
+  "your trip",
+  "your stay",
+  "stay at",
+]
+
+# Checking in, which hotels and airlines send the way they send offers.
+[[keep]]
+name = "check-in"
+subject = ["check in", "boarding pass"]
+bulk = true
+
+# A support case, in which someone is answering the person.
+[[keep]]
+name = "support"
+subject = ["case #", "support case", "support request", "support ticket", "ticket #"]

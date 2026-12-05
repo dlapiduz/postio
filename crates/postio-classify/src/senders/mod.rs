@@ -20,6 +20,7 @@ static SHIPPED: LazyLock<Senders> = LazyLock::new(|| {
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Senders {
     entries: Vec<Sender>,
+    keep: Vec<table::Keep>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -49,8 +50,9 @@ impl Senders {
     }
 
     pub fn parse(text: &str) -> Result<Senders, SendersError> {
-        let rows = table::parse(text).map_err(SendersError)?;
-        let entries = rows
+        let table = table::parse(text).map_err(SendersError)?;
+        let entries = table
+            .senders
             .into_iter()
             .map(|row| Sender {
                 reason: row.reason.as_deref().map(reason),
@@ -60,7 +62,28 @@ impl Senders {
                 domain: row.domain,
             })
             .collect();
-        Ok(Senders { entries })
+        Ok(Senders {
+            entries,
+            keep: table.keep,
+        })
+    }
+
+    /// Whether the subject says the person acts on the message, so it stays in the inbox; `bulk`
+    /// is whether its headers say bulk mail, which only an entry with `bulk = true` keeps.
+    pub fn keeps(&self, subject: &str, bulk: bool) -> bool {
+        let words = table::subject_words(subject);
+        self.keep
+            .iter()
+            .filter(|keep| keep.bulk || !bulk)
+            .flat_map(|keep| &keep.subject)
+            .any(|phrase| {
+                words.windows(phrase.len()).any(|run| {
+                    run.iter().zip(phrase).all(|(word, wanted)| {
+                        word == wanted
+                            || (wanted == "#" && word.chars().all(|c| c.is_ascii_digit()))
+                    })
+                })
+            })
     }
 
     pub fn find(&self, address: &EmailAddress) -> Option<&Sender> {
@@ -275,6 +298,50 @@ mod tests {
                 "{error:?} names {entry}"
             );
         }
+    }
+
+    #[test]
+    fn a_bad_keep_entry_is_a_load_error_that_names_it() {
+        for (text, entry) in [
+            ("[[keep]]\nname = \"none\"\n", "keep `none`"),
+            (
+                "[[keep]]\nname = \"blank\"\nsubject = [\"\"]\n",
+                "keep `blank`",
+            ),
+            (
+                "[[keep]]\nname = \"sign\"\nsubject = [\"case $\"]\n",
+                "keep `sign`",
+            ),
+            (
+                "[[keep]]\nname = \"typo\"\nsubjects = [\"a\"]\n",
+                "keep `typo`",
+            ),
+            (
+                "[[keep]]\nname = \"twice\"\nsubject = [\"a\"]\n\
+                 [[keep]]\nname = \"twice\"\nsubject = [\"b\"]\n",
+                "keep `twice`",
+            ),
+            ("[[keep]]\nsubject = [\"a\"]\n", "keep #1"),
+        ] {
+            let error = load_error(text);
+            assert!(
+                error.contains(&format!("entry {entry}")),
+                "{error:?} names {entry}"
+            );
+        }
+    }
+
+    #[test]
+    fn a_kept_phrase_matches_whole_words_in_order_and_a_hash_matches_a_number() {
+        let table =
+            Senders::parse("[[keep]]\nname = \"case\"\nsubject = [\"case #\", \"check-in\"]\n")
+                .expect("a table");
+
+        assert!(table.keeps("RE:[CASE 4821] Production access", false));
+        assert!(table.keeps("Online Check In reminder", false));
+        assert!(!table.keeps("Case closed", false), "a hash is a number");
+        assert!(!table.keeps("Showcase 4821", false), "a word is whole");
+        assert!(!table.keeps("In check", false), "in order");
     }
 
     #[test]
