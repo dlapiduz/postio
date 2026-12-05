@@ -798,7 +798,7 @@ DROP TABLE contact_settings_rows;
     },
     Migration {
         from: stamp(0xc716_7eb1),
-        to: FINGERPRINT,
+        to: stamp(0xe72d_e6b4),
         statements: r#"
 CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
 DROP TABLE filter_decisions;
@@ -822,6 +822,17 @@ CREATE INDEX idx_filter_decisions_reason
 CREATE INDEX idx_filter_decisions_standing
     ON filter_decisions (restored_at, decided_at DESC);
 "#,
+    },
+    Migration {
+        from: stamp(0xe72d_e6b4),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE filing_waits (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    due_at      INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
+",
     },
 ];
 
@@ -1400,6 +1411,14 @@ CREATE TABLE filter_decisions (
     -- When the person restored the message to the inbox (`R`, FR-116): it
     -- is no longer filtered, and a read of what is filtered leaves it out.
     restored_at INTEGER
+);
+
+-- Time-sensitive arrivals Focus files once the time comes (FR-112): a
+-- delivery, a booking, a sign-in code stays in the inbox until `due_at`.
+-- Read by `due_at`; a row goes when its message is filed or is not filed.
+CREATE TABLE filing_waits (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    due_at      INTEGER NOT NULL
 );
 
 -- What Focus has classified (spec 007): one record per message and stage,
@@ -2020,6 +2039,8 @@ CREATE INDEX idx_filter_decisions_reason
 
 CREATE INDEX idx_filter_decisions_standing
     ON filter_decisions (restored_at, decided_at DESC);
+
+CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
 
 CREATE INDEX idx_identities_account ON identities (account_id, position);
 

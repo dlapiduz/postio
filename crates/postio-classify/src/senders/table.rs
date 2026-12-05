@@ -30,6 +30,7 @@ pub struct Keep {
     pub name: String,
     pub subject: Vec<Vec<String>>,
     pub bulk: bool,
+    pub hours: Option<u32>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -85,6 +86,7 @@ struct KeepEntry {
     subject: Vec<String>,
     #[serde(default)]
     bulk: bool,
+    hours: Option<u32>,
 }
 
 /// An entry is named by its `name`, or by its position when it has none, so the error says where to
@@ -211,6 +213,9 @@ fn keep(entry: KeepEntry) -> Result<Keep, String> {
     if entry.subject.is_empty() {
         return Err("it has no subject phrase".to_owned());
     }
+    if entry.hours == Some(0) {
+        return Err("hours is 0; leave it out to keep the mail".to_owned());
+    }
     let subject = entry
         .subject
         .iter()
@@ -234,6 +239,7 @@ fn keep(entry: KeepEntry) -> Result<Keep, String> {
         name: entry.name,
         subject,
         bulk: entry.bulk,
+        hours: entry.hours,
     })
 }
 

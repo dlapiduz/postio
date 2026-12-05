@@ -89,6 +89,11 @@ domain = ["email", "e", "em", "news", "newsletter", "newsletters", "mailer", "ma
 #            "[Case 1796445]"
 #   bulk     true keeps it even when its headers say bulk mail; left out,
 #            bulk mail is still filed
+#   hours    time-sensitive: it stays this long after it arrived, then is
+#            filed as the entries above and its headers decide. Left out,
+#            it stays
+#
+# Of several entries that match, the longest keep wins.
 
 # What the person just asked for: confirming an address or an account,
 # signing in, resetting a password.
@@ -115,6 +120,7 @@ subject = [
   "forgot your password",
 ]
 bulk = true
+hours = 24
 
 # A trip: a booking, the flight, the stay.
 [[keep]]
@@ -136,12 +142,37 @@ subject = [
   "your stay",
   "stay at",
 ]
+hours = 24
 
 # Checking in, which hotels and airlines send the way they send offers.
 [[keep]]
 name = "check-in"
 subject = ["check in", "boarding pass"]
 bulk = true
+hours = 24
+
+# A delivery on its way, or one that has come.
+[[keep]]
+name = "delivery"
+subject = [
+  "shipped",
+  "delivered",
+  "out for delivery",
+  "delivery update",
+  "delivery attempt",
+  "arriving",
+  "your package",
+  "on its way",
+  "on the way",
+  "ready for pickup",
+]
+hours = 24
+
+# An appointment coming up.
+[[keep]]
+name = "appointment"
+subject = ["appointment"]
+hours = 24
 
 # A support case, in which someone is answering the person.
 [[keep]]

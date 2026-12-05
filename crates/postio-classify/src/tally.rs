@@ -191,6 +191,7 @@ mod tests {
                 kind,
                 source: Some(SourceName("Ledger Weekly".into())),
                 layer,
+                waits_until: None,
             }),
             ..Outcome::default()
         }

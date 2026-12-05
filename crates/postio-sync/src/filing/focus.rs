@@ -10,9 +10,9 @@ use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, T
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{
-    CorrespondentRepository, DigestRepository, FilterDecision, FilterDecisionRepository,
-    FilterLayer, FilterReason, IdentityRepository, MailboxRepository, ReminderRepository,
-    ThreadRepository,
+    CorrespondentRepository, DigestRepository, FilingWaitRepository, FilterDecision,
+    FilterDecisionRepository, FilterLayer, FilterReason, IdentityRepository, MailboxRepository,
+    ReminderRepository, ThreadRepository,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -202,6 +202,7 @@ struct Plan<'m> {
     blocks: Vec<&'m postio_model::Message>,
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
+    waits: Vec<(MessageId, jiff::Timestamp)>,
 }
 
 impl FocusFiling {
@@ -223,7 +224,7 @@ impl FocusFiling {
         connection: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<Vec<MessageId>, SyncError> {
-        let plan = self.plan(connection, filed).await?;
+        let plan = self.plan(connection, filed, jiff::Timestamp::now()).await?;
         Ok(plan
             .blocks
             .iter()
@@ -250,15 +251,26 @@ impl FocusFiling {
         transaction: &Connection,
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
-        let plan = self.plan(transaction, filed).await?;
-        self.carry_out(transaction, plan, false, jiff::Timestamp::now())
+        self.file_due(transaction, filed, jiff::Timestamp::now())
             .await
+    }
+
+    /// `file_away` as of `now`: time-sensitive mail whose wait is over is filed like any other.
+    pub async fn file_due(
+        &self,
+        transaction: &Connection,
+        filed: &[FiledMessage<'_>],
+        now: jiff::Timestamp,
+    ) -> Result<FilingEffects, SyncError> {
+        let plan = self.plan(transaction, filed, now).await?;
+        self.carry_out(transaction, plan, false, now).await
     }
 
     async fn plan<'m>(
         &self,
         transaction: &Connection,
         filed: &[FiledMessage<'m>],
+        now: jiff::Timestamp,
     ) -> Result<Plan<'m>, SyncError> {
         let mut own: Option<Arc<BTreeSet<String>>> = None;
         let mut archives: BTreeMap<AccountId, Option<MailboxId>> = BTreeMap::new();
@@ -284,6 +296,10 @@ impl FocusFiling {
                     let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
                         continue;
                     };
+                    if let Some(until) = reason.waits_until.filter(|until| *until > now) {
+                        plan.waits.push((message.message.id, until));
+                        continue;
+                    }
                     Decided {
                         reason: stored_reason(reason.kind),
                         source: reason.source.as_ref().map(|name| name.as_str().to_owned()),
@@ -356,6 +372,10 @@ impl FocusFiling {
                     .await?;
                 effects.held.push(message);
             }
+            let waits = FilingWaitRepository::new(transaction);
+            for (message, until) in plan.waits {
+                waits.wait(message, until).await?;
+            }
         }
         let mut leaving: BTreeMap<(AccountId, MailboxId), BTreeMap<MailboxId, Vec<MessageId>>> =
             BTreeMap::new();
@@ -411,7 +431,7 @@ impl FilingPass for FocusFiling {
         filed: &[FiledMessage<'_>],
     ) -> Result<FilingEffects, SyncError> {
         let now = jiff::Timestamp::now();
-        let plan = self.plan(transaction, filed).await?;
+        let plan = self.plan(transaction, filed, now).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
         if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
