@@ -554,3 +554,106 @@ pub async fn sweep_preview(
     }
     Ok(count)
 }
+
+/// What a pass of [`file_waiting`] filed from one inbox, and the archive it went to.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WaitedFiling {
+    pub account: postio_model::AccountId,
+    pub inbox: postio_model::MailboxId,
+    pub archive: Option<postio_model::MailboxId>,
+    pub messages: Vec<postio_model::MessageId>,
+}
+
+const WAITS_PER_PAGE: u32 = 200;
+const WAIT_PAGES_PER_PASS: u32 = 10;
+
+/// Files the time-sensitive arrivals whose wait is over, by `config`'s filtering with every guard,
+/// a page at a time under the background write gate. A due wait goes, filed or not: mail the
+/// person moved, flagged or replied to since stays where it is.
+pub async fn file_waiting(
+    database: &Store,
+    config: &FocusConfig,
+    now: jiff::Timestamp,
+) -> Result<Vec<WaitedFiling>, String> {
+    use postio_storage::repository::{FilingWaitRepository, MailboxRepository, MessageRepository};
+    let failed = |_| "Postio could not file the mail whose wait was over".to_owned();
+    let nothing_due = FilingWaitRepository::new(&*database.read().await.map_err(failed)?)
+        .due(now, 1)
+        .await
+        .map_err(failed)?
+        .is_empty();
+    if nothing_due {
+        return Ok(Vec::new());
+    }
+    let pass = postio_sync::FocusFiling::sweeping(config);
+    let connection = database.connect_background().await.map_err(failed)?;
+    let inboxes: std::collections::BTreeMap<_, _> =
+        postio_storage::repository::ThreadRepository::new(&connection)
+            .unified_inboxes()
+            .await
+            .map_err(failed)?
+            .into_iter()
+            .map(|(account, inbox)| (inbox, account))
+            .collect();
+    let mut filed: std::collections::BTreeMap<_, Vec<postio_model::MessageId>> =
+        std::collections::BTreeMap::new();
+    for _ in 0..WAIT_PAGES_PER_PASS {
+        let _permit = connection
+            .write_gate()
+            .acquire(postio_storage::WritePriority::Background)
+            .await;
+        let due = FilingWaitRepository::new(&connection)
+            .due(now, WAITS_PER_PAGE)
+            .await
+            .map_err(failed)?;
+        if due.is_empty() {
+            break;
+        }
+        let mut rows = Vec::with_capacity(due.len());
+        for id in &due {
+            if let Some(row) = MessageRepository::new(&connection)
+                .get(*id)
+                .await
+                .map_err(failed)?
+                .filter(|row| {
+                    inboxes.contains_key(&row.mailbox_id)
+                        && !row.flags.contains(&postio_model::Flag::Flagged)
+                })
+            {
+                rows.push(row);
+            }
+        }
+        let (pass, rows, due) = (&pass, &rows, &due);
+        let effects = postio_storage::transaction(&connection, |scope| async move {
+            let effects = pass.file_due(&scope, &in_the_inbox(rows), now).await?;
+            FilingWaitRepository::new(&scope).settle(due).await?;
+            Ok::<_, postio_sync::SyncError>(effects)
+        })
+        .await
+        .map_err(|_| "Postio could not file the mail whose wait was over".to_owned())?;
+        for row in rows.iter().filter(|row| effects.filtered.contains(&row.id)) {
+            filed
+                .entry((row.account_id, row.mailbox_id))
+                .or_default()
+                .push(row.id);
+        }
+        if due.len() < WAITS_PER_PAGE as usize {
+            break;
+        }
+    }
+    let mut waited = Vec::with_capacity(filed.len());
+    for ((account, inbox), messages) in filed {
+        let archive = MailboxRepository::new(&connection)
+            .by_role(account, postio_model::MailboxRole::Archive)
+            .await
+            .map_err(failed)?
+            .map(|mailbox| mailbox.id);
+        waited.push(WaitedFiling {
+            account,
+            inbox,
+            archive,
+            messages,
+        });
+    }
+    Ok(waited)
+}

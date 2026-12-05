@@ -17,6 +17,7 @@ mod damaged_body_reading;
 mod delete_folder;
 mod drag_reclaim;
 mod event_fanout;
+mod filing_waits;
 mod focus_contacts;
 mod folder_budget;
 mod formatted_send;

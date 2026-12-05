@@ -33,6 +33,13 @@ pub struct Sender {
     source: Option<SourceName>,
 }
 
+/// Ordered so that the longer keep is the greater.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub enum Kept {
+    Hours(u32),
+    Always,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct SendersError(table::TableError);
 
@@ -68,22 +75,26 @@ impl Senders {
         })
     }
 
-    /// Whether the subject says the person acts on the message, so it stays in the inbox; `bulk`
-    /// is whether its headers say bulk mail, which only an entry with `bulk = true` keeps.
-    pub fn keeps(&self, subject: &str, bulk: bool) -> bool {
+    /// How long the subject keeps the message in the inbox, when it says the person acts on it;
+    /// `bulk` is whether its headers say bulk mail, which only an entry with `bulk = true` keeps.
+    /// Of several entries that match, the longest keep wins.
+    pub fn keeping(&self, subject: &str, bulk: bool) -> Option<Kept> {
         let words = table::subject_words(subject);
         self.keep
             .iter()
             .filter(|keep| keep.bulk || !bulk)
-            .flat_map(|keep| &keep.subject)
-            .any(|phrase| {
-                words.windows(phrase.len()).any(|run| {
-                    run.iter().zip(phrase).all(|(word, wanted)| {
-                        word == wanted
-                            || (wanted == "#" && word.chars().all(|c| c.is_ascii_digit()))
+            .filter(|keep| {
+                keep.subject.iter().any(|phrase| {
+                    words.windows(phrase.len()).any(|run| {
+                        run.iter().zip(phrase).all(|(word, wanted)| {
+                            word == wanted
+                                || (wanted == "#" && word.chars().all(|c| c.is_ascii_digit()))
+                        })
                     })
                 })
             })
+            .map(|keep| keep.hours.map_or(Kept::Always, Kept::Hours))
+            .max()
     }
 
     pub fn find(&self, address: &EmailAddress) -> Option<&Sender> {
@@ -322,6 +333,10 @@ mod tests {
                 "keep `twice`",
             ),
             ("[[keep]]\nsubject = [\"a\"]\n", "keep #1"),
+            (
+                "[[keep]]\nname = \"zero\"\nsubject = [\"a\"]\nhours = 0\n",
+                "keep `zero`",
+            ),
         ] {
             let error = load_error(text);
             assert!(
@@ -337,11 +352,41 @@ mod tests {
             Senders::parse("[[keep]]\nname = \"case\"\nsubject = [\"case #\", \"check-in\"]\n")
                 .expect("a table");
 
-        assert!(table.keeps("RE:[CASE 4821] Production access", false));
-        assert!(table.keeps("Online Check In reminder", false));
-        assert!(!table.keeps("Case closed", false), "a hash is a number");
-        assert!(!table.keeps("Showcase 4821", false), "a word is whole");
-        assert!(!table.keeps("In check", false), "in order");
+        assert!(
+            table
+                .keeping("RE:[CASE 4821] Production access", false)
+                .is_some()
+        );
+        assert!(table.keeping("Online Check In reminder", false).is_some());
+        assert!(
+            table.keeping("Case closed", false).is_none(),
+            "a hash is a number"
+        );
+        assert!(
+            table.keeping("Showcase 4821", false).is_none(),
+            "a word is whole"
+        );
+        assert!(table.keeping("In check", false).is_none(), "in order");
+    }
+
+    #[test]
+    fn of_two_keeps_that_match_the_longer_wins() {
+        let table = Senders::parse(
+            "[[keep]]\nname = \"day\"\nsubject = [\"package\"]\nhours = 24\n\
+             [[keep]]\nname = \"week\"\nsubject = [\"delivery\"]\nhours = 168\n\
+             [[keep]]\nname = \"case\"\nsubject = [\"case #\"]\n",
+        )
+        .expect("a table");
+
+        assert_eq!(table.keeping("Your package", false), Some(Kept::Hours(24)));
+        assert_eq!(
+            table.keeping("Package delivery", false),
+            Some(Kept::Hours(168))
+        );
+        assert_eq!(
+            table.keeping("Case 4821: package delivery", false),
+            Some(Kept::Always)
+        );
     }
 
     #[test]

@@ -4474,6 +4474,54 @@ fn focus_mode_delivers_what_came_due_when_it_starts() {
 }
 
 #[test]
+fn focus_mode_files_a_delivery_notice_whose_day_is_over_and_the_inbox_hears() {
+    let world = World::new();
+    let inbox = folder(&world, postio_model::MailboxRole::Inbox);
+    let archive = folder(&world, postio_model::MailboxRole::Archive);
+    let notice = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let arrived = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(25);
+        let mut message = Message::new(world.account, inbox, arrived);
+        message.from = vec![postio_model::EmailAddress::new(
+            Some("Shop"),
+            "no-reply@shop.example",
+        )];
+        message.subject = Some("Your order has shipped".to_owned());
+        message.id = MessageRepository::new(&connection)
+            .create(&mut message)
+            .await
+            .expect("a message");
+        postio_storage::repository::ThreadingRepository::new(&connection, world.account)
+            .thread(&message)
+            .await
+            .expect("threaded");
+        postio_storage::repository::FilingWaitRepository::new(&connection)
+            .wait(message.id, arrived + jiff::SignedDuration::from_hours(24))
+            .await
+            .expect("waits");
+        message.id
+    });
+    let (_client, events) = world.frontend(ClientKind::Focus);
+
+    world.host().enable_focus(crate::FocusSetup::default());
+
+    world.hear(&events, |event| {
+        matches!(event, Event::MessagesRemoved { mailbox, messages, .. }
+            if *mailbox == inbox && *messages == vec![notice])
+    });
+    let filed_to = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        MessageRepository::new(&connection)
+            .get(notice)
+            .await
+            .expect("a read")
+            .expect("the message")
+            .mailbox_id
+    });
+    assert_eq!(filed_to, archive);
+}
+
+#[test]
 fn focus_mode_announces_no_arrival_it_filtered_or_held() {
     let mock = server_with_one_message();
     let world = syncing_world(mock.clone());

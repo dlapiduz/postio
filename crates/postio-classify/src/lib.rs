@@ -33,5 +33,5 @@ pub use outcome::{
 };
 pub use pipeline::{ModelLayer, NeedsAction, Unavailable, at_body, at_body_with, at_filing};
 pub use rules::Rules;
-pub use senders::{Sender, Senders, SendersError};
+pub use senders::{Kept, Sender, Senders, SendersError};
 pub use tally::Tally;

@@ -325,6 +325,28 @@ fn due_timer(
                         tracing::warn!(%error, "Focus could not deliver its digests: {error}");
                     }
                 }
+                match postio_session::focus::file_waiting(&database, &config, jiff::Timestamp::now())
+                    .await
+                {
+                    Ok(filed) => {
+                        for waited in filed {
+                            if let Some(archive) = waited.archive {
+                                inner.hub.emit(postio_core::Event::MessageListChanged {
+                                    account: waited.account,
+                                    mailbox: archive,
+                                });
+                            }
+                            inner.hub.emit(postio_core::Event::MessagesRemoved {
+                                account: waited.account,
+                                mailbox: waited.inbox,
+                                messages: waited.messages,
+                            });
+                        }
+                    }
+                    Err(error) => {
+                        tracing::warn!(%error, "Focus could not file what had waited: {error}");
+                    }
+                }
                 match fire_reminders(&database, jiff::Timestamp::now()).await {
                     Ok(0) => {}
                     Ok(fired) => {

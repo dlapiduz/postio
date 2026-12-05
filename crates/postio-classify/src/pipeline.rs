@@ -1,7 +1,7 @@
 use postio_model::MailboxRole;
 
 use crate::facts::Facts;
-use crate::filters;
+use crate::filters::{self, Filing};
 use crate::guards;
 use crate::input::{BodyMessage, FiledMessage, OwnText};
 use crate::needs_action;
@@ -191,10 +191,12 @@ impl Stage for StructureAndRules {
             // would guess.
             decisions.filter.decide(None);
         }
-        if decisions.filter.is_open()
-            && let Some(reason) = filters::reason(message, rules)
-        {
-            decisions.filter.decide(Some(reason));
+        if decisions.filter.is_open() {
+            match filters::filing(message, rules) {
+                Filing::File(reason) => decisions.filter.decide(Some(reason)),
+                Filing::Keep => decisions.filter.decide(None),
+                Filing::Open => {}
+            }
         }
     }
 }
@@ -248,6 +250,7 @@ impl<'a> Pipeline<'a> {
                 kind,
                 source: None,
                 layer: Layer::Model,
+                waits_until: None,
             });
             decisions.filter.decide(reason);
         }
@@ -415,6 +418,7 @@ mod tests {
             kind,
             source: None,
             layer,
+            waits_until: None,
         }
     }
 
@@ -1226,6 +1230,27 @@ mod tests {
         let outcome = classify_filing(&[&Keeps], Some(&model));
 
         assert_eq!(outcome.filter, None, "the guard's no stands");
+        assert_eq!(model.asked.get(), 0, "and the model never saw the message");
+    }
+
+    #[test]
+    fn mail_the_subject_keeps_is_not_the_model_s_to_file() {
+        let model = Model {
+            filter: Some(ReasonKind::Notification),
+            ..Model::default()
+        };
+        let mut message = from(
+            EmailAddress::new(Some("Desk"), "no-reply@desk.example"),
+            said(false, 0),
+        );
+        message.subject = Some("[Case 4821] New correspondence added".to_owned());
+        let outcome = Pipeline::built_in_with(Some(&model)).at_filing(
+            &filed(&message),
+            &NoFacts,
+            &ShippedRules,
+        );
+
+        assert_eq!(outcome.filter, None, "a support case stays in the inbox");
         assert_eq!(model.asked.get(), 0, "and the model never saw the message");
     }
 
