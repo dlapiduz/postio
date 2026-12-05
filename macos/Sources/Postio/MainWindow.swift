@@ -582,8 +582,8 @@ private struct ResultsBackButton: View {
                     KeyCap(cap)
                 }
             }
-            .padding(.leading, 4)
-            .padding(.trailing, 6)
+            .padding(.leading, ToolbarGlass.isDrawn ? 11 : 4)
+            .padding(.trailing, ToolbarGlass.isDrawn ? 12 : 6)
             .frame(height: 28)
             .contentShape(Rectangle())
         }
@@ -606,7 +606,7 @@ private struct SaveSearchButton: View {
                 }
             }
             .padding(.leading, 10)
-            .padding(.trailing, 8)
+            .padding(.trailing, ToolbarGlass.isDrawn ? 12 : 8)
             .frame(height: 30)
             .overlay(
                 RoundedRectangle(cornerRadius: 7)

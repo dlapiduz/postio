@@ -12,6 +12,42 @@ struct ToolbarGlassTests {
         sequence(first: view, next: \.superview).contains { $0 is NSGlassEffectView }
     }
 
+    @available(macOS 26.0, *)
+    static func capsule(around view: NSView) -> CGRect? {
+        sequence(first: view, next: \.superview).first { $0 is NSGlassEffectView }
+            .map { $0.convert($0.bounds, to: nil) }
+    }
+
+    @Test func theSelectedSectionSitsAsFarFromEverySideOfItsCapsule() {
+        guard #available(macOS 26.0, *) else { return }
+        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1300)
+        defer { window.close() }
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        guard let sections = delegate.sectionsView, let capsule = Self.capsule(around: sections) else {
+            Issue.record("the sections sit in no capsule")
+            return
+        }
+        let above = (capsule.height - SectionControl.segmentHeight) / 2
+        #expect(abs(above - SectionControl.trackInset) < 0.5, "as far from the top and bottom as from the ends")
+    }
+
+    @Test func theOpenRingTracesTheSearchCapsule() {
+        guard #available(macOS 26.0, *) else { return }
+        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1300)
+        defer { window.close() }
+        let box = delegate.box
+        box.open(true, windowWidth: 1300)
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        box.frameView.updateLayer()
+        guard let capsule = Self.capsule(around: box.frameView) else {
+            Issue.record("search sits in no capsule")
+            return
+        }
+        let ring = box.frameView.convert(box.frameView.bounds, to: nil)
+        #expect(abs(ring.width - capsule.width) < 0.5 && abs(ring.height - capsule.height) < 0.5, "no gap inside it")
+        #expect(box.frameView.layer?.cornerRadius == ring.height / 2, "the ring is a capsule too")
+    }
+
     static func gray(_ color: NSColor, over below: CGFloat, in appearance: NSAppearance.Name) -> CGFloat {
         var composed: CGFloat = 0
         NSAppearance(named: appearance)?.performAsCurrentDrawingAppearance {

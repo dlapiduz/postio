@@ -18,9 +18,13 @@ public final class ToolbarSearchBox: NSView {
     private var magnifierLeading: NSLayoutConstraint?
     private var trailingInset: NSLayoutConstraint?
 
-    public static let restingHeight: CGFloat = 28
-    public static let openHeight: CGFloat = 34
-    public static let inset: CGFloat = SearchFieldChrome.haloWidth
+    /// On glass the frame is the toolbar's capsule (36 tall, no room kept for a halo), so the ring
+    /// traces it; the magnifier and keycap then sit 12 pt inside both of its ends.
+    public static var restingHeight: CGFloat { ToolbarGlass.isDrawn ? 36 : 28 }
+    public static var openHeight: CGFloat { ToolbarGlass.isDrawn ? 36 : 34 }
+    public static var inset: CGFloat { ToolbarGlass.isDrawn ? 0 : SearchFieldChrome.haloWidth }
+    static var restingMagnifier: CGFloat { ToolbarGlass.isDrawn ? 10 : 8 }
+    static var capInset: CGFloat { ToolbarGlass.isDrawn ? 12 : 7 }
 
     public var ringed: Bool { frameView.ringed }
 
@@ -63,7 +67,8 @@ public final class ToolbarSearchBox: NSView {
         }
         let width = frameView.widthAnchor.constraint(equalToConstant: CommandBarGeometry.restingWidth)
         let height = frameView.heightAnchor.constraint(equalToConstant: Self.restingHeight)
-        let leading = magnifier.leadingAnchor.constraint(equalTo: frameView.leadingAnchor, constant: 8)
+        let leading = magnifier.leadingAnchor.constraint(equalTo: frameView.leadingAnchor, constant: Self.restingMagnifier)
+        let capTrailing = cap.trailingAnchor.constraint(equalTo: frameView.trailingAnchor, constant: -Self.capInset)
         let trailing = frameView.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -Self.inset)
         NSLayoutConstraint.activate([
             width, height, leading,
@@ -75,7 +80,7 @@ public final class ToolbarSearchBox: NSView {
             field.leadingAnchor.constraint(equalTo: magnifier.trailingAnchor, constant: 6),
             field.centerYAnchor.constraint(equalTo: frameView.centerYAnchor),
             field.trailingAnchor.constraint(equalTo: cap.leadingAnchor, constant: -8),
-            cap.trailingAnchor.constraint(equalTo: frameView.trailingAnchor, constant: -7),
+            capTrailing,
             cap.centerYAnchor.constraint(equalTo: frameView.centerYAnchor),
         ])
         widthConstraint = width
@@ -104,12 +109,12 @@ public final class ToolbarSearchBox: NSView {
     public func open(_ open: Bool, windowWidth: CGFloat) {
         field.listOpen = open
         frameView.ringed = open
-        frameView.radius = open ? 8 : 7
+        frameView.radius = ToolbarGlass.isDrawn ? (open ? Self.openHeight : Self.restingHeight) / 2 : (open ? 8 : 7)
         widthConstraint?.constant = open
             ? CommandBarGeometry.fieldWidth(window: windowWidth)
             : CommandBarGeometry.restingWidth
         heightConstraint?.constant = open ? Self.openHeight : Self.restingHeight
-        magnifierLeading?.constant = open ? 10 : 8
+        magnifierLeading?.constant = open ? 10 : Self.restingMagnifier
         applyFonts()
         placeCap()
         needsLayout = true
@@ -117,9 +122,10 @@ public final class ToolbarSearchBox: NSView {
     }
 
     /// Lays the toolbar out, reads where it put the item, and takes up the difference inside it;
-    /// the toolbar's room does not depend on the item's width, so one correction holds.
+    /// the toolbar's room does not depend on the item's width, so one correction holds. Not on
+    /// glass: the capsule is drawn round the whole item, and a gap inside it would show.
     public func keepRightEdge() {
-        guard let window, let trailingInset else { return }
+        guard !ToolbarGlass.isDrawn, let window, let trailingInset else { return }
         let frame = window.contentView?.superview
         frame?.layoutSubtreeIfNeeded()
         let itemGap = window.frame.width - convert(bounds, to: nil).maxX
@@ -177,7 +183,8 @@ public final class SearchFieldFrameView: NSView {
     public override func updateLayer() {
         chrome.apply(
             to: layer, appearance: effectiveAppearance, ringed: ringed, radius: radius,
-            fill: ringed ? .textBackgroundColor : Self.restingFill, hairline: ringed || ToolbarGlass.isDrawn ? 0 : 0.5)
+            fill: ringed && !ToolbarGlass.isDrawn ? .textBackgroundColor : Self.restingFill,
+            hairline: ringed || ToolbarGlass.isDrawn ? 0 : 0.5)
     }
 
     public override func viewDidChangeEffectiveAppearance() {
@@ -217,7 +224,7 @@ public final class SearchFieldChrome {
             layer.backgroundColor = fill.cgColor
             layer.borderWidth = ringed ? Self.ringWidth : hairline
             layer.borderColor = (ringed ? NSColor.controlAccentColor : NSColor.separatorColor).cgColor
-            halo.isHidden = !ringed
+            halo.isHidden = !ringed || ToolbarGlass.isDrawn
             halo.cornerRadius = radius + Self.haloWidth
             halo.borderWidth = Self.haloWidth
             halo.borderColor = NSColor.controlAccentColor.withAlphaComponent(Self.haloAlpha).cgColor

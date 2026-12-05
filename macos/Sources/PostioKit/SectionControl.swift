@@ -10,7 +10,8 @@ public struct SectionControl: View {
         self.run = run
     }
 
-    static let segmentHeight: CGFloat = 24
+    static var segmentHeight: CGFloat { ToolbarGlass.isDrawn ? 28 : 24 }
+    static var trackInset: CGFloat { ToolbarGlass.isDrawn ? 4 : 2 }
     static var segmentRadius: CGFloat { ToolbarGlass.isDrawn ? segmentHeight / 2 : 6 }
     static var drawsTrack: Bool { !ToolbarGlass.isDrawn }
     /// On glass the selection is a tint over the capsule, as macOS draws its own segmented control.
@@ -44,7 +45,7 @@ public struct SectionControl: View {
                 .accessibilityAddTraits(tab.selected ? [.isSelected, .isButton] : .isButton)
             }
         }
-        .padding(2)
+        .padding(Self.trackInset)
         .background(RoundedRectangle(cornerRadius: 8).fill(Self.drawsTrack ? AnyShapeStyle(.quaternary) : AnyShapeStyle(.clear)))
         .accessibilityElement(children: .contain)
         .accessibilityLabel("Sections")

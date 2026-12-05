@@ -173,7 +173,7 @@ import Testing
 
         #expect(field.width == CommandBarGeometry.fieldWidth(window: width))
         #expect(width != 1440 || field.width == 860)
-        #expect(window.frame.maxX - field.maxX == CommandBarGeometry.edge, "its right edge 12 from the window's")
+        Self.expectRightEdge(of: box, at: field, in: window)
         #expect(field.maxX == resting.maxX, "it grows leftward")
         #expect(field.height == ToolbarSearchBox.openHeight)
         #expect(field.midY == resting.midY, "on the toolbar's middle")
@@ -230,9 +230,19 @@ import Testing
         let after = Self.frame(of: box.frameView, in: window)
         #expect(after.width == resting.width && after.height == resting.height, "its size is unchanged")
         #expect(after.minY == resting.minY, "it is back on the toolbar's row")
-        #expect(
-            window.frame.maxX - after.maxX == CommandBarGeometry.edge,
-            "its right edge is still 12 from the window's, not clipped past it")
+        #expect(after.maxX == resting.maxX, "back on its resting edge, not clipped past the window's")
+        Self.expectRightEdge(of: box, at: after, in: window)
+    }
+
+    /// The design's 12 from the window's edge; on glass the toolbar places the capsule, and the
+    /// field fills it so the ring traces it.
+    static func expectRightEdge(of box: ToolbarSearchBox, at field: CGRect, in window: NSWindow) {
+        if ToolbarGlass.isDrawn {
+            #expect(box.frameView.frame == box.bounds, "the field is its capsule, with no gap inside it")
+            #expect(field.maxX <= window.frame.maxX - 8, "inside the window")
+        } else {
+            #expect(window.frame.maxX - field.maxX == CommandBarGeometry.edge, "its right edge 12 from the window's")
+        }
     }
 
     @Test(.enabled("the screen is narrower than the design's window") {
