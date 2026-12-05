@@ -577,6 +577,14 @@ pub async fn file_waiting(
 ) -> Result<Vec<WaitedFiling>, String> {
     use postio_storage::repository::{FilingWaitRepository, MailboxRepository, MessageRepository};
     let failed = |_| "Postio could not file the mail whose wait was over".to_owned();
+    let nothing_due = FilingWaitRepository::new(&*database.read().await.map_err(failed)?)
+        .due(now, 1)
+        .await
+        .map_err(failed)?
+        .is_empty();
+    if nothing_due {
+        return Ok(Vec::new());
+    }
     let pass = postio_sync::FocusFiling::sweeping(config);
     let connection = database.connect_background().await.map_err(failed)?;
     let inboxes: std::collections::BTreeMap<_, _> =

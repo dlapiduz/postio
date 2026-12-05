@@ -110,3 +110,24 @@ async fn a_due_wait_files_what_is_still_in_the_inbox_and_settles_the_rest() {
         "only the wait not yet due is left"
     );
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pass_with_nothing_due_opens_no_connection() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let later = shipped(&connection, account.id, inbox, 1, false).await;
+    FilingWaitRepository::new(&connection)
+        .wait(later, at(23))
+        .await
+        .expect("waits");
+    drop(database.read().await.expect("a warm reader"));
+    let before = test_support::counting::checkouts();
+
+    let filed = postio_session::focus::file_waiting(&database, &FocusConfig::default(), at(1))
+        .await
+        .expect("a pass");
+
+    assert!(filed.is_empty());
+    assert_eq!(test_support::counting::checkouts(), before);
+}
