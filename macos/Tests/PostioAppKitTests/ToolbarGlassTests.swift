@@ -20,7 +20,7 @@ struct ToolbarGlassTests {
 
     @Test func theSelectedSectionSitsAsFarFromEverySideOfItsCapsule() {
         guard #available(macOS 26.0, *) else { return }
-        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1300)
+        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1024)
         defer { window.close() }
         window.contentView?.superview?.layoutSubtreeIfNeeded()
         guard let sections = delegate.sectionsView, let capsule = Self.capsule(around: sections) else {
@@ -33,10 +33,10 @@ struct ToolbarGlassTests {
 
     @Test func theOpenRingTracesTheSearchCapsule() {
         guard #available(macOS 26.0, *) else { return }
-        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1300)
+        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1024)
         defer { window.close() }
         let box = delegate.box
-        box.open(true, windowWidth: 1300)
+        box.open(true, windowWidth: 1024)
         window.contentView?.superview?.layoutSubtreeIfNeeded()
         box.frameView.updateLayer()
         guard let capsule = Self.capsule(around: box.frameView) else {
@@ -59,7 +59,7 @@ struct ToolbarGlassTests {
 
     @Test func theSyncStatusSitsOnTheBarNotInACapsule() {
         guard #available(macOS 26.0, *) else { return }
-        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1300)
+        let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1024)
         defer { window.close() }
         window.contentView?.superview?.layoutSubtreeIfNeeded()
         guard let sections = delegate.sectionsView else {
