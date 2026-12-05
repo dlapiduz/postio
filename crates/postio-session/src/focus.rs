@@ -522,6 +522,58 @@ pub(crate) fn in_the_inbox(rows: &[postio_model::Message]) -> Vec<postio_sync::F
         .collect()
 }
 
+/// Applies the automatic decisions Focus deferred while arrivals' bodies were checked. Checked
+/// rows are offered wherever they are now, so a row that left the inbox still settles its flag;
+/// the pass re-reads each row's state inside the transaction and clears the flag exactly once.
+/// Returns how many were offered.
+pub async fn resume_deferred_filings(
+    database: &postio_storage::Store,
+    pass: &dyn postio_sync::FilingPass,
+    limit: u32,
+) -> Result<u32, String> {
+    let failed = |_| "Postio could not read what was waiting to be filed".to_owned();
+    let connection = database.connect_background().await.map_err(failed)?;
+    let ids = postio_storage::repository::MessageRepository::new(&connection)
+        .pending_validation_filings(limit)
+        .await
+        .map_err(failed)?;
+    if ids.is_empty() {
+        return Ok(0);
+    }
+    let messages = postio_storage::repository::MessageRepository::new(&connection);
+    let mut rows = Vec::with_capacity(ids.len());
+    let mut roles = Vec::with_capacity(ids.len());
+    let mailboxes = postio_storage::repository::MailboxRepository::new(&connection);
+    for id in &ids {
+        if let Some(row) = messages.get(*id).await.map_err(failed)? {
+            let role = mailboxes
+                .get(row.mailbox_id)
+                .await
+                .map_err(failed)?
+                .map_or(postio_model::MailboxRole::Regular, |mailbox| mailbox.role);
+            roles.push(role);
+            rows.push(row);
+        }
+    }
+    let taken = rows.len();
+    let filed: Vec<postio_sync::FiledMessage<'_>> = rows
+        .iter()
+        .zip(&roles)
+        .map(|(row, role)| postio_sync::FiledMessage {
+            message: row,
+            thread: row.thread_id,
+            role: *role,
+        })
+        .collect();
+    postio_storage::transaction(&connection, |scope| {
+        let filed = &filed;
+        async move { pass.resume_deferred(&scope, filed).await }
+    })
+    .await
+    .map_err(|error: postio_sync::SyncError| error.to_string())?;
+    Ok(u32::try_from(taken).unwrap_or(u32::MAX))
+}
+
 /// How many messages a sweep of every inbox would file away now, by `config`'s filtering (FR-118):
 /// read only, through the pass the sweep files with.
 pub async fn sweep_preview(
