@@ -41,6 +41,8 @@ import Testing
 
     @MainActor final class GroupedDelegate: NSObject, NSToolbarDelegate {
         let box = ToolbarSearchBox()
+        let syncText = ToolbarSyncText()
+        var sectionsView: NSView?
         static let compose = NSToolbarItem.Identifier("test.compose")
         static let sections = NSToolbarItem.Identifier("test.sections")
         static let sync = NSToolbarItem.Identifier("test.sync")
@@ -70,13 +72,15 @@ import Testing
                     SectionTabFfi(label: "Mail", command: "mail", key: "⌘1", selected: true),
                     SectionTabFfi(label: "Calendar", command: "calendar", key: "⌘2", selected: false),
                 ]
-                item.view = NSHostingView(rootView: SectionControl(tabs: tabs) { _ in })
+                let view = NSHostingView(rootView: SectionControl(tabs: tabs) { _ in })
+                sectionsView = view
+                item.view = view
                 item.label = "Sections"
                 return item
             case Self.sync:
                 let item = NSToolbarItem(itemIdentifier: identifier)
-                item.view = NSHostingView(
-                    rootView: ToolbarSyncLabel(label: SyncLabel(text: "Synced 6:34 PM", mark: .synced)))
+                syncText.show(SyncLabel(text: "Synced 6:34 PM", mark: .synced))
+                item.view = syncText.field
                 item.label = "Sync"
                 return item
             case Self.search:
@@ -343,4 +347,5 @@ import Testing
         #expect(searchAt == syncAt + 2, "exactly one item, the space, sits between them")
         #expect(items[syncAt + 1] == .space, "macOS 26+ only groups items with nothing between them")
     }
+
 }

@@ -341,6 +341,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
     private lazy var backView = NSHostingView(rootView: ResultsBackButton(engine: engine))
     private lazy var saveView = NSHostingView(rootView: SaveSearchButton(engine: engine))
     private lazy var sectionsView = NSHostingView(rootView: sectionControl())
+    private let syncText = ToolbarSyncText()
 
     private func sectionControl() -> SectionControl {
         SectionControl(tabs: engine.calendar?.sections ?? []) { [weak engine] command in
@@ -381,6 +382,11 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             guard let self else { return }
             self.sectionsView.rootView = self.sectionControl()
         }
+        engine.syncLabelChanged = { [weak self] in
+            guard let self else { return }
+            self.syncText.show(self.engine.states.syncLabel)
+        }
+        syncText.show(engine.states.syncLabel)
         layoutSearch()
         NotificationCenter.default.addObserver(
             forName: NSWindow.didResizeNotification, object: window, queue: .main
@@ -487,7 +493,7 @@ final class MainToolbar: NSObject, NSToolbarDelegate, NSSearchFieldDelegate {
             return item
         case Self.sync:
             let item = NSToolbarItem(itemIdentifier: identifier)
-            item.view = NSHostingView(rootView: SyncLabelView(engine: engine))
+            item.view = syncText.field
             item.label = "Sync"
             return item
         case Self.search:
@@ -607,16 +613,5 @@ private struct SaveSearchButton: View {
         }
         .buttonStyle(.plain)
         .fixedSize()
-    }
-}
-
-/// The words are `postio_ui::focus_state::sync_label`'s; a Swift copy is the drift the FFI event ends.
-private struct SyncLabelView: View {
-    let engine: Engine
-
-    var body: some View {
-        if let label = engine.states.syncLabel {
-            ToolbarSyncLabel(label: label)
-        }
     }
 }
