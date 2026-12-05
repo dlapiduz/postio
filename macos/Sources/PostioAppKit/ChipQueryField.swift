@@ -291,7 +291,7 @@ public final class ResultsQueryBox: NSView {
             field.topAnchor.constraint(equalTo: topAnchor),
             field.bottomAnchor.constraint(equalTo: bottomAnchor),
             field.trailingAnchor.constraint(equalTo: hint.leadingAnchor, constant: -8),
-            hint.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -8),
+            hint.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
             hint.centerYAnchor.constraint(equalTo: centerYAnchor),
             editor.leadingAnchor.constraint(equalTo: magnifier.trailingAnchor, constant: 6),
             editor.trailingAnchor.constraint(equalTo: trailingAnchor, constant: -10),
@@ -336,8 +336,10 @@ public final class ResultsQueryBox: NSView {
 
     public override func updateLayer() {
         chrome.apply(
-            to: layer, appearance: effectiveAppearance, ringed: ringed, radius: 8,
-            fill: .textBackgroundColor, hairline: 1)
+            to: layer, appearance: effectiveAppearance, ringed: ringed,
+            radius: ToolbarGlass.isDrawn ? Self.height / 2 : 8,
+            fill: ToolbarGlass.isDrawn ? .clear : .textBackgroundColor,
+            hairline: ToolbarGlass.isDrawn ? 0 : 1)
     }
 
     public override func viewDidChangeEffectiveAppearance() {

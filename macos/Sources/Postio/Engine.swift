@@ -781,6 +781,7 @@ final class Engine {
     @ObservationIgnored private(set) var rulesList: RulesListModel?
 
     @ObservationIgnored var sectionsChanged: (() -> Void)?
+    @ObservationIgnored var syncLabelChanged: (() -> Void)?
     @ObservationIgnored private var calendarWindow: CalendarWindowController?
 
     private func calendarWindow(_ open: Bool, _ model: CalendarModel) {
@@ -1419,6 +1420,7 @@ final class Engine {
             return
         }
         if let change = states.apply(event) {
+            if change == .syncLabel { syncLabelChanged?() }
             // An empty inbox has no first page to land: the list under the
             // page takes the keyboard when the page is drawn.
             if change == .empty, states.empty != nil {
