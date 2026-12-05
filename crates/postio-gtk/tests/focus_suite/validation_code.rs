@@ -176,7 +176,7 @@ pub fn stepping_in_a_thread_reloads_the_code() {
     });
 }
 
-pub fn a_code_stays_inside_a_narrow_row() {
+pub fn a_code_button_stays_inside_the_row_at_a_constrained_width() {
     crate::gtk_case(async {
         let fixture = Fixture::empty().await;
         code_message(

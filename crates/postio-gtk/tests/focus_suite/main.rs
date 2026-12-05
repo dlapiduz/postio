@@ -470,8 +470,8 @@ const CASES: &[(&str, fn())] = &[
         validation_code::the_open_message_shows_the_same_code_and_copies_exactly_it as fn(),
     ),
     (
-        "validation_code::a_code_stays_inside_a_narrow_row",
-        validation_code::a_code_stays_inside_a_narrow_row as fn(),
+        "validation_code::a_code_button_stays_inside_the_row_at_a_constrained_width",
+        validation_code::a_code_button_stays_inside_the_row_at_a_constrained_width as fn(),
     ),
     (
         "validation_code::a_message_without_a_code_shows_neither_surface",
