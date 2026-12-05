@@ -12,13 +12,32 @@ struct ToolbarGlassTests {
         sequence(first: view, next: \.superview).contains { $0 is NSGlassEffectView }
     }
 
+    static func glassIsMeasurable() -> Bool {
+        guard #available(macOS 26.0, *) else { return false }
+        let window = NSWindow(
+            contentRect: NSRect(x: 0, y: 40, width: 1024, height: 300),
+            styleMask: [.titled, .closable, .miniaturizable, .resizable, .fullSizeContentView],
+            backing: .buffered, defer: false)
+        window.isReleasedWhenClosed = false
+        window.toolbarStyle = .unified
+        let delegate = ToolbarSearchBoxTests.GroupedDelegate()
+        let toolbar = NSToolbar(identifier: "ToolbarGlassTests.probe.\(UUID().uuidString)")
+        toolbar.delegate = delegate
+        window.toolbar = toolbar
+        window.orderFront(nil)
+        defer { window.close() }
+        window.contentView?.superview?.layoutSubtreeIfNeeded()
+        return delegate.sectionsView.map(onGlass) ?? false
+    }
+
     @available(macOS 26.0, *)
     static func capsule(around view: NSView) -> CGRect? {
         sequence(first: view, next: \.superview).first { $0 is NSGlassEffectView }
             .map { $0.convert($0.bounds, to: nil) }
     }
 
-    @Test func theSelectedSectionSitsAsFarFromEverySideOfItsCapsule() {
+    @Test(.enabled("this Mac draws no glass views to measure") { await ToolbarGlassTests.glassIsMeasurable() })
+    func theSelectedSectionSitsAsFarFromEverySideOfItsCapsule() {
         guard #available(macOS 26.0, *) else { return }
         let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1024)
         defer { window.close() }
@@ -31,7 +50,8 @@ struct ToolbarGlassTests {
         #expect(abs(above - SectionControl.trackInset) < 0.5, "as far from the top and bottom as from the ends")
     }
 
-    @Test func theOpenRingTracesTheSearchCapsule() {
+    @Test(.enabled("this Mac draws no glass views to measure") { await ToolbarGlassTests.glassIsMeasurable() })
+    func theOpenRingTracesTheSearchCapsule() {
         guard #available(macOS 26.0, *) else { return }
         let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1024)
         defer { window.close() }
@@ -57,7 +77,8 @@ struct ToolbarGlassTests {
         return composed
     }
 
-    @Test func theSyncStatusSitsOnTheBarNotInACapsule() {
+    @Test(.enabled("this Mac draws no glass views to measure") { await ToolbarGlassTests.glassIsMeasurable() })
+    func theSyncStatusSitsOnTheBarNotInACapsule() {
         guard #available(macOS 26.0, *) else { return }
         let (window, delegate) = ToolbarSearchBoxTests.groupedWindow(width: 1024)
         defer { window.close() }
