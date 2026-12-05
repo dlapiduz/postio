@@ -530,6 +530,11 @@ impl OpenMessage {
                 }
             }
         });
+        page.header_card.connect_copy_code(|code| {
+            if let Some(display) = gtk::gdk::Display::default() {
+                display.clipboard().set_text(&code);
+            }
+        });
         for (button, command) in [(up, CommandId::PrevMessage), (down, CommandId::NextMessage)] {
             let weak = weak.clone();
             button.connect_clicked(move |_| {
@@ -1033,6 +1038,8 @@ impl OpenMessage {
 
         self.present(parent.upcast_ref());
         self.show_message(message);
+        self.header_card
+            .set_validation_code(summary.representative.validation_code.as_deref());
     }
 
     /// `j` and `k` are the controller's: a hit's step is to the next hit.
@@ -1050,8 +1057,33 @@ impl OpenMessage {
         self.read_hit_thread(message);
     }
 
+    fn read_code(&self, message: MessageId) {
+        use postio_model::listing::MailStore as _;
+        let client = self.client.clone();
+        let generation = Rc::clone(&self.generation);
+        let asked = generation.get();
+        let weak = self.this.borrow().clone();
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the host
+            // answers on its own runtime (ADR 0041).
+            let Ok(rows) = client.message_rows(vec![message]).await else {
+                return;
+            };
+            let Some(row) = rows.into_iter().next() else {
+                return;
+            };
+            if generation.get() != asked {
+                return;
+            }
+            let Some(page) = weak.upgrade() else { return };
+            page.header_card
+                .set_validation_code(row.validation_code.as_deref());
+        });
+    }
+
     pub fn show_in_place(&self, message: MessageId) {
         self.show_message(message);
+        self.read_code(message);
     }
 
     fn begin_hit(&self, message: MessageId, subject: &str) {
@@ -1095,6 +1127,8 @@ impl OpenMessage {
                 page.subject.set_text(subject);
             }
             page.messages.set(row.thread_count.max(1));
+            page.header_card
+                .set_validation_code(row.validation_code.as_deref());
             page.show_position(true);
         });
     }
@@ -1110,6 +1144,7 @@ impl OpenMessage {
         self.body.replace(None);
         self.show_marker_card(message);
         self.header_card.clear();
+        self.header_card.set_validation_code(None);
         self.account_said.replace(None);
         self.draw_place_line();
         self.fold_line.set_visible(false);

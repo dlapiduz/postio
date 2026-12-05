@@ -162,6 +162,19 @@ button.focus-has-action:checked {
   background-color: var(--postio-surface);
 }
 
+button.focus-row-copy-code {
+  font-family: var(--postio-font-body);
+  font-weight: 500;
+  color: var(--postio-ink-secondary);
+  background: none;
+  border-color: var(--postio-hairline-strong);
+}
+
+button.focus-row-copy-code:hover {
+  background-color: var(--postio-hover-bg);
+  color: var(--postio-ink);
+}
+
 .focus-list > row {
   padding: 0;
   border-bottom: 1px solid var(--postio-hairline);
@@ -678,6 +691,27 @@ button.focus-open-add-label:hover {
    two read as one line (a wrapping line has no baseline to share). */
 .focus-open-recipient-line > label {
   min-height: 22px;
+}
+
+/* The code is content, not a field label: mono, selectable, and the copy
+   action remains a quiet button beside it. */
+.focus-open-code {
+  font-family: var(--postio-font-mono);
+  font-size: var(--postio-text-ui);
+  color: var(--postio-ink);
+}
+
+button.focus-open-copy-code {
+  font-family: var(--postio-font-body);
+  font-weight: 500;
+  color: var(--postio-ink-secondary);
+  background: none;
+  border-color: var(--postio-hairline-strong);
+}
+
+button.focus-open-copy-code:hover {
+  background-color: var(--postio-hover-bg);
+  color: var(--postio-ink);
 }
 
 /* Attachments: 24px under the body, then a hairline, 16px below it, chips

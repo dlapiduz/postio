@@ -33,6 +33,9 @@ pub struct Drawn {
     pub ink: gdk::RGBA,
     pub accent: Option<gdk::RGBA>,
     pub actions: Vec<(postio_core::CommandId, String, [f32; 4])>,
+    /// The visible "Code: …" value and the real copy button's bounds.
+    pub code: Option<String>,
+    pub copy_code_bounds: Option<[f32; 4]>,
 }
 
 impl Drawn {
@@ -64,7 +67,15 @@ impl Default for Drawn {
             ink: gdk::RGBA::TRANSPARENT,
             accent: None,
             actions: Vec::new(),
+            code: None,
+            copy_code_bounds: None,
         }
+    }
+}
+
+impl Drawn {
+    pub fn code(&self) -> Option<&str> {
+        self.code.as_deref()
     }
 }
 
@@ -132,6 +143,10 @@ mod imp {
         pub child: RefCell<Option<(ChildRowView, bool)>>,
         pub expanded: std::cell::Cell<bool>,
         pub here: std::cell::Cell<bool>,
+        /// A real button, so the row's contextual action works with the keyboard.
+        pub copy_code: RefCell<Option<gtk::Button>>,
+        pub copy_code_value: RefCell<String>,
+        pub copy_code_bounds: std::cell::Cell<[f32; 4]>,
     }
 
     #[glib::object_subclass]
@@ -186,6 +201,9 @@ mod imp {
 
         fn dispose(&self) {
             self.obj().unbind();
+            if let Some(button) = self.copy_code.take() {
+                button.unparent();
+            }
         }
     }
 
@@ -200,8 +218,34 @@ mod imp {
             }
         }
 
+        fn size_allocate(&self, width: i32, height: i32, baseline: i32) {
+            self.parent_size_allocate(width, height, baseline);
+            let Some(button) = self.copy_code.borrow().as_ref().cloned() else {
+                return;
+            };
+            let [x, y, width, height] = self.copy_code_bounds.get();
+            if width <= 0.0 || height <= 0.0 {
+                return;
+            }
+            let (_, natural_width, _, _) = button.measure(gtk::Orientation::Horizontal, -1);
+            let (_, natural_height, _, _) = button.measure(gtk::Orientation::Vertical, -1);
+            let width = width.max(natural_width as f32);
+            let height = height.max(natural_height as f32);
+            button.size_allocate(
+                &gtk::Allocation::new(x as i32, y as i32, width as i32, height as i32),
+                -1,
+            );
+        }
+
         fn snapshot(&self, snapshot: &gtk::Snapshot) {
             self.obj().draw(snapshot);
+            let [_, _, width, height] = self.copy_code_bounds.get();
+            if width <= 0.0 || height <= 0.0 {
+                return;
+            }
+            if let Some(button) = self.copy_code.borrow().as_ref() {
+                self.obj().snapshot_child(button, snapshot);
+            }
         }
 
         /// The row's height follows the text scale, and a change to it is a system setting: say so,
@@ -404,6 +448,64 @@ impl RowWidget {
             .map_or_else(|| "Loading".to_owned(), spoken)
     }
 
+    /// Build the real Copy code button only while the representative carries a code.
+    fn sync_copy_code(&self) {
+        let code = self
+            .imp()
+            .item
+            .borrow()
+            .as_ref()
+            .and_then(FocusRow::as_conversation)
+            .and_then(|row| row.summary.representative.validation_code.clone());
+        let mut held = self.imp().copy_code.borrow_mut();
+        let Some(code) = code else {
+            if let Some(button) = held.take() {
+                button.unparent();
+            }
+            self.imp().copy_code_value.borrow_mut().clear();
+            self.imp().copy_code_bounds.set([0.0; 4]);
+            return;
+        };
+        *self.imp().copy_code_value.borrow_mut() = code;
+        if held.is_some() {
+            return;
+        }
+        let button = gtk::Button::with_label(postio_ui::focus_row::COPY_CODE);
+        button.add_css_class("flat");
+        button.add_css_class("postio-chip-base");
+        button.add_css_class("focus-row-copy-code");
+        button.set_valign(gtk::Align::Center);
+        button.set_can_focus(true);
+        button.update_property(&[gtk::accessible::Property::Label(
+            postio_ui::focus_row::COPY_CODE,
+        )]);
+        button.set_parent(self);
+        button.connect_clicked({
+            let row = self.downgrade();
+            move |_| {
+                let Some(row) = row.upgrade() else {
+                    return;
+                };
+                let code = row.imp().copy_code_value.borrow().clone();
+                if code.is_empty() {
+                    return;
+                }
+                if let Some(display) = gdk::Display::default() {
+                    display.clipboard().set_text(&code);
+                }
+            }
+        });
+        held.replace(button);
+    }
+
+    pub fn code_shown(&self) -> Option<String> {
+        self.imp().drawn.borrow().code.clone()
+    }
+
+    pub fn copy_code_button(&self) -> Option<gtk::Button> {
+        self.imp().copy_code.borrow().clone()
+    }
+
     /// The caps drawn beside the marker's actions are pixels and say nothing, so their keys go as
     /// shortcuts.
     fn announce(&self) {
@@ -504,6 +606,7 @@ impl RowWidget {
             .replace(row.child_view().map(|view| (view, row.is_last_child())));
         self.imp().expanded.set(row.is_expanded());
         self.imp().item.replace(row.item());
+        self.sync_copy_code();
         self.announce();
         if self.height() != height_before {
             self.queue_resize();
@@ -664,6 +767,36 @@ impl RowWidget {
             &palette.ink,
         );
         let mut trailing_texts = vec![time];
+        if let Some(code) = &summary.representative.validation_code {
+            let (button_width, button_height) =
+                self.copy_button_size(postio_ui::focus_row::COPY_CODE);
+            trailing -= GAP + button_width;
+            let bounds = [
+                trailing,
+                middle - button_height / 2.0,
+                button_width,
+                button_height,
+            ];
+            if self.imp().copy_code_bounds.replace(bounds) != bounds {
+                self.queue_allocate();
+            }
+            drawn.copy_code_bounds = Some(bounds);
+            let line = postio_ui::focus_row::validation_code_line(Some(code))
+                .unwrap_or_else(|| code.clone());
+            let layout = self.mono(&line, 0.9);
+            let (line_width, _) = layout.pixel_size();
+            trailing -= GAP + line_width as f32;
+            self.put(
+                snapshot,
+                &layout,
+                trailing,
+                middle,
+                line_width as f32,
+                &palette.ink,
+            );
+            drawn.code = Some(line.clone());
+            drawn.texts.push(line);
+        }
         if let Some(state) = summary
             .representative
             .send_state
@@ -1043,6 +1176,19 @@ impl RowWidget {
         }
     }
 
+    fn copy_button_size(&self, words: &str) -> (f32, f32) {
+        if let Some(button) = self.imp().copy_code.borrow().as_ref() {
+            let (_, width, _, _) = button.measure(gtk::Orientation::Horizontal, -1);
+            let (_, height, _, _) = button.measure(gtk::Orientation::Vertical, -1);
+            if width > 0 && height > 0 {
+                return (width as f32, height as f32);
+            }
+        }
+        let layout = self.layout(words, false, 0.9);
+        let (width, height) = layout.pixel_size();
+        (width as f32 + 18.0, (height as f32 + 10.0).max(24.0))
+    }
+
     fn mono(&self, text: &str, scale: f64) -> pango::Layout {
         let layout = self.layout(text, false, scale);
         let attributes = layout.attributes().unwrap_or_default();
@@ -1231,6 +1377,9 @@ pub fn spoken(item: &FocusRow) -> String {
     }
     if let Some(preview) = &summary.representative.preview {
         parts.push(preview.clone());
+    }
+    if let Some(code) = summary.representative.validation_code.as_deref() {
+        parts.push(format!("{}: {code}", postio_ui::focus_row::CODE_LABEL));
     }
     if summary.has_unread() {
         parts.push("unread".to_owned());
