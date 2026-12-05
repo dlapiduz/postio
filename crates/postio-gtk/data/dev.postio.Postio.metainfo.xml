@@ -64,6 +64,18 @@
     </screenshot>
   </screenshots>
   <releases>
+    <release version="0.8.4" date="2026-12-05" type="development">
+      <description>
+        <p>Postio 0.8.4 is an alpha. It makes Focus's filtering leave mail you need to act on in the inbox.</p>
+        <p>**Filtering**</p>
+        <ul>
+          <li>Mail from an address like no-reply@ is no longer filtered when its subject shows you need to act on it.</li>
+          <li>A delivery, a booking or check-in, a flight, an appointment, an email confirmation or a sign-in code stays in the inbox for a day after it arrives, then goes to Filtered, whether or not you read it. If you flag it, move it or reply in the meantime, it stays where it is.</li>
+          <li>A support case being answered stays in the inbox.</li>
+          <li>Login alerts, statements, receipts and bulk mail are filtered on arrival, as before.</li>
+        </ul>
+      </description>
+    </release>
     <release version="0.8.3" date="2026-12-04" type="development">
       <description>
         <p>Postio 0.8.3 is an alpha. It makes the Mac's top bar look the way macOS 26 and later draw their own toolbars.</p>
