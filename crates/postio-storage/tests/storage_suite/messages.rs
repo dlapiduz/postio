@@ -2609,3 +2609,59 @@ async fn set_body_leaves_the_search_index_to_the_indexer() {
          that write belongs to the indexer, off the sync lane"
     );
 }
+
+#[tokio::test]
+async fn a_validation_code_and_its_check_time_round_trip_on_the_row() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let mut message = a_message(inbox, account.id, 300);
+    let id = messages.create(&mut message).await.expect("create");
+    assert_eq!(
+        messages.get(id).await.unwrap().unwrap().validation_code,
+        None
+    );
+    assert_eq!(
+        messages
+            .get(id)
+            .await
+            .unwrap()
+            .unwrap()
+            .validation_checked_at,
+        None,
+        "a new row has not had its body checked"
+    );
+
+    let checked = at(321);
+    messages
+        .set_validation(id, Some("A7K9Q2"), checked)
+        .await
+        .expect("the code is stored");
+    let stored = messages.get(id).await.unwrap().unwrap();
+    assert_eq!(stored.validation_code.as_deref(), Some("A7K9Q2"));
+    assert_eq!(stored.validation_checked_at, Some(checked));
+
+    messages
+        .set_validation(id, None, at(322))
+        .await
+        .expect("a later body check finds no code");
+    let stored = messages.get(id).await.unwrap().unwrap();
+    assert_eq!(stored.validation_code, None);
+    assert_eq!(stored.validation_checked_at, Some(at(322)));
+}
+
+#[tokio::test]
+async fn auto_filing_pending_is_a_row_flag() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let messages = MessageRepository::new(&connection);
+    let mut message = a_message(inbox, account.id, 310);
+    let id = messages.create(&mut message).await.expect("create");
+    assert!(!messages.get(id).await.unwrap().unwrap().auto_filing_pending);
+    messages.set_auto_filing_pending(id, true).await.unwrap();
+    assert!(messages.get(id).await.unwrap().unwrap().auto_filing_pending);
+    messages.set_auto_filing_pending(id, false).await.unwrap();
+    assert!(!messages.get(id).await.unwrap().unwrap().auto_filing_pending);
+}

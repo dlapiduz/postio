@@ -538,3 +538,36 @@ async fn a_decision_about_a_sender_survives_the_step_that_lets_them_be_blocked()
     .await
     .expect("a sender can be blocked");
 }
+
+#[tokio::test]
+async fn validation_code_columns_arrive_with_the_migration() {
+    let dir = tempfile::tempdir().unwrap();
+    let store = Store::open(dir.path().join("postio.db"), &test_support::key())
+        .await
+        .expect("a fresh store opens");
+    let connection = store.connect().await.expect("a connection");
+    let columns = sql::all_unbounded(&connection, "PRAGMA table_info(messages)", (), |row| {
+        Ok((row.text(1)?, row.text(2)?, row.int(3)?, row.opt_text(4)?))
+    })
+    .await
+    .expect("the columns read");
+    let named = |name: &str| {
+        columns
+            .iter()
+            .find(|(column, _, _, _)| column == name)
+            .unwrap_or_else(|| panic!("{name} is on messages"))
+            .clone()
+    };
+    assert_eq!(
+        named("validation_code"),
+        ("validation_code".into(), "TEXT".into(), 0, None)
+    );
+    assert_eq!(
+        named("validation_checked_at"),
+        ("validation_checked_at".into(), "INTEGER".into(), 0, None)
+    );
+    let pending = named("auto_filing_pending");
+    assert_eq!(pending.1, "INTEGER");
+    assert_eq!(pending.2, 1, "pending defaults to false");
+    assert_eq!(pending.3.as_deref(), Some("0"));
+}

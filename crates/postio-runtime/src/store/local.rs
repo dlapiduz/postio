@@ -907,6 +907,7 @@ fn summarise_thread(row: ThreadListRow) -> Result<ThreadSummary, StoreError> {
             has_attachments: latest.has_attachments,
             thread_count: row.message_count.max(1),
             to: Vec::new(),
+            validation_code: latest.validation_code,
         },
     })
 }
@@ -928,6 +929,7 @@ fn summarise(row: MessageListRow) -> MessageSummary {
         has_attachments: row.has_attachments,
         thread_count: thread_count.max(1),
         to: Vec::new(),
+        validation_code: row.validation_code,
     }
 }
 

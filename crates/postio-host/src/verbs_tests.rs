@@ -1014,6 +1014,10 @@ fn file_now(world: &World, message: MessageId) {
         .expect("Focus mode's filing pass");
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
+        MessageRepository::new(&connection)
+            .set_validation(message, None, jiff::Timestamp::now())
+            .await
+            .expect("checked");
         let row = MessageRepository::new(&connection)
             .get(message)
             .await

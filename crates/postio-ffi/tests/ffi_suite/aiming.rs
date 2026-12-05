@@ -45,6 +45,7 @@ fn sample_row() -> RowFfi {
         has_attachments: false,
         thread_count: 1,
         participants: String::new(),
+        validation_code: None,
     }
 }
 

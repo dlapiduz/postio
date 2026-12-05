@@ -157,6 +157,7 @@ pub fn conversation(
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
+            validation_code: None,
         },
         subject: Some(subject.to_owned()),
         participants: vec![sender],

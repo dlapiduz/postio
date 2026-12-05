@@ -79,6 +79,7 @@ impl Rows for List {
             has_attachments: false,
             thread_count: 6,
             to: Vec::new(),
+            validation_code: None,
         });
         summary.message_count = 6;
         summary.muted = muted;

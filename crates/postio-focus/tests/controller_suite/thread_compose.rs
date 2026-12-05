@@ -51,6 +51,7 @@ impl Rows for List {
                 has_attachments: false,
                 thread_count: self.messages,
                 to: Vec::new(),
+                validation_code: None,
             });
             summary.message_count = self.messages;
             FocusRow::conversation(summary)

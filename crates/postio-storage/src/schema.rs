@@ -798,7 +798,7 @@ DROP TABLE contact_settings_rows;
     },
     Migration {
         from: stamp(0xc716_7eb1),
-        to: FINGERPRINT,
+        to: stamp(0xe72d_e6b4),
         statements: r#"
 CREATE TABLE filter_decisions_rows AS SELECT * FROM filter_decisions;
 DROP TABLE filter_decisions;
@@ -821,6 +821,18 @@ CREATE INDEX idx_filter_decisions_reason
     ON filter_decisions (reason, restored_at, decided_at DESC);
 CREATE INDEX idx_filter_decisions_standing
     ON filter_decisions (restored_at, decided_at DESC);
+"#,
+    },
+    Migration {
+        from: stamp(0xe72d_e6b4),
+        to: FINGERPRINT,
+        statements: r#"
+ALTER TABLE messages ADD COLUMN validation_code TEXT;
+ALTER TABLE messages ADD COLUMN validation_checked_at INTEGER;
+ALTER TABLE messages ADD COLUMN auto_filing_pending INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX IF NOT EXISTS idx_messages_validation_expiry
+    ON messages (received_at, id)
+    WHERE validation_code IS NOT NULL AND deleted_locally = 0;
 "#,
     },
 ];
@@ -1718,7 +1730,18 @@ CREATE TABLE messages (
     -- The sender's own words, cut to a line: what a child row of a thread
     -- shows (spec 013, research R5). NULL until the body is local; '' when
     -- the message is all quote.
-    own_line                    TEXT
+    own_line                    TEXT,
+    -- The one-time code this message presents, derived from its visible
+    -- own text (spec 018). NULL means no code is exposed. The list reads
+    -- this small field; the body stays in message_contents.
+    validation_code             TEXT,
+    -- When detection last ran. NULL means the body has not been checked;
+    -- non-NULL with no code means checked and none (or definitively
+    -- unavailable), which is what releases deferred automatic filing.
+    validation_checked_at       INTEGER,
+    -- Focus deferred this arrival's automatic filing until the body check.
+    -- Only an automatic Focus decision sets it; explicit rules never do.
+    auto_filing_pending         INTEGER NOT NULL DEFAULT 0
 );
 
 -- The body folded for the full-text index, one row per indexed message.
@@ -2100,6 +2123,12 @@ CREATE INDEX idx_messages_thread_mailbox
 CREATE UNIQUE INDEX idx_messages_uid
     ON messages (mailbox_id, uid_validity, uid) WHERE uid IS NOT NULL;
 
+-- The 30-minute one-time-code expiry seeks due code rows; a partial index
+-- keeps the ordinary mailbox walk untouched (spec 018).
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (received_at, id)
+    WHERE validation_code IS NOT NULL AND deleted_locally = 0;
+
 CREATE INDEX idx_operation_queue_drain
     ON operation_queue (account_id, state, next_attempt_at, id);
 
@@ -2417,6 +2446,7 @@ mod tests {
         "idx_messages_thread",
         "idx_messages_thread_mailbox",
         "idx_messages_uid",
+        "idx_messages_validation_expiry",
         "idx_operation_queue_drain",
         "idx_operation_queue_target",
         "idx_recipients_address",

@@ -27,6 +27,7 @@ pub mod replying;
 pub mod sanitize;
 pub mod styles;
 pub mod treatment;
+pub mod validation_code;
 
 pub use document::{
     Alignment, Block, Cell, ContentId, Document, HeadingLevel, Href, Inline, Language, ListItem,
@@ -49,3 +50,4 @@ pub use replying::{
     resume_at,
 };
 pub use sanitize::{CID_SCHEME, Cap, RemoteImages, Sanitized, sanitize_body};
+pub use validation_code::validation_code;

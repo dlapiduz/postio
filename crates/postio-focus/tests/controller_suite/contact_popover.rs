@@ -48,6 +48,7 @@ impl Rows for List {
                     has_attachments: false,
                     thread_count: 1,
                     to: Vec::new(),
+                    validation_code: None,
                 },
                 subject: Some("Quarterly review".to_owned()),
                 participants: Vec::new(),

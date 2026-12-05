@@ -133,3 +133,125 @@ async fn purging_hides_the_mail_and_queues_one_purge_each() {
         .count();
     assert_eq!(purges, 2);
 }
+
+async fn coded(
+    connection: &Connection,
+    account: &postio_model::Account,
+    mailbox: postio_model::MailboxId,
+    received_at: jiff::Timestamp,
+) -> MessageId {
+    let mut message = Message::new(account.id, mailbox, received_at);
+    let id = MessageRepository::new(connection)
+        .create(&mut message)
+        .await
+        .expect("filed");
+    MessageRepository::new(connection)
+        .set_validation(id, Some("483920"), received_at)
+        .await
+        .expect("checked");
+    id
+}
+
+#[tokio::test]
+async fn only_a_code_at_or_past_the_cutoff_outside_trash_drafts_and_sent_is_due() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let trash = folder(&connection, &account, "Trash", MailboxRole::Trash).await;
+    let drafts = folder(&connection, &account, "Drafts", MailboxRole::Drafts).await;
+    let sent = folder(&connection, &account, "Sent", MailboxRole::Sent).await;
+    let cutoff = now() - jiff::SignedDuration::from_mins(30);
+    let due = coded(&connection, &account, inbox, cutoff).await;
+    let newer = coded(
+        &connection,
+        &account,
+        inbox,
+        cutoff + jiff::SignedDuration::from_secs(1),
+    )
+    .await;
+    let ordinary = {
+        let mut message = Message::new(account.id, inbox, cutoff);
+        MessageRepository::new(&connection)
+            .create(&mut message)
+            .await
+            .expect("ordinary")
+    };
+    let already_deleted = coded(&connection, &account, inbox, cutoff).await;
+    MessageRepository::new(&connection)
+        .set_deleted_locally(&[already_deleted], true)
+        .await
+        .expect("deleted");
+    coded(&connection, &account, trash, cutoff).await;
+    coded(&connection, &account, drafts, cutoff).await;
+    coded(&connection, &account, sent, cutoff).await;
+
+    let found = ExpiryRepository::new(&connection)
+        .validation_codes_due(account.id, cutoff, None, 100)
+        .await
+        .expect("read");
+    let ids: Vec<MessageId> = found
+        .by_mailbox
+        .iter()
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    assert_eq!(
+        ids,
+        vec![due],
+        "only the code at the boundary, not newer or ordinary"
+    );
+    assert!(!found.more);
+    assert_ne!(due, newer);
+    assert_ne!(due, ordinary);
+}
+
+#[tokio::test]
+async fn a_due_page_is_one_statement_and_pages_by_its_cursor() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    let cutoff = now() - jiff::SignedDuration::from_mins(30);
+    for second in 0..5 {
+        coded(
+            &connection,
+            &account,
+            inbox,
+            cutoff - jiff::SignedDuration::from_secs(10 - second),
+        )
+        .await;
+    }
+    let expiry = ExpiryRepository::new(&connection);
+    let first = counted_async(|| async {
+        let page = expiry
+            .validation_codes_due(account.id, cutoff, None, 2)
+            .await
+            .expect("first");
+        assert_eq!(page.by_mailbox[0].1.len(), 2);
+    })
+    .await;
+    assert_eq!(first.statements, 1);
+    assert_eq!(first.rows, 3, "a page and one to know there is more");
+    let page = expiry
+        .validation_codes_due(account.id, cutoff, None, 2)
+        .await
+        .expect("first");
+    assert_eq!(page.by_mailbox[0].1.len(), 2);
+    assert!(page.more);
+    let next = expiry
+        .validation_codes_due(account.id, cutoff, page.next_after, 2)
+        .await
+        .expect("next");
+    let first_ids: Vec<MessageId> = page
+        .by_mailbox
+        .iter()
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    let next_ids: Vec<MessageId> = next
+        .by_mailbox
+        .iter()
+        .flat_map(|(_, ids)| ids.iter().copied())
+        .collect();
+    assert!(
+        first_ids.iter().all(|id| !next_ids.contains(id)),
+        "no overlap"
+    );
+}

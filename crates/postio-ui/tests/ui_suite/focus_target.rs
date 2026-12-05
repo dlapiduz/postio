@@ -43,6 +43,7 @@ fn row(id: i64, thread: Option<i64>, copies: &[i64]) -> FocusRow {
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
+            validation_code: None,
         },
         subject: Some("Plans".into()),
         participants: Vec::new(),

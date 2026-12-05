@@ -37,6 +37,7 @@ fn conversation(id: i64) -> FocusRow {
             has_attachments: id % 4 == 0,
             thread_count: (id % 9) as u32 + 1,
             to: Vec::new(),
+            validation_code: None,
         },
         subject: Some(subject),
         participants: vec![from],

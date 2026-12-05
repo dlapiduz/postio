@@ -42,6 +42,9 @@ pub struct MessageSummary {
     /// Empty for received mail; in Drafts and the Outbox the sender is the person themselves, so
     /// the row shows recipients.
     pub to: Vec<EmailAddress>,
+    /// The one-time code to show and copy, when the message presents one (spec 018).
+    #[serde(default)]
+    pub validation_code: Option<String>,
 }
 
 /// One row per conversation (ADR 0015). Three counts are scoped to the folder asked for; one
@@ -326,6 +329,7 @@ mod tests {
                 has_attachments: false,
                 thread_count: 2,
                 to: Vec::new(),
+                validation_code: None,
             },
             subject: Some("Tide gate".to_owned()),
             participants: Vec::new(),

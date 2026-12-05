@@ -52,6 +52,7 @@ pub struct MessageListRow {
     pub thread_count: Option<u32>,
     /// `received_at` when filed, the wake time once a snooze has woken it.
     pub sort_at: jiff::Timestamp,
+    pub validation_code: Option<String>,
 }
 
 impl MessageListRow {
@@ -456,7 +457,8 @@ date, received_at, preview, size, flags, has_attachments, uid, uid_validity, mod
 remote_id, body_state, flags_dirty, has_pending_operations, deleted_locally, last_synced_at,
 raw_blob_id, content_type, list_id, text_part_id, text_part_headers,
 html_part_id, html_part_headers, snoozed_until, text_is_flowed, read_receipt_requested,
-unsubscribe_offered, automation, content_namespace, content_key";
+unsubscribe_offered, automation, content_namespace, content_key, validation_code,
+validation_checked_at, auto_filing_pending";
 
 /// Well under `SQLITE_MAX_VARIABLE_NUMBER`; one chunk is the normal case.
 const ID_CHUNK: usize = 500;
@@ -481,8 +483,10 @@ messages.size, messages.send_state, messages.send_at,
   WHERE recipients.message_id = messages.id AND recipients.kind = 'from'
   ORDER BY recipients.position LIMIT 1),
 (SELECT threads.message_count FROM threads WHERE threads.id = messages.thread_id),
-messages.sort_at"
+messages.sort_at, messages.validation_code"
 );
+
+pub(crate) const LIST_COLUMN_COUNT: usize = 18;
 
 /// Rewritten from the one list, never copied, for the reason `ThreadRepository`'s
 /// `latest_messages_for` gives.
@@ -1614,6 +1618,59 @@ impl<'a> MessageRepository<'a> {
         Ok(())
     }
 
+    pub async fn set_validation(
+        &self,
+        id: MessageId,
+        code: Option<&str>,
+        checked_at: jiff::Timestamp,
+    ) -> Result<()> {
+        let changed = sql::execute(
+            self.connection,
+            "UPDATE messages SET validation_code = ?2, validation_checked_at = ?3 WHERE id = ?1",
+            bind![id.get(), code, to_millis(checked_at)],
+        )
+        .await?;
+        if changed == 0 {
+            return Err(Error::NotFound {
+                entity: "message",
+                id: id.get(),
+            });
+        }
+        Ok(())
+    }
+
+    pub async fn set_auto_filing_pending(&self, id: MessageId, pending: bool) -> Result<()> {
+        let changed = sql::execute(
+            self.connection,
+            "UPDATE messages SET auto_filing_pending = ?2 WHERE id = ?1",
+            bind![id.get(), pending],
+        )
+        .await?;
+        if changed == 0 {
+            return Err(Error::NotFound {
+                entity: "message",
+                id: id.get(),
+            });
+        }
+        Ok(())
+    }
+
+    pub async fn auto_filing_resume_after(
+        &self,
+        after: Option<MessageId>,
+        limit: u32,
+    ) -> Result<Vec<MessageId>> {
+        sql::all(
+            self.connection,
+            "SELECT id FROM messages
+              WHERE auto_filing_pending = 1 AND validation_checked_at IS NOT NULL AND id > ?1
+              ORDER BY id ASC LIMIT ?2",
+            bind![after.map_or(0, MessageId::get), i64::from(limit)],
+            |row| Ok(MessageId::new(row.col(0)?)),
+        )
+        .await
+    }
+
     /// `""` says the message is all quote.
     pub async fn set_own_line(&self, id: MessageId, line: &str) -> Result<()> {
         let changed = sql::execute(
@@ -2615,6 +2672,9 @@ fn read_message(row: &Row) -> Result<Message> {
             }),
             _ => None,
         },
+        validation_code: row.col(37)?,
+        validation_checked_at: row.col::<Option<i64>>(38)?.map(from_millis),
+        auto_filing_pending: row.col::<Option<bool>>(39)?.unwrap_or_default(),
     })
 }
 
@@ -2652,6 +2712,7 @@ pub(crate) fn read_list_row_at(row: &Row, first: usize) -> Result<MessageListRow
             .col::<Option<i64>>(first + 15)?
             .map(|count| count.max(0) as u32),
         sort_at: from_millis(row.col(first + 16)?),
+        validation_code: row.col(first + 17)?,
     })
 }
 

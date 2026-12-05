@@ -30,6 +30,7 @@ fn message(id: i64, name: &str, address: &str, subject: &str) -> MessageSummary 
         has_attachments: false,
         thread_count: 1,
         to: Vec::new(),
+        validation_code: None,
     }
 }
 

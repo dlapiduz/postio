@@ -92,6 +92,7 @@ impl Rows for List {
             has_attachments: false,
             thread_count: row.count,
             to: Vec::new(),
+            validation_code: None,
         });
         summary.message_count = row.count;
         Some(FocusRow::conversation(summary))
@@ -492,6 +493,7 @@ fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
                     has_attachments: false,
                     thread_count: *count,
                     to: Vec::new(),
+                    validation_code: None,
                 },
                 reason: "notification".to_owned(),
                 source: None,

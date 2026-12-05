@@ -70,6 +70,7 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
+            validation_code: None,
         },
         reason: reason.to_owned(),
         source: Some("Ledger".to_owned()),

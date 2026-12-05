@@ -188,6 +188,15 @@ pub struct Message {
     pub server: ServerIdentifiers,
     pub sync: LocalSyncState,
     pub raw_blob_id: Option<BlobId>,
+    /// The one-time code this message presents, derived from its visible own text (spec 018).
+    #[serde(default)]
+    pub validation_code: Option<String>,
+    /// When detection last ran; `None` means the body has not been checked.
+    #[serde(default)]
+    pub validation_checked_at: Option<jiff::Timestamp>,
+    /// Focus deferred this arrival's automatic filing until its body check.
+    #[serde(default)]
+    pub auto_filing_pending: bool,
 }
 
 impl Message {
@@ -229,6 +238,9 @@ impl Message {
             server: ServerIdentifiers::default(),
             sync: LocalSyncState::default(),
             raw_blob_id: None,
+            validation_code: None,
+            validation_checked_at: None,
+            auto_filing_pending: false,
         }
     }
 
