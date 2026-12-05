@@ -46,6 +46,7 @@ fn sample_row() -> RowFfi {
         thread_count: 1,
         participants: String::new(),
         validation_code: None,
+        copy_code_label: "Copy code".to_string(),
     }
 }
 

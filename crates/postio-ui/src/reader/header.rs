@@ -7,7 +7,7 @@ use postio_model::address::EmailAddress;
 
 pub const NO_SUBJECT: &str = "(no subject)";
 
-/// The reader's Copy code words, shared with the row's action.
+/// The reader's code words, shared with the row's contextual action.
 pub const COPY_CODE: &str = "Copy code";
 pub const CODE_LABEL: &str = "Code";
 

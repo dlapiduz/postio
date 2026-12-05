@@ -26,28 +26,11 @@ import Testing
         return MessageHeaderWords(view: view, binding: { _ in nil })
     }
 
-    static func document(
-        unsubscribe: UnsubscribeOfferFfi? = nil, caveat: String? = nil,
-        senderWarning: String? = nil
-    ) -> FocusReaderDocumentFfi {
-        FocusReaderDocumentFfi(
-            html: "<p>7</p>", notice: nil, caveat: caveat, senderWarning: senderWarning, unsubscribe: unsubscribe,
-            treatmentShown: .appColours, treatmentClassified: .appColours, renderMode: nil,
-            sender: "ada@example.com", senderChoice: nil, windowWidth: 720, columnWidth: 560,
-            foldsIntoMore: false, paperFloor: 0.85)
-    }
-
-    static func blocks(
-        _ document: FocusReaderDocumentFfi?, state: Unsubscribing.State = .offered
-    ) -> [MessageBlock] {
-        MessageBlock.blocks(words: words(), document: document, unsubscribe: state)
-    }
-
     static func wordsWithCode(_ code: String) -> MessageHeaderWords {
         let action = FocusRowActionFfi(command: "dismiss_marker", label: "Dismiss")
         let view = FocusMessageViewFfi(
             message: 7, subject: "Your code", position: "", labels: [], addLabel: action,
-            fields: [], date: "Today, 15:22", marker: nil, dismiss: action, actions: [],
+            fields: [], date: "", marker: nil, dismiss: action, actions: [],
             more: nil, attachments: [], signed: nil,
             validationCode: code, copyCodeLabel: "Copy code", codeLabel: "Code")
         return MessageHeaderWords(view: view, binding: { _ in nil })
@@ -68,6 +51,23 @@ import Testing
     @Test func aMessageWithoutACodeHasNoCodeLine() {
         let drawn = Self.blocks(Self.document())
         #expect(!drawn.contains { if case .code = $0 { return true }; return false })
+    }
+
+    static func document(
+        unsubscribe: UnsubscribeOfferFfi? = nil, caveat: String? = nil,
+        senderWarning: String? = nil
+    ) -> FocusReaderDocumentFfi {
+        FocusReaderDocumentFfi(
+            html: "<p>7</p>", notice: nil, caveat: caveat, senderWarning: senderWarning, unsubscribe: unsubscribe,
+            treatmentShown: .appColours, treatmentClassified: .appColours, renderMode: nil,
+            sender: "ada@example.com", senderChoice: nil, windowWidth: 720, columnWidth: 560,
+            foldsIntoMore: false, paperFloor: 0.85)
+    }
+
+    static func blocks(
+        _ document: FocusReaderDocumentFfi?, state: Unsubscribing.State = .offered
+    ) -> [MessageBlock] {
+        MessageBlock.blocks(words: words(), document: document, unsubscribe: state)
     }
 
     @Test func theHeaderSaysWhatItIsAboutAndWhoItIsFrom() {

@@ -30,6 +30,7 @@ Dates, times, prices, order numbers, tracking numbers, account identifiers, phon
 ```text
 validation_code: Option<String>
 copy_code_label: String        # "Copy code"
+code_label: String             # "Code"
 ```
 
 `FocusMessageViewFfi`:
@@ -37,18 +38,20 @@ copy_code_label: String        # "Copy code"
 ```text
 validation_code: Option<String>
 copy_code_label: String        # "Copy code"
+code_label: String             # "Code"
 ```
 
 `RowFfi` (shared list model):
 
 ```text
 validation_code: Option<String>
+copy_code_label: String        # "Copy code"
 ```
 
 Rules:
 
 - `validation_code` is `None` for digest rows, non-code messages, and when no code is exposed.
-- The label comes from `postio-ui`; Swift does not invent it.
+- The action and code labels come from `postio-ui`; Swift does not invent them.
 - The code is the exact clipboard payload.
 
 ## GTK surface contract
@@ -82,6 +85,18 @@ Rules:
 - A message is due when `validation_code IS NOT NULL` and `received_at <= now - 30 minutes`.
 - Due messages are moved to the account's Trash with normal `Relocation::Trash` semantics.
 - The operation queued is `Operation::Delete`; `Operation::Purge` is never queued by this feature.
-- Trash, Drafts, Sent, and already-deleted rows are excluded.
+- Trash, Drafts, Sent, queued/sending mail, and already-deleted rows are excluded.
+- A user Archive/Move sets `validation_user_moved`; expiry leaves such a message where the person put it. Automatic/rule filing does not set it, and moving back to the inbox clears it.
 - A pass is bounded and idempotent: running it twice at the same `now` moves nothing the second time.
 - Running after downtime catches all due messages.
+
+## Scope and timing
+
+- Detection runs for every newly fetched body in every mode; row display, Copy code, and expiry
+  are mode-independent. Only the automatic-filing exemption is Focus-specific.
+- No historical backfill is required by the spec. The stored-body `validation_unchecked` catch-up
+  runs in Focus's body stage, so a body stored before the feature can be checked while Focus is on;
+  other modes rely on detection at body-fetch time.
+- Expiry uses `received_at`, not the time detection completed.
+- A code message the person moved to a non-inbox folder is left where they put it; automatic and
+  explicit-rule filing do not set the marker, and moving a message back to the inbox clears it.

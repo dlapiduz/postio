@@ -44,6 +44,7 @@ impl Rows for List {
             FocusRow::conversation(ThreadSummary {
                 id: Some(ThreadId::new(7)),
                 representative: MessageSummary {
+                    validation_code: None,
                     id: MessageId::new(42),
                     thread: Some(ThreadId::new(7)),
                     from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
@@ -58,7 +59,6 @@ impl Rows for List {
                     has_attachments: false,
                     thread_count: 1,
                     to: Vec::new(),
-                    validation_code: None,
                 },
                 subject: Some("Quarterly review".to_owned()),
                 participants: Vec::new(),

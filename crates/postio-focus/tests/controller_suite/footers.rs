@@ -59,6 +59,7 @@ impl Rows for List {
         Some(FocusRow::conversation(ThreadSummary {
             id: Some(thread),
             representative: MessageSummary {
+                validation_code: None,
                 id,
                 thread: Some(thread),
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
@@ -73,7 +74,6 @@ impl Rows for List {
                 has_attachments: false,
                 thread_count: 1,
                 to: Vec::new(),
-                validation_code: None,
             },
             subject,
             participants: Vec::new(),

@@ -19,6 +19,7 @@ struct Fake {
 impl Fake {
     fn row(&self, position: u32) -> MessageSummary {
         MessageSummary {
+            validation_code: None,
             id: MessageId::new(position as i64 + 1),
             thread: Some(ThreadId::new(position as i64 + 1)),
             from: None,
@@ -33,7 +34,6 @@ impl Fake {
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
-            validation_code: None,
         }
     }
 }

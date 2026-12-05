@@ -28,6 +28,9 @@ pub struct MessageSummary {
     pub from: Option<EmailAddress>,
     pub subject: Option<String>,
     pub preview: Option<String>,
+    /// The one-time code the row and reader can show, when detected.
+    #[serde(default)]
+    pub validation_code: Option<String>,
     /// What the row says, and the order of every list but a folder's, which a woken snooze tops.
     pub received_at: jiff::Timestamp,
     pub seen: bool,
@@ -42,9 +45,6 @@ pub struct MessageSummary {
     /// Empty for received mail; in Drafts and the Outbox the sender is the person themselves, so
     /// the row shows recipients.
     pub to: Vec<EmailAddress>,
-    /// The one-time code to show and copy, when the message presents one (spec 018).
-    #[serde(default)]
-    pub validation_code: Option<String>,
 }
 
 /// One row per conversation (ADR 0015). Three counts are scoped to the folder asked for; one
@@ -320,6 +320,7 @@ mod tests {
                 from: Some(EmailAddress::new(Some("Ada"), "ada@example.com")),
                 subject: Some("Tide gate".to_owned()),
                 preview: None,
+                validation_code: None,
                 received_at: at(9),
                 seen: false,
                 flagged: false,
@@ -329,7 +330,6 @@ mod tests {
                 has_attachments: false,
                 thread_count: 2,
                 to: Vec::new(),
-                validation_code: None,
             },
             subject: Some("Tide gate".to_owned()),
             participants: Vec::new(),

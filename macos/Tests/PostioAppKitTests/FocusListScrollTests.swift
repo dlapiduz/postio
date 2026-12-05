@@ -45,7 +45,7 @@ struct FocusListScrollTests {
                         note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")])
                     : nil,
                 writes: false, threadRow: nil, child: nil,
-                validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
         }
 
         func landMissedPages() -> [UInt32] {

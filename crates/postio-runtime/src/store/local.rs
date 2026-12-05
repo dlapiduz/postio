@@ -898,6 +898,7 @@ fn summarise_thread(row: ThreadListRow) -> Result<ThreadSummary, StoreError> {
             from: latest.from,
             subject: latest.subject,
             preview: latest.preview,
+            validation_code: latest.validation_code,
             received_at: latest.received_at,
             seen: latest.seen,
             flagged: latest.flagged,
@@ -907,7 +908,6 @@ fn summarise_thread(row: ThreadListRow) -> Result<ThreadSummary, StoreError> {
             has_attachments: latest.has_attachments,
             thread_count: row.message_count.max(1),
             to: Vec::new(),
-            validation_code: latest.validation_code,
         },
     })
 }
@@ -920,6 +920,7 @@ fn summarise(row: MessageListRow) -> MessageSummary {
         from: row.from,
         subject: row.subject,
         preview: row.preview,
+        validation_code: row.validation_code,
         received_at: row.received_at,
         seen: row.seen,
         flagged: row.flagged,
@@ -929,7 +930,6 @@ fn summarise(row: MessageListRow) -> MessageSummary {
         has_attachments: row.has_attachments,
         thread_count: thread_count.max(1),
         to: Vec::new(),
-        validation_code: row.validation_code,
     }
 }
 

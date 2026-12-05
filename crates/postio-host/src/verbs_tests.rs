@@ -1014,10 +1014,6 @@ fn file_now(world: &World, message: MessageId) {
         .expect("Focus mode's filing pass");
     world.rt.block_on(async {
         let connection = world.database().connect().await.expect("a connection");
-        MessageRepository::new(&connection)
-            .set_validation(message, None, jiff::Timestamp::now())
-            .await
-            .expect("checked");
         let row = MessageRepository::new(&connection)
             .get(message)
             .await
@@ -1123,6 +1119,7 @@ fn a_restore_brings_the_message_back_pins_its_sender_and_one_undo_reverses_both(
     );
     assert!(engine(&world).filter.never.is_empty(), "and unpinned");
     let again = crate::tests::filed_elsewhere(&world, "notifications@forge.example", "Build fixed");
+    crate::tests::checked_body(&world, again);
     file_now(&world, again);
     assert_eq!(
         crate::tests::filed_where(&world, "Build fixed").map(|(role, _)| role),
@@ -2110,6 +2107,7 @@ fn where_the_corpus_lands(
     ];
     for (from, subject) in corpus {
         let message = newsletter_unheld(&world, from, subject);
+        crate::tests::checked_body(&world, message);
         file_now(&world, message);
     }
     let held = holds(&world);

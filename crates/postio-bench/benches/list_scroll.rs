@@ -21,6 +21,7 @@ fn conversation(id: i64) -> FocusRow {
     FocusRow::conversation(ThreadSummary {
         id: Some(ThreadId::new(id)),
         representative: MessageSummary {
+            validation_code: None,
             id: MessageId::new(id),
             thread: Some(ThreadId::new(id)),
             from: Some(from.clone()),
@@ -37,7 +38,6 @@ fn conversation(id: i64) -> FocusRow {
             has_attachments: id % 4 == 0,
             thread_count: (id % 9) as u32 + 1,
             to: Vec::new(),
-            validation_code: None,
         },
         subject: Some(subject),
         participants: vec![from],

@@ -143,6 +143,7 @@ pub fn conversation(
     ThreadSummary {
         id: Some(ThreadId::new(id)),
         representative: MessageSummary {
+            validation_code: None,
             id: MessageId::new(id),
             thread: Some(ThreadId::new(id)),
             from: Some(sender.clone()),
@@ -157,7 +158,6 @@ pub fn conversation(
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
-            validation_code: None,
         },
         subject: Some(subject.to_owned()),
         participants: vec![sender],

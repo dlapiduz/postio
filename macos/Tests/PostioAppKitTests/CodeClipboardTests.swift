@@ -7,6 +7,7 @@ import Testing
 struct CodeClipboardTests {
     @Test func itWritesExactlyTheCodeAndNothingElse() {
         let board = NSPasteboard(name: .init("postio.test.\(UUID().uuidString)"))
+        defer { board.releaseGlobally() }
         board.clearContents()
         board.setString("old", forType: .string)
         CodeClipboard.copy("483920", to: board)

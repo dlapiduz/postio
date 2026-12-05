@@ -43,7 +43,8 @@ import Testing
             pills: pills,
             marker: marker,
             writes: false, threadRow: nil, child: nil,
-            validationCode: validationCode, copyCodeLabel: "Copy code", codeLabel: "Code")
+            validationCode: validationCode, copyCodeLabel: "Copy code", codeLabel: "Code"
+        )
     }
 
     static let question = MarkerLineFfi(
@@ -53,21 +54,6 @@ import Testing
         status: nil,
         note: nil, actions: [FocusRowActionFfi(command: "reply", label: "Reply")]
     )
-
-    @Test func aRowCarriesItsCodeAndTheSharedCopyWords() {
-        let model = FocusRowModel(Self.row(validationCode: "483920"), binding: Self.binding)
-        #expect(model.validationCode == "483920")
-        #expect(model.copyCodeLabel == "Copy code")
-        #expect(model.codeLabel == "Code")
-        #expect(model.accessibilityLabel.contains("Code: 483920"))
-    }
-
-    @Test func aRowWithoutACodeKeepsItsWordsButShowsNothing() {
-        let model = FocusRowModel(Self.row(), binding: Self.binding)
-        #expect(model.validationCode == nil)
-        #expect(model.copyCodeLabel == "Copy code", "the words are the same with or without a code")
-        #expect(!model.accessibilityLabel.contains("Code:"))
-    }
 
     @Test func aConversationWithNoMarkerIsOneLine() {
         let model = FocusRowModel(Self.row(), binding: Self.binding)
@@ -91,6 +77,24 @@ import Testing
     @Test func aDigestIsItsOwnLayout() {
         let model = FocusRowModel(Self.row(kind: .digest), binding: Self.binding)
         #expect(model.layout == .digest)
+    }
+
+    @Test func aCodeIsShownAndCopiedFromTheRow() {
+        let model = FocusRowModel(Self.row(validationCode: "483920"), binding: Self.binding)
+        #expect(model.validationCode == "483920")
+        #expect(model.copyCodeLabel == "Copy code")
+        #expect(model.codeLabel == "Code")
+        #expect(model.showsCode)
+        #expect(model.codeLine == "Code: 483920")
+        #expect(model.accessibilityLabel.contains("Code: 483920"))
+    }
+
+    @Test func noCodeKeepsTheCopyWordsButShowsNothing() {
+        let model = FocusRowModel(Self.row(), binding: Self.binding)
+        #expect(model.validationCode == nil)
+        #expect(model.copyCodeLabel == "Copy code")
+        #expect(!model.showsCode)
+        #expect(!model.accessibilityLabel.contains("Code:"))
     }
 
     @Test func eachLayoutHasAFixedHeightSoNothingIsMeasured() {

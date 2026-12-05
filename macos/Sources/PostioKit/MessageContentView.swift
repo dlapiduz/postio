@@ -244,18 +244,18 @@ public struct MessageContentView<BodyView: View>: View {
             MessageSenderBlock(
                 fields: words.fields, date: words.date, replyTo: words.thread.replyTo,
                 signed: words.signed, run: run)
-        case let .code(code):
-            MessageCodeLine(
-                code: code, label: words.codeLabel, action: words.copyCodeLabel,
-                labelWidth: words.thread.replyTo == nil
-                    ? MessageRhythm.senderLabelColumn : MessageRhythm.senderLabelColumnReplying,
-                copy: { copyCode(code) })
         case let .senderWarning(warning):
             Label(warning, systemImage: "exclamationmark.triangle")
                 .font(.system(size: 12.5))
                 .foregroundStyle(.orange)
                 .fixedSize(horizontal: false, vertical: true)
                 .textSelection(.enabled)
+        case let .code(code):
+            MessageCodeLine(
+                code: code, label: words.codeLabel, action: words.copyCodeLabel,
+                labelWidth: words.thread.replyTo == nil
+                    ? MessageRhythm.senderLabelColumn : MessageRhythm.senderLabelColumnReplying,
+                copy: { copyCode(code) })
         case let .card(card):
             MessageActionCard(card: card, run: run)
         case let .unsubscribe(offer, state):
@@ -357,7 +357,8 @@ public enum MessageBlock: Equatable, Identifiable {
             }
         case .labels: MessageRhythm.subjectToLabels
         case .sender: MessageRhythm.labelsToSender
-        case .code: MessageRhythm.senderToCard
+        case .code:
+            MessageRhythm.senderToCard
         case .senderWarning: MessageRhythm.senderToCard
         case .card: MessageRhythm.senderToCard
         case .unsubscribe: MessageRhythm.cardToNotice

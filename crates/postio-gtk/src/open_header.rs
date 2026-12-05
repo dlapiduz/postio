@@ -152,6 +152,7 @@ impl HeaderCard {
         let copy_code = gtk::Button::with_label(postio_ui::reader::header::COPY_CODE);
         copy_code.add_css_class("flat");
         copy_code.add_css_class("postio-chip-base");
+        copy_code.add_css_class("focus-open-copy-code");
         copy_code.set_valign(gtk::Align::Center);
         copy_code.update_property(&[gtk::accessible::Property::Label(
             postio_ui::reader::header::COPY_CODE,
@@ -268,19 +269,6 @@ impl HeaderCard {
             .then(|| self.mark_word.text().to_string())
     }
 
-    pub fn set_validation_code(&self, code: Option<&str>) {
-        self.code.set_text(code.unwrap_or(""));
-        self.code_label.set_visible(code.is_some());
-        self.code_line.set_visible(code.is_some());
-    }
-
-    pub fn connect_copy_code(&self, copied: impl Fn(String) + 'static) {
-        self.copy_code.connect_clicked({
-            let code = self.code.clone();
-            move |_| copied(code.text().to_string())
-        });
-    }
-
     pub fn set_mark_key(&self, key: Option<&str>) {
         while let Some(child) = self.mark_key.first_child() {
             self.mark_key.remove(&child);
@@ -306,6 +294,19 @@ impl HeaderCard {
 
     pub fn connect_mark(&self, pressed: impl Fn() + 'static) {
         self.mark.connect_clicked(move |_| pressed());
+    }
+
+    pub fn set_validation_code(&self, code: Option<&str>) {
+        self.code.set_text(code.unwrap_or(""));
+        self.code_label.set_visible(code.is_some());
+        self.code_line.set_visible(code.is_some());
+    }
+
+    pub fn connect_copy_code(&self, copied: impl Fn(String) + 'static) {
+        self.copy_code.connect_clicked({
+            let code = self.code.clone();
+            move |_| copied(code.text().to_string())
+        });
     }
 
     pub fn set_reply_to(&self, text: Option<&str>) {

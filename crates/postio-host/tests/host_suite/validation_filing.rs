@@ -48,7 +48,7 @@ fn the_idle_passes_resume_an_arrival_whose_body_check_completed() {
             .await
             .expect("deferred");
         messages
-            .set_validation(id, None, jiff::Timestamp::now())
+            .set_validation_code(id, None, jiff::Timestamp::now())
             .await
             .expect("checked");
         (account.id, inbox, archive.id, id)
@@ -136,7 +136,7 @@ fn a_resumed_arrival_that_stays_in_the_inbox_is_announced() {
             .await
             .expect("deferred");
         messages
-            .set_validation(id, Some("483920"), jiff::Timestamp::now())
+            .set_validation_code(id, Some("483920"), jiff::Timestamp::now())
             .await
             .expect("checked");
         (id, inbox)
@@ -220,7 +220,7 @@ fn the_idle_passes_leave_a_code_in_the_inbox_after_its_check() {
             .await
             .expect("deferred");
         messages
-            .set_validation(id, Some("483920"), jiff::Timestamp::now())
+            .set_validation_code(id, Some("483920"), jiff::Timestamp::now())
             .await
             .expect("checked");
         (inbox, id)

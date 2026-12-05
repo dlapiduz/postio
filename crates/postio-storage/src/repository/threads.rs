@@ -15,8 +15,7 @@ use postio_model::{
 };
 
 use super::messages::{
-    LIST_COLUMN_COUNT, LIST_COLUMNS, MessageListRow, list_columns_of, placeholders, read_list_row,
-    read_list_row_at,
+    LIST_COLUMNS, MessageListRow, list_columns_of, placeholders, read_list_row, read_list_row_at,
 };
 use super::{from_millis, require_persisted, to_millis};
 
@@ -2292,9 +2291,9 @@ impl<'a> ThreadRepository<'a> {
             [id.get()],
             |row| {
                 let listed = read_list_row(row)?;
-                let own_line: Option<String> = row.col(LIST_COLUMN_COUNT)?;
-                let rfc: Option<String> = row.col(LIST_COLUMN_COUNT + 1)?;
-                let parent: Option<String> = row.col(LIST_COLUMN_COUNT + 2)?;
+                let own_line: Option<String> = row.col(18)?;
+                let rfc: Option<String> = row.col(19)?;
+                let parent: Option<String> = row.col(20)?;
                 let line = match own_line {
                     Some(line) if line.is_empty() => Line::Quoted,
                     Some(line) => Line::Own(line),
@@ -2305,13 +2304,13 @@ impl<'a> ThreadRepository<'a> {
                 let member = ThreadMember {
                     id: listed.id,
                     from: listed.from,
-                    own: row.col(LIST_COLUMN_COUNT + 4)?,
+                    own: row.col(22)?,
                     at: listed.received_at,
                     seen: listed.seen,
                     has_attachments: listed.has_attachments,
                     line,
                     answers: None,
-                    marker: row.col(LIST_COLUMN_COUNT + 3)?,
+                    marker: row.col(21)?,
                 };
                 Ok((member, rfc, parent))
             },

@@ -571,8 +571,8 @@ final class Engine {
         let binding: (String) -> String? = { [weak session] in session?.binding(for: $0) }
         let run: (String) -> Void = { [weak self] in self?.run($0) }
         let chrome = MessageWindowChrome(model: model, binding: binding, run: run)
-        let copyCode: (String) -> Void = { CodeClipboard.copy($0) }
         messageChrome = chrome
+        let copyCode: (String) -> Void = { CodeClipboard.copy($0) }
         let content = MessageWindowView(
             model: model, binding: binding, run: run,
             alwaysForSender: { [weak session, weak model] in

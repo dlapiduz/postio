@@ -36,7 +36,8 @@ struct FocusListThreadsTests {
                     participants: "Lena, Ben, Ana, you", count: "6",
                     latestLine: "Ben: Looks good\u{2026}", new: "2 new", chevron: .collapsed, mutedBadge: nil)
                 : nil,
-            child: nil, validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
+            child: nil,
+            validationCode: nil, copyCodeLabel: "Copy code", codeLabel: "Code")
     }
 
     static func child(_ line: String, unread: Bool = false, draft: Bool = false) -> FocusRowFfi {

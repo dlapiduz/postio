@@ -251,6 +251,7 @@ mod tests {
         ThreadSummary {
             id: thread.map(ThreadId::new),
             representative: MessageSummary {
+                validation_code: None,
                 id: MessageId::new(id),
                 thread: thread.map(ThreadId::new),
                 from: None,
@@ -265,7 +266,6 @@ mod tests {
                 has_attachments: false,
                 thread_count: 1,
                 to: Vec::new(),
-                validation_code: None,
             },
             subject: None,
             participants: Vec::new(),

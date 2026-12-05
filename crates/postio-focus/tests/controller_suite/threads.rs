@@ -75,6 +75,7 @@ impl Rows for List {
     fn row(&self, position: u32) -> Option<FocusRow> {
         let row = self.rows.get(position as usize)?;
         let mut summary = lone(MessageSummary {
+            validation_code: None,
             id: row.id,
             thread: Some(row.thread),
             from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
@@ -92,7 +93,6 @@ impl Rows for List {
             has_attachments: false,
             thread_count: row.count,
             to: Vec::new(),
-            validation_code: None,
         });
         summary.message_count = row.count;
         Some(FocusRow::conversation(summary))
@@ -479,6 +479,7 @@ fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
             let id = 100 + index as i64;
             postio_client::protocol::FilteredRow {
                 message: MessageSummary {
+                    validation_code: None,
                     id: MessageId::new(id),
                     thread: Some(ThreadId::new(500 + index as i64)),
                     from: Some(EmailAddress::new(Some("Ledger"), "news@ledger.example")),
@@ -493,7 +494,6 @@ fn filed_rows(counts: &[u32]) -> Vec<postio_client::protocol::FilteredRow> {
                     has_attachments: false,
                     thread_count: *count,
                     to: Vec::new(),
-                    validation_code: None,
                 },
                 reason: "notification".to_owned(),
                 source: None,

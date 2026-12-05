@@ -56,6 +56,7 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
         - jiff::SignedDuration::from_mins(minutes);
     FilteredRow {
         message: MessageSummary {
+            validation_code: None,
             id: MessageId::new(id),
             thread: Some(ThreadId::new(id + 1000)),
             from: Some(EmailAddress::new(Some("Ledger"), "news@ledger.example")),
@@ -70,7 +71,6 @@ fn filed(id: i64, reason: &str, minutes: i64) -> FilteredRow {
             has_attachments: false,
             thread_count: 1,
             to: Vec::new(),
-            validation_code: None,
         },
         reason: reason.to_owned(),
         source: Some("Ledger".to_owned()),

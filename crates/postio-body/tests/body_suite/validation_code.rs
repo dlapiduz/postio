@@ -126,6 +126,10 @@ fn an_ambiguous_message_exposes_no_code() {
 #[test]
 fn a_clearer_labeled_code_wins_over_a_contextual_number() {
     assert_eq!(
+        code(None, "Your sign-in code is 483920. It expires soon."),
+        Some("483920".to_owned())
+    );
+    assert_eq!(
         code(
             None,
             "Your sign-in code is 483920. Reference 12345 is not the code."

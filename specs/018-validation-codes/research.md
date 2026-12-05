@@ -94,7 +94,7 @@ All decisions are grounded in `origin/main` at `c8a6a53a8`. The feature adds one
 - Use the same background write gate and bounded pages as auto-empty. `now` is injected in tests; production passes `Timestamp::now()`.
 - The exact SQL cutoff is `received_at <= cutoff` (30 minutes inclusive). The spec's "exactly 30 minutes" case is covered with a fake clock.
 
-**Scope decision**: Expiry applies only to messages that are still in a received-mail mailbox (inbox, archive, junk, regular). It does not touch Trash, Drafts, or Sent, and it does not re-move a message the person already moved. A message filed by an explicit user rule into a regular folder still expires; one already in Trash is left alone.
+**Scope decision**: Expiry applies only to messages that are still in a received-mail mailbox (inbox, archive, junk, regular). It does not touch Trash, Drafts, or Sent. A message filed by an explicit user rule into a regular folder still expires; one already in Trash is left alone. `validation_user_moved` records a person's own Archive/Move command, including a move back out of the inbox; expiry leaves that message where they put it. Automatic filing, explicit-rule filing, sweeps, restores, and expiry never set the marker, and moving a message back to the inbox clears it.
 
 **Alternatives considered**:
 
@@ -109,7 +109,22 @@ All decisions are grounded in `origin/main` at `c8a6a53a8`. The feature adds one
 - `postio-sync`: filing waits for an unchecked body, explicit rules do not wait, a detected code suppresses automatic filing, unavailable body releases the gate, sweep respects the same rule.
 - `postio-session`: expiry moves exactly the due code messages to Trash, queues `Operation::Delete` and not `Operation::Purge`, keeps normal Trash rows, and handles offline/queued semantics.
 - `postio-host`: idle pass runs at startup and catches a message that expired while no app was running.
-- `postio-ffi`: row and message views expose code and shared copy words.
+- `postio-ffi`: row and message views expose code and shared copy words. `RowFfi` (the shared list
+  model used by the conversation surface) carries `validation_code` and `copy_code_label`;
+  `FocusRowFfi` and `FocusMessageViewFfi` additionally carry `code_label`.
 - GTK: one row surface and one open-message surface test, asserting visible code and clipboard text.
 - Swift: `FocusRowModelTests`/`MessageWindowWordsTests` assert the code and label; an AppKit clipboard test asserts the pasteboard value.
 - TUI: existing tests remain unchanged.
+
+## R7. Mode-independent detection without a historical backfill
+
+**Decision**: Detect every newly fetched body in every mode, in sync's body write path. In
+addition, Focus's body stage checks recent stored bodies whose `validation_checked_at` is still
+`NULL`, even when they already have a current Body-stage classifier record. Do not add a global
+startup scan of every stored body.
+
+**Rationale**: FR-018 requires detection, row display, copy, and expiry in every mode. New mail
+satisfies that through the mode-independent sync path. The spec's Assumptions explicitly reject a
+historical backfill, so the remaining gap is only old mail in a non-Focus session, which has no
+body-stage catch-up. The Focus backlog is bounded (recent inbox, newest first) and exists because
+Focus otherwise would defer filing on a body it already holds; it is not a global backfill.

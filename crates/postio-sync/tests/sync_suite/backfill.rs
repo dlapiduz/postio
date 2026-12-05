@@ -7,6 +7,7 @@ use postio_model::fetch::PayloadAsk;
 use postio_model::{BodyState, Mailbox, MessageId, Uid, UidValidity};
 use postio_storage::BlobStore;
 use postio_storage::repository::{MailboxRepository, MessageRepository};
+use postio_storage::sql::{self, RowExt as _};
 use postio_storage::test_support::{self, TempStore};
 use postio_sync::backfill::{
     AttachmentPolicy, BATCH_BYTES, BATCH_LEN, Backfill, BackfillPolicy, BodyRequest, Outcome,
@@ -583,6 +584,147 @@ async fn fetching_a_body_stores_the_raw_message_and_its_decoded_text() {
     assert!(body.html.is_none(), "this message has no HTML alternative");
 }
 
+fn coded_note(n: u32, code: &str) -> Vec<u8> {
+    format!(
+        "From: Ada Lovelace <ada@example.com>\r\n\
+         Subject: Your sign-in code is {code}\r\n\
+         Message-ID: <note-{n}@example.com>\r\n\
+         Content-Type: text/plain; charset=utf-8\r\n\
+         \r\n\
+         Use code {code} to finish signing in.\r\n"
+    )
+    .into_bytes()
+}
+
+#[tokio::test]
+async fn a_fetched_body_persists_its_validation_code_and_check_time() {
+    let mut inbox = MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY));
+    inbox = inbox.message(MockMessage::new(coded_note(1, "483920")).with_internal_date(at(1)));
+    let backend = MockBackend::builder().mailbox(inbox).build();
+    backend.connect().await.expect("connect");
+    let local = local().await;
+    let rows = headers(&local, &backend).await;
+    let (id, uid) = rows[0];
+
+    let before = jiff::Timestamp::now().as_millisecond();
+    let outcome = fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &request(&local.inbox, id, uid, 1_024),
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .expect("fetch");
+    let after = jiff::Timestamp::now().as_millisecond();
+    assert!(matches!(outcome, Outcome::Stored { .. }));
+
+    let listed = MessageRepository::new(&local.connection)
+        .page(&postio_storage::repository::ListQuery::mailbox(
+            local.inbox.id,
+        ))
+        .await
+        .expect("page")
+        .into_iter()
+        .find(|row| row.id == id)
+        .expect("the row");
+    assert_eq!(listed.validation_code.as_deref(), Some("483920"));
+    let stamp: Option<i64> = sql::one(
+        &local.connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    let stamp = stamp.expect("the body was checked");
+    assert!(
+        (before..=after).contains(&stamp),
+        "the check time is when the body landed"
+    );
+}
+
+#[tokio::test]
+async fn a_section_body_fetch_persists_its_validation_code() {
+    let mut inbox = MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY));
+    inbox = inbox.message(
+        MockMessage::new(coded_note(1, "483920"))
+            .with_internal_date(at(1))
+            .with_structure(postio_account::backend::BodyStructure::from_parts(
+                "text/plain",
+                [
+                    postio_account::backend::PartNode::new("1", "text/plain", 40)
+                        .with_charset("utf-8"),
+                ],
+            ))
+            .with_part("1", b"Use code 483920 to finish signing in.\r\n".to_vec()),
+    );
+    let backend = MockBackend::builder().mailbox(inbox).build();
+    backend.connect().await.expect("connect");
+    let local = local().await;
+    let (id, uid) = headers(&local, &backend).await[0];
+    let messages = MessageRepository::new(&local.connection);
+    assert!(
+        messages
+            .get(id)
+            .await
+            .expect("get")
+            .expect("row")
+            .text_part_id
+            .is_some(),
+        "the section path is used"
+    );
+
+    fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &request(&local.inbox, id, uid, 1_024),
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .expect("fetch");
+
+    assert_eq!(
+        validation_check(&local, id).await,
+        (Some("483920".to_owned()), true)
+    );
+}
+
+#[tokio::test]
+async fn a_fetched_body_without_a_code_is_still_marked_checked() {
+    let backend = server(1).await;
+    let local = local().await;
+    let rows = headers(&local, &backend).await;
+    let (id, uid) = rows[0];
+
+    fetch_body(
+        &local.connection,
+        &local.blobs,
+        &backend,
+        &request(&local.inbox, id, uid, 1_024),
+        None,
+        None,
+        &CancelToken::new(),
+    )
+    .await
+    .expect("fetch");
+
+    let checked: Option<i64> = sql::one(
+        &local.connection,
+        "SELECT validation_checked_at FROM messages WHERE id = ?1",
+        bind![id.get()],
+        |row| row.col(0),
+    )
+    .await
+    .expect("check stamp");
+    assert!(checked.is_some(), "a non-code body is still a checked body");
+}
+
 #[tokio::test]
 async fn a_message_deleted_before_its_body_arrived_is_gone_rather_than_failed() {
     let backend = server(1).await;
@@ -708,6 +850,16 @@ async fn offered_after_a_restart(local: &Local) -> usize {
     backfill.progress().pending
 }
 
+async fn validation_check(local: &Local, id: MessageId) -> (Option<String>, bool) {
+    let state = MessageRepository::new(&local.connection)
+        .validation_filing_states(&[id])
+        .await
+        .expect("state")
+        .remove(&id)
+        .expect("stored");
+    (state.validation_code, state.checked_at.is_some())
+}
+
 #[tokio::test]
 async fn a_body_the_server_refuses_is_remembered_across_a_restart() {
     let backend = server(1).await;
@@ -732,6 +884,11 @@ async fn a_body_the_server_refuses_is_remembered_across_a_restart() {
         messages.get(id).await.unwrap().unwrap().sync.body_state,
         BodyState::HeadersOnly,
         "the headers stay readable"
+    );
+    assert_eq!(
+        validation_check(&local, id).await,
+        (None, true),
+        "a definitive refusal releases the deferred automatic filing"
     );
 }
 
@@ -776,6 +933,11 @@ async fn a_dropped_connection_is_never_charged_to_the_message() {
             .expect("read"),
         "bytes that stop short are a bad link, not a bad message"
     );
+    assert_eq!(
+        validation_check(&local, id).await,
+        (None, false),
+        "a dropped link is retried, not released"
+    );
     assert_eq!(offered_after_a_restart(&local).await, 1);
 }
 
@@ -795,6 +957,11 @@ async fn a_timeout_is_never_charged_to_the_message() {
             .body_failed(id)
             .await
             .expect("read")
+    );
+    assert_eq!(
+        validation_check(&local, id).await,
+        (None, false),
+        "a timeout is retried, not released"
     );
     assert_eq!(offered_after_a_restart(&local).await, 1);
 }
@@ -3356,178 +3523,5 @@ async fn a_signed_or_encrypted_message_is_fetched_whole_and_keeps_its_bytes() {
             (Some("text/plain".to_owned()), false),
         ],
         "a signature is checked over the exact bytes, so they are kept; other mail keeps the text"
-    );
-}
-
-fn code_note(n: u32, body: &str) -> Vec<u8> {
-    format!(
-        "From: Ada Lovelace <ada@example.com>\r\n\
-         Subject: Sign-in {n}\r\n\
-         Message-ID: <code-{n}@example.com>\r\n\
-         Content-Type: text/plain; charset=utf-8\r\n\
-         \r\n\
-         {body}\r\n"
-    )
-    .into_bytes()
-}
-
-async fn server_with(messages: Vec<Vec<u8>>) -> MockBackend {
-    let mut inbox = MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY));
-    for (index, raw) in messages.into_iter().enumerate() {
-        inbox = inbox.message(MockMessage::new(raw).with_internal_date(at(index as i64 + 1)));
-    }
-    let backend = MockBackend::builder().mailbox(inbox).build();
-    backend.connect().await.expect("connect");
-    backend
-}
-
-#[tokio::test]
-async fn a_fetched_body_persists_its_validation_code() {
-    let local = local().await;
-    let backend = server_with(vec![code_note(1, "Your verification code is 483920.")]).await;
-    let rows = headers(&local, &backend).await;
-    let id = rows[0].0;
-    let messages = MessageRepository::new(&local.connection);
-    assert_eq!(
-        messages
-            .get(id)
-            .await
-            .unwrap()
-            .unwrap()
-            .validation_checked_at,
-        None
-    );
-    let stored = messages.get(id).await.unwrap().unwrap();
-    fetch_body(
-        &local.connection,
-        &local.blobs,
-        &backend,
-        &request(&local.inbox, id, 1, stored.size),
-        None,
-        None,
-        &CancelToken::new(),
-    )
-    .await
-    .unwrap();
-    let stored = messages.get(id).await.unwrap().unwrap();
-    assert_eq!(stored.validation_code.as_deref(), Some("483920"));
-    assert!(
-        stored.validation_checked_at.is_some(),
-        "a fetched body records that detection ran"
-    );
-}
-
-#[tokio::test]
-async fn a_section_body_fetch_persists_its_validation_code() {
-    let mut inbox = MockMailbox::new(INBOX).uid_validity(UidValidity::new(VALIDITY));
-    inbox = inbox.message(
-        MockMessage::new(note(1))
-            .with_internal_date(at(1))
-            .with_structure(postio_account::backend::BodyStructure::from_parts(
-                "text/plain",
-                [
-                    postio_account::backend::PartNode::new("1", "text/plain", 40)
-                        .with_charset("utf-8"),
-                ],
-            ))
-            .with_part("1", b"Your verification code is 483920.\r\n".to_vec()),
-    );
-    let backend = MockBackend::builder().mailbox(inbox).build();
-    backend.connect().await.expect("connect");
-    let local = local().await;
-    let rows = headers(&local, &backend).await;
-    let id = rows[0].0;
-    let messages = MessageRepository::new(&local.connection);
-    let stored = messages.get(id).await.unwrap().unwrap();
-    assert!(stored.text_part_id.is_some(), "the section path is used");
-
-    fetch_body(
-        &local.connection,
-        &local.blobs,
-        &backend,
-        &request(&local.inbox, id, 1, stored.size),
-        None,
-        None,
-        &CancelToken::new(),
-    )
-    .await
-    .unwrap();
-
-    let stored = messages.get(id).await.unwrap().unwrap();
-    assert_eq!(stored.validation_code.as_deref(), Some("483920"));
-    assert!(stored.validation_checked_at.is_some());
-}
-
-#[tokio::test]
-async fn a_non_code_body_is_checked_with_no_code() {
-    let local = local().await;
-    let backend = server_with(vec![code_note(1, "Thanks, see you at lunch.")]).await;
-    let rows = headers(&local, &backend).await;
-    let id = rows[0].0;
-    let messages = MessageRepository::new(&local.connection);
-    let stored = messages.get(id).await.unwrap().unwrap();
-    fetch_body(
-        &local.connection,
-        &local.blobs,
-        &backend,
-        &request(&local.inbox, id, 1, stored.size),
-        None,
-        None,
-        &CancelToken::new(),
-    )
-    .await
-    .unwrap();
-    let stored = messages.get(id).await.unwrap().unwrap();
-    assert_eq!(stored.validation_code, None);
-    assert!(stored.validation_checked_at.is_some());
-}
-
-#[tokio::test]
-async fn a_definitive_body_refusal_checks_the_message_and_releases_the_deferral() {
-    let local = local().await;
-    let backend = server(1).await;
-    let (id, uid) = headers(&local, &backend).await[0];
-    let messages = MessageRepository::new(&local.connection);
-    messages
-        .set_auto_filing_pending(id, true)
-        .await
-        .expect("deferred");
-
-    backend.inject(Fault::Rejected("message is corrupt".to_owned()));
-    let outcome = try_body(&local, &backend, id, uid).await.expect("settled");
-
-    assert!(matches!(outcome, Outcome::Failed { .. }), "{outcome:?}");
-    let stored = messages.get(id).await.expect("a read").expect("stored");
-    assert!(
-        stored.validation_checked_at.is_some(),
-        "a definitive refusal is a completed check"
-    );
-    assert_eq!(stored.validation_code, None);
-}
-
-#[tokio::test]
-async fn a_dropped_link_leaves_the_deferral_waiting() {
-    let local = local().await;
-    let backend = server(1).await;
-    let (id, uid) = headers(&local, &backend).await[0];
-    let messages = MessageRepository::new(&local.connection);
-    messages
-        .set_auto_filing_pending(id, true)
-        .await
-        .expect("deferred");
-
-    backend.inject(Fault::Disconnect);
-    try_body(&local, &backend, id, uid)
-        .await
-        .expect_err("the fetch died");
-
-    let stored = messages.get(id).await.expect("a read").expect("stored");
-    assert_eq!(
-        stored.validation_checked_at, None,
-        "an interrupted fetch is not a check"
-    );
-    assert!(
-        stored.auto_filing_pending,
-        "the deferral stays until a body arrives"
     );
 }

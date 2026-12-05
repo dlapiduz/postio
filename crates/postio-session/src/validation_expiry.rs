@@ -1,80 +1,76 @@
 use std::collections::BTreeMap;
 
-use postio_model::{AccountId, MailboxId, MessageId};
-use postio_storage::actions::{self, Relocation};
-use postio_storage::repository::{AccountRepository, ExpiryRepository, MailboxRepository};
-use postio_storage::{Store, WritePriority};
+use postio_model::{MailboxId, MailboxRole, MessageId};
+use postio_storage::Store;
+use postio_storage::repository::{ExpiryRepository, MailboxRepository};
 
-pub const LIFETIME: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
-
+/// One page of due rows; a pass keeps paging while it finds a full one.
 pub const PAGE: u32 = 200;
 
-pub const PAGES_PER_PASS: u32 = 10;
+pub const AFTER: jiff::SignedDuration = jiff::SignedDuration::from_mins(30);
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct Report {
     pub moved: usize,
+    /// More was due when this pass stopped: the next tick continues.
     pub more: bool,
 }
 
-pub async fn run(
-    database: &Store,
-    now: jiff::Timestamp,
-) -> Result<Report, Box<dyn std::error::Error>> {
+pub async fn run(database: &Store, now: jiff::Timestamp) -> Result<Report, String> {
+    let failed = |_| "Postio could not read the mail due to expire".to_owned();
+    let connection = database.connect_background().await.map_err(failed)?;
+    let accounts = postio_storage::repository::AccountRepository::new(&connection)
+        .list_enabled()
+        .await
+        .map_err(failed)?;
+    drop(connection);
+    let cutoff = now - AFTER;
     let mut report = Report::default();
-    let connection = database.connect_background().await?;
-    let accounts = AccountRepository::new(&connection).list_enabled().await?;
-    let cutoff = now - LIFETIME;
     for account in accounts {
-        expire_account(&connection, account.id, cutoff, now, &mut report).await?;
+        let connection = database.connect_background().await.map_err(failed)?;
+        let trash = MailboxRepository::new(&connection)
+            .by_role(account.id, MailboxRole::Trash)
+            .await
+            .map_err(failed)?
+            .map(|mailbox| mailbox.id);
+        let Some(trash) = trash else {
+            continue;
+        };
+        loop {
+            let due = ExpiryRepository::new(&connection)
+                .validation_codes_due(account.id, trash, cutoff, PAGE)
+                .await
+                .map_err(failed)?;
+            if due.messages.is_empty() {
+                break;
+            }
+            let mut by_source: BTreeMap<MailboxId, Vec<MessageId>> = BTreeMap::new();
+            for (source, id) in due.messages {
+                by_source.entry(source).or_default().push(id);
+            }
+            let moved: usize = by_source.values().map(Vec::len).sum();
+            let result: Result<_, postio_storage::Error> =
+                postio_storage::transaction(&connection, |scope| {
+                    let by_source = by_source.clone();
+                    async move {
+                        postio_storage::actions::relocate(
+                            &scope,
+                            account.id,
+                            &by_source,
+                            trash,
+                            postio_storage::actions::Relocation::Trash,
+                            now,
+                        )
+                        .await
+                    }
+                })
+                .await;
+            result.map_err(failed)?;
+            report.moved += moved;
+            if !due.more {
+                break;
+            }
+        }
     }
     Ok(report)
-}
-
-async fn expire_account(
-    connection: &postio_storage::Checkout,
-    account: AccountId,
-    cutoff: jiff::Timestamp,
-    now: jiff::Timestamp,
-    report: &mut Report,
-) -> Result<(), Box<dyn std::error::Error>> {
-    let Some(trash) = MailboxRepository::new(connection)
-        .by_role(account, postio_model::MailboxRole::Trash)
-        .await?
-        .map(|mailbox| mailbox.id)
-    else {
-        return Ok(());
-    };
-    let mut after = None;
-    for _ in 0..PAGES_PER_PASS {
-        let _permit = connection
-            .write_gate()
-            .acquire(WritePriority::Background)
-            .await;
-        let page = ExpiryRepository::new(connection)
-            .validation_codes_due(account, cutoff, after, PAGE)
-            .await?;
-        if page.by_mailbox.is_empty() {
-            break;
-        }
-        let mut by_source: BTreeMap<MailboxId, Vec<MessageId>> = BTreeMap::new();
-        for (mailbox, ids) in &page.by_mailbox {
-            by_source.entry(*mailbox).or_default().extend(ids);
-        }
-        let moved = by_source.values().map(Vec::len).sum::<usize>();
-        postio_storage::transaction::<_, postio_storage::Error, _, _>(connection, |scope| {
-            let by_source = by_source.clone();
-            async move {
-                actions::relocate(&scope, account, &by_source, trash, Relocation::Trash, now).await
-            }
-        })
-        .await?;
-        report.moved += moved;
-        if !page.more {
-            break;
-        }
-        report.more = true;
-        after = page.next_after;
-    }
-    Ok(())
 }

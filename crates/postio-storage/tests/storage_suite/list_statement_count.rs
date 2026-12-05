@@ -2,8 +2,52 @@ use postio_model::MailboxRole;
 use postio_storage::repository::{ListQuery, ListScope, MessageRepository};
 use postio_storage::seed::{seed_large, seed_small};
 use postio_storage::test_support;
+use postio_storage::test_support::counting::body_loads;
 
 use postio_storage::test_support::counting::{counted_async, install};
+
+#[tokio::test]
+async fn a_page_of_coded_messages_reads_no_body_content() {
+    let database = test_support::memory().await;
+    let report = seed_small(&database, 11).await;
+    let inbox = report
+        .mailbox(MailboxRole::Inbox)
+        .expect("the seed makes an inbox");
+    let connection = database.connect().await.expect("a connection");
+    let messages = MessageRepository::new(&connection);
+    let query = ListQuery {
+        scope: ListScope::Mailbox(inbox.id),
+        limit: 10,
+        after: None,
+    };
+    let rows = messages.page(&query).await.expect("warm page");
+    let checked_at = jiff::Timestamp::new(1_770_000_000, 0).unwrap();
+    for row in &rows {
+        messages
+            .set_validation_code(row.id, Some("483920"), checked_at)
+            .await
+            .expect("code");
+    }
+    let warm = messages.page(&query).await.expect("warm coded page");
+    assert!(
+        warm.iter().all(|row| row.validation_code.is_some()),
+        "the page has to expose the code"
+    );
+
+    let before = body_loads();
+    let mut read = Vec::new();
+    let counts = counted_async(|| async {
+        read = messages.page(&query).await.expect("a page");
+    })
+    .await;
+
+    assert_eq!(body_loads(), before, "a list page must not decode a body");
+    assert_eq!(counts.statements, 1);
+    assert!(
+        read.iter()
+            .all(|row| row.validation_code.as_deref() == Some("483920"))
+    );
+}
 
 #[tokio::test]
 async fn listing_a_page_costs_the_same_statements_however_many_rows_it_returns() {
@@ -284,49 +328,4 @@ async fn naming_a_person_costs_a_page_nothing() {
     );
     assert_eq!(after.statements, before.statements);
     assert_eq!(after.rows, before.rows);
-}
-
-#[tokio::test]
-async fn a_page_carries_validation_codes_without_reading_bodies() {
-    let database = test_support::memory().await;
-    let report = seed_small(&database, 11).await;
-    let inbox = report
-        .mailbox(MailboxRole::Inbox)
-        .expect("the seed makes an inbox");
-    let connection = database.connect().await.expect("a connection");
-    let messages = MessageRepository::new(&connection);
-    let plain = messages
-        .page(&ListQuery::mailbox(inbox.id).limit(25))
-        .await
-        .expect("a first page");
-    assert!(!plain.is_empty());
-    let mut coded = 0;
-    for row in &plain {
-        if row.id.get() % 2 == 0 {
-            messages
-                .set_validation(row.id, Some("483920"), jiff::Timestamp::now())
-                .await
-                .expect("the code is stored");
-            coded += 1;
-        }
-    }
-    assert!(coded > 0, "the seed has even ids");
-    install(&connection);
-    let mut rows = Vec::new();
-    let counted = counted_async(|| async {
-        rows = messages
-            .page(&ListQuery::mailbox(inbox.id).limit(25))
-            .await
-            .expect("the page");
-    })
-    .await;
-    assert_eq!(rows.len(), plain.len());
-    for row in &rows {
-        let expected = (row.id.get() % 2 == 0).then(|| "483920".to_owned());
-        assert_eq!(row.validation_code, expected);
-    }
-    assert_eq!(
-        counted.statements, 1,
-        "the code travels in the one list statement, not a body read"
-    );
 }

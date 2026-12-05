@@ -64,8 +64,11 @@ pub struct FocusMessageViewFfi {
     pub more: Option<FocusRowActionFfi>,
     pub attachments: Vec<FocusAttachmentFfi>,
     pub signed: Option<SignedMarkFfi>,
+    /// The one-time code the reader can show, when detected.
     pub validation_code: Option<String>,
+    /// The contextual action's words, shared with the row.
     pub copy_code_label: String,
+    /// The label for the code itself, shared with the row.
     pub code_label: String,
 }
 

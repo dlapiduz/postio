@@ -27,6 +27,17 @@ use turso::Row;
 
 pub const DEFAULT_PAGE_SIZE: u32 = 50;
 
+/// The body-derived state a filing decision needs, read in one batch rather than one row at a
+/// time.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ValidationFilingState {
+    pub validation_code: Option<String>,
+    pub checked_at: Option<jiff::Timestamp>,
+    pub auto_filing_pending: bool,
+    pub mailbox_id: MailboxId,
+    pub in_inbox: bool,
+}
+
 /// Not a [`Message`]: no body, headers, recipients beyond the sender, or attachment metadata beyond
 /// whether there is one.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -36,6 +47,8 @@ pub struct MessageListRow {
     pub from: Option<EmailAddress>,
     pub subject: Option<String>,
     pub preview: Option<String>,
+    /// The one-time code the list row and reader can show, when detected.
+    pub validation_code: Option<String>,
     pub received_at: jiff::Timestamp,
     pub seen: bool,
     pub flagged: bool,
@@ -52,7 +65,6 @@ pub struct MessageListRow {
     pub thread_count: Option<u32>,
     /// `received_at` when filed, the wake time once a snooze has woken it.
     pub sort_at: jiff::Timestamp,
-    pub validation_code: Option<String>,
 }
 
 impl MessageListRow {
@@ -457,8 +469,7 @@ date, received_at, preview, size, flags, has_attachments, uid, uid_validity, mod
 remote_id, body_state, flags_dirty, has_pending_operations, deleted_locally, last_synced_at,
 raw_blob_id, content_type, list_id, text_part_id, text_part_headers,
 html_part_id, html_part_headers, snoozed_until, text_is_flowed, read_receipt_requested,
-unsubscribe_offered, automation, content_namespace, content_key, validation_code,
-validation_checked_at, auto_filing_pending";
+unsubscribe_offered, automation, content_namespace, content_key";
 
 /// Well under `SQLITE_MAX_VARIABLE_NUMBER`; one chunk is the normal case.
 const ID_CHUNK: usize = 500;
@@ -485,8 +496,6 @@ messages.size, messages.send_state, messages.send_at,
 (SELECT threads.message_count FROM threads WHERE threads.id = messages.thread_id),
 messages.sort_at, messages.validation_code"
 );
-
-pub(crate) const LIST_COLUMN_COUNT: usize = 18;
 
 /// Rewritten from the one list, never copied, for the reason `ThreadRepository`'s
 /// `latest_messages_for` gives.
@@ -1618,7 +1627,9 @@ impl<'a> MessageRepository<'a> {
         Ok(())
     }
 
-    pub async fn set_validation(
+    /// Records the one-time code and that this body was checked. An unchanged
+    /// write is skipped so a repeated body fetch does not churn the row.
+    pub async fn set_validation_code(
         &self,
         id: MessageId,
         code: Option<&str>,
@@ -1626,46 +1637,172 @@ impl<'a> MessageRepository<'a> {
     ) -> Result<()> {
         let changed = sql::execute(
             self.connection,
-            "UPDATE messages SET validation_code = ?2, validation_checked_at = ?3 WHERE id = ?1",
+            "UPDATE messages SET validation_code = ?2, validation_checked_at = ?3
+              WHERE id = ?1 AND (validation_code IS NOT ?2 OR validation_checked_at IS NULL)",
             bind![id.get(), code, to_millis(checked_at)],
         )
         .await?;
         if changed == 0 {
-            return Err(Error::NotFound {
-                entity: "message",
-                id: id.get(),
-            });
+            let exists = sql::scalar(
+                self.connection,
+                "SELECT count(*) FROM messages WHERE id = ?1",
+                bind![id.get()],
+            )
+            .await?;
+            if exists == 0 {
+                return Err(Error::NotFound {
+                    entity: "message",
+                    id: id.get(),
+                });
+            }
         }
         Ok(())
     }
 
+    /// Records that Focus left an arrival in the inbox while its body check decides the automatic
+    /// filing. Explicit user rules never set this.
     pub async fn set_auto_filing_pending(&self, id: MessageId, pending: bool) -> Result<()> {
         let changed = sql::execute(
             self.connection,
-            "UPDATE messages SET auto_filing_pending = ?2 WHERE id = ?1",
-            bind![id.get(), pending],
+            "UPDATE messages SET auto_filing_pending = ?2
+              WHERE id = ?1 AND auto_filing_pending != ?2",
+            bind![id.get(), i64::from(pending)],
         )
         .await?;
         if changed == 0 {
-            return Err(Error::NotFound {
-                entity: "message",
-                id: id.get(),
-            });
+            let exists = sql::scalar(
+                self.connection,
+                "SELECT count(*) FROM messages WHERE id = ?1",
+                bind![id.get()],
+            )
+            .await?;
+            if exists == 0 {
+                return Err(Error::NotFound {
+                    entity: "message",
+                    id: id.get(),
+                });
+            }
         }
         Ok(())
     }
 
-    pub async fn auto_filing_resume_after(
+    /// Records that the person moved a coded message to a folder themselves. Expiry honours that
+    /// choice; automatic and explicit-rule filing never call this.
+    pub async fn set_validation_user_moved(&self, id: MessageId, moved: bool) -> Result<()> {
+        let changed = sql::execute(
+            self.connection,
+            "UPDATE messages SET validation_user_moved = ?2
+              WHERE id = ?1 AND validation_user_moved != ?2",
+            bind![id.get(), i64::from(moved)],
+        )
+        .await?;
+        if changed == 0 {
+            let exists = sql::scalar(
+                self.connection,
+                "SELECT count(*) FROM messages WHERE id = ?1",
+                bind![id.get()],
+            )
+            .await?;
+            if exists == 0 {
+                return Err(Error::NotFound {
+                    entity: "message",
+                    id: id.get(),
+                });
+            }
+        }
+        Ok(())
+    }
+
+    /// One statement for many rows, so a user move does not cost a write per message.
+    pub async fn set_validation_user_moved_many(
         &self,
-        after: Option<MessageId>,
-        limit: u32,
-    ) -> Result<Vec<MessageId>> {
+        ids: &[MessageId],
+        moved: bool,
+    ) -> Result<()> {
+        if ids.is_empty() {
+            return Ok(());
+        }
+        for chunk in ids.chunks(ID_CHUNK) {
+            let sql = format!(
+                "UPDATE messages SET validation_user_moved = ?1
+                  WHERE id IN ({})",
+                placeholders(chunk.len(), 2)
+            );
+            let mut arguments = vec![turso::Value::Integer(i64::from(moved))];
+            arguments.extend(chunk.iter().map(|id| turso::Value::Integer(id.get())));
+            sql::execute(self.connection, &sql, arguments).await?;
+        }
+        Ok(())
+    }
+
+    /// One `UPDATE` over a set, for a user move that must be marked before `move_set` changes the
+    /// rows the set names.
+    pub async fn set_validation_user_moved_in(
+        &self,
+        set: &MessageSet,
+        moved: bool,
+    ) -> Result<usize> {
+        let (predicate, arguments) = set.predicate(2);
+        let sql = format!("UPDATE messages SET validation_user_moved = ?1 WHERE {predicate}");
+        let mut parameters = vec![i64::from(moved)];
+        parameters.extend(arguments);
+        Ok(sql::execute(self.connection, &sql, parameters).await? as usize)
+    }
+
+    /// The [`validation_filing_states`](Self::validation_filing_states) query, for plan checks.
+    pub fn explain_validation_filing_states(ids: usize) -> String {
+        format!(
+            "SELECT messages.id, messages.validation_code, messages.validation_checked_at,
+                    messages.auto_filing_pending, messages.mailbox_id,
+                    mailboxes.role = 'inbox'
+               FROM messages JOIN mailboxes ON mailboxes.id = messages.mailbox_id
+              WHERE messages.id IN ({})",
+            placeholders(ids, 1)
+        )
+    }
+
+    /// One statement for a whole filing batch: the code and body-check state the gate needs.
+    pub async fn validation_filing_states(
+        &self,
+        ids: &[MessageId],
+    ) -> Result<BTreeMap<MessageId, ValidationFilingState>> {
+        let mut states = BTreeMap::new();
+        for chunk in ids.chunks(ID_CHUNK) {
+            let sql = Self::explain_validation_filing_states(chunk.len());
+            let arguments: Vec<turso::Value> = chunk
+                .iter()
+                .map(|id| turso::Value::Integer(id.get()))
+                .collect();
+            let rows = sql::all(self.connection, &sql, arguments, |row| {
+                Ok((
+                    MessageId::new(row.col(0)?),
+                    ValidationFilingState {
+                        validation_code: row.col(1)?,
+                        checked_at: row.col::<Option<i64>>(2)?.map(from_millis),
+                        auto_filing_pending: row.col::<i64>(3)? != 0,
+                        mailbox_id: MailboxId::new(row.col(4)?),
+                        in_inbox: row.col::<i64>(5)? != 0,
+                    },
+                ))
+            })
+            .await?;
+            states.extend(rows);
+        }
+        Ok(states)
+    }
+
+    /// Pending automatic filings whose body check has completed, oldest first, wherever the message
+    /// is now: a row moved out of the inbox still has to settle its flag. One statement.
+    pub async fn pending_validation_filings(&self, limit: u32) -> Result<Vec<MessageId>> {
         sql::all(
             self.connection,
-            "SELECT id FROM messages
-              WHERE auto_filing_pending = 1 AND validation_checked_at IS NOT NULL AND id > ?1
-              ORDER BY id ASC LIMIT ?2",
-            bind![after.map_or(0, MessageId::get), i64::from(limit)],
+            "SELECT messages.id FROM messages
+              WHERE messages.auto_filing_pending = 1
+                AND messages.validation_checked_at IS NOT NULL
+                AND messages.deleted_locally = 0
+              ORDER BY messages.id ASC
+              LIMIT ?1",
+            bind![i64::from(limit)],
             |row| Ok(MessageId::new(row.col(0)?)),
         )
         .await
@@ -2672,9 +2809,6 @@ fn read_message(row: &Row) -> Result<Message> {
             }),
             _ => None,
         },
-        validation_code: row.col(37)?,
-        validation_checked_at: row.col::<Option<i64>>(38)?.map(from_millis),
-        auto_filing_pending: row.col::<Option<bool>>(39)?.unwrap_or_default(),
     })
 }
 
@@ -2697,6 +2831,7 @@ pub(crate) fn read_list_row_at(row: &Row, first: usize) -> Result<MessageListRow
             .transpose()?,
         subject: row.col(first + 2)?,
         preview: row.col(first + 3)?,
+        validation_code: row.col(first + 17)?,
         received_at: from_millis(row.col(first + 4)?),
         seen: row.col(first + 5)?,
         flagged: row.col(first + 6)?,
@@ -2712,7 +2847,6 @@ pub(crate) fn read_list_row_at(row: &Row, first: usize) -> Result<MessageListRow
             .col::<Option<i64>>(first + 15)?
             .map(|count| count.max(0) as u32),
         sort_at: from_millis(row.col(first + 16)?),
-        validation_code: row.col(first + 17)?,
     })
 }
 

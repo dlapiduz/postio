@@ -34,6 +34,7 @@ impl Rows for List {
     fn row(&self, position: u32) -> Option<FocusRow> {
         (position < 2).then(|| {
             let mut summary = lone(MessageSummary {
+                validation_code: None,
                 id: MessageId::new(100 + i64::from(position)),
                 thread: Some(ThreadId::new(500 + i64::from(position))),
                 from: Some(EmailAddress::new(Some("Ben Ortiz"), "ben@example.com")),
@@ -51,7 +52,6 @@ impl Rows for List {
                 has_attachments: false,
                 thread_count: self.messages,
                 to: Vec::new(),
-                validation_code: None,
             });
             summary.message_count = self.messages;
             FocusRow::conversation(summary)

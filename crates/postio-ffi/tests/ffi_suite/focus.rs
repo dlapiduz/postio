@@ -860,7 +860,7 @@ async fn a_row_and_the_open_message_carry_the_same_code_and_copy_words() {
         threads.create(&mut thread).await.expect("a thread");
         threads.add_message(thread.id, id).await.expect("threaded");
         repository
-            .set_validation(id, Some("483920"), jiff::Timestamp::now())
+            .set_validation_code(id, Some("483920"), jiff::Timestamp::now())
             .await
             .expect("the code is stored");
         id
@@ -889,27 +889,7 @@ async fn a_row_and_the_open_message_carry_the_same_code_and_copy_words() {
 
 #[tokio::test(flavor = "multi_thread")]
 async fn a_message_without_a_code_has_no_copy_words() {
-    let database = test_support::memory().await;
-    let scratch = tempfile::tempdir().expect("a scratch directory");
-    let blobs = postio_storage::BlobStore::open(scratch.path(), &test_support::blob_keys())
-        .expect("a blob store");
-    let id = {
-        let connection = database.connect().await.expect("a connection");
-        let (account, inbox) = test_support::account_with_inbox(&connection).await;
-        let repository = MessageRepository::new(&connection);
-        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
-        message.subject = Some("Lunch".to_owned());
-        let id = repository.create(&mut message).await.expect("a message");
-        let threads = postio_storage::repository::ThreadRepository::new(&connection);
-        let mut thread = postio_model::Thread::new(account.id);
-        thread.subject = message.subject.clone();
-        threads.create(&mut thread).await.expect("a thread");
-        threads.add_message(thread.id, id).await.expect("threaded");
-        id
-    };
-    let session =
-        Session::open(SessionOptions::in_memory_with(database).with_blobs_for_test(blobs, scratch))
-            .expect("a session");
+    let session = inbox_with_trash(&["Lunch"]).await;
     session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
     let deadline = Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
     while session.focus_row_at(0).is_none() && Instant::now() < deadline {
@@ -919,8 +899,9 @@ async fn a_message_without_a_code_has_no_copy_words() {
     assert_eq!(row.validation_code, None);
     assert_eq!(row.copy_code_label, "Copy code");
     assert_eq!(row.code_label, "Code");
-    let view = session.focus_message_view(id.get(), 0, 1);
+    let view = session.focus_message_view(row.id, 0, 1);
     assert_eq!(view.validation_code, None);
+    assert_eq!(view.copy_code_label, "Copy code");
     assert_eq!(view.code_label, "Code");
     session.shutdown();
 }

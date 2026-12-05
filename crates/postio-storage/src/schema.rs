@@ -825,14 +825,25 @@ CREATE INDEX idx_filter_decisions_standing
     },
     Migration {
         from: stamp(0xe72d_e6b4),
-        to: FINGERPRINT,
+        to: stamp(0x4bc1_ae6b),
         statements: r#"
 ALTER TABLE messages ADD COLUMN validation_code TEXT;
 ALTER TABLE messages ADD COLUMN validation_checked_at INTEGER;
 ALTER TABLE messages ADD COLUMN auto_filing_pending INTEGER NOT NULL DEFAULT 0;
-CREATE INDEX IF NOT EXISTS idx_messages_validation_expiry
-    ON messages (received_at, id)
-    WHERE validation_code IS NOT NULL AND deleted_locally = 0;
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (validation_code, received_at)
+    WHERE validation_code IS NOT NULL;
+CREATE INDEX idx_messages_auto_filing_pending
+    ON messages (auto_filing_pending, id);
+"#,
+    },
+    Migration {
+        from: stamp(0x4bc1_ae6b),
+        to: FINGERPRINT,
+        statements: r#"
+ALTER TABLE messages ADD COLUMN validation_user_moved INTEGER NOT NULL DEFAULT 0;
+CREATE INDEX idx_messages_validation_unchecked
+    ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
 "#,
     },
 ];
@@ -1731,17 +1742,17 @@ CREATE TABLE messages (
     -- shows (spec 013, research R5). NULL until the body is local; '' when
     -- the message is all quote.
     own_line                    TEXT,
-    -- The one-time code this message presents, derived from its visible
-    -- own text (spec 018). NULL means no code is exposed. The list reads
-    -- this small field; the body stays in message_contents.
+    -- The one-time code the visible subject and own text make clear, and
+    -- when its body was checked. NULL code means none or not checked yet;
+    -- `validation_checked_at` tells those apart.
     validation_code             TEXT,
-    -- When detection last ran. NULL means the body has not been checked;
-    -- non-NULL with no code means checked and none (or definitively
-    -- unavailable), which is what releases deferred automatic filing.
     validation_checked_at       INTEGER,
-    -- Focus deferred this arrival's automatic filing until the body check.
-    -- Only an automatic Focus decision sets it; explicit rules never do.
-    auto_filing_pending         INTEGER NOT NULL DEFAULT 0
+    -- Focus left this arrival in the inbox while its body check decides
+    -- whether an automatic filing rule applies.
+    auto_filing_pending         INTEGER NOT NULL DEFAULT 0,
+    -- The person moved this occurrence to a non-inbox folder themselves, so
+    -- expiry leaves it where they put it; automatic filing never sets this.
+    validation_user_moved       INTEGER NOT NULL DEFAULT 0
 );
 
 -- The body folded for the full-text index, one row per indexed message.
@@ -2123,12 +2134,6 @@ CREATE INDEX idx_messages_thread_mailbox
 CREATE UNIQUE INDEX idx_messages_uid
     ON messages (mailbox_id, uid_validity, uid) WHERE uid IS NOT NULL;
 
--- The 30-minute one-time-code expiry seeks due code rows; a partial index
--- keeps the ordinary mailbox walk untouched (spec 018).
-CREATE INDEX idx_messages_validation_expiry
-    ON messages (received_at, id)
-    WHERE validation_code IS NOT NULL AND deleted_locally = 0;
-
 CREATE INDEX idx_operation_queue_drain
     ON operation_queue (account_id, state, next_attempt_at, id);
 
@@ -2225,6 +2230,22 @@ CREATE INDEX idx_unsubscribe_activations_account
 -- looks a message up by `(mailbox_id, uid_validity, uid)` once per message,
 -- so a scan there is a scan per message of a sync.
 CREATE INDEX idx_messages_uid_read ON messages (mailbox_id, uid_validity, uid);
+
+-- Validation codes expire from the received time, independently of the
+-- six-hour auto-empty policy.
+CREATE INDEX idx_messages_validation_expiry
+    ON messages (validation_code, received_at)
+    WHERE validation_code IS NOT NULL;
+
+-- The deferred-filing poll seeks the pending flag; this engine will not read
+-- a partial index, so it is whole and leads with the flag.
+CREATE INDEX idx_messages_auto_filing_pending
+    ON messages (auto_filing_pending, id);
+
+-- The body-stage backlog seeks unchecked rows in one mailbox, newest first,
+-- instead of walking every checked row to find the few that are not.
+CREATE INDEX idx_messages_validation_unchecked
+    ON messages (mailbox_id, validation_checked_at, sort_at DESC, id DESC);
 
 CREATE INDEX idx_identities_default_read ON identities (account_id, is_default);
 
@@ -2446,7 +2467,6 @@ mod tests {
         "idx_messages_thread",
         "idx_messages_thread_mailbox",
         "idx_messages_uid",
-        "idx_messages_validation_expiry",
         "idx_operation_queue_drain",
         "idx_operation_queue_target",
         "idx_recipients_address",

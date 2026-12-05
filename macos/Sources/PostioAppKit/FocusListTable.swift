@@ -762,7 +762,7 @@ final class FocusRowCell: NSView {
     }
 
     private struct Trailing {
-        var timeFont: NSFont?
+        var timeFont: NSFont? = nil
         var time: CGFloat = 0
         var badge: NSRect?
         var newPill: NSRect?
