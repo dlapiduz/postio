@@ -151,7 +151,6 @@ public struct MessageContentView<BodyView: View>: View {
     let leave: () -> Void
     let clear: (Bool?) -> Void
     let openAttachment: (Int64) -> Void
-    /// The code is contextual, so the app decides where it goes; PostioKit stays AppKit-free.
     let copyCode: (String) -> Void
     let bodyView: (FocusReaderDocumentFfi, MessageHeaderWords.Card?) -> BodyView
 
@@ -490,7 +489,6 @@ struct MessageSenderBlock: View {
     }
 }
 
-/// The open message's code line: the shared `Code` word, the code, and a real button beside it.
 struct MessageCodeLine: View {
     let code: String
     let label: String

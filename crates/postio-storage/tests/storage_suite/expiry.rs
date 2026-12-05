@@ -138,7 +138,6 @@ fn at(minutes_ago: i64) -> jiff::Timestamp {
     now() - jiff::SignedDuration::from_mins(minutes_ago)
 }
 
-/// A code message received `minutes_ago`, with its code already detected.
 async fn coded(
     connection: &Connection,
     account: &postio_model::Account,
@@ -170,10 +169,8 @@ async fn due(
         .expect("read")
 }
 
-/// Exactly 30 minutes is due; a millisecond younger is not. The feature's timer is the received
-/// time, so a code detected late does not move the boundary.
 #[tokio::test]
-async fn a_code_is_due_at_exactly_thirty_minutes() {
+async fn a_code_is_due_at_exactly_thirty_minutes_from_its_received_time() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
@@ -229,7 +226,6 @@ async fn only_coded_mail_outside_trash_drafts_sent_and_outbox_is_due() {
         .create(&mut plain)
         .await
         .expect("non-code");
-    // On its way out, wherever it is filed: the Outbox is a `send_state`, not a folder (ADR 0036).
     let outbox_id = coded(&connection, &account, inbox, 60).await;
     connection
         .execute(
@@ -282,10 +278,8 @@ async fn a_code_the_person_moved_out_of_the_inbox_is_not_due() {
     );
 }
 
-/// The account's Trash is named by id, not only by the `trash` role: a folder the server never
-/// marked is still where its coded mail is left alone.
 #[tokio::test]
-async fn a_message_already_in_the_accounts_trash_is_not_due() {
+async fn a_message_in_a_regular_folder_named_as_the_accounts_trash_is_not_due() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;
@@ -325,11 +319,8 @@ async fn due_pages_are_one_statement_and_bounded() {
     assert_eq!(counts.rows, 4, "a page and one to know there is more");
 }
 
-/// The plan seeks the code index rather than walking the account's mail, and a page is one
-/// statement. The partial index is named explicitly because this engine will not choose a partial
-/// index on its own.
 #[tokio::test]
-async fn the_due_read_uses_the_code_index() {
+async fn the_due_read_names_and_seeks_the_code_index_in_one_statement() {
     let database = test_support::memory().await;
     let connection = database.connect().await.expect("checkout");
     let (account, inbox) = test_support::account_with_inbox(&connection).await;

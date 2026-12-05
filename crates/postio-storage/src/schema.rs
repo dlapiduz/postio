@@ -823,8 +823,6 @@ CREATE INDEX idx_filter_decisions_standing
     ON filter_decisions (restored_at, decided_at DESC);
 "#,
     },
-    // Validation-code rows need their code in the bounded list projection,
-    // while filing waits on the body check and expiry seeks received time.
     Migration {
         from: stamp(0xe72d_e6b4),
         to: stamp(0x4bc1_ae6b),
@@ -839,7 +837,6 @@ CREATE INDEX idx_messages_auto_filing_pending
     ON messages (auto_filing_pending, id);
 "#,
     },
-    // A person's own move of coded mail is a choice expiry must not override.
     Migration {
         from: stamp(0x4bc1_ae6b),
         to: FINGERPRINT,

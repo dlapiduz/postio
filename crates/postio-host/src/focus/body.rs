@@ -157,8 +157,6 @@ async fn catch_up(
             resume_checked(database, filing, checked).await;
             tokio::time::sleep(BREATHER).await;
         }
-        // Bodies stored before the code check, or missed by sync, may already carry the
-        // classifier's version. Their validation state is the separate backlog.
         loop {
             super::yield_to_reads(database).await;
             let connection = database.connect_background().await?;
@@ -201,8 +199,6 @@ async fn landed_bodies(
     Ok(())
 }
 
-/// A checked body is what a deferred automatic filing waited for. The pass runs in the background
-/// lane; a failure is logged and left for the next maintenance tick.
 async fn resume_checked(database: &Store, filing: &postio_runtime::FilingSlot, checked: bool) {
     if !checked {
         return;
@@ -393,8 +389,7 @@ async fn follow_answered(
     }
 }
 
-/// `false` when no body is here, which leaves the columns NULL. Cutting parses and sanitises HTML,
-/// so it runs off the runtime's threads. The subject is read for the code's label.
+/// `false` when no body is here, which leaves the columns NULL.
 async fn read_body_derived(
     connection: &Checkout,
     message: MessageId,

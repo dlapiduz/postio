@@ -522,10 +522,8 @@ pub(crate) fn in_the_inbox(rows: &[postio_model::Message]) -> Vec<postio_sync::F
         .collect()
 }
 
-/// Applies the automatic decisions Focus deferred while arrivals' bodies were checked. Checked
-/// rows are offered wherever they are now, so a row that left the inbox still settles its flag;
-/// the pass re-reads each row's state inside the transaction and clears the flag exactly once.
-/// Returns how many were offered.
+/// Applies the automatic decisions deferred while arrival bodies were checked, wherever each row
+/// is now, clearing each pending flag exactly once. Returns how many were offered.
 pub async fn resume_deferred_filings(
     database: &postio_storage::Store,
     pass: &dyn postio_sync::FilingPass,

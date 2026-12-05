@@ -1,11 +1,6 @@
-//! Validation-code expiry: a code email moves to Trash 30 minutes after its received time, on a
-//! local-first schedule of its own, never the six-hour auto-empty. The move queues
-//! `Operation::Delete { from, trash }`, so the server moves the message and Trash keeps its normal
-//! retention; a missing Trash leaves the message where it is.
-
 use std::collections::BTreeMap;
 
-use postio_model::{AccountId, MailboxId, MailboxRole, MessageId};
+use postio_model::{MailboxId, MailboxRole, MessageId};
 use postio_storage::Store;
 use postio_storage::repository::{ExpiryRepository, MailboxRepository};
 
@@ -78,10 +73,4 @@ pub async fn run(database: &Store, now: jiff::Timestamp) -> Result<Report, Strin
         }
     }
     Ok(report)
-}
-
-/// The accounts whose expiry this pass covers, for a caller that must attribute moves.
-#[must_use]
-pub fn accounts(rows: &[postio_model::Account]) -> Vec<AccountId> {
-    rows.iter().map(|account| account.id).collect()
 }

@@ -230,14 +230,20 @@ async fn the_known_answer_corpus_is_filed_as_written_down_and_no_guarded_mail_is
     };
     assert_eq!(arrived.len(), corpus.len(), "every message arrived");
 
-    // The body stage's check lands after arrival, then resumes the deferred automatic filing.
     let messages = MessageRepository::new(&connection);
     let now = jiff::Timestamp::now();
-    for id in messages
-        .auto_filing_pending_ids(500)
-        .await
-        .expect("pending")
-    {
+    let pending: Vec<MessageId> = postio_storage::sql::all(
+        &connection,
+        "SELECT id FROM messages WHERE auto_filing_pending = 1 ORDER BY id LIMIT 500",
+        (),
+        |row| {
+            use postio_storage::sql::RowExt as _;
+            Ok(MessageId::new(row.col(0)?))
+        },
+    )
+    .await
+    .expect("pending");
+    for id in pending {
         messages
             .set_validation_code(id, None, now)
             .await

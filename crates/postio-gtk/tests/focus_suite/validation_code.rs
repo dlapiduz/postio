@@ -1,7 +1,3 @@
-//! A code message's row and reader both show the code and copy exactly it. The store's code
-//! column is stamped directly here; detection and its persistence are covered in `postio-body`
-//! and `postio-sync`.
-
 use gtk::prelude::*;
 
 use crate::support::{self, Fixture};

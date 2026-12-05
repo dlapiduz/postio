@@ -821,8 +821,6 @@ final class FocusRowCell: NSView {
             x -= gap + boxed
             out.newPill = NSRect(x: x, y: firstLine - 9, width: boxed, height: 18)
         }
-        // Reserve the code and its action together so the sender, subject and preview give way
-        // before it.
         if row.showsCode {
             x -= gap + copyCodeWidth(row)
             out.copyCode = x

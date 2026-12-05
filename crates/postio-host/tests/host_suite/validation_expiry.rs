@@ -1,5 +1,3 @@
-//! A code message whose deadline passed while the app was closed moves when idle passes start.
-
 use std::time::{Duration, Instant};
 
 use postio_host::Host;

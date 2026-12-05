@@ -448,7 +448,6 @@ impl RowWidget {
             .map_or_else(|| "Loading".to_owned(), spoken)
     }
 
-    /// Build the real Copy code button only while the representative carries a code.
     fn sync_copy_code(&self) {
         let code = self
             .imp()

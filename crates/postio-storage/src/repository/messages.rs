@@ -1791,20 +1791,6 @@ impl<'a> MessageRepository<'a> {
         Ok(states)
     }
 
-    /// Every deferred automatic filing, oldest first, checked or not. One statement.
-    pub async fn auto_filing_pending_ids(&self, limit: u32) -> Result<Vec<MessageId>> {
-        sql::all(
-            self.connection,
-            "SELECT messages.id FROM messages
-              WHERE messages.auto_filing_pending = 1
-              ORDER BY messages.id ASC
-              LIMIT ?1",
-            bind![i64::from(limit)],
-            |row| Ok(MessageId::new(row.col(0)?)),
-        )
-        .await
-    }
-
     /// Pending automatic filings whose body check has completed, oldest first, wherever the message
     /// is now: a row moved out of the inbox still has to settle its flag. One statement.
     pub async fn pending_validation_filings(&self, limit: u32) -> Result<Vec<MessageId>> {

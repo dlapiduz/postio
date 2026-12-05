@@ -980,8 +980,6 @@ impl Actions {
         )
         .await
         .map_err(store_failure)?;
-        // A deliberate move out of the inbox is the person's choice, which expiry must not undo.
-        // Automatic and explicit-rule filing uses the storage action directly and never sets this.
         if matches!(kind, UndoKind::Archive | UndoKind::Move) {
             let moved: Vec<MessageId> = by_source.values().flatten().copied().collect();
             let inbox = MailboxRepository::new(&transaction)
@@ -1117,8 +1115,6 @@ impl Actions {
                     .set_deleted_locally(&[row.id], true)
                     .await
                     .map_err(store_failure)?;
-                // The copy is the occurrence the person will read, so it carries the
-                // local detection state; the source row is on its way out.
                 if let Some(state) = states.get(&row.id) {
                     if let Some(checked_at) = state.checked_at {
                         messages

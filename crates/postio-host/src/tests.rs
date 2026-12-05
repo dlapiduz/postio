@@ -3676,8 +3676,6 @@ fn the_body_stage_checks_codes_on_bodies_stored_before_the_feature() {
     let version = postio_classify::VERSION;
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");
-        // Both bodies were classified by an earlier build, so only the validation backlog can
-        // bring them back.
         postio_storage::repository::FocusClassifiedRepository::new(&connection)
             .record(
                 &[coded, plain],
@@ -4642,7 +4640,6 @@ fn focus_mode_announces_no_arrival_it_filtered_or_held() {
     );
 }
 
-/// Stands in for the body stage's check on a message with no code, so automatic filing can run.
 pub(crate) fn checked_body(world: &World, message: MessageId) {
     world.rt.block_on(async {
         let connection = world.database.connect().await.expect("a connection");

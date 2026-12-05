@@ -1054,36 +1054,12 @@ impl OpenMessage {
         self.begin_hit(message, subject);
         self.present(parent.upcast_ref());
         self.show_message(message);
-        self.read_hit_thread(message);
-    }
-
-    fn read_code(&self, message: MessageId) {
-        use postio_model::listing::MailStore as _;
-        let client = self.client.clone();
-        let generation = Rc::clone(&self.generation);
-        let asked = generation.get();
-        let weak = self.this.borrow().clone();
-        glib::spawn_future_local(async move {
-            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the host
-            // answers on its own runtime (ADR 0041).
-            let Ok(rows) = client.message_rows(vec![message]).await else {
-                return;
-            };
-            let Some(row) = rows.into_iter().next() else {
-                return;
-            };
-            if generation.get() != asked {
-                return;
-            }
-            let Some(page) = weak.upgrade() else { return };
-            page.header_card
-                .set_validation_code(row.validation_code.as_deref());
-        });
+        self.read_opened_row(message, true);
     }
 
     pub fn show_in_place(&self, message: MessageId) {
         self.show_message(message);
-        self.read_code(message);
+        self.read_opened_row(message, false);
     }
 
     fn begin_hit(&self, message: MessageId, subject: &str) {
@@ -1099,7 +1075,7 @@ impl OpenMessage {
         self.set_send_state(None);
     }
 
-    fn read_hit_thread(&self, message: MessageId) {
+    fn read_opened_row(&self, message: MessageId, thread_details: bool) {
         use postio_model::listing::MailStore as _;
         let client = self.client.clone();
         let generation = Rc::clone(&self.generation);
@@ -1118,6 +1094,11 @@ impl OpenMessage {
                 return;
             }
             let Some(page) = weak.upgrade() else { return };
+            page.header_card
+                .set_validation_code(row.validation_code.as_deref());
+            if !thread_details {
+                return;
+            }
             // The results view's rows are no list's, so a result opened from there is titled by the
             // message itself.
             if page.subject.text().is_empty()
@@ -1127,8 +1108,6 @@ impl OpenMessage {
                 page.subject.set_text(subject);
             }
             page.messages.set(row.thread_count.max(1));
-            page.header_card
-                .set_validation_code(row.validation_code.as_deref());
             page.show_position(true);
         });
     }

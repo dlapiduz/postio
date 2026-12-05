@@ -138,15 +138,21 @@ impl World {
         arrived
     }
 
-    /// What the body stage does when every body holds no code, then the deferred decisions.
     async fn checked_and_resumed(&self, filing: &dyn FilingPass) {
         let messages = MessageRepository::new(&self.connection);
         let now = jiff::Timestamp::now();
-        for id in messages
-            .auto_filing_pending_ids(500)
-            .await
-            .expect("pending")
-        {
+        let pending: Vec<MessageId> = postio_storage::sql::all(
+            &self.connection,
+            "SELECT id FROM messages WHERE auto_filing_pending = 1 ORDER BY id LIMIT 500",
+            (),
+            |row| {
+                use postio_storage::sql::RowExt as _;
+                Ok(MessageId::new(row.col(0)?))
+            },
+        )
+        .await
+        .expect("pending");
+        for id in pending {
             messages
                 .set_validation_code(id, None, now)
                 .await

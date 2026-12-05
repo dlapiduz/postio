@@ -1189,8 +1189,6 @@ pub async fn fetch_body(
             .await;
         let messages = MessageRepository::new(connection);
         messages.mark_body_failed(request.message).await?;
-        // Definitive: the body will not come, so the deferred automatic filing resumes rather
-        // than waiting forever. A dropped link, timeout or cancel returns above, still unchecked.
         messages
             .set_validation_code(request.message, None, jiff::Timestamp::now())
             .await?;

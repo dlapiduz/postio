@@ -67,7 +67,6 @@ async fn try_archive<'a>(
         }
         candidates.push((message, thread));
     }
-    // One batch read of the body-check state before anything moves.
     let states = MessageRepository::new(transaction)
         .validation_filing_states(
             &candidates
@@ -143,8 +142,6 @@ async fn try_archive<'a>(
     Ok(rest)
 }
 
-/// Resume: a deferred muted reply whose body check found no code is archived now. A code leaves it
-/// in the inbox. Pending clears exactly once per row.
 pub(crate) async fn resume_deferred_muted<'a>(
     transaction: &Connection,
     filed: &[FiledMessage<'a>],
@@ -368,8 +365,6 @@ mod tests {
             (message, thread)
         }
 
-        /// Ordinary production timing: the body check landed, found no code, then the reply is
-        /// filed. The gate's own tests call `files_unchecked`.
         async fn files(&self, message: &Message, thread: ThreadId, role: MailboxRole) {
             MessageRepository::new(&self.connection)
                 .set_validation_code(message.id, None, jiff::Timestamp::now())
@@ -748,9 +743,6 @@ mod tests {
         })
         .await;
 
-        // One mute lookup, the own addresses, one body-check batch read and Archive once each,
-        // and the `replies_since` key; the moves and the count are writes, which `counting` does
-        // not see.
         assert_eq!(scene.replies_since().await, Some(2), "both counted");
         assert_eq!(counts.statements, 5, "{counts:?}");
 

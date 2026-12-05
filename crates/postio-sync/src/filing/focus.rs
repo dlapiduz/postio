@@ -1,9 +1,6 @@
-//! Focus's filing pass (spec 007 T102): classifies each arrival in the transaction that files it,
-//! then holds it under its digest or archives it with the move queued.
-//! A user-written rule wins over a guessed reason. With no Archive folder, filtered mail stays in
-//! the inbox so the decision and the list agree.
-//! At most four statements per arrival plus one per batch for the body-check gate; a message no
-//! rule would act on costs no read.
+//! Focus's filing pass holds filtered arrivals under digest or archives them.
+//! A user-written rule wins over a guessed reason; without Archive, filtered mail stays in the
+//! inbox. Four statements per arrival plus one per batch for the body-check gate.
 
 use postio_classify::{Digests, Facts, Layer, Outcome, ReasonKind, Rules, Senders};
 use postio_config::{FocusConfig, FocusFilter};
@@ -204,12 +201,9 @@ struct Plan<'m> {
     blocks: Vec<&'m postio_model::Message>,
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
-    /// Automatic candidates left in the inbox because the body check has not completed.
     deferred: Vec<&'m postio_model::Message>,
 }
 
-/// Whether the plan is for new arrivals or a sweep of what is already in the inbox. Only an
-/// arrival may be deferred; a sweep simply leaves an unchecked or code-carrying message alone.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Arrival,
@@ -342,9 +336,7 @@ impl FocusFiling {
         Ok(plan)
     }
 
-    /// A guessed reason waits for the body check: a stored code is never filed automatically, an
-    /// unchecked body defers an arrival (a sweep just leaves it), and a checked body files.
-    /// Explicit user rules never reach this gate.
+    /// Automatic guesses wait for the body check; a stored code never files.
     async fn gate_automatic<'m>(
         &self,
         transaction: &Connection,
@@ -368,8 +360,6 @@ impl FocusFiling {
                 if mode == Mode::Arrival {
                     plan.deferred.push(message);
                 }
-                // Leave it in the inbox. The caller's `file` records the deferral; a sweep only
-                // previews/leaves it.
                 continue;
             }
             plan.filings.push((message, decided, archive));
@@ -498,10 +488,7 @@ impl FilingPass for FocusFiling {
         Ok(effects)
     }
 
-    /// The state is re-read inside the transaction: the body check may have landed since the
-    /// caller picked the batch. The flag clears exactly once per pending row — a stored code, a
-    /// rule that no longer fires, a missing Archive or a move out of the inbox all settle the
-    /// deferral — and only the automatic decision is reconsidered; explicit rules already ran.
+    /// Re-read after the body check, reconsider only automatic decisions, settle each flag once.
     async fn resume_deferred(
         &self,
         transaction: &Connection,

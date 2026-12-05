@@ -1,5 +1,3 @@
-//! One conservative one-time code from what the reader shows of the newest message.
-
 use postio_model::MessageBody;
 
 use crate::own_text::own_text;

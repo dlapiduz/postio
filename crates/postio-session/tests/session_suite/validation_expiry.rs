@@ -233,8 +233,6 @@ async fn a_second_pass_at_the_same_time_moves_nothing() {
     );
 }
 
-/// The app was closed at the deadline: the next pass catches everything overdue, across accounts
-/// and across pages, and each account's mail lands in its own Trash.
 #[tokio::test]
 async fn downtime_catches_up_across_accounts_and_pages() {
     let world = world().await;
