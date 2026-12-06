@@ -46,6 +46,12 @@ pub struct FocusModel {
     #[serde(default)]
     pub text_recognition: bool,
     #[serde(default)]
+    pub follow_ups: bool,
+    #[serde(default)]
+    pub scam_warnings: bool,
+    #[serde(default)]
+    pub gist: bool,
+    #[serde(default)]
     pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
@@ -77,7 +83,10 @@ impl AccountSwitches {
             ModelFeature::QuerySuggestion
             | ModelFeature::AskMail
             | ModelFeature::CatchUp
-            | ModelFeature::AttachmentSummary => None,
+            | ModelFeature::AttachmentSummary
+            | ModelFeature::FollowUps
+            | ModelFeature::ScamWarnings
+            | ModelFeature::Gist => None,
         }
         .unwrap_or(true)
     }
@@ -94,6 +103,9 @@ pub enum ModelFeature {
     QuerySuggestion,
     AskMail,
     CatchUp,
+    FollowUps,
+    ScamWarnings,
+    Gist,
 }
 
 impl ModelFeature {
@@ -107,6 +119,13 @@ impl ModelFeature {
         ModelFeature::QuerySuggestion,
         ModelFeature::AskMail,
         ModelFeature::CatchUp,
+    ];
+
+    /// Background features over mail nobody pointed at: off until the person switches them on.
+    pub const WATCHING: [ModelFeature; 3] = [
+        ModelFeature::FollowUps,
+        ModelFeature::ScamWarnings,
+        ModelFeature::Gist,
     ];
 }
 
@@ -123,6 +142,9 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::FollowUps => self.follow_ups,
+            ModelFeature::ScamWarnings => self.scam_warnings,
+            ModelFeature::Gist => self.gist,
             ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
             ModelFeature::ThreadSummary => self.thread_summary,
@@ -463,10 +485,67 @@ mod tests {
     }
 
     #[test]
+    fn follow_ups_are_off_until_switched_on() {
+        use crate::model::ModelFeature::FollowUps;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").follow_ups);
+        assert!(section("follow_ups = true").follow_ups);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(FollowUps)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\nfollow_ups = true").model_for(FollowUps),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
+    fn scam_warnings_are_off_until_switched_on() {
+        use crate::model::ModelFeature::ScamWarnings;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").scam_warnings);
+        assert!(section("scam_warnings = true").scam_warnings);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(ScamWarnings)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\nscam_warnings = true").model_for(ScamWarnings),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
+    fn the_gist_is_off_until_switched_on() {
+        use crate::model::ModelFeature::Gist;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").gist);
+        assert!(section("gist = true").gist);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(Gist)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\ngist = true").model_for(Gist),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
     fn the_switch_is_kept_when_the_section_is_written_back() {
-        let on = section("text_recognition = true");
+        let on = section(
+            "text_recognition = true\nfollow_ups = true\nscam_warnings = true\ngist = true",
+        );
         let written = toml::to_string(&on).expect("written");
-        assert!(section(&written).text_recognition, "{written}");
+        let back = section(&written);
+        assert!(
+            back.text_recognition && back.follow_ups && back.scam_warnings && back.gist,
+            "{written}"
+        );
     }
 
     fn loopback(endpoint: &ModelEndpoint) -> Vec<SocketAddr> {
