@@ -27,7 +27,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `zoom` | integer | `100` | Message size in percent: 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300; another value loads as the nearest. |
+| `zoom` | integer | `100` | Message size in percent, from 50 to 300; another value loads as the nearest step. |
 
 ## `[sync]`
 
@@ -39,13 +39,13 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | `sync_on_startup` | boolean | `true` | Start a sync as soon as the app opens. |
 | `body_fetch` | string | `"lazy"` | When message bodies are downloaded: `lazy` (headers first, bodies backfilled) or `eager`. |
 | `attachment_fetch` | string | `"on_open"` | When an attachment's bytes are downloaded: `on_open`, `eager`, or `never`. |
-| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the text. A `cid:` image under it arrives with the body, so HTML mail reads offline; `0` turns this off. |
+| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the text, so `cid:` images read offline; `0` turns this off. |
 | `initial_sync_messages` | integer or string | `5000` | How many messages the first sync reaches back for, newest first, or `"all"` for everything the server has. |
 | `notify` | boolean | `true` | Master switch for desktop notifications on new mail. |
 | `notify_roles` | array of strings | `["inbox"]` | Which mailbox roles produce a notification when mail arrives in them. |
 | `badge` | boolean | `true` | Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero. |
-| `empty_junk_after_days` | integer | `0 (never)` | Permanently delete Junk older than this many days, here and on the server. Flagged mail is kept. 0 leaves Junk alone. |
-| `empty_trash_after_days` | integer | `0 (never)` | Permanently delete Trash older than this many days, here and on the server. Flagged mail is kept. 0 leaves Trash alone. |
+| `empty_junk_after_days` | integer | `0 (never)` | Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
+| `empty_trash_after_days` | integer | `0 (never)` | Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 
 ## `[storage]`
 
@@ -113,6 +113,7 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+attachment_summary = true
 text_recognition = false
 transcription = false
 
@@ -157,6 +158,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
+| `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |

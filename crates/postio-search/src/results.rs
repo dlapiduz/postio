@@ -122,6 +122,21 @@ pub enum Location {
     Transcript,
 }
 
+impl Location {
+    pub fn label(&self) -> String {
+        match self {
+            Self::Page(page) => format!("Page {page}"),
+            Self::Sheet { name, row } => format!("Sheet \u{2018}{name}\u{2019}, row {row}"),
+            Self::Slide(slide) => format!("Slide {slide}"),
+            Self::Paragraph(paragraph) => format!("Paragraph {paragraph}"),
+            Self::Line(line) => format!("Line {line}"),
+            Self::Table { index, row } => format!("Table {index}, row {row}"),
+            Self::ImageText => "Text in an image".to_owned(),
+            Self::Transcript => "Transcript".to_owned(),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Match {
     pub source: Source,

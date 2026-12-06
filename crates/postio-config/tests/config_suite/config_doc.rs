@@ -46,7 +46,7 @@ const ENTRIES: &[Entry] = &[
         path: "reader.zoom",
         kind: "integer",
         default: "100",
-        description: "Message size in percent: 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300; another value loads as the nearest.",
+        description: "Message size in percent, from 50 to 300; another value loads as the nearest step.",
     },
     Entry {
         path: "sync.check_for_mail",
@@ -88,7 +88,7 @@ const ENTRIES: &[Entry] = &[
         path: "sync.max_inline_bytes",
         kind: "integer",
         default: "262144",
-        description: "The largest inline part fetched with the text. A `cid:` image under it arrives with the body, so HTML mail reads offline; `0` turns this off.",
+        description: "The largest inline part fetched with the text, so `cid:` images read offline; `0` turns this off.",
     },
     Entry {
         path: "sync.initial_sync_messages",
@@ -118,13 +118,13 @@ const ENTRIES: &[Entry] = &[
         path: "sync.empty_junk_after_days",
         kind: "integer",
         default: "0 (never)",
-        description: "Permanently delete Junk older than this many days, here and on the server. Flagged mail is kept. 0 leaves Junk alone.",
+        description: "Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all.",
     },
     Entry {
         path: "sync.empty_trash_after_days",
         kind: "integer",
         default: "0 (never)",
-        description: "Permanently delete Trash older than this many days, here and on the server. Flagged mail is kept. 0 leaves Trash alone.",
+        description: "Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all.",
     },
     Entry {
         path: "storage.max_bytes",
@@ -312,6 +312,12 @@ const ENTRIES: &[Entry] = &[
         description: "Also find mail by meaning. Off deletes the embeddings.",
     },
     Entry {
+        path: "focus.model.attachment_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Offer \"What's in this attachment\", a summary with page references.",
+    },
+    Entry {
         path: "focus.model.embedding_model",
         kind: "string",
         default: "none",
@@ -404,6 +410,7 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+attachment_summary = true
 text_recognition = false
 transcription = false
 

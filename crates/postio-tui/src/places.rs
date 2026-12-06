@@ -26,6 +26,7 @@ pub struct Features {
     pub after_unsubscribe: postio_config::AfterUnsubscribe,
     pub capture: bool,
     pub like_this: bool,
+    pub attachment_summary: bool,
     pub section: Section,
 }
 
