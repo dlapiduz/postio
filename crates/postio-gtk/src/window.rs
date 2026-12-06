@@ -3270,6 +3270,9 @@ impl FocusWindow {
             }
             if let Some(settings) = imp.settings.borrow().as_ref() {
                 settings.panel().set_filtered_today(filtered);
+                settings
+                    .panel()
+                    .set_model_filing_stopped(counts.model_filing_stopped);
             }
         }
         let has_action = counts.map(|counts| counts.has_action);

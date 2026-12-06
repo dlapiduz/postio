@@ -28,6 +28,7 @@ pub struct FocusCounts {
     pub unread: u32,
     pub has_action: u32,
     pub filtered_today: u32,
+    pub model_filing_stopped: bool,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

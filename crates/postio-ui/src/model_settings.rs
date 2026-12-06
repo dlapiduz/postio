@@ -79,9 +79,28 @@ impl SystemModelState {
     }
 }
 
+/// `switch_on` is the `filing` switch in `[focus.model]`; `stopped` is the host's
+/// `model_filing_stopped`.
+pub fn filing_stopped_notice(switch_on: bool, stopped: bool) -> Option<&'static str> {
+    (switch_on && stopped).then_some(
+        "Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again.",
+    )
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_model_says_why_it_stopped_filing_only_while_it_is_stopped_and_on() {
+        let said = filing_stopped_notice(true, true).expect("said");
+        assert_eq!(
+            said,
+            "Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again."
+        );
+        assert_eq!(filing_stopped_notice(true, false), None);
+        assert_eq!(filing_stopped_notice(false, true), None);
+    }
 
     #[test]
     fn only_a_frame_that_can_reach_the_system_model_lists_it() {

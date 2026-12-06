@@ -701,6 +701,19 @@ pub fn settings_model_notice(state: SystemModelStateFfi) -> Option<String> {
     .map(str::to_owned)
 }
 
+/// `stopped` is `FocusCountsFfi.model_filing_stopped`.
+#[uniffi::export]
+pub fn settings_model_filing_notice(text: String, stopped: bool) -> Option<String> {
+    let switch_on = Config::from_toml_str(&text).ok().is_some_and(|config| {
+        config
+            .focus
+            .model
+            .as_ref()
+            .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing))
+    });
+    postio_ui::model_settings::filing_stopped_notice(switch_on, stopped).map(str::to_owned)
+}
+
 #[uniffi::export]
 pub fn settings_model(text: String) -> Option<ModelFfi> {
     use postio_config::ModelChoice;
