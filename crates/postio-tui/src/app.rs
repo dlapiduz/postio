@@ -93,6 +93,10 @@ pub enum Input {
         message: postio_model::MessageId,
         answer: Result<postio_client::protocol::Body, String>,
     },
+    Earlier {
+        message: postio_model::MessageId,
+        found: Vec<postio_model::listing::MessageSummary>,
+    },
     Answer(crate::ask::Answer),
     Unsubscribed {
         message: postio_model::MessageId,
@@ -1217,6 +1221,7 @@ impl App {
         }
         match at {
             At::Nothing => vec![Effect::Redraw],
+            At::Earlier(message) => self.open_earlier_row(message),
             At::Fold(block) => {
                 reading.shown.toggle_fold(block);
                 vec![Effect::Redraw]
@@ -1273,6 +1278,21 @@ impl App {
             .model
             .as_ref()
             .map_or(postio_config::ModelChoice::None, |model| model.choice())
+    }
+
+    pub fn model_filing_notice(&self) -> Option<&'static str> {
+        let switch_on = self
+            .features
+            .section
+            .0
+            .model
+            .as_ref()
+            .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing));
+        postio_ui::model_settings::filing_stopped_notice(
+            switch_on,
+            self.counts
+                .is_some_and(|counts| counts.model_filing_stopped),
+        )
     }
 
     pub fn filtering(&self) -> (bool, Option<u32>) {
@@ -2990,6 +3010,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             }
             app.show(message, answer)
         }
+        Input::Earlier { message, found } => app.earlier_read(message, &found),
         Input::Settled { generation } => app.settled(generation),
         Input::Newer(read) => app.newer_read(read),
     };
