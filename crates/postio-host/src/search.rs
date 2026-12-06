@@ -67,13 +67,17 @@ pub async fn conversations(
     order: ConversationOrder,
     offset: u32,
     limit: u32,
+    semantic: Option<&postio_index::Semantic<'_>>,
 ) -> Option<ConversationResults> {
     let reader = database
         .read()
         .await
         .map_err(|error| tracing::warn!(%error, "no connection to read the index with"))
         .ok()?;
-    postio_session::search::conversations(&reader, account, query, order, offset, limit).await
+    postio_session::search::conversations_by_meaning(
+        &reader, account, query, order, offset, limit, semantic,
+    )
+    .await
 }
 
 /// One body read each, never fetched. Empty when the store could not be read.
@@ -293,6 +297,7 @@ pub async fn saved_counts(
             ConversationOrder::Newest,
             0,
             limit,
+            None,
         )
         .await;
         let total = found

@@ -498,3 +498,239 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert_eq!(marker.source, MarkerSource::Detector);
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
+
+fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
+    let switch = on.map_or_else(String::new, |on| format!("semantic_search = {on}\n"));
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\nembedding_model = \"{embedder}\"\n{switch}"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn vectors_of(world: &World, model: &str) -> u64 {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::EmbeddingRepository::new(&connection)
+            .count(model)
+            .await
+            .expect("a count")
+    })
+}
+
+#[test]
+fn semantic_search_is_off_until_it_is_switched_on() {
+    let world = World::new();
+    letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, 0.25, -1.0]));
+
+    focus_with(&world, searching(None, "an-embedder"), &runtime);
+    world.rt.block_on(async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    });
+
+    assert_eq!(runtime.connections(), 0);
+    assert_eq!(vectors_of(&world, "an-embedder"), 0);
+}
+
+#[test]
+fn semantic_search_embeds_what_a_person_wrote_once_switched_on() {
+    let world = World::new();
+    letter_from_tove(
+        &world,
+        saturday_noon(),
+        &format!("{APPROVE}\n\nOn Friday, Ada wrote:\n> the quoted lease terms"),
+        |_| {},
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, 0.25, -1.0]));
+
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    eventually(&world, || {
+        (vectors_of(&world, "an-embedder") == 1).then_some(())
+    });
+    let asked = runtime.requests();
+    assert_eq!(asked[0].path, "/v1/embeddings");
+    assert_eq!(asked[0].body["model"], "an-embedder");
+    let input = asked[0].body["input"].as_str().expect("text");
+    assert!(input.starts_with("Q3 approvals\n"), "{input}");
+    assert!(input.contains(APPROVE), "{input}");
+    assert!(!input.contains("quoted lease"), "own words only: {input}");
+
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let progress = world
+        .rt
+        .block_on(client.embedding_progress())
+        .expect("progress");
+    assert_eq!(progress.embedded, 1);
+    assert!(progress.total >= progress.embedded, "{progress:?}");
+}
+
+fn seed_vector(world: &World, message: postio_model::MessageId, model: &str) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::EmbeddingRepository::new(&connection)
+            .store(message, model, &[1.0, 0.0])
+            .await
+            .expect("a vector");
+    });
+}
+
+#[test]
+fn a_new_embedding_model_deletes_what_the_old_one_made() {
+    let world = World::new();
+    let message = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    seed_vector(&world, message, "first");
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+
+    focus_with(&world, searching(Some(true), "second"), &runtime);
+
+    eventually(&world, || {
+        (vectors_of(&world, "second") == 1 && vectors_of(&world, "first") == 0).then_some(())
+    });
+}
+
+#[test]
+fn switching_semantic_search_off_deletes_every_embedding() {
+    let world = World::new();
+    let message = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    seed_vector(&world, message, "second");
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+
+    focus_with(&world, searching(Some(false), "second"), &runtime);
+
+    eventually(&world, || (vectors_of(&world, "second") == 0).then_some(()));
+    assert_eq!(runtime.connections(), 0);
+}
+
+fn in_threads(world: &World, placed: &[(postio_model::MessageId, i64, &str, [f32; 2])]) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let messages = postio_storage::repository::MessageRepository::new(&connection);
+        let store = postio_storage::repository::EmbeddingRepository::new(&connection);
+        for (id, thread, model, vector) in placed {
+            connection
+                .execute(
+                    "INSERT OR IGNORE INTO threads (id, account_id) VALUES (?1, ?2)",
+                    [*thread, world.account.get()],
+                )
+                .await
+                .expect("a thread");
+            messages
+                .set_thread(*id, Some(postio_model::ThreadId::new(*thread)))
+                .await
+                .expect("assign");
+            store.store(*id, model, vector).await.expect("a vector");
+        }
+    });
+}
+
+#[test]
+fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_semantic_search() {
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the apartment contract", |_| {});
+    let far = letter_from_tove(&world, saturday_noon(), "lunch", |_| {});
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (far, 2, "an-embedder", [0.0, 1.0]),
+            (near, 3, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let earlier = |world: &World| {
+        world
+            .rt
+            .block_on(client.earlier_about(open))
+            .expect("rows")
+            .into_iter()
+            .map(|row| row.id)
+            .collect::<Vec<_>>()
+    };
+
+    assert!(
+        earlier(&world).is_empty(),
+        "absent before it is switched on"
+    );
+
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+
+    assert_eq!(earlier(&world), vec![near, far]);
+}
+
+fn found_by(
+    world: &World,
+    client: &postio_client::Client,
+    text: &str,
+) -> Vec<postio_model::MessageId> {
+    let query = postio_search::parse(text, jiff::civil::date(2026, 12, 6));
+    world
+        .rt
+        .block_on(client.conversations(
+            postio_model::AccountScope::Unified,
+            query,
+            postio_search::results::ConversationOrder::BestMatch,
+            0,
+            10,
+        ))
+        .expect("a read")
+        .expect("a search index")
+        .hits
+        .into_iter()
+        .map(|hit| hit.best)
+        .collect()
+}
+
+#[test]
+fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_embedded() {
+    let world = World::new();
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+    });
+    let lease = letter_from_tove(&world, saturday_noon(), "the lease", |message| {
+        message.subject = Some("Lease renewal".to_owned());
+    });
+    let contract = letter_from_tove(&world, saturday_noon(), "the contract", |message| {
+        message.subject = Some("Apartment contract".to_owned());
+    });
+    in_threads(
+        &world,
+        &[
+            (lease, 1, "an-embedder", [1.0, 0.0]),
+            (contract, 2, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
+    let refined = found_by(&world, &client, "lease");
+    assert_eq!(refined[0], lease, "the words stay first: {refined:?}");
+    assert!(refined.contains(&contract), "{refined:?}");
+    let asked: Vec<_> = runtime
+        .requests()
+        .into_iter()
+        .filter(|request| request.body["input"] == "lease")
+        .collect();
+    assert_eq!(
+        asked.len(),
+        1,
+        "the query was embedded once and then remembered"
+    );
+}
