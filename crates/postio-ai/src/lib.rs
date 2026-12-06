@@ -13,6 +13,7 @@ pub mod fake;
 mod filing;
 mod like_this;
 mod needs_action;
+mod pressing;
 mod schema;
 mod summary;
 mod system;
@@ -23,6 +24,7 @@ pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AF
 pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
+pub use pressing::{Pressed, Pressing, Why};
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemModel, SystemRefusal};
