@@ -190,6 +190,23 @@ maintainer's decision (FR-071).
 
 - [ ] T047 Follow-ups: a question sent with no answer comes back; behind
   E1, with a set of sent messages labelled for an unanswered question.
+  Done: the `follow_ups` switch (off); `postio_ai::FollowUps` (the sent
+  text's asking sentence, byte-exact) and the three days a question waits;
+  the labelled set, its measurement beside needs-action, and the host using
+  the Mac's model for it only with a passing record. Left: the scan of sent
+  mail and the line that brings the thread back (FR-064); the Mac's
+  measurement run, `evaluate_follow_ups`, and its row in the record.
 - [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
+  Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
+  sentence that asks, byte-exact; no way to say "safe"); the labelled set,
+  its measurement, and the host using the Mac's model for it only with a
+  passing record. Left: asking it of mail from a sender never written to
+  and the dismissable line on the message (FR-064); the Mac's measurement
+  run, `evaluate_scam_warnings`, and its row in the record.
 - [ ] T049 The gist line under a long message's subject (background, off).
+  Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
+  characters for a message over 600, kept only with its passage found
+  byte for byte, D4); the host serves it on the Mac's model with no record,
+  since it writes rather than marks. Left: asking it in the background and
+  keeping the line; drawing it in place of the snippet.
