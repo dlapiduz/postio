@@ -505,16 +505,23 @@ fn config_path(name: &str) -> PathBuf {
 
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
-async fn acting(
-    seed: Seed,
-    size: (i32, i32),
-    name: &str,
+#[derive(Debug, Clone, Copy, Default)]
+struct Flags {
     hold_body: bool,
     vault: bool,
     model: bool,
     reuse_seed: bool,
     summaries: bool,
-) -> Result<Started, String> {
+}
+
+async fn acting(seed: Seed, size: (i32, i32), name: &str, flags: Flags) -> Result<Started, String> {
+    let Flags {
+        hold_body,
+        vault,
+        model,
+        reuse_seed,
+        summaries,
+    } = flags;
     crate::startup::CANNED_MODEL.set(model);
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -1261,11 +1268,13 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         base,
         size,
         &board.name,
-        hold_body,
-        vault,
-        model,
-        false,
-        summaries,
+        Flags {
+            hold_body,
+            vault,
+            model,
+            summaries,
+            ..Flags::default()
+        },
     )
     .await
     {
@@ -1655,11 +1664,10 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
         seed,
         size,
         "every-command",
-        false,
-        false,
-        false,
-        true,
-        false,
+        Flags {
+            reuse_seed: true,
+            ..Flags::default()
+        },
     )
     .await
     .ok()?;
