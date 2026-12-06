@@ -97,7 +97,8 @@ impl Models {
             | ModelFeature::LikeThis
             | ModelFeature::RulesFromWords
             | ModelFeature::EventFromProse
-            | ModelFeature::ContactFromSignature => None,
+            | ModelFeature::ContactFromSignature
+            | ModelFeature::AttachmentSummary => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())

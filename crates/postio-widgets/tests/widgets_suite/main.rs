@@ -89,6 +89,7 @@ mod settings_agents;
 mod settings_filters;
 mod settings_frame;
 mod settings_keys;
+mod settings_model;
 mod settings_privacy;
 mod settings_sync;
 mod settings_unsubscribe;
@@ -1035,6 +1036,22 @@ const CASES: &[(&str, fn())] = &[
     (
         "settings_privacy::the_read_receipt_count_states_the_number_and_says_none_are_sent",
         settings_privacy::the_read_receipt_count_states_the_number_and_says_none_are_sent as fn(),
+    ),
+    (
+        "settings_model::the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file",
+        settings_model::the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file as fn(),
+    ),
+    (
+        "settings_model::choosing_none_removes_the_model_table_and_leaves_the_rest",
+        settings_model::choosing_none_removes_the_model_table_and_leaves_the_rest as fn(),
+    ),
+    (
+        "settings_model::a_runtime_is_written_on_return_and_another_computer_is_refused_in_words",
+        settings_model::a_runtime_is_written_on_return_and_another_computer_is_refused_in_words as fn(),
+    ),
+    (
+        "settings_model::a_file_that_says_system_selects_nothing_and_says_why",
+        settings_model::a_file_that_says_system_selects_nothing_and_says_why as fn(),
     ),
     (
         "settings_sync::the_local_store_box_follows_the_accounts_and_their_weights",

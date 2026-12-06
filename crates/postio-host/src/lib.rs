@@ -1942,6 +1942,9 @@ impl Inner {
             Req::UnsaveFilterRules(rules) => {
                 done(focus::rules::unsave_filter_rules(self, rules).await)
             }
+            Req::AttachmentSummary(attachment) => focus::attachment_summary(self, attachment)
+                .await
+                .map_or_else(Resp::Failed, Resp::AttachmentSummary),
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),

@@ -6,6 +6,7 @@
 //! whose switch in that section is on. With no section, no client exists
 //! and nothing connects anywhere.
 
+mod attachment_summary;
 mod client;
 mod contact_from_signature;
 pub mod evaluation;
@@ -15,6 +16,7 @@ pub mod fake;
 mod filing;
 mod like_this;
 mod needs_action;
+mod reply_suggester;
 mod rules_from_words;
 mod schema;
 mod summary;
@@ -22,12 +24,14 @@ mod system;
 mod translate;
 mod transport;
 
+pub use attachment_summary::{AttachmentSummariser, MAX_PASSAGES, PASSAGE_CHARS, Passage};
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
 pub use contact_from_signature::{ContactFromSignature, ProposedDetails};
 pub use event_from_prose::{EventFromProse, ProposedEvent};
 pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
+pub use reply_suggester::{MAX_PARAGRAPHS, ReplySuggester, Thread};
 pub use rules_from_words::{MAX_RULES, Proposed, RulesFromWords};
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};

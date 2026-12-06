@@ -46,6 +46,7 @@ pub mod label_colour;
 pub mod links;
 pub mod list;
 pub mod list_state;
+pub mod model_settings;
 pub mod names;
 pub mod notify;
 pub mod observe;

@@ -46,6 +46,7 @@ base64 = { workspace = true }
 postio-ai = { workspace = true, features = ["test-support"] }
 tracing-subscriber = { workspace = true, features = ["fmt", "env-filter"] }
 postio-smtp.workspace = true
+postio-extract.workspace = true
 postio-account = { workspace = true, features = ["imap", "test-server"] }
 postio-storage = { workspace = true, features = ["test-support"] }
 serde-xml-rs = { workspace = true }

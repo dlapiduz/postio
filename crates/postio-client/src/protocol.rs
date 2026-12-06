@@ -468,6 +468,7 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    AttachmentSummary(postio_model::ids::AttachmentId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
@@ -747,6 +748,7 @@ pub enum Resp {
     EventFromProse(Option<EventProposal>),
     ContactFromSignature(Option<ContactProposal>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
