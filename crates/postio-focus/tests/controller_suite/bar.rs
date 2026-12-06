@@ -3346,6 +3346,36 @@ mod dropdown {
         );
         assert!(late.is_empty(), "{late:?}");
     }
+
+    fn return_says(view: &DropdownView) -> String {
+        view.hints
+            .iter()
+            .find(|hint| hint.key == "Return")
+            .map(|hint| hint.label.clone())
+            .expect("a Return hint")
+    }
+
+    #[test]
+    fn the_footer_says_what_return_does_on_the_ask_and_suggested_rows() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "when is the dentist appointment?", &rows);
+        let ask = ask_section(&dropdown(&effects)).expect("offered").rows[0].token;
+        assert_eq!(return_says(&dropdown(&effects)), "open");
+
+        let on_ask = focus.handle_on(Input::SearchHighlighted(ask), &rows);
+        assert_eq!(return_says(&dropdown(&on_ask)), "ask your mail");
+
+        let suggested = suggested_for(&mut focus, &effects, Some("from:ada"), &rows);
+        let row = section(&dropdown(&suggested), "Suggested")
+            .expect("suggested")
+            .rows[0]
+            .token;
+        let on_row = focus.handle_on(Input::SearchHighlighted(row), &rows);
+        assert_eq!(return_says(&dropdown(&on_row)), "run query");
+    }
 }
 
 fn save(query: &str) -> postio_focus::SaveSearch {

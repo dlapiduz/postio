@@ -1235,3 +1235,56 @@ fn a_question_nothing_backs_is_nothing_and_a_switch_off_is_off() {
     );
     assert_eq!(runtime.connections(), 0);
 }
+
+#[test]
+fn the_answer_reads_what_meaning_added_to_the_shown_results() {
+    let world = World::new();
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+    });
+    let lease = letter_from_tove(&world, saturday_noon(), "the lease", |message| {
+        message.subject = Some("Lease renewal".to_owned());
+    });
+    let contract = letter_from_tove(&world, saturday_noon(), "the contract terms", |message| {
+        message.subject = Some("Apartment contract".to_owned());
+    });
+    in_threads(
+        &world,
+        &[
+            (lease, 1, "an-embedder", [1.0, 0.0]),
+            (contract, 2, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let runtime = FakeRuntime::new(|request| {
+        if request.path.ends_with("/embeddings") {
+            Reply::Embedding(vec![1.0, 0.0])
+        } else {
+            Reply::content(r#"{"statements":[]}"#)
+        }
+    });
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
+    let query = postio_search::parse("lease", jiff::civil::date(2026, 12, 6));
+    let _ = world
+        .rt
+        .block_on(client.ask_mail("what is the lease?".to_owned(), query));
+    let sent: Vec<_> = runtime
+        .requests()
+        .into_iter()
+        .filter(|request| !request.path.ends_with("/embeddings"))
+        .collect();
+    let data = sent[0].data();
+    assert!(
+        data.contains("the contract terms"),
+        "meaning's match is a source, as it is in the dropdown: {data}"
+    );
+}

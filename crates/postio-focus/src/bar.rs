@@ -1515,6 +1515,7 @@ impl Bar {
             return Step::Show(Intent::BarLines(BarView::default()));
         };
         let now = self.now();
+        let means = self.return_means(self.highlighted);
         let mut view = match drop.state {
             DropdownState::Words => dropdown::words(
                 drop.landed.as_ref(),
@@ -1585,6 +1586,11 @@ impl Bar {
             }
         };
         view.select = select;
+        if let Some(says) = means
+            && let Some(hint) = view.hints.iter_mut().find(|hint| hint.key == "Return")
+        {
+            hint.label = says.to_owned();
+        }
         Step::Show(Intent::Dropdown(view))
     }
 
@@ -1907,10 +1913,28 @@ impl Bar {
     }
 
     fn highlight(&mut self, token: u64) -> Vec<Step> {
+        let before = self.return_means(self.highlighted);
         self.highlighted = Some(token);
+        if before != self.return_means(Some(token)) {
+            return vec![self.draw(None)];
+        }
         match self.person(token) {
             Some(address) => self.ask_latest(address).into_iter().collect(),
             None => Vec::new(),
+        }
+    }
+
+    fn return_means(&self, token: Option<u64>) -> Option<&'static str> {
+        let drop = self
+            .drop
+            .as_ref()
+            .filter(|drop| drop.state == DropdownState::Words)?;
+        match self.action(token?)? {
+            Action::Ask => Some(postio_ui::search_view::RETURN_ASKS),
+            Action::Recent(_) if drop.suggested.is_some() => {
+                Some(postio_ui::search_view::RETURN_RUNS)
+            }
+            _ => None,
         }
     }
 
