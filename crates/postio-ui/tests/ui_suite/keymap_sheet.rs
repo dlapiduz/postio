@@ -5,6 +5,7 @@ use postio_ui::keymap_sheet::{Group, KEY_MAP_CONTEXTS, group};
 fn focus() -> Availability {
     Availability {
         frontend: Frontend::Focus,
+        thread_summary: true,
         ..Availability::open(Scope::Account(AccountId::new(1)))
     }
 }

@@ -108,6 +108,10 @@ fn every_registry_command_is_reachable_from_some_context() {
     };
     for spec in registry::all().filter(|spec| keymap.offers(spec.id)) {
         let reachable = [an_account(), terminal].into_iter().any(|state| {
+            let state = Availability {
+                thread_summary: true,
+                ..state
+            };
             Context::ALL.iter().any(|context| {
                 entries(&keymap, *context, state, spec.title)
                     .iter()

@@ -94,6 +94,7 @@ fn offered_on_the_mac(id: CommandId) -> bool {
         scope: postio_core::Scope::Account(postio_model::ids::AccountId::new(1)),
         store_open: true,
         frontend: postio_ffi::FRONTEND,
+        thread_summary: false,
     };
     postio_core::registry::offered_on(id.into(), postio_config::paths::Platform::Apple)
         && postio_core::registry::get(id).requires.met_by(state)

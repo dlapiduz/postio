@@ -66,6 +66,7 @@ pub struct OpenMessage {
     kicker_said: RefCell<String>,
     thread_bar: Rc<crate::thread_bar::ThreadBar>,
     banner: Rc<crate::thread_bar::OlderBanner>,
+    summary: crate::thread_summary::SummaryCard,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
@@ -260,6 +261,10 @@ impl OpenMessage {
         thread_chip.set_visible(false);
         let thread_bar = crate::thread_bar::ThreadBar::new();
         let banner = crate::thread_bar::OlderBanner::new();
+        let summary = crate::thread_summary::SummaryCard::new();
+        summary
+            .widget()
+            .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let match_banner = crate::thread_bar::MatchBanner::new();
         match_banner
             .widget()
@@ -299,6 +304,7 @@ impl OpenMessage {
         column.set_valign(gtk::Align::Start);
         column.append(match_banner.widget());
         column.append(banner.widget());
+        column.append(summary.widget());
         column.append(&thread_chip);
         column.append(&subject);
         column.append(&labels);
@@ -398,6 +404,7 @@ impl OpenMessage {
             kicker_said: RefCell::default(),
             thread_bar,
             banner,
+            summary,
             new_reply,
             match_banner,
             subject,
@@ -1300,6 +1307,7 @@ impl OpenMessage {
         self.kicker.set_text("");
         self.kicker_said.replace(String::new());
         self.banner.set(None);
+        self.summary.set(None);
         self.new_reply.set(None);
         self.match_banner.set(None);
         self.header_card.set_reply_to(None);
@@ -1329,6 +1337,14 @@ impl OpenMessage {
 
     pub fn set_older_banner(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.banner.set(banner);
+    }
+
+    pub fn set_thread_summary(&self, view: Option<&postio_focus::ThreadSummaryView>) {
+        self.summary.set(view);
+    }
+
+    pub fn thread_summary_said(&self) -> Vec<String> {
+        self.summary.said()
     }
 
     pub fn set_new_reply(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {

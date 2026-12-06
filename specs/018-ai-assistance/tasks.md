@@ -83,7 +83,7 @@ maintainer's decision (FR-071).
   and model, deleted with its switch.
 - [x] T014 `postio-config`: `thread_summary` (on); per-account overrides
   (FR-005).
-- [ ] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
+- [x] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
   `show_model_input`, each `requires` its switch; storyboards seen red.
 - [x] T016 `postio-ui`: summary rows, references, footers, notices.
 - [ ] T017 GTK, Mac and terminal: the summary over the thread; a reference

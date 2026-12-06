@@ -2245,6 +2245,11 @@ impl FocusWindow {
                     reading.set_kicker(kicker);
                 }
             }
+            Intent::ThreadSummary(view) => {
+                if let Some(reading) = self.reading() {
+                    reading.set_thread_summary(view.as_deref());
+                }
+            }
             Intent::OlderBanner(banner) => {
                 if let Some(reading) = self.reading() {
                     reading.set_older_banner(banner.as_ref());
