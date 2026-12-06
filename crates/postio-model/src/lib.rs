@@ -30,6 +30,7 @@ pub mod message;
 pub mod mime;
 pub mod net;
 pub mod operation;
+pub mod order;
 pub mod outgoing;
 pub mod promoted;
 pub mod proposal;
@@ -87,6 +88,7 @@ pub use message::{
 };
 pub use mime::{ParsedMessage, ParsedPart};
 pub use operation::{Operation, OperationRange, OperationState, OperationTarget};
+pub use order::OrderStatus;
 pub use outgoing::{BuiltMessage, CalendarMethod, CalendarPart, OutgoingAttachment};
 pub use scope::{Arrival, FocusScope, LastPlace, ListScope, Reaction, Resumed};
 pub use subject::{is_reply, normalize_subject};

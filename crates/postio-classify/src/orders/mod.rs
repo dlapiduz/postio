@@ -1,0 +1,403 @@
+mod table;
+
+use std::fmt;
+use std::sync::LazyLock;
+
+use postio_model::OrderStatus;
+
+use crate::outcome::Span;
+
+static SHIPPED: LazyLock<Orders> = LazyLock::new(|| {
+    Orders::parse(include_str!("../../data/orders.toml"))
+        .expect("build.rs validated data/orders.toml")
+});
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Subject,
+    Text,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub part: Part,
+    pub span: Span,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Number {
+    /// Lowercased, so two spellings of one number gather together.
+    pub key: String,
+    pub at: Found,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Mention {
+    pub status: OrderStatus,
+    pub status_at: Found,
+    pub number: Option<Number>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Orders {
+    table: table::Table,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrdersError(table::TableError);
+
+impl fmt::Display for OrdersError {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        self.0.fmt(f)
+    }
+}
+
+impl std::error::Error for OrdersError {}
+
+impl Orders {
+    pub fn shipped() -> &'static Orders {
+        &SHIPPED
+    }
+
+    pub fn parse(text: &str) -> Result<Orders, OrdersError> {
+        Ok(Orders {
+            table: table::parse(text).map_err(OrdersError)?,
+        })
+    }
+
+    /// `None` unless a phrase names a status: a number alone makes no event. Spans are character
+    /// offsets into `subject` or `text`, so the reader can show exactly what was read.
+    pub fn read(&self, subject: &str, text: &str) -> Option<Mention> {
+        let parts = [
+            (Part::Subject, Words::of(subject)),
+            (Part::Text, Words::of(text)),
+        ];
+        let (status, status_at) = parts.iter().find_map(|(part, words)| {
+            self.table.statuses.iter().find_map(|entry| {
+                let phrases = match part {
+                    Part::Subject => &entry.subject,
+                    Part::Text => &entry.text,
+                };
+                let span = phrases
+                    .iter()
+                    .find_map(|phrase| words.find(phrase, &self.table.number))?;
+                let status = OrderStatus::from_name(&entry.status)
+                    .expect("table::parse accepts only the vocabulary's spellings");
+                Some((status, Found { part: *part, span }))
+            })
+        })?;
+        let number = parts.iter().find_map(|(part, words)| {
+            let number = &self.table.number;
+            number.after.iter().find_map(|phrase| {
+                let span = words.find_number(phrase, number)?;
+                Some(Number {
+                    key: words.chars[span.clone()]
+                        .iter()
+                        .collect::<String>()
+                        .to_lowercase(),
+                    at: Found { part: *part, span },
+                })
+            })
+        });
+        Some(Mention {
+            status,
+            status_at,
+            number,
+        })
+    }
+}
+
+struct Words {
+    chars: Vec<char>,
+    words: Vec<Span>,
+}
+
+impl Words {
+    fn of(text: &str) -> Words {
+        let chars: Vec<char> = text.chars().collect();
+        let mut words = Vec::new();
+        let mut start = None;
+        for (at, c) in chars.iter().enumerate() {
+            match (c.is_alphanumeric(), start) {
+                (true, None) => start = Some(at),
+                (false, Some(from)) => {
+                    words.push(from..at);
+                    start = None;
+                }
+                _ => {}
+            }
+        }
+        if let Some(from) = start {
+            words.push(from..chars.len());
+        }
+        Words { chars, words }
+    }
+
+    fn word(&self, index: usize) -> String {
+        self.chars[self.words[index].clone()]
+            .iter()
+            .collect::<String>()
+            .to_lowercase()
+    }
+
+    fn run_from(&self, index: usize) -> usize {
+        let mut end = index + 1;
+        while end < self.words.len()
+            && self.words[end].start == self.words[end - 1].end + 1
+            && self.chars[self.words[end - 1].end] == '-'
+        {
+            end += 1;
+        }
+        end
+    }
+
+    fn without_sentence_end_between(&self, before: usize, after: usize) -> bool {
+        !self.chars[self.words[before].end..self.words[after].start]
+            .iter()
+            .any(|c| matches!(c, '!' | '?' | ';'))
+    }
+
+    fn find(&self, phrase: &[String], number: &table::Number) -> Option<Span> {
+        (0..self.words.len())
+            .find_map(|start| self.matches(start, phrase, number).map(|(span, _)| span))
+    }
+
+    fn find_number(&self, phrase: &[String], number: &table::Number) -> Option<Span> {
+        (0..self.words.len()).find_map(|start| {
+            self.matches(start, phrase, number)
+                .and_then(|(_, slot)| slot)
+        })
+    }
+
+    fn matches(
+        &self,
+        start: usize,
+        phrase: &[String],
+        number: &table::Number,
+    ) -> Option<(Span, Option<Span>)> {
+        let mut at = start;
+        let mut slot = None;
+        let mut last = start;
+        for (position, wanted) in phrase.iter().enumerate() {
+            if at >= self.words.len()
+                || (position > 0 && !self.without_sentence_end_between(last, at))
+            {
+                return None;
+            }
+            if wanted == "#" {
+                let end = self.run_from(at);
+                let span = self.words[at].start..self.words[end - 1].end;
+                let digits = self.chars[span.clone()].iter().any(char::is_ascii_digit);
+                if !digits || !(number.min..=number.max).contains(&span.len()) {
+                    return None;
+                }
+                slot = Some(span);
+                last = end - 1;
+                at = end;
+            } else {
+                if self.word(at) != *wanted {
+                    return None;
+                }
+                last = at;
+                at += 1;
+            }
+        }
+        let span = self.words[start].start..self.words[last].end;
+        Some((span, slot))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn read(subject: &str, text: &str) -> Option<Mention> {
+        Orders::shipped().read(subject, text)
+    }
+
+    fn quoted<'a>(found: &Found, subject: &'a str, text: &'a str) -> String {
+        let from = match found.part {
+            Part::Subject => subject,
+            Part::Text => text,
+        };
+        from.chars()
+            .skip(found.span.start)
+            .take(found.span.len())
+            .collect()
+    }
+
+    #[test]
+    fn a_confirmation_names_its_status_and_number_in_the_subject() {
+        let subject = "Order confirmation #100482";
+        let mention = read(subject, "").expect("an order");
+
+        assert_eq!(mention.status, OrderStatus::Ordered);
+        assert_eq!(
+            quoted(&mention.status_at, subject, ""),
+            "Order confirmation"
+        );
+        let number = mention.number.expect("a number");
+        assert_eq!(number.key, "100482");
+        assert_eq!(quoted(&number.at, subject, ""), "100482");
+    }
+
+    #[test]
+    fn a_number_between_the_words_of_a_phrase_is_still_the_phrase() {
+        let subject = "Your order #100517 has been cancelled";
+        let mention = read(subject, "").expect("an order");
+
+        assert_eq!(mention.status, OrderStatus::Cancelled);
+        assert_eq!(
+            quoted(&mention.status_at, subject, ""),
+            "order #100517 has been cancelled"
+        );
+        assert_eq!(mention.number.expect("a number").key, "100517");
+    }
+
+    #[test]
+    fn the_number_is_found_in_the_body_when_the_subject_has_none() {
+        let text =
+            "Your parcel is out for delivery.\n\nOrder number: 100482\nIt should arrive today.";
+        let mention = read("Out for delivery", text).expect("an order");
+
+        assert_eq!(mention.status, OrderStatus::OutForDelivery);
+        let number = mention.number.expect("a number");
+        assert_eq!(number.at.part, Part::Text);
+        assert_eq!(quoted(&number.at, "", text), "100482");
+    }
+
+    #[test]
+    fn the_subject_is_read_before_the_text() {
+        let text = "Thank you for your order. Your parcel is out for delivery.";
+        let mention = read("Your order #200-ab has shipped", text).expect("an order");
+
+        assert_eq!(mention.status, OrderStatus::Shipped);
+        assert_eq!(mention.status_at.part, Part::Subject);
+    }
+
+    #[test]
+    fn a_status_in_the_first_lines_counts_when_the_subject_says_nothing() {
+        let text = "Your parcel was delivered to the front door at 2:28 pm.";
+        let mention = read("Your parcel from Harbor Goods", text).expect("an order");
+
+        assert_eq!(mention.status, OrderStatus::Delivered);
+        assert_eq!(mention.status_at.part, Part::Text);
+        assert_eq!(mention.number, None);
+    }
+
+    #[test]
+    fn a_hyphenated_number_is_one_number() {
+        let mention = read("Your order EX-4417 has shipped", "").expect("an order");
+        let number = mention.number.expect("a number");
+
+        assert_eq!(number.key, "ex-4417");
+        assert_eq!(number.at.span.len(), "EX-4417".len());
+    }
+
+    #[test]
+    fn a_status_is_not_read_across_a_sentence() {
+        assert_eq!(read("Order! Confirmation of the meeting", ""), None);
+        assert_eq!(read("Our order; cancelled", ""), None);
+    }
+
+    #[test]
+    fn mail_that_is_not_about_an_order_makes_none() {
+        for subject in [
+            "Meeting cancelled",
+            "Lunch on Thursday?",
+            "Your invoice 20417 is ready",
+            "Order 12345",
+        ] {
+            assert_eq!(read(subject, "See you soon."), None, "{subject}");
+        }
+    }
+
+    #[test]
+    fn a_word_of_digits_too_short_is_not_a_number() {
+        let mention = read("Order confirmation", "Order 2 items, ready soon.").expect("an order");
+
+        assert_eq!(mention.number, None);
+    }
+
+    #[test]
+    fn the_more_final_status_wins_in_one_part() {
+        let mention = read("Your order has shipped, then was cancelled", "");
+
+        assert_eq!(mention.map(|m| m.status), Some(OrderStatus::Shipped));
+        let mention = read("Order cancelled: it had shipped", "").expect("an order");
+        assert_eq!(mention.status, OrderStatus::Cancelled);
+    }
+
+    #[test]
+    fn spans_count_characters_not_bytes() {
+        let subject = "Commande é à — order confirmation #A1-777";
+        let mention = read(subject, "").expect("an order");
+
+        assert_eq!(
+            quoted(&mention.status_at, subject, ""),
+            "order confirmation"
+        );
+        assert_eq!(
+            quoted(&mention.number.expect("a number").at, subject, ""),
+            "A1-777"
+        );
+    }
+
+    #[test]
+    fn a_table_that_does_not_load_names_its_entry() {
+        let broken = r#"
+[[status]]
+name = "lost"
+status = "misplaced"
+subject = ["it is lost"]
+
+[number]
+after = ["order #"]
+min = 3
+max = 32
+"#;
+        let error = Orders::parse(broken).expect_err("not a status").to_string();
+
+        assert!(error.contains("`lost`"), "{error}");
+        assert!(error.contains("misplaced"), "{error}");
+    }
+
+    #[test]
+    fn each_way_a_table_can_be_wrong_is_refused() {
+        let number = "[number]\nafter = [\"order #\"]\nmin = 3\nmax = 32\n";
+        for (what, text) in [
+            (
+                "a second entry with the name",
+                format!(
+                    "{e}{e}{number}",
+                    e = "[[status]]\nname = \"a\"\nstatus = \"shipped\"\nsubject = [\"has shipped\"]\n"
+                ),
+            ),
+            (
+                "no phrase",
+                format!("[[status]]\nname = \"a\"\nstatus = \"shipped\"\n{number}"),
+            ),
+            (
+                "a phrase of punctuation",
+                format!(
+                    "[[status]]\nname = \"a\"\nstatus = \"shipped\"\nsubject = [\"has, shipped\"]\n{number}"
+                ),
+            ),
+            (
+                "no number section",
+                "[[status]]\nname = \"a\"\nstatus = \"shipped\"\nsubject = [\"has shipped\"]\n"
+                    .to_owned(),
+            ),
+            (
+                "a number phrase without the mark",
+                "[number]\nafter = [\"order\"]\nmin = 3\nmax = 32\n".to_owned(),
+            ),
+            (
+                "a range backwards",
+                "[number]\nafter = [\"order #\"]\nmin = 9\nmax = 3\n".to_owned(),
+            ),
+        ] {
+            assert!(Orders::parse(&text).is_err(), "{what} should not load");
+        }
+    }
+}

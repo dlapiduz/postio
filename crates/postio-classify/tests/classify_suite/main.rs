@@ -14,5 +14,6 @@ mod duplicates;
 mod kind_corpus;
 mod needs_action;
 mod notices;
+mod orders;
 mod signature;
 mod untrusted_instructions;
