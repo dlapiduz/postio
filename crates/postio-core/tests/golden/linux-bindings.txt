@@ -44,6 +44,7 @@ view_source	V
 print	ctrl+p
 open_attachment_or_link	A
 dismiss_marker	-
+dismiss_order	=
 more_actions	.
 toggle_reading_pane	F8
 search	/ | alt+ctrl+f

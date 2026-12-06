@@ -89,7 +89,7 @@ row.
   parcel is. A tracking link in the mail opens in the browser on the
   person's click only (`POSTIO-CONSENT:`), as every link does.
 - **It leaves "On the way"** a day after "delivered", at once when cancelled,
-  and when the person dismisses it (`x`, undoable).
+  and when the person dismisses it (`e`, done as in Mail, undoable).
 - **Filtered mail still counts.** A shipping notice is filtered a day after
   it arrives (FR-112), and its order stays in Today. This is where filtered
   delivery mail stays useful.
@@ -175,7 +175,7 @@ connects anywhere, and the order leaves on time and on dismissal.
    number, **When** Today opens, **Then** one row shows status "Shipped".
 2. **Given** "Delivered", **When** a day has passed, **Then** the order
    leaves On the way.
-3. **Given** an order, **When** the person presses `x`, **Then** it leaves,
+3. **Given** an order, **When** the person presses `e`, **Then** it leaves,
    and undo brings it back.
 4. **Given** a tracking link in the mail, **When** Today is drawn, **Then**
    nothing is fetched, and the link opens only on a click.

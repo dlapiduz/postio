@@ -251,6 +251,8 @@ impl FocusController {
                     | E::NewMail { .. }
                     | E::ThreadChanged { .. }
                     | E::CalendarChanged
+                    | E::ActionCompleted { .. }
+                    | E::UndoPerformed { .. }
             )
         {
             return self.ask_today();
@@ -410,6 +412,16 @@ impl FocusController {
         let Some(today) = self.today.as_ref() else {
             return Vec::new();
         };
+        if id == CommandId::Archive
+            && let Some(RowKey::Order(order, _)) = today.position.and_then(|at| self.row_key(at))
+        {
+            return vec![Step::Ask(Request::Post(
+                postio_core::Command::DismissOrder {
+                    order,
+                    dismissed: true,
+                },
+            ))];
+        }
         let Some(at) = today
             .position
             .filter(|at| matches!(self.row_key(*at), Some(RowKey::Message(_))))

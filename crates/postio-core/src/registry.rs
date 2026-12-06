@@ -746,6 +746,15 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::DismissOrder,
+        title: "Dismiss order",
+        default_binding: "=",
+        contexts: ctx(MESSAGE_SURFACES),
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::MoreActions,
         title: "More actions",
         default_binding: ".",

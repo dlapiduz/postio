@@ -216,6 +216,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::Print
         | C::OpenAttachmentOrLink
         | C::DismissMarker
+        | C::DismissOrder
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords

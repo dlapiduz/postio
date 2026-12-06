@@ -212,6 +212,10 @@ commands! {
         target: MessageTarget = MessageTarget::Selection,
         dismissed: bool = true,
     } => "dismiss_marker",
+    DismissOrder {
+        order: postio_model::OrderId = postio_model::OrderId::new(0),
+        dismissed: bool = true,
+    } => "dismiss_order",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 

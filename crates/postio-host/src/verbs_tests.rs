@@ -2333,3 +2333,68 @@ fn filtered_out_from_the_popover_reaches_the_filing_pass_and_undo_takes_it_back(
     });
     assert!(engine(&world).filtered_out_addresses().is_empty());
 }
+
+#[test]
+fn a_dismissed_order_leaves_on_the_way_and_undo_brings_it_back() {
+    let world = World::new();
+    let shipped = crate::tests::letter_from_tove(
+        &world,
+        crate::tests::saturday_noon(),
+        "Your order 4821 has shipped.",
+        |message| message.subject = Some("Order 4821 has shipped".to_owned()),
+    );
+    let order = world.rt.block_on(async {
+        let connection = world.database().connect().await.expect("a connection");
+        postio_storage::repository::OrderRepository::new(&connection)
+            .record(&postio_model::OrderEvent {
+                account: world.account,
+                message: shipped,
+                thread: None,
+                domain: "shop.example.test".to_owned(),
+                sent_at: crate::tests::saturday_noon(),
+                status: postio_model::OrderStatus::Shipped,
+                status_at: postio_model::Found {
+                    part: postio_model::Part::Subject,
+                    span: 17..24,
+                },
+                number: None,
+            })
+            .await
+            .expect("an order")
+    });
+    let (client, events) = world.frontend(ClientKind::Focus);
+    let on_the_way = || {
+        world
+            .rt
+            .block_on(client.on_the_way(crate::tests::saturday_noon()))
+            .expect("a read")
+            .len()
+    };
+    assert_eq!(on_the_way(), 1);
+
+    world.send(
+        &client,
+        Command::DismissOrder {
+            order,
+            dismissed: true,
+        },
+    );
+    let said = world.hear(&events, |event| {
+        matches!(event, Event::ActionCompleted { .. })
+    });
+
+    assert_eq!(
+        said,
+        Event::ActionCompleted {
+            description: "Dismissed 1 order".to_owned(),
+            undoable: true,
+        }
+    );
+    assert_eq!(on_the_way(), 0);
+
+    world.send(&client, Command::Undo);
+    world.hear(&events, |event| {
+        matches!(event, Event::UndoPerformed { .. })
+    });
+    assert_eq!(on_the_way(), 1);
+}

@@ -542,3 +542,42 @@ fn an_order_is_a_row_the_ring_reaches_and_opens_on_its_latest_message() {
         shown(&opened)
     );
 }
+
+#[test]
+fn done_on_an_order_dismisses_it_and_a_changed_store_reads_again() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let _ = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(vec![parcel()]),
+            },
+        ),
+        &NoRows,
+    );
+
+    let done = press(&mut focus, CommandId::Archive);
+
+    assert!(
+        asks(&done).iter().any(|(_, request)| matches!(
+            request,
+            Request::Post(postio_core::Command::DismissOrder { order, dismissed: true })
+                if *order == postio_model::OrderId::new(1)
+        )),
+        "{:?}",
+        asks(&done)
+    );
+    let heard = focus.handle_on(
+        Input::Event(postio_core::Event::ActionCompleted {
+            description: "Dismissed 1 order".to_owned(),
+            undoable: true,
+        }),
+        &NoRows,
+    );
+    assert!(asked_today(&heard).is_some(), "Today reads again");
+}
