@@ -43,7 +43,7 @@ the maintainer chooses them.
   row verbs reusing Mail's commands.
 - [x] T008 `postio-ui`: `today.rs`: rows, parts, empty states, strings.
 - [x] T009 GTK: the third view in the switcher, and the surface.
-- [ ] T010 Mac: the third toolbar segment, and the surface.
+- [x] T010 Mac: the third toolbar segment, and the surface.
 - [x] T011 Terminal: the `g y` mode.
 
 ## Slice C: On the way (US2)
@@ -59,7 +59,8 @@ the maintainer chooses them.
 - [x] T016 `postio-storage`: `today_why`, deleted with its switch.
 - [x] T017 Host: ask for rows without a cached "why", off the UI path; rows
   fill in; `today_why` switch.
-- [x] T018 Frontends: the "why" line, opening the message at its passage.
+- [ ] T018 Frontends: the "why" line, opening the message at its passage.
+  Left: the Mac opening the message at its passage (`Intent::Passage`).
 
 ## Slice E: the model's reading and order
 
