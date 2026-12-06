@@ -180,7 +180,12 @@ content.
   100 ms search budget from 100,000 up. Brute force therefore runs only while
   an account's embedded count is at or under 50,000 (about 90 ms by the
   100,000 figure); above it the search stays full text, and an index becomes
-  its own issue carrying these numbers.
+  its own issue carrying these numbers (spec 021).
+  **Until the index** (the maintainer, 2026-12-06, option B): meaning runs up
+  to 250,000 embedded messages in two steps. The full-text results answer
+  first, within the 100 ms budget; the scan runs off the UI path and its
+  results join the list when it answers, keeping the person's row and
+  every full-text hit. Typing never waits on the scan.
 
 ### R4. Reply suggestion (slice B)
 

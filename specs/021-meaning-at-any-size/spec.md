@@ -54,9 +54,10 @@ The hybrid merge does not change: it gets k candidates either way.
   vector index if it gains a real one; or IVF with product quantisation.
   Measured against: build time for 250,000 vectors, query time, recall
   against the exact scan, disk and memory.
-- **Q2. Until it is built** (asked of the maintainer 2026-12-06): keep the
-  50,000 cap, or let meaning run past it with a larger budget for large
-  mailboxes.
+- **Q2. Until it is built**: answered by the maintainer, 2026-12-06 (option
+  B). Meaning runs up to 250,000 messages in two steps: full-text results
+  first, within budget, and the scan's results joining the list when it
+  answers (spec 018 T051). The index replaces the scan's second step.
 
 ## User Scenarios & Testing *(mandatory)*
 

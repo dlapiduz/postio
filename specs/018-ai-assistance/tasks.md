@@ -114,6 +114,12 @@ maintainer's decision (FR-071).
   skipped, not asked again; the merge compares a query only with vectors of
   its own model id.
 
+- [ ] T051 Meaning past 50,000 messages, until spec 021's index: the scan
+  cap rises to 250,000; full-text results are drawn at once within the
+  budget, and the meaning results join the same list when the scan
+  answers, off the UI path, with the cursor's row kept and a late answer
+  for an older query dropped. Counted reads on both steps.
+
 ## Slice E: ask your mail (US5; FR-025)
 
 - [ ] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
