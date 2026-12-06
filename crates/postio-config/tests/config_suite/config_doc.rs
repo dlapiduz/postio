@@ -130,9 +130,8 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes. Omit for no limit; the store is a cache and \
+                       evicts only what is refetchable, never message text or drafts.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -152,8 +151,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"\"",
         description: "The editor a draft is handed to: an application name (`\"BBEdit\"`), \
                       a bundle identifier (`\"com.apple.TextEdit\"`) or a path. Empty means \
-                      the desktop's text editor. A terminal program (`vim`) cannot be opened, \
-                      and Postio says so.",
+                      the desktop's text editor; a terminal program (`vim`) is refused.",
     },
     Entry {
         path: "tui.preview",
@@ -219,8 +217,8 @@ const ENTRIES: &[Entry] = &[
         kind: "string",
         default: "\"archive\"",
         description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, and nothing moves unless you press the notice's button.",
+                       that list already sent: `archive` or `delete`. Nothing moves \
+                       unless you press the notice's button; it is one undo.",
     },
     Entry {
         path: "focus.filter.never",
@@ -235,8 +233,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one when a kind is dismissed three \
-                       times for the same sender, and undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals for the same \
+                       sender; undo takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -326,6 +324,18 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "File new mail no rule decides; unsure mail stays put.",
+    },
+    Entry {
+        path: "focus.model.compose_subject",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest a subject from the body.",
+    },
+    Entry {
+        path: "focus.model.compose_checks",
+        kind: "boolean",
+        default: "true",
+        description: "Note a missing attachment or unanswered question.",
     },
     Entry {
         path: "focus.vault.path",
@@ -425,10 +435,9 @@ const PROSE: &[(&str, &str)] = &[
          is \
          [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).\n\
          \n\
-         Focus writes to this file itself (restoring a sender, stopping a marker \
-         kind, making or removing a digest rule), the way the settings window \
-         saves: what it does not own is kept as written. A running app picks \
-         the change up as it would an edit in `$EDITOR`.\n\
+         Focus writes to this file itself, as the settings window does, and \
+         keeps what it does not own as written. A running app picks up a change \
+         as it would an edit in `$EDITOR`.\n\
          \n\
          Every table below, filled in:\n\
          \n\

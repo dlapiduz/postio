@@ -51,7 +51,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit the key for no limit -- the store is a cache and may evict what is refetchable, never message text or drafts. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit for no limit; the store is a cache and evicts only what is refetchable, never message text or drafts. |
 
 ## `[compose]`
 
@@ -59,7 +59,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 |---|---|---|---|
 | `signature_on_reply` | string | `"above_quote"` | Where the signature goes on a reply: `above_quote` or `below_quote`. |
 | `signature_on_forward` | string | `"above_quote"` | Where the signature goes on a forward. |
-| `editor` | string | `""` | The editor a draft is handed to: an application name (`"BBEdit"`), a bundle identifier (`"com.apple.TextEdit"`) or a path. Empty means the desktop's text editor. A terminal program (`vim`) cannot be opened, and Postio says so. |
+| `editor` | string | `""` | The editor a draft is handed to: an application name (`"BBEdit"`), a bundle identifier (`"com.apple.TextEdit"`) or a path. Empty means the desktop's text editor; a terminal program (`vim`) is refused. |
 
 ## `[tui]`
 
@@ -83,11 +83,11 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 |---|---|---|---|
 | `filtering` | boolean | `true` | Focus files spam and automated updates away as they arrive, each with its reason and one key from restored. `false` stops filing new mail away; what is already filtered stays where it is. |
 | `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window narrower than 980 px uses the dialog whatever this says. F8 switches it. |
-| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list already sent: `archive` or `delete`. Either is one undoable action, and nothing moves unless you press the notice's button. |
+| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list already sent: `archive` or `delete`. Nothing moves unless you press the notice's button; it is one undo. |
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
-Focus writes to this file itself (restoring a sender, stopping a marker kind, making or removing a digest rule), the way the settings window saves: what it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
+Focus writes to this file itself, as the settings window does, and keeps what it does not own as written. A running app picks up a change as it would an edit in `$EDITOR`.
 
 Every table below, filled in:
 
@@ -126,7 +126,7 @@ projects = "Projects"
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `never` | array of strings | `[]` | Senders Focus never files away: pinned, or restored from Filtered. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
-| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one when a kind is dismissed three times for the same sender, and undo takes it back. |
+| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals for the same sender; undo takes it back. |
 
 Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
 
@@ -159,6 +159,8 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
+| `compose_subject` | boolean | `true` | Suggest a subject from the body. |
+| `compose_checks` | boolean | `true` | Note a missing attachment or unanswered question. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
 

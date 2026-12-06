@@ -731,6 +731,24 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
+fn the_subject_and_the_checks_are_on_with_a_model_and_each_has_its_own_switch() {
+    use postio_config::ModelFeature::{ComposeChecks, ComposeSubject};
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ComposeSubject).is_some());
+    assert!(on.focus.model_for(ComposeChecks).is_some());
+    let off = check(&format!("{MODEL}compose_subject = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ComposeSubject).is_none());
+    assert!(off.focus.model_for(ComposeChecks).is_some());
+    let none = check("").config.expect("a config");
+    assert!(
+        none.focus.model_for(ComposeSubject).is_none(),
+        "no section, no model"
+    );
+}
+
+#[test]
 fn filing_by_the_model_is_off_until_switched_on() {
     use postio_config::ModelFeature::Filing;
     let off = check(MODEL).config.expect("a config");

@@ -34,6 +34,10 @@ pub struct FocusModel {
     pub text_recognition: bool,
     #[serde(default)]
     pub filing: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_subject: bool,
+    #[serde(default = "crate::yes")]
+    pub compose_checks: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -44,14 +48,18 @@ pub enum ModelFeature {
     DigestSummary,
     LikeThis,
     Filing,
+    ComposeSubject,
+    ComposeChecks,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 4] = [
+    pub const ALL: [ModelFeature; 6] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::Filing,
+        ModelFeature::ComposeSubject,
+        ModelFeature::ComposeChecks,
     ];
 }
 
@@ -69,6 +77,8 @@ impl FocusModel {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::Filing => self.filing,
+            ModelFeature::ComposeSubject => self.compose_subject,
+            ModelFeature::ComposeChecks => self.compose_checks,
         }
     }
 

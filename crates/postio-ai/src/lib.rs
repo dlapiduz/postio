@@ -7,6 +7,7 @@
 //! and nothing connects anywhere.
 
 mod client;
+mod composing;
 pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
@@ -20,6 +21,7 @@ mod translate;
 mod transport;
 
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
+pub use composing::{Check, Composing, Written};
 pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
