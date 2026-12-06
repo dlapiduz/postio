@@ -85,7 +85,6 @@ impl FocusSetup {
         self
     }
 
-    /// What the operating system translates with; without it no message is translated.
     pub fn with_translator(mut self, translator: Arc<dyn postio_ai::Translator>) -> Self {
         self.translator = Some(translator);
         self

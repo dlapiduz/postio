@@ -2210,8 +2210,7 @@ impl FocusWindow {
         let target =
             postio_ui::translation::language_from_environment(|name| std::env::var(name).ok());
         glib::spawn_future_local(async move {
-            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the translator blocks on the
-            // host's own threads (ADR 0041).
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
             match client.translate_message(message, target).await {
                 Ok(Some(Ok(shown))) => reading.show_translation(message, &shown.text),
                 _ => feed.stop_translating(message),

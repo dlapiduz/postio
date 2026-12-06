@@ -1076,8 +1076,7 @@ impl OpenMessage {
         let asked = generation.get();
         let weak = self.this.borrow().clone();
         glib::spawn_future_local(async move {
-            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the host
-            // answers on its own runtime (ADR 0041).
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
             let Ok(rows) = client.message_rows(vec![message]).await else {
                 return;
             };
@@ -1935,7 +1934,6 @@ impl OpenMessage {
             .map(|note| note.text().to_string())
     }
 
-    /// Plain text, drawn over the message: the stored message and its body are not touched.
     pub fn show_translation(&self, message: MessageId, text: &str) {
         if self.shown.get() != Some(message) {
             return;
@@ -1959,7 +1957,6 @@ impl OpenMessage {
         self.reader.render_prepared(&words, None, Some(prepared));
     }
 
-    /// `Esc` after a translation: the original is read again.
     pub fn show_original(&self, message: MessageId) {
         if self.translated.take().is_none() || self.shown.get() != Some(message) {
             return;

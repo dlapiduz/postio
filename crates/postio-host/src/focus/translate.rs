@@ -13,7 +13,6 @@ pub(crate) fn can_translate(inner: &Inner) -> bool {
     translator(inner).is_some()
 }
 
-/// The translator blocks, so it runs off the runtime's threads.
 pub(crate) async fn translate_message(inner: &Inner, message: MessageId, target: String) -> Resp {
     let Some(translator) = translator(inner) else {
         return Resp::Translation(None);

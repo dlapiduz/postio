@@ -471,7 +471,6 @@ pub enum Req {
     EmbeddingProgress,
     EarlierAbout(MessageId),
     CanTranslate,
-    /// Plain text in `target` (a BCP 47 tag); the stored message is left as it is.
     TranslateMessage {
         message: MessageId,
         target: String,
@@ -687,7 +686,6 @@ pub enum Resp {
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     Translates(bool),
-    /// `None` when there is no translator or the message has no words.
     Translation(Option<Result<postio_ai::Translation, postio_ai::Untranslated>>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

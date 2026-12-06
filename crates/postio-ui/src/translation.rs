@@ -1,6 +1,3 @@
-//! The words that mark a message as translated, one for every frontend.
-
-/// Said where the translation is drawn; `Esc` shows the original.
 pub const TRANSLATED_NOTE: &str = "Translated on this computer";
 
 /// The person's language as a BCP 47 tag, `en` when the locale names none.

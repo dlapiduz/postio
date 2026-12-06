@@ -125,8 +125,7 @@ impl LabelPicker {
             if let Some(this) = weak.upgrade() {
                 this.account.replace(Some(account));
             }
-            // POSTIO-GLIB-SAFE: a client call is a oneshot receive; the host
-            // answers on its own runtime (ADR 0041).
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
             let labels = client.labels(account).await.unwrap_or_default();
             // POSTIO-GLIB-SAFE: as above.
             let counts = client.label_counts(account).await.unwrap_or_default();
