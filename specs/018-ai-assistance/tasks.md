@@ -164,7 +164,10 @@ maintainer's decision (FR-071).
   (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
-  (FR-070).
+  (FR-070). Done: the shared part (`Question` carries an image, `Client` sends it
+  to a runtime that takes images, `SystemModelFfi.ask_with_image`, `describe_image`,
+  its switch, plain text in GTK and the terminal). Left: the Mac's conforming
+  and the background description with VoiceOver on.
 
 ## Slice J: from your words (US11; C23 to C26)
 

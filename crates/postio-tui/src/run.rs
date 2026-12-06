@@ -830,6 +830,17 @@ fn perform(
                         .await;
                 });
             }
+            Effect::Describe { attachment, name } => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    let found = client
+                        .describe_image(attachment)
+                        .await
+                        .map_err(|error| error.message().to_owned());
+                    let _ = inputs.send(Input::Described { name, found }).await;
+                });
+            }
             Effect::SavePart {
                 message,
                 attachment,

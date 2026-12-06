@@ -60,6 +60,7 @@ impl LikeThis {
             instructions: ASKED,
             data: &data,
             account: Some(example.account),
+            image: None,
         })?;
         pick(&answer, candidates.len())
     }

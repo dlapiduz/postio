@@ -124,6 +124,29 @@ pub async fn raw_blob(database: &Store, message: MessageId) -> Result<Option<Blo
     Ok(read_message(database, message).await?.raw_blob_id)
 }
 
+/// Never fetched: `None` when the bytes are not here, so an image is described only from this
+/// machine (FR-070).
+pub async fn local_bytes(
+    database: &Store,
+    blobs: &BlobStore,
+    attachment: AttachmentId,
+) -> Option<(String, Vec<u8>)> {
+    let connection = database.read().await.ok()?;
+    let (mime, blob) = postio_storage::sql::first(
+        &connection,
+        "SELECT mime_type, blob_id FROM attachments WHERE id = ?1 AND message_id IS NOT NULL",
+        [attachment.get()],
+        |row| {
+            use postio_storage::sql::RowExt as _;
+            Ok((row.col::<String>(0)?, row.col::<Option<String>>(1)?))
+        },
+    )
+    .await
+    .ok()??;
+    let bytes = blobs.get(&BlobId::new(blob?)).ok()?;
+    Some((mime, bytes))
+}
+
 /// Never fetched: `None` when the bytes are not here. Written only under `dir`, in a folder
 /// readable by this user alone, using only the name's last component so a hostile name cannot climb
 /// out.

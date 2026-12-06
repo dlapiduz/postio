@@ -47,14 +47,18 @@ impl Models {
             ModelSource::Runtime { endpoint, model } => (endpoint, model),
             ModelSource::System => return self.system(feature),
         };
+        let sees = config.vision();
         let mut kept = self.client.lock().expect("never poisoned");
         if let Some((kept_endpoint, kept_model, client)) = &*kept
             && *kept_endpoint == endpoint
             && kept_model == model
+            && client.takes_images() == sees
         {
             return Some(Arc::clone(client) as Arc<dyn Model>);
         }
-        let mut client = Client::new(endpoint.clone(), model).with_egress(Arc::clone(&self.egress));
+        let mut client = Client::new(endpoint.clone(), model)
+            .with_egress(Arc::clone(&self.egress))
+            .with_images(sees);
         if let Some(transport) = &self.transport {
             client = client.with_transport(Arc::clone(transport));
         }

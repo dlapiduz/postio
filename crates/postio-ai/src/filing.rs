@@ -60,6 +60,7 @@ impl ModelLayer for FilingModel {
                 instructions: ASKED,
                 data: &by_sender_domain_not_address(mail),
                 account: Some(mail.account_id),
+                image: None,
             })
             .map_err(|_| Unavailable)?;
         Ok(match answer.get("file").and_then(Value::as_str) {

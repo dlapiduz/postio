@@ -1734,6 +1734,7 @@ impl OpenMessage {
                 name,
                 size: postio_ui::format::human_size(part.size),
                 id: part.id,
+                picture: part.mime_type.to_ascii_lowercase().starts_with("image/"),
             });
         }
         choices

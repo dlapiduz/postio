@@ -5500,6 +5500,7 @@ dependencies = [
 name = "postio-ai"
 version = "0.8.4"
 dependencies = [
+ "base64 0.23.1",
  "io-http",
  "jiff 1.0.2",
  "postio-classify",
