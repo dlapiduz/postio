@@ -35,7 +35,7 @@ the maintainer chooses them.
 
 ## Slice B: Today, rules only (US1, US3)
 
-- [ ] T005 `postio-storage`: the Needs-you query, with a counted read at
+- [x] T005 `postio-storage`: the Needs-you query, with a counted read at
   100,000 messages.
 - [ ] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
   red on `main`.

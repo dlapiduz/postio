@@ -299,6 +299,23 @@ fn slice(membership: Membership, mailbox: &str) -> String {
     )
 }
 
+const NOTICE_DAY: jiff::SignedDuration = jiff::SignedDuration::from_hours(24);
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct NeedsYou {
+    pub message: MessageId,
+    pub thread: Option<ThreadId>,
+    pub account: AccountId,
+    pub kind: MarkerKind,
+    pub due_at: Option<jiff::Timestamp>,
+    pub excerpt: Option<String>,
+    pub subject: Option<String>,
+    pub received_at: jiff::Timestamp,
+    pub sender: Option<String>,
+    pub sender_address: Option<String>,
+    pub sender_sent_count: u32,
+}
+
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Marked {
     pub threads: Vec<ThreadId>,
@@ -1744,7 +1761,6 @@ impl<'a> ThreadRepository<'a> {
                 }
             })
             .collect();
-        // A folded row counts its copies once, as the inbox's does.
         for ThreadGroup { row, members } in &mut groups {
             if members.len() > 1 {
                 let threads: Vec<ThreadId> = members.iter().map(|(_, thread)| *thread).collect();
@@ -1824,6 +1840,70 @@ impl<'a> ThreadRepository<'a> {
             rep_member = member("rep."),
             newer_member = member("newer."),
             kept = kept_badge(),
+        )
+    }
+
+    pub async fn needs_you(
+        &self,
+        inboxes: &[(AccountId, MailboxId)],
+        now: jiff::Timestamp,
+    ) -> Result<Vec<NeedsYou>> {
+        if inboxes.is_empty() {
+            return Ok(Vec::new());
+        }
+        let mut arguments: Vec<turso::Value> = inboxes
+            .iter()
+            .map(|(_, inbox)| turso::Value::Integer(inbox.get()))
+            .collect();
+        arguments.push(turso::Value::Integer(to_millis(now - NOTICE_DAY)));
+        let mut rows = sql::all(
+            self.connection,
+            &Self::explain_needs_you(inboxes.len()),
+            arguments,
+            |row| {
+                Ok(NeedsYou {
+                    message: MessageId::new(row.col(0)?),
+                    thread: row.col::<Option<i64>>(1)?.map(ThreadId::new),
+                    account: AccountId::new(row.col(2)?),
+                    kind: super::markers::kind_of(&row.col::<String>(3)?)?,
+                    due_at: row.col::<Option<i64>>(4)?.map(from_millis),
+                    excerpt: row.col(5)?,
+                    subject: row.col(6)?,
+                    received_at: from_millis(row.col(7)?),
+                    sender: row.col(8)?,
+                    sender_address: row.col(9)?,
+                    sender_sent_count: row.col::<Option<u32>>(10)?.unwrap_or(0),
+                })
+            },
+        )
+        .await?;
+        let threads: Vec<ThreadId> = rows.iter().filter_map(|row| row.thread).collect();
+        let muted = self.muted(&threads).await?;
+        rows.retain(|row| row.thread.is_none_or(|thread| !muted.contains_key(&thread)));
+        Ok(rows)
+    }
+
+    pub fn explain_needs_you(inboxes: usize) -> String {
+        format!(
+            "SELECT k.message_id, m.thread_id, m.account_id, k.kind, k.due_at, k.excerpt,
+                    m.subject, m.received_at, f.name, a.address, c.sent_count
+               FROM markers k
+               JOIN messages m ON m.id = k.message_id
+               LEFT JOIN recipients f
+                 ON f.message_id = m.id AND f.kind = 'from' AND f.position = 0
+               LEFT JOIN addresses a ON a.id = f.address_id
+               LEFT JOIN correspondents c ON c.address_id = a.id
+              WHERE k.dismissed_at IS NULL AND m.mailbox_id IN ({inboxes_list}) AND {member}
+                AND m.answered = 0
+                AND (k.kind <> 'invite' OR (k.answer IS NULL AND k.invite_state = 'open'))
+                AND (k.source <> 'notice' OR m.received_at > ?{since})
+                AND NOT EXISTS (
+                        SELECT 1 FROM messages reply
+                          JOIN mailboxes sent ON sent.id = reply.mailbox_id AND sent.role = 'sent'
+                         WHERE reply.thread_id = m.thread_id AND reply.received_at > m.received_at)",
+            inboxes_list = placeholders(inboxes, 1),
+            member = Membership::Focus.test("m."),
+            since = inboxes + 1,
         )
     }
 
