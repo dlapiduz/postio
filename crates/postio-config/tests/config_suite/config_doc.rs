@@ -314,7 +314,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.rules_from_words",
         kind: "boolean",
         default: "true",
-        description: "Offer to turn a sentence into filter rules.",
+        description: "Turn a sentence into filter rules.",
     },
     Entry {
         path: "focus.vault.path",

@@ -157,7 +157,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
-| `rules_from_words` | boolean | `true` | Offer to turn a sentence into filter rules. |
+| `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
 
