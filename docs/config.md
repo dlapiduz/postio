@@ -27,25 +27,25 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `zoom` | integer | `100` | How large messages are drawn, in percent: one of 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300. Another value loads as the nearest step. |
+| `zoom` | integer | `100` | Message size in percent, from 50 to 300; another value loads as the nearest step. |
 
 ## `[sync]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `check_for_mail` | string | `"idle"` | How Postio learns about new mail: `idle` (hold an `IDLE` connection on INBOX for push delivery), `poll` (no `IDLE`, every mailbox reconciled on `poll_interval_secs`), or `manual` (never checks on its own). |
+| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own). |
 | `poll_interval_secs` | integer | `300` | Polling interval for folders without `IDLE`, in seconds. |
 | `max_connections` | integer | `5` | Maximum simultaneous IMAP connections per account. |
 | `sync_on_startup` | boolean | `true` | Start a sync as soon as the app opens. |
 | `body_fetch` | string | `"lazy"` | When message bodies are downloaded: `lazy` (headers first, bodies backfilled) or `eager`. |
 | `attachment_fetch` | string | `"on_open"` | When an attachment's bytes are downloaded: `on_open`, `eager`, or `never`. |
-| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the message's text. A `cid:` image under this size arrives with the body, so HTML mail reads offline; `0` turns this off. |
+| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the text, so `cid:` images read offline; `0` turns this off. |
 | `initial_sync_messages` | integer or string | `5000` | How many messages the first sync reaches back for, newest first, or `"all"` for everything the server has. |
 | `notify` | boolean | `true` | Master switch for desktop notifications on new mail. |
 | `notify_roles` | array of strings | `["inbox"]` | Which mailbox roles produce a notification when mail arrives in them. |
 | `badge` | boolean | `true` | Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero. |
-| `empty_junk_after_days` | integer | `0 (never)` | Permanently delete Junk older than this many days, here and on the server. Flagged mail is kept. 0 leaves Junk alone. |
-| `empty_trash_after_days` | integer | `0 (never)` | Permanently delete Trash older than this many days, here and on the server. Flagged mail is kept. 0 leaves Trash alone. |
+| `empty_junk_after_days` | integer | `0 (never)` | Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
+| `empty_trash_after_days` | integer | `0 (never)` | Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 
 ## `[storage]`
 
@@ -85,9 +85,9 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window narrower than 980 px uses the dialog whatever this says. F8 switches it. |
 | `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list already sent: `archive` or `delete`. Either is one undoable action, and nothing moves unless you press the notice's button. |
 
-Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal are Focus and read them; the macOS app reads none of them. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
+Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
-Focus writes to this file itself, when a sender is restored, a marker kind is stopped, or a digest rule is made, stopped or removed. It writes the way the settings window saves: everything it does not own is kept as written, and the file is replaced whole. A running app picks the change up as it would an edit in `$EDITOR`.
+Focus writes to this file itself (restoring a sender, stopping a marker kind, making or removing a digest rule), the way the settings window saves: what it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
 
 Every table below, filled in:
 
@@ -113,7 +113,9 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+attachment_summary = true
 text_recognition = false
+transcription = false
 
 [focus.vault]
 path = "~/Notes"
@@ -150,14 +152,19 @@ A rule that does not validate is not applied, and the other rules still are. Val
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:<socket path>`, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
-| `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
+| `needs_action` | boolean | `true` | Mark questions and to-dos with the model; the detector answers when it cannot. |
+| `digest_summary` | boolean | `true` | Have the model summarise each digest, every statement citing its mail. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
+| `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
+| `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
+| `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
 
 ## `[focus.vault]`
 

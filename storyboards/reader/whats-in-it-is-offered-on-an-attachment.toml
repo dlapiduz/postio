@@ -1,0 +1,31 @@
+# With a model behind it, the attachment chooser offers "What's in it?" on
+# each attachment (specs/018-ai-assistance C6, T039). The model's answer is
+# the host's and the controller's tests; the runner cannot press a button in
+# the chooser, so this films that the offer is there and only there.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance T039" }
+proof  = "base"
+seed   = "search"
+vary   = { summaries = ["on"] }
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+
+[[step]]
+type    = "fy26"
+
+[[step]]
+command = "show_all_results"
+
+[[step]]
+command = "open_message"
+check   = { view = "reader" }
+
+[[step]]
+id      = "choose"
+command = "open_attachment_or_link"
+check   = { app.focus.chooser.summaries = "offered" }
+expect  = "The chooser lists the workbook with Save and, beside it, a flat “What's in it?” button, so a person can ask what a document says before opening it. With no model configured the button is not there."

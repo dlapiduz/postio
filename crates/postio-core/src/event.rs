@@ -129,6 +129,10 @@ pub enum Event {
         took: Duration,
     },
 
+    SearchRefined {
+        query: String,
+    },
+
     ComposerOpened {
         draft: DraftId,
     },

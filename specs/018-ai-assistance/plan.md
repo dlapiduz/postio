@@ -322,9 +322,11 @@ about mail it cannot point to in the mail."
   0.78 to 0.96), and "lease renewal" came out nearer "lunch plans" (0.80)
   than the contract (0.78).
 - **One model per language.** The model id stored with a vector is
-  `macos-sentence-<language>-<revision>`; vectors are compared only within
-  one model id, so a query finds meaning in mail of its own language, and a
-  new revision recomputes what the old one wrote.
+  `macos<major>-sentence-<language>`; vectors are compared only within one
+  model id, so a query finds meaning in mail of its own language. Stale
+  vectors are judged by the family `macos<major>-sentence-`, so a new macOS
+  recomputes everything and other languages are kept; a message in a
+  language macOS has no embedding for is skipped, not retried.
 - The text is the subject and the start of the own text. 512 dimensions is
   under the 768 that S1 measures, so S1's budget holds.
 
@@ -402,8 +404,10 @@ conformance (spec FR-052, FR-053).
   `NeedsActionModel` asks no filing question. The question runs at filing
   time, so it sees the subject, the sender's name and domain, the automation
   headers and, when already here, the start of the own text. Its answer is
-  one `ReasonKind` or "keep". Apple's `.contentTagging` use case is measured
-  against `.general` in E1. The person's corrections (spec US8.4) are
+  one `ReasonKind` or "keep". On macOS 27.2 the general model was right on
+  25 of the filing set's 30 and filed none wrongly, against 20 for the
+  rules alone; `.contentTagging` was right on 21, so the general model is
+  used. The person's corrections (spec US8.4) are
   counted from the existing correction rows, by the layer that filed the
   mail.
 - **C2, catch me up**: thread summaries (R2) for the threads changed since

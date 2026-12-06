@@ -1445,7 +1445,7 @@ impl Inner {
                 offset,
                 limit,
             } => Resp::Conversations(
-                search::conversations(&self.wiring.database, account, &query, order, offset, limit)
+                self.conversations(account, &query, order, offset, limit)
                     .await
                     .map(|found| Box::new(postio_client::protocol::Conversations(found))),
             ),
@@ -1927,9 +1927,16 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::AttachmentSummary(attachment) => focus::attachment_summary(self, attachment)
+                .await
+                .map_or_else(Resp::Failed, Resp::AttachmentSummary),
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),
+            Req::EarlierAbout(message) => self.earlier_about(message).await,
+            Req::EmbeddingProgress => focus::embedding_progress(self)
+                .await
+                .map_or_else(Resp::Failed, Resp::EmbeddingProgress),
             Req::Surfaced => focus::surfaced(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::Surfaced),
@@ -2626,6 +2633,44 @@ impl Inner {
         Resp::Body(reading::wire_body(
             postio_session::reading::load_body_or_reason(&connection, message, false).await,
         ))
+    }
+
+    async fn conversations(
+        &self,
+        account: postio_model::AccountScope,
+        query: &postio_search::ParsedQuery,
+        order: postio_search::results::ConversationOrder,
+        offset: u32,
+        limit: u32,
+    ) -> Option<postio_search::results::ConversationResults> {
+        let meaning = focus::meaning_of(self, query);
+        let semantic = meaning.as_ref().map(|meaning| postio_index::Semantic {
+            vector: &meaning.vector,
+            model: &meaning.model,
+            scan_cap: postio_index::SCAN_CAP,
+        });
+        search::conversations(
+            &self.wiring.database,
+            account,
+            query,
+            order,
+            offset,
+            limit,
+            semantic.as_ref(),
+        )
+        .await
+    }
+
+    async fn earlier_about(&self, message: postio_model::MessageId) -> Resp {
+        let ids = match focus::earlier_about(self, message).await {
+            Ok(ids) => ids,
+            Err(error) => return Resp::Failed(error),
+        };
+        self.wiring
+            .store
+            .message_rows(ids)
+            .await
+            .map_or_else(Resp::Failed, Resp::Rows)
     }
 
     async fn conversation(&self, thread: postio_model::ThreadId) -> Resp {

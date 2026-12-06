@@ -20,6 +20,7 @@ mod folder_limit;
 mod group_filter;
 mod header_index;
 mod header_index_size;
+mod hybrid;
 mod label_and_action;
 mod promoted_operators;
 mod ranking_weights;

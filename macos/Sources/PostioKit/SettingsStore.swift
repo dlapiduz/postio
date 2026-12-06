@@ -75,6 +75,16 @@ public final class SettingsStore {
     }
 
     /// `nil` when the file will not parse.
+    public var model: ModelFfi? {
+        settingsModel(text: text)
+    }
+
+    public func applyModel(_ model: ModelFfi) {
+        reload()
+        write { try settingsPatchModel(text: $0, model: model) }
+    }
+
+    /// `nil` when the file will not parse.
     public var agentSharing: [SharedAgentAccountFfi]? {
         settingsAgentSharing(text: text)
     }
