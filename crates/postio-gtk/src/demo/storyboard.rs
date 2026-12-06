@@ -529,6 +529,15 @@ async fn acting(
     } else {
         config
     };
+    let config = if seed == Seed::Watched {
+        format!(
+            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n\
+             needs_action = false\ndigest_summary = false\nlike_this = false\n\
+             attachment_summary = false\ngist = true\n"
+        )
+    } else {
+        config
+    };
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
     } else {
