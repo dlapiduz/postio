@@ -37,6 +37,7 @@ struct Inner {
     limits: Limits,
     warned: AtomicBool,
     reader: Option<Arc<dyn SystemReader>>,
+    transcriber: Option<Arc<dyn SystemReader>>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,6 +49,7 @@ pub enum Via {
     InProcess,
     Refused,
     Recognised,
+    Transcribed,
 }
 
 impl Via {
@@ -60,6 +62,7 @@ impl Via {
             Self::InProcess => "in-process",
             Self::Refused => "refused",
             Self::Recognised => "recognised",
+            Self::Transcribed => "transcribed",
         }
     }
 
@@ -113,23 +116,41 @@ impl Extractor {
                 limits,
                 warned: AtomicBool::new(false),
                 reader: None,
+                transcriber: None,
             }),
         }
     }
 
     pub fn with_reader(self, reader: Arc<dyn SystemReader>) -> Self {
+        self.rebuilt(Some(reader), self.inner.transcriber.clone())
+    }
+
+    pub fn with_transcription(self, transcriber: Arc<dyn SystemReader>) -> Self {
+        self.rebuilt(self.inner.reader.clone(), Some(transcriber))
+    }
+
+    fn rebuilt(
+        &self,
+        reader: Option<Arc<dyn SystemReader>>,
+        transcriber: Option<Arc<dyn SystemReader>>,
+    ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 helper: self.inner.helper.clone(),
                 limits: self.inner.limits.clone(),
                 warned: AtomicBool::new(self.inner.warned.load(Ordering::Relaxed)),
-                reader: Some(reader),
+                reader,
+                transcriber,
             }),
         }
     }
 
     pub fn reads_scans(&self) -> bool {
         self.inner.reader.is_some()
+    }
+
+    pub fn transcribes(&self) -> bool {
+        self.inner.transcriber.is_some()
     }
 
     pub fn helper(&self) -> &Path {
@@ -154,6 +175,23 @@ impl Extractor {
     /// blocking pool.
     pub fn extract(&self, bytes: Vec<u8>, mime_type: &str, name: Option<&str>) -> Extraction {
         let bytes = Arc::new(bytes);
+        if let Some(transcriber) = self
+            .inner
+            .transcriber
+            .as_deref()
+            .filter(|_| postio_extract::is_audio(mime_type, name))
+        {
+            return Extraction {
+                extracted: postio_extract::read_transcript(
+                    transcriber,
+                    &bytes,
+                    mime_type,
+                    name,
+                    &self.inner.limits,
+                ),
+                via: Via::Transcribed,
+            };
+        }
         let Some(reader) = self
             .inner
             .reader

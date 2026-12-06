@@ -223,6 +223,7 @@ impl Req {
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
+            Req::AttachmentSummary(_) => "AttachmentSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::Watched(_) => "Watched",
@@ -2117,6 +2118,18 @@ impl Client {
             Req::DigestLikeThis(message),
             "a rule for mail like this",
             only!(Resp::DigestLikeThis),
+        )
+        .await
+    }
+
+    pub async fn attachment_summary(
+        &self,
+        attachment: postio_model::ids::AttachmentId,
+    ) -> Result<Option<postio_model::summary::AttachmentSummary>, StoreError> {
+        self.read(
+            Req::AttachmentSummary(attachment),
+            "what is in an attachment",
+            only!(Resp::AttachmentSummary),
         )
         .await
     }
