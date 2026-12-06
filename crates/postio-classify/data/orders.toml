@@ -1,0 +1,127 @@
+# What an order's mail says (specs/020-today D5, FR-011): phrases that name
+# a status, and the words that come before an order number. Generic forms
+# only, never a merchant or a carrier (constitution VII).
+#
+# A [[status]] entry: `subject` phrases are read in the subject and `text`
+# phrases in the first lines of the body. `#` in a phrase stands for an order
+# number. The subject is read before the text, and within one the first entry
+# that matches wins, so a more final status comes first.
+#
+# [number]: each `after` phrase ends with `#`; the number is the run of
+# letters, digits and hyphens after it, `min` to `max` characters long, with
+# at least one digit.
+
+[[status]]
+name = "cancelled"
+status = "cancelled"
+subject = [
+  "order # has been cancelled",
+  "order # has been canceled",
+  "order # was cancelled",
+  "order # was canceled",
+  "order has been cancelled",
+  "order has been canceled",
+  "order cancelled",
+  "order canceled",
+  "order cancellation",
+  "cancellation of your order",
+]
+text = [
+  "we have cancelled your order",
+  "we have canceled your order",
+  "your order has been cancelled",
+  "your order has been canceled",
+]
+
+[[status]]
+name = "returned"
+status = "returned"
+subject = [
+  "your return #",
+  "return received",
+  "return confirmation",
+  "we received your return",
+]
+text = [
+  "we received your return",
+  "we have received your return",
+]
+
+[[status]]
+name = "out for delivery"
+status = "out-for-delivery"
+subject = ["out for delivery"]
+text = ["out for delivery"]
+
+[[status]]
+name = "delivered"
+status = "delivered"
+subject = [
+  "order # has been delivered",
+  "order # was delivered",
+  "order # delivered",
+  "your order has been delivered",
+  "your order was delivered",
+  "your parcel has been delivered",
+  "your parcel was delivered",
+  "your package has been delivered",
+  "your package was delivered",
+  "delivered your order",
+  "delivered your parcel",
+  "delivered your package",
+  "delivery confirmation",
+]
+text = [
+  "has been delivered",
+  "was delivered",
+]
+
+[[status]]
+name = "shipped"
+status = "shipped"
+subject = [
+  "order # has shipped",
+  "order # has been shipped",
+  "order # is on its way",
+  "order has shipped",
+  "order has been shipped",
+  "order is on its way",
+  "your parcel is on its way",
+  "your package is on its way",
+  "shipping confirmation",
+  "shipment confirmation",
+]
+text = [
+  "order has shipped",
+  "order is on its way",
+  "has shipped",
+]
+
+[[status]]
+name = "ordered"
+status = "ordered"
+subject = [
+  "order confirmation",
+  "order confirmed",
+  "order received",
+  "thanks for your order",
+  "thank you for your order",
+]
+text = [
+  "thanks for your order",
+  "thank you for your order",
+  "we received your order",
+  "we have received your order",
+]
+
+[number]
+after = [
+  "order number #",
+  "order no #",
+  "order id #",
+  "order reference #",
+  "order #",
+  "confirmation #",
+]
+min = 3
+max = 32
