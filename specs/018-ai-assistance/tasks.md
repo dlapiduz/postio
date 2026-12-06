@@ -146,9 +146,13 @@ maintainer's decision (FR-071).
 
 ## Slice I: attachments and media (US9, US12; C4 to C6, C16, C17, C22)
 
-- [ ] T038 `postio-ffi`, Mac: `TextRecognizer` over Vision; the attachment
-  indexer calls it for images and PDFs without text; text kept with its
-  source (FR-065).
+- [ ] T038 Text in images and scans. Done: the Mac's reading,
+  `PostioKit.SystemReading` over Vision (an image, or each page of a PDF,
+  as units with a page). Left: a `SystemReader` seam in `postio-extract`
+  and its `postio-ffi` foreign trait, which `SystemReading` then conforms
+  to; the attachment indexer reading images (`Location::ImageText`) and
+  PDFs with no text through it; the `text_recognition` switch (off), and
+  the text kept with its source and deleted with the switch (FR-065).
 - [ ] T039 "What's in this attachment": a summary with page references.
 - [ ] T040 `Translator` over Translation: "Translate" a message, and a reply
   in the thread's language; downloads only through macOS's sheet on a
