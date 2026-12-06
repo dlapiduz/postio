@@ -501,8 +501,7 @@ async fn acting(
     hold_body: bool,
     vault: bool,
     reuse_seed: bool,
-    meaning: bool,
-    summaries: bool,
+    (meaning, summaries): (bool, bool),
 ) -> Result<Started, String> {
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -1247,8 +1246,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         hold_body,
         vault,
         false,
-        meaning,
-        summaries,
+        (meaning, summaries),
     )
     .await
     {
@@ -1641,8 +1639,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
         false,
         false,
         true,
-        false,
-        false,
+        (false, false),
     )
     .await
     .ok()?;
