@@ -174,3 +174,28 @@ pub(crate) async fn progress(inner: &Inner) -> Result<EmbeddingProgress, StoreEr
     }
     Ok(sum)
 }
+
+const EARLIER: u32 = 5;
+
+pub(crate) async fn earlier_about(
+    inner: &Inner,
+    message: MessageId,
+) -> Result<Vec<MessageId>, StoreError> {
+    let model = {
+        let focus = inner.focus.lock().expect("never poisoned");
+        let Some(focus) = focus.as_ref() else {
+            return Ok(Vec::new());
+        };
+        let config = focus.config.read().expect("never poisoned");
+        config.embedding().map(|(_, model)| model.to_owned())
+    };
+    let Some(model) = model else {
+        return Ok(Vec::new());
+    };
+    let reader = inner.wiring.database.read().await?;
+    let store = EmbeddingRepository::new(&reader);
+    if !store.holds_at_most(&model, postio_index::SCAN_CAP).await? {
+        return Ok(Vec::new());
+    }
+    Ok(store.nearest_threads(message, EARLIER).await?)
+}

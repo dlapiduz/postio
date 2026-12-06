@@ -46,6 +46,34 @@ impl<'a> EmbeddingRepository<'a> {
         .await
     }
 
+    /// The nearest message of each other thread, nearest thread first, by the vector this message
+    /// already has. Empty when it has none. Costs the whole table, so the caller gates it as for
+    /// [`nearest`](Self::nearest).
+    pub async fn nearest_threads(&self, message: MessageId, limit: u32) -> Result<Vec<MessageId>> {
+        let reach = i64::from(limit).saturating_mul(4);
+        let rows: Vec<(MessageId, Option<i64>)> = sql::all(
+            self.connection,
+            "SELECT e.message_id, m.thread_id
+               FROM message_embeddings e JOIN messages m ON m.id = e.message_id
+              WHERE e.model = (SELECT model FROM message_embeddings WHERE message_id = ?1)
+                AND e.message_id <> ?1 AND m.deleted_locally = 0
+                AND m.thread_id IS NOT (SELECT thread_id FROM messages WHERE id = ?1)
+              ORDER BY vector_distance_cos(e.embedding,
+                         (SELECT embedding FROM message_embeddings WHERE message_id = ?1))
+              LIMIT ?2",
+            bind![message.get(), reach],
+            |row| Ok((MessageId::new(row.col(0)?), row.col(1)?)),
+        )
+        .await?;
+        let mut seen = std::collections::HashSet::new();
+        Ok(rows
+            .into_iter()
+            .filter(|(_, thread)| thread.is_none_or(|thread| seen.insert(thread)))
+            .map(|(id, _)| id)
+            .take(limit as usize)
+            .collect())
+    }
+
     pub async fn count(&self, model: &str) -> Result<u64> {
         let count: i64 = sql::scalar(
             self.connection,

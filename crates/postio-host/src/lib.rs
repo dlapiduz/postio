@@ -1930,6 +1930,7 @@ impl Inner {
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),
+            Req::EarlierAbout(message) => self.earlier_about(message).await,
             Req::EmbeddingProgress => focus::embedding_progress(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::EmbeddingProgress),
@@ -2629,6 +2630,18 @@ impl Inner {
         Resp::Body(reading::wire_body(
             postio_session::reading::load_body_or_reason(&connection, message, false).await,
         ))
+    }
+
+    async fn earlier_about(&self, message: postio_model::MessageId) -> Resp {
+        let ids = match focus::earlier_about(self, message).await {
+            Ok(ids) => ids,
+            Err(error) => return Resp::Failed(error),
+        };
+        self.wiring
+            .store
+            .message_rows(ids)
+            .await
+            .map_or_else(Resp::Failed, Resp::Rows)
     }
 
     async fn conversation(&self, thread: postio_model::ThreadId) -> Resp {

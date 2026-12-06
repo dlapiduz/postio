@@ -153,3 +153,72 @@ async fn a_deleted_message_takes_its_vector_with_it() {
         .expect("deleted");
     assert_eq!(store.count("m1").await.expect("a count"), 1);
 }
+
+#[tokio::test]
+async fn the_nearest_threads_leave_out_the_messages_own_thread_and_name_each_once() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, ids) = messages(&connection, 5).await;
+    let messages = MessageRepository::new(&connection);
+    for thread in 1..=3 {
+        connection
+            .execute(
+                "INSERT INTO threads (id, account_id) VALUES (?1, ?2)",
+                [thread, account.id.get()],
+            )
+            .await
+            .expect("a thread");
+    }
+    // ids[0] is the open message; ids[1] shares its thread; ids[2] and ids[3] share thread 2.
+    for (id, thread) in [(0, 1), (1, 1), (2, 2), (3, 2), (4, 3)] {
+        messages
+            .set_thread(ids[id], Some(postio_model::ThreadId::new(thread)))
+            .await
+            .expect("assign");
+    }
+    let store = EmbeddingRepository::new(&connection);
+    for (id, vector) in [
+        (0, [1.0, 0.0]),
+        (1, [1.0, 0.0]),
+        (2, [0.9, 0.3]),
+        (3, [0.8, 0.5]),
+        (4, [0.0, 1.0]),
+    ] {
+        store.store(ids[id], "m1", &vector).await.expect("stored");
+    }
+
+    let near = store.nearest_threads(ids[0], 5).await.expect("a scan");
+
+    assert_eq!(
+        near,
+        vec![ids[2], ids[4]],
+        "one message per other thread, nearest first"
+    );
+    assert!(
+        store
+            .nearest_threads(ids[0], 0)
+            .await
+            .expect("a scan")
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn a_message_with_no_vector_has_no_neighbours() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (_, ids) = messages(&connection, 2).await;
+    let store = EmbeddingRepository::new(&connection);
+    store
+        .store(ids[1], "m1", &[1.0, 0.0])
+        .await
+        .expect("stored");
+
+    assert!(
+        store
+            .nearest_threads(ids[0], 5)
+            .await
+            .expect("a scan")
+            .is_empty()
+    );
+}

@@ -604,3 +604,63 @@ fn switching_semantic_search_off_deletes_every_embedding() {
     eventually(&world, || (vectors_of(&world, "second") == 0).then_some(()));
     assert_eq!(runtime.connections(), 0);
 }
+
+fn in_threads(world: &World, placed: &[(postio_model::MessageId, i64, &str, [f32; 2])]) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let messages = postio_storage::repository::MessageRepository::new(&connection);
+        let store = postio_storage::repository::EmbeddingRepository::new(&connection);
+        for (id, thread, model, vector) in placed {
+            connection
+                .execute(
+                    "INSERT OR IGNORE INTO threads (id, account_id) VALUES (?1, ?2)",
+                    [*thread, world.account.get()],
+                )
+                .await
+                .expect("a thread");
+            messages
+                .set_thread(*id, Some(postio_model::ThreadId::new(*thread)))
+                .await
+                .expect("assign");
+            store.store(*id, model, vector).await.expect("a vector");
+        }
+    });
+}
+
+#[test]
+fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_semantic_search() {
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the apartment contract", |_| {});
+    let far = letter_from_tove(&world, saturday_noon(), "lunch", |_| {});
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (far, 2, "an-embedder", [0.0, 1.0]),
+            (near, 3, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let earlier = |world: &World| {
+        world
+            .rt
+            .block_on(client.earlier_about(open))
+            .expect("rows")
+            .into_iter()
+            .map(|row| row.id)
+            .collect::<Vec<_>>()
+    };
+
+    assert!(
+        earlier(&world).is_empty(),
+        "absent before it is switched on"
+    );
+
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+
+    assert_eq!(earlier(&world), vec![near, far]);
+}
