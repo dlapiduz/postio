@@ -99,7 +99,6 @@ pub fn start(
         let store = store.clone();
         async move {
             let result = async {
-                // The seeded mail is older than a day, so the first catch-up needs a mark before it.
                 let connection = store.connect().await?;
                 postio_storage::repository::SettingsRepository::new(&connection)
                     .set("catch_up_mark", "2026-01-01T00:00:00Z")

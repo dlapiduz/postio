@@ -135,8 +135,6 @@ impl FocusController {
                 window.passage = false;
                 returning = Some(window.message);
             }
-            // The brief opened a message only to sit over it: Back puts the card away and goes on
-            // to close that message too.
             CommandId::Back if window.brief.is_some() => return None,
             CommandId::Back | CommandId::SummariseThread | CommandId::CatchMeUp => {
                 self.thread_summary = None;
