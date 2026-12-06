@@ -1919,7 +1919,9 @@ impl FocusWindow {
                 None => self.open_message(),
             },
             CommandId::NextScope => self.next_scope(),
-            CommandId::ViewSource | CommandId::Print => self.run_in_controller(id),
+            CommandId::ViewSource | CommandId::Print | CommandId::SummariseThread => {
+                self.run_in_controller(id)
+            }
             CommandId::OpenContacts
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
