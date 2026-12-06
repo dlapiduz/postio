@@ -346,3 +346,86 @@ async fn recent(
         found.hits.iter().map(|hit| hit.message_id).collect(),
     ))
 }
+
+pub(crate) async fn today_why(
+    inner: &Inner,
+    messages: Vec<MessageId>,
+) -> Result<Vec<(MessageId, postio_model::today::WhyLine)>, StoreError> {
+    use postio_storage::repository::{MessageRepository, TodayWhyRepository};
+
+    let config = inner.wiring.focus.config();
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models));
+    let named = config.as_ref().and_then(|config| {
+        config
+            .model_for(postio_config::ModelFeature::TodayWhy)
+            .map(|source| match source {
+                postio_config::ModelSource::Runtime { model, .. } => model.to_owned(),
+                postio_config::ModelSource::System => postio_config::model::SYSTEM.to_owned(),
+            })
+    });
+    let (Some(name), Some(config), Some(models)) = (named, config, models) else {
+        let writer = inner.wiring.database.connect().await?;
+        TodayWhyRepository::new(&writer).clear().await?;
+        return Ok(Vec::new());
+    };
+    let missing = {
+        let reader = inner.wiring.database.read().await?;
+        TodayWhyRepository::new(&reader)
+            .missing(&messages, &name)
+            .await?
+    };
+    if !missing.is_empty()
+        && let Some(client) = models.client(&config, postio_config::ModelFeature::TodayWhy)
+    {
+        let pressing = postio_ai::Pressing::new(client);
+        for message in missing {
+            let (row, body) = {
+                let reader = inner.wiring.database.read().await?;
+                let repository = MessageRepository::new(&reader);
+                let Some(row) = repository.get(message).await? else {
+                    continue;
+                };
+                (row, repository.body(message).await?)
+            };
+            let Some(body) = body else { continue };
+            let body = postio_model::MessageBody {
+                text: body.text,
+                html: body.html,
+            };
+            let pressing = pressing.clone();
+            let asked = tokio::task::spawn_blocking(move || {
+                let own = postio_body::own_text(&body);
+                let sender = row.from.first().and_then(|from| from.name.clone());
+                pressing
+                    .why(&postio_ai::Pressed {
+                        text: &own,
+                        sender: sender.as_deref(),
+                        subject: row.subject.as_deref(),
+                        account: Some(row.account_id),
+                    })
+                    .map(|why| {
+                        why.map(|why| postio_model::today::WhyLine {
+                            why: why.why,
+                            quote: why.quote,
+                        })
+                    })
+            })
+            .await;
+            if let Ok(Ok(Some(line))) = asked {
+                let writer = inner.wiring.database.connect().await?;
+                TodayWhyRepository::new(&writer)
+                    .record(message, &name, &line)
+                    .await?;
+            }
+        }
+    }
+    let reader = inner.wiring.database.read().await?;
+    Ok(TodayWhyRepository::new(&reader)
+        .found(&messages, &name)
+        .await?)
+}

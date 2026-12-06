@@ -498,3 +498,71 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert_eq!(marker.source, MarkerSource::Detector);
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
+
+fn saying_why(today_why: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\ntoday_why = {today_why}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn a_why_is_asked_once_kept_and_quotes_the_message() {
+    let world = World::new();
+    let question = the_question(&world);
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"why":"Asks for approval by Friday","quote":"{APPROVE}"}}"#
+    )));
+    focus_with(&world, saying_why(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let first = world
+        .rt
+        .block_on(client.today_why(vec![question]))
+        .expect("a read");
+    let second = world
+        .rt
+        .block_on(client.today_why(vec![question]))
+        .expect("a read");
+
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].1.why, "Asks for approval by Friday");
+    assert_eq!(first, second);
+    assert_eq!(runtime.requests().len(), 1, "the second time asks nothing");
+}
+
+#[test]
+fn with_the_switch_off_no_why_is_asked_and_the_kept_ones_are_forgotten() {
+    let world = World::new();
+    let question = the_question(&world);
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"why":"Asks for approval","quote":"{APPROVE}"}}"#
+    )));
+    focus_with(&world, saying_why(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.today_why(vec![question]))
+        .expect("a read");
+
+    let off = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, saying_why(false), &off);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert!(
+        world
+            .rt
+            .block_on(client.today_why(vec![question]))
+            .expect("a read")
+            .is_empty()
+    );
+    assert_eq!(off.connections(), 0);
+}

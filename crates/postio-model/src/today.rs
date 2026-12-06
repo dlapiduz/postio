@@ -15,3 +15,10 @@ pub struct NeedsYou {
     pub sender_address: Option<String>,
     pub sender_sent_count: u32,
 }
+
+/// What the model said about one message: one line, and the characters of its own text it quotes.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WhyLine {
+    pub why: String,
+    pub quote: std::ops::Range<usize>,
+}

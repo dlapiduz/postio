@@ -57,7 +57,7 @@ the maintainer chooses them.
 
 - [x] T015 `postio-ai`: `Pressing`, its schema and verifier; D6's inputs.
 - [x] T016 `postio-storage`: `today_why`, deleted with its switch.
-- [ ] T017 Host: ask for rows without a cached "why", off the UI path; rows
+- [x] T017 Host: ask for rows without a cached "why", off the UI path; rows
   fill in; `today_why` switch.
 - [ ] T018 Frontends: the "why" line, opening the message at its passage.
 

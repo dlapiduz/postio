@@ -23,7 +23,7 @@ use std::sync::{Arc, RwLock};
 #[cfg(test)]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};
-pub(crate) use rules::like_this;
+pub(crate) use rules::{like_this, today_why};
 pub(crate) use summary::digest_summary;
 pub(crate) use surfaced::surfaced;
 

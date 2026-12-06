@@ -76,6 +76,7 @@ pub use mailboxes::{DraftCounts, MailboxRepository};
 pub use markers::{InviteIdentity, InviteState, Marker, MarkerRepository, MarkerSource};
 pub use operations::{OperationQueueRepository, QueuedOperation};
 pub use orders::OrderRepository;
+pub use postio_model::today::WhyLine;
 pub use proposals::ProposalRepository;
 pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
@@ -86,7 +87,7 @@ pub use threads::{
     DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, NeedsYou, ThreadCursor, ThreadGroup,
     ThreadListQuery, ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
 };
-pub use today_why::{TodayWhyRepository, WhyLine};
+pub use today_why::TodayWhyRepository;
 pub use unsubscribe::UnsubscribeRepository;
 
 pub use messages::{

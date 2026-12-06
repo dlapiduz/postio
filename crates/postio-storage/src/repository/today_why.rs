@@ -1,17 +1,9 @@
-use std::ops::Range;
-
 use postio_model::MessageId;
+use postio_model::today::WhyLine;
 
 use crate::error::Result;
 use crate::sql::{self, RowExt as _, bind};
 use crate::store::Connection;
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct WhyLine {
-    pub why: String,
-    /// Characters of the message's own text.
-    pub quote: Range<usize>,
-}
 
 #[derive(Debug)]
 pub struct TodayWhyRepository<'a> {

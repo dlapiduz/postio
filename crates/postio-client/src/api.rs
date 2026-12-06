@@ -150,6 +150,7 @@ impl Req {
             Req::ThreadLabels(_) => "ThreadLabels",
             Req::FocusCounts => "FocusCounts",
             Req::NeedsYou { .. } => "NeedsYou",
+            Req::TodayWhy(_) => "TodayWhy",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -1214,6 +1215,19 @@ impl Client {
             Req::NeedsYou { now },
             "what needs you",
             only!(Resp::NeedsYou),
+        )
+        .await
+    }
+
+    /// Asks the model for any message without a cached line; empty with the switch off.
+    pub async fn today_why(
+        &self,
+        messages: Vec<MessageId>,
+    ) -> Result<Vec<(MessageId, postio_model::today::WhyLine)>, StoreError> {
+        self.read(
+            Req::TodayWhy(messages),
+            "why these need you",
+            only!(Resp::TodayWhy),
         )
         .await
     }

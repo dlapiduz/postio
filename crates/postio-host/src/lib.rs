@@ -1927,6 +1927,9 @@ impl Inner {
                     }
                 },
             },
+            Req::TodayWhy(messages) => focus::today_why(self, messages)
+                .await
+                .map_or_else(Resp::Failed, Resp::TodayWhy),
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
