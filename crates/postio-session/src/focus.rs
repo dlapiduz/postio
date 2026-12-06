@@ -566,10 +566,9 @@ pub struct WaitedFiling {
 
 const ASKED_OF_THE_MODEL_PER_PASS: u32 = 20;
 
-/// Files the queued arrivals the person's model calls promotions, notifications and the like, after
-/// every guard and rule has had its say again. A dry run that would file everything finds what they
-/// leave to the model; only that is asked, on a blocking thread, and the answers are in hand before
-/// the write gate is taken, since a model can take seconds a message.
+/// Files queued arrivals as the person's model says, after every guard and rule again. A dry run
+/// finds what they leave to it; only that is asked, off the runtime and before the write gate is
+/// taken, since a model can take seconds a message.
 pub async fn file_by_model(
     database: &Store,
     config: &FocusConfig,
@@ -659,6 +658,31 @@ pub async fn file_by_model(
         });
     }
     Ok(by_model)
+}
+
+/// Whether the person's corrections stop the model filing (spec 018 US8.4): over the last 30 days
+/// they restored a larger share of what it filed than of what the rules filed, once it has filed at
+/// least five.
+pub async fn model_filing_stopped(database: &Store, now: jiff::Timestamp) -> Result<bool, String> {
+    let failed = |_| "Postio could not read what the person restored".to_owned();
+    let shares = postio_storage::repository::FilterDecisionRepository::new(
+        &*database.read().await.map_err(failed)?,
+    )
+    .restores_since(now - jiff::SignedDuration::from_hours(30 * 24))
+    .await
+    .map_err(failed)?;
+    Ok(shares.by_model >= 5
+        && u64::from(shares.model_restored) * u64::from(shares.by_rules.max(1))
+            > u64::from(shares.rules_restored) * u64::from(shares.by_model))
+}
+
+pub async fn forget_model_queue(database: &Store) -> Result<(), String> {
+    let failed = |_| "Postio could not empty the model's queue".to_owned();
+    let connection = database.connect_background().await.map_err(failed)?;
+    postio_storage::repository::FilingModelQueueRepository::new(&connection)
+        .clear()
+        .await
+        .map_err(failed)
 }
 
 async fn still_in_an_inbox(

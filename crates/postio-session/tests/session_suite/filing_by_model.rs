@@ -145,3 +145,90 @@ async fn with_nothing_queued_the_model_is_not_asked() {
     assert!(filed.is_empty());
     assert!(model.0.lock().unwrap().is_empty());
 }
+
+async fn filed_by(
+    connection: &Connection,
+    account: AccountId,
+    inbox: MailboxId,
+    layer: FilterLayer,
+    count: u32,
+    restored: u32,
+    first: u32,
+) {
+    use postio_storage::repository::{FilterDecision, FilterReason};
+    for n in 0..count {
+        let id = letter(
+            connection,
+            account,
+            inbox,
+            "Shop <hello@shop.example>",
+            first + n,
+        )
+        .await;
+        let decisions = FilterDecisionRepository::new(connection);
+        decisions
+            .record(&FilterDecision {
+                message: id,
+                reason: FilterReason::Promotion,
+                source: None,
+                layer,
+                decided_at: at(1),
+            })
+            .await
+            .expect("decided");
+        if n < restored {
+            decisions.restore(id, Some(at(2))).await.expect("restored");
+        }
+    }
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn the_person_s_corrections_stop_the_model_once_it_does_worse_than_the_rules() {
+    let database = test_support::memory().await;
+    let connection = database.connect().await.expect("checkout");
+    let (account, inbox) = test_support::account_with_inbox(&connection).await;
+    filed_by(
+        &connection,
+        account.id,
+        inbox,
+        FilterLayer::Senders,
+        10,
+        1,
+        100,
+    )
+    .await;
+    filed_by(
+        &connection,
+        account.id,
+        inbox,
+        FilterLayer::Model,
+        10,
+        1,
+        200,
+    )
+    .await;
+    let now = at(3);
+    assert!(
+        !postio_session::focus::model_filing_stopped(&database, now)
+            .await
+            .expect("a read"),
+        "one in ten against one in ten is no worse"
+    );
+
+    filed_by(
+        &connection,
+        account.id,
+        inbox,
+        FilterLayer::Model,
+        3,
+        2,
+        300,
+    )
+    .await;
+    assert!(
+        postio_session::focus::model_filing_stopped(&database, now)
+            .await
+            .expect("a read"),
+        "three in thirteen against one in ten is"
+    );
+}
