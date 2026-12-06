@@ -438,17 +438,6 @@ const CREW: &str = "Crew arrives Monday 8 am for the demo of the old uppers.";
 #[cfg(feature = "storyboard-model")]
 fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
     let text = request.data();
-    let line = |last: bool| {
-        let mut lines = text.lines().map(str::trim).filter(|line| {
-            !line.is_empty() && !line.starts_with("<<<DATA-") && !line.starts_with("DATA-")
-        });
-        if last {
-            lines.next_back()
-        } else {
-            lines.next()
-        }
-        .unwrap_or_default()
-    };
     let signed: Vec<&str> = text
         .lines()
         .map(str::trim)
