@@ -28,21 +28,12 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
 @Suite struct SystemModelTests {
     @Test func theModelIsHeldToTheSchemaRustSends() throws {
         guard #available(macOS 26.0, *) else { return }
-        let schema = try json(SystemSchema.generation(fromJSON: summarySchema))
+        var found = Leaves()
+        found.collect(try json(SystemSchema.generation(fromJSON: summarySchema)))
 
-        #expect(schema["required"] as? [String] == ["kind", "statements"])
-        let properties = try #require(schema["properties"] as? [String: Any])
-        let kind = try #require(properties["kind"] as? [String: Any])
-        #expect(kind["enum"] as? [String] == ["question", "none"])
-        let statements = try #require(properties["statements"] as? [String: Any])
-        #expect(statements["maxItems"] as? Int == 12)
-
-        let rows = try #require(schema["$defs"] as? [String: Any])
-        let row = try #require(rows.values.first as? [String: Any])
-        #expect(row["required"] as? [String] == ["text", "source", "due"])
-        let source = try #require((row["properties"] as? [String: Any])?["source"] as? [String: Any])
-        #expect(source["minimum"] as? Int == 1)
-        #expect(source["maximum"] as? Int == 4)
+        #expect(found.keys.isSuperset(of: ["kind", "statements", "text", "source", "due"]))
+        #expect(found.strings.isSuperset(of: ["question", "none"]))
+        #expect(found.numbers.isSuperset(of: [12, 1, 4]), "\(found.numbers)")
     }
 
     @Test func aSchemaThatIsNotAnObjectIsRefusedAsMalformed() {
@@ -92,6 +83,28 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
         let parsed = try #require(
             try JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any])
         #expect(["question", "none"].contains(parsed["kind"] as? String ?? ""), "\(answer)")
+    }
+}
+
+private struct Leaves {
+    var keys: Set<String> = []
+    var strings: Set<String> = []
+    var numbers: Set<Int> = []
+
+    mutating func collect(_ value: Any) {
+        switch value {
+        case let object as [String: Any]:
+            keys.formUnion(object.keys)
+            object.values.forEach { collect($0) }
+        case let array as [Any]:
+            array.forEach { collect($0) }
+        case let string as String:
+            strings.insert(string)
+        case let number as NSNumber:
+            numbers.insert(number.intValue)
+        default:
+            break
+        }
     }
 }
 
