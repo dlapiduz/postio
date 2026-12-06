@@ -206,6 +206,9 @@ capture_change_project	ctrl+p
 capture_use_subject	alt+s
 capture_write	ctrl+Return | alt+Return
 digest_like_this	L
+suggest_reply	ctrl+j
+use_suggestion	ctrl+alt+j
+dismiss_suggestion	ctrl+shift+j
 open_contacts	g c
 contact_popover	i
 contact_open_card	ctrl+i

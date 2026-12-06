@@ -2131,6 +2131,33 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::SuggestReply,
+        title: "Suggest a reply",
+        default_binding: "mod+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::UseSuggestion,
+        title: "Use the suggestion",
+        // The composer also takes Tab while a suggestion is up; as a command Tab would shadow
+        // the editor's indent.
+        default_binding: "mod+alt+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissSuggestion,
+        title: "Dismiss the suggestion",
+        // The composer also reads Esc as this while a suggestion is up; Esc stays Back.
+        default_binding: "mod+shift+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
     // Focus's, drawn: the terminal has no Contacts surface.
     CommandSpec {
         id: CommandId::OpenContacts,

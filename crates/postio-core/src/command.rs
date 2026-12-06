@@ -466,6 +466,10 @@ commands! {
         message: Option<MessageId> = None,
     } => "digest_like_this",
 
+    SuggestReply => "suggest_reply",
+    UseSuggestion => "use_suggestion",
+    DismissSuggestion => "dismiss_suggestion",
+
     OpenContacts => "open_contacts",
     ContactPopover {
         address: Option<String> = None,

@@ -322,7 +322,10 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::CaptureChangeProject
         | C::CaptureUseSubject
         | C::CaptureWrite
-        | C::DigestLikeThis => None,
+        | C::DigestLikeThis
+        | C::SuggestReply
+        | C::UseSuggestion
+        | C::DismissSuggestion => None,
     }
 }
 

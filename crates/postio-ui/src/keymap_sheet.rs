@@ -316,6 +316,9 @@ pub fn group(command: CommandId) -> Option<Group> {
         | C::ScheduleSend
         | C::SaveDraft
         | C::DiscardDraft
+        | C::SuggestReply
+        | C::UseSuggestion
+        | C::DismissSuggestion
         | C::AttachFile
         | C::CopyFields
         | C::InsertImage

@@ -392,3 +392,57 @@ fn removing_a_picture_by_its_part_takes_it_out_of_the_line_and_nothing_else() {
     );
     assert!(!session.remove_image(&gone, 4), "it is gone already");
 }
+
+#[test]
+fn a_suggestion_lands_as_plain_paragraphs_and_one_undo_takes_it_all_back() {
+    let (mut session, mut buffer) = opened("<p>Hi Tove,</p>");
+    let end = session.text().chars().count() as u32;
+    session.select(end, end);
+    typed(&mut session, &mut buffer, " thanks", 0);
+    session.undo();
+    buffer.take(&mut session);
+    let before = session.document().clone();
+    typed(&mut session, &mut buffer, " thanks", 100);
+    let drafted = session.document().clone();
+
+    session.insert_suggestion(
+        &[
+            "Yes, I will approve it.".to_owned(),
+            "Expect it on Friday.".to_owned(),
+        ],
+        5_000,
+    );
+    buffer.take(&mut session);
+
+    let text = session.text();
+    assert!(
+        text.contains("Yes, I will approve it.") && text.contains("Expect it on Friday."),
+        "{text:?}"
+    );
+    let added: Vec<_> = session
+        .document()
+        .blocks
+        .iter()
+        .filter(|block| matches!(block, Block::Paragraph(_)))
+        .count()
+        .checked_sub(drafted.blocks.len())
+        .into_iter()
+        .collect();
+    assert_eq!(
+        added,
+        [2],
+        "two paragraphs were added, no list, quote or link"
+    );
+
+    session.undo();
+    buffer.take(&mut session);
+    assert_eq!(
+        session.document(),
+        &drafted,
+        "one undo gives back the draft exactly"
+    );
+    assert_ne!(session.document(), &before);
+    assert_eq!(buffer.string(), session.text());
+    session.redo();
+    assert!(session.text().contains("Expect it on Friday."));
+}

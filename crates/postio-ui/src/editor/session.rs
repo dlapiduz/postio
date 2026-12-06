@@ -356,6 +356,16 @@ impl EditorSession {
         self.dispatch(EditIntent::Paste(Document { blocks: lines }), now);
     }
 
+    pub fn insert_suggestion(&mut self, paragraphs: &[String], now: u64) {
+        let mut blocks = vec![Block::Paragraph(Vec::new())];
+        blocks.extend(
+            paragraphs
+                .iter()
+                .map(|text| Block::Paragraph(vec![Inline::Text(text.clone())])),
+        );
+        self.dispatch(EditIntent::Paste(Document { blocks }), now);
+    }
+
     pub fn paste_markdown(&mut self, markdown: &str, now: u64) {
         self.dispatch(
             EditIntent::Paste(postio_body::markdown::to_document(markdown)),
