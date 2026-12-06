@@ -832,6 +832,14 @@ pub enum Request {
         stamp: u64,
         messages: Vec<postio_model::MessageId>,
     },
+    TodayOrder {
+        stamp: u64,
+        messages: Vec<postio_model::MessageId>,
+    },
+    OrderReading {
+        stamp: u64,
+        orders: Vec<(postio_model::OrderId, postio_model::MessageId)>,
+    },
     AgendaPage {
         anchor: postio_model::calendar::AgendaAnchor,
         limit: u32,
@@ -1129,6 +1137,14 @@ pub enum Reply {
     TodayWhy {
         stamp: u64,
         lines: Result<Vec<(postio_model::MessageId, postio_model::today::WhyLine)>, String>,
+    },
+    TodayOrder {
+        stamp: u64,
+        order: Result<Vec<postio_model::MessageId>, String>,
+    },
+    OrderReading {
+        stamp: u64,
+        lines: Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, String>,
     },
     Today {
         stamp: u64,
@@ -1574,6 +1590,8 @@ impl FocusController {
                 | Reply::ContactsOverview(_)
                 | Reply::Today { .. }
                 | Reply::TodayWhy { .. }
+                | Reply::TodayOrder { .. }
+                | Reply::OrderReading { .. }
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
@@ -2971,6 +2989,8 @@ impl FocusController {
                 orders,
             } => self.today_read(stamp, needs, events, orders),
             Reply::TodayWhy { stamp, lines } => self.today_why_read(stamp, lines),
+            Reply::TodayOrder { stamp, order } => self.today_order_read(stamp, order),
+            Reply::OrderReading { stamp, lines } => self.order_reading_read(stamp, lines),
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),
             Reply::ThreadOf { message, thread } => self.walk_followed(message, thread),

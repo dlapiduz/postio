@@ -93,6 +93,7 @@ mod threading_lookup_cost;
 mod threading_rules;
 mod threading_statement_count;
 mod threads;
+mod today_cache;
 mod today_why;
 mod turso_capabilities;
 mod unified_threads;

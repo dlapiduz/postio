@@ -3,7 +3,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, Embedder, Model, NeedsActionModel, System, SystemModel, Transport};
+use postio_ai::{
+    Client, Embedder, Model, NeedsActionModel, OrderReader, System, SystemModel, Transport,
+};
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
@@ -44,7 +46,6 @@ impl Models {
         feature: ModelFeature,
     ) -> Option<Arc<dyn Model>> {
         let (endpoint, model) = match config.model_for(feature)? {
-            ModelSource::Runtime { .. } if feature == ModelFeature::TodayOrder => return None,
             ModelSource::Runtime { endpoint, model } => (endpoint, model),
             ModelSource::System => return self.system(feature),
         };
@@ -104,6 +105,11 @@ impl Models {
         Some(Arc::clone(system) as Arc<dyn Model>)
     }
 
+    pub(crate) fn order_reader(&self, config: &FocusConfig) -> Option<Arc<OrderReader>> {
+        self.client(config, ModelFeature::Orders)
+            .map(|client| Arc::new(OrderReader::new(client)))
+    }
+
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
         self.client(config, ModelFeature::NeedsAction)
             .map(|client| Arc::new(NeedsActionModel::new(client)))
@@ -133,7 +139,7 @@ mod tests {
     }
 
     #[test]
-    fn the_model_orders_needs_you_only_with_a_passing_record() {
+    fn only_the_system_model_needs_a_passing_record_to_order_needs_you() {
         let system: Arc<dyn SystemModel> = Arc::new(FakeSystemModel::always(Ok(String::new())));
         let models = Models::new(None, Arc::new(Nowhere), Some(system));
 
@@ -151,8 +157,8 @@ mod tests {
                     &config("http://127.0.0.1:11434/v1"),
                     ModelFeature::TodayOrder
                 )
-                .is_none(),
-            "a runtime has no record to pass"
+                .is_some(),
+            "the person's own runtime is not gated by a record"
         );
     }
 }

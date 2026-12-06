@@ -65,7 +65,6 @@ the maintainer chooses them.
 
 - [x] T019 `postio-ai`: `OrderReader` behind the `orders` switch (off by
   default), spans verified.
-- [ ] T020 E1 gains pressingness labels; `today_order` uses the model's
-  order only with a passing record.
-  Done: labelled set, `evaluation::pressing`, the gate. Left: applying the
-  model's order to Needs you (background, cached) and the Mac's run.
+- [x] T020 E1 gains pressingness labels; `today_order` uses the model's
+  order, from a cache so the read never waits; the Mac's model only with a
+  passing record, a configured runtime without one.

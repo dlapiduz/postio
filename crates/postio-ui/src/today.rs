@@ -92,6 +92,8 @@ pub struct Inputs<'a> {
     pub loaded: bool,
     pub whys: &'a std::collections::HashMap<MessageId, String>,
     pub orders: &'a [Order],
+    /// What the model read in an order's mail about its arrival.
+    pub readings: &'a std::collections::HashMap<OrderId, String>,
 }
 
 pub fn row_count(
@@ -109,7 +111,7 @@ pub fn row_count(
 pub fn screen(inputs: &Inputs) -> TodayScreen {
     let mut needs = needs_rows(inputs.needs, inputs.whys, inputs.now, inputs.zone);
     let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
-    let mut on_the_way = order_rows(inputs.orders);
+    let mut on_the_way = order_rows(inputs.orders, inputs.readings);
     if let Some(at) = inputs.cursor {
         for (place, row) in needs
             .iter_mut()
@@ -146,7 +148,10 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     }
 }
 
-fn order_rows(orders: &[Order]) -> Vec<TodayRow> {
+fn order_rows(
+    orders: &[Order],
+    readings: &std::collections::HashMap<OrderId, String>,
+) -> Vec<TodayRow> {
     orders
         .iter()
         .map(|order| TodayRow {
@@ -155,7 +160,10 @@ fn order_rows(orders: &[Order]) -> Vec<TodayRow> {
                 Some(number) => format!("{} \u{b7} order {number}", order.domain),
                 None => order.domain.clone(),
             },
-            detail: status_words(order.status).to_owned(),
+            detail: match readings.get(&order.id) {
+                Some(arrival) => format!("{} \u{b7} {arrival}", status_words(order.status)),
+                None => status_words(order.status).to_owned(),
+            },
             mark: String::new(),
             why: None,
             cursor: false,

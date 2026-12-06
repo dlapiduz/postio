@@ -689,6 +689,20 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::TodayOrder { stamp, messages } => Reply::TodayOrder {
+            stamp,
+            order: client
+                .today_order(messages)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::OrderReading { stamp, orders } => Reply::OrderReading {
+            stamp,
+            lines: client
+                .order_reading(orders)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::Today { now, stamp } => {
             let day_start = now
                 .to_zoned_datetime(jiff::tz::TimeZone::system())

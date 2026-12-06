@@ -112,6 +112,7 @@ fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
         loaded: true,
         whys: &Default::default(),
         orders: &[],
+        readings: &Default::default(),
     })
 }
 
@@ -216,6 +217,7 @@ fn the_cursor_is_one_row_across_both_parts() {
         cursor: Some(2),
         whys: &Default::default(),
         orders: &[],
+        readings: &Default::default(),
         loaded: true,
     });
     let ringed: Vec<&str> = screen
@@ -244,6 +246,7 @@ fn a_row_carries_the_models_why_only_when_it_has_one() {
         loaded: true,
         whys: &whys,
         orders: &[],
+        readings: &Default::default(),
     });
     let shown = &part(&screen, PartKind::NeedsYou).rows;
     let said: Vec<Option<&str>> = shown.iter().map(|row| row.why.as_deref()).collect();
@@ -273,6 +276,7 @@ fn with_orders(orders: &[postio_model::Order]) -> today::TodayScreen {
         loaded: true,
         whys: &Default::default(),
         orders,
+        readings: &Default::default(),
     })
 }
 
@@ -320,5 +324,29 @@ fn the_ring_walks_on_into_the_orders() {
     assert_eq!(
         today::row_count(&[], &events, &orders, now(), &TimeZone::UTC),
         2
+    );
+}
+
+#[test]
+fn what_the_mail_says_about_arrival_follows_the_status() {
+    let orders = [parcel(1, postio_model::OrderStatus::Shipped, Some("4821"))];
+    let readings = std::collections::HashMap::from([(
+        postio_model::OrderId::new(1),
+        "arrive on Friday 12 June".to_owned(),
+    )]);
+    let screen = today::screen(&today::Inputs {
+        needs: &[],
+        events: &[],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders: &orders,
+        readings: &readings,
+    });
+    assert_eq!(
+        part(&screen, PartKind::OnTheWay).rows[0].detail,
+        "Shipped \u{b7} arrive on Friday 12 June"
     );
 }

@@ -151,6 +151,8 @@ impl Req {
             Req::FocusCounts => "FocusCounts",
             Req::NeedsYou { .. } => "NeedsYou",
             Req::TodayWhy(_) => "TodayWhy",
+            Req::TodayOrder(_) => "TodayOrder",
+            Req::OrderReading(_) => "OrderReading",
             Req::OnTheWay { .. } => "OnTheWay",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
@@ -1243,6 +1245,33 @@ impl Client {
             Req::TodayWhy(messages),
             "why these need you",
             only!(Resp::TodayWhy),
+        )
+        .await
+    }
+
+    /// The model's order of these messages, most pressing first; empty until it has one, or with
+    /// the switch off.
+    pub async fn today_order(
+        &self,
+        messages: Vec<MessageId>,
+    ) -> Result<Vec<MessageId>, StoreError> {
+        self.read(
+            Req::TodayOrder(messages),
+            "the order of what needs you",
+            only!(Resp::TodayOrder),
+        )
+        .await
+    }
+
+    /// What the model reads in each order's latest mail; reads what is not yet kept.
+    pub async fn order_reading(
+        &self,
+        orders: Vec<(postio_model::OrderId, MessageId)>,
+    ) -> Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, StoreError> {
+        self.read(
+            Req::OrderReading(orders),
+            "what the orders say",
+            only!(Resp::OrderReading),
         )
         .await
     }

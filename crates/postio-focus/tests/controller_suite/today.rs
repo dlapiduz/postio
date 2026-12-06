@@ -581,3 +581,167 @@ fn done_on_an_order_dismisses_it_and_a_changed_store_reads_again() {
     );
     assert!(asked_today(&heard).is_some(), "Today reads again");
 }
+
+fn today_read(
+    needs: Vec<NeedsYou>,
+    orders: Vec<postio_model::Order>,
+) -> (FocusController, Vec<Effect>) {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(needs),
+                events: Ok(Vec::new()),
+                orders: Ok(orders),
+            },
+        ),
+        &NoRows,
+    );
+    (focus, read)
+}
+
+fn asked_order(effects: &[Effect]) -> Option<(Ticket, u64, Vec<MessageId>)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::TodayOrder { stamp, messages } => Some((ticket, stamp, messages)),
+            _ => None,
+        })
+}
+
+#[test]
+fn the_model_s_order_is_asked_after_the_rows_draw_and_reorders_them_when_it_arrives() {
+    let (mut focus, read) = today_read(
+        vec![
+            mail(1, MarkerKind::Question, 5),
+            mail(2, MarkerKind::Question, 1),
+        ],
+        Vec::new(),
+    );
+    let first = drawn(&read).expect("the rows draw without waiting for the model");
+    assert_eq!(
+        titles(&first, PartKind::NeedsYou),
+        ["Subject 1", "Subject 2"]
+    );
+    let (ticket, stamp, messages) = asked_order(&read).expect("the order is asked after the read");
+    assert_eq!(messages, [MessageId::new(1), MessageId::new(2)]);
+
+    let reordered = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::TodayOrder {
+                stamp,
+                order: Ok(vec![MessageId::new(2), MessageId::new(1)]),
+            },
+        ),
+        &NoRows,
+    );
+
+    let screen = drawn(&reordered).expect("redrawn");
+    assert_eq!(
+        titles(&screen, PartKind::NeedsYou),
+        ["Subject 2", "Subject 1"]
+    );
+    assert_eq!(
+        ringed(&screen).as_deref(),
+        Some("Subject 1"),
+        "the ring stays on its row"
+    );
+}
+
+#[test]
+fn an_order_for_other_mail_than_is_on_screen_changes_nothing() {
+    let (mut focus, read) = today_read(
+        vec![
+            mail(1, MarkerKind::Question, 5),
+            mail(2, MarkerKind::Question, 1),
+        ],
+        Vec::new(),
+    );
+    let (ticket, stamp, _) = asked_order(&read).expect("asked");
+
+    for order in [
+        vec![MessageId::new(2)],
+        vec![MessageId::new(2), MessageId::new(9)],
+        Vec::new(),
+    ] {
+        let heard = focus.handle_on(
+            Input::Reply(
+                ticket,
+                Reply::TodayOrder {
+                    stamp,
+                    order: Ok(order),
+                },
+            ),
+            &NoRows,
+        );
+        assert!(drawn(&heard).is_none());
+    }
+    let stale = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::TodayOrder {
+                stamp: stamp + 1,
+                order: Ok(vec![MessageId::new(2), MessageId::new(1)]),
+            },
+        ),
+        &NoRows,
+    );
+    assert!(drawn(&stale).is_none());
+}
+
+#[test]
+fn an_order_row_draws_what_the_mail_says_about_arrival_when_it_is_read() {
+    let (mut focus, read) = today_read(Vec::new(), vec![parcel()]);
+    let (ticket, stamp, orders) = asks(&read)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::OrderReading { stamp, orders } => Some((ticket, stamp, orders)),
+            _ => None,
+        })
+        .expect("the reading is asked after the read");
+    assert_eq!(
+        orders,
+        [(postio_model::OrderId::new(1), MessageId::new(55))]
+    );
+    let before = drawn(&read).expect("drawn");
+    assert!(!on_the_way(&before).contains("Friday"));
+
+    let filled = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::OrderReading {
+                stamp,
+                lines: Ok(vec![(
+                    postio_model::OrderId::new(1),
+                    postio_model::OrderWords {
+                        arrival: "arrive on Friday 12 June".to_owned(),
+                        items: String::new(),
+                    },
+                )]),
+            },
+        ),
+        &NoRows,
+    );
+
+    let screen = drawn(&filled).expect("redrawn");
+    let detail = on_the_way(&screen);
+    assert!(detail.contains("arrive on Friday 12 June"), "{detail}");
+    assert!(
+        detail.contains("Shipped") || detail.contains("shipped"),
+        "{detail}"
+    );
+}
+
+fn on_the_way(screen: &TodayScreen) -> &str {
+    let part = screen
+        .parts
+        .iter()
+        .find(|part| part.kind == PartKind::OnTheWay)
+        .expect("an On the way part");
+    &part.rows[0].detail
+}

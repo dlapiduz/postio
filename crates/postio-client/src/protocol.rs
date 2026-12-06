@@ -248,6 +248,8 @@ pub enum Req {
         now: jiff::Timestamp,
     },
     TodayWhy(Vec<MessageId>),
+    TodayOrder(Vec<MessageId>),
+    OrderReading(Vec<(postio_model::OrderId, MessageId)>),
     OnTheWay {
         now: jiff::Timestamp,
     },
@@ -642,6 +644,8 @@ pub enum Resp {
     FocusCounts(FocusCounts),
     NeedsYou(Vec<postio_model::today::NeedsYou>),
     TodayWhy(Vec<(MessageId, postio_model::today::WhyLine)>),
+    TodayOrder(Vec<MessageId>),
+    OrderReading(Vec<(postio_model::OrderId, postio_model::OrderWords)>),
     OnTheWay(Vec<postio_model::Order>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),

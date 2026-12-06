@@ -19,6 +19,7 @@ pub(crate) struct Today {
     stamp: u64,
     loaded: bool,
     whys: std::collections::HashMap<postio_model::MessageId, String>,
+    readings: std::collections::HashMap<postio_model::OrderId, String>,
     quotes: std::collections::HashMap<postio_model::MessageId, String>,
     day: jiff::civil::Date,
 }
@@ -83,6 +84,7 @@ impl FocusController {
             stamp: 0,
             loaded: false,
             whys: std::collections::HashMap::new(),
+            readings: std::collections::HashMap::new(),
             quotes: std::collections::HashMap::new(),
             day: self.now().date(),
         });
@@ -150,10 +152,85 @@ impl FocusController {
                     .collect()
             })
             .unwrap_or_default();
+        if messages.len() > 1 {
+            steps.push(Step::Ask(Request::TodayOrder {
+                stamp,
+                messages: self
+                    .today
+                    .as_ref()
+                    .map(|today| today.needs.iter().map(|row| row.message).collect())
+                    .unwrap_or_default(),
+            }));
+        }
         if !messages.is_empty() {
             steps.push(Step::Ask(Request::TodayWhy { stamp, messages }));
         }
+        let orders: Vec<_> = self
+            .today
+            .as_ref()
+            .map(|today| {
+                today
+                    .orders
+                    .iter()
+                    .map(|order| (order.id, order.latest))
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !orders.is_empty() {
+            steps.push(Step::Ask(Request::OrderReading { stamp, orders }));
+        }
         steps
+    }
+
+    pub(crate) fn today_order_read(
+        &mut self,
+        stamp: u64,
+        order: Result<Vec<postio_model::MessageId>, String>,
+    ) -> Vec<Step> {
+        let Some(today) = self.today.as_ref().filter(|today| today.stamp == stamp) else {
+            return Vec::new();
+        };
+        let Ok(order) = order else {
+            return Vec::new();
+        };
+        let mut held: Vec<_> = today.needs.iter().map(|row| row.message).collect();
+        let mut listed = order.clone();
+        held.sort_unstable();
+        listed.sort_unstable();
+        if order.is_empty() || held != listed {
+            return Vec::new();
+        }
+        let kept = today.position.and_then(|at| self.row_key(at));
+        let today = self.today.as_mut().expect("checked above");
+        today
+            .needs
+            .sort_by_key(|row| order.iter().position(|message| *message == row.message));
+        let position = kept
+            .and_then(|key| self.find_row(&key))
+            .or_else(|| self.today.as_ref().and_then(|today| today.position));
+        if let Some(today) = self.today.as_mut() {
+            today.position = position;
+        }
+        self.draw_today()
+    }
+
+    pub(crate) fn order_reading_read(
+        &mut self,
+        stamp: u64,
+        lines: Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, String>,
+    ) -> Vec<Step> {
+        let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
+            return Vec::new();
+        };
+        let Ok(lines) = lines else {
+            return Vec::new();
+        };
+        today.readings = lines
+            .into_iter()
+            .filter(|(_, words)| !words.arrival.is_empty())
+            .map(|(order, words)| (order, words.arrival))
+            .collect();
+        self.draw_today()
     }
 
     pub(crate) fn today_why_read(
@@ -207,6 +284,7 @@ impl FocusController {
             loaded: today.loaded,
             whys: &today.whys,
             orders: &today.orders,
+            readings: &today.readings,
         })
         .parts
         .into_iter()
@@ -235,6 +313,7 @@ impl FocusController {
             loaded: today.loaded,
             whys: &today.whys,
             orders: &today.orders,
+            readings: &today.readings,
         });
         screen.footer = today::footer(self.bar.keymap());
         vec![Step::Show(Intent::Today(Box::new(screen)))]

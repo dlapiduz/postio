@@ -1933,6 +1933,12 @@ impl Inner {
             Req::TodayWhy(messages) => focus::today_why(self, messages)
                 .await
                 .map_or_else(Resp::Failed, Resp::TodayWhy),
+            Req::TodayOrder(messages) => focus::today_order(self, messages)
+                .await
+                .map_or_else(Resp::Failed, Resp::TodayOrder),
+            Req::OrderReading(orders) => focus::order_reading(self, orders)
+                .await
+                .map_or_else(Resp::Failed, Resp::OrderReading),
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
