@@ -1928,6 +1928,7 @@ impl FocusWindow {
             | CommandId::ContactPopover
             | CommandId::GoToCalendar
             | CommandId::GoToToday
+            | CommandId::DismissOrder
             | CommandId::CalendarPrevious
             | CommandId::CalendarNext
             | CommandId::CalendarToday => {
