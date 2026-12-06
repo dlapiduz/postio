@@ -84,6 +84,7 @@ async fn mod_3_draws_today_in_its_parts_and_selects_the_third_tab() {
     );
     assert_eq!(section, Some(SectionFfi::Today));
     let screen = seen.expect("seen");
+    assert_eq!(screen.title, "Today");
     let parts: Vec<(&str, Vec<&str>, &str)> = screen
         .parts
         .iter()

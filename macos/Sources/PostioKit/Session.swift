@@ -305,6 +305,7 @@ public final class PostioSession {
     public func focusCalendarPick(_ id: String) { inner.focusCalendarPick(id: id) }
 
     public func focusCalendarPickDay(_ day: Int32) { inner.focusCalendarPickDay(day: day) }
+    public func focusTodayPoint(_ index: UInt32) { inner.focusTodayPoint(index: index) }
 
     public func focusQuickAddTyped(_ text: String) { inner.focusQuickAddTyped(text: text) }
 

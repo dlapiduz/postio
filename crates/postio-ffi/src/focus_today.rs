@@ -2,6 +2,7 @@ use crate::focus_surfaces::FocusHintFfi;
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
 pub struct TodayScreenFfi {
+    pub title: String,
     pub parts: Vec<TodayPartFfi>,
     /// `false` until the first read: an empty part shows its sentence only once it is known.
     pub loaded: bool,
@@ -53,6 +54,7 @@ impl From<postio_ui::today::TodayScreen> for TodayScreenFfi {
             })
             .collect();
         TodayScreenFfi {
+            title: postio_ui::today::TITLE.to_owned(),
             parts,
             loaded: screen.loaded,
             footer: screen.footer.into_iter().map(Into::into).collect(),
