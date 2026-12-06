@@ -210,16 +210,16 @@ const ENTRIES: &[Entry] = &[
         kind: "string",
         default: "\"dialog\"",
         description: "Where Enter opens a message in Focus: `dialog`, over the list, or \
-                       `pane`, beside it. A window narrower than 980 px uses the dialog \
-                       whatever this says. F8 switches it.",
+                       `pane`, beside it. A window under 980 px uses the dialog. F8 \
+                       switches it.",
     },
     Entry {
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
         description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, run only when you press the notice's button.",
+                       that list sent: `archive` or `delete`. Either is one undoable action, \
+                       run only on the notice's button.",
     },
     Entry {
         path: "focus.filter.never",
@@ -333,6 +333,12 @@ const ENTRIES: &[Entry] = &[
         description: "Offer an event from a message's prose.",
     },
     Entry {
+        path: "focus.model.contact_from_signature",
+        kind: "boolean",
+        default: "true",
+        description: "Offer contact details from a signature.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -342,8 +348,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.vault.tasks_note",
         kind: "string",
         default: "\"Tasks.md\"",
-        description: "Where a task goes when no project is chosen, relative to the vault and \
-                       inside it.",
+        description: "Where a task goes when no project is chosen, inside the vault.",
     },
     Entry {
         path: "focus.vault.projects",
@@ -410,6 +415,7 @@ like_this = true
 text_recognition = false
 rules_from_words = true
 event_from_prose = true
+contact_from_signature = true
 
 [focus.vault]
 path = \"~/Notes\"

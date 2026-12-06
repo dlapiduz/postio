@@ -474,6 +474,7 @@ pub enum Req {
     DigestLikeThis(MessageId),
     RulesFromWords(String),
     EventFromProse(MessageId),
+    ContactFromSignature(MessageId),
     SaveFilterRules(Vec<ProposedRule>),
     UnsaveFilterRules(Vec<ProposedRule>),
     DigestPreview {
@@ -566,6 +567,13 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// Details of the sender's signature, each quoted from the message and saved only on Return.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ContactProposal {
+    pub details: postio_model::contact_form::SignatureDetails,
+    pub quotes: Vec<String>,
 }
 
 /// What a message's prose proposes, to be saved only on Return; `quote` is the message's own words.
@@ -736,6 +744,7 @@ pub enum Resp {
     DigestLikeThis(Option<LikeThisRule>),
     RulesFromWords(Option<RulesProposal>),
     EventFromProse(Option<EventProposal>),
+    ContactFromSignature(Option<ContactProposal>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),

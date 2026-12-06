@@ -228,6 +228,7 @@ impl Req {
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::RulesFromWords(_) => "RulesFromWords",
             Req::EventFromProse(_) => "EventFromProse",
+            Req::ContactFromSignature(_) => "ContactFromSignature",
             Req::SaveFilterRules(_) => "SaveFilterRules",
             Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
@@ -2143,6 +2144,18 @@ impl Client {
             Req::EventFromProse(message),
             "an event from a message",
             only!(Resp::EventFromProse),
+        )
+        .await
+    }
+
+    pub async fn contact_from_signature(
+        &self,
+        message: MessageId,
+    ) -> Result<Option<crate::protocol::ContactProposal>, StoreError> {
+        self.read(
+            Req::ContactFromSignature(message),
+            "contact details from a signature",
+            only!(Resp::ContactFromSignature),
         )
         .await
     }

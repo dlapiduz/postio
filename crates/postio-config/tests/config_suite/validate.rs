@@ -728,6 +728,25 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
+fn contact_from_signature_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::ContactFromSignature)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}contact_from_signature = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::ContactFromSignature)
+            .is_none()
+    );
+}
+
+#[test]
 fn event_from_prose_is_on_with_a_model_and_can_be_switched_off() {
     let on = check(MODEL).config.expect("a config");
     assert!(

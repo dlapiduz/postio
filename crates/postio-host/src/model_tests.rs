@@ -988,3 +988,83 @@ fn without_the_switch_or_a_model_no_event_is_offered_and_nothing_connects() {
         assert_eq!(runtime.connections(), 0);
     }
 }
+
+const SIGNED: &str = r#"{"details":[
+    {"kind":"name","value":"Tove Lindqvist"},
+    {"kind":"phone","value":"+46 70 123 45 67"}]}"#;
+
+fn a_signed_letter() -> (World, postio_model::MessageId) {
+    let world = World::new();
+    let message = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Thanks!\n\n--\nTove Lindqvist\n+46 70 123 45 67\n",
+        |_| {},
+    );
+    (world, message)
+}
+
+#[test]
+fn a_signature_is_offered_as_details_each_quoted_from_the_message() {
+    let (world, message) = a_signed_letter();
+    let runtime = FakeRuntime::always(Reply::content(SIGNED));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let proposal = world
+        .rt
+        .block_on(client.contact_from_signature(message))
+        .expect("a read")
+        .expect("details");
+
+    assert_eq!(proposal.details.name.as_deref(), Some("Tove Lindqvist"));
+    assert_eq!(proposal.details.phones, ["+46 70 123 45 67"]);
+    assert_eq!(proposal.quotes, ["Tove Lindqvist", "+46 70 123 45 67"]);
+}
+
+#[test]
+fn a_detail_the_message_never_said_offers_nothing() {
+    let (world, message) = a_signed_letter();
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"details":[{"kind":"phone","value":"+46 70 999 99 99"}]}"#,
+    ));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.contact_from_signature(message))
+            .expect("a read"),
+        None
+    );
+}
+
+#[test]
+fn without_the_switch_no_details_are_offered_and_nothing_connects() {
+    let (world, message) = a_signed_letter();
+    let runtime = FakeRuntime::always(Reply::content(SIGNED));
+    focus_with(
+        &world,
+        postio_config::Config::from_toml_str(&format!("{WORDS}contact_from_signature = false\n"))
+            .expect("a config")
+            .focus,
+        &runtime,
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.contact_from_signature(message))
+            .expect("a read"),
+        None
+    );
+    assert_eq!(runtime.connections(), 0);
+}

@@ -82,8 +82,8 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `filtering` | boolean | `true` | Focus files spam and automated updates away as they arrive. `false` stops filing new mail; what is filtered stays. |
-| `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window narrower than 980 px uses the dialog whatever this says. F8 switches it. |
-| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list already sent: `archive` or `delete`. Either is one undoable action, run only when you press the notice's button. |
+| `reading` | string | `"dialog"` | Where Enter opens a message in Focus: `dialog`, over the list, or `pane`, beside it. A window under 980 px uses the dialog. F8 switches it. |
+| `after_unsubscribe` | string | `"archive"` | What the notice after you unsubscribe (M) offers to do with the mail that list sent: `archive` or `delete`. Either is one undoable action, run only on the notice's button. |
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal read them; the macOS app reads none. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
@@ -116,6 +116,7 @@ like_this = true
 text_recognition = false
 rules_from_words = true
 event_from_prose = true
+contact_from_signature = true
 
 [focus.vault]
 path = "~/Notes"
@@ -162,6 +163,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
 | `event_from_prose` | boolean | `true` | Offer an event from a message's prose. |
+| `contact_from_signature` | boolean | `true` | Offer contact details from a signature. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
 
@@ -170,7 +172,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `path` | string | `none (required)` | The Obsidian vault's folder, written from `/` or `~/`. |
-| `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, relative to the vault and inside it. |
+| `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, inside the vault. |
 | `projects` | string | `unset` | A folder of project notes, relative to the vault and inside it, besides the notes whose frontmatter says `type: project`. |
 
 Where Focus captures a message as a task or a note. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder on this computer, or a note or folder named outside it, is reported, and nothing is captured until it is fixed.
