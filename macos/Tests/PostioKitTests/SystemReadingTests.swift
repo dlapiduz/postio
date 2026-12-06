@@ -19,7 +19,7 @@ private func draw(in context: CGContext, height: CGFloat) {
     }
 }
 
-private func png() throws -> Data {
+func invoicePNG() throws -> Data {
     let (width, height) = (800, 300)
     let context = try #require(
         CGContext(
@@ -52,7 +52,7 @@ private func scannedPDF() throws -> Data {
 
 @Suite struct SystemReadingTests {
     @Test func theWordsInAnImageAreRead() throws {
-        let units = SystemReading.recognise(try png(), mimeType: "image/png")
+        let units = SystemReading.recognise(try invoicePNG(), mimeType: "image/png")
         #expect(units.count == 1)
         #expect(units.first?.page == nil)
         let text = units.first?.text ?? ""
