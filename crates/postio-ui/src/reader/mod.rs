@@ -8,4 +8,5 @@ pub mod parts;
 pub mod print;
 pub mod rail;
 pub mod thread;
+pub mod watched;
 pub mod zoom_saves;

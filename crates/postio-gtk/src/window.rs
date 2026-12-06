@@ -7297,6 +7297,10 @@ impl FocusWindow {
                 ),
             );
             app.insert(
+                "focus.reading.warned".to_owned(),
+                serde_json::json!(reading.warned_said()),
+            );
+            app.insert(
                 "focus.reading.new_reply".to_owned(),
                 serde_json::json!(reading.new_reply_up()),
             );
