@@ -9,6 +9,7 @@ pub(crate) mod contacts_move;
 pub(crate) mod digests;
 mod due;
 mod embedding;
+pub(crate) mod event;
 pub(crate) mod filtered;
 mod model;
 mod mute;

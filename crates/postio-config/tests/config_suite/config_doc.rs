@@ -225,8 +225,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filter.never",
         kind: "array of strings",
         default: "[]",
-        description: "Senders Focus never files away: pinned, or restored from Filtered. \
-                       An entry is an address (`ada@example.com`) or a whole domain \
+        description: "Senders Focus never files away. An entry is an address (`ada@example.com`) or a whole domain \
                        (`@example.com`), which covers that domain only.",
     },
     Entry {
@@ -234,8 +233,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one when a kind is dismissed three \
-                       times for the same sender, and undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals for the \
+                       same sender; undo takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -247,8 +246,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.digests.match",
         kind: "array of strings",
         default: "none (required)",
-        description: "Queries in the one search language. The rule holds a message when any \
-                       of them matches it.",
+        description: "Queries in the one search language; any match holds the message.",
     },
     Entry {
         path: "focus.digests.cadence",
@@ -275,8 +273,8 @@ const ENTRIES: &[Entry] = &[
         default: "none (required)",
         description: "Where the model runs, on this computer only: \
                        `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or \
-                       `system`, the operating system's model. Anything else is refused.",
+                       `http://localhost:<port>/v1`, `unix:` and a socket path, or `system`, \
+                       the operating system's model. Anything else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -327,6 +325,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Turn a sentence into filter rules.",
+    },
+    Entry {
+        path: "focus.model.event_from_prose",
+        kind: "boolean",
+        default: "true",
+        description: "Offer an event from a message's prose.",
     },
     Entry {
         path: "focus.vault.path",
@@ -405,6 +409,7 @@ digest_summary = true
 like_this = true
 text_recognition = false
 rules_from_words = true
+event_from_prose = true
 
 [focus.vault]
 path = \"~/Notes\"

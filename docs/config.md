@@ -115,6 +115,7 @@ digest_summary = true
 like_this = true
 text_recognition = false
 rules_from_words = true
+event_from_prose = true
 
 [focus.vault]
 path = "~/Notes"
@@ -126,8 +127,8 @@ projects = "Projects"
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `never` | array of strings | `[]` | Senders Focus never files away: pinned, or restored from Filtered. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
-| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one when a kind is dismissed three times for the same sender, and undo takes it back. |
+| `never` | array of strings | `[]` | Senders Focus never files away. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
+| `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals for the same sender; undo takes it back. |
 
 Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
 
@@ -136,7 +137,7 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `name` | string | `none (required)` | What the digest row and the rules list call it. Unique among the rules. |
-| `match` | array of strings | `none (required)` | Queries in the one search language. The rule holds a message when any of them matches it. |
+| `match` | array of strings | `none (required)` | Queries in the one search language; any match holds the message. |
 | `cadence` | string | `none (required)` | `daily`, `weekly` or `monthly`. |
 | `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
@@ -151,7 +152,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket path, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
@@ -160,6 +161,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
+| `event_from_prose` | boolean | `true` | Offer an event from a message's prose. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
 

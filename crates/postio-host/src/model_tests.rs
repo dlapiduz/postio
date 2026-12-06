@@ -899,3 +899,92 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         "the query was embedded once and then remembered"
     );
 }
+
+const MEETING: &str = "Can we meet Thursday at 3 at the harbour cafe?";
+
+fn proposing(day: &str, quote: &str) -> String {
+    format!(
+        r#"{{"kind":"event","title":"Coffee with Tove","day":"{day}","start":"15:00","end":"","location":"the harbour cafe","quote":"{quote}"}}"#
+    )
+}
+
+fn a_meeting() -> (World, postio_model::MessageId, jiff::civil::Date) {
+    let world = World::new();
+    let sent = saturday_noon();
+    let message = letter_from_tove(&world, sent, &format!("Hi,\n\n{MEETING}\n\nTove"), |_| {});
+    let day = sent
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .date()
+        .tomorrow()
+        .expect("a day");
+    (world, message, day)
+}
+
+#[test]
+fn a_meeting_in_the_prose_is_offered_as_an_event_with_the_words_it_came_from() {
+    let (world, message, day) = a_meeting();
+    let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), MEETING)));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let proposal = world
+        .rt
+        .block_on(client.event_from_prose(message))
+        .expect("a read")
+        .expect("an event");
+
+    assert_eq!(proposal.title, "Coffee with Tove");
+    assert_eq!(proposal.day, day);
+    assert_eq!(proposal.start, Some(jiff::civil::time(15, 0, 0, 0)));
+    assert_eq!(proposal.quote, MEETING, "the message's own words");
+    assert!(runtime.requests()[0].data().contains(MEETING));
+}
+
+#[test]
+fn a_quote_the_message_never_said_offers_no_event() {
+    let (world, message, day) = a_meeting();
+    let runtime = FakeRuntime::always(Reply::content(proposing(
+        &day.to_string(),
+        "Let us have coffee on Thursday at three",
+    )));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.event_from_prose(message))
+            .expect("a read"),
+        None
+    );
+}
+
+#[test]
+fn without_the_switch_or_a_model_no_event_is_offered_and_nothing_connects() {
+    for config in [
+        FocusConfig::default(),
+        postio_config::Config::from_toml_str(&format!("{WORDS}event_from_prose = false\n"))
+            .expect("a config")
+            .focus,
+    ] {
+        let (world, message, day) = a_meeting();
+        let runtime = FakeRuntime::always(Reply::content(proposing(&day.to_string(), MEETING)));
+        focus_with(&world, config, &runtime);
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        assert_eq!(
+            world
+                .rt
+                .block_on(client.event_from_prose(message))
+                .expect("a read"),
+            None
+        );
+        assert_eq!(runtime.connections(), 0);
+    }
+}

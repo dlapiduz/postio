@@ -8,6 +8,7 @@
 
 mod client;
 pub mod evaluation;
+mod event_from_prose;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 mod filing;
@@ -21,6 +22,7 @@ mod translate;
 mod transport;
 
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
+pub use event_from_prose::{EventFromProse, ProposedEvent};
 pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;

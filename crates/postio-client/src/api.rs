@@ -227,6 +227,7 @@ impl Req {
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::RulesFromWords(_) => "RulesFromWords",
+            Req::EventFromProse(_) => "EventFromProse",
             Req::SaveFilterRules(_) => "SaveFilterRules",
             Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
@@ -2130,6 +2131,18 @@ impl Client {
             Req::RulesFromWords(sentence.to_owned()),
             "rules from a sentence",
             only!(Resp::RulesFromWords),
+        )
+        .await
+    }
+
+    pub async fn event_from_prose(
+        &self,
+        message: MessageId,
+    ) -> Result<Option<crate::protocol::EventProposal>, StoreError> {
+        self.read(
+            Req::EventFromProse(message),
+            "an event from a message",
+            only!(Resp::EventFromProse),
         )
         .await
     }

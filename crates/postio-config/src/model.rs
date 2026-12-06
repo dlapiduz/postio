@@ -34,6 +34,8 @@ pub struct FocusModel {
     pub text_recognition: bool,
     #[serde(default = "crate::yes")]
     pub rules_from_words: bool,
+    #[serde(default = "crate::yes")]
+    pub event_from_prose: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -44,14 +46,16 @@ pub enum ModelFeature {
     DigestSummary,
     LikeThis,
     RulesFromWords,
+    EventFromProse,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 4] = [
+    pub const ALL: [ModelFeature; 5] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::RulesFromWords,
+        ModelFeature::EventFromProse,
     ];
 }
 
@@ -69,6 +73,7 @@ impl FocusModel {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::RulesFromWords => self.rules_from_words,
+            ModelFeature::EventFromProse => self.event_from_prose,
         }
     }
 

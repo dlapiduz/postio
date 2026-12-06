@@ -473,6 +473,7 @@ pub enum Req {
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     RulesFromWords(String),
+    EventFromProse(MessageId),
     SaveFilterRules(Vec<ProposedRule>),
     UnsaveFilterRules(Vec<ProposedRule>),
     DigestPreview {
@@ -565,6 +566,17 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// What a message's prose proposes, to be saved only on Return; `quote` is the message's own words.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EventProposal {
+    pub title: String,
+    pub day: jiff::civil::Date,
+    pub start: Option<jiff::civil::Time>,
+    pub end: Option<jiff::civil::Time>,
+    pub location: String,
+    pub quote: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -723,6 +735,7 @@ pub enum Resp {
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
     RulesFromWords(Option<RulesProposal>),
+    EventFromProse(Option<EventProposal>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
