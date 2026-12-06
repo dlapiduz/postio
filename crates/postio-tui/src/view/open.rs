@@ -619,6 +619,23 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
     if let Some((line, at)) = closing_fold {
         rows.push(line, at, Vec::new());
     }
+    if let Some((_, earlier)) = app
+        .open_earlier()
+        .filter(|(message, _)| *message == member.id)
+    {
+        rows.blank();
+        rows.plain(Line::styled(earlier.heading, theme.style(Role::Dim)));
+        for row in &earlier.rows {
+            let line = format!("{} \u{b7} {} \u{b7} {}", row.subject, row.from, row.when);
+            rows.plain(Line::styled(
+                fit(
+                    &SafeText::new(&line).as_str().to_owned(),
+                    usize::from(width),
+                ),
+                text,
+            ));
+        }
+    }
     if let Some(find) = app.find() {
         let text: Vec<String> = rows.lines.iter().map(|row| row.line.to_string()).collect();
         let found = postio_ui::find::matches(&text, find.query());
@@ -1438,6 +1455,58 @@ mod tests {
         assert!(
             drawn.contains("▸ 2 quoted lines"),
             "the fold line:\n{drawn}"
+        );
+    }
+
+    fn earlier_thread(id: i64, subject: &str) -> postio_model::listing::MessageSummary {
+        postio_model::listing::MessageSummary {
+            id: MessageId::new(id),
+            thread: None,
+            from: Some(EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")),
+            subject: Some(subject.to_owned()),
+            preview: None,
+            received_at: jiff::Timestamp::from_second(1_700_000_000).unwrap(),
+            seen: true,
+            flagged: false,
+            answered: false,
+            send_state: None,
+            send_at: None,
+            has_attachments: false,
+            thread_count: 1,
+            to: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn earlier_about_this_lists_the_nearest_threads_under_the_body_and_only_when_there_are_some() {
+        let mut app = opened((120, 36));
+        let bare = screen(120, 36, &app);
+        assert!(!bare.contains("Earlier about this"), "{bare}");
+
+        update(
+            &mut app,
+            Input::Earlier {
+                message: MessageId::new(6),
+                found: vec![earlier_thread(41, "Harbor lease renewal")],
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        let text = reader(&drawn);
+        let heading = text
+            .iter()
+            .position(|line| line.contains("Earlier about this"))
+            .unwrap_or_else(|| panic!("the section is missing:\n{drawn}"));
+        assert!(
+            text[heading + 1].contains("Harbor lease renewal")
+                && text[heading + 1].contains("Ada Lovelace"),
+            "{drawn}"
+        );
+        assert!(
+            text.iter()
+                .position(|line| line.contains("Hi all,"))
+                .unwrap()
+                < heading,
+            "under the body:\n{drawn}"
         );
     }
 

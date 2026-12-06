@@ -1146,6 +1146,9 @@ fn perform(
                         Err(error) => Err(error),
                     };
                     let _ = inputs.send(Input::Body { message, answer }).await;
+                    if let Ok(found) = client.earlier_about(message).await {
+                        let _ = inputs.send(Input::Earlier { message, found }).await;
+                    }
                 });
             }
             Effect::Ask(ask) => {

@@ -30,10 +30,11 @@ pub enum Seed {
     Proposal,
     FirstSync,
     LeftInFlagged,
+    Earlier,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 17] = [
+    pub const ALL: [Seed; 18] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -51,6 +52,7 @@ impl Seed {
         Seed::Proposal,
         Seed::FirstSync,
         Seed::LeftInFlagged,
+        Seed::Earlier,
     ];
 
     pub fn id(self) -> &'static str {
@@ -72,6 +74,7 @@ impl Seed {
             Seed::Proposal => "proposal",
             Seed::FirstSync => "first-sync",
             Seed::LeftInFlagged => "left-in-flagged",
+            Seed::Earlier => "earlier",
         }
     }
 
@@ -114,7 +117,8 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::Source
         | Seed::Signed
         | Seed::Proposal
-        | Seed::LeftInFlagged => {
+        | Seed::LeftInFlagged
+        | Seed::Earlier => {
             let (database, account) = demo().await;
             match seed {
                 Seed::LeftInFlagged => {
@@ -127,6 +131,7 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
                         .await
                         .expect("the place is kept");
                 }
+                Seed::Earlier => embed_demo(&database).await,
                 Seed::LongNewsletter => treatment_demo(&database, account, "30").await,
                 Seed::Source => {
                     source_demo(&database, account, SOURCE).await;
@@ -559,6 +564,32 @@ fn digest_day() -> String {
 
 /// The rule comes due on the demo's own day, 16:00, so the delivery the seed makes and the row's
 /// "came due" agree.
+/// The embedding model the `earlier` seed's vectors were made by and its config names.
+pub const EARLIER_MODEL: &str = "demo-embedder";
+
+pub fn earlier_config() -> String {
+    format!(
+        "{}\n[focus.model]\nendpoint = \"http://127.0.0.1:9/v1\"\nmodel = \"demo\"\nneeds_action = false\n\
+embedding_model = \"{EARLIER_MODEL}\"\nsemantic_search = true\n",
+        config()
+    )
+}
+
+async fn embed_demo(database: &Store) {
+    let connection = database.connect().await.expect("a connection");
+    let messages = MessageRepository::new(&connection);
+    let vectors = postio_storage::repository::EmbeddingRepository::new(&connection);
+    for id in 1..=200_i64 {
+        let id = MessageId::new(id);
+        if messages.get(id).await.ok().flatten().is_some() {
+            vectors
+                .store(id, EARLIER_MODEL, &[1.0, id.get() as f32 * 0.01])
+                .await
+                .expect("a vector");
+        }
+    }
+}
+
 pub fn config() -> String {
     let day = digest_day().to_lowercase();
     format!(

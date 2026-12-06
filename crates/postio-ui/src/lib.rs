@@ -24,6 +24,7 @@ pub mod contacts_view;
 pub mod conversation;
 pub mod digest;
 pub mod dwell;
+pub mod earlier;
 pub mod editor;
 pub mod filtered;
 pub mod filtering;

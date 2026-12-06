@@ -65,6 +65,7 @@ pub(super) struct Open {
     pub holds: u64,
     pub place: (u32, u32),
     pub thread: Thread,
+    pub earlier: Option<(MessageId, postio_ui::earlier::EarlierView)>,
 }
 
 /// A body read within one frame (16 ms) is painted once with it; a slow read is painted without it.
@@ -493,6 +494,16 @@ impl App {
             // The rest are said only for a message with no thread to step through.
             _ => Vec::new(),
         }
+    }
+
+    pub(super) fn earlier_read(
+        &mut self,
+        message: MessageId,
+        found: &[postio_model::listing::MessageSummary],
+    ) -> Vec<Effect> {
+        self.open.earlier =
+            postio_ui::earlier::view(found, postio_ui::clock::now()).map(|view| (message, view));
+        vec![Effect::Redraw]
     }
 
     pub(super) fn addressed(

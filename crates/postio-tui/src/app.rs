@@ -89,6 +89,10 @@ pub enum Input {
         message: postio_model::MessageId,
         answer: Result<postio_client::protocol::Body, String>,
     },
+    Earlier {
+        message: postio_model::MessageId,
+        found: Vec<postio_model::listing::MessageSummary>,
+    },
     Answer(crate::ask::Answer),
     Unsubscribed {
         message: postio_model::MessageId,
@@ -2947,6 +2951,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             }
             app.show(message, answer)
         }
+        Input::Earlier { message, found } => app.earlier_read(message, &found),
         Input::Settled { generation } => app.settled(generation),
         Input::Newer(read) => app.newer_read(read),
     };

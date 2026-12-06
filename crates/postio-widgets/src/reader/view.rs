@@ -51,6 +51,7 @@ type UnsubscribeHandler = Box<dyn Fn(&str)>;
 pub struct Reader {
     container: gtk::Box,
     under_header: gtk::Box,
+    below: gtk::Box,
     view: crate::body_view::BodyView,
     scroller: gtk::ScrolledWindow,
     body: gtk::Overlay,
@@ -220,9 +221,13 @@ impl Reader {
         container.append(find.widget());
         container.append(&body);
         container.append(&chips.widget());
+        let below = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        below.set_visible(false);
+        container.append(&below);
         let reader = Reader {
             container,
             under_header,
+            below,
             view,
             scroller,
             body,
@@ -850,6 +855,32 @@ impl Reader {
 
     pub fn connect_rendered(&self, handler: impl Fn(HeldBack) + 'static) {
         self.rendered.borrow_mut().push(Box::new(handler));
+    }
+
+    pub fn below_said(&self) -> Vec<String> {
+        let mut said = Vec::new();
+        let mut child = self.below.first_child();
+        while let Some(section) = child {
+            let mut line = section.first_child();
+            while let Some(label) = line {
+                if let Some(label) = label.downcast_ref::<gtk::Label>() {
+                    said.push(label.text().to_string());
+                }
+                line = label.next_sibling();
+            }
+            child = section.next_sibling();
+        }
+        said
+    }
+
+    pub fn set_below(&self, widget: Option<&gtk::Widget>) {
+        while let Some(child) = self.below.first_child() {
+            self.below.remove(&child);
+        }
+        if let Some(widget) = widget {
+            self.below.append(widget);
+        }
+        self.below.set_visible(widget.is_some());
     }
 
     pub fn set_under_header(&self, widget: Option<&gtk::Widget>) {

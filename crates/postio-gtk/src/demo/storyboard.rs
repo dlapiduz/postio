@@ -516,6 +516,7 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
+        None if seed == Seed::Earlier => postio_demo::earlier_config(),
         None => super::config(),
     };
     let config = if seed == Seed::Proposal {

@@ -1,0 +1,20 @@
+# Other conversations about the same thing are listed under the open message
+# (specs/018-ai-assistance T030).
+#
+# The demo store holds a meaning for every message and semantic search is on,
+# so opening a message lists the nearest other threads beneath its words, a
+# line each, under a quiet heading. Nothing is pressed for it and the
+# keyboard stays on the message.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance" }
+proof  = "base"
+seed   = "earlier"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader", app.focus.reading.earlier = "shown" } }
+check   = { view = "reader", keyboard.region = "reader", app.focus.reading.earlier = "shown" }
+expect  = "Under the open message's words a quiet heading, Earlier about this, lists a few other conversations, one line each with subject, sender and when; the message itself is unchanged and the keyboard is still on it."

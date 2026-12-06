@@ -1487,6 +1487,23 @@ impl OpenMessage {
                 reader.show_absent(postio_ui::reader::document::Absent::Missing);
                 return;
             };
+            reader.set_below(None);
+            {
+                let (client, reader, current) =
+                    (client.clone(), reader.clone(), Rc::clone(&current));
+                glib::spawn_future_local(async move {
+                    // POSTIO-GLIB-SAFE: as the reading's.
+                    let Ok(found) = client.earlier_about(message).await else {
+                        return;
+                    };
+                    if current.get() != generation {
+                        return;
+                    }
+                    let section = postio_ui::earlier::view(&found, postio_ui::clock::now())
+                        .map(|view| crate::earlier::section(&view));
+                    reader.set_below(section.as_ref().map(|section| section.upcast_ref()));
+                });
+            }
             if let Some(row) = reading.row.as_deref() {
                 let account = accounts
                     .iter()
