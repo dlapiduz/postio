@@ -1930,6 +1930,9 @@ impl Inner {
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),
+            Req::EmbeddingProgress => focus::embedding_progress(self)
+                .await
+                .map_or_else(Resp::Failed, Resp::EmbeddingProgress),
             Req::Surfaced => focus::surfaced(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::Surfaced),

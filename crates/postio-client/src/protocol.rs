@@ -468,6 +468,7 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    EmbeddingProgress,
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     DigestPreview {
@@ -677,6 +678,7 @@ pub enum Resp {
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),

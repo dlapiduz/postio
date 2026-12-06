@@ -1,14 +1,9 @@
+use postio_model::embedding::EmbeddingProgress;
 use postio_model::ids::{AccountId, MessageId};
 
 use crate::error::Result;
 use crate::sql::{self, RowExt as _, bind};
 use crate::store::Connection;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct EmbeddingProgress {
-    pub embedded: u64,
-    pub total: u64,
-}
 
 #[derive(Debug)]
 pub struct EmbeddingRepository<'a> {
@@ -93,6 +88,18 @@ impl<'a> EmbeddingRepository<'a> {
             embedded: u64::try_from(embedded).unwrap_or_default(),
             total: u64::try_from(total).unwrap_or_default(),
         })
+    }
+
+    /// `None` asks whether any vector exists at all.
+    pub async fn any_not_of(&self, model: Option<&str>) -> Result<bool> {
+        let found: Option<i64> = sql::first(
+            self.connection,
+            "SELECT 1 FROM message_embeddings WHERE ?1 IS NULL OR model <> ?1 LIMIT 1",
+            [model],
+            |row| row.col(0),
+        )
+        .await?;
+        Ok(found.is_some())
     }
 
     pub async fn delete_not_of(&self, model: &str) -> Result<u64> {

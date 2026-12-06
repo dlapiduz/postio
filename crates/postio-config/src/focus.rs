@@ -342,6 +342,10 @@ impl FocusConfig {
         model.usable().ok()
     }
 
+    pub fn embedding(&self) -> Option<(crate::model::ModelEndpoint, &str)> {
+        self.model.as_ref()?.embedding()
+    }
+
     /// A rule validation reports is left out and the others still apply (ADR 0008 Q6). Whether each
     /// query reads in full is for the parser to say (`postio_ui::digest`), since this crate keeps
     /// queries as text.

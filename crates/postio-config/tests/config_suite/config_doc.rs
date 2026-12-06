@@ -306,6 +306,21 @@ const ENTRIES: &[Entry] = &[
         description: "Offer \"Digest mail like this\", which asks the model for a rule.",
     },
     Entry {
+        path: "focus.model.semantic_search",
+        kind: "boolean",
+        default: "false",
+        description: "Compute an embedding of each message in the background, so a search also \
+                       finds mail by meaning. Full-text hits are always kept. Off until you \
+                       switch it on; turning it off deletes the embeddings.",
+    },
+    Entry {
+        path: "focus.model.embedding_model",
+        kind: "string",
+        default: "none",
+        description: "The runtime's embedding model, served at `/embeddings`. Changing it \
+                       deletes the old embeddings.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -380,6 +395,8 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+semantic_search = false
+embedding_model = \"an-embedder\"
 
 [focus.vault]
 path = \"~/Notes\"

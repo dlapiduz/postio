@@ -101,7 +101,7 @@ maintainer's decision (FR-071).
   768 dimensions; verdict appended to R3.
 - [x] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
 - [x] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
-- [ ] T023 Host: the embedding backfill job, throttled like body backfill,
+- [x] T023 Host: the embedding backfill job, throttled like body backfill,
   with progress in Settings; deletion with the switch or a new model.
 - [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.

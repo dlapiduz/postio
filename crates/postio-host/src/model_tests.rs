@@ -498,3 +498,86 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert_eq!(marker.source, MarkerSource::Detector);
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
+
+fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
+    let switch = on.map_or_else(String::new, |on| format!("semantic_search = {on}\n"));
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\nembedding_model = \"{embedder}\"\n{switch}"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn vectors_of(world: &World, model: &str) -> u64 {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::EmbeddingRepository::new(&connection)
+            .count(model)
+            .await
+            .expect("a count")
+    })
+}
+
+#[test]
+fn semantic_search_embeds_what_a_person_wrote_and_nothing_before_it_is_switched_on() {
+    let world = World::new();
+    letter_from_tove(
+        &world,
+        saturday_noon(),
+        &format!("{APPROVE}\n\nOn Friday, Ada wrote:\n> the quoted lease terms"),
+        |_| {},
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, 0.25, -1.0]));
+
+    focus_with(&world, searching(None, "an-embedder"), &runtime);
+    world.rt.block_on(async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    });
+    assert_eq!(
+        runtime.connections(),
+        0,
+        "a background feature is off until switched on"
+    );
+    assert_eq!(vectors_of(&world, "an-embedder"), 0);
+
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    eventually(&world, || {
+        (vectors_of(&world, "an-embedder") == 1).then_some(())
+    });
+    let asked = runtime.requests();
+    assert_eq!(asked[0].path, "/v1/embeddings");
+    assert_eq!(asked[0].body["model"], "an-embedder");
+    let input = asked[0].body["input"].as_str().expect("text");
+    assert!(input.starts_with("Q3 approvals\n"), "{input}");
+    assert!(input.contains(APPROVE), "{input}");
+    assert!(!input.contains("quoted lease"), "own words only: {input}");
+
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let progress = world
+        .rt
+        .block_on(client.embedding_progress())
+        .expect("progress");
+    assert_eq!(progress.embedded, 1);
+    assert!(progress.total >= progress.embedded, "{progress:?}");
+}
+
+#[test]
+fn a_new_embedding_model_or_the_switch_off_deletes_what_the_old_one_made() {
+    let world = World::new();
+    letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+
+    focus_with(&world, searching(Some(true), "first"), &runtime);
+    eventually(&world, || (vectors_of(&world, "first") == 1).then_some(()));
+
+    focus_with(&world, searching(Some(true), "second"), &runtime);
+    eventually(&world, || {
+        (vectors_of(&world, "second") == 1 && vectors_of(&world, "first") == 0).then_some(())
+    });
+
+    focus_with(&world, searching(Some(false), "second"), &runtime);
+    eventually(&world, || (vectors_of(&world, "second") == 0).then_some(()));
+}
