@@ -1,0 +1,13 @@
+From: Harbor Goods <orders@harbor.example.test>
+To: Ada Norwood <ada@example.com>
+Subject: Your order #100517 has been cancelled
+Date: Wed, 10 Jun 2026 11:20:00 +0000
+Message-ID: <cancel-100517@harbor.example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+We have cancelled your order.
+
+Order number: 100517
+Your card was not charged.

@@ -23,7 +23,7 @@ the maintainer chooses them.
 
 ## Slice A: orders data (US2)
 
-- [ ] T001 [P] Corpus fixtures for one order's life: confirmation, shipped,
+- [x] T001 [P] Corpus fixtures for one order's life: confirmation, shipped,
   out for delivery, delivered; a cancelled order; two merchants with the same
   number (`/add-fixture`).
 - [ ] T002 `postio-classify/data/orders.toml`: phrases to status and number
