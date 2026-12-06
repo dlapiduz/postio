@@ -3147,7 +3147,7 @@ mod dropdown {
         }
     }
 
-    fn ask_section<'a>(view: &'a DropdownView) -> Option<&'a postio_focus::DropdownSection> {
+    fn ask_section(view: &DropdownView) -> Option<&postio_focus::DropdownSection> {
         view.sections.iter().find(|section| {
             section
                 .rows
