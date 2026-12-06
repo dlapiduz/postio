@@ -826,3 +826,25 @@ fn nothing_is_described_off_this_machine_off_a_non_image_or_where_the_model_sees
         assert_eq!(runtime.connections(), 0);
     }
 }
+
+#[test]
+fn the_mac_s_model_is_handed_the_picture_only_if_it_says_it_takes_one() {
+    for (sees, expected) in [(true, Some("A harbor.")), (false, None)] {
+        let world = World::new();
+        let picture = an_attachment(&world, "image/png", Some(b"\x89PNGfake"));
+        let system = FakeSystemModel::always(Ok(r#"{"description":"A harbor."}"#.to_owned()))
+            .taking_images(sees);
+        on_the_system(&world, on_the_system_model(false), Some(&system));
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        let said = world
+            .rt
+            .block_on(client.describe_image(picture))
+            .expect("a read");
+
+        assert_eq!(said.as_deref(), expected);
+        assert_eq!(system.asks().len(), usize::from(sees));
+    }
+}
