@@ -33,7 +33,7 @@ pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied
 pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_progress};
 pub(crate) use query_suggestion::suggest_query;
 pub(crate) use rules::like_this;
-pub(crate) use summary::digest_summary;
+pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;
 pub(crate) use thread_summary::{last_model_input, thread_summary};
 

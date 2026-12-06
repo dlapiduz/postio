@@ -7,6 +7,7 @@
 //! and nothing connects anywhere.
 
 mod answer;
+mod attachment_summary;
 mod client;
 pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
@@ -15,6 +16,7 @@ mod filing;
 mod like_this;
 mod needs_action;
 mod query_suggestion;
+mod reply_suggester;
 mod schema;
 mod summary;
 mod system;
@@ -23,11 +25,13 @@ mod translate;
 mod transport;
 
 pub use answer::{ANSWER_KINDS, Answerer};
+pub use attachment_summary::{AttachmentSummariser, MAX_PASSAGES, PASSAGE_CHARS, Passage};
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
 pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
 pub use query_suggestion::{QuerySuggester, Vocabulary};
+pub use reply_suggester::{MAX_PARAGRAPHS, ReplySuggester, Thread};
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemModel, SystemRefusal};

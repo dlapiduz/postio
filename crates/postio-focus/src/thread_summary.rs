@@ -124,7 +124,7 @@ impl FocusController {
                 window.passage = true;
                 cited = true;
             }
-            // A passage opened from the brief has nothing behind it: Back leaves the message too.
+            // Nothing is behind a passage opened from the brief: Back leaves the message.
             CommandId::Back if window.from_brief => return None,
             CommandId::Back if window.passage => {
                 window.passage = false;

@@ -112,7 +112,8 @@ impl Models {
             | ModelFeature::ThreadSummary
             | ModelFeature::QuerySuggestion
             | ModelFeature::AskMail
-            | ModelFeature::CatchUp => None,
+            | ModelFeature::CatchUp
+            | ModelFeature::AttachmentSummary => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())

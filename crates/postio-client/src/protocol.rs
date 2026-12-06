@@ -480,6 +480,7 @@ pub enum Req {
         saved: Vec<String>,
         stamp: u64,
     },
+    AttachmentSummary(postio_model::ids::AttachmentId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
@@ -756,6 +757,7 @@ pub enum Resp {
     SuggestedQuery(Option<String>),
     AskedMail(AskedMail),
     CaughtUp(CatchUpReply),
+    AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

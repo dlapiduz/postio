@@ -162,7 +162,7 @@ pub(crate) fn plain(text: &str) -> String {
         .join(" ")
 }
 
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

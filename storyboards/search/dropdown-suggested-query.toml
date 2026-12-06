@@ -8,6 +8,7 @@
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/018-ai-assistance US4" }
 seed   = "search"
+vary   = { summaries = ["on"] }
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }

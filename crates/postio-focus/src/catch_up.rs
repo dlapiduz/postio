@@ -249,11 +249,4 @@ impl FocusController {
             },
         ))))]
     }
-
-    pub(crate) fn brief_reply(&mut self, reply: Reply) -> Vec<Step> {
-        match reply {
-            Reply::CaughtUp { stamp, answer } => self.caught_up(stamp, answer),
-            _ => Vec::new(),
-        }
-    }
 }

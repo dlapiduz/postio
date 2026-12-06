@@ -13,6 +13,7 @@
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/018-ai-assistance US1" }
 seed   = "threads"
+vary   = { summaries = ["on"] }
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }

@@ -110,6 +110,7 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("summaries", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -148,7 +149,7 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 23] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -159,6 +160,7 @@ impl Preset {
         Preset::Settings(Section::Privacy),
         Preset::Settings(Section::ConfigFile),
         Preset::Settings(Section::Agents),
+        Preset::Settings(Section::Model),
         Preset::AccountForm,
         Preset::SignatureEditor,
         Preset::AccountWeights,
@@ -185,6 +187,7 @@ impl Preset {
             Preset::Settings(Section::Privacy) => "settings/privacy",
             Preset::Settings(Section::ConfigFile) => "settings/configfile",
             Preset::Settings(Section::Agents) => "settings/agents",
+            Preset::Settings(Section::Model) => "settings/model",
             Preset::Settings(_) => "settings",
             Preset::AccountForm => "settings/account-form",
             Preset::SignatureEditor => "settings/signature-editor",
@@ -497,6 +500,7 @@ async fn acting(
     hold_body: bool,
     vault: bool,
     reuse_seed: bool,
+    summaries: bool,
 ) -> Result<Started, String> {
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -518,7 +522,11 @@ async fn acting(
         ),
         None => super::config(),
     };
-    let config = format!("{config}{}", super::DEMO_MODEL);
+    let config = if summaries {
+        format!("{config}{}", super::DEMO_MODEL)
+    } else {
+        config
+    };
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
     } else {
@@ -1219,7 +1227,11 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
+    let summaries = options
+        .variant
+        .get("summaries")
+        .is_some_and(|on| on == "on");
+    let started = match acting(base, size, &board.name, hold_body, vault, false, summaries).await {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1602,7 +1614,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true)
+    let started = acting(seed, size, "every-command", false, false, true, false)
         .await
         .ok()?;
     deliver::drain();
