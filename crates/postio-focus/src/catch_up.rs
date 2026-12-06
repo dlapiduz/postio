@@ -9,7 +9,7 @@ use crate::bar::Hit;
 use crate::cursor::Rows;
 use crate::feed::Step;
 use crate::thread_summary::{ThreadSummaryBody, ThreadSummaryView};
-use crate::{FocusController, Intent, Reply, Request};
+use crate::{FocusController, Intent, Request};
 
 #[derive(Debug)]
 pub(crate) struct Brief {
