@@ -708,7 +708,10 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
         let Some(postio_config::ModelSource::Runtime { endpoint, model }) =
             config.focus.model_for(feature)
         else {
@@ -725,6 +728,17 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
     assert!(off.focus.model_for(NeedsAction).is_none());
     assert!(off.focus.model_for(LikeThis).is_none());
     assert!(off.focus.model_for(DigestSummary).is_some());
+}
+
+#[test]
+fn filing_by_the_model_is_off_until_switched_on() {
+    use postio_config::ModelFeature::Filing;
+    let off = check(MODEL).config.expect("a config");
+    assert!(off.focus.model_for(Filing).is_none());
+    let on = check(&format!("{MODEL}filing = true\n"))
+        .config
+        .expect("a config");
+    assert!(on.focus.model_for(Filing).is_some());
 }
 
 #[test]
@@ -806,7 +820,10 @@ fn system_names_the_operating_systems_model_and_needs_no_model_name() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
         assert_eq!(
             config.focus.model_for(feature),
             Some(postio_config::ModelSource::System),

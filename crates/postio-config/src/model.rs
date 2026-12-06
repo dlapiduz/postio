@@ -32,6 +32,8 @@ pub struct FocusModel {
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub filing: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -41,13 +43,15 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    Filing,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 3] = [
+    pub const ALL: [ModelFeature; 4] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::Filing,
     ];
 }
 
@@ -64,6 +68,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::Filing => self.filing,
         }
     }
 
