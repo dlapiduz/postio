@@ -60,6 +60,7 @@ mod settings;
 mod stack;
 mod system_model;
 mod system_reader;
+mod translator;
 mod trust;
 mod unsubscribe;
 
@@ -249,6 +250,7 @@ pub use settings::{
 pub use system_model::evaluate_needs_action;
 pub use system_model::{EvaluationFfi, SystemModelError, SystemModelFfi, TallyFfi};
 pub use system_reader::{RecognisedUnit, SystemReaderFfi};
+pub use translator::{TranslationFfi, TranslatorFfi};
 pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};
 

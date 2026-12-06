@@ -15,6 +15,7 @@ mod needs_action;
 mod schema;
 mod summary;
 mod system;
+mod translate;
 mod transport;
 
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
@@ -23,6 +24,7 @@ pub use needs_action::NeedsActionModel;
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemModel, SystemRefusal};
+pub use translate::{Translation, Translator, Untranslated, translate};
 pub use transport::{LocalTransport, Stream, TIMEOUT, Transport};
 
 #[cfg(test)]

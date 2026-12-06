@@ -71,6 +71,7 @@ pub struct SessionOptions {
     secrets: Option<Arc<dyn postio_account::secret::SecretStore>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
     system_reader: Option<Arc<dyn postio_extract::SystemReader>>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
     #[cfg(feature = "testing")]
     in_memory: bool,
     #[cfg(feature = "testing")]
@@ -114,6 +115,7 @@ impl SessionOptions {
             secrets: None,
             system_model: None,
             system_reader: None,
+            translator: None,
             #[cfg(feature = "testing")]
             in_memory: false,
             #[cfg(feature = "testing")]
@@ -145,6 +147,11 @@ impl SessionOptions {
 
     pub fn with_system_reader(mut self, reader: Arc<dyn postio_extract::SystemReader>) -> Self {
         self.system_reader = Some(reader);
+        self
+    }
+
+    pub fn with_translator_ffi(mut self, translator: Arc<dyn crate::TranslatorFfi>) -> Self {
+        self.translator = Some(Arc::new(crate::translator::Provided(translator)));
         self
     }
 
@@ -589,6 +596,7 @@ pub struct Session {
     link: Mutex<Option<Link>>,
     /// The verbs the host answers. A command outside them is not sent.
     wired: Vec<postio_core::CommandId>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
     /// The store's owner, in this process (ADR 0041), kept alive as long as the session: dropping
     /// it stops the runtime,
     /// unless the caller supplied its own.
@@ -622,6 +630,7 @@ impl Session {
         store_path: Option<String>,
         system_model: Option<Arc<dyn crate::SystemModelFfi>>,
         system_reader: Option<Arc<dyn crate::SystemReaderFfi>>,
+        translator: Option<Arc<dyn crate::TranslatorFfi>>,
     ) -> Result<Arc<Self>, SessionError> {
         let mut options = match store_path {
             Some(path) => SessionOptions::at(path),
@@ -632,6 +641,9 @@ impl Session {
         }
         if let Some(reader) = system_reader {
             options = options.with_system_reader(Arc::new(crate::system_reader::Provided(reader)));
+        }
+        if let Some(translator) = translator {
+            options = options.with_translator_ffi(translator);
         }
         Self::open(options)
     }
@@ -1513,6 +1525,7 @@ impl Session {
         let caller = options.bridge;
         let system_model = options.system_model;
         let system_reader = options.system_reader;
+        let translator = options.translator;
 
         #[cfg(feature = "testing")]
         if options.in_memory {
@@ -1637,6 +1650,7 @@ impl Session {
                 events,
                 link: Mutex::new(Some(link)),
                 wired: host.wired(),
+                translator: translator.clone(),
                 _focus: engage_focus(
                     &host,
                     &config.focus,
@@ -1741,6 +1755,7 @@ impl Session {
             events,
             link: Mutex::new(Some(link)),
             wired: host.wired(),
+            translator,
             _focus: engage_focus(&host, &focus_config, &source, &allow_list_at, system_model),
             focus_config: Mutex::new(focus_config.clone()),
             notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
@@ -1956,6 +1971,46 @@ impl Session {
         };
 
         crate::MessageFactsFfi { offer, recipients }
+    }
+
+    /// Whether "Translate" is offered at all: the app provided a translator.
+    pub fn can_translate(&self) -> bool {
+        self.translator.is_some()
+    }
+
+    /// `message`'s words in `target` (a BCP 47 tag), never written back. The translator blocks, so
+    /// it runs off the runtime's threads.
+    pub async fn translate_message(&self, message: i64, target: String) -> crate::TranslationFfi {
+        let Some(translator) = self.translator.clone() else {
+            return crate::TranslationFfi::Unavailable;
+        };
+        let Some((database, _)) = self.store_and_blobs() else {
+            return crate::TranslationFfi::Unavailable;
+        };
+        let id = postio_model::ids::MessageId::new(message);
+        let words = async {
+            let connection = database.connect().await.ok()?;
+            let stored = postio_storage::repository::MessageRepository::new(&connection)
+                .body(id)
+                .await
+                .ok()??;
+            stored
+                .text
+                .filter(|text| !text.trim().is_empty())
+                .or_else(|| {
+                    let html = stored.html?;
+                    Some(postio_body::parse(&html).to_search_text())
+                })
+                .filter(|text| !text.trim().is_empty())
+        };
+        let Some(words) = words.await else {
+            return crate::TranslationFfi::Unavailable;
+        };
+        tokio::task::spawn_blocking(move || {
+            postio_ai::translate(translator.as_ref(), &words, &target)
+        })
+        .await
+        .map_or(crate::TranslationFfi::Failed, crate::TranslationFfi::from)
     }
 
     /// What the reader is holding back for `message`. Rendered with images blocked whatever the

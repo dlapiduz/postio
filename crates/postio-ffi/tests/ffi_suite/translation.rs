@@ -1,0 +1,155 @@
+use std::sync::{Arc, Mutex};
+
+use postio_ffi::{Session, SessionOptions, TranslationFfi, TranslatorFfi};
+use postio_model::{EmailAddress, Message};
+use postio_storage::repository::{MessageRepository, StoredBody};
+use postio_storage::test_support;
+
+struct Mac {
+    installed: bool,
+    asked: Mutex<Vec<String>>,
+}
+
+impl TranslatorFfi for Mac {
+    fn language_of(&self, text: String) -> Option<String> {
+        Some(
+            if text.starts_with("Hello") {
+                "en"
+            } else {
+                "de"
+            }
+            .to_owned(),
+        )
+    }
+
+    fn installed(&self, _: String, _: String) -> bool {
+        self.installed
+    }
+
+    fn translate(&self, text: String, _: String, _: String) -> Option<String> {
+        self.asked.lock().unwrap().push(text);
+        Some("Hello, the invoice is attached.".to_owned())
+    }
+}
+
+async fn a_store_with(
+    text: Option<&str>,
+    html: Option<&str>,
+    translator: Option<Arc<dyn TranslatorFfi>>,
+) -> (Arc<Session>, i64, postio_storage::Store) {
+    let database = test_support::memory().await;
+    let scratch = tempfile::tempdir().expect("a scratch directory");
+    let blobs =
+        postio_storage::BlobStore::open(scratch.path(), &postio_storage::test_support::blob_keys())
+            .expect("a blob store");
+    let id = {
+        let connection = database.connect().await.expect("a connection");
+        let (account, inbox) = test_support::account_with_inbox(&connection).await;
+        let repository = MessageRepository::new(&connection);
+        let mut message = Message::new(account.id, inbox, jiff::Timestamp::now());
+        message.from = vec![EmailAddress::new(Some("Lena"), "lena@example.com")];
+        let id = repository.create(&mut message).await.expect("a message");
+        repository
+            .set_body(
+                id,
+                &StoredBody {
+                    text: text.map(str::to_owned),
+                    html: html.map(str::to_owned),
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                postio_model::message::BodyState::Full,
+            )
+            .await
+            .expect("the body is stored");
+        id.get()
+    };
+    let mut options =
+        SessionOptions::in_memory_with(database.clone()).with_blobs_for_test(blobs, scratch);
+    if let Some(translator) = translator {
+        options = options.with_translator_ffi(translator);
+    }
+    (Session::open(options).expect("a session"), id, database)
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_message_in_german_is_translated_to_plain_text_and_the_stored_body_is_unchanged() {
+    let mac = Arc::new(Mac {
+        installed: true,
+        asked: Mutex::default(),
+    });
+    let (session, message, database) = a_store_with(
+        Some("Hallo, die Rechnung ist angehängt."),
+        None,
+        Some(mac.clone()),
+    )
+    .await;
+    assert!(session.can_translate());
+    assert_eq!(
+        session.translate_message(message, "en".to_owned()).await,
+        TranslationFfi::Translated {
+            text: "Hello, the invoice is attached.".to_owned(),
+            from: "de".to_owned(),
+            to: "en".to_owned(),
+        }
+    );
+    assert_eq!(
+        *mac.asked.lock().unwrap(),
+        ["Hallo, die Rechnung ist angehängt."]
+    );
+    let connection = database.connect().await.expect("a connection");
+    let stored = MessageRepository::new(&connection)
+        .body(postio_model::MessageId::new(message))
+        .await
+        .expect("read")
+        .expect("a body");
+    assert_eq!(
+        stored.text.as_deref(),
+        Some("Hallo, die Rechnung ist angehängt.")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_mail_with_only_html_is_translated_from_its_words_not_its_markup() {
+    let mac = Arc::new(Mac {
+        installed: true,
+        asked: Mutex::default(),
+    });
+    let (session, message, _) =
+        a_store_with(None, Some("<p>Hallo <b>Welt</b></p>"), Some(mac.clone())).await;
+    session.translate_message(message, "en".to_owned()).await;
+    let asked = mac.asked.lock().unwrap().clone();
+    assert_eq!(asked.len(), 1);
+    assert!(
+        asked[0].contains("Hallo") && !asked[0].contains('<'),
+        "{asked:?}"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_pair_that_is_not_installed_is_reported_for_the_apps_own_sheet() {
+    let mac = Arc::new(Mac {
+        installed: false,
+        asked: Mutex::default(),
+    });
+    let (session, message, _) = a_store_with(Some("Hallo"), None, Some(mac.clone())).await;
+    assert_eq!(
+        session.translate_message(message, "en".to_owned()).await,
+        TranslationFfi::NotInstalled {
+            from: "de".to_owned(),
+            to: "en".to_owned()
+        }
+    );
+    assert!(mac.asked.lock().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn with_no_translator_translate_is_not_offered() {
+    let (session, message, _) = a_store_with(Some("Hallo"), None, None).await;
+    assert!(!session.can_translate());
+    assert_eq!(
+        session.translate_message(message, "en".to_owned()).await,
+        TranslationFfi::Unavailable
+    );
+}
