@@ -154,9 +154,12 @@ maintainer's decision (FR-071).
   PDFs with no text through it; the `text_recognition` switch (off), and
   the text kept with its source and deleted with the switch (FR-065).
 - [ ] T039 "What's in this attachment": a summary with page references.
-- [ ] T040 `Translator` over Translation: "Translate" a message, and a reply
-  in the thread's language; downloads only through macOS's sheet on a
-  gesture (FR-058).
+- [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
+  (a text's language by NaturalLanguage; translation over installed pairs
+  only, never a download). Left: a `Translator` seam and its foreign trait;
+  "Translate" on a message and a reply in the thread's language, drawn as
+  plain text; macOS's download sheet only on the person's gesture
+  (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).
