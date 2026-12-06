@@ -12,9 +12,9 @@ use postio_model::{
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{
-    CorrespondentRepository, DigestRepository, FilingWaitRepository, FilterDecision,
-    FilterDecisionRepository, FilterLayer, FilterReason, IdentityRepository, MailboxRepository,
-    OrderRepository, ReminderRepository, ThreadRepository,
+    CorrespondentRepository, DigestRepository, FilingModelQueueRepository, FilingWaitRepository,
+    FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason, IdentityRepository,
+    MailboxRepository, OrderRepository, ReminderRepository, ThreadRepository,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -69,6 +69,7 @@ impl Rules for BuiltIn {
 pub struct FocusFiling {
     classifier: Arc<dyn Classifier>,
     filtering: bool,
+    asks_model: bool,
     filter: FocusFilter,
     blocked: BTreeSet<String>,
     filtered_out: BTreeMap<String, String>,
@@ -89,6 +90,7 @@ impl FocusFiling {
         FocusFiling {
             classifier,
             filtering: true,
+            asks_model: false,
             filter: FocusFilter::default(),
             blocked: BTreeSet::new(),
             filtered_out: BTreeMap::new(),
@@ -97,6 +99,9 @@ impl FocusFiling {
 
     pub fn configured(mut self, config: &FocusConfig) -> Self {
         self.filtering = config.filtering;
+        self.asks_model = config
+            .model_for(postio_config::ModelFeature::Filing)
+            .is_some();
         self.filter = config.filter.clone();
         self.blocked = config.blocked_addresses();
         self.filtered_out = config.filtered_out_addresses();
@@ -205,6 +210,7 @@ struct Plan<'m> {
     holds: Vec<(MessageId, postio_classify::RuleName)>,
     filings: Vec<(&'m postio_model::Message, Decided, MailboxId)>,
     waits: Vec<(MessageId, jiff::Timestamp)>,
+    for_model: Vec<MessageId>,
 }
 
 impl FocusFiling {
@@ -296,6 +302,9 @@ impl FocusFiling {
                 },
                 None => {
                     let Some(reason) = outcome.filter.filter(|_| self.filtering) else {
+                        if self.asks_model && self.filtering && message.role == MailboxRole::Inbox {
+                            plan.for_model.push(message.message.id);
+                        }
                         continue;
                     };
                     if let Some(until) = reason.waits_until.filter(|until| *until > now) {
@@ -378,6 +387,9 @@ impl FocusFiling {
             for (message, until) in plan.waits {
                 waits.wait(message, until).await?;
             }
+            FilingModelQueueRepository::new(transaction)
+                .queue(&plan.for_model, now)
+                .await?;
         }
         let mut leaving: BTreeMap<(AccountId, MailboxId), BTreeMap<MailboxId, Vec<MessageId>>> =
             BTreeMap::new();
