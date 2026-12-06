@@ -981,7 +981,6 @@ impl OpenMessage {
         }
     }
 
-    /// Esc's own command while translated, so the button and the key cannot disagree.
     fn run(&self, command: CommandId) {
         let command = self.shown_command(command);
         let handler = self.handler.borrow().clone();
