@@ -244,7 +244,9 @@ pub use settings::{
     settings_shortcuts_second_key_hint, settings_status, settings_syncing,
     settings_take_back_filter,
 };
-pub use system_model::{SystemModelError, SystemModelFfi};
+#[cfg(feature = "testing")]
+pub use system_model::evaluate_needs_action;
+pub use system_model::{EvaluationFfi, SystemModelError, SystemModelFfi, TallyFfi};
 pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};
 

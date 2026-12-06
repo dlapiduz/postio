@@ -32,6 +32,8 @@ pub trait SystemModelFfi: Send + Sync {
     ) -> Result<String, SystemModelError>;
 
     fn is_available(&self) -> bool;
+
+    fn identity(&self) -> String;
 }
 
 pub(crate) struct Provided(pub(crate) Arc<dyn SystemModelFfi>);
@@ -69,6 +71,51 @@ impl postio_ai::SystemModel for Provided {
     fn is_available(&self) -> bool {
         self.0.is_available()
     }
+
+    fn identity(&self) -> String {
+        self.0.identity()
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct TallyFfi {
+    pub right: u32,
+    pub wrong_marks: u32,
+    pub missed: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Record)]
+pub struct EvaluationFfi {
+    pub messages: u32,
+    pub model: TallyFfi,
+    pub detector: TallyFfi,
+    pub fell_back: u32,
+    pub passes: bool,
+}
+
+impl From<postio_ai::evaluation::Tally> for TallyFfi {
+    fn from(tally: postio_ai::evaluation::Tally) -> Self {
+        Self {
+            right: tally.right,
+            wrong_marks: tally.wrong_marks,
+            missed: tally.missed,
+        }
+    }
+}
+
+/// E1 for the needs-action question: `model` against the built-in detector on the labelled set.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_needs_action(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    let model = postio_ai::System::new(Arc::new(Provided(model)));
+    let evaluation = postio_ai::evaluation::needs_action(Arc::new(model));
+    EvaluationFfi {
+        messages: evaluation.messages,
+        model: evaluation.model.into(),
+        detector: evaluation.detector.into(),
+        fell_back: evaluation.fell_back,
+        passes: evaluation.passes(),
+    }
 }
 
 #[cfg(test)]
@@ -98,6 +145,10 @@ mod tests {
 
         fn is_available(&self) -> bool {
             true
+        }
+
+        fn identity(&self) -> String {
+            "macOS 27".to_owned()
         }
     }
 

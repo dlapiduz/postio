@@ -64,13 +64,13 @@ maintainer's decision (FR-071).
 
 ## E1: the evaluation (D10; FR-057)
 
-- [ ] T009 [P] The labelled set: made-up messages in the corpus, each marked
+- [x] T009 [P] The labelled set: made-up messages in the corpus, each marked
   for needs-action, for filing (Inbox or Filtered), for an unanswered
   question in sent mail, and for scams; it includes the probe's miss.
-- [ ] T010 The measurement: a Mac test skipped without Apple Intelligence,
+- [x] T010 The measurement: a Mac test skipped without Apple Intelligence,
   running each feature's own questions through the adapter and the non-AI
   path over the set, writing counts with `POSTIO-MEASUREMENT:`.
-- [ ] T011 The record: a table shipped with the app, per feature and macOS
+- [x] T011 The record: a table shipped with the app, per feature and macOS
   version; the host's lookup, so a background feature uses the Mac's model
   only with a passing row.
 

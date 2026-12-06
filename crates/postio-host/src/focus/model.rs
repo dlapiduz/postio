@@ -62,15 +62,17 @@ impl Models {
     }
 
     fn system(&self, feature: ModelFeature) -> Option<Arc<dyn Model>> {
-        // Markers land on mail nobody pointed at, so the detector keeps writing them until the
-        // Mac's model has been measured against it.
-        if feature == ModelFeature::NeedsAction {
-            return None;
-        }
         let provided = self
             .system
             .as_ref()
             .filter(|system| system.is_available())?;
+        // Markers land on mail nobody pointed at, so the detector keeps writing them until this
+        // model has been measured against it on this system.
+        if feature == ModelFeature::NeedsAction
+            && !postio_ai::evaluation::passed("needs_action", &provided.identity())
+        {
+            return None;
+        }
         let mut asked = self.asked_of_system.lock().expect("never poisoned");
         let system = asked.get_or_insert_with(|| {
             Arc::new(System::new(Arc::clone(provided)).with_egress(Arc::clone(&self.egress)))

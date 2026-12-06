@@ -30,6 +30,10 @@ final class AppleSystemModel: SystemModelFfi {
         return false
     }
 
+    func identity() -> String {
+        "macOS \(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)"
+    }
+
     func ask(instructions: String, data: String, schema: String, timeoutMs: UInt64) throws
         -> String
     {

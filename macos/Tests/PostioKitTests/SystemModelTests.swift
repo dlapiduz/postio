@@ -84,6 +84,20 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
             try JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any])
         #expect(["question", "none"].contains(parsed["kind"] as? String ?? ""), "\(answer)")
     }
+
+    @Test(.enabled(if: appleIntelligenceIsOn()))
+    func theMacsModelIsMeasuredAgainstTheDetector() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let model = try #require(SystemModels.provided())
+        let measured = evaluateNeedsAction(model: model)
+        print(
+            "E1 needs_action on \(model.identity()): \(measured.messages) messages; model",
+            "right \(measured.model.right), wrong marks \(measured.model.wrongMarks),",
+            "missed \(measured.model.missed), fell back \(measured.fellBack); detector",
+            "right \(measured.detector.right), wrong marks \(measured.detector.wrongMarks),",
+            "missed \(measured.detector.missed); passes \(measured.passes)")
+        #expect(measured.messages == 30)
+    }
 }
 
 private struct Leaves {
