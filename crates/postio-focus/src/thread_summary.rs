@@ -15,7 +15,6 @@ pub struct ThreadSummaryView {
     pub title: Option<String>,
     pub body: ThreadSummaryBody,
     pub footer: Option<String>,
-    /// What each key does here, as the registry binds it.
     pub keys: Vec<(&'static str, String)>,
     pub reference: Option<(MessageId, String)>,
 }
