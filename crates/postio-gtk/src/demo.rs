@@ -179,7 +179,7 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
                 .unwrap_or((first, opening));
             return Reply::content(
                 serde_json::json!({ "statements": [
-                    { "kind": "context", "statement": "The Atlas budget memo opens with this.", "message": cited, "passage": opening_of(text) },
+                    { "kind": "context", "statement": opening_of(text), "message": cited, "passage": opening_of(text) },
                 ] })
                 .to_string(),
             );
