@@ -296,15 +296,12 @@ pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
         }
         ModelChoice::System => (SYSTEM, None),
         ModelChoice::Runtime { endpoint, model } => {
-            let named = FocusModel {
-                endpoint: endpoint.clone(),
-                model: model.clone(),
-                needs_action: true,
-                digest_summary: true,
-                like_this: true,
-                text_recognition: false,
-                extras: Extras::new(),
-            };
+            let named: FocusModel = toml::Value::Table(toml::Table::from_iter([
+                ("endpoint".to_owned(), toml::Value::from(endpoint.as_str())),
+                ("model".to_owned(), toml::Value::from(model.as_str())),
+            ]))
+            .try_into()
+            .map_err(|err: toml::de::Error| fail(err.to_string()))?;
             match named.usable() {
                 Ok(_) => {}
                 Err(ModelProblem::NoEndpoint) => {
