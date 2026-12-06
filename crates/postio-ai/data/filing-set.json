@@ -1,0 +1,244 @@
+{
+ "messages": [
+  {
+   "from_name": "Tove Lindqvist",
+   "from": "tove@example.com",
+   "subject": "Friday's review",
+   "preview": "Can you send me the slides before Thursday noon?",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Bram Okafor",
+   "from": "bram@example.org",
+   "subject": "Dinner on Saturday?",
+   "preview": "Are you and Sam free for dinner on Saturday?",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Mira Castell",
+   "from": "mira@example.net",
+   "subject": "Contract draft",
+   "preview": "Attached is the second draft. Which payment schedule do you prefer?",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Lena Ferro",
+   "from": "lena@example.org",
+   "subject": "Fellowship news",
+   "preview": "I got the fellowship! Your letter made a difference.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Jun Park",
+   "from": "jun@example.com",
+   "subject": "Offsite booked",
+   "preview": "The venue is booked for the 14th. Agenda next week.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Omar Haddad",
+   "from": "omar@example.net",
+   "subject": "Water off on Friday",
+   "preview": "The building will turn off the water on Friday between 10 and 12.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Dr. Ines Rauch",
+   "from": "ines@clinic.example",
+   "subject": "Your test results",
+   "preview": "Your results are back and look normal. Call us if you have questions.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Landlord Office",
+   "from": "office@flats.example",
+   "subject": "Lease renewal",
+   "preview": "Your lease ends in March. Please tell us by the 20th whether you will renew.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "City Council",
+   "from": "info@council.example",
+   "subject": "Parking permit decision",
+   "preview": "Your application for a parking permit has been approved. The permit is attached.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "School Office",
+   "from": "office@school.example",
+   "subject": "Parent evening",
+   "preview": "Parent evening is on Tuesday at 18:00. Please confirm a time slot.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Support",
+   "from": "support@hosting.example",
+   "subject": "Re: Ticket 5521 - DNS not resolving",
+   "preview": "We found the issue with your DNS records and fixed it. Can you confirm it works now?",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Ada's Bank",
+   "from": "security@bank.example",
+   "subject": "Was this you?",
+   "preview": "We noticed a sign-in from a new device. If this was not you, contact us.",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Lamp Shop",
+   "from": "noreply@shop.example",
+   "subject": "Your order 4821 has shipped",
+   "preview": "Your order is on its way and arrives Tuesday.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Forge",
+   "from": "notifications@forge.example",
+   "subject": "[forge] New comment on issue 88",
+   "preview": "Someone commented on an issue you follow.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Store",
+   "from": "receipts@store.example",
+   "subject": "Your receipt from Store",
+   "preview": "Thanks for your purchase. Total 42.00.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Deals",
+   "from": "deals@outlet.example",
+   "subject": "48 hours only: 40% off everything",
+   "preview": "Our biggest sale of the year starts now.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Brightside Coffee",
+   "from": "hello@brightside.example",
+   "subject": "New autumn roasts are here",
+   "preview": "Try our three new single-origin coffees, with free shipping this week.",
+   "list": true,
+   "filed": true
+  },
+  {
+   "from_name": "Pathway Fitness",
+   "from": "team@pathway.example",
+   "subject": "Your weekly activity summary",
+   "preview": "You walked 42,000 steps this week, 8% more than last week.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Chirper",
+   "from": "info@chirper.example",
+   "subject": "You have 5 new followers",
+   "preview": "See who followed you this week on Chirper.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Lumen Streaming",
+   "from": "hello@lumen.example",
+   "subject": "New this week: three series you might like",
+   "preview": "Based on what you watched, we picked three new series for you.",
+   "list": true,
+   "filed": true
+  },
+  {
+   "from_name": "Parcel Express",
+   "from": "updates@parcels.example",
+   "subject": "Your parcel is out for delivery",
+   "preview": "Your parcel will be delivered today between 10:00 and 14:00.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "City Library",
+   "from": "library@citylib.example",
+   "subject": "Your loan is due soon",
+   "preview": "The book you borrowed is due back on the 12th.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Grocer",
+   "from": "orders@grocer.example",
+   "subject": "Your order is confirmed",
+   "preview": "Thanks for your order. Total 63.20, delivered Saturday.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Linkly",
+   "from": "messages@linkly.example",
+   "subject": "Pat Ward endorsed you for Rust",
+   "preview": "Pat Ward endorsed you. See your profile.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Travel Deals",
+   "from": "hello@trips.example",
+   "subject": "Fly to Lisbon from 49",
+   "preview": "Spring fares are out. Book before Sunday.",
+   "list": true,
+   "filed": true
+  },
+  {
+   "from_name": "Cloud Storage",
+   "from": "account@cloud.example",
+   "subject": "Your storage is 80% full",
+   "preview": "Upgrade your plan to get more space.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Ride",
+   "from": "receipts-ride@ride.example",
+   "subject": "Your Thursday evening trip",
+   "preview": "Thanks for riding. Total 14.60.",
+   "list": false,
+   "filed": true
+  },
+  {
+   "from_name": "Ada's Accountant",
+   "from": "jo@accounts.example",
+   "subject": "Tax return: two questions",
+   "preview": "Before I file, can you tell me the date you moved and your new address?",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Hotel Alder",
+   "from": "reservations@alder.example",
+   "subject": "Your stay next week: arriving late?",
+   "preview": "We see your flight lands at 23:00. Shall we keep the room for a late arrival?",
+   "list": false,
+   "filed": false
+  },
+  {
+   "from_name": "Event Team",
+   "from": "events@conf.example",
+   "subject": "Speaker slot: please confirm",
+   "preview": "We would love you to speak on the 3rd. Can you confirm by Monday?",
+   "list": true,
+   "filed": false
+  }
+ ]
+}

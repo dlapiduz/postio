@@ -33,7 +33,9 @@ pub use outcome::{
     InviteIdentity, InviteUid, Layer, MarkedBy, MarkerCandidate, MarkerKind, Outcome, Reason,
     ReasonKind, RuleName, SourceName, Span,
 };
-pub use pipeline::{ModelLayer, NeedsAction, Unavailable, at_body, at_body_with, at_filing};
+pub use pipeline::{
+    ModelLayer, NeedsAction, Unavailable, at_body, at_body_with, at_filing, at_filing_with,
+};
 pub use rules::Rules;
 pub use senders::{Kept, Sender, Senders, SendersError};
 pub use tally::Tally;
