@@ -40,7 +40,7 @@ expect  = "The window is on message 6, the one the statement quotes, with the qu
 [[step]]
 id      = "back"
 key     = "Escape"
-check   = { view = "reader", app.focus.reading.chip = 4, app.focus.summary.keys = "Open Return | Next ] | Previous [ | What was sent g m | Close Escape", app.focus.summary.said = "Asked of you | The newest message has a question for you. [6] | Context | The thread opens with the draft. [1] | Written by demo on this computer · All 6 messages" }
+check   = { view = "reader", app.focus.reading.chip = 4, app.focus.summary.keys = "Open Return | Next statement ] | Previous statement [ | What was sent g m | Close Escape", app.focus.summary.said = "Asked of you | The newest message has a question for you. [6] | Context | The thread opens with the draft. [1] | Written by demo on this computer · All 6 messages" }
 expect  = "The window is back on message 5 and the statements are back, the same one focused."
 
 [[step]]

@@ -305,8 +305,8 @@ impl FocusController {
         let wanted: &[(&'static str, CommandId)] = if ready && !window.passage {
             &[
                 ("Open", CommandId::OpenMessage),
-                ("Next", CommandId::NextInConversation),
-                ("Previous", CommandId::PrevInConversation),
+                ("Next statement", CommandId::NextInConversation),
+                ("Previous statement", CommandId::PrevInConversation),
                 ("What was sent", CommandId::ShowModelInput),
                 ("Close", CommandId::Back),
             ]
