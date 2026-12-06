@@ -31,6 +31,7 @@ pub mod message;
 pub mod mime;
 pub mod net;
 pub mod operation;
+pub mod order;
 pub mod outgoing;
 pub mod promoted;
 pub mod proposal;
@@ -78,8 +79,8 @@ pub use flag::{Flag, FlagSet};
 pub use headers::{Header, Headers};
 pub use ids::{
     AccountId, AddressId, AttachmentId, BlobId, ContactGroupId, ContactId, DeliveryId, DraftId,
-    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, ProposalId,
-    ReminderId, RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
+    Generation, IdentityId, LabelId, MailboxId, MessageId, ModSeq, OperationId, OrderId,
+    ProposalId, ReminderId, RemoteId, RfcMessageId, SignatureId, ThreadId, Uid, UidValidity,
 };
 pub use label::Label;
 pub use mailbox::{Mailbox, MailboxCounts, MailboxRole, RoleKind, RoleOverrides};
@@ -88,6 +89,7 @@ pub use message::{
 };
 pub use mime::{ParsedMessage, ParsedPart};
 pub use operation::{Operation, OperationRange, OperationState, OperationTarget};
+pub use order::{Found, Order, OrderEvent, OrderNumber, OrderStatus, Part};
 pub use outgoing::{BuiltMessage, CalendarMethod, CalendarPart, OutgoingAttachment};
 pub use scope::{Arrival, FocusScope, LastPlace, ListScope, Reaction, Resumed};
 pub use subject::{is_reply, normalize_subject};

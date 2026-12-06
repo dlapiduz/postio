@@ -4,15 +4,17 @@
 //! the inbox so the decision and the list agree.
 //! At most four statements per arrival; a message no rule would act on costs no read.
 
-use postio_classify::{Digests, Facts, Layer, Outcome, ReasonKind, Rules, Senders};
+use postio_classify::{Digests, Facts, Layer, Orders, Outcome, ReasonKind, Rules, Senders};
 use postio_config::{FocusConfig, FocusFilter};
-use postio_model::{AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, ThreadId};
+use postio_model::{
+    AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, OrderEvent, ThreadId,
+};
 use postio_storage::Connection;
 use postio_storage::actions::{self, Relocation};
 use postio_storage::repository::{
     CorrespondentRepository, DigestRepository, FilingWaitRepository, FilterDecision,
     FilterDecisionRepository, FilterLayer, FilterReason, IdentityRepository, MailboxRepository,
-    ReminderRepository, ThreadRepository,
+    OrderRepository, ReminderRepository, ThreadRepository,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -434,6 +436,14 @@ impl FilingPass for FocusFiling {
         let plan = self.plan(transaction, filed, now).await?;
         let effects = self.carry_out(transaction, plan, true, now).await?;
         answer_reminders(transaction, filed, now).await?;
+        let blocked = effects.blocked.clone();
+        let recorded = postio_storage::transaction(transaction, |scope| async move {
+            record_orders(&scope, filed, &blocked).await
+        })
+        .await;
+        if let Err(error) = recorded {
+            tracing::warn!(arrivals = filed.len(), %error, "recording orders failed; the filing stands");
+        }
         if !effects.filtered.is_empty() || !effects.held.is_empty() || !effects.blocked.is_empty() {
             tracing::debug!(
                 arrivals = filed.len(),
@@ -445,6 +455,46 @@ impl FilingPass for FocusFiling {
         }
         Ok(effects)
     }
+}
+
+async fn record_orders(
+    transaction: &Connection,
+    filed: &[FiledMessage<'_>],
+    blocked: &[MessageId],
+) -> Result<(), SyncError> {
+    let orders = OrderRepository::new(transaction);
+    for message in filed {
+        let mail = message.message;
+        let from_the_person = matches!(
+            message.role,
+            MailboxRole::Sent | MailboxRole::Drafts | MailboxRole::Outbox | MailboxRole::Junk
+        );
+        let Some(domain) = mail.from.first().and_then(EmailAddress::domain) else {
+            continue;
+        };
+        if from_the_person || blocked.contains(&mail.id) {
+            continue;
+        }
+        let Some(mention) = Orders::shipped().read(
+            mail.subject.as_deref().unwrap_or_default(),
+            mail.preview.as_deref().unwrap_or_default(),
+        ) else {
+            continue;
+        };
+        orders
+            .record(&OrderEvent {
+                account: mail.account_id,
+                message: mail.id,
+                thread: message.thread,
+                domain: domain.to_ascii_lowercase(),
+                sent_at: mail.date.unwrap_or(mail.received_at),
+                status: mention.status,
+                status_at: mention.status_at,
+                number: mention.number,
+            })
+            .await?;
+    }
+    Ok(())
 }
 
 /// A reply names what it answers (`In-Reply-To` or `References`), is not in the person's own

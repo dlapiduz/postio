@@ -66,6 +66,7 @@ local_id!(
     MessageId
 );
 local_id!(ThreadId);
+local_id!(OrderId);
 local_id!(AttachmentId);
 local_id!(ContactId);
 local_id!(LabelId);
