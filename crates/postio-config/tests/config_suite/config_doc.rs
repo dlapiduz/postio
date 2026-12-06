@@ -199,25 +199,24 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filtering",
         kind: "boolean",
         default: "true",
-        description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops filing new \
-                       mail away; what is already filtered stays where it is.",
+        description: "Focus files spam and automated updates away as they arrive. `false` stops \
+                       filing new mail; what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
         kind: "string",
         default: "\"dialog\"",
         description: "Where Enter opens a message in Focus: `dialog`, over the list, or \
-                       `pane`, beside it. A window narrower than 980 px uses the dialog \
-                       whatever this says. F8 switches it.",
+                       `pane`, beside it. A window under 980 px uses the dialog. F8 \
+                       switches it.",
     },
     Entry {
         path: "focus.after_unsubscribe",
         kind: "string",
         default: "\"archive\"",
         description: "What the notice after you unsubscribe (M) offers to do with the mail \
-                       that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, and nothing moves unless you press the notice's button.",
+                       that list sent: `archive` or `delete`. Either is one undoable \
+                       action, run only on the notice's button.",
     },
     Entry {
         path: "focus.filter.never",
@@ -232,8 +231,8 @@ const ENTRIES: &[Entry] = &[
         kind: "array of tables",
         default: "[]",
         description: "Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` \
-                       `question` or `todo`. Focus writes one when a kind is dismissed three \
-                       times for the same sender, and undo takes it back.",
+                       `question` or `todo`. Focus writes one after three dismissals for the \
+                       same sender; undo takes it back.",
     },
     Entry {
         path: "focus.digests.name",
@@ -313,6 +312,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Offer a rewrite of the draft or selection.",
+    },
+    Entry {
+        path: "focus.model.short_replies",
+        kind: "boolean",
+        default: "true",
+        description: "Offer short answers to a simple question.",
     },
     Entry {
         path: "focus.model.semantic_search",
@@ -409,6 +414,7 @@ digest_summary = true
 like_this = true
 reply_suggestion = true
 rewrite = true
+short_replies = true
 text_recognition = false
 
 [focus.vault]

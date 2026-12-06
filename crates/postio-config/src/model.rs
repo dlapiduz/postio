@@ -30,6 +30,8 @@ pub struct FocusModel {
     pub reply_suggestion: bool,
     #[serde(default = "crate::yes")]
     pub rewrite: bool,
+    #[serde(default = "crate::yes")]
+    pub short_replies: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
@@ -47,15 +49,17 @@ pub enum ModelFeature {
     LikeThis,
     ReplySuggestion,
     Rewrite,
+    ShortReplies,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 5] = [
+    pub const ALL: [ModelFeature; 6] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::ReplySuggestion,
         ModelFeature::Rewrite,
+        ModelFeature::ShortReplies,
     ];
 }
 
@@ -74,6 +78,7 @@ impl FocusModel {
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::ReplySuggestion => self.reply_suggestion,
             ModelFeature::Rewrite => self.rewrite,
+            ModelFeature::ShortReplies => self.short_replies,
         }
     }
 
