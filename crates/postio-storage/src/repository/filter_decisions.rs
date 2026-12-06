@@ -115,6 +115,15 @@ const NOT_IN_TRASH: &str = "NOT EXISTS (SELECT 1 FROM messages m
                      JOIN mailboxes b ON b.id = m.mailbox_id
                     WHERE m.id = filter_decisions.message_id AND b.role = 'trash')";
 
+/// Mail filed since a time, by who filed it, and how much of it the person restored.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct RestoreShares {
+    pub by_model: u32,
+    pub model_restored: u32,
+    pub by_rules: u32,
+    pub rules_restored: u32,
+}
+
 #[derive(Debug)]
 pub struct FilterDecisionRepository<'a> {
     connection: &'a Connection,
@@ -201,6 +210,39 @@ impl<'a> FilterDecisionRepository<'a> {
         )
         .await?;
         Ok(changed > 0)
+    }
+
+    /// The rules are the headers, the senders table and the server; a contact's choice is the
+    /// person's own and counts as neither.
+    pub async fn restores_since(&self, since: jiff::Timestamp) -> Result<RestoreShares> {
+        let counted = sql::first(
+            self.connection,
+            "SELECT
+                 count(*) FILTER (WHERE layer = 'model'),
+                 count(*) FILTER (WHERE layer = 'model' AND restored_at IS NOT NULL),
+                 count(*) FILTER (WHERE layer IN ('header', 'senders', 'server')),
+                 count(*) FILTER (WHERE layer IN ('header', 'senders', 'server')
+                                    AND restored_at IS NOT NULL)
+               FROM filter_decisions WHERE decided_at >= ?1",
+            [to_millis(since)],
+            |row| {
+                Ok([
+                    row.col::<i64>(0)?,
+                    row.col::<i64>(1)?,
+                    row.col::<i64>(2)?,
+                    row.col::<i64>(3)?,
+                ])
+            },
+        )
+        .await?
+        .unwrap_or_default();
+        let count = |n: i64| u32::try_from(n).unwrap_or(u32::MAX);
+        Ok(RestoreShares {
+            by_model: count(counted[0]),
+            model_restored: count(counted[1]),
+            by_rules: count(counted[2]),
+            rules_restored: count(counted[3]),
+        })
     }
 
     /// How many of `sender`'s messages the person restored and has not taken back: whether a

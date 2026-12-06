@@ -38,6 +38,8 @@ pub struct FocusModel {
     pub scam_warnings: bool,
     #[serde(default)]
     pub gist: bool,
+    #[serde(default)]
+    pub filing: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -47,17 +49,18 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    Filing,
     FollowUps,
     ScamWarnings,
     Gist,
 }
 
 impl ModelFeature {
-    /// The features that are on until the person switches them off.
-    pub const ALL: [ModelFeature; 3] = [
+    pub const ALL: [ModelFeature; 4] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::Filing,
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
@@ -84,6 +87,7 @@ impl FocusModel {
             ModelFeature::FollowUps => self.follow_ups,
             ModelFeature::ScamWarnings => self.scam_warnings,
             ModelFeature::Gist => self.gist,
+            ModelFeature::Filing => self.filing,
         }
     }
 

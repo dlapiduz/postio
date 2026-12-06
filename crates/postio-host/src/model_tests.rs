@@ -521,6 +521,15 @@ fn watching(endpoint: &str, switch: &str) -> FocusConfig {
     .focus
 }
 
+fn filing_on(endpoint: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\nfiling = true\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
 fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
     let switch = on.map_or_else(String::new, |on| format!("semantic_search = {on}\n"));
     postio_config::Config::from_toml_str(&format!(
@@ -582,6 +591,65 @@ fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
     );
 }
 
+fn a_stranger_queued_for_the_model(world: &World) -> postio_model::MessageId {
+    let id = letter_from_tove(
+        world,
+        saturday_noon(),
+        "Three new roasts, free shipping.",
+        |message| {
+            message.from = vec![postio_model::EmailAddress::new(
+                Some("Brightside Coffee"),
+                "hello@brightside.example",
+            )];
+            message.subject = Some("New autumn roasts are here".to_owned());
+        },
+    );
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let message = postio_storage::repository::MessageRepository::new(&connection)
+            .get(id)
+            .await
+            .expect("a read")
+            .expect("the message");
+        postio_storage::repository::ThreadingRepository::new(&connection, world.account)
+            .thread(&message)
+            .await
+            .expect("threaded");
+        postio_storage::repository::FilingModelQueueRepository::new(&connection)
+            .queue(&[id], jiff::Timestamp::now())
+            .await
+            .expect("queued");
+    });
+    id
+}
+
+#[test]
+fn with_filing_on_the_person_s_runtime_files_what_the_rules_left() {
+    let world = World::new();
+    let stranger = a_stranger_queued_for_the_model(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"file":"promotion"}"#));
+
+    focus_with(&world, filing_on("http://127.0.0.1:11434/v1"), &runtime);
+
+    let decision = eventually(&world, || {
+        world.rt.block_on(async {
+            let connection = world.database.connect().await.expect("a connection");
+            postio_storage::repository::FilterDecisionRepository::new(&connection)
+                .get(stranger)
+                .await
+                .expect("a read")
+        })
+    });
+    assert_eq!(
+        decision.layer,
+        postio_storage::repository::FilterLayer::Model
+    );
+    assert_eq!(
+        decision.reason,
+        postio_storage::repository::FilterReason::Promotion
+    );
+}
+
 #[test]
 fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
     use postio_config::ModelFeature::ScamWarnings;
@@ -607,6 +675,26 @@ fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
     assert!(
         models.client(&watching("system", ""), Gist).is_none(),
         "off until switched on"
+    );
+}
+
+#[test]
+fn the_mac_s_model_files_nothing_until_it_has_been_measured_on_this_system() {
+    let world = World::new();
+    let system = FakeSystemModel::always(Ok(r#"{"file":"promotion"}"#.to_owned()));
+    let models = crate::focus::model::Models::new(
+        None,
+        world.host().wiring().egress.clone(),
+        Some(Arc::new(system.clone())),
+    );
+    assert!(
+        models.filing(&filing_on("system")).is_none(),
+        "\"a fake system model\" has no record"
+    );
+    assert!(
+        models
+            .filing(&filing_on("http://127.0.0.1:11434/v1"))
+            .is_some()
     );
 }
 

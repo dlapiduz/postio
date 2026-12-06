@@ -3,13 +3,16 @@
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, Embedder, Model, NeedsActionModel, System, SystemModel, Transport};
+use postio_ai::{
+    Client, Embedder, FilingModel, Model, NeedsActionModel, System, SystemModel, Transport,
+};
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
 pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
     match feature {
         ModelFeature::NeedsAction => Some("needs_action"),
+        ModelFeature::Filing => Some("filing"),
         ModelFeature::FollowUps => Some("follow_ups"),
         ModelFeature::ScamWarnings => Some("scam_warnings"),
         ModelFeature::DigestSummary | ModelFeature::LikeThis | ModelFeature::Gist => None,
@@ -107,6 +110,11 @@ impl Models {
             Arc::new(System::new(Arc::clone(provided)).with_egress(Arc::clone(&self.egress)))
         });
         Some(Arc::clone(system) as Arc<dyn Model>)
+    }
+
+    pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {
+        self.client(config, ModelFeature::Filing)
+            .map(|model| Arc::new(FilingModel::new(model)))
     }
 
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
