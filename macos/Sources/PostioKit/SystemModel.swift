@@ -138,6 +138,7 @@ enum SystemSchema {
 @available(macOS 26.0, *)
 enum SystemRefusals {
     static func refusal(for error: Error) -> SystemModelError {
+        #if compiler(>=6.4)
         if #available(macOS 27.0, *), let error = error as? LanguageModelError {
             switch error {
             case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale, .contextSizeExceeded:
@@ -148,6 +149,7 @@ enum SystemRefusals {
                 return .Unavailable
             }
         }
+        #endif
         if let error = error as? LanguageModelSession.GenerationError {
             switch error {
             case .guardrailViolation, .refusal, .unsupportedLanguageOrLocale,

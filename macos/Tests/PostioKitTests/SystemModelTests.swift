@@ -55,6 +55,9 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
     }
 
     @Test func aDeclineIsForOneQuestionAndTheRestIsUnavailable() {
+        guard #available(macOS 26.0, *) else { return }
+        #expect(SystemRefusals.refusal(for: CancellationError()) == .Unavailable)
+        #if compiler(>=6.4)
         guard #available(macOS 27.0, *) else { return }
         let declined: [LanguageModelError] = [
             .guardrailViolation(.init(debugDescription: "")),
@@ -67,7 +70,6 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
         #expect(
             SystemRefusals.refusal(for: LanguageModelError.rateLimited(
                 .init(resetDate: nil, debugDescription: ""))) == .Unavailable)
-        #expect(SystemRefusals.refusal(for: CancellationError()) == .Unavailable)
         guard
             case .Malformed = SystemRefusals.refusal(for: LanguageModelError.unsupportedGenerationGuide(
                 .init(schemaName: nil, debugDescription: "")))
@@ -75,6 +77,7 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
             Issue.record("a guide the model cannot keep to is a malformed question")
             return
         }
+        #endif
     }
 
     @Test(.enabled(if: appleIntelligenceIsOn()))
