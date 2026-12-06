@@ -1,18 +1,18 @@
-//! The person's own model, as Focus's tasks reach it. Nothing connects unless `[focus.model]` names
-//! a model and the feature's switch is on.
-//! One client per endpoint and model, kept across batches, so a runtime that is not running is left
-//! alone (`postio_ai::RETRY_AFTER`); every call is in the egress log.
+//! The model `[focus.model]` names, as Focus's tasks reach it; never asked with the switch off.
+//! One model is kept across batches, so one that is down is left alone (`postio_ai::RETRY_AFTER`).
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, NeedsActionModel, Transport};
-use postio_config::{FocusConfig, ModelEndpoint, ModelFeature};
+use postio_ai::{Client, Model, NeedsActionModel, System, SystemModel, Transport};
+use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
 pub(crate) struct Models {
     transport: Option<Arc<dyn Transport>>,
     egress: Arc<dyn EgressSink>,
     client: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
+    system: Option<Arc<dyn SystemModel>>,
+    asked_of_system: Mutex<Option<Arc<System>>>,
 }
 
 impl std::fmt::Debug for Models {
@@ -22,11 +22,17 @@ impl std::fmt::Debug for Models {
 }
 
 impl Models {
-    pub(crate) fn new(transport: Option<Arc<dyn Transport>>, egress: Arc<dyn EgressSink>) -> Self {
+    pub(crate) fn new(
+        transport: Option<Arc<dyn Transport>>,
+        egress: Arc<dyn EgressSink>,
+        system: Option<Arc<dyn SystemModel>>,
+    ) -> Self {
         Self {
             transport,
             egress,
             client: Mutex::new(None),
+            system,
+            asked_of_system: Mutex::new(None),
         }
     }
 
@@ -34,14 +40,17 @@ impl Models {
         &self,
         config: &FocusConfig,
         feature: ModelFeature,
-    ) -> Option<Arc<Client>> {
-        let (endpoint, model) = config.model_for(feature)?;
+    ) -> Option<Arc<dyn Model>> {
+        let (endpoint, model) = match config.model_for(feature)? {
+            ModelSource::Runtime { endpoint, model } => (endpoint, model),
+            ModelSource::System => return self.system(feature),
+        };
         let mut kept = self.client.lock().expect("never poisoned");
         if let Some((kept_endpoint, kept_model, client)) = &*kept
             && *kept_endpoint == endpoint
             && kept_model == model
         {
-            return Some(Arc::clone(client));
+            return Some(Arc::clone(client) as Arc<dyn Model>);
         }
         let mut client = Client::new(endpoint.clone(), model).with_egress(Arc::clone(&self.egress));
         if let Some(transport) = &self.transport {
@@ -49,7 +58,24 @@ impl Models {
         }
         let client = Arc::new(client);
         *kept = Some((endpoint, model.to_owned(), Arc::clone(&client)));
-        Some(client)
+        Some(client as Arc<dyn Model>)
+    }
+
+    fn system(&self, feature: ModelFeature) -> Option<Arc<dyn Model>> {
+        // Markers land on mail nobody pointed at, so the detector keeps writing them until the
+        // Mac's model has been measured against it.
+        if feature == ModelFeature::NeedsAction {
+            return None;
+        }
+        let provided = self
+            .system
+            .as_ref()
+            .filter(|system| system.is_available())?;
+        let mut asked = self.asked_of_system.lock().expect("never poisoned");
+        let system = asked.get_or_insert_with(|| {
+            Arc::new(System::new(Arc::clone(provided)).with_egress(Arc::clone(&self.egress)))
+        });
+        Some(Arc::clone(system) as Arc<dyn Model>)
     }
 
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {

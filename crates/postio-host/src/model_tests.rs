@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use postio_ai::fake::{FakeRuntime, Reply};
+use postio_ai::fake::{FakeRuntime, FakeSystemModel, Reply};
 use postio_config::FocusConfig;
 use postio_storage::repository::MarkerSource;
 
@@ -414,4 +414,87 @@ fn without_a_model_like_this_is_absent_and_nothing_connects() {
         );
         assert_eq!(runtime.connections(), 0);
     }
+}
+
+fn on_the_system_model(needs_action: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[[focus.digests]]\nname = \"Newsletters\"\n\
+         match = [\"from:news@ledger.example\", \"from:editor@weekly.example\"]\n\
+         cadence = \"daily\"\nat = \"08:00\"\n\n\
+         [focus.model]\nendpoint = \"system\"\nneeds_action = {needs_action}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn on_the_system(world: &World, config: FocusConfig, system: Option<&FakeSystemModel>) {
+    let setup = crate::FocusSetup::default()
+        .with_config(config)
+        .with_model_transport(Arc::new(FakeRuntime::refusing()));
+    let setup = match system {
+        Some(system) => setup.with_system_model(Arc::new(system.clone())),
+        None => setup,
+    };
+    let focus = world.host().enable_focus(setup);
+    eventually(world, || focus.caught_up().then_some(()));
+}
+
+fn a_system_summary() -> FakeSystemModel {
+    let Reply::Content(content) = a_summary() else {
+        unreachable!("a summary is content")
+    };
+    FakeSystemModel::always(Ok(content))
+}
+
+#[test]
+fn the_mac_s_model_writes_a_digest_summary_when_the_app_provides_it() {
+    let world = World::new();
+    a_delivered_digest(&world);
+    let system = a_system_summary();
+
+    on_the_system(&world, on_the_system_model(false), Some(&system));
+
+    let (_, line) = digest_row(&world, Option::is_some);
+    assert_eq!(
+        line.as_deref(),
+        Some("Summary of 2 messages from 2 senders: your town, software")
+    );
+    assert_eq!(system.asks().len(), 1);
+    let logged = eventually(&world, || {
+        let logged = egress(&world);
+        (!logged.is_empty()).then_some(logged)
+    });
+    assert_eq!(logged, ["model"]);
+}
+
+#[test]
+fn system_names_no_model_where_the_app_provides_none_or_it_is_off() {
+    let off = a_system_summary();
+    off.set_available(false);
+    for (system, why) in [(None, "no app provides one"), (Some(&off), "turned off")] {
+        let world = World::new();
+        a_delivered_digest(&world);
+
+        on_the_system(&world, on_the_system_model(false), system);
+
+        let (_, line) = digest_row(&world, |_| true);
+        assert_eq!(line, None, "{why}");
+        assert!(egress(&world).is_empty(), "{why}");
+    }
+    assert!(off.asks().is_empty());
+}
+
+#[test]
+fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
+    let world = World::new();
+    let question = the_question(&world);
+    let system = FakeSystemModel::always(Ok(format!(
+        r#"{{"kind":"todo","quote":"{APPROVE}","due":""}}"#
+    )));
+
+    on_the_system(&world, on_the_system_model(true), Some(&system));
+
+    let marker = marker_on(&world, question).expect("the detector's marker");
+    assert_eq!(marker.source, MarkerSource::Detector);
+    assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }

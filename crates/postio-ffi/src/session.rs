@@ -69,6 +69,7 @@ pub struct SessionOptions {
     store_path: Option<std::path::PathBuf>,
     bridge: Option<(tokio::runtime::Handle, CommandSender)>,
     secrets: Option<Arc<dyn postio_account::secret::SecretStore>>,
+    system_model: Option<Arc<dyn postio_ai::SystemModel>>,
     #[cfg(feature = "testing")]
     in_memory: bool,
     #[cfg(feature = "testing")]
@@ -110,6 +111,7 @@ impl SessionOptions {
             store_path: None,
             bridge: None,
             secrets: None,
+            system_model: None,
             #[cfg(feature = "testing")]
             in_memory: false,
             #[cfg(feature = "testing")]
@@ -132,6 +134,11 @@ impl SessionOptions {
             store_path: Some(path.into()),
             ..Self::at_default_path()
         }
+    }
+
+    pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
+        self.system_model = Some(model);
+        self
     }
 
     /// Reads the store's key from `secrets` rather than the OS keyring, which would prompt on a
@@ -309,6 +316,7 @@ fn engage_focus(
     focus: &postio_config::FocusConfig,
     source: &ConfigSource,
     remote_images: &std::path::Path,
+    system_model: Option<Arc<dyn postio_ai::SystemModel>>,
 ) -> postio_host::FocusHandle {
     let path = source.path();
     // The Filtering pane reads a file and a person's pin is not in it: it
@@ -337,10 +345,12 @@ fn engage_focus(
             .is_ok()
         }),
     });
-    host.enable_focus(
-        postio_host::FocusSetup::from_config(focus.clone(), path.as_deref())
-            .with_remote_images_path(remote_images.to_path_buf()),
-    )
+    let setup = postio_host::FocusSetup::from_config(focus.clone(), path.as_deref())
+        .with_remote_images_path(remote_images.to_path_buf());
+    host.enable_focus(match system_model {
+        Some(model) => setup.with_system_model(model),
+        None => setup,
+    })
 }
 
 /// Start the store's owner over an open store (ADR 0041): nothing else on macOS can share the
@@ -599,11 +609,21 @@ pub struct Session {
 // the second `impl Session` block.
 #[uniffi::export]
 impl Session {
+    /// `system_model` is what `endpoint = "system"` asks; with none, `system` names no model.
     #[uniffi::constructor]
-    pub fn open_at(store_path: Option<String>) -> Result<Arc<Self>, SessionError> {
-        Self::open(match store_path {
+    pub fn open_at(
+        store_path: Option<String>,
+        system_model: Option<Arc<dyn crate::SystemModelFfi>>,
+    ) -> Result<Arc<Self>, SessionError> {
+        let options = match store_path {
             Some(path) => SessionOptions::at(path),
             None => SessionOptions::at_default_path(),
+        };
+        Self::open(match system_model {
+            Some(model) => {
+                options.with_system_model(Arc::new(crate::system_model::Provided(model)))
+            }
+            None => options,
         })
     }
 
@@ -1482,6 +1502,7 @@ impl Session {
         let source = config_source(&options);
         let seams = seams(&options);
         let caller = options.bridge;
+        let system_model = options.system_model;
 
         #[cfg(feature = "testing")]
         if options.in_memory {
@@ -1603,7 +1624,13 @@ impl Session {
                 events,
                 link: Mutex::new(Some(link)),
                 wired: host.wired(),
-                _focus: engage_focus(&host, &config.focus, &source, &allow_list_at),
+                _focus: engage_focus(
+                    &host,
+                    &config.focus,
+                    &source,
+                    &allow_list_at,
+                    system_model.clone(),
+                ),
                 focus_config: Mutex::new(config.focus.clone()),
                 notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
                 _host: host,
@@ -1700,7 +1727,7 @@ impl Session {
             events,
             link: Mutex::new(Some(link)),
             wired: host.wired(),
-            _focus: engage_focus(&host, &focus_config, &source, &allow_list_at),
+            _focus: engage_focus(&host, &focus_config, &source, &allow_list_at, system_model),
             focus_config: Mutex::new(focus_config.clone()),
             notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
             _host: host,

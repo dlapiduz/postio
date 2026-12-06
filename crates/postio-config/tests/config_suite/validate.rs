@@ -709,7 +709,11 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
     );
     let config = checked.config.expect("a config");
     for feature in postio_config::ModelFeature::ALL {
-        let (endpoint, model) = config.focus.model_for(feature).expect("switched on");
+        let Some(postio_config::ModelSource::Runtime { endpoint, model }) =
+            config.focus.model_for(feature)
+        else {
+            panic!("{feature:?} is switched on, on the person's runtime");
+        };
         assert_eq!(model, "a-small-model");
         assert_eq!(endpoint.authority(), "127.0.0.1:11434");
     }
@@ -721,6 +725,24 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
     assert!(off.focus.model_for(NeedsAction).is_none());
     assert!(off.focus.model_for(LikeThis).is_none());
     assert!(off.focus.model_for(DigestSummary).is_some());
+}
+
+#[test]
+fn system_names_the_operating_systems_model_and_needs_no_model_name() {
+    let checked = check("[focus.model]\nendpoint = \" system \"\n");
+    assert!(
+        checked.validation.is_valid(),
+        "{:?}",
+        checked.validation.errors()
+    );
+    let config = checked.config.expect("a config");
+    for feature in postio_config::ModelFeature::ALL {
+        assert_eq!(
+            config.focus.model_for(feature),
+            Some(postio_config::ModelSource::System),
+            "{feature:?}"
+        );
+    }
 }
 
 #[test]

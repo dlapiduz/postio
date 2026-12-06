@@ -576,7 +576,8 @@ fn check_model(config: &Config, map: &SourceMap, errors: &mut Vec<ValidationErro
             "focus.model".to_owned(),
             false,
             "`[focus.model]` names no `endpoint`, so no model is used; give the address the \
-             runtime listens on, such as `http://127.0.0.1:11434/v1`"
+             runtime listens on, such as `http://127.0.0.1:11434/v1`, or `system` for the \
+             model the operating system provides"
                 .to_owned(),
         ),
         Err(crate::ModelProblem::NoModel) => (

@@ -191,7 +191,6 @@ crates/postio-host/src/focus/body.rs 2
 crates/postio-host/src/focus/catch_up.rs 1
 crates/postio-host/src/focus/contacts_move.rs 1
 crates/postio-host/src/focus/mod.rs 1
-crates/postio-host/src/focus/model.rs 1
 crates/postio-host/src/focus/mute.rs 1
 crates/postio-host/src/focus/reply_wakes.rs 1
 crates/postio-host/src/focus/summary.rs 1

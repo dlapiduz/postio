@@ -9,7 +9,7 @@ use postio_classify::{
 use serde_json::{Map, Value};
 use std::sync::Arc;
 
-use crate::client::{Client, Question};
+use crate::client::{Model, Question};
 use crate::schema::{Field, Kind, Schema};
 
 const SCHEMA: Schema = Schema {
@@ -48,11 +48,11 @@ const DUE_AT: jiff::civil::Time = jiff::civil::time(8, 0, 0, 0);
 
 #[derive(Debug, Clone)]
 pub struct NeedsActionModel {
-    client: Arc<Client>,
+    client: Arc<dyn Model>,
 }
 
 impl NeedsActionModel {
-    pub fn new(client: Arc<Client>) -> Self {
+    pub fn new(client: Arc<dyn Model>) -> Self {
         Self { client }
     }
 }
@@ -160,6 +160,7 @@ mod tests {
     use postio_model::{AccountId, EmailAddress, Identity, MailboxId, MailboxRole, Message};
 
     use super::*;
+    use crate::Client;
     use crate::fake::{FakeRuntime, Reply};
 
     const APPROVE: &str = "Can you approve these by Friday so finance can close the quarter?";

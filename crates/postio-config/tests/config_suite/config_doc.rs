@@ -274,16 +274,16 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.endpoint",
         kind: "string",
         default: "none (required)",
-        description: "Where the model runtime listens, on this computer only: \
+        description: "Where the model runs, on this computer only: \
                        `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, or `unix:` and a socket's absolute path. \
-                       Anything else is refused, and no model is used.",
+                       `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or \
+                       `system`, the operating system's model. Anything else is refused.",
     },
     Entry {
         path: "focus.model.model",
         kind: "string",
         default: "none (required)",
-        description: "The model's name, as the runtime serves it.",
+        description: "The model's name, as the runtime serves it; none for `system`.",
     },
     Entry {
         path: "focus.model.needs_action",
@@ -446,11 +446,11 @@ const PROSE: &[(&str, &str)] = &[
         "**Absent means off.** Without this section nothing connects to a \
          model, and Postio never looks for one: the built-in detector marks \
          questions and to-dos, and digests open on their list of mail. Postio \
-         ships no model and starts none. It speaks to the one you run, through \
-         the OpenAI-compatible `/chat/completions` that common local runtimes \
-         serve, and names no runtime or model itself. A section with no \
-         endpoint, no model, or an endpoint on another computer is reported \
-         and used for nothing.\n",
+         ships and starts no model. It uses the one you run, through the \
+         OpenAI-compatible `/chat/completions`, or with `system` Apple \
+         Intelligence in the Mac app, where needs-action markers stay with the \
+         detector. A section that names no usable model is reported and used \
+         for nothing.\n",
     ),
     (
         "focus.vault",
