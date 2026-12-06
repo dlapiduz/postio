@@ -21,7 +21,7 @@ check   = { cursor.index = 2 }
 command = "open_message"
 settle  = { until = { view = "reader" } }
 check   = { view = "reader", app.focus.reader.offer = "" }
-expect  = "The message is open and nothing is offered on it. The action row ends with Event e and Contact p beside More."
+expect  = "The message is open and nothing is offered on it. The action row ends with Event E and Contact P beside More."
 
 [[step]]
 command = "event_from_message"
