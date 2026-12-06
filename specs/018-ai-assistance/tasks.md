@@ -58,7 +58,7 @@ maintainer's decision (FR-071).
 - [x] T007 [P] `scripts/checks/check-system-model-stays-local.py`: the build
   fails if `macos/Sources` names Private Cloud Compute or declares a `Tool`
   (FR-052, FR-053).
-- [ ] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
+- [x] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
   person's own runtime, writing `endpoint = "system"`, with US6's notices
   (FR-050, FR-055).
 

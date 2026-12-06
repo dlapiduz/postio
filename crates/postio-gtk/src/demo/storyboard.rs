@@ -148,7 +148,7 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 23] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -159,6 +159,7 @@ impl Preset {
         Preset::Settings(Section::Privacy),
         Preset::Settings(Section::ConfigFile),
         Preset::Settings(Section::Agents),
+        Preset::Settings(Section::Model),
         Preset::AccountForm,
         Preset::SignatureEditor,
         Preset::AccountWeights,
@@ -185,6 +186,7 @@ impl Preset {
             Preset::Settings(Section::Privacy) => "settings/privacy",
             Preset::Settings(Section::ConfigFile) => "settings/configfile",
             Preset::Settings(Section::Agents) => "settings/agents",
+            Preset::Settings(Section::Model) => "settings/model",
             Preset::Settings(_) => "settings",
             Preset::AccountForm => "settings/account-form",
             Preset::SignatureEditor => "settings/signature-editor",

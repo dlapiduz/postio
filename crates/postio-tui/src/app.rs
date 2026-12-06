@@ -1242,6 +1242,15 @@ impl App {
         vec![Effect::Redraw]
     }
 
+    pub fn model_choice(&self) -> postio_config::ModelChoice {
+        self.features
+            .section
+            .0
+            .model
+            .as_ref()
+            .map_or(postio_config::ModelChoice::None, |model| model.choice())
+    }
+
     pub fn filtering(&self) -> (bool, Option<u32>) {
         (
             self.features.filtering,

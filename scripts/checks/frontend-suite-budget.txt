@@ -35,7 +35,7 @@ crates/postio-gtk/tests/focus_suite/keymap.rs 1
 crates/postio-gtk/tests/focus_suite/pickers.rs 2
 crates/postio-gtk/tests/focus_suite/reader_zoom.rs 1
 crates/postio-gtk/tests/focus_suite/selection.rs 1
-crates/postio-gtk/tests/focus_suite/settings.rs 7
+crates/postio-gtk/tests/focus_suite/settings.rs 8
 crates/postio-gtk/tests/focus_suite/state.rs 3
 crates/postio-gtk/tests/focus_suite/treatments.rs 2
 crates/postio-gtk/tests/packaging.rs 13
