@@ -1126,6 +1126,51 @@ impl Session {
             parts,
             save: postio_ui::reader::parts::SAVE.to_owned(),
             save_all: postio_ui::reader::parts::SAVE_ALL.to_owned(),
+            whats_in_it: self
+                .focus_config()
+                .model_for(postio_config::model::ModelFeature::AttachmentSummary)
+                .map(|_| postio_ui::reader::parts::WHATS_IN_IT.to_owned()),
+        }
+    }
+
+    #[uniffi::method(name = "readingAttachment")]
+    pub fn reading_attachment(&self, name: String) -> String {
+        postio_ui::reader::parts::reading(&name)
+    }
+
+    /// What a model says is in `attachment`, each statement with its place, read from the bytes
+    /// already on this machine. Waits on the model, so never from the main actor.
+    #[uniffi::method(name = "attachmentSummary")]
+    pub async fn attachment_summary(
+        &self,
+        attachment: i64,
+        name: String,
+    ) -> crate::AttachmentSaidFfi {
+        let nothing = || crate::AttachmentSaidFfi::Notice {
+            words: postio_ui::reader::parts::nothing_to_say(&name),
+        };
+        let Some(client) = self.client() else {
+            return nothing();
+        };
+        match client
+            .attachment_summary(postio_model::ids::AttachmentId::new(attachment))
+            .await
+        {
+            Ok(Some(summary)) if !summary.is_empty() => crate::AttachmentSaidFfi::Said {
+                title: postio_ui::reader::parts::whats_in(&name),
+                statements: summary
+                    .statements
+                    .into_iter()
+                    .map(|statement| crate::AttachmentStatementFfi {
+                        text: statement.text,
+                        place: statement.place,
+                    })
+                    .collect(),
+            },
+            Ok(_) => nothing(),
+            Err(error) => crate::AttachmentSaidFfi::Notice {
+                words: error.to_string(),
+            },
         }
     }
 

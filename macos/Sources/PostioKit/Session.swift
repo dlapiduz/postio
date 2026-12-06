@@ -525,6 +525,17 @@ public final class PostioSession {
         inner.openChoices(message: message, document: document)
     }
 
+    public nonisolated func readingAttachment(_ name: String) -> String {
+        inner.readingAttachment(name: name)
+    }
+
+    /// Never on the main actor: it waits on the model.
+    public nonisolated func attachmentSummary(_ attachment: Int64, name: String) async
+        -> AttachmentSaidFfi
+    {
+        await inner.attachmentSummary(attachment: attachment, name: name)
+    }
+
     /// Never on the main actor, as `openAttachment`.
     public nonisolated func saveAttachment(_ message: Int64, _ attachment: Int64, to: String) throws -> String {
         try inner.saveAttachment(message: message, attachment: attachment, to: to)

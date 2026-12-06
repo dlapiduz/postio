@@ -290,6 +290,27 @@ pub struct OpenChoicesFfi {
     pub nothing: Option<String>,
     pub save: String,
     pub save_all: String,
+    /// The heading over asking a model what each part says; `None` where no model can answer.
+    pub whats_in_it: Option<String>,
+}
+
+/// A model's statements about an attachment, or the sentence that says why there are none.
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Enum)]
+pub enum AttachmentSaidFfi {
+    Said {
+        title: String,
+        statements: Vec<AttachmentStatementFfi>,
+    },
+    Notice {
+        words: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct AttachmentStatementFfi {
+    pub text: String,
+    /// "Page 3", as search names the passage.
+    pub place: String,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
