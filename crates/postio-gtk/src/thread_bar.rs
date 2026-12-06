@@ -275,7 +275,11 @@ impl OlderBanner {
         root.add_css_class(class);
         root.set_visible(false);
         let text = gtk::Label::new(None);
-        text.add_css_class("dim-label");
+        text.add_css_class(if class == "focus-warned-banner" {
+            "warning"
+        } else {
+            "dim-label"
+        });
         text.set_wrap(true);
         text.set_xalign(0.0);
         text.set_hexpand(true);

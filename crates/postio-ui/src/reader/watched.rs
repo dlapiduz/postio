@@ -1,4 +1,4 @@
-pub const DISMISS: &str = "Dismiss";
+pub const DISMISS: &str = "Dismiss warning";
 
 pub fn said(sentence: &str) -> String {
     format!("\u{201c}{sentence}\u{201d} Be careful.")

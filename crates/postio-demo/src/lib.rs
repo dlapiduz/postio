@@ -1260,22 +1260,46 @@ pub fn store_source_blobs(blobs: &postio_storage::BlobStore) -> postio_storage::
     Ok(())
 }
 
-/// The opened message carries what a model would have kept for it, so a storyboard needs no model.
-pub const WATCHED_ASKED: &str = "Send me the code from your phone today.";
-pub const WATCHED_GIST: &str = "Wants the code from your phone today.";
+/// A cold introduction from somebody the person never wrote to, carrying what a model would have
+/// kept for it, so a storyboard needs no model.
+pub const WATCHED_ASKED: &str =
+    "Please confirm your account password so we can start the trial today.";
+pub const WATCHED_GIST: &str = "Asks you to confirm your account password today.";
 
 async fn watched_demo(database: &Store, account: AccountId) {
     let connection = database.connect().await.expect("a connection");
+    let at = TODAY
+        .iter()
+        .position(|row| row.subject == "Intro: Harbor data vendor")
+        .expect("the cold introduction");
     let newest = RfcMessageId::new(format!(
-        "<demo.{OPENED}.{}@example.test>",
-        TODAY[OPENED].messages - 1
+        "<demo.{at}.{}@example.test>",
+        TODAY[at].messages - 1
     ));
+    let messages = MessageRepository::new(&connection);
     let watch = postio_storage::repository::WatchRepository::new(&connection);
-    for id in MessageRepository::new(&connection)
+    for id in messages
         .ids_by_rfc_message_id(account, &newest)
         .await
-        .expect("the opened message")
+        .expect("the introduction")
     {
+        messages
+            .set_body(
+                id,
+                &postio_storage::repository::StoredBody {
+                    text: Some(format!(
+                        "Hello,\n\nA colleague suggested I reach out. We help teams move analytics \
+                         workloads off the warehouse. {WATCHED_ASKED}\n"
+                    )),
+                    html: None,
+                    headers: None,
+                    headers_truncated: false,
+                    encoding_problems: false,
+                },
+                postio_model::BodyState::Full,
+            )
+            .await
+            .expect("its body");
         watch
             .warn(id, WATCHED_ASKED, today())
             .await

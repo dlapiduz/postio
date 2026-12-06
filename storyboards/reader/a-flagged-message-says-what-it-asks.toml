@@ -27,10 +27,26 @@ check   = { keyboard.region = "list", cursor.index = 3 }
 [[step]]
 command = "next_message"
 check   = { keyboard.region = "list", cursor.index = 4 }
-expect  = "The row under the cursor shows a one-line gist where its snippet was."
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 5 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 6 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 7 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 8 }
+expect  = "The cold introduction from somebody never written to shows a one-line gist where its snippet was."
 
 [[step]]
 command = "open_message"
-settle  = { until = { app.focus.reading.warned = "Send me the code from your phone today." } }
-check   = { view = "reader", keyboard.region = "reader", app.focus.reading.warned = "Send me the code from your phone today." }
-expect  = "The message opens with one line under the subject: the sentence that asks, in quotation marks, then Be careful, and a Dismiss button. Nothing else about the message changes."
+settle  = { until = { app.focus.reading.warned = "Please confirm your account password so we can start the trial today." } }
+check   = { view = "reader", keyboard.region = "reader", app.focus.reading.warned = "Please confirm your account password so we can start the trial today." }
+expect  = "The message opens with one line under the subject: the sentence that asks, in quotation marks, then Be careful, and a Dismiss warning button, under the subject and labels and above the sender. It reads as a warning, not as a quiet note. Nothing else about the message changes."

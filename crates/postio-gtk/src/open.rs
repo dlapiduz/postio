@@ -303,10 +303,10 @@ impl OpenMessage {
         column.set_valign(gtk::Align::Start);
         column.append(match_banner.widget());
         column.append(banner.widget());
-        column.append(warned.widget());
         column.append(&thread_chip);
         column.append(&subject);
         column.append(&labels);
+        column.append(warned.widget());
         column.append(&header_widget);
         column.append(&reader_widget);
         column.append(&fold_line);
