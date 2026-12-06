@@ -803,3 +803,55 @@ async fn a_login_alert_is_filed_on_arrival_with_no_wait() {
     );
     assert_eq!(waits_until(&world, id).await, None);
 }
+
+async fn queued_for_the_model(world: &World) -> Vec<MessageId> {
+    postio_storage::repository::FilingModelQueueRepository::new(&world.connection)
+        .take(50)
+        .await
+        .expect("a read")
+}
+
+const FILING_BY_MODEL: &str = "[focus.model]\nendpoint = \"system\"\nfiling = true\n";
+
+fn built_in(toml: &str) -> FocusFiling {
+    FocusFiling::from_config(
+        &postio_config::Config::from_toml_str(toml)
+            .expect("a config")
+            .focus,
+    )
+}
+
+#[tokio::test]
+async fn with_filing_by_the_model_on_what_the_rules_leave_is_queued_for_it() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Brightside Coffee <hello@brightside.example>", ""))
+        .await;
+    world
+        .deliver(mail(2, "Forge <notifications@forge.example>", ""))
+        .await;
+
+    world.pass(&built_in(FILING_BY_MODEL)).await;
+
+    let (left, _) = world.id_of("Arrival 1").await;
+    let (filed, _) = world.id_of("Arrival 2").await;
+    let queued = queued_for_the_model(&world).await;
+    assert_eq!(queued, vec![left], "only what the rules left in the inbox");
+    assert!(!queued.contains(&filed));
+}
+
+#[tokio::test]
+async fn with_filing_by_the_model_off_nothing_is_queued() {
+    let world = world(true).await;
+    world
+        .deliver(mail(1, "Brightside Coffee <hello@brightside.example>", ""))
+        .await;
+
+    world
+        .pass(&built_in(
+            "[focus.model]\nendpoint = \"system\"\nfiling = false\n",
+        ))
+        .await;
+
+    assert!(queued_for_the_model(&world).await.is_empty());
+}

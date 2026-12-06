@@ -3,15 +3,33 @@
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, Model, NeedsActionModel, System, SystemModel, Transport};
+use postio_ai::{
+    Client, Embedder, FilingModel, Model, NeedsActionModel, System, SystemEmbedder,
+    SystemEmbedding, SystemModel, Transport,
+};
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
+
+pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
+    match feature {
+        ModelFeature::NeedsAction => Some("needs_action"),
+        ModelFeature::Filing => Some("filing"),
+        ModelFeature::FollowUps => Some("follow_ups"),
+        ModelFeature::ScamWarnings => Some("scam_warnings"),
+        ModelFeature::DigestSummary
+        | ModelFeature::LikeThis
+        | ModelFeature::AttachmentSummary
+        | ModelFeature::Gist => None,
+    }
+}
 
 pub(crate) struct Models {
     transport: Option<Arc<dyn Transport>>,
     egress: Arc<dyn EgressSink>,
     client: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
+    embedder: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
     system: Option<Arc<dyn SystemModel>>,
+    system_embedding: Option<Arc<dyn SystemEmbedding>>,
     asked_of_system: Mutex<Option<Arc<System>>>,
 }
 
@@ -26,12 +44,15 @@ impl Models {
         transport: Option<Arc<dyn Transport>>,
         egress: Arc<dyn EgressSink>,
         system: Option<Arc<dyn SystemModel>>,
+        system_embedding: Option<Arc<dyn SystemEmbedding>>,
     ) -> Self {
         Self {
             transport,
             egress,
             client: Mutex::new(None),
+            embedder: Mutex::new(None),
             system,
+            system_embedding,
             asked_of_system: Mutex::new(None),
         }
     }
@@ -61,15 +82,41 @@ impl Models {
         Some(client as Arc<dyn Model>)
     }
 
+    pub(crate) fn embedder(&self, config: &FocusConfig) -> Option<Arc<dyn Embedder>> {
+        let Some((endpoint, model)) = config.embedding() else {
+            return self
+                .system_embedding
+                .as_ref()
+                .filter(|_| matches!(config.embedding_source(), Some(ModelSource::System)))
+                .map(|embedding| {
+                    Arc::new(SystemEmbedder(Arc::clone(embedding))) as Arc<dyn Embedder>
+                });
+        };
+        let mut kept = self.embedder.lock().expect("never poisoned");
+        if let Some((kept_endpoint, kept_model, client)) = &*kept
+            && *kept_endpoint == endpoint
+            && kept_model == model
+        {
+            return Some(Arc::clone(client) as Arc<dyn Embedder>);
+        }
+        let mut client = Client::new(endpoint.clone(), model).with_egress(Arc::clone(&self.egress));
+        if let Some(transport) = &self.transport {
+            client = client.with_transport(Arc::clone(transport));
+        }
+        let client = Arc::new(client);
+        *kept = Some((endpoint, model.to_owned(), Arc::clone(&client)));
+        Some(client as Arc<dyn Embedder>)
+    }
+
     fn system(&self, feature: ModelFeature) -> Option<Arc<dyn Model>> {
         let provided = self
             .system
             .as_ref()
             .filter(|system| system.is_available())?;
-        // Markers land on mail nobody pointed at, so the detector keeps writing them until this
+        // Marks land on mail nobody pointed at, so the path without the model stands until this
         // model has been measured against it on this system.
-        if feature == ModelFeature::NeedsAction
-            && !postio_ai::evaluation::passed("needs_action", &provided.identity())
+        if recorded_as(feature)
+            .is_some_and(|row| !postio_ai::evaluation::passed(row, &provided.identity()))
         {
             return None;
         }
@@ -78,6 +125,11 @@ impl Models {
             Arc::new(System::new(Arc::clone(provided)).with_egress(Arc::clone(&self.egress)))
         });
         Some(Arc::clone(system) as Arc<dyn Model>)
+    }
+
+    pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {
+        self.client(config, ModelFeature::Filing)
+            .map(|model| Arc::new(FilingModel::new(model)))
     }
 
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {

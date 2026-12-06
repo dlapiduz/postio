@@ -182,6 +182,7 @@ pub fn icon(section: Section) -> &'static str {
         Section::Keyboard => "preferences-desktop-keyboard-symbolic",
         Section::Sync => "emblem-synchronizing-symbolic",
         Section::Privacy => "security-high-symbolic",
+        Section::Model => "preferences-system-symbolic",
         Section::Agents => "system-run-symbolic",
         Section::ConfigFile => "text-x-generic-symbolic",
     }
@@ -389,6 +390,17 @@ pub struct SyncControls {
     pub backfill: gtk::Box,
 }
 
+pub struct ModelControls {
+    pub choice: SegmentedControl,
+    pub said: gtk::Label,
+    pub endpoint_label: gtk::Label,
+    pub endpoint: gtk::Entry,
+    pub model_label: gtk::Label,
+    pub model: gtk::Entry,
+    pub problem: gtk::Label,
+    pub filing_stopped: gtk::Label,
+}
+
 pub struct FilteringControls {
     pub switch: CheckRow,
     pub state: gtk::Label,
@@ -445,6 +457,8 @@ mod imp {
         pub keyboard_pane: gtk::Box,
         pub sync_pane: gtk::Box,
         pub privacy_pane: gtk::Box,
+        pub model_pane: gtk::Box,
+        pub model_controls: OnceCell<ModelControls>,
         pub contacts_pane: gtk::Box,
         pub contacts_hooks: RefCell<Option<ContactsHooks>>,
         pub calendars_pane: gtk::Box,
@@ -470,6 +484,7 @@ mod imp {
         pub composing_controls: OnceCell<ComposingControls>,
         pub filtering_controls: OnceCell<FilteringControls>,
         pub filtered_today: Cell<Option<u32>>,
+        pub model_filing_stopped: Cell<bool>,
         pub contact_rules: RefCell<Vec<postio_config::ContactRule>>,
         pub contact_take_back: RefCell<Option<ContactTakeBack>>,
         pub keymap: RefCell<postio_core::Keymap>,
@@ -613,9 +628,12 @@ mod imp {
                 contacts_view: RefCell::default(),
                 config_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
                 sync_controls: OnceCell::new(),
+                model_pane: gtk::Box::new(gtk::Orientation::Vertical, 0),
+                model_controls: OnceCell::new(),
                 composing_controls: OnceCell::new(),
                 filtering_controls: OnceCell::new(),
                 filtered_today: Cell::new(None),
+                model_filing_stopped: Cell::new(false),
                 contact_rules: RefCell::default(),
                 contact_take_back: RefCell::default(),
                 keymap: RefCell::new(postio_core::Keymap::defaults().clone()),
@@ -3297,6 +3315,162 @@ impl SettingsPanel {
         imp.sync_controls.get().expect("just set")
     }
 
+    fn redraw_model(&self) {
+        use postio_config::ModelChoice;
+        use postio_ui::model_settings as words;
+        let imp = self.imp();
+        let controls = self.ensure_model_controls();
+        let Ok(choice) = postio_config::model_choice(&self.text()) else {
+            return;
+        };
+        let offered = words::choices(false);
+        let shown = words::choice_of(&choice);
+        controls.choice.set_selected(
+            offered
+                .iter()
+                .position(|c| *c == shown)
+                .unwrap_or(usize::MAX),
+        );
+        controls.said.set_label(match shown {
+            words::Choice::System => words::SYSTEM_ELSEWHERE,
+            other => other.description(),
+        });
+        let runtime = shown == words::Choice::Runtime;
+        for widget in [
+            controls.endpoint_label.upcast_ref::<gtk::Widget>(),
+            controls.endpoint.upcast_ref(),
+            controls.model_label.upcast_ref(),
+            controls.model.upcast_ref(),
+        ] {
+            widget.set_visible(runtime);
+        }
+        controls.problem.set_label("");
+        let switch_on = Config::from_toml_str(&self.text()).is_ok_and(|config| {
+            config
+                .focus
+                .model
+                .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing))
+        });
+        let stopped = words::filing_stopped_notice(switch_on, imp.model_filing_stopped.get());
+        controls
+            .filing_stopped
+            .set_label(stopped.unwrap_or_default());
+        controls.filing_stopped.set_visible(stopped.is_some());
+        if let ModelChoice::Runtime { endpoint, model } = choice {
+            controls.endpoint.set_text(&endpoint);
+            controls.model.set_text(&model);
+        }
+    }
+
+    fn apply_model(&self, choice: &postio_config::ModelChoice) {
+        let controls = self.ensure_model_controls();
+        let original = self.text();
+        match postio_config::patch_model(&original, choice) {
+            Ok(patched) => {
+                controls.problem.set_label("");
+                if patched != original {
+                    self.imp().buffer.set_text(&patched);
+                }
+            }
+            Err(error) => controls.problem.set_label(&error.to_string()),
+        }
+    }
+
+    fn ensure_model_controls(&self) -> &ModelControls {
+        use postio_config::ModelChoice;
+        use postio_ui::model_settings as words;
+        let imp = self.imp();
+        if let Some(controls) = imp.model_controls.get() {
+            return controls;
+        }
+        let offered = words::choices(false);
+        let labels: Vec<&str> = offered.iter().map(|choice| choice.label()).collect();
+        let choice = SegmentedControl::new(words::TITLE, &labels);
+        choice.connect_selected(glib::clone!(
+            #[weak(rename_to = panel)]
+            self,
+            move |index| match words::choices(false).get(index) {
+                Some(words::Choice::None) => panel.apply_model(&ModelChoice::None),
+                Some(words::Choice::Runtime) => {
+                    let controls = panel.ensure_model_controls();
+                    for widget in [
+                        controls.endpoint_label.upcast_ref::<gtk::Widget>(),
+                        controls.endpoint.upcast_ref(),
+                        controls.model_label.upcast_ref(),
+                        controls.model.upcast_ref(),
+                    ] {
+                        widget.set_visible(true);
+                    }
+                    controls
+                        .said
+                        .set_label(words::Choice::Runtime.description());
+                    controls.endpoint.grab_focus();
+                }
+                _ => {}
+            }
+        ));
+        let said = note("postio-settings-model-said");
+        let problem = note("postio-settings-model-problem");
+        let filing_stopped = note("postio-settings-model-filing-stopped");
+
+        let field = |css: &str, label: &str, placeholder: &str| {
+            let heading = gtk::Label::new(Some(label));
+            heading.add_css_class("postio-kicker");
+            heading.set_xalign(0.0);
+            let entry = gtk::Entry::new();
+            entry.add_css_class(css);
+            entry.set_placeholder_text(Some(placeholder));
+            entry.set_width_chars(36);
+            entry.set_halign(gtk::Align::Start);
+            entry.update_property(&[gtk::accessible::Property::Label(label)]);
+            (heading, entry)
+        };
+        let (endpoint_label, endpoint) = field(
+            "postio-settings-model-endpoint",
+            words::ENDPOINT_LABEL,
+            "http://127.0.0.1:11434/v1",
+        );
+        let (model_label, model) = field(
+            "postio-settings-model-name",
+            words::MODEL_LABEL,
+            "the name the runtime serves it by",
+        );
+        for entry in [&endpoint, &model] {
+            entry.connect_activate(glib::clone!(
+                #[weak(rename_to = panel)]
+                self,
+                move |_| {
+                    let controls = panel.ensure_model_controls();
+                    panel.apply_model(&ModelChoice::Runtime {
+                        endpoint: controls.endpoint.text().to_string(),
+                        model: controls.model.text().to_string(),
+                    });
+                }
+            ));
+        }
+
+        let group = SettingsGroup::on(&imp.model_pane);
+        group.control(choice.widget()).note(&said);
+        group.block(&endpoint_label);
+        group.control(&endpoint);
+        group.block(&model_label);
+        group.control(&model);
+        group.block(&filing_stopped);
+        group.block(&problem);
+
+        let _ = imp.model_controls.set(ModelControls {
+            choice,
+            said,
+            endpoint_label,
+            endpoint,
+            model_label,
+            model,
+            problem,
+            filing_stopped,
+        });
+        imp.model_controls.get().expect("just set")
+    }
+
     fn redraw_keys(&self) {
         self.ensure_capture_controller();
         let imp = self.imp();
@@ -3714,6 +3888,15 @@ impl SettingsPanel {
     #[doc(hidden)]
     pub fn test_press_on_focus(&self, keyval: gtk::gdk::Key, state: gtk::gdk::ModifierType) {
         let _ = self.start_from_focused_keycap(keyval, state);
+    }
+
+    /// The host's `model_filing_stopped`; the pane shows it only while the `filing` switch is on.
+    pub fn set_model_filing_stopped(&self, stopped: bool) {
+        if self.imp().model_filing_stopped.replace(stopped) != stopped
+            && self.imp().model_controls.get().is_some()
+        {
+            self.redraw_model();
+        }
     }
 
     /// The host's count; `None` while unknown, and the line says nothing rather than a guess.
@@ -4304,6 +4487,7 @@ impl SettingsPanel {
             }
             Section::Filtering => self.redraw_filtering(),
             Section::Sync => self.redraw_sync(),
+            Section::Model => self.redraw_model(),
             Section::Composing => self.redraw_compose(),
             Section::Agents => {
                 self.redraw_agents();
@@ -5071,6 +5255,7 @@ impl SettingsPanel {
             (Section::Keyboard, &imp.keyboard_pane),
             (Section::Sync, &imp.sync_pane),
             (Section::Privacy, &imp.privacy_pane),
+            (Section::Model, &imp.model_pane),
             (Section::Agents, &imp.agents_pane),
             (Section::ConfigFile, &imp.config_pane),
         ] {
@@ -5084,6 +5269,7 @@ impl SettingsPanel {
                     | Section::Composing
                     | Section::Sync
                     | Section::Privacy
+                    | Section::Model
                     | Section::Agents
                     | Section::Calendars
             ) {
@@ -5156,6 +5342,7 @@ impl SettingsPanel {
         match self.imp().current.get() {
             Section::Filtering => self.redraw_filtering(),
             Section::Sync => self.redraw_sync(),
+            Section::Model => self.redraw_model(),
             Section::Composing => self.redraw_compose(),
             Section::Agents => self.redraw_agents(),
             Section::Keyboard => {

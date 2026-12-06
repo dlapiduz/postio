@@ -564,6 +564,226 @@ pub struct WaitedFiling {
     pub messages: Vec<postio_model::MessageId>,
 }
 
+const ASKED_OF_THE_MODEL_PER_PASS: u32 = 20;
+
+/// Files queued arrivals as the person's model says, after every guard and rule again. A dry run
+/// finds what they leave to it; only that is asked, off the runtime and before the write gate is
+/// taken, since a model can take seconds a message.
+pub async fn file_by_model(
+    database: &Store,
+    config: &FocusConfig,
+    model: Arc<dyn postio_classify::ModelLayer + Send + Sync>,
+    now: jiff::Timestamp,
+) -> Result<Vec<WaitedFiling>, String> {
+    use postio_storage::repository::{FilingModelQueueRepository, MailboxRepository};
+    let failed = |_| "Postio could not ask the model about new mail".to_owned();
+    let taken = FilingModelQueueRepository::new(&*database.read().await.map_err(failed)?)
+        .take(ASKED_OF_THE_MODEL_PER_PASS)
+        .await
+        .map_err(failed)?;
+    if taken.is_empty() {
+        return Ok(Vec::new());
+    }
+    let connection = database.connect_background().await.map_err(failed)?;
+    let rows = still_in_an_inbox(&connection, &taken)
+        .await
+        .map_err(failed)?;
+
+    let outcomes = postio_sync::FocusFiling::asking(config, Arc::new(WouldFile))
+        .outcomes(&connection, &in_the_inbox(&rows))
+        .await
+        .map_err(|_| "Postio could not ask the model about new mail".to_owned())?;
+    let asked: Vec<postio_model::Message> = rows
+        .iter()
+        .zip(&outcomes)
+        .filter(|(_, outcome)| {
+            outcome
+                .filter
+                .as_ref()
+                .is_some_and(|reason| reason.layer == postio_classify::Layer::Model)
+        })
+        .map(|(row, _)| row.clone())
+        .collect();
+    let answers = tokio::task::spawn_blocking(move || {
+        asked
+            .iter()
+            .map(|row| {
+                let filed = postio_sync::FiledMessage {
+                    message: row,
+                    thread: row.thread_id,
+                    role: postio_model::MailboxRole::Inbox,
+                };
+                (row.id, model.filter(&filed))
+            })
+            .collect::<std::collections::HashMap<_, _>>()
+    })
+    .await
+    .unwrap_or_default();
+
+    let pass = postio_sync::FocusFiling::asking(config, Arc::new(Answered(answers)));
+    let _permit = connection
+        .write_gate()
+        .acquire(postio_storage::WritePriority::Background)
+        .await;
+    let (pass, rows, taken) = (&pass, &rows, &taken);
+    let effects = postio_storage::transaction(&connection, |scope| async move {
+        let effects = pass.file_due(&scope, &in_the_inbox(rows), now).await?;
+        FilingModelQueueRepository::new(&scope)
+            .settle(taken)
+            .await?;
+        Ok::<_, postio_sync::SyncError>(effects)
+    })
+    .await
+    .map_err(|_| "Postio could not file what the model asked about".to_owned())?;
+    let mut filed: std::collections::BTreeMap<_, Vec<postio_model::MessageId>> =
+        std::collections::BTreeMap::new();
+    for row in rows.iter().filter(|row| effects.filtered.contains(&row.id)) {
+        filed
+            .entry((row.account_id, row.mailbox_id))
+            .or_default()
+            .push(row.id);
+    }
+    let mut by_model = Vec::with_capacity(filed.len());
+    for ((account, inbox), messages) in filed {
+        let archive = MailboxRepository::new(&connection)
+            .by_role(account, postio_model::MailboxRole::Archive)
+            .await
+            .map_err(failed)?
+            .map(|mailbox| mailbox.id);
+        by_model.push(WaitedFiling {
+            account,
+            inbox,
+            archive,
+            messages,
+        });
+    }
+    Ok(by_model)
+}
+
+const FILING_ON_SINCE: &str = "focus.filing_on_since";
+
+/// Records when the Filing switch came on, so corrections made before it stop counting. Off clears
+/// the record; on keeps one already there.
+pub async fn note_filing_switch(
+    database: &Store,
+    on: bool,
+    now: jiff::Timestamp,
+) -> Result<(), String> {
+    let failed = |_| "Postio could not record the Filing switch".to_owned();
+    let connection = database.connect_background().await.map_err(failed)?;
+    let settings = postio_storage::repository::SettingsRepository::new(&connection);
+    let recorded = settings.get(FILING_ON_SINCE).await.map_err(failed)?;
+    let recorded = recorded.is_some_and(|value| !value.is_empty());
+    match (on, recorded) {
+        (true, false) => settings
+            .set(FILING_ON_SINCE, &now.as_millisecond().to_string())
+            .await
+            .map_err(failed),
+        (false, true) => settings.set(FILING_ON_SINCE, "").await.map_err(failed),
+        _ => Ok(()),
+    }
+}
+
+/// Whether the person's corrections stop the model filing (spec 018 US8.4): over the last 30 days,
+/// and since the Filing switch last came on, they restored a larger share of what it filed than of
+/// what the rules filed, once it has filed at least five.
+pub async fn model_filing_stopped(database: &Store, now: jiff::Timestamp) -> Result<bool, String> {
+    let failed = |_| "Postio could not read what the person restored".to_owned();
+    let connection = database.read().await.map_err(failed)?;
+    let came_on = postio_storage::repository::SettingsRepository::new(&connection)
+        .get(FILING_ON_SINCE)
+        .await
+        .map_err(failed)?
+        .and_then(|value| value.parse::<i64>().ok())
+        .and_then(|millis| jiff::Timestamp::from_millisecond(millis).ok());
+    let window = now - jiff::SignedDuration::from_hours(30 * 24);
+    let shares = postio_storage::repository::FilterDecisionRepository::new(&connection)
+        .restores_since(came_on.map_or(window, |came_on| came_on.max(window)))
+        .await
+        .map_err(failed)?;
+    Ok(shares.by_model >= 5
+        && u64::from(shares.model_restored) * u64::from(shares.by_rules.max(1))
+            > u64::from(shares.rules_restored) * u64::from(shares.by_model))
+}
+
+pub async fn forget_model_queue(database: &Store) -> Result<(), String> {
+    let failed = |_| "Postio could not empty the model's queue".to_owned();
+    let connection = database.connect_background().await.map_err(failed)?;
+    postio_storage::repository::FilingModelQueueRepository::new(&connection)
+        .clear()
+        .await
+        .map_err(failed)
+}
+
+async fn still_in_an_inbox(
+    connection: &postio_storage::Connection,
+    ids: &[postio_model::MessageId],
+) -> Result<Vec<postio_model::Message>, postio_storage::Error> {
+    use postio_storage::repository::{MessageRepository, ThreadRepository};
+    let inboxes: std::collections::BTreeSet<_> = ThreadRepository::new(connection)
+        .unified_inboxes()
+        .await?
+        .into_iter()
+        .map(|(_, inbox)| inbox)
+        .collect();
+    let mut rows = Vec::with_capacity(ids.len());
+    for id in ids {
+        if let Some(row) = MessageRepository::new(connection)
+            .get(*id)
+            .await?
+            .filter(|row| {
+                inboxes.contains(&row.mailbox_id)
+                    && !row.flags.contains(&postio_model::Flag::Flagged)
+            })
+        {
+            rows.push(row);
+        }
+    }
+    Ok(rows)
+}
+
+#[derive(Debug)]
+struct WouldFile;
+
+impl postio_classify::ModelLayer for WouldFile {
+    fn filter(
+        &self,
+        _: &postio_classify::FiledMessage<'_>,
+    ) -> Result<Option<postio_classify::ReasonKind>, postio_classify::Unavailable> {
+        Ok(Some(postio_classify::ReasonKind::Promotion))
+    }
+
+    fn needs_action(
+        &self,
+        _: &postio_classify::BodyMessage<'_>,
+        _: &postio_classify::OwnText<'_>,
+    ) -> Result<Option<postio_classify::NeedsAction>, postio_classify::Unavailable> {
+        Err(postio_classify::Unavailable)
+    }
+}
+
+type Answer = Result<Option<postio_classify::ReasonKind>, postio_classify::Unavailable>;
+
+#[derive(Debug)]
+struct Answered(std::collections::HashMap<postio_model::MessageId, Answer>);
+
+impl postio_classify::ModelLayer for Answered {
+    fn filter(&self, message: &postio_classify::FiledMessage<'_>) -> Answer {
+        self.0
+            .get(&message.message.id)
+            .cloned()
+            .unwrap_or(Err(postio_classify::Unavailable))
+    }
+
+    fn needs_action(
+        &self,
+        _: &postio_classify::BodyMessage<'_>,
+        _: &postio_classify::OwnText<'_>,
+    ) -> Result<Option<postio_classify::NeedsAction>, postio_classify::Unavailable> {
+        Err(postio_classify::Unavailable)
+    }
+}
+
 const WAITS_PER_PAGE: u32 = 200;
 const WAIT_PAGES_PER_PASS: u32 = 10;
 

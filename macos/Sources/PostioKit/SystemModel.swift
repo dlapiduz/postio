@@ -9,6 +9,23 @@ import FoundationModels
 /// Never Private Cloud Compute, which would take mail off the Mac, and never given a tool, since it
 /// reads text an attacker wrote. `ask` waits on Rust's own thread, never Swift's cooperative pool.
 public enum SystemModels {
+    public static var offered: Bool { provided() != nil }
+
+    /// Asks macOS, so only once the person has chosen the Mac's model.
+    public static func state() -> SystemModelStateFfi {
+        #if canImport(FoundationModels)
+        if #available(macOS 26.0, *) {
+            switch SystemLanguageModel.default.availability {
+            case .available: return .ready
+            case .unavailable(.appleIntelligenceNotEnabled): return .off
+            case .unavailable(.modelNotReady): return .notReady
+            default: return .unsupported
+            }
+        }
+        #endif
+        return .needsNewerMacOs
+    }
+
     public static func provided() -> SystemModelFfi? {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
@@ -23,6 +40,15 @@ public enum SystemModels {
 
 @available(macOS 26.0, *)
 final class AppleSystemModel: SystemModelFfi {
+    private let model: SystemLanguageModel
+
+    init(
+        useCase: SystemLanguageModel.UseCase = .general,
+        guardrails: SystemLanguageModel.Guardrails = .default
+    ) {
+        model = SystemLanguageModel(useCase: useCase, guardrails: guardrails)
+    }
+
     func isAvailable() -> Bool {
         if case .available = SystemLanguageModel.default.availability {
             return true
@@ -38,12 +64,13 @@ final class AppleSystemModel: SystemModelFfi {
         -> String
     {
         let generation = try SystemSchema.generation(fromJSON: schema)
+        let model = self.model
         let outcome = Outcome()
         let done = DispatchSemaphore(value: 0)
         let task = Task.detached {
             do {
                 let session = LanguageModelSession(
-                    model: .default, tools: [], instructions: instructions)
+                    model: model, tools: [], instructions: instructions)
                 let response = try await session.respond(to: data, schema: generation)
                 outcome.settle(.success(response.content.jsonString))
             } catch {

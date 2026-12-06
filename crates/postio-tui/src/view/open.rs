@@ -619,6 +619,28 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
     if let Some((line, at)) = closing_fold {
         rows.push(line, at, Vec::new());
     }
+    if let Some((_, earlier)) = app
+        .open_earlier()
+        .filter(|(message, _)| *message == member.id)
+    {
+        rows.blank();
+        rows.plain(Line::styled(earlier.heading, theme.style(Role::Dim)));
+        for row in &earlier.rows {
+            let count = row
+                .count
+                .as_deref()
+                .map_or_else(String::new, |count| format!(" ({count})"));
+            let line = format!(
+                "{}{count} \u{b7} {} \u{b7} {}",
+                row.subject, row.from, row.when
+            );
+            rows.push(
+                Line::styled(fit(SafeText::new(&line).as_str(), usize::from(width)), text),
+                At::Earlier(row.message),
+                Vec::new(),
+            );
+        }
+    }
     if let Some(find) = app.find() {
         let text: Vec<String> = rows.lines.iter().map(|row| row.line.to_string()).collect();
         let found = postio_ui::find::matches(&text, find.query());
@@ -1441,6 +1463,96 @@ mod tests {
         );
     }
 
+    fn earlier_thread(id: i64, subject: &str) -> postio_model::listing::MessageSummary {
+        postio_model::listing::MessageSummary {
+            id: MessageId::new(id),
+            thread: None,
+            from: Some(EmailAddress::new(Some("Ada Lovelace"), "ada@example.com")),
+            subject: Some(subject.to_owned()),
+            preview: None,
+            received_at: jiff::Timestamp::from_second(1_700_000_000).unwrap(),
+            seen: true,
+            flagged: false,
+            answered: false,
+            send_state: None,
+            send_at: None,
+            has_attachments: false,
+            thread_count: 1,
+            to: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn earlier_about_this_lists_the_nearest_threads_under_the_body_and_only_when_there_are_some() {
+        let mut app = opened((120, 36));
+        let bare = screen(120, 36, &app);
+        assert!(!bare.contains("Earlier about this"), "{bare}");
+
+        update(
+            &mut app,
+            Input::Earlier {
+                message: MessageId::new(6),
+                found: vec![earlier_thread(41, "Harbor lease renewal")],
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        let text = reader(&drawn);
+        let heading = text
+            .iter()
+            .position(|line| line.contains("Earlier about this"))
+            .unwrap_or_else(|| panic!("the section is missing:\n{drawn}"));
+        assert!(
+            text[heading + 1].contains("Harbor lease renewal")
+                && text[heading + 1].contains("Ada Lovelace"),
+            "{drawn}"
+        );
+        assert!(
+            text.iter()
+                .position(|line| line.contains("Hi all,"))
+                .unwrap()
+                < heading,
+            "under the body:\n{drawn}"
+        );
+    }
+
+    #[test]
+    fn an_earlier_row_opens_its_conversation_by_a_click_and_from_the_menu() {
+        let size = (120, 36);
+        let found = || {
+            let mut row = earlier_thread(41, "Harbor lease renewal");
+            row.thread_count = 3;
+            Input::Earlier {
+                message: MessageId::new(6),
+                found: vec![row],
+            }
+        };
+
+        let mut app = opened(size);
+        update(&mut app, found());
+        let drawn = screen(size.0, size.1, &app);
+        assert!(drawn.contains("Harbor lease renewal (3)"), "{drawn}");
+        let (x, y) = find(&app, size, "Harbor lease", 0);
+        let effects = click_at(&mut app, size, x, y);
+        assert!(
+            effects.contains(&Effect::ReadBody(MessageId::new(41))),
+            "a click opens it: {effects:?}"
+        );
+
+        let mut app = opened(size);
+        update(&mut app, found());
+        update(&mut app, press('A'));
+        let drawn = screen(size.0, size.1, &app);
+        assert!(
+            drawn.contains("Harbor lease renewal"),
+            "in the menu:\n{drawn}"
+        );
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            effects.contains(&Effect::ReadBody(MessageId::new(41))),
+            "Return opens it: {effects:?}"
+        );
+    }
+
     fn reader(drawn: &str) -> Vec<String> {
         drawn
             .lines()
@@ -1716,6 +1828,80 @@ mod tests {
             "{effects:?}"
         );
         assert!(app.menu().is_none());
+    }
+
+    fn with_a_lease(summaries: bool) -> App {
+        let mut app = inbox((120, 36));
+        enter_thread(&mut app, &[6]);
+        let mut lease = postio_model::Attachment::new(MessageId::new(6), "application/pdf", 4_000);
+        lease.id = postio_model::ids::AttachmentId::new(9);
+        lease.filename = Some("lease.pdf".to_owned());
+        app.hold_attachment_for_tests(lease, summaries);
+        app
+    }
+
+    #[test]
+    fn w_on_an_attachment_says_whats_in_it_page_by_page_and_enter_leaves_it_alone() {
+        let mut app = with_a_lease(true);
+        update(&mut app, press('A'));
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("w: what's in it"), "{drawn}");
+
+        let asked = update(&mut app, press('w'));
+        assert!(
+            asked.contains(&Effect::Summarise {
+                attachment: postio_model::ids::AttachmentId::new(9),
+                name: "lease.pdf".to_owned()
+            }),
+            "{asked:?}"
+        );
+        assert_eq!(app.notice(), Some("Reading lease.pdf\u{2026}"));
+
+        update(
+            &mut app,
+            Input::Summarised {
+                name: "lease.pdf".to_owned(),
+                found: Ok(Some(postio_model::summary::AttachmentSummary {
+                    statements: vec![postio_model::summary::AttachmentStatement {
+                        text: "It runs for a year.".to_owned(),
+                        place: "Page 3".to_owned(),
+                        passage: 2,
+                        excerpt: "twelve months from 1 March".to_owned(),
+                    }],
+                })),
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("What's in lease.pdf"), "{drawn}");
+        assert!(drawn.contains("It runs for a year."), "{drawn}");
+        assert!(drawn.contains("Page 3"), "{drawn}");
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            !effects.iter().any(|e| matches!(e, Effect::SavePart { .. })),
+            "{effects:?}"
+        );
+        assert!(app.menu().is_none());
+    }
+
+    #[test]
+    fn without_the_switch_or_an_answer_w_asks_nothing_and_says_so() {
+        let mut off = with_a_lease(false);
+        update(&mut off, press('A'));
+        assert!(!screen(120, 36, &off).contains("what's in it"));
+        let asked = update(&mut off, press('w'));
+        assert!(!asked.iter().any(|e| matches!(e, Effect::Summarise { .. })));
+
+        let mut on = with_a_lease(true);
+        update(&mut on, press('A'));
+        update(&mut on, press('w'));
+        update(
+            &mut on,
+            Input::Summarised {
+                name: "lease.pdf".to_owned(),
+                found: Ok(None),
+            },
+        );
+        assert_eq!(on.notice(), Some("Nothing to say about lease.pdf"));
     }
 
     #[test]

@@ -88,7 +88,7 @@ pub struct TallyFfi {
 pub struct EvaluationFfi {
     pub messages: u32,
     pub model: TallyFfi,
-    pub detector: TallyFfi,
+    pub without_model: TallyFfi,
     pub fell_back: u32,
     pub passes: bool,
 }
@@ -103,19 +103,48 @@ impl From<postio_ai::evaluation::Tally> for TallyFfi {
     }
 }
 
+#[cfg(feature = "testing")]
+fn measured(evaluation: postio_ai::evaluation::Evaluation) -> EvaluationFfi {
+    EvaluationFfi {
+        messages: evaluation.messages,
+        model: evaluation.model.into(),
+        without_model: evaluation.without_model.into(),
+        fell_back: evaluation.fell_back,
+        passes: evaluation.passes(),
+    }
+}
+
+/// E1 for the filter question: `model` against the guards and rules alone on the labelled set.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_filing(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    measured(postio_ai::evaluation::filing(system(model)))
+}
+
+#[cfg(feature = "testing")]
+fn system(model: Arc<dyn SystemModelFfi>) -> Arc<postio_ai::System> {
+    Arc::new(postio_ai::System::new(Arc::new(Provided(model))))
+}
+
 /// E1 for the needs-action question: `model` against the built-in detector on the labelled set.
 #[cfg(feature = "testing")]
 #[uniffi::export]
 pub fn evaluate_needs_action(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
-    let model = postio_ai::System::new(Arc::new(Provided(model)));
-    let evaluation = postio_ai::evaluation::needs_action(Arc::new(model));
-    EvaluationFfi {
-        messages: evaluation.messages,
-        model: evaluation.model.into(),
-        detector: evaluation.detector.into(),
-        fell_back: evaluation.fell_back,
-        passes: evaluation.passes(),
-    }
+    measured(postio_ai::evaluation::needs_action(system(model)))
+}
+
+/// E1 for the follow-up question: `model` against bringing nothing back, on the labelled set.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_follow_ups(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    measured(postio_ai::evaluation::follow_ups(system(model)))
+}
+
+/// E1 for the scam question: `model` against warning on nothing, judged mostly on false alarms.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_scam_warnings(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    measured(postio_ai::evaluation::scam_warnings(system(model)))
 }
 
 #[cfg(test)]

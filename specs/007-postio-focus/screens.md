@@ -514,7 +514,7 @@ the current section, a checked box and a key being rebound are drawn in the
 neutral selection and the ink.
 
 **What Focus shows.** Accounts, Contacts, Calendars, Filtering, Saved searches,
-Composing, Shortcuts, Sync & storage, Privacy, Agents and Config file. Appearance is not shown: every key it sets
+Composing, Shortcuts, Sync & storage, Privacy, Model, Agents and Config file. Appearance is not shown: every key it sets
 (`[ui]` theme, density, hover actions, avatars) is one Focus does not honour.
 Shortcuts lists the commands Focus offers, grouped as the cheat sheet groups them, with
 the key a rebind changes in one column and its built-in alternates after it under "also",
@@ -554,6 +554,17 @@ terminal says the page's sentences above its "Enter edits it there", and
 the Mac does not list the section: Focus's rules do not run there (US11,
 scenario 4).
 
+**Model** (spec 018 T008, FR-050, FR-051; built with the maintainer's
+"build it" of 2026-12-06). Under APPLICATION after Privacy, over
+`[focus.model]`, its words `postio_ui::model_settings`'s. Two choices side
+by side, None and Your own runtime, the chosen one outlined; under them
+what the choice does, in a sentence. Your own runtime shows Endpoint and
+Model name, written on Return through `postio_config::patch_model`, which
+keeps the section's switches; an endpoint on another computer writes
+nothing and says why in words. The Mac's model is not a choice here: only
+the Mac app provides it, and a file that names it selects nothing and
+says so. The Mac lists it third, with its notices (US6).
+
 **One column.** The dialog is at most 820 px wide, so a pane is at most 606:
 a pane's two columns stack into one, the rule between them running across,
 and the dialog is as wide as the pane on screen needs.
@@ -580,8 +591,8 @@ Pinned by `settings` (`mod+comma` and the menu, every section and not
 Appearance, Escape and the X, a privacy toggle and a signature persisting,
 the Filtering switch writing the file and the inbox's strip following it)
 and `settings_wiring`; filmed by `screens/settings-filtering`,
-`settings-filtering-off`, `settings-filtering-lists` and
-`settings/find-a-setting-finds-filtering`.
+`settings-filtering-off`, `settings-filtering-lists`,
+`settings/find-a-setting-finds-filtering` and `settings/model-pane`.
 
 ## A notice's to-do
 

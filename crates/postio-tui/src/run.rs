@@ -830,6 +830,17 @@ fn perform(
                         .await;
                 });
             }
+            Effect::Summarise { attachment, name } => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    let found = client
+                        .attachment_summary(attachment)
+                        .await
+                        .map_err(|error| error.message().to_owned());
+                    let _ = inputs.send(Input::Summarised { name, found }).await;
+                });
+            }
             Effect::SavePart {
                 message,
                 attachment,
@@ -1146,6 +1157,9 @@ fn perform(
                         Err(error) => Err(error),
                     };
                     let _ = inputs.send(Input::Body { message, answer }).await;
+                    if let Ok(found) = client.earlier_about(message).await {
+                        let _ = inputs.send(Input::Earlier { message, found }).await;
+                    }
                 });
             }
             Effect::Ask(ask) => {

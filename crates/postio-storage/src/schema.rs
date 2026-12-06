@@ -836,7 +836,7 @@ CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
     },
     Migration {
         from: stamp(0xabc1_c795),
-        to: FINGERPRINT,
+        to: stamp(0xce57_7a68),
         statements: "
 CREATE TABLE orders (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -861,6 +861,28 @@ CREATE TABLE order_events (
     number_end    INTEGER
 );
 CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
+",
+    },
+    Migration {
+        from: stamp(0xce57_7a68),
+        to: stamp(0xd2ca_3758),
+        statements: "
+CREATE TABLE message_embeddings (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    model       TEXT NOT NULL,
+    embedding   BLOB NOT NULL
+);
+",
+    },
+    Migration {
+        from: stamp(0xd2ca_3758),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE filing_model_queue (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    queued_at   INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
 ",
     },
 ];
@@ -1450,6 +1472,16 @@ CREATE TABLE filing_waits (
     due_at      INTEGER NOT NULL
 );
 
+-- New mail the rules left in the inbox, waiting for the person's model
+-- (spec 018 C8) when its filing switch is on. A background pass asks the
+-- model with every guard and rule applied again, so a row only says
+-- "ask", never "file"; it goes once asked, or with its message.
+CREATE TABLE filing_model_queue (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    queued_at   INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
+
 -- What Focus has classified (spec 007): one record per message and stage,
 -- at the version of the classifier that did it. The catch-up at Focus's
 -- start reads the rows with none at the current version, newest first
@@ -1593,6 +1625,15 @@ CREATE TABLE markers (
     dismissed_at     INTEGER,
     -- An update moved the event the person had answered: where it was.
     moved_from       INTEGER
+);
+
+-- What the person's embedding model made of a message, as `vector8`
+-- (specs/018-ai-assistance R3). Deleted with the switch or when the model
+-- changes, so every row is of the model the settings name.
+CREATE TABLE message_embeddings (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    model       TEXT NOT NULL,
+    embedding   BLOB NOT NULL
 );
 
 CREATE TABLE message_labels (

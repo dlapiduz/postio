@@ -1197,6 +1197,7 @@ mod tests {
             unread: 41,
             has_action: 7,
             filtered_today: 186,
+            ..Default::default()
         };
         let (client, transport) = client(vec![Resp::FocusCounts(counts)]);
         assert_eq!(

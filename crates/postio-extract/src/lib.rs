@@ -1,7 +1,6 @@
-//! The text inside an attachment, located: bytes in, units of text out. A pure
-//! leaf with no store, runtime, network or toolkit.
-//! Every format is read under [`Limits`]; hitting one keeps what was read
-//! ([`Outcome::Truncated`]). The PDF reader panics on some files, so it runs under `catch_unwind`.
+//! The text inside an attachment, located: bytes in, units of text out. A pure leaf with no
+//! store, runtime, network or toolkit. Every format is read under [`Limits`]; hitting one keeps
+//! what was read ([`Outcome::Truncated`]). The PDF reader panics, so it runs under `catch_unwind`.
 
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::time::{Duration, Instant};
@@ -13,13 +12,15 @@ mod limits;
 mod ooxml;
 #[cfg(feature = "pdf")]
 mod pdf;
+mod system;
 mod text;
 pub mod wire;
 
+pub use system::{SystemReader, is_audio, is_scan_candidate, read_scan, read_transcript};
+
 use limits::{Budget, Stop};
 
-/// Bump whenever what [`extract`] produces for the same bytes changes: the
-/// index treats an older version as missing and extracts again.
+/// Bump when [`extract`] produces something new for the same bytes: the index extracts again.
 pub const EXTRACTOR_VERSION: u32 = 1;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -29,7 +30,6 @@ pub struct Limits {
     pub max_units: usize,
     pub max_time: Duration,
     pub max_entry: u64,
-    /// Inflated size over compressed size.
     pub max_ratio: u32,
 }
 
@@ -99,9 +99,7 @@ pub struct Extracted {
     pub outcome: Outcome,
 }
 
-/// Read the text out of one attachment.
-///
-/// `mime_type` decides the format; a generic type falls back to `name`'s
+/// Read the text out of one attachment. `mime_type` decides the format; a generic type falls back to `name`'s
 /// extension, and a generic PDF to its signature. Never panics and never runs
 /// past `limits`. CPU-bound: call it off any thread that draws (`spawn_blocking`).
 pub fn extract(bytes: &[u8], mime_type: &str, name: Option<&str>, limits: &Limits) -> Extracted {

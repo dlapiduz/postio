@@ -618,6 +618,140 @@ pub fn settings_patch_syncing(text: String, syncing: SyncingFfi) -> Result<Strin
     })
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum ModelKindFfi {
+    None,
+    System,
+    Runtime,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelFfi {
+    pub kind: ModelKindFfi,
+    /// Only for `Runtime`; empty otherwise.
+    pub endpoint: String,
+    pub model: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelChoiceFfi {
+    pub kind: ModelKindFfi,
+    pub label: String,
+    pub description: String,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, uniffi::Enum)]
+pub enum SystemModelStateFfi {
+    Ready,
+    Off,
+    NotReady,
+    Unsupported,
+    NeedsNewerMacOs,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, uniffi::Record)]
+pub struct ModelWordsFfi {
+    pub endpoint_label: String,
+    pub model_label: String,
+}
+
+impl From<postio_ui::model_settings::Choice> for ModelKindFfi {
+    fn from(choice: postio_ui::model_settings::Choice) -> Self {
+        use postio_ui::model_settings::Choice;
+        match choice {
+            Choice::None => ModelKindFfi::None,
+            Choice::System => ModelKindFfi::System,
+            Choice::Runtime => ModelKindFfi::Runtime,
+        }
+    }
+}
+
+/// `offers_system` is the Mac app saying macOS can have the model; macOS is not asked about it here.
+#[uniffi::export]
+pub fn settings_model_choices(offers_system: bool) -> Vec<ModelChoiceFfi> {
+    postio_ui::model_settings::choices(offers_system)
+        .into_iter()
+        .map(|choice| ModelChoiceFfi {
+            kind: choice.into(),
+            label: choice.label().to_owned(),
+            description: choice.description().to_owned(),
+        })
+        .collect()
+}
+
+#[uniffi::export]
+pub fn settings_model_words() -> ModelWordsFfi {
+    ModelWordsFfi {
+        endpoint_label: postio_ui::model_settings::ENDPOINT_LABEL.to_owned(),
+        model_label: postio_ui::model_settings::MODEL_LABEL.to_owned(),
+    }
+}
+
+#[uniffi::export]
+pub fn settings_model_notice(state: SystemModelStateFfi) -> Option<String> {
+    use postio_ui::model_settings::SystemModelState;
+    match state {
+        SystemModelStateFfi::Ready => SystemModelState::Ready,
+        SystemModelStateFfi::Off => SystemModelState::Off,
+        SystemModelStateFfi::NotReady => SystemModelState::NotReady,
+        SystemModelStateFfi::Unsupported => SystemModelState::Unsupported,
+        SystemModelStateFfi::NeedsNewerMacOs => SystemModelState::NeedsNewerMacOs,
+    }
+    .notice()
+    .map(str::to_owned)
+}
+
+/// `stopped` is `FocusCountsFfi.model_filing_stopped`.
+#[uniffi::export]
+pub fn settings_model_filing_notice(text: String, stopped: bool) -> Option<String> {
+    let switch_on = Config::from_toml_str(&text).ok().is_some_and(|config| {
+        config
+            .focus
+            .model
+            .as_ref()
+            .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing))
+    });
+    postio_ui::model_settings::filing_stopped_notice(switch_on, stopped).map(str::to_owned)
+}
+
+#[uniffi::export]
+pub fn settings_model(text: String) -> Option<ModelFfi> {
+    use postio_config::ModelChoice;
+    Some(match postio_config::model_choice(&text).ok()? {
+        ModelChoice::None => ModelFfi {
+            kind: ModelKindFfi::None,
+            endpoint: String::new(),
+            model: String::new(),
+        },
+        ModelChoice::System => ModelFfi {
+            kind: ModelKindFfi::System,
+            endpoint: String::new(),
+            model: String::new(),
+        },
+        ModelChoice::Runtime { endpoint, model } => ModelFfi {
+            kind: ModelKindFfi::Runtime,
+            endpoint,
+            model,
+        },
+    })
+}
+
+#[uniffi::export]
+pub fn settings_patch_model(text: String, model: ModelFfi) -> Result<String, SettingsError> {
+    use postio_config::ModelChoice;
+    let choice = match model.kind {
+        ModelKindFfi::None => ModelChoice::None,
+        ModelKindFfi::System => ModelChoice::System,
+        ModelKindFfi::Runtime => ModelChoice::Runtime {
+            endpoint: model.endpoint,
+            model: model.model,
+        },
+    };
+    postio_config::patch_model(&text, &choice).map_err(|err| SettingsError::Invalid {
+        message: err.to_string(),
+    })
+}
+
 #[uniffi::export]
 pub fn settings_filters(text: String) -> Option<Vec<FilterFfi>> {
     let filters = Config::from_toml_str(&text).ok()?.filters;

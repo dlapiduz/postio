@@ -6238,3 +6238,85 @@ fn a_form_that_needs_a_message_not_here_is_refused_and_nothing_is_fetched() {
         "nothing was fetched"
     );
 }
+
+#[test]
+fn turning_filing_off_and_on_again_lets_a_stopped_model_file_again() {
+    use postio_storage::repository::{
+        FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason, SettingsRepository,
+    };
+    let world = World::new();
+    let day = jiff::SignedDuration::from_hours(24);
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        SettingsRepository::new(&connection)
+            .set(
+                "focus.filing_on_since",
+                &(jiff::Timestamp::now() - day * 2)
+                    .as_millisecond()
+                    .to_string(),
+            )
+            .await
+            .expect("when filing came on");
+    });
+    let inbox = world.inbox();
+    for n in 0..6 {
+        let id = received(&world, inbox, jiff::SignedDuration::from_hours(2), None);
+        world.rt.block_on(async {
+            let connection = world.database.connect().await.expect("a connection");
+            let decisions = FilterDecisionRepository::new(&connection);
+            decisions
+                .record(&FilterDecision {
+                    message: id,
+                    reason: FilterReason::Promotion,
+                    source: None,
+                    layer: FilterLayer::Model,
+                    decided_at: jiff::Timestamp::now() - day,
+                })
+                .await
+                .expect("decided");
+            if n < 3 {
+                decisions
+                    .restore(id, Some(jiff::Timestamp::now()))
+                    .await
+                    .expect("restored");
+            }
+        });
+    }
+    let with_filing = |on: bool| {
+        postio_config::Config::from_toml_str(&format!("[focus.model]\nfiling = {on}\n"))
+            .expect("a config")
+            .focus
+    };
+    world
+        .host()
+        .enable_focus(crate::FocusSetup::default().with_config(with_filing(true)));
+    let (client, _) = world.frontend(ClientKind::Focus);
+    let stopped = || {
+        world
+            .rt
+            .block_on(client.focus_counts())
+            .expect("counts")
+            .model_filing_stopped
+    };
+    assert!(stopped(), "half of what the model filed was put back");
+
+    world
+        .host()
+        .enable_focus(crate::FocusSetup::default().with_config(with_filing(false)));
+    let recorded = || {
+        world.rt.block_on(async {
+            let connection = world.database.connect().await.expect("a connection");
+            SettingsRepository::new(&connection)
+                .get("focus.filing_on_since")
+                .await
+                .expect("a read")
+                .filter(|value| value.is_empty())
+        })
+    };
+    eventually(&world, recorded);
+
+    world
+        .host()
+        .enable_focus(crate::FocusSetup::default().with_config(with_filing(true)));
+    eventually(&world, || (!stopped()).then_some(()));
+}

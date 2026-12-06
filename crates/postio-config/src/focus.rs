@@ -330,6 +330,16 @@ impl DigestRule {
 }
 
 impl FocusConfig {
+    pub fn text_recognition(&self) -> bool {
+        self.model
+            .as_ref()
+            .is_some_and(|model| model.text_recognition)
+    }
+
+    pub fn transcription(&self) -> bool {
+        self.model.as_ref().is_some_and(|model| model.transcription)
+    }
+
     /// Reading it connects to nothing and looks nothing up.
     pub fn model_for(
         &self,
@@ -340,6 +350,14 @@ impl FocusConfig {
             return None;
         }
         model.usable().ok()
+    }
+
+    pub fn embedding(&self) -> Option<(crate::model::ModelEndpoint, &str)> {
+        self.model.as_ref()?.embedding()
+    }
+
+    pub fn embedding_source(&self) -> Option<crate::model::ModelSource<'_>> {
+        self.model.as_ref()?.embedding_source()
     }
 
     /// A rule validation reports is left out and the others still apply (ADR 0008 Q6). Whether each

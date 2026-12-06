@@ -1050,6 +1050,13 @@ impl OpenMessage {
         self.read_hit_thread(message);
     }
 
+    pub fn open_other(&self, message: MessageId, subject: &str) {
+        self.hit.set(None);
+        self.begin_hit(message, subject);
+        self.show_message(message);
+        self.read_hit_thread(message);
+    }
+
     pub fn show_in_place(&self, message: MessageId) {
         self.show_message(message);
     }
@@ -1487,6 +1494,29 @@ impl OpenMessage {
                 reader.show_absent(postio_ui::reader::document::Absent::Missing);
                 return;
             };
+            reader.set_below(None);
+            {
+                let (client, reader, current) =
+                    (client.clone(), reader.clone(), Rc::clone(&current));
+                let weak = page.clone();
+                glib::spawn_future_local(async move {
+                    // POSTIO-GLIB-SAFE: as the reading's.
+                    let Ok(found) = client.earlier_about(message).await else {
+                        return;
+                    };
+                    if current.get() != generation {
+                        return;
+                    }
+                    let open: crate::earlier::Open = Rc::new(move |message, subject| {
+                        if let Some(page) = weak.upgrade() {
+                            page.open_other(message, subject);
+                        }
+                    });
+                    let section = postio_ui::earlier::view(&found, postio_ui::clock::now())
+                        .map(|view| crate::earlier::section(&view, open));
+                    reader.set_below(section.as_ref().map(|section| section.upcast_ref()));
+                });
+            }
             if let Some(row) = reading.row.as_deref() {
                 let account = accounts
                     .iter()

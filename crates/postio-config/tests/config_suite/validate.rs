@@ -708,7 +708,10 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
         let Some(postio_config::ModelSource::Runtime { endpoint, model }) =
             config.focus.model_for(feature)
         else {
@@ -728,6 +731,87 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
+fn filing_by_the_model_is_off_until_switched_on() {
+    use postio_config::ModelFeature::Filing;
+    let off = check(MODEL).config.expect("a config");
+    assert!(off.focus.model_for(Filing).is_none());
+    let on = check(&format!("{MODEL}filing = true\n"))
+        .config
+        .expect("a config");
+    assert!(on.focus.model_for(Filing).is_some());
+}
+
+#[test]
+fn semantic_search_is_off_until_switched_on_and_names_an_embedding_model() {
+    let embeds = |text: &str| {
+        let checked = check(text);
+        assert!(
+            checked.validation.is_valid(),
+            "{:?}",
+            checked.validation.errors()
+        );
+        checked
+            .config
+            .expect("a config")
+            .focus
+            .embedding()
+            .map(|(endpoint, model)| (endpoint, model.to_owned()))
+    };
+    assert!(embeds(MODEL).is_none(), "off by default (D1)");
+    assert!(
+        embeds(&format!("{MODEL}embedding_model = \"an-embedder\"\n")).is_none(),
+        "named, but not switched on"
+    );
+    assert!(
+        embeds(&format!("{MODEL}semantic_search = true\n")).is_none(),
+        "switched on, but no embedding model named"
+    );
+    let (endpoint, model) = embeds(&format!(
+        "{MODEL}semantic_search = true\nembedding_model = \"an-embedder\"\n"
+    ))
+    .expect("an embedder");
+    assert_eq!(model, "an-embedder");
+    assert_eq!(endpoint.authority(), "127.0.0.1:11434");
+    assert!(
+        embeds(
+            "[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n\
+                embedding_model = \"x\"\n"
+        )
+        .is_none(),
+        "the Mac's embedder is the app's, not a runtime's"
+    );
+}
+
+#[test]
+fn system_embeds_when_semantic_search_is_on_and_needs_no_embedding_model_name() {
+    use postio_config::ModelSource;
+    let source = |text: &str| {
+        check(text)
+            .config
+            .expect("a config")
+            .focus
+            .embedding_source()
+            .map(|source| matches!(source, ModelSource::System))
+    };
+    assert_eq!(
+        source("[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n"),
+        Some(true)
+    );
+    assert_eq!(
+        source("[focus.model]\nendpoint = \"system\"\n"),
+        None,
+        "off until switched on"
+    );
+    assert_eq!(
+        source(&format!(
+            "{MODEL}semantic_search = true\nembedding_model = \"an-embedder\"\n"
+        )),
+        Some(false),
+        "a runtime is still a runtime"
+    );
+}
+
+#[test]
 fn system_names_the_operating_systems_model_and_needs_no_model_name() {
     let checked = check("[focus.model]\nendpoint = \" system \"\n");
     assert!(
@@ -736,7 +820,10 @@ fn system_names_the_operating_systems_model_and_needs_no_model_name() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
         assert_eq!(
             config.focus.model_for(feature),
             Some(postio_config::ModelSource::System),

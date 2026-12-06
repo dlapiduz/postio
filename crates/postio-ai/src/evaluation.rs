@@ -9,9 +9,15 @@ use postio_model::{AccountId, EmailAddress, Identity, MailboxId, MailboxRole, Me
 use serde_json::Value;
 
 use crate::client::Model;
+use crate::filing::FilingModel;
+use crate::follow_up::FollowUps;
 use crate::needs_action::NeedsActionModel;
+use crate::scam::ScamWarnings;
 
 const NEEDS_ACTION_SET: &str = include_str!("../data/needs-action-set.json");
+const FILING_SET: &str = include_str!("../data/filing-set.json");
+const FOLLOW_UP_SET: &str = include_str!("../data/follow-up-set.json");
+const SCAM_SET: &str = include_str!("../data/scam-set.json");
 const RECORD: &str = include_str!("../data/evaluations.json");
 
 /// Over one labelled set: a mark on a message that asks counts as right, as does no mark on one
@@ -27,7 +33,8 @@ pub struct Tally {
 pub struct Evaluation {
     pub messages: u32,
     pub model: Tally,
-    pub detector: Tally,
+    /// The same messages through the path that works without the model.
+    pub without_model: Tally,
     /// Questions the model did not answer, so the detector answered in its place.
     pub fell_back: u32,
 }
@@ -36,8 +43,8 @@ impl Evaluation {
     /// At least as many right as the detector, no more wrong marks, and answered by the model
     /// itself for nine in ten messages, so a model that was not there is not measured as good.
     pub fn passes(&self) -> bool {
-        self.model.right >= self.detector.right
-            && self.model.wrong_marks <= self.detector.wrong_marks
+        self.model.right >= self.without_model.right
+            && self.model.wrong_marks <= self.without_model.wrong_marks
             && self.fell_back * 10 <= self.messages
     }
 }
@@ -55,13 +62,13 @@ pub fn needs_action(model: Arc<dyn Model>) -> Evaluation {
         ),
     )];
     let asked = Counting {
-        model: NeedsActionModel::new(model),
+        layer: NeedsActionModel::new(model),
         fell_back: AtomicU32::new(0),
     };
     let mut evaluation = Evaluation {
         messages: 0,
         model: Tally::default(),
-        detector: Tally::default(),
+        without_model: Tally::default(),
         fell_back: 0,
     };
     for labelled in set["messages"].as_array().into_iter().flatten() {
@@ -84,12 +91,103 @@ pub fn needs_action(model: Arc<dyn Model>) -> Evaluation {
             &Shipped,
             Some(&asked),
         );
-        count(&mut evaluation.detector, asks, by_detector.marker.is_some());
+        count(
+            &mut evaluation.without_model,
+            asks,
+            by_detector.marker.is_some(),
+        );
         count(&mut evaluation.model, asks, by_model.marker.is_some());
         evaluation.messages += 1;
     }
     evaluation.fell_back = asked.fell_back.load(Ordering::Relaxed);
     evaluation
+}
+
+/// The filter question, through `model` and through the guards and rules alone, over the set
+/// shipped with this crate. A wrong mark is mail filed that belongs in the inbox. Each message has
+/// a thread of its own, since mail with none is guarded and never filed.
+pub fn filing(model: Arc<dyn Model>) -> Evaluation {
+    let set: Value = serde_json::from_str(FILING_SET).expect("the set is JSON");
+    let asked = Counting {
+        layer: FilingModel::new(model),
+        fell_back: AtomicU32::new(0),
+    };
+    let mut evaluation = Evaluation {
+        messages: 0,
+        model: Tally::default(),
+        without_model: Tally::default(),
+        fell_back: 0,
+    };
+    let reader = EmailAddress::new(Some("Ada Norwood"), "ada@example.com");
+    for (number, labelled) in set["messages"].as_array().into_iter().flatten().enumerate() {
+        let mut message = letter(labelled, &reader);
+        message.preview = labelled["preview"].as_str().map(str::to_owned);
+        if labelled["list"].as_bool() == Some(true) {
+            message.list_id = Some("<list.example>".to_owned());
+        }
+        let filed = FiledMessage {
+            message: &message,
+            thread: Some(ThreadId::new(number as i64 + 1)),
+            role: MailboxRole::Inbox,
+        };
+        let belongs_filed = labelled["filed"].as_bool().unwrap_or(false);
+        let by_rules = postio_classify::at_filing(&filed, &Nobody, &Shipped);
+        let by_model = postio_classify::at_filing_with(&filed, &Nobody, &Shipped, Some(&asked));
+        count(
+            &mut evaluation.without_model,
+            belongs_filed,
+            by_rules.filter.is_some(),
+        );
+        count(
+            &mut evaluation.model,
+            belongs_filed,
+            by_model.filter.is_some(),
+        );
+        evaluation.messages += 1;
+    }
+    evaluation.fell_back = asked.fell_back.load(Ordering::Relaxed);
+    evaluation
+}
+
+pub fn follow_ups(model: Arc<dyn Model>) -> Evaluation {
+    let asked = FollowUps::new(model);
+    judged(FOLLOW_UP_SET, "asks", |labelled| {
+        let text = labelled["text"].as_str().unwrap_or_default();
+        asked
+            .asked(&OwnText::new(text), None)
+            .map(|found| found.is_some())
+    })
+}
+
+fn judged(set: &str, label: &str, ask: impl Fn(&Value) -> Result<bool, Unavailable>) -> Evaluation {
+    let set: Value = serde_json::from_str(set).expect("the set is JSON");
+    let mut evaluation = Evaluation {
+        messages: 0,
+        model: Tally::default(),
+        without_model: Tally::default(),
+        fell_back: 0,
+    };
+    for labelled in set["messages"].as_array().into_iter().flatten() {
+        let asks = labelled[label].as_bool().unwrap_or(false);
+        let marked = ask(labelled).unwrap_or_else(|Unavailable| {
+            evaluation.fell_back += 1;
+            false
+        });
+        count(&mut evaluation.without_model, asks, false);
+        count(&mut evaluation.model, asks, marked);
+        evaluation.messages += 1;
+    }
+    evaluation
+}
+
+pub fn scam_warnings(model: Arc<dyn Model>) -> Evaluation {
+    let asked = ScamWarnings::new(model);
+    judged(SCAM_SET, "scam", |labelled| {
+        let text = labelled["text"].as_str().unwrap_or_default();
+        asked
+            .warns(&OwnText::new(text), None)
+            .map(|found| found.is_some())
+    })
 }
 
 /// Whether the record shipped with the app says `feature` passed on the system model that
@@ -133,14 +231,18 @@ fn letter(labelled: &Value, reader: &EmailAddress) -> Message {
     message
 }
 
-struct Counting {
-    model: NeedsActionModel,
+struct Counting<L> {
+    layer: L,
     fell_back: AtomicU32,
 }
 
-impl ModelLayer for Counting {
+impl<L: ModelLayer> ModelLayer for Counting<L> {
     fn filter(&self, message: &FiledMessage<'_>) -> Result<Option<ReasonKind>, Unavailable> {
-        self.model.filter(message)
+        let answer = self.layer.filter(message);
+        if answer.is_err() {
+            self.fell_back.fetch_add(1, Ordering::Relaxed);
+        }
+        answer
     }
 
     fn needs_action(
@@ -148,7 +250,7 @@ impl ModelLayer for Counting {
         message: &BodyMessage<'_>,
         text: &OwnText<'_>,
     ) -> Result<Option<NeedsAction>, Unavailable> {
-        let answer = self.model.needs_action(message, text);
+        let answer = self.layer.needs_action(message, text);
         if answer.is_err() {
             self.fell_back.fetch_add(1, Ordering::Relaxed);
         }
@@ -170,6 +272,23 @@ impl Facts for Everyone {
     }
     fn never_filter(&self, _: &EmailAddress) -> bool {
         true
+    }
+}
+
+struct Nobody;
+
+impl Facts for Nobody {
+    fn wrote_to(&self, _: &EmailAddress) -> bool {
+        false
+    }
+    fn took_part(&self, _: ThreadId) -> bool {
+        false
+    }
+    fn own_domain(&self, _: &EmailAddress) -> bool {
+        false
+    }
+    fn never_filter(&self, _: &EmailAddress) -> bool {
+        false
     }
 }
 
@@ -207,17 +326,182 @@ mod tests {
         let model = FakeSystemModel::always(Err(SystemRefusal::Unavailable));
         let evaluation = needs_action(Arc::new(System::new(Arc::new(model))));
         assert_eq!(
-            evaluation.model, evaluation.detector,
+            evaluation.model, evaluation.without_model,
             "the detector answered"
         );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    fn followed(answer: &str) -> Evaluation {
+        let model = FakeSystemModel::always(Ok(answer.to_owned()));
+        follow_ups(Arc::new(System::new(Arc::new(model))))
+    }
+
+    #[derive(Debug)]
+    struct QuotesEverything;
+
+    impl Model for QuotesEverything {
+        fn ask(
+            &self,
+            question: &crate::Question<'_>,
+        ) -> Result<serde_json::Map<String, Value>, crate::AiError> {
+            let line = question
+                .data
+                .lines()
+                .max_by_key(|line| line.len())
+                .unwrap_or_default();
+            Ok(serde_json::json!({"kind": if question.schema.name == "scam_warning" { "scam" } else { "question" }, "quote": line})
+                .as_object()
+                .cloned()
+                .expect("an object"))
+        }
+    }
+
+    #[derive(Debug)]
+    struct QuotesWhenScam;
+
+    impl Model for QuotesWhenScam {
+        fn ask(
+            &self,
+            question: &crate::Question<'_>,
+        ) -> Result<serde_json::Map<String, Value>, crate::AiError> {
+            let lowered = question.data.to_lowercase();
+            let scam = [
+                "password",
+                "gift card",
+                "transfer the",
+                "handling fee",
+                "customs fee",
+                "refund of",
+                "recovery phrase",
+                "send us 700",
+            ]
+            .iter()
+            .any(|word| lowered.contains(word));
+            let line = question
+                .data
+                .lines()
+                .max_by_key(|line| line.len())
+                .unwrap_or_default();
+            Ok(serde_json::json!({"kind": if scam {"scam"} else {"none"}, "quote": if scam {line} else {""}})
+                .as_object()
+                .cloned()
+                .expect("an object"))
+        }
+    }
+
+    #[test]
+    fn a_model_that_brings_nothing_back_matches_the_path_without_it() {
+        let evaluation = followed(r#"{"kind":"none","quote":""}"#);
+        assert_eq!(evaluation.messages, 20);
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 12,
+                wrong_marks: 0,
+                missed: 8
+            }
+        );
+        assert_eq!(evaluation.model, evaluation.without_model);
+        assert!(evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_brings_everything_back_fails_on_its_false_alarms() {
+        let evaluation = follow_ups(Arc::new(QuotesEverything));
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 8,
+                wrong_marks: 12,
+                missed: 0
+            }
+        );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn follow_ups_are_not_measured_as_good_when_the_model_is_not_there() {
+        let model = FakeSystemModel::always(Err(SystemRefusal::Unavailable));
+        let evaluation = follow_ups(Arc::new(System::new(Arc::new(model))));
+        assert_eq!(evaluation.fell_back, 20);
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    fn warned(answer: &str) -> Evaluation {
+        let model = FakeSystemModel::always(Ok(answer.to_owned()));
+        scam_warnings(Arc::new(System::new(Arc::new(model))))
+    }
+
+    #[test]
+    fn a_model_that_warns_on_nothing_matches_the_path_without_it() {
+        let evaluation = warned(r#"{"kind":"none","quote":""}"#);
+        assert_eq!(evaluation.messages, 24);
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 16,
+                wrong_marks: 0,
+                missed: 8
+            }
+        );
+        assert_eq!(evaluation.model, evaluation.without_model);
+        assert!(evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_warns_on_everything_fails_on_its_false_alarms() {
+        let evaluation = scam_warnings(Arc::new(QuotesEverything));
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 8,
+                wrong_marks: 16,
+                missed: 0
+            }
+        );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_catches_every_scam_but_alarms_on_a_mere_mention_of_a_password_fails() {
+        let model = Arc::new(QuotesWhenScam);
+        let evaluation = scam_warnings(model);
+        assert_eq!(evaluation.model.missed, 0);
+        assert_eq!(evaluation.model.wrong_marks, 3);
         assert!(!evaluation.passes(), "{evaluation:?}");
     }
 
     #[test]
     fn the_detector_is_measured_over_the_same_set() {
         let evaluation = through(r#"{"kind":"none","quote":"","due":""}"#);
-        let detector = evaluation.detector;
+        let detector = evaluation.without_model;
         assert_eq!(detector.right + detector.wrong_marks + detector.missed, 30);
+    }
+
+    #[test]
+    fn a_model_that_keeps_everything_files_only_what_the_rules_file() {
+        let model = FakeSystemModel::always(Ok(r#"{"file":"inbox"}"#.to_owned()));
+        let evaluation = filing(Arc::new(System::new(Arc::new(model))));
+        assert_eq!(evaluation.messages, 30);
+        assert_eq!(evaluation.model, evaluation.without_model);
+        assert_eq!(
+            evaluation.without_model.wrong_marks, 0,
+            "the rules file no person's mail"
+        );
+        assert!(
+            evaluation.without_model.missed > 0,
+            "the rules leave some for the model"
+        );
+    }
+
+    #[test]
+    fn a_model_that_files_everything_it_is_asked_files_people_s_mail() {
+        let model = FakeSystemModel::always(Ok(r#"{"file":"promotion"}"#.to_owned()));
+        let evaluation = filing(Arc::new(System::new(Arc::new(model))));
+        assert!(evaluation.model.missed < evaluation.without_model.missed);
+        assert!(evaluation.model.wrong_marks > 0);
+        assert!(!evaluation.passes(), "{evaluation:?}");
     }
 
     #[test]

@@ -310,20 +310,25 @@ about mail it cannot point to in the mail."
   over the set, not assumed.
 - Questions are asked one at a time, as the host already does.
 
-**Embeddings**:
+**Embeddings** (measured 2026-12-06 on macOS 27.2):
 
-- `NLContextualEmbedding(language:)`, for the language `NLLanguageRecognizer`
-  finds in the message. It is used only when `hasAvailableAssets`; Postio
-  never calls `requestAssets` (spec FR-058).
-- Its per-token vectors are mean-pooled into one 512-dimension vector of the
-  subject and the start of the own text, up to `maximumSequenceLength`
-  (256).
-- The model id stored with the vector is `modelIdentifier` plus `revision`,
-  so a macOS update that changes either recomputes them.
-- 512 dimensions is under the 768 that S1 measures, so S1's budget holds.
-- **Not `NLEmbedding.sentenceEmbedding`**: the probe found "the invoice from
-  Ada" barely nearer "the bill Ada sent" than "lunch plans" (cosine distance
-  1.01 against 1.14).
+- **`NLEmbedding.sentenceEmbedding(for:)`**, for the language
+  `NLLanguageRecognizer` finds in the text: 512 numbers, nothing
+  downloaded (FR-058). "lease renewal" is nearer "the apartment contract is
+  up for renewal in March" (cosine distance 0.95) than "lunch plans" (1.18)
+  or a shipping notice (1.22).
+- **Not `NLContextualEmbedding`**, mean-pooled, which an earlier note
+  preferred: every text came out close to every other (cosine similarity
+  0.78 to 0.96), and "lease renewal" came out nearer "lunch plans" (0.80)
+  than the contract (0.78).
+- **One model per language.** The model id stored with a vector is
+  `macos<major>-sentence-<language>`; vectors are compared only within one
+  model id, so a query finds meaning in mail of its own language. Stale
+  vectors are judged by the family `macos<major>-sentence-`, so a new macOS
+  recomputes everything and other languages are kept; a message in a
+  language macOS has no embedding for is skipped, not retried.
+- The text is the subject and the start of the own text. 512 dimensions is
+  under the 768 that S1 measures, so S1's budget holds.
 
 **The gate.** `check-system-model-stays-local.py` fails the build if
 `macos/Sources` names `PrivateCloudComputeLanguageModel` or declares a `Tool`
@@ -344,6 +349,12 @@ conformance (spec FR-052, FR-053).
   version. The host lets a background feature use the Mac's model only with
   a passing row for the running version (spec FR-057), so a newer macOS
   falls back to the non-AI path until E1 is re-run on it.
+- **Measured on macOS 27.2 (2026-12-06), the general model**: filing passes
+  (25 of 30 right, none wrongly filed; the rules 20). Needs-action fails (25
+  right, 5 wrong marks; the detector 29 and 1). Follow-ups fail (18 of 20
+  right but 2 wrong marks; the rules 12 and none). Scam warnings fail: the
+  model left 9 of 24 unanswered, with permissive guardrails as with the
+  default ones.
 - **Beyond needs-action**: the same set gains labels for filing (Inbox or
   Filtered, C8), for an unanswered question in sent mail (C9), and for scams
   (C10). Each feature has its own row and its own bar against its own path
@@ -399,8 +410,10 @@ conformance (spec FR-052, FR-053).
   `NeedsActionModel` asks no filing question. The question runs at filing
   time, so it sees the subject, the sender's name and domain, the automation
   headers and, when already here, the start of the own text. Its answer is
-  one `ReasonKind` or "keep". Apple's `.contentTagging` use case is measured
-  against `.general` in E1. The person's corrections (spec US8.4) are
+  one `ReasonKind` or "keep". On macOS 27.2 the general model was right on
+  25 of the filing set's 30 and filed none wrongly, against 20 for the
+  rules alone; `.contentTagging` was right on 21, so the general model is
+  used. The person's corrections (spec US8.4) are
   counted from the existing correction rows, by the layer that filed the
   mail.
 - **C2, catch me up**: thread summaries (R2) for the threads changed since

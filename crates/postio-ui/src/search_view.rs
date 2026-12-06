@@ -324,15 +324,7 @@ pub fn shown_match(
 }
 
 pub fn location(location: &Location) -> String {
-    match location {
-        Location::Page(page) => format!("Page {page}"),
-        Location::Sheet { name, row } => format!("Sheet \u{2018}{name}\u{2019}, row {row}"),
-        Location::Slide(slide) => format!("Slide {slide}"),
-        Location::Paragraph(paragraph) => format!("Paragraph {paragraph}"),
-        Location::Line(line) => format!("Line {line}"),
-        Location::Table { index, row } => format!("Table {index}, row {row}"),
-        Location::ImageText => "Text in an image".to_owned(),
-    }
+    location.label()
 }
 
 pub const TOP_HITS_RESULTS_NOTE: &str = "why each one ranked is under the sender";
@@ -1830,6 +1822,12 @@ pub fn single_match_snippet(number: usize, total: usize, who: &str, words: &str)
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn a_transcript_says_transcript_and_an_image_says_text_in_an_image() {
+        assert_eq!(location(&Location::Transcript), "Transcript");
+        assert_eq!(location(&Location::ImageText), "Text in an image");
+    }
+
     use super::*;
 
     fn zat(year: i32, month: u32, day: u32) -> jiff::ZonedDateTime {

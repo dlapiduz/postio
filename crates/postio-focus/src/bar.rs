@@ -1924,7 +1924,10 @@ impl Bar {
         self.redraw_empty(None)
     }
 
-    pub(crate) fn heard(&self, event: &postio_core::Event) -> Vec<Step> {
+    pub(crate) fn heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        if let postio_core::Event::SearchRefined { query } = event {
+            return self.refined(query);
+        }
         if !matches!(event, postio_core::Event::NewMail { .. }) || !self.is_open() {
             return Vec::new();
         }
@@ -1936,6 +1939,23 @@ impl Bar {
             searches,
             today: self.now().date(),
         })]
+    }
+
+    fn refined(&mut self, query: &str) -> Vec<Step> {
+        let typed = self.typed.trim().to_owned();
+        if !self.is_open() || self.drop.is_none() || typed.is_empty() {
+            return Vec::new();
+        }
+        let asked = [
+            self.lower(&typed).input().to_owned(),
+            postio_search::parse(&typed, self.now().date())
+                .input()
+                .to_owned(),
+        ];
+        if !asked.iter().any(|input| input == query) {
+            return Vec::new();
+        }
+        self.answer()
     }
 
     fn saved_counted(&mut self, answer: Result<Vec<SavedCount>, String>) -> Vec<Step> {

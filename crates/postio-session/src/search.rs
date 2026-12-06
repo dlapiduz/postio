@@ -166,21 +166,48 @@ pub async fn conversations(
     offset: u32,
     limit: u32,
 ) -> Option<ConversationResults> {
+    conversations_by_meaning(connection, account, query, order, offset, limit, None).await
+}
+
+/// [`conversations`], with what `semantic` finds taken in after the words' own.
+pub async fn conversations_by_meaning(
+    connection: &Checkout,
+    account: AccountScope,
+    query: &ParsedQuery,
+    order: ConversationOrder,
+    offset: u32,
+    limit: u32,
+    semantic: Option<&postio_index::Semantic<'_>>,
+) -> Option<ConversationResults> {
     let started = postio_ui::clock::instant();
     let now = postio_ui::clock::now();
-    let mut results = postio_index::executor::search_conversations(
-        connection,
-        &ConversationRequest {
-            account,
-            query,
-            order,
-            offset,
-            limit,
-            today: now.clone().date(),
-        },
-        now.clone().timestamp(),
-    )
-    .await
+    let request = ConversationRequest {
+        account,
+        query,
+        order,
+        offset,
+        limit,
+        today: now.clone().date(),
+    };
+    let mut results = match semantic {
+        Some(semantic) => {
+            postio_index::executor::search_conversations_semantic(
+                connection,
+                &request,
+                now.clone().timestamp(),
+                semantic,
+            )
+            .await
+        }
+        None => {
+            postio_index::executor::search_conversations(
+                connection,
+                &request,
+                now.clone().timestamp(),
+            )
+            .await
+        }
+    }
     .map_err(|error| tracing::warn!(%error, "the conversation search did not run"))
     .ok()?;
 

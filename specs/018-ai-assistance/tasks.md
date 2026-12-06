@@ -58,7 +58,7 @@ maintainer's decision (FR-071).
 - [x] T007 [P] `scripts/checks/check-system-model-stays-local.py`: the build
   fails if `macos/Sources` names Private Cloud Compute or declares a `Tool`
   (FR-052, FR-053).
-- [ ] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
+- [x] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
   person's own runtime, writing `endpoint = "system"`, with US6's notices
   (FR-050, FR-055).
 
@@ -100,13 +100,19 @@ maintainer's decision (FR-071).
 - [x] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
   768 dimensions; verdict appended to R3.
 - [x] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
-- [ ] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
-- [ ] T023 Host: the embedding backfill job, throttled like body backfill,
+- [x] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
+- [x] T023 Host: the embedding backfill job, throttled like body backfill,
   with progress in Settings; deletion with the switch or a new model.
-- [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
+- [x] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
-- [ ] T025 `postio-ffi`, Mac: `SystemEmbedder` over `NLContextualEmbedding`,
-  installed assets only, model id with its revision.
+- [x] T025 The Mac's embeddings. `PostioKit.SystemEmbedding` over
+  `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
+  release and language (`macos27-sentence-en`); `SystemEmbedder` behind the `Embedder` seam and
+  `SystemEmbedderFfi`, handed through `Session.openAt` and `FocusSetup` when
+  `[focus.model]` names `system`. Stale vectors are judged by the family
+  (`macos<major>-sentence-`); a message the system has no model for is
+  skipped, not asked again; the merge compares a query only with vectors of
+  its own model id.
 
 ## Slice E: ask your mail (US5; FR-025)
 
@@ -117,11 +123,17 @@ maintainer's decision (FR-071).
 
 ## Slice F: filing by the model (US8; C8; FR-063)
 
-- [ ] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
+- [x] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
   filing set (Inbox or Filtered) for E1, measured against the rules, and
   `.contentTagging` against `.general`.
-- [ ] T029 The `filing` switch (off); the reason names the layer; the
-  person's corrections stop it (US8.4).
+- [x] T029 Filing by the model. Done: the `filing` switch (off); arrivals
+  the rules leave queued for the model; a background pass asking only about
+  what every guard and rule leaves open, outside the write gate; the reason
+  naming the layer; E1's record gating the Mac's model; the person's
+  corrections stopping it over 30 days (US8.4); the queue emptied when the
+  switch goes off; Settings saying why it stopped, and turning the switch off
+  and on starting it again (corrections count only since it last came on),
+  in GTK, the terminal and the Mac's Model pane.
 
 ## Slice G: meaning (US7; C2, C15)
 
@@ -131,7 +143,7 @@ maintainer's decision (FR-071).
 
 ## Slice B: reply suggestion (US2; FR-021; waits on spec 015)
 
-- [ ] T032 `postio-ai`: `ReplySuggester` (R4).
+- [x] T032 `postio-ai`: `ReplySuggester` (R4).
 - [ ] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
   step, never saved or synced before `Tab`.
 
@@ -148,19 +160,23 @@ maintainer's decision (FR-071).
 
 - [ ] T038 Text in images and scans. Done: the Mac's reading,
   `PostioKit.SystemReading` over Vision (an image, or each page of a PDF,
-  as units with a page). Left: a `SystemReader` seam in `postio-extract`
-  and its `postio-ffi` foreign trait, which `SystemReading` then conforms
-  to; the attachment indexer reading images (`Location::ImageText`) and
-  PDFs with no text through it; the `text_recognition` switch (off), and
-  the text kept with its source and deleted with the switch (FR-065).
-- [ ] T039 "What's in this attachment": a summary with page references.
+  as units with a page). Done: the `SystemReader` seam, `SystemReaderFfi`,
+  the indexer, the `text_recognition` switch and source-marked text
+  (FR-065). Left: `SystemReading` conforming to `SystemReaderFfi`.
+- [x] T039 "What's in this attachment": a summary with page references.
+  Done: `AttachmentSummariser` (D4), the request, its switch, `W` in the
+  terminal's attachment menu, a button in GTK's chooser, and a section in the
+  Mac's attachment menu with the statements in a sheet.
 - [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
-  only, never a download). Left: a `Translator` seam and its foreign trait;
-  "Translate" on a message and a reply in the thread's language, drawn as
-  plain text; macOS's download sheet only on the person's gesture
+  only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
+  `translate_message`. Left: `SystemTranslation` conforming, the command
+  and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
   (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+  Done: the Rust half, audio read through the `SystemReader` seam as
+  `Transcript` units behind `[focus.model] transcription`. Left: the Mac's
+  Speech reader conforming, which tells an audio file by its type.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).
 
@@ -177,6 +193,23 @@ maintainer's decision (FR-071).
 
 - [ ] T047 Follow-ups: a question sent with no answer comes back; behind
   E1, with a set of sent messages labelled for an unanswered question.
+  Done: the `follow_ups` switch (off); `postio_ai::FollowUps` (the sent
+  text's asking sentence, byte-exact) and the three days a question waits;
+  the labelled set, its measurement beside needs-action, and the host using
+  the Mac's model for it only with a passing record. Left: the scan of sent
+  mail and the line that brings the thread back (FR-064); the Mac's
+  measurement run, `evaluate_follow_ups`, and its row in the record.
 - [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
+  Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
+  sentence that asks, byte-exact; no way to say "safe"); the labelled set,
+  its measurement, and the host using the Mac's model for it only with a
+  passing record. Left: asking it of mail from a sender never written to
+  and the dismissable line on the message (FR-064); the Mac's measurement
+  run, `evaluate_scam_warnings`, and its row in the record.
 - [ ] T049 The gist line under a long message's subject (background, off).
+  Done: the `gist` switch (off); `postio_ai::Gists` (a line of at most 140
+  characters for a message over 600, kept only with its passage found
+  byte for byte, D4); the host serves it on the Mac's model with no record,
+  since it writes rather than marks. Left: asking it in the background and
+  keeping the line; drawing it in place of the snippet.

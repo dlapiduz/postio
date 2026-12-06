@@ -118,7 +118,7 @@ const HEADERS_SCHEMA_VERSION: i64 = 2;
 /// the extractor produces is
 /// `postio_extract::EXTRACTOR_VERSION`'s to say: older rows are simply missing again
 /// ([`attachments_missing_text`]).
-pub const ATTACHMENTS_SCHEMA_VERSION: i64 = 3;
+pub const ATTACHMENTS_SCHEMA_VERSION: i64 = 5;
 
 /// The first rows in wire order are kept, where the fields a person searches for live. A cap, not
 /// an allowlist, which is maintained forever and converges on one provider's vocabulary (ADR 0025
@@ -172,7 +172,8 @@ CREATE TABLE IF NOT EXISTS attachment_passages (
     ordinal      INTEGER NOT NULL,
     location     TEXT    NOT NULL,
     text         TEXT    NOT NULL,
-    text_search  TEXT    NOT NULL
+    text_search  TEXT    NOT NULL,
+    source       TEXT    NOT NULL DEFAULT 'text' CHECK (source IN ('text','recognised','transcribed'))
 );
 CREATE INDEX IF NOT EXISTS idx_attachment_passages_part
     ON attachment_passages (content_id, position, ordinal);
@@ -193,6 +194,7 @@ CREATE TABLE IF NOT EXISTS attachment_extraction (
     outcome     TEXT    NOT NULL
                 CHECK (outcome IN ('complete','truncated','skipped','unavailable','failed')),
     units       INTEGER NOT NULL,
+    source      TEXT    NOT NULL DEFAULT 'text' CHECK (source IN ('text','recognised','transcribed')),
     PRIMARY KEY (content_id, position)
 );
 
@@ -1095,6 +1097,62 @@ pub async fn index_attachment_text(
     attachment: postio_model::AttachmentId,
     extracted: &postio_extract::Extracted,
 ) -> Result<bool> {
+    write_extraction(connection, attachment, extracted, "text").await
+}
+
+/// A part the reader found nothing in is recorded too, so it is not offered again.
+pub async fn index_recognised_text(
+    connection: &Connection,
+    attachment: postio_model::AttachmentId,
+    extracted: &postio_extract::Extracted,
+) -> Result<bool> {
+    write_extraction(connection, attachment, extracted, "recognised").await
+}
+
+pub async fn index_transcribed_text(
+    connection: &Connection,
+    attachment: postio_model::AttachmentId,
+    extracted: &postio_extract::Extracted,
+) -> Result<bool> {
+    write_extraction(connection, attachment, extracted, "transcribed").await
+}
+
+pub async fn forget_transcribed_text(connection: &Connection) -> Result<u64> {
+    sql::execute(
+        connection,
+        "DELETE FROM attachment_passages WHERE source = 'transcribed'",
+        (),
+    )
+    .await?;
+    Ok(sql::execute(
+        connection,
+        "DELETE FROM attachment_extraction WHERE source = 'transcribed'",
+        (),
+    )
+    .await?)
+}
+
+/// Run when the switch is on: audio skipped before is owed to the transcriber.
+pub async fn requeue_untranscribed(connection: &Connection) -> Result<u64> {
+    Ok(sql::execute(
+        connection,
+        "DELETE FROM attachment_extraction
+          WHERE source = 'text' AND outcome = 'skipped'
+            AND EXISTS (SELECT 1 FROM messages m JOIN attachments a ON a.message_id = m.id
+                         WHERE m.content_id = attachment_extraction.content_id
+                           AND a.position = attachment_extraction.position
+                           AND lower(a.mime_type) LIKE 'audio/%')",
+        (),
+    )
+    .await?)
+}
+
+async fn write_extraction(
+    connection: &Connection,
+    attachment: postio_model::AttachmentId,
+    extracted: &postio_extract::Extracted,
+    source: &str,
+) -> Result<bool> {
     let Some((content_id, position)) = part_of(connection, attachment).await? else {
         return Ok(false);
     };
@@ -1108,8 +1166,8 @@ pub async fn index_attachment_text(
         let mut statement = connection
             .prepare(
                 "INSERT INTO attachment_passages
-                     (content_id, position, ordinal, location, text, text_search)
-                 VALUES (?1, ?2, ?3, ?4, ?5, ?6)",
+                     (content_id, position, ordinal, location, text, text_search, source)
+                 VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7)",
             )
             .await?;
         for (ordinal, unit) in extracted.units.iter().enumerate() {
@@ -1120,29 +1178,64 @@ pub async fn index_attachment_text(
                     ordinal as i64,
                     encode_location(&unit.location),
                     unit.text.as_str(),
-                    postio_model::fold::fold(&unit.text)
+                    postio_model::fold::fold(&unit.text),
+                    source
                 ])
                 .await?;
         }
     }
     connection
         .execute(
-            "INSERT INTO attachment_extraction (content_id, position, version, outcome, units)
-             VALUES (?1, ?2, ?3, ?4, ?5)
+            "INSERT INTO attachment_extraction (content_id, position, version, outcome, units, source)
+             VALUES (?1, ?2, ?3, ?4, ?5, ?6)
              ON CONFLICT (content_id, position) DO UPDATE SET
                  version = excluded.version,
                  outcome = excluded.outcome,
-                 units = excluded.units",
+                 units = excluded.units,
+                 source = excluded.source",
             bind![
                 content_id,
                 position,
                 i64::from(postio_extract::EXTRACTOR_VERSION),
                 recorded(extracted.outcome),
-                extracted.units.len() as i64
+                extracted.units.len() as i64,
+                source
             ],
         )
         .await?;
     Ok(true)
+}
+
+/// Run when the switch is off: the parts are owed again, to be read without the reader.
+pub async fn forget_recognised_text(connection: &Connection) -> Result<u64> {
+    sql::execute(
+        connection,
+        "DELETE FROM attachment_passages WHERE source = 'recognised'",
+        (),
+    )
+    .await?;
+    Ok(sql::execute(
+        connection,
+        "DELETE FROM attachment_extraction WHERE source = 'recognised'",
+        (),
+    )
+    .await?)
+}
+
+/// Run when the switch is on: images and PDFs skipped before are owed to the reader.
+pub async fn requeue_unrecognised(connection: &Connection) -> Result<u64> {
+    Ok(sql::execute(
+        connection,
+        "DELETE FROM attachment_extraction
+          WHERE source = 'text' AND outcome = 'skipped'
+            AND EXISTS (SELECT 1 FROM messages m JOIN attachments a ON a.message_id = m.id
+                         WHERE m.content_id = attachment_extraction.content_id
+                           AND a.position = attachment_extraction.position
+                           AND (lower(a.mime_type) LIKE 'image/%'
+                                OR lower(a.mime_type) IN ('application/pdf', 'application/x-pdf')))",
+        (),
+    )
+    .await?)
 }
 
 /// A part skipped for want of its reader is `unavailable`, not `skipped`, because that skip is not
@@ -1279,13 +1372,16 @@ pub fn encode_location(location: &postio_search::results::Location) -> String {
         Location::Line(n) => format!("line:{n}"),
         Location::Table { index, row } => format!("table:{index}:{row}"),
         Location::ImageText => "image".to_owned(),
+        Location::Transcript => "transcript".to_owned(),
     }
 }
 
 pub fn decode_location(encoded: &str) -> Option<postio_search::results::Location> {
     use postio_search::results::Location;
-    if encoded == "image" {
-        return Some(Location::ImageText);
+    match encoded {
+        "image" => return Some(Location::ImageText),
+        "transcript" => return Some(Location::Transcript),
+        _ => {}
     }
     let (kind, rest) = encoded.split_once(':')?;
     match kind {

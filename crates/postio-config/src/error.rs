@@ -35,6 +35,9 @@ pub enum ConfigError {
 
     #[error("cannot serialize the configuration: {0}")]
     Serialize(String),
+
+    #[error("{0}")]
+    Refused(String),
 }
 
 impl ConfigError {
