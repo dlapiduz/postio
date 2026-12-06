@@ -2208,7 +2208,11 @@ mod dropdown {
         };
         assert_eq!(row.kind, DropdownRowKind::ShowAll);
         assert_eq!(text(&row.title), "Nothing matches both filters");
-        assert_eq!(text(&row.detail), "Return offers looser searches");
+        assert_eq!(
+            text(&row.detail),
+            "Opens the results, with looser searches",
+            "the keycap beside it names the key; the words must not name another"
+        );
         assert_eq!(
             row.key.as_deref(),
             focus.keymap().binding(CommandId::ShowAllResults)

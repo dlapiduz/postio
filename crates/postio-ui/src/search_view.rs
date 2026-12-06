@@ -116,7 +116,7 @@ pub const TOP_HITS_NOTE: &str = "ranked by sender, recency and where the words m
 pub const NARROW_TO: &str = "Narrow to";
 pub const SUGGESTED: &str = "Suggested";
 pub const SHOW_ALL_DETAIL: &str = "in the main window, with filters, a timeline and Quick Look";
-pub const NOTHING_DETAIL: &str = "Return offers looser searches";
+pub const NOTHING_DETAIL: &str = "Opens the results, with looser searches";
 
 pub fn results_count(n: u64, capped: bool) -> String {
     match (n, capped) {
