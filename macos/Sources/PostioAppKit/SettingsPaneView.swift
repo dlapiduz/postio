@@ -1334,7 +1334,7 @@ private struct ModelSettingsPane: View {
         let choices = settingsModelChoices(offersSystem: SystemModels.offered)
         let words = settingsModelWords()
         VStack(alignment: .leading, spacing: 16) {
-            Picker("", selection: Binding(get: { shown }, set: choose)) {
+            Picker("", selection: Binding(get: { shown }, set: { kind in choose(kind) })) {
                 ForEach(choices, id: \.kind) { choice in
                     Text(choice.label).tag(choice.kind)
                 }
@@ -1358,12 +1358,12 @@ private struct ModelSettingsPane: View {
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 320)
                     .focused($typing)
-                    .onSubmit(useRuntime)
+                    .onSubmit { useRuntime() }
                 TextField(words.modelLabel, text: $model)
                     .textFieldStyle(.roundedBorder)
                     .frame(width: 320)
                     .focused($typing)
-                    .onSubmit(useRuntime)
+                    .onSubmit { useRuntime() }
             }
             Spacer(minLength: 0)
         }
