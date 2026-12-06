@@ -520,7 +520,22 @@ fn vectors_of(world: &World, model: &str) -> u64 {
 }
 
 #[test]
-fn semantic_search_embeds_what_a_person_wrote_and_nothing_before_it_is_switched_on() {
+fn semantic_search_is_off_until_it_is_switched_on() {
+    let world = World::new();
+    letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, 0.25, -1.0]));
+
+    focus_with(&world, searching(None, "an-embedder"), &runtime);
+    world.rt.block_on(async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    });
+
+    assert_eq!(runtime.connections(), 0);
+    assert_eq!(vectors_of(&world, "an-embedder"), 0);
+}
+
+#[test]
+fn semantic_search_embeds_what_a_person_wrote_once_switched_on() {
     let world = World::new();
     letter_from_tove(
         &world,
@@ -529,17 +544,6 @@ fn semantic_search_embeds_what_a_person_wrote_and_nothing_before_it_is_switched_
         |_| {},
     );
     let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, 0.25, -1.0]));
-
-    focus_with(&world, searching(None, "an-embedder"), &runtime);
-    world.rt.block_on(async {
-        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
-    });
-    assert_eq!(
-        runtime.connections(),
-        0,
-        "a background feature is off until switched on"
-    );
-    assert_eq!(vectors_of(&world, "an-embedder"), 0);
 
     focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
     eventually(&world, || {
@@ -564,20 +568,39 @@ fn semantic_search_embeds_what_a_person_wrote_and_nothing_before_it_is_switched_
     assert!(progress.total >= progress.embedded, "{progress:?}");
 }
 
+fn seed_vector(world: &World, message: postio_model::MessageId, model: &str) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::EmbeddingRepository::new(&connection)
+            .store(message, model, &[1.0, 0.0])
+            .await
+            .expect("a vector");
+    });
+}
+
 #[test]
-fn a_new_embedding_model_or_the_switch_off_deletes_what_the_old_one_made() {
+fn a_new_embedding_model_deletes_what_the_old_one_made() {
     let world = World::new();
-    letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let message = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    seed_vector(&world, message, "first");
     let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
 
-    focus_with(&world, searching(Some(true), "first"), &runtime);
-    eventually(&world, || (vectors_of(&world, "first") == 1).then_some(()));
-
     focus_with(&world, searching(Some(true), "second"), &runtime);
+
     eventually(&world, || {
         (vectors_of(&world, "second") == 1 && vectors_of(&world, "first") == 0).then_some(())
     });
+}
+
+#[test]
+fn switching_semantic_search_off_deletes_every_embedding() {
+    let world = World::new();
+    let message = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    seed_vector(&world, message, "second");
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
 
     focus_with(&world, searching(Some(false), "second"), &runtime);
+
     eventually(&world, || (vectors_of(&world, "second") == 0).then_some(()));
+    assert_eq!(runtime.connections(), 0);
 }
