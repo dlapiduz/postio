@@ -1,0 +1,69 @@
+---
+description: "Task list for spec 020, Today"
+---
+
+# Tasks: Today
+
+**Input**: `specs/020-today/`: [spec.md](spec.md), [plan.md](plan.md).
+
+**This file is the tracker.** No issues per task (CLAUDE.md, spec-driven
+work). Tick a box in the commit that finishes it. The branch lands in slices
+with `scripts/issue-land.sh --detach --title 'feat(today): …'`.
+
+**Scheduled**: 2026-12-06, to land before 0.9. Q1's parts are held until
+the maintainer chooses them.
+
+## Conventions
+
+- Tests first; a test green on arrival is a guard and says so.
+- Commits end with `Refs: specs/020-today` and the task ids.
+- Comments follow CLAUDE.md; no FR or task ids in code.
+- Fixtures are made up, on `example.com`; nothing connects anywhere.
+- A new key ships with a storyboard seen red on `main`, and `/ux-review`.
+
+## Slice A: orders data (US2)
+
+- [ ] T001 [P] Corpus fixtures for one order's life: confirmation, shipped,
+  out for delivery, delivered; a cancelled order; two merchants with the same
+  number (`/add-fixture`).
+- [ ] T002 `postio-classify/data/orders.toml`: phrases to status and number
+  patterns, validated at build time, with a load error that names the entry.
+- [ ] T003 `postio-storage`: `orders` and `order_events` by migration, and
+  their repository (record, gather, dismiss, undo, leave after delivery).
+- [ ] T004 `postio-sync`: record an order event at filing, gathering by
+  sender domain and number, else by thread; spans kept.
+
+## Slice B: Today, rules only (US1, US3)
+
+- [ ] T005 `postio-storage`: the Needs-you query, with a counted read at
+  100,000 messages.
+- [ ] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
+  red on `main`.
+- [ ] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
+  row verbs reusing Mail's commands.
+- [ ] T008 `postio-ui`: `today.rs`: rows, parts, empty states, strings.
+- [ ] T009 GTK: the third view in the switcher, and the surface.
+- [ ] T010 Mac: the third toolbar segment, and the surface.
+- [ ] T011 Terminal: the `g y` mode.
+
+## Slice C: On the way (US2)
+
+- [ ] T012 The part: one row per order, status, arrival, latest message.
+- [ ] T013 `dismiss_order` (`x`) with undo; leaving a day after delivery.
+- [ ] T014 The tracking link opens only on a click, with its
+  `POSTIO-CONSENT:` line; a test that drawing Today connects nowhere.
+
+## Slice D: the why (US4)
+
+- [ ] T015 `postio-ai`: `Pressing`, its schema and verifier; D6's inputs.
+- [ ] T016 `postio-storage`: `today_why`, deleted with its switch.
+- [ ] T017 Host: ask for rows without a cached "why", off the UI path; rows
+  fill in; `today_why` switch.
+- [ ] T018 Frontends: the "why" line, opening the message at its passage.
+
+## Slice E: the model's reading and order
+
+- [ ] T019 `postio-ai`: `OrderReader` behind the `orders` switch (off by
+  default), spans verified.
+- [ ] T020 E1 gains pressingness labels; `today_order` uses the model's
+  order only with a passing record.

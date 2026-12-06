@@ -11,8 +11,10 @@ description: "Task list for spec 018, AI assistance"
 spec-driven work). Tick a box in the commit that finishes it. The branch
 lands in slices with `scripts/issue-land.sh --detach --title 'feat(ai): …'`.
 
-**Scheduled**: slice M, the Mac's model, on 2026-12-05 ("yes, start slice
-M"). Every other slice is held until the maintainer schedules it.
+**Scheduled**: slice M on 2026-12-05 ("yes, start slice M"). Every other
+slice on 2026-12-06: "build it until the use cases are all supported using
+the local model and then we can build 0.9". C27 to C29 stay held for the
+maintainer's decision (FR-071).
 
 ## Conventions
 
@@ -59,3 +61,112 @@ M"). Every other slice is held until the maintainer schedules it.
 - [ ] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
   person's own runtime, writing `endpoint = "system"`, with US6's notices
   (FR-050, FR-055).
+
+## E1: the evaluation (D10; FR-057)
+
+- [ ] T009 [P] The labelled set: made-up messages in the corpus, each marked
+  for needs-action, for filing (Inbox or Filtered), for an unanswered
+  question in sent mail, and for scams; it includes the probe's miss.
+- [ ] T010 The measurement: a Mac test skipped without Apple Intelligence,
+  running each feature's own questions through the adapter and the non-AI
+  path over the set, writing counts with `POSTIO-MEASUREMENT:`.
+- [ ] T011 The record: a table shipped with the app, per feature and macOS
+  version; the host's lookup, so a background feature uses the Mac's model
+  only with a passing row.
+
+## Slice A: thread summary (US1; FR-020)
+
+- [ ] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
+  summariser's verified references, with "Asked of you" as byte-exact spans.
+- [ ] T013 `postio-storage`: `thread_summaries`, by thread, newest message
+  and model, deleted with its switch.
+- [ ] T014 `postio-config`: `thread_summary` (on); per-account overrides
+  (FR-005).
+- [ ] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
+  `show_model_input`, each `requires` its switch; storyboards seen red.
+- [ ] T016 `postio-ui`: summary rows, references, footers, notices.
+- [ ] T017 GTK, Mac and terminal: the summary over the thread; a reference
+  opens its passage; `Esc` returns.
+
+## Slice C: query suggestion (US4; FR-024)
+
+- [ ] T018 `postio-ai`: `QuerySuggester` (R5), parsed by the one parser.
+- [ ] T019 The command bar: chips labelled "Suggested", after the rule-based
+  lowering leaves free words, debounced.
+
+## S1 and slice D: semantic search (US3; FR-022, FR-023)
+
+- [ ] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
+  768 dimensions; verdict appended to R3.
+- [ ] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
+- [ ] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
+- [ ] T023 Host: the embedding backfill job, throttled like body backfill,
+  with progress in Settings; deletion with the switch or a new model.
+- [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
+  keeping every full-text hit, under the counted budget.
+- [ ] T025 `postio-ffi`, Mac: `SystemEmbedder` over `NLContextualEmbedding`,
+  installed assets only, model id with its revision.
+
+## Slice E: ask your mail (US5; FR-025)
+
+- [ ] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
+  without `asked_of_you`, verified per statement.
+- [ ] T027 The command bar's "Ask your mail" row for a sentence ending in
+  `?`; the answer and its fallback to search results.
+
+## Slice F: filing by the model (US8; C8; FR-063)
+
+- [ ] T028 `postio-ai`: the filing question behind `ModelLayer::filter`,
+  `.contentTagging` measured against `.general` in E1.
+- [ ] T029 The `filing` switch (off); the reason names the layer; the
+  person's corrections stop it (US8.4).
+
+## Slice G: meaning (US7; C2, C15)
+
+- [ ] T030 "Earlier about this": nearest threads under the open message.
+- [ ] T031 "Catch me up": the brief over threads changed since the mark,
+  each line referenced, and the catch-up mark.
+
+## Slice B: reply suggestion (US2; FR-021; waits on spec 015)
+
+- [ ] T032 `postio-ai`: `ReplySuggester` (R4).
+- [ ] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
+  step, never saved or synced before `Tab`.
+
+## Slice H: writing help (US10; C18 to C21)
+
+- [ ] T034 Rewrite a draft or a selection (shorter, friendlier, more formal,
+  spelling and grammar), beside the draft until `Tab`.
+- [ ] T035 Short replies for a message that asks one simple thing.
+- [ ] T036 A subject from the body.
+- [ ] T037 Checks before sending (a missing attachment, an unanswered
+  question), debounced, never delaying Send (FR-067).
+
+## Slice I: attachments and media (US9, US12; C4 to C6, C16, C17, C22)
+
+- [ ] T038 `postio-ffi`, Mac: `TextRecognizer` over Vision; the attachment
+  indexer calls it for images and PDFs without text; text kept with its
+  source (FR-065).
+- [ ] T039 "What's in this attachment": a summary with page references.
+- [ ] T040 `Translator` over Translation: "Translate" a message, and a reply
+  in the thread's language; downloads only through macOS's sheet on a
+  gesture (FR-058).
+- [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+- [ ] T042 Image descriptions through the Mac's model, attachments only
+  (FR-070).
+
+## Slice J: from your words (US11; C23 to C26)
+
+- [ ] T043 Filter rules from a sentence, read by the one rule loader, saved
+  on Return (FR-068).
+- [ ] T044 Commands from a sentence: a query and a command, shown, run on
+  Return with their usual undo.
+- [ ] T045 An event from prose on the message (spec 017), saved on Return.
+- [ ] T046 Contact details from a signature, saved on Return (spec 011).
+
+## Slice K: watching (C3, C9, C10)
+
+- [ ] T047 Follow-ups: a question sent with no answer comes back; behind
+  E1.
+- [ ] T048 Scam warnings, warn only, never "safe"; behind E1.
+- [ ] T049 The gist line under a long message's subject (background, off).
