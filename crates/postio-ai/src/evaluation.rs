@@ -445,7 +445,7 @@ mod tests {
                 missed: 8
             }
         );
-        assert_eq!(evaluation.model, evaluation.detector);
+        assert_eq!(evaluation.model, evaluation.without_model);
         assert!(evaluation.passes(), "{evaluation:?}");
     }
 
