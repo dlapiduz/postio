@@ -22,6 +22,7 @@ postio-body.workspace = true
 postio-config.workspace = true
 postio-core.workspace = true
 postio-demo = { workspace = true, optional = true }
+postio-extract.workspace = true
 postio-focus.workspace = true
 postio-account = { workspace = true, features = ["maildir"] }
 # The store's one owner runs in this process: nothing else can share the store on macOS (ADR 0041).

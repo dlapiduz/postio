@@ -59,4 +59,5 @@ mod settings;
 mod store_on_disk;
 mod syncing;
 mod thread_document;
+mod translation;
 mod unsubscribe;
