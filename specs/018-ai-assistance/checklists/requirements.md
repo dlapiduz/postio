@@ -37,7 +37,11 @@
 - The four questions only the maintainer can answer are constitution
   amendments, written as Q1 to Q4 under Clarifications with options, rather
   than as inline markers. Q1 blocks scheduling; Q2 and Q3 default to A, and
-  nothing in the spec needs more. Q4 blocks only the Mac's model (D9).
+  nothing in the spec needs more. Q4 was answered A on 2026-12-05
+  (constitution 1.6.0).
+- The catalog (C1 to C29) is a list of candidates held to D1 to D11. Six of
+  them are written out as US7 to US12; the rest become stories when they are
+  scheduled.
 - D9 names Apple Intelligence because it is what a person sees in Settings.
   Apple's frameworks and their API are named in `plan.md` only.
 - Roadmap spec: `tasks.md` is deliberately absent until it is scheduled.

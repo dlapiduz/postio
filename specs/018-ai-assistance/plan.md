@@ -8,9 +8,10 @@ FR-165 to FR-175 and R16; `origin/main` at `17fff8da`.
 This is a **roadmap plan**. It records the research, the slices and the crate
 placement. The Phase 1 artifacts and `tasks.md` are written when the
 maintainer schedules it. Q1's amendment is constitution 1.5.0 and ADR 0009
-is rewritten for Q2 (the maintainer's answers, 2026-11-29). R9 and slices M
-and E1, the Mac's own model (spec D9 and D10), were added on 2026-12-05 and
-wait on Q4.
+is rewritten for Q2 (the maintainer's answers, 2026-11-29). R9 to R11 and
+slices M, E1 and F to K, the Mac's own models and the catalog of their uses
+(spec D9 to D11), were added on 2026-12-05, when Q4 was answered A; its
+amendment is constitution 1.6.0.
 
 ## Summary
 
@@ -47,6 +48,12 @@ D9, R9). That is a second way to reach the same features, never a feature of
 its own: the engine asks a `Model`, and the Mac app answers from Apple's
 model through the FFI.
 
+**The catalog (spec C1 to C29) is every use of the Mac's models** the
+maintainer asked for: reading, sorting, finding, writing and acting, plus
+text in images, speech and translation from the operating system's other
+models (R10, R11). Each is held to the same rules as the first five, and is
+built in slices F to K after them.
+
 ## Technical Context
 
 **Language/Version**: Rust (1.100, edition 2024); Swift for the Mac.
@@ -59,9 +66,10 @@ model through the FFI.
 - the OpenAI-compatible `/v1/chat/completions` with `response_format:
   json_schema`, and `/v1/embeddings` for slice D. Ollama and llama.cpp's
   server (`--embeddings`) serve both. No runtime is named in code;
-- on the Mac only (R9), Apple's `FoundationModels` (`SystemLanguageModel`)
-  and `NaturalLanguage` (`NLContextualEmbedding`), linked by the Mac app and
-  never by a crate.
+- on the Mac only (R9, R10), Apple's `FoundationModels`
+  (`SystemLanguageModel`), `NaturalLanguage` (`NLContextualEmbedding`,
+  `NLLanguageRecognizer`), `Vision`, `Speech` and `Translation`, linked by
+  the Mac app and never by a crate.
 
 **Storage**:
 
@@ -95,7 +103,7 @@ content.
 |---|---|
 | Scope: the five features (1.5.0, Q1 A) | Met: the amendment names them, each with its switch and its path without the model |
 | Scope: no embedded engine, local only, optional | Met as designed. Q2 is A (this machine only). Q3 is open: slice D starts on the person's runtime, and an embedded model or a started runtime would need their own amendment |
-| Scope: the Mac's model (spec D9) | Waits on Q4. Postio bundles, downloads and starts nothing, but the person turns the model on in System Settings rather than running it, and the Mac app links Apple's framework, so the amendment is the maintainer's |
+| Scope: the Mac's models (spec D9, D11) | Met: Q4 A, constitution 1.6.0 ("a model on this machine, the user's or the operating system's"; "No crate links an inference engine"). Postio bundles and starts nothing, and downloads only through macOS's own sheet on the person's gesture (spec FR-058) |
 | I. Local-first | No mutation comes from the model. Accepting a suggestion is a composer edit, which is local. Embedding work is background and throttled |
 | II. Keyboard is a system | `summarise_thread`, `suggest_reply`, `use_suggestion`, `dismiss_suggestion`, `show_model_input` and `ask_mail` are registry commands, each `requires` its switch, so each is absent when it cannot run |
 | III. One query language | Semantic search is a retrieval strategy, not an operator. A query suggestion is parsed by the one parser and shown as chips |
@@ -295,7 +303,7 @@ about mail it cannot point to in the mail."
   over the set, not assumed.
 - Questions are asked one at a time, as the host already does.
 
-**Embeddings** (only if Q4 is A):
+**Embeddings**:
 
 - `NLContextualEmbedding(language:)`, for the language `NLLanguageRecognizer`
   finds in the message. It is used only when `hasAvailableAssets`; Postio
@@ -329,12 +337,84 @@ conformance (spec FR-052, FR-053).
   version. The host lets a background feature use the Mac's model only with
   a passing row for the running version (spec FR-057), so a newer macOS
   falls back to the non-AI path until E1 is re-run on it.
+- **Beyond needs-action**: the same set gains labels for filing (Inbox or
+  Filtered, C8), for an unanswered question in sent mail (C9), and for scams
+  (C10). Each feature has its own row and its own bar against its own path
+  without the model. For C10 the bar is mostly false alarms, since it only
+  warns.
+
+### R10. The operating system's other models (spec D11)
+
+- **Three more foreign traits** in `postio-ffi`, each optional and each only
+  the capability. With none provided, their features are absent (spec
+  FR-061).
+  - `TextRecognizer`: an image or a PDF page in, its text out. The Mac uses
+    Vision's `RecognizeDocumentsRequest`, or `RecognizeTextRequest` for a
+    photo.
+  - `Transcriber`: audio in, text with times out. The Mac uses
+    `SpeechAnalyzer` with `SpeechTranscriber`.
+  - `Translator`: text and a target language in, text out. The Mac uses
+    `TranslationSession(installedSource:target:)`, and `LanguageAvailability`
+    decides whether "Translate" is offered.
+- **Downloads** (spec FR-058). In the background, only what is installed. On
+  the person's gesture, macOS's own sheet may offer a download:
+  `prepareTranslation` for a language pair, `AssetInventory`'s installation
+  request for a speech locale. Postio never starts one otherwise.
+- **The attachment indexer** calls `TextRecognizer` when `postio-extract`
+  finds an image, or a PDF with no text layer, within the indexer's
+  `Limits`. The bytes come from the blob store, as they do for the extract
+  helper; nothing is fetched. Recognised and transcribed text is stored as
+  attachment text with a `source` (extracted, recognised, transcribed), so
+  search, C6 and the switch's deletion each find it in one place (spec
+  FR-065).
+- **Images for C5** go to the language model through `SystemModel`, which
+  takes an optional image (Apple's `Transcript.ImageAttachment`). The schema
+  is one `description` field, and the image is an attachment on the Mac,
+  never remote content.
+- **Language**: `NLLanguageRecognizer` names a text's language for
+  embeddings (R9), for offering "Translate" when it differs from the
+  person's, and for the transcription locale.
+
+### R11. The catalog (spec C1 to C26)
+
+- **Each feature is shaped like slices A to E**: a question in `postio-ai`
+  (a schema, a request builder that takes only its inputs, a verifier), a
+  job or command in the host, and a view model in `postio-ui`. The model
+  behind it is whichever `[focus.model]` names, so the language-model
+  features also run on Linux.
+- **Switches** (spec FR-060).
+  - On demand, on by default: `catch_up`, `attachment_summary`,
+    `describe_image`, `translate`, `rewrite`, `subject`, `rules_from_words`,
+    `commands_from_words`, `event_from_prose` and `contact_from_signature`.
+  - In the background, off by default: `gist`, `filing`, `follow_ups`,
+    `scam_warnings`, `send_checks`, `text_recognition` and `transcription`.
+- **C8, filing**: `postio-classify`'s `ModelLayer::filter` is the seam; today
+  `NeedsActionModel` asks no filing question. The question runs at filing
+  time, so it sees the subject, the sender's name and domain, the automation
+  headers and, when already here, the start of the own text. Its answer is
+  one `ReasonKind` or "keep". Apple's `.contentTagging` use case is measured
+  against `.general` in E1. The person's corrections (spec US8.4) are
+  counted from the existing correction rows, by the layer that filed the
+  mail.
+- **C2, catch me up**: thread summaries (R2) for the threads changed since
+  the mark, each cached, then one question that groups their statements.
+  Statements keep their references, so D4 holds across both steps.
+- **C23 and C24**: the request carries the person's sentence and the format:
+  the filter rule vocabulary, or the operator list and command names. The
+  answer is read by `postio-config`'s rule loader or `postio_search::parse`
+  and the registry. Anything they refuse is discarded.
+- **C21, checks before sending**: run on the draft and the message replied
+  to, debounced while the person writes. The answer is a list of findings,
+  each pointing at a span, and Send never waits for one.
+- **C9, C10**: their answers add a row to a thread (a follow-up) or a line to
+  a message (a warning). Neither touches the mailbox. Dismissing a warning is
+  recorded as a correction, as `R` is.
 
 ## Phasing
 
 | Slice | What | Stories, FRs | Depends on |
 |---|---|---|---|
-| **0. Amendment** (done) | Constitution 1.5.0 for Q1; ADR 0009 rewritten for Q2 and Q3 | — | — |
+| **0. Amendment** (done) | Constitution 1.5.0 for Q1; ADR 0009 rewritten for Q2 and Q3; constitution 1.6.0 and ADR 0009 for Q4 | — | — |
 | **A. Thread summary** (first slice) | `summarise_thread`; the R2 schema; the cache; the surface on GTK, terminal and Mac; "Show what was sent"; the per-account switch (FR-005); egress rows naming the feature | US1; FR-001 to FR-010, FR-020, FR-030, FR-040 to FR-043 | 0 |
 | **B. Reply suggestion** | `suggest_reply`, `use_suggestion`, `dismiss_suggestion`; the block | US2; FR-021 | A, the composer surface (spec 015) |
 | **C. Query suggestion** | R5 in the command bar | US4; FR-024 | A |
@@ -342,9 +422,15 @@ conformance (spec FR-052, FR-053).
 | **D. Semantic search** | `message_embeddings`; backfill job; hybrid merge; Settings progress; deletion with the switch | US3; FR-022, FR-023 | A, S1 |
 | **E. Ask your mail** | `ask_mail`, retrieval plus referenced answer | US5; FR-025 | A, D |
 | *If Q3 picks B or C* | An embedded embedder, or Postio starting the runtime, behind the `Embedder` seam | — | the amendment it needs |
-| **M. The Mac's model** | The `Model` trait and `Declined`; `endpoint = "system"`; the `SystemModel` foreign trait and the Swift adapter; Settings' choice and US6's notices; the gate. It serves every on-demand feature already built (the digest summary, "Digest mail like this") and each new one as it lands | US6; FR-050 to FR-056, FR-058 | Q4, answered A or B. Not slice A: the features already built use it at once |
+| **M. The Mac's model** | The `Model` trait and `Declined`; `endpoint = "system"`; the `SystemModel` foreign trait and the Swift adapter; Settings' choice and US6's notices; the gate. It serves every on-demand feature already built (the digest summary, "Digest mail like this") and each new one as it lands | US6; FR-050 to FR-056, FR-058 | 0. Not slice A: the features already built use it at once |
 | **E1. Evaluation** | The labelled set, the measurement, the shipped record; the needs-action markers on the Mac's model where it passes | D10; FR-057 | M |
-| **D on the Mac** | `SystemEmbedder` behind the `Embedder` seam | US3 | M, D, Q4 A |
+| **D on the Mac** | `SystemEmbedder` behind the `Embedder` seam | US3 | M, D |
+| **F. Filing by the model** | C8: the filing question, the `filing` switch, the person's correction count | US8; FR-063 | M, E1 with filing labels |
+| **G. Meaning** | C15 "Earlier about this" over the embeddings; C2 "Catch me up" | US7; FR-062 | D (C15), A (C2) |
+| **H. Writing help** | C19 rewrite, C20 subject, C18's short replies, C21 checks before sending | US10; FR-066, FR-067 | B |
+| **I. Attachments and media** | `TextRecognizer` in the indexer (C16), C6 attachment summary, `Translator` (C4, C22), `Transcriber` (C17), C5 image descriptions | US9, US12; FR-058, FR-065, FR-070 | M (L features); none for C16 beyond the indexer |
+| **J. From your words** | C23 rules and C24 commands; C25 events and C26 contact fields | US11; FR-068, FR-069 | A |
+| **K. Watching** | C9 follow-ups, C10 scam warnings, C3 the gist line | FR-064 | E1 with their labels |
 
 ## Crate placement
 
@@ -359,8 +445,10 @@ conformance (spec FR-052, FR-053).
 | `postio-core` | The commands, each with `requires` set to its switch | no GTK |
 | `postio-ui` | View models and strings: summary rows, the suggestion block, chips labelled "Suggested", the footers | no GTK, no SQL |
 | `postio-widgets`, `postio-gtk`, `postio-tui`, `postio-ffi`, `macos/` | Drawing | as today |
-| `postio-ffi` (slice M) | The `SystemModel` and `SystemEmbedder` foreign traits, set once at engine start | names no Apple API |
-| `macos/` (slice M) | PostioKit: the two adapters and the error map. PostioAppKit: Settings' choice. The E1 measurement | PostioKit still imports no AppKit |
+| `postio-ffi` (slices M, I) | The `SystemModel` and `SystemEmbedder` foreign traits, then `TextRecognizer`, `Transcriber` and `Translator`, each set once at engine start | names no Apple API |
+| `macos/` (slices M, I) | PostioKit: the adapters and their error maps. PostioAppKit: Settings' choice and the download sheets on gesture. The E1 measurement | PostioKit still imports no AppKit |
+| `postio-classify` (slice F) | Nothing new: `ModelLayer::filter` is the seam; `postio-ai` answers it | pure |
+| `postio-index` / `postio-session` (slice I) | Attachment text with a `source`; the indexer calls `TextRecognizer` | the indexer never fetches |
 | `scripts/checks/check-no-silent-tracking.py` | No change: the model endpoint already carries its `POSTIO-CONSENT:` line | — |
 | `scripts/checks/check-system-model-stays-local.py` (slice M) | New: Private Cloud Compute and `Tool` conformances stay out of `macos/Sources` | — |
 
@@ -388,6 +476,12 @@ conformance (spec FR-052, FR-053).
     with no model;
   - one live smoke test, skipped unless Apple Intelligence is on;
   - the E1 measurement, under the same skip.
+- **The catalog** (slices F to K): each feature's request shape and verifier
+  in `postio-ai`, on the fake; fakes for `TextRecognizer`, `Transcriber` and
+  `Translator` behind their traits; "nothing changes without `Tab` or
+  Return" asserted per feature (spec SC-011); guarded mail never reaches the
+  filing question (spec SC-010); one frontend case per surface, and a
+  storyboard for each new key.
 
 ## Risks
 
@@ -403,7 +497,10 @@ conformance (spec FR-052, FR-053).
 | The Mac's model misreads mail, as the probe's one message showed | Wrong needs-action markers | D10: background features wait for E1's record. On-demand ones are bounded by D4 and D5 |
 | A macOS update changes the model | Quality and embeddings shift under Postio | The record is per macOS version, so a new one falls back until E1 is re-run. Embeddings carry the revision and are recomputed |
 | Apple's guardrails decline ordinary mail | A command fails on some threads | `Declined` is per question, with no back-off. E1 counts declines before any guardrail setting changes |
-| The Mac becomes the only place a feature works well | Linux gets less | Every feature runs on the person's runtime on every platform. The Mac's model is a second way to reach them, never a Mac-only feature |
+| The Mac gets features Linux lacks | Two platforms drift | Spec D11: the logic is in the engine, so a Linux source of the capability is one implementation of a trait. Every language and embedding feature runs on the person's runtime everywhere |
+| The catalog is too big to finish | Half-built features | Slices F to K are independent and each ends usable. No slice starts before M and E1 |
+| Filing by the model hides real mail | A person misses mail, as the 2026-12-05 review of over-filtering showed rules can | Guards and rules first; uncertain stays; the reason names the layer; E1's bar; the person's own corrections stop it (spec US8.4) |
+| A macOS integration leaks mail text (C27 to C29) | Text reaches Apple's servers or the system index | Not designed until the maintainer decides each (spec FR-071) |
 
 ## Project Structure
 
@@ -428,8 +525,10 @@ crates/postio-host/src/ai/
 crates/postio-core/src/registry.rs
 crates/postio-ui/src/ai/
 crates/postio-widgets/src/, crates/postio-gtk/src/, crates/postio-tui/src/, crates/postio-ffi/src/
-crates/postio-ffi/src/system_model.rs             # slice M: the foreign traits
+crates/postio-ffi/src/system_model.rs             # slices M, I: the foreign traits
+crates/postio-ai/src/        # catch_up.rs, filing.rs, rewrite.rs, rules.rs, commands.rs, checks.rs, ...
 macos/Sources/PostioKit/SystemModel.swift         # slice M: FoundationModels, NaturalLanguage
+macos/Sources/PostioKit/SystemCapabilities.swift  # slice I: Vision, Speech, Translation
 scripts/checks/check-system-model-stays-local.py  # slice M
 .specify/memory/constitution.md   # slice 0
 docs/decisions/0009-ai-subsystem.md   # slice 0
@@ -445,6 +544,6 @@ No new crate, no new boundary and no new network path, so there is nothing
 to justify. The constitution amendment it needed is 1.5.0 (Q1).
 
 Slice M adds one boundary: `postio-ffi`'s first foreign traits, so the
-engine can ask the Mac app. Apple's language model has only a Swift API, so
+engine can ask the Mac app; slice I adds three more of the same kind. Apple's language model has only a Swift API, so
 the call must start in Swift. R9 rejects the alternative, a model server
 the app would run on a loopback port.
