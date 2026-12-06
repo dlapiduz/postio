@@ -58,6 +58,7 @@ mod search;
 mod session;
 mod settings;
 mod stack;
+mod system_model;
 mod trust;
 mod unsubscribe;
 
@@ -243,6 +244,7 @@ pub use settings::{
     settings_shortcuts_second_key_hint, settings_status, settings_syncing,
     settings_take_back_filter,
 };
+pub use system_model::{SystemModelError, SystemModelFfi};
 pub use trust::set_trust_anchors;
 pub use unsubscribe::{ListMailOfferFfi, UnsubscribeActivationFfi, UnsubscribeOfferFfi};
 

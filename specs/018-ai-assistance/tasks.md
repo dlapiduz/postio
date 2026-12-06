@@ -46,7 +46,7 @@ M"). Every other slice is held until the maintainer schedules it.
   otherwise no feature has a model (FR-051, FR-055). Needs-action markers
   keep the built-in detector on the Mac's model until E1's record exists
   (FR-057, SC-009).
-- [ ] T005 `postio-ffi`: the `SystemModelFfi` foreign trait, and
+- [x] T005 `postio-ffi`: the `SystemModelFfi` foreign trait, and
   `Session.openAt(storePath:systemModel:)` handing it to Focus (R9).
 - [ ] T006 `macos/`: PostioKit's `AppleSystemModel` over FoundationModels: a
   new session per question with no tools, the flat schema as a

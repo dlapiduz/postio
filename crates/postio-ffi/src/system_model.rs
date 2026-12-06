@@ -1,0 +1,141 @@
+use std::sync::Arc;
+use std::time::Duration;
+
+#[derive(Debug, Clone, PartialEq, Eq, thiserror::Error, uniffi::Error)]
+pub enum SystemModelError {
+    #[error("the model is not available")]
+    Unavailable,
+    #[error("the model would not answer this question")]
+    Declined,
+    #[error("{message}")]
+    Malformed { message: String },
+}
+
+impl From<uniffi::UnexpectedUniFFICallbackError> for SystemModelError {
+    fn from(error: uniffi::UnexpectedUniFFICallbackError) -> Self {
+        Self::Malformed {
+            message: error.reason,
+        }
+    }
+}
+
+/// `ask` blocks its caller, a Rust thread off the runtime, until the model answers or
+/// `timeout_ms` passes. `schema` is a JSON Schema object; the answer is JSON text kept to it.
+#[uniffi::export(with_foreign)]
+pub trait SystemModelFfi: Send + Sync {
+    fn ask(
+        &self,
+        instructions: String,
+        data: String,
+        schema: String,
+        timeout_ms: u64,
+    ) -> Result<String, SystemModelError>;
+
+    fn is_available(&self) -> bool;
+}
+
+pub(crate) struct Provided(pub(crate) Arc<dyn SystemModelFfi>);
+
+impl std::fmt::Debug for Provided {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("Provided")
+    }
+}
+
+impl postio_ai::SystemModel for Provided {
+    fn ask(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &serde_json::Value,
+        timeout: Duration,
+    ) -> Result<String, postio_ai::SystemRefusal> {
+        self.0
+            .ask(
+                instructions.to_owned(),
+                data.to_owned(),
+                schema.to_string(),
+                u64::try_from(timeout.as_millis()).unwrap_or(u64::MAX),
+            )
+            .map_err(|error| match error {
+                SystemModelError::Unavailable => postio_ai::SystemRefusal::Unavailable,
+                SystemModelError::Declined => postio_ai::SystemRefusal::Declined,
+                SystemModelError::Malformed { message } => {
+                    postio_ai::SystemRefusal::Malformed(message)
+                }
+            })
+    }
+
+    fn is_available(&self) -> bool {
+        self.0.is_available()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::Mutex;
+
+    use postio_ai::{SystemModel, SystemRefusal};
+
+    use super::*;
+
+    struct Swiftish {
+        reply: Result<String, SystemModelError>,
+        asked: Mutex<Vec<(String, u64)>>,
+    }
+
+    impl SystemModelFfi for Swiftish {
+        fn ask(
+            &self,
+            _: String,
+            _: String,
+            schema: String,
+            timeout_ms: u64,
+        ) -> Result<String, SystemModelError> {
+            self.asked.lock().unwrap().push((schema, timeout_ms));
+            self.reply.clone()
+        }
+
+        fn is_available(&self) -> bool {
+            true
+        }
+    }
+
+    fn provided(reply: Result<String, SystemModelError>) -> (Provided, Arc<Swiftish>) {
+        let swift = Arc::new(Swiftish {
+            reply,
+            asked: Mutex::default(),
+        });
+        (Provided(swift.clone()), swift)
+    }
+
+    #[test]
+    fn the_schema_crosses_as_json_text_and_the_deadline_in_milliseconds() {
+        let (model, swift) = provided(Ok(r#"{"kind":"none"}"#.to_owned()));
+        let schema = serde_json::json!({ "type": "object" });
+        let answer = model.ask("Say.", "data", &schema, Duration::from_secs(30));
+        assert_eq!(answer.as_deref(), Ok(r#"{"kind":"none"}"#));
+        assert_eq!(
+            swift.asked.lock().unwrap().as_slice(),
+            [(r#"{"type":"object"}"#.to_owned(), 30_000)]
+        );
+    }
+
+    #[test]
+    fn each_refusal_from_swift_keeps_its_meaning() {
+        for (from_swift, meant) in [
+            (SystemModelError::Unavailable, SystemRefusal::Unavailable),
+            (SystemModelError::Declined, SystemRefusal::Declined),
+            (
+                SystemModelError::Malformed {
+                    message: "no JSON".to_owned(),
+                },
+                SystemRefusal::Malformed("no JSON".to_owned()),
+            ),
+        ] {
+            let (model, _) = provided(Err(from_swift));
+            let answer = model.ask("Say.", "data", &serde_json::json!({}), Duration::ZERO);
+            assert_eq!(answer, Err(meant));
+        }
+    }
+}
