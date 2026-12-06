@@ -2131,6 +2131,62 @@ static SPECS: &[CommandSpec] = &[
         requires: FOCUS_MAIL,
         ..BASE
     },
+    CommandSpec {
+        id: CommandId::SuggestReply,
+        title: "Suggest a reply",
+        default_binding: "mod+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RewriteShorter,
+        title: "Rewrite shorter",
+        default_binding: "mod+alt+w",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RewriteFriendlier,
+        title: "Rewrite friendlier",
+        default_binding: "mod+alt+k",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::RewriteFormal,
+        title: "Rewrite more formal",
+        default_binding: "mod+alt+p",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::FixGrammar,
+        title: "Fix spelling and grammar",
+        default_binding: "mod+alt+g",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::UseSuggestion,
+        title: "Use the suggestion",
+        default_binding: "mod+alt+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::DismissSuggestion,
+        title: "Dismiss the suggestion",
+        default_binding: "mod+shift+j",
+        contexts: Context::Composer.as_set(),
+        requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
     // Focus's, drawn: the terminal has no Contacts surface.
     CommandSpec {
         id: CommandId::OpenContacts,

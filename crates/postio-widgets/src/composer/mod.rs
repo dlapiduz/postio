@@ -622,6 +622,40 @@ impl Composer {
         }
     }
 
+    /// What the rewrite is about: the selection, else everything written. `None` while the
+    /// composer is closed or showing its Markdown source, which has no document to rewrite.
+    pub fn rewrite_source(&self) -> Option<(String, bool)> {
+        if !self.is_open() || self.imp().source.is_shown() {
+            return None;
+        }
+        let body = &self.imp().body;
+        Some(match body.selected_text() {
+            Some(text) => (text, true),
+            None => (postio_body::own_text(&self.draft().body), false),
+        })
+    }
+
+    /// False when the composer is closed or showing its Markdown source, which has no document to
+    /// paste into.
+    pub fn insert_suggestion(
+        &self,
+        paragraphs: &[String],
+        replacing: postio_ui::compose::Replacing,
+    ) -> bool {
+        use postio_ui::compose::Replacing;
+        if !self.is_open() || self.imp().source.is_shown() {
+            return false;
+        }
+        let body = &self.imp().body;
+        if replacing == Replacing::Draft {
+            body.select_all();
+        }
+        body.apply(postio_ui::editor::session::suggestion_paste(
+            paragraphs,
+            replacing != Replacing::Nothing,
+        ))
+    }
+
     pub fn is_open(&self) -> bool {
         self.is_visible()
     }

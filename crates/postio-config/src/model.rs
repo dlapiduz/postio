@@ -28,6 +28,12 @@ pub struct FocusModel {
     pub like_this: bool,
     #[serde(default = "crate::yes")]
     pub attachment_summary: bool,
+    #[serde(default = "crate::yes")]
+    pub reply_suggestion: bool,
+    #[serde(default = "crate::yes")]
+    pub rewrite: bool,
+    #[serde(default = "crate::yes")]
+    pub short_replies: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
@@ -58,15 +64,21 @@ pub enum ModelFeature {
     FollowUps,
     ScamWarnings,
     Gist,
+    ReplySuggestion,
+    Rewrite,
+    ShortReplies,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 5] = [
+    pub const ALL: [ModelFeature; 8] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
+        ModelFeature::ReplySuggestion,
+        ModelFeature::Rewrite,
+        ModelFeature::ShortReplies,
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
@@ -95,6 +107,9 @@ impl FocusModel {
             ModelFeature::Gist => self.gist,
             ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
+            ModelFeature::ReplySuggestion => self.reply_suggestion,
+            ModelFeature::Rewrite => self.rewrite,
+            ModelFeature::ShortReplies => self.short_replies,
         }
     }
 

@@ -2729,6 +2729,16 @@ button.postio-button-ghost.focus-thread-menu-entry {
   font-weight: bold;
 }
 
+.focus-suggestion {
+  padding: var(--postio-space-3) var(--postio-space-4);
+  border-bottom: 1px solid var(--postio-hairline);
+  background-color: var(--postio-surface);
+}
+
+.focus-suggestion-title {
+  font-weight: bold;
+}
+
 .focus-forward-chooser {
   padding: var(--postio-space-3) var(--postio-space-4);
   border-bottom: 1px solid var(--postio-hairline);

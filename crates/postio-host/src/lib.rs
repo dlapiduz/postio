@@ -1927,6 +1927,12 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::SuggestReply { message, draft } => focus::suggest_reply(self, message, draft)
+                .await
+                .map_or_else(Resp::Failed, Resp::SuggestReply),
+            Req::Rewrite { style, text } => focus::rewrite(self, style, text)
+                .await
+                .map_or_else(Resp::Failed, Resp::Rewrite),
             Req::AttachmentSummary(attachment) => focus::attachment_summary(self, attachment)
                 .await
                 .map_or_else(Resp::Failed, Resp::AttachmentSummary),

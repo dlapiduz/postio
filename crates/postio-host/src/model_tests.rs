@@ -1165,3 +1165,179 @@ fn with_its_switch_off_or_no_model_nothing_is_summarised_and_nothing_connects() 
         assert_eq!(runtime.connections(), 0);
     }
 }
+
+fn suggesting(on: bool) -> FocusConfig {
+    suggesting_with(&format!("reply_suggestion = {on}\n"))
+}
+
+fn suggesting_with(switches: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\n{switches}"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn a_suggested_reply_is_asked_of_the_thread_and_the_draft_and_comes_back_as_paragraphs() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"reply":"Yes, I will approve it.\n\nExpect it on Friday."}"#,
+    ));
+    focus_with(&world, suggesting_with("short_replies = false\n"), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let paragraphs = world
+        .rt
+        .block_on(client.suggest_reply(question, "Sounds".to_owned()))
+        .expect("a read")
+        .expect("a suggestion");
+
+    assert_eq!(
+        paragraphs,
+        [["Yes, I will approve it.", "Expect it on Friday."]]
+    );
+    let requests = runtime.requests();
+    assert_eq!(requests.len(), 1);
+    let data = requests[0].data();
+    assert!(data.contains(APPROVE) && data.contains("Sounds"), "{data}");
+}
+
+#[test]
+fn with_the_switch_off_a_suggested_reply_is_none_and_nothing_connects() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::content(r#"{"reply":"Yes."}"#));
+    focus_with(&world, suggesting(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let answer = world
+        .rt
+        .block_on(client.suggest_reply(question, String::new()))
+        .expect("a read");
+
+    assert_eq!(answer, None);
+    assert_eq!(runtime.connections(), 0);
+}
+
+const SIMPLE: &str = r#"{"simple":"yes","one":"Yes, I will.","two":"Sorry, I cannot.","three":""}"#;
+const NOT_SIMPLE: &str = r#"{"simple":"no","one":"","two":"","three":""}"#;
+
+#[test]
+fn a_simple_ask_comes_back_as_short_answers_each_its_own_choice() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::content(SIMPLE));
+    focus_with(&world, suggesting_with(""), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let choices = world
+        .rt
+        .block_on(client.suggest_reply(question, String::new()))
+        .expect("a read")
+        .expect("choices");
+
+    assert_eq!(choices, [["Yes, I will."], ["Sorry, I cannot."]]);
+    assert_eq!(
+        runtime.requests().len(),
+        1,
+        "no second ask for a whole reply"
+    );
+}
+
+#[test]
+fn a_message_that_asks_more_gets_the_whole_reply_after_the_short_answers_decline() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::replying([
+        Reply::content(NOT_SIMPLE),
+        Reply::content(r#"{"reply":"Yes.\n\nFriday."}"#),
+    ]);
+    focus_with(&world, suggesting_with(""), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let choices = world
+        .rt
+        .block_on(client.suggest_reply(question, String::new()))
+        .expect("a read")
+        .expect("choices");
+
+    assert_eq!(choices, [["Yes.", "Friday."]]);
+    assert_eq!(runtime.requests().len(), 2);
+}
+
+#[test]
+fn with_short_replies_off_only_the_whole_reply_is_asked() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::content(r#"{"reply":"Yes."}"#));
+    focus_with(&world, suggesting_with("short_replies = false\n"), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let choices = world
+        .rt
+        .block_on(client.suggest_reply(question, String::new()))
+        .expect("a read")
+        .expect("choices");
+
+    assert_eq!(choices, [["Yes."]]);
+    assert_eq!(runtime.requests().len(), 1);
+}
+
+#[test]
+fn a_rewrite_sends_the_text_and_the_style_and_comes_back_as_text() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"text":"Hi Tove.\n\nWhich bits?"}"#));
+    focus_with(&world, suggesting_with(""), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let text = world
+        .rt
+        .block_on(client.rewrite(
+            postio_ui::compose::RewriteStyle::Grammar,
+            "hi tove\n\nwich bits".to_owned(),
+        ))
+        .expect("a read");
+
+    assert_eq!(text.as_deref(), Some("Hi Tove.\n\nWhich bits?"));
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(
+        data.contains("hi tove") && data.contains("spelling and grammar"),
+        "{data}"
+    );
+}
+
+#[test]
+fn with_the_rewrite_switch_off_nothing_connects() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"text":"x"}"#));
+    focus_with(&world, suggesting_with("rewrite = false\n"), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let text = world
+        .rt
+        .block_on(client.rewrite(
+            postio_ui::compose::RewriteStyle::Shorter,
+            "Hello".to_owned(),
+        ))
+        .expect("a read");
+
+    assert_eq!(text, None);
+    assert_eq!(runtime.connections(), 0);
+}

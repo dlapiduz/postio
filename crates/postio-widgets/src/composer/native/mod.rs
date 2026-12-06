@@ -258,6 +258,20 @@ impl ComposerSurface for NativeSurface {
         self.dispatch(intent)
     }
 
+    fn selected_text(&self) -> Option<String> {
+        self.inner
+            .session
+            .borrow()
+            .copy()
+            .map(|(_, text)| text)
+            .filter(|text| !text.trim().is_empty())
+    }
+
+    fn select_all(&self) {
+        let buffer = &self.inner.buffer;
+        buffer.select_range(&buffer.start_iter(), &buffer.end_iter());
+    }
+
     fn code_language_at_caret(&self) -> Option<Option<postio_body::Language>> {
         self.inner.session.borrow().code_language_at_caret()
     }
