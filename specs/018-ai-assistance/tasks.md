@@ -121,7 +121,7 @@ maintainer's decision (FR-071).
 
 ## Slice F: filing by the model (US8; C8; FR-063)
 
-- [ ] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
+- [x] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
   filing set (Inbox or Filtered) for E1, measured against the rules, and
   `.contentTagging` against `.general`.
 - [ ] T029 The `filing` switch (off); the reason names the layer; the

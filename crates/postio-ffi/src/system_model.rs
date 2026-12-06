@@ -88,7 +88,7 @@ pub struct TallyFfi {
 pub struct EvaluationFfi {
     pub messages: u32,
     pub model: TallyFfi,
-    pub detector: TallyFfi,
+    pub without_model: TallyFfi,
     pub fell_back: u32,
     pub passes: bool,
 }
@@ -112,7 +112,22 @@ pub fn evaluate_needs_action(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
     EvaluationFfi {
         messages: evaluation.messages,
         model: evaluation.model.into(),
-        detector: evaluation.detector.into(),
+        without_model: evaluation.without_model.into(),
+        fell_back: evaluation.fell_back,
+        passes: evaluation.passes(),
+    }
+}
+
+/// E1 for the filter question: `model` against the guards and rules alone on the labelled set.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_filing(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    let model = postio_ai::System::new(Arc::new(Provided(model)));
+    let evaluation = postio_ai::evaluation::filing(Arc::new(model));
+    EvaluationFfi {
+        messages: evaluation.messages,
+        model: evaluation.model.into(),
+        without_model: evaluation.without_model.into(),
         fell_back: evaluation.fell_back,
         passes: evaluation.passes(),
     }
