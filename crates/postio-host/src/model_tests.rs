@@ -510,6 +510,7 @@ fn models_with(system: Option<FakeSystemModel>) -> crate::focus::model::Models {
         None,
         Arc::new(Silent),
         system.map(|system| Arc::new(system) as Arc<dyn postio_ai::SystemModel>),
+        None,
     )
 }
 
@@ -686,6 +687,7 @@ fn the_mac_s_model_files_nothing_until_it_has_been_measured_on_this_system() {
         None,
         world.host().wiring().egress.clone(),
         Some(Arc::new(system.clone())),
+        None,
     );
     assert!(
         models.filing(&filing_on("system")).is_none(),
@@ -854,6 +856,36 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
     assert_eq!(earlier(&world), vec![near, far]);
 }
 
+#[test]
+fn earlier_about_this_names_each_thread_by_its_newest_message() {
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the apartment contract", |_| {});
+    let reply = letter_from_tove(&world, saturday_noon(), "a reply to it", |message| {
+        message.received_at = jiff::Timestamp::now();
+    });
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (near, 3, "an-embedder", [0.9, 0.2]),
+            (reply, 3, "unscanned", [0.0, 1.0]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let rows = world.rt.block_on(client.earlier_about(open)).expect("rows");
+
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        vec![reply]
+    );
+}
+
 fn found_by(
     world: &World,
     client: &postio_client::Client,
@@ -968,6 +1000,34 @@ fn summarising_threads(extra: &str) -> FocusConfig {
     ))
     .expect("a config")
     .focus
+}
+
+fn focus_with_system_embedding(world: &World, system: &postio_ai::fake::FakeSystemEmbedding) {
+    let config = postio_config::Config::from_toml_str(
+        "[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n",
+    )
+    .expect("a config")
+    .focus;
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(config)
+            .with_system_embedding(Arc::new(system.clone())),
+    );
+    eventually(world, || focus.caught_up().then_some(()));
+}
+
+fn one_model_per_language(text: &str) -> Option<postio_ai::Embedding> {
+    let (language, vector) = if text.contains("καλημέρα") {
+        return None;
+    } else if text.contains("bonjour") {
+        ("french", vec![0.0, 1.0])
+    } else {
+        ("english", vec![1.0, 0.0])
+    };
+    Some(postio_ai::Embedding {
+        vector,
+        model: format!("macos27-sentence-{language}"),
+    })
 }
 
 fn summarising_attachments(attachment_summary: bool) -> FocusConfig {
@@ -1585,6 +1645,85 @@ fn a_lease(world: &World) -> postio_model::AttachmentId {
             .expect("indexed");
         id
     })
+}
+
+#[test]
+fn the_systems_embedder_embeds_each_language_and_a_message_it_declines_does_not_stall_the_rest() {
+    let world = World::new();
+    letter_from_tove(&world, saturday_noon(), "καλημέρα, a Greek note", |_| {});
+    letter_from_tove(&world, saturday_noon(), "bonjour, un mot", |_| {});
+    letter_from_tove(&world, saturday_noon(), "Good morning, a note", |_| {});
+    let system =
+        postio_ai::fake::FakeSystemEmbedding::new("macos27-sentence-", one_model_per_language);
+
+    focus_with_system_embedding(&world, &system);
+
+    eventually(&world, || {
+        (vectors_of(&world, "macos27-sentence-english") == 1
+            && vectors_of(&world, "macos27-sentence-french") == 1)
+            .then_some(())
+    });
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let progress = world
+        .rt
+        .block_on(client.embedding_progress())
+        .expect("progress");
+    assert_eq!(
+        progress.embedded, 3,
+        "the Greek note is done, not owed: {progress:?}"
+    );
+    let greek = system
+        .asked()
+        .iter()
+        .filter(|text| text.contains("καλημέρα"))
+        .count();
+    assert_eq!(greek, 1, "asked once, then never again");
+}
+
+#[test]
+fn a_new_system_release_deletes_its_vectors_and_another_language_of_this_one_is_kept() {
+    let world = World::new();
+    let old = letter_from_tove(&world, saturday_noon(), "Good morning, a note", |_| {});
+    let other_language = letter_from_tove(&world, saturday_noon(), "bonjour, un mot", |_| {});
+    seed_vector(&world, old, "macos26-sentence-english");
+    seed_vector(&world, other_language, "macos27-sentence-french");
+    let system =
+        postio_ai::fake::FakeSystemEmbedding::new("macos27-sentence-", one_model_per_language);
+
+    focus_with_system_embedding(&world, &system);
+
+    eventually(&world, || {
+        (vectors_of(&world, "macos26-sentence-english") == 0
+            && vectors_of(&world, "macos27-sentence-english") == 1)
+            .then_some(())
+    });
+    assert_eq!(vectors_of(&world, "macos27-sentence-french"), 1);
+    assert!(
+        !system.asked().iter().any(|text| text.contains("bonjour")),
+        "the French vector was kept, so it was not made again"
+    );
+}
+
+#[test]
+fn a_runtime_that_is_down_ends_the_pass_and_skips_nothing() {
+    let world = World::new();
+    let note = letter_from_tove(&world, saturday_noon(), "Good morning, a note", |_| {});
+    let runtime = FakeRuntime::always(Reply::Status(503));
+
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    eventually(&world, || (!runtime.requests().is_empty()).then_some(()));
+
+    assert_eq!(vectors_of(&world, "an-embedder"), 0);
+    let owed = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::EmbeddingRepository::new(&connection)
+            .unembedded(world.account, 10)
+            .await
+            .expect("owed")
+    });
+    assert_eq!(owed, vec![note], "still owed, not skipped");
 }
 
 #[test]

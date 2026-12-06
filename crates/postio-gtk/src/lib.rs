@@ -20,6 +20,7 @@ pub mod desktop_clock;
 pub mod digest;
 pub mod drag;
 pub mod dropdown;
+pub mod earlier;
 pub mod empty;
 pub mod filtered;
 pub mod keymap_dialog;

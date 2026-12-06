@@ -5,6 +5,28 @@ use crate::error::Result;
 use crate::sql::{self, RowExt as _, bind};
 use crate::store::Connection;
 
+/// What the settings keep: one model id exactly, or every id that begins with a family prefix
+/// (one model per language, `macos27-sentence-` and a language).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Kept<'a> {
+    Model(&'a str),
+    Family(&'a str),
+}
+
+const SKIPPED: &str = "\u{1f}skipped";
+
+impl Kept<'_> {
+    fn prefix(&self) -> &str {
+        match self {
+            Kept::Model(model) | Kept::Family(model) => model,
+        }
+    }
+
+    fn exact(&self) -> bool {
+        matches!(self, Kept::Model(_))
+    }
+}
+
 #[derive(Debug)]
 pub struct EmbeddingRepository<'a> {
     connection: &'a Connection,
@@ -28,6 +50,19 @@ impl<'a> EmbeddingRepository<'a> {
              ON CONFLICT (message_id)
                DO UPDATE SET model = excluded.model, embedding = excluded.embedding",
             bind![message.get(), model, literal(vector)],
+        )
+        .await?;
+        Ok(())
+    }
+
+    pub async fn store_skipped(&self, message: MessageId, kept: Kept<'_>) -> Result<()> {
+        sql::execute(
+            self.connection,
+            "INSERT INTO message_embeddings (message_id, model, embedding)
+                  VALUES (?1, ?2, x'')
+             ON CONFLICT (message_id)
+               DO UPDATE SET model = excluded.model, embedding = excluded.embedding",
+            bind![message.get(), format!("{}{SKIPPED}", kept.prefix())],
         )
         .await?;
         Ok(())
@@ -57,11 +92,12 @@ impl<'a> EmbeddingRepository<'a> {
                FROM message_embeddings e JOIN messages m ON m.id = e.message_id
               WHERE e.model = (SELECT model FROM message_embeddings WHERE message_id = ?1)
                 AND e.message_id <> ?1 AND m.deleted_locally = 0
+                AND e.model NOT LIKE '%' || ?3
                 AND m.thread_id IS NOT (SELECT thread_id FROM messages WHERE id = ?1)
               ORDER BY vector_distance_cos(e.embedding,
                          (SELECT embedding FROM message_embeddings WHERE message_id = ?1))
               LIMIT ?2",
-            bind![message.get(), reach],
+            bind![message.get(), reach, SKIPPED],
             |row| Ok((MessageId::new(row.col(0)?), row.col(1)?)),
         )
         .await?;
@@ -72,6 +108,16 @@ impl<'a> EmbeddingRepository<'a> {
             .map(|(id, _)| id)
             .take(limit as usize)
             .collect())
+    }
+
+    pub async fn model_of(&self, message: MessageId) -> Result<Option<String>> {
+        sql::first(
+            self.connection,
+            "SELECT model FROM message_embeddings WHERE message_id = ?1",
+            [message.get()],
+            |row| row.col(0),
+        )
+        .await
     }
 
     pub async fn count(&self, model: &str) -> Result<u64> {
@@ -132,29 +178,39 @@ impl<'a> EmbeddingRepository<'a> {
     }
 
     /// `None` asks whether any vector exists at all.
-    pub async fn any_not_of(&self, model: Option<&str>) -> Result<bool> {
+    pub async fn any_stale(&self, kept: Option<Kept<'_>>) -> Result<bool> {
         let found: Option<i64> = sql::first(
             self.connection,
-            "SELECT 1 FROM message_embeddings WHERE ?1 IS NULL OR model <> ?1 LIMIT 1",
-            [model],
+            &format!("SELECT 1 FROM message_embeddings WHERE {} LIMIT 1", stale()),
+            bind![
+                kept.map(|kept| kept.prefix().to_owned()),
+                i64::from(kept.is_some_and(|kept| kept.exact()))
+            ],
             |row| row.col(0),
         )
         .await?;
         Ok(found.is_some())
     }
 
-    pub async fn delete_not_of(&self, model: &str) -> Result<u64> {
+    /// `None` deletes every vector (the switch is off).
+    pub async fn delete_stale(&self, kept: Option<Kept<'_>>) -> Result<u64> {
         let gone = sql::execute(
             self.connection,
-            "DELETE FROM message_embeddings WHERE model <> ?1",
-            [model],
+            &format!("DELETE FROM message_embeddings WHERE {}", stale()),
+            bind![
+                kept.map(|kept| kept.prefix().to_owned()),
+                i64::from(kept.is_some_and(|kept| kept.exact()))
+            ],
         )
         .await?;
         Ok(gone)
     }
+}
 
-    pub async fn delete_all(&self) -> Result<u64> {
-        let gone = sql::execute(self.connection, "DELETE FROM message_embeddings", ()).await?;
-        Ok(gone)
-    }
+fn stale() -> String {
+    format!(
+        "(?1 IS NULL
+          OR CASE WHEN ?2 THEN model <> ?1 AND model <> ?1 || '{SKIPPED}'
+                  ELSE substr(model, 1, length(?1)) <> ?1 END)"
+    )
 }

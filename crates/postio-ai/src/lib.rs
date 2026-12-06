@@ -40,7 +40,7 @@ pub use reply_suggester::{MAX_PARAGRAPHS, ReplySuggester, Thread};
 pub use scam::ScamWarnings;
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
-pub use system::{System, SystemModel, SystemRefusal};
+pub use system::{System, SystemEmbedder, SystemEmbedding, SystemModel, SystemRefusal};
 pub use thread_summary::{THREAD_CHARS, ThreadSource, ThreadSummariser};
 pub use translate::{Translation, Translator, Untranslated, translate};
 pub use transport::{LocalTransport, Stream, TIMEOUT, Transport};
