@@ -496,6 +496,7 @@ fn config_path(name: &str) -> PathBuf {
 
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
+#[allow(clippy::too_many_arguments)]
 async fn acting(
     seed: Seed,
     size: (i32, i32),
