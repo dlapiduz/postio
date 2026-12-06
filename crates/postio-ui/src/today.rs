@@ -10,6 +10,8 @@ use crate::times;
 pub const NEEDS_YOU_SHOWN: usize = 20;
 pub const BRIEF_SHOWN: usize = 5;
 
+pub const TITLE: &str = "Today";
+
 pub const NEEDS_YOU_EMPTY: &str = "Nothing is waiting on you.";
 pub const CALENDAR_EMPTY: &str = "Nothing else today.";
 
@@ -58,6 +60,25 @@ pub struct TodayRow {
     pub mark: String,
     pub why: Option<String>,
     pub cursor: bool,
+}
+
+impl TodayRow {
+    /// The second line: the mark, then the detail.
+    pub fn detail_line(&self) -> String {
+        if self.mark.is_empty() {
+            self.detail.clone()
+        } else {
+            format!("{} \u{b7} {}", self.mark, self.detail)
+        }
+    }
+
+    pub fn accessible(&self) -> String {
+        format!(
+            "{}, {}",
+            self.title,
+            self.why.clone().unwrap_or_else(|| self.detail_line())
+        )
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -566,6 +566,9 @@ pub enum UiEvent {
     FocusCatchUp {
         view: Option<crate::focus_summary::ThreadSummaryFfi>,
     },
+    FocusToday {
+        screen: crate::focus_today::TodayScreenFfi,
+    },
     FocusOpenInBrowser {
         url: String,
     },

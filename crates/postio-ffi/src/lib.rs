@@ -43,6 +43,7 @@ mod focus_summary;
 mod focus_surfaces;
 mod focus_thread_bar;
 mod focus_threads;
+mod focus_today;
 mod keys;
 mod links;
 mod list;
@@ -200,6 +201,7 @@ pub use focus_threads::{
     ChevronFfi, ChildHintFfi, ChildRowFfi, FooterKeyFfi, FooterViewFfi, MatchBannerFfi,
     ResultChildFfi, ResultSpliceFfi, ThreadRowFfi,
 };
+pub use focus_today::{TodayPartFfi, TodayRowFfi, TodayScreenFfi};
 pub use keys::{KeyOutcomeFfi, ModifiersFfi};
 pub use links::{link_gone, link_unknown, message_link, parse_message_link};
 pub use list::{RowFfi, ScopeFfi};

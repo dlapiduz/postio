@@ -56,6 +56,7 @@ pub enum SurfaceKindFfi {
     Outline,
     Calendar,
     Source,
+    Today,
 }
 
 impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
@@ -79,6 +80,7 @@ impl From<SurfaceKindFfi> for postio_focus::SurfaceKind {
             SurfaceKindFfi::Outline => Kind::Outline,
             SurfaceKindFfi::Calendar => Kind::Calendar,
             SurfaceKindFfi::Source => Kind::Source,
+            SurfaceKindFfi::Today => Kind::Today,
         }
     }
 }
@@ -105,6 +107,7 @@ impl SurfaceKindFfi {
             Kind::Outline => SurfaceKindFfi::Outline,
             Kind::Calendar => SurfaceKindFfi::Calendar,
             Kind::Source => SurfaceKindFfi::Source,
+            Kind::Today => SurfaceKindFfi::Today,
             _ => return None,
         })
     }
@@ -1310,6 +1313,9 @@ impl FocusDriver {
             }),
             Intent::CatchUp(view) => self.say(UiEvent::FocusCatchUp {
                 view: view.map(|view| (*view).into()),
+            }),
+            Intent::Today(screen) => self.say(UiEvent::FocusToday {
+                screen: (*screen).into(),
             }),
             Intent::CalendarWindow(open) => {
                 let _ = self.calendar_popped.send(open);

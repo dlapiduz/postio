@@ -124,7 +124,8 @@ async fn mod_2_draws_plan_across_the_boundary_in_points_minutes_and_strings() {
             .collect::<Vec<_>>(),
         [
             ("Mail", Some("cmd+1"), false),
-            ("Calendar", Some("cmd+2"), true)
+            ("Calendar", Some("cmd+2"), true),
+            ("Today", Some("cmd+3"), false),
         ]
     );
     session.shutdown();
