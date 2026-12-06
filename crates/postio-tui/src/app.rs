@@ -24,6 +24,7 @@ mod proposal;
 mod rules;
 mod sheet;
 mod surface;
+mod today;
 
 pub(crate) use compose::Writing;
 pub use find::Find;
@@ -480,6 +481,7 @@ pub enum Focus {
     RuleDialog,
     Capture,
     Calendar,
+    Today,
 }
 
 impl std::fmt::Debug for App {
@@ -1595,6 +1597,7 @@ impl App {
             Focus::RuleDialog => KeyContext::Picker,
             Focus::Capture => KeyContext::Capture,
             Focus::Calendar => KeyContext::Calendar,
+            Focus::Today => KeyContext::List,
         }
     }
 
@@ -2118,6 +2121,11 @@ impl App {
                     self.first_run = Some(crate::first_run::FirstRun::repair(account));
                     self.focus = Focus::FirstRun;
                 }
+            }
+            "go_to_today" => {
+                return self.tell(postio_focus::Input::Command(
+                    postio_core::CommandId::GoToToday,
+                ));
             }
             "go_to_calendar" => {
                 return self.tell(postio_focus::Input::Command(
@@ -2701,6 +2709,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
         Input::Key(key) if app.focus == Focus::Filtered => app.filtered_key(&key),
         Input::Key(key) if app.focus == Focus::Digest => app.digest_key(&key),
         Input::Key(key) if app.focus == Focus::Calendar => app.calendar_key(&key),
+        Input::Key(key) if app.focus == Focus::Today => app.today_key(&key),
         Input::Key(key) if app.focus == Focus::Rules => app.rules_key(&key),
         Input::Key(key) if app.focus == Focus::RuleDialog => app.rule_key(&key),
         Input::Key(key) if app.focus == Focus::Capture => app.capture_key(&key),

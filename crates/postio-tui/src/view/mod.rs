@@ -25,6 +25,7 @@ pub mod settings;
 pub mod sheet;
 pub mod state;
 pub mod strip;
+pub mod today;
 pub mod topbar;
 pub mod wrap;
 use ratatui::Frame;
@@ -67,7 +68,9 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTim
         topbar::draw(frame, window.top, app, theme, &mut hits);
         let tab = app.composer_detached() && app.focus() == Focus::Composer;
         if !tab {
-            if app.calendar().is_some() {
+            if app.today().is_some() {
+                today::strip(frame, window.strip, theme);
+            } else if app.calendar().is_some() {
                 calendar::strip(frame, window.strip, theme);
             } else if app.filtered().is_some() {
                 filtered::strip(frame, window.strip, app, theme, &mut hits);
@@ -88,6 +91,9 @@ pub fn draw(frame: &mut Frame, app: &App, theme: &Theme, now: jiff::ZonedDateTim
             state::banner(frame, row, &banner, app, theme, &mut hits);
         }
         match app.front() {
+            _ if let Some(screen) = app.today() => {
+                today::body(frame, body, screen, theme, &mut hits);
+            }
             _ if let Some(view) = app.calendar() => {
                 calendar::body(frame, body, view, app.editor_field(), theme, &mut hits);
             }
