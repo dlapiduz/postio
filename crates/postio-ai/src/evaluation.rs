@@ -1,0 +1,237 @@
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU32, Ordering};
+
+use postio_classify::{
+    BodyMessage, Facts, FiledMessage, ModelLayer, NeedsAction, OwnText, ReasonKind, Rules, Senders,
+    Unavailable,
+};
+use postio_model::{AccountId, EmailAddress, Identity, MailboxId, MailboxRole, Message, ThreadId};
+use serde_json::Value;
+
+use crate::client::Model;
+use crate::needs_action::NeedsActionModel;
+
+const NEEDS_ACTION_SET: &str = include_str!("../data/needs-action-set.json");
+const RECORD: &str = include_str!("../data/evaluations.json");
+
+/// Over one labelled set: a mark on a message that asks counts as right, as does no mark on one
+/// that does not.
+#[derive(Debug, Default, Clone, Copy, PartialEq, Eq)]
+pub struct Tally {
+    pub right: u32,
+    pub wrong_marks: u32,
+    pub missed: u32,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Evaluation {
+    pub messages: u32,
+    pub model: Tally,
+    pub detector: Tally,
+    /// Questions the model did not answer, so the detector answered in its place.
+    pub fell_back: u32,
+}
+
+impl Evaluation {
+    /// At least as many right as the detector, no more wrong marks, and answered by the model
+    /// itself for nine in ten messages, so a model that was not there is not measured as good.
+    pub fn passes(&self) -> bool {
+        self.model.right >= self.detector.right
+            && self.model.wrong_marks <= self.detector.wrong_marks
+            && self.fell_back * 10 <= self.messages
+    }
+}
+
+/// The needs-action question, through `model` and through the built-in detector, over the set
+/// shipped with this crate.
+pub fn needs_action(model: Arc<dyn Model>) -> Evaluation {
+    let set: Value = serde_json::from_str(NEEDS_ACTION_SET).expect("the set is JSON");
+    let reader = &set["reader"];
+    let identities = vec![Identity::new(
+        AccountId::new(1),
+        EmailAddress::new(
+            reader["name"].as_str(),
+            reader["address"].as_str().unwrap_or(""),
+        ),
+    )];
+    let asked = Counting {
+        model: NeedsActionModel::new(model),
+        fell_back: AtomicU32::new(0),
+    };
+    let mut evaluation = Evaluation {
+        messages: 0,
+        model: Tally::default(),
+        detector: Tally::default(),
+        fell_back: 0,
+    };
+    for labelled in set["messages"].as_array().into_iter().flatten() {
+        let message = letter(labelled, &identities[0].address);
+        let text = labelled["text"].as_str().unwrap_or_default();
+        let body = BodyMessage {
+            filed: FiledMessage {
+                message: &message,
+                thread: None,
+                role: MailboxRole::Inbox,
+            },
+            identities: &identities,
+        };
+        let asks = labelled["asks"].as_bool().unwrap_or(false);
+        let by_detector = postio_classify::at_body(&body, &OwnText::new(text), &Everyone, &Shipped);
+        let by_model = postio_classify::at_body_with(
+            &body,
+            &OwnText::new(text),
+            &Everyone,
+            &Shipped,
+            Some(&asked),
+        );
+        count(&mut evaluation.detector, asks, by_detector.marker.is_some());
+        count(&mut evaluation.model, asks, by_model.marker.is_some());
+        evaluation.messages += 1;
+    }
+    evaluation.fell_back = asked.fell_back.load(Ordering::Relaxed);
+    evaluation
+}
+
+/// Whether the record shipped with the app says `feature` passed on the system model that
+/// names itself `identity`.
+pub fn passed(feature: &str, identity: &str) -> bool {
+    passed_in(RECORD, feature, identity)
+}
+
+fn passed_in(record: &str, feature: &str, identity: &str) -> bool {
+    let record: Value = serde_json::from_str(record).expect("the record is JSON");
+    record["passed"]
+        .as_array()
+        .into_iter()
+        .flatten()
+        .any(|row| {
+            row["feature"].as_str() == Some(feature) && row["system"].as_str() == Some(identity)
+        })
+}
+
+fn count(tally: &mut Tally, asks: bool, marked: bool) {
+    match (asks, marked) {
+        (true, true) | (false, false) => tally.right += 1,
+        (false, true) => tally.wrong_marks += 1,
+        (true, false) => tally.missed += 1,
+    }
+}
+
+fn letter(labelled: &Value, reader: &EmailAddress) -> Message {
+    let sent = jiff::civil::datetime(2026, 9, 26, 12, 0, 0, 0)
+        .to_zoned_datetime(jiff::tz::TimeZone::system())
+        .expect("a day every zone has")
+        .timestamp();
+    let mut message = Message::new(AccountId::new(1), MailboxId::new(1), sent);
+    message.date = Some(sent);
+    message.from = vec![EmailAddress::new(
+        labelled["from_name"].as_str(),
+        labelled["from"].as_str().unwrap_or_default(),
+    )];
+    message.to = vec![reader.clone()];
+    message.subject = labelled["subject"].as_str().map(str::to_owned);
+    message
+}
+
+struct Counting {
+    model: NeedsActionModel,
+    fell_back: AtomicU32,
+}
+
+impl ModelLayer for Counting {
+    fn filter(&self, message: &FiledMessage<'_>) -> Result<Option<ReasonKind>, Unavailable> {
+        self.model.filter(message)
+    }
+
+    fn needs_action(
+        &self,
+        message: &BodyMessage<'_>,
+        text: &OwnText<'_>,
+    ) -> Result<Option<NeedsAction>, Unavailable> {
+        let answer = self.model.needs_action(message, text);
+        if answer.is_err() {
+            self.fell_back.fetch_add(1, Ordering::Relaxed);
+        }
+        answer
+    }
+}
+
+struct Everyone;
+
+impl Facts for Everyone {
+    fn wrote_to(&self, _: &EmailAddress) -> bool {
+        true
+    }
+    fn took_part(&self, _: ThreadId) -> bool {
+        true
+    }
+    fn own_domain(&self, _: &EmailAddress) -> bool {
+        false
+    }
+    fn never_filter(&self, _: &EmailAddress) -> bool {
+        true
+    }
+}
+
+struct Shipped;
+
+impl Rules for Shipped {
+    fn senders(&self) -> &Senders {
+        Senders::shipped()
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fake::FakeSystemModel;
+    use crate::{System, SystemRefusal};
+
+    fn through(answer: &str) -> Evaluation {
+        let model = FakeSystemModel::always(Ok(answer.to_owned()));
+        needs_action(Arc::new(System::new(Arc::new(model))))
+    }
+
+    #[test]
+    fn a_model_that_never_marks_misses_every_message_that_asks() {
+        let evaluation = through(r#"{"kind":"none","quote":"","due":""}"#);
+        assert_eq!(evaluation.messages, 30);
+        assert_eq!(evaluation.model.wrong_marks, 0);
+        assert_eq!(evaluation.model.missed, 12);
+        assert_eq!(evaluation.model.right, 18);
+        assert_eq!(evaluation.fell_back, 0);
+    }
+
+    #[test]
+    fn a_model_that_is_not_there_is_not_measured_as_good() {
+        let model = FakeSystemModel::always(Err(SystemRefusal::Unavailable));
+        let evaluation = needs_action(Arc::new(System::new(Arc::new(model))));
+        assert_eq!(
+            evaluation.model, evaluation.detector,
+            "the detector answered"
+        );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn the_detector_is_measured_over_the_same_set() {
+        let evaluation = through(r#"{"kind":"none","quote":"","due":""}"#);
+        let detector = evaluation.detector;
+        assert_eq!(detector.right + detector.wrong_marks + detector.missed, 30);
+    }
+
+    #[test]
+    fn nothing_has_passed_until_a_measurement_is_recorded() {
+        assert!(!passed("needs_action", "macOS 99"));
+        let record = r#"{"passed":[{"feature":"needs_action","system":"macOS 27"}]}"#;
+        assert!(passed_in(record, "needs_action", "macOS 27"));
+        assert!(
+            !passed_in(record, "needs_action", "macOS 28"),
+            "a newer macOS waits for its own"
+        );
+        assert!(
+            !passed_in(record, "filing", "macOS 27"),
+            "a pass is for one feature"
+        );
+    }
+}

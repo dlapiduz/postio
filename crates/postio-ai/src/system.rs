@@ -9,7 +9,8 @@ use crate::client::{AiError, Model, Question, Rest, fence, instructions};
 use crate::transport::TIMEOUT;
 
 /// The operating system's model, as the app provides it. `ask` blocks until the model answers or
-/// `timeout` passes, and returns JSON text kept to `schema` (a JSON Schema object).
+/// `timeout` passes, and returns JSON text kept to `schema` (a JSON Schema object). `identity`
+/// names the model as the evaluation record does: "macOS 27".
 pub trait SystemModel: Send + Sync + fmt::Debug {
     fn ask(
         &self,
@@ -20,6 +21,8 @@ pub trait SystemModel: Send + Sync + fmt::Debug {
     ) -> Result<String, SystemRefusal>;
 
     fn is_available(&self) -> bool;
+
+    fn identity(&self) -> String;
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

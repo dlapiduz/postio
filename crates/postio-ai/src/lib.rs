@@ -7,6 +7,7 @@
 //! and nothing connects anywhere.
 
 mod client;
+pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 mod like_this;

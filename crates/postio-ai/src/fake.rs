@@ -311,4 +311,8 @@ impl crate::SystemModel for FakeSystemModel {
     fn is_available(&self) -> bool {
         self.available.load(std::sync::atomic::Ordering::SeqCst)
     }
+
+    fn identity(&self) -> String {
+        "a fake system model".to_owned()
+    }
 }

@@ -64,13 +64,14 @@ maintainer's decision (FR-071).
 
 ## E1: the evaluation (D10; FR-057)
 
-- [ ] T009 [P] The labelled set: made-up messages in the corpus, each marked
-  for needs-action, for filing (Inbox or Filtered), for an unanswered
-  question in sent mail, and for scams; it includes the probe's miss.
-- [ ] T010 The measurement: a Mac test skipped without Apple Intelligence,
+- [x] T009 [P] The labelled set for needs-action: made-up messages, each
+  marked "asks the reader something" or not, with the probe's miss
+  (`postio-ai/data/needs-action-set.json`). The labels for filing, sent mail
+  and scams come with their slices (T028, T047, T048).
+- [x] T010 The measurement: a Mac test skipped without Apple Intelligence,
   running each feature's own questions through the adapter and the non-AI
   path over the set, writing counts with `POSTIO-MEASUREMENT:`.
-- [ ] T011 The record: a table shipped with the app, per feature and macOS
+- [x] T011 The record: a table shipped with the app, per feature and macOS
   version; the host's lookup, so a background feature uses the Mac's model
   only with a passing row.
 
@@ -116,8 +117,9 @@ maintainer's decision (FR-071).
 
 ## Slice F: filing by the model (US8; C8; FR-063)
 
-- [ ] T028 `postio-ai`: the filing question behind `ModelLayer::filter`,
-  `.contentTagging` measured against `.general` in E1.
+- [ ] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
+  filing set (Inbox or Filtered) for E1, measured against the rules, and
+  `.contentTagging` against `.general`.
 - [ ] T029 The `filing` switch (off); the reason names the layer; the
   person's corrections stop it (US8.4).
 
@@ -167,6 +169,7 @@ maintainer's decision (FR-071).
 ## Slice K: watching (C3, C9, C10)
 
 - [ ] T047 Follow-ups: a question sent with no answer comes back; behind
-  E1.
-- [ ] T048 Scam warnings, warn only, never "safe"; behind E1.
+  E1, with a set of sent messages labelled for an unanswered question.
+- [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
+  labelled for scams and judged mostly on false alarms.
 - [ ] T049 The gist line under a long message's subject (background, off).
