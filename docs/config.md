@@ -27,7 +27,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `zoom` | integer | `100` | How large messages are drawn, in percent: one of 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300. Another value loads as the nearest step. |
+| `zoom` | integer | `100` | How large messages are drawn, in percent, from 50 to 300 in fixed steps. Another value loads as the nearest step. |
 
 ## `[sync]`
 
@@ -51,7 +51,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit the key for no limit -- the store is a cache and may evict what is refetchable, never message text or drafts. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. Only refetchable mail is evicted, never text or drafts. |
 
 ## `[compose]`
 
@@ -113,6 +113,7 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+reply_suggestion = true
 text_recognition = false
 
 [focus.vault]
@@ -155,6 +156,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `reply_suggestion` | boolean | `true` | Offer a suggested reply beside the draft on mod+j. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |

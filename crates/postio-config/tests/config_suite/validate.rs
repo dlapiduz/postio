@@ -728,6 +728,17 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
+fn reply_suggestion_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::ReplySuggestion;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ReplySuggestion).is_some());
+    let off = check(&format!("{MODEL}reply_suggestion = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ReplySuggestion).is_none());
+}
+
+#[test]
 fn semantic_search_is_off_until_switched_on_and_names_an_embedding_model() {
     let embeds = |text: &str| {
         let checked = check(text);

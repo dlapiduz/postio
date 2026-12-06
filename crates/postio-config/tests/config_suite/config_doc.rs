@@ -46,7 +46,7 @@ const ENTRIES: &[Entry] = &[
         path: "reader.zoom",
         kind: "integer",
         default: "100",
-        description: "How large messages are drawn, in percent: one of 50, 67, 75, 80, 90, 100, 110, 125, 150, 175, 200, 250 or 300. Another value loads as the nearest step.",
+        description: "How large messages are drawn, in percent, from 50 to 300 in fixed steps. Another value loads as the nearest step.",
     },
     Entry {
         path: "sync.check_for_mail",
@@ -130,9 +130,7 @@ const ENTRIES: &[Entry] = &[
         path: "storage.max_bytes",
         kind: "integer",
         default: "unset (no limit)",
-        description: "Ceiling on the local blob store, in bytes. Omit the key for no limit -- \
-                       the store is a cache and may evict what is refetchable, never message \
-                       text or drafts.",
+        description: "Ceiling on the local blob store, in bytes; omit for no limit. Only refetchable mail is evicted, never text or drafts.",
     },
     Entry {
         path: "compose.signature_on_reply",
@@ -306,6 +304,12 @@ const ENTRIES: &[Entry] = &[
         description: "Offer \"Digest mail like this\", which asks the model for a rule.",
     },
     Entry {
+        path: "focus.model.reply_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Offer a suggested reply beside the draft on mod+j.",
+    },
+    Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
@@ -398,6 +402,7 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+reply_suggestion = true
 text_recognition = false
 
 [focus.vault]
