@@ -3,6 +3,7 @@
 //! engine, a body stage ([`body`]) and one due timer ([`due`]) for the store, which first sorts
 //! what another app filed while Focus was closed ([`catch_up`]).
 
+mod ask_mail;
 mod body;
 mod catch_up;
 pub(crate) mod contacts_move;
@@ -23,6 +24,7 @@ pub(crate) mod vault;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
+pub(crate) use ask_mail::ask_mail;
 #[cfg(test)]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};

@@ -709,6 +709,10 @@ pub enum Request {
         saved: Vec<String>,
         stamp: u64,
     },
+    AskMail {
+        question: String,
+        stamp: u64,
+    },
     LatestFrom {
         address: String,
         stamp: u64,
@@ -962,6 +966,7 @@ impl Request {
             Request::Facets { .. } => Some(Lane::Facets),
             Request::Suggest { .. } => Some(Lane::Suggest),
             Request::SuggestQuery { .. } => Some(Lane::Suggested),
+            Request::AskMail { .. } => Some(Lane::Ask),
             Request::LatestFrom { .. } => Some(Lane::Latest),
             _ => None,
         }
@@ -1046,6 +1051,10 @@ pub enum Reply {
     SuggestedQuery {
         stamp: u64,
         query: Option<String>,
+    },
+    AskedMail {
+        stamp: u64,
+        answer: postio_client::protocol::AskedMail,
     },
     LatestFrom {
         stamp: u64,
@@ -1695,6 +1704,7 @@ impl FocusController {
                 | Reply::Passages { .. }
                 | Reply::Suggest { .. }
                 | Reply::SuggestedQuery { .. }
+                | Reply::AskedMail { .. }
                 | Reply::LatestFrom { .. }
                 | Reply::RecentSearches(_)
                 | Reply::SavedCounts(_)
@@ -1723,6 +1733,11 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Config(config) => {
+                self.bar.set_asking(
+                    config
+                        .model_for(postio_config::ModelFeature::AskMail)
+                        .is_some(),
+                );
                 self.bar.set_suggesting(
                     config
                         .model_for(postio_config::ModelFeature::QuerySuggestion)

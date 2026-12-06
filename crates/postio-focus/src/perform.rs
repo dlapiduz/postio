@@ -511,6 +511,13 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .ok()
                 .flatten(),
         },
+        Request::AskMail { question, stamp } => Reply::AskedMail {
+            stamp,
+            answer: client
+                .ask_mail(question)
+                .await
+                .unwrap_or(postio_client::protocol::AskedMail::Nothing),
+        },
         Request::ModelInput { stamp } => Reply::ModelInput {
             stamp,
             text: client.model_input().await.ok().flatten(),

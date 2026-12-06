@@ -1020,3 +1020,91 @@ fn with_the_switch_off_the_model_is_not_asked() {
     assert_eq!(asked_for_a_query(&world, "files from ada", 1), None);
     assert_eq!(runtime.connections(), 0);
 }
+
+fn asked_of_mail(world: &World, question: &str) -> postio_client::protocol::AskedMail {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.ask_mail(question.to_owned()))
+        .expect("a read")
+}
+
+const CONFIRMATION: &str = "Your dentist appointment is confirmed for Thursday 3 Dec at 15:00.";
+
+fn the_dentist_letter(world: &World) -> postio_model::MessageId {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+    });
+    letter_from_tove(world, saturday_noon(), CONFIRMATION, |message| {
+        message.subject = Some("Dentist appointment".to_owned());
+        message.from = vec![postio_model::EmailAddress::new(
+            Some("Dr Okafor"),
+            "okafor@example.org",
+        )];
+    })
+}
+
+#[test]
+fn a_question_is_answered_from_the_mail_that_search_finds_and_each_statement_cites_it() {
+    let world = World::new();
+    let letter = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        serde_json::json!({ "statements": [
+            { "kind": "decided", "statement": "Thursday 3 Dec at 15:00.", "message": 1,
+              "passage": "confirmed for Thursday 3 Dec at 15:00" },
+            { "kind": "decided", "statement": "Made up.", "message": 1,
+              "passage": "confirmed for Friday" },
+        ] })
+        .to_string(),
+    ));
+    focus_with(&world, summarising_threads(""), &runtime);
+
+    let postio_client::protocol::AskedMail::Answered(statements) =
+        asked_of_mail(&world, "when is the dentist appointment?")
+    else {
+        panic!("an answer");
+    };
+    assert_eq!(statements.len(), 1, "the unquotable one is dropped");
+    assert_eq!(statements[0].message, letter);
+    assert_eq!(statements[0].sender, "Dr Okafor");
+    assert_eq!(statements[0].number, 1);
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(
+        data.contains("Question: when is the dentist appointment?"),
+        "{data}"
+    );
+    assert!(data.contains(CONFIRMATION), "{data}");
+}
+
+#[test]
+fn a_question_nothing_backs_is_nothing_and_a_switch_off_is_off() {
+    let world = World::new();
+    let _ = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+    focus_with(&world, summarising_threads(""), &runtime);
+    assert_eq!(
+        asked_of_mail(&world, "when is the dentist appointment?"),
+        postio_client::protocol::AskedMail::Nothing
+    );
+    assert_eq!(
+        asked_of_mail(&world, "what is the weather on Mars?"),
+        postio_client::protocol::AskedMail::Nothing,
+        "no mail found, so the model is not asked"
+    );
+    assert_eq!(runtime.requests().len(), 1);
+
+    let world = World::new();
+    let _ = the_dentist_letter(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+    focus_with(&world, summarising_threads("ask_mail = false\n"), &runtime);
+    assert_eq!(
+        asked_of_mail(&world, "when is the dentist appointment?"),
+        postio_client::protocol::AskedMail::Off
+    );
+    assert_eq!(runtime.connections(), 0);
+}

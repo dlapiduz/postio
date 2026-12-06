@@ -424,6 +424,10 @@ impl Bar {
         }
     }
 
+    pub fn dropdown_rows(&self) -> Vec<String> {
+        self.dropdown.row_titles()
+    }
+
     pub fn dropdown_pills(&self) -> Vec<String> {
         self.dropdown.pills()
     }

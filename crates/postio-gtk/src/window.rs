@@ -7287,6 +7287,10 @@ impl FocusWindow {
                 "focus.dropdown.pills".to_owned(),
                 serde_json::json!(bar.dropdown_pills().join(" | ")),
             );
+            app.insert(
+                "focus.dropdown.rows".to_owned(),
+                serde_json::json!(bar.dropdown_rows().join(" | ")),
+            );
         }
         if let Some(reading) = reading.as_ref()
             && view == View::Reader

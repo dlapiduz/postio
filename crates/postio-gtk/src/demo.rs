@@ -130,6 +130,14 @@ pub fn start(
 pub const DEMO_MODEL: &str = "\n[focus.model]\nendpoint = \"http://127.0.0.1:1/v1\"\nmodel = \"demo\"\n\
 needs_action = false\ndigest_summary = false\nlike_this = false\n";
 
+fn opening_of(text: &str) -> String {
+    text.split_inclusive(['.', '?'])
+        .next()
+        .unwrap_or(text)
+        .trim()
+        .to_owned()
+}
+
 fn scripted_model() -> postio_ai::fake::FakeRuntime {
     use postio_ai::fake::{FakeRuntime, Reply};
     FakeRuntime::new(|request| {
@@ -149,6 +157,7 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
             };
             return Reply::content(serde_json::json!({ "query": query }).to_string());
         }
+        let asking = data.starts_with("Question: ");
         let blocks: Vec<(usize, &str)> = data
             .split("\n\n[")
             .filter_map(|block| {
@@ -162,6 +171,14 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
         else {
             return Reply::Status(400);
         };
+        if asking {
+            return Reply::content(
+                serde_json::json!({ "statements": [
+                    { "kind": "context", "statement": "The first match opens with this.", "message": first, "passage": opening_of(opening) },
+                ] })
+                .to_string(),
+            );
+        }
         let sentence = |text: &str| -> String {
             let body = text.trim_end();
             let from = body[..body.len().saturating_sub(1)]

@@ -225,6 +225,7 @@ impl Req {
             Req::DigestSummary(_) => "DigestSummary",
             Req::ThreadSummary(_) => "ThreadSummary",
             Req::ModelInput => "ModelInput",
+            Req::AskMail(_) => "AskMail",
             Req::SuggestQuery { .. } => "SuggestQuery",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
@@ -2142,6 +2143,18 @@ impl Client {
             Req::ThreadSummary(message),
             "a thread's summary",
             only!(Resp::ThreadSummary),
+        )
+        .await
+    }
+
+    pub async fn ask_mail(
+        &self,
+        question: String,
+    ) -> Result<crate::protocol::AskedMail, StoreError> {
+        self.read(
+            Req::AskMail(question),
+            "an answer from mail",
+            only!(Resp::AskedMail),
         )
         .await
     }

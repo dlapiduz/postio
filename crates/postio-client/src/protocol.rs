@@ -470,6 +470,7 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
     ModelInput,
+    AskMail(String),
     SuggestQuery {
         words: String,
         saved: Vec<String>,
@@ -565,6 +566,22 @@ pub enum ThreadSummaryReply {
     Nothing {
         model: String,
     },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AskedStatement {
+    pub number: u32,
+    pub message: MessageId,
+    pub sender: String,
+    pub text: String,
+    pub excerpt: String,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum AskedMail {
+    Off,
+    Answered(Vec<AskedStatement>),
+    Nothing,
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -712,6 +729,7 @@ pub enum Resp {
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),
     SuggestedQuery(Option<String>),
+    AskedMail(AskedMail),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

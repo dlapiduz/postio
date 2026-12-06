@@ -289,15 +289,13 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Ask the model which mail asks a question or sets a to-do; the \
-                       detector answers when it does not.",
+        description: "Ask the model which mail asks or sets a to-do.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model write each digest's summary, citing the mail each \
-                       statement came from.",
+        description: "Have the model summarise each digest, citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
@@ -316,6 +314,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Suggest queries",
+    },
+    Entry {
+        path: "focus.model.ask_mail",
+        kind: "boolean",
+        default: "true",
+        description: "Answer a question",
     },
     Entry {
         path: "focus.model.accounts",

@@ -15,13 +15,13 @@ use crate::Inner;
 
 const APPLE: &str = "Apple Intelligence";
 
-struct Read {
-    message: MessageId,
-    account: postio_model::AccountId,
-    sender: String,
-    sent: Option<jiff::Timestamp>,
-    text: String,
-    from_me: bool,
+pub(super) struct Read {
+    pub(super) message: MessageId,
+    pub(super) account: postio_model::AccountId,
+    pub(super) sender: String,
+    pub(super) sent: Option<jiff::Timestamp>,
+    pub(super) text: String,
+    pub(super) from_me: bool,
 }
 
 pub(crate) async fn thread_summary(
@@ -184,7 +184,7 @@ async fn kept(
     Ok((!synopsis.is_empty()).then_some(synopsis))
 }
 
-async fn read_all(
+pub(super) async fn read_all(
     connection: &Connection,
     ids: &[MessageId],
     mine: &[String],
