@@ -1,7 +1,3 @@
-//! The thread summariser: decided, open, asked-of-you and context statements, each kept only if its
-//! passage is in the message it names byte for byte. "Asked of you" must also be the newest
-//! message's, from someone else, so it is a span of what the person was last sent.
-
 use std::sync::Arc;
 
 use postio_model::summary::{SummaryReference, ThreadKind, ThreadStatement, ThreadSynopsis};
@@ -13,7 +9,6 @@ use crate::client::{AiError, Model, Question};
 use crate::schema::{Field, Kind, Schema};
 use crate::summary::{MAX_SOURCES, SOURCE_CHARS, plain, resolve};
 
-/// Characters of all messages together that one thread summary is written from.
 pub const THREAD_CHARS: usize = 24_000;
 
 #[derive(Debug, Clone, Copy)]
@@ -88,7 +83,6 @@ impl ThreadSummariser {
     }
 }
 
-/// The newest messages that fit, oldest first; the newest is always in.
 fn within_budget<'a>(sources: &[ThreadSource<'a>]) -> Vec<ThreadSource<'a>> {
     let mut spent = 0;
     let mut kept: Vec<ThreadSource<'a>> = Vec::new();

@@ -309,16 +309,15 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.thread_summary",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Summarise thread\" (`S`), which asks the model for the thread's \
-                       decisions, open questions and what is asked of you, each citing its message.",
+        description: "Offer \"Summarise thread\" (`S`): decided, open and asked-of-you \
+                       statements, each citing its message.",
     },
     Entry {
         path: "focus.model.accounts",
         kind: "table",
         default: "none",
-        description: "Per-account switches, `[focus.model.accounts.<id>]` with the id of \
-                       `[accounts.<id>]`. An account can switch a feature off with the same \
-                       keys; it cannot turn on what the section turns off.",
+        description: "`[focus.model.accounts.\"<address>\"]` switches features off for one account, \
+                       never on.",
     },
     Entry {
         path: "focus.vault.path",
@@ -441,31 +440,27 @@ const PROSE: &[(&str, &str)] = &[
          neither is a thread you have written in.\n\
          \n\
          **When a rule comes due.** The next delivery is the first time the \
-         cadence, day and `at` name after the previous delivery, or after the \
-         rule was made, in the local time zone. Days are counted on the \
-         calendar, not as 24-hour spans, so a weekly digest keeps its time \
-         across a change of the clocks. A time the clocks skip is pushed \
-         forward by the gap, and a time they repeat comes due once, at its \
-         first occurrence. Monthly days stop at 28, so every month has one. A \
-         delivery that came due while Focus was closed is made once when it \
-         next opens, and a delivery with nothing held is not made at all.\n\
+         cadence, day and `at` name after the previous delivery or the rule's \
+         creation, in the local time zone. Days count on the calendar, so a \
+         weekly digest keeps its time across a clock change; a skipped time \
+         moves forward by the gap and a repeated one comes due once. Monthly \
+         days stop at 28. A delivery that came due while Focus was closed is \
+         made when it next opens; one with nothing held is not made.\n\
          \n\
-         A rule that does not validate is not applied, and the other rules \
-         still are. Validation reports a missing or repeated name, a rule with \
-         no query, an empty query or one the search language cannot read, an \
-         unknown cadence, a day that does not fit the cadence, and a time that \
-         is not one.\n",
+         A rule that does not validate is not applied; the others still are. \
+         Validation reports a missing or repeated name, a rule with no query, \
+         an empty or unreadable query, an unknown cadence, a day that does \
+         not fit the cadence, and a time that is not one.\n",
     ),
     (
         "focus.model",
-        "**Absent means off.** Without this section nothing connects to a \
-         model, and Postio never looks for one: the built-in detector marks \
-         questions and to-dos, and digests open on their list of mail. Postio \
-         ships and starts no model. It uses the one you run, through the \
-         OpenAI-compatible `/chat/completions`, or with `system` Apple \
-         Intelligence in the Mac app, where needs-action markers stay with the \
-         detector. A section that names no usable model is reported and used \
-         for nothing.\n",
+        "**Absent means off.** With no section nothing connects to a model \
+         and Postio looks for none; the built-in detector marks questions and \
+         to-dos, and digests open on their list. Postio ships no model. It \
+         uses the one you run, over the OpenAI-compatible \
+         `/chat/completions`, or with `system` Apple Intelligence in the Mac \
+         app, where the detector keeps the markers. A section naming no usable \
+         model is reported and used for nothing.\n",
     ),
     (
         "focus.vault",

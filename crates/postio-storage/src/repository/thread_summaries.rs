@@ -1,5 +1,3 @@
-//! What a model wrote about a thread, kept for the thread's newest message.
-
 use postio_model::ids::{AccountId, MessageId, ThreadId};
 
 use super::{from_millis, to_millis};

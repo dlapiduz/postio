@@ -141,9 +141,9 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 
 One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
-**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are counted on the calendar, not as 24-hour spans, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap, and a time they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
+**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery or the rule's creation, in the local time zone. Days count on the calendar, so a weekly digest keeps its time across a clock change; a skipped time moves forward by the gap and a repeated one comes due once. Monthly days stop at 28. A delivery that came due while Focus was closed is made when it next opens; one with nothing held is not made.
 
-A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, a rule with no query, an empty query or one the search language cannot read, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
+A rule that does not validate is not applied; the others still are. Validation reports a missing or repeated name, a rule with no query, an empty or unreadable query, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
 
 ## `[focus.model]`
 
@@ -154,10 +154,10 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do, in place of the built-in detector. The detector answers whenever the model does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, every statement citing the mail it came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
-| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`), which asks the model for the thread's decisions, open questions and what is asked of you, each citing its message. |
-| `accounts` | table | `none` | Per-account switches, `[focus.model.accounts.<id>]` with the id of `[accounts.<id>]`. An account can switch a feature off with the same keys; it cannot turn on what the section turns off. |
+| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`): decided, open and asked-of-you statements, each citing its message. |
+| `accounts` | table | `none` | `[focus.model.accounts."<address>"]` switches features off for one account, never on. |
 
-**Absent means off.** Without this section nothing connects to a model, and Postio never looks for one: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships and starts no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
+**Absent means off.** With no section nothing connects to a model and Postio looks for none; the built-in detector marks questions and to-dos, and digests open on their list. Postio ships no model. It uses the one you run, over the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where the detector keeps the markers. A section naming no usable model is reported and used for nothing.
 
 ## `[focus.vault]`
 

@@ -28,7 +28,7 @@ pub struct FocusModel {
     pub like_this: bool,
     #[serde(default = "crate::yes")]
     pub thread_summary: bool,
-    /// Keyed by the account's id in `[accounts.<id>]`.
+    /// Keyed by the account's address, as `[mcp.accounts]` is.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
     #[serde(flatten)]
@@ -97,8 +97,9 @@ impl FocusModel {
         self.switched_on(feature)
             && self
                 .accounts
-                .get(account)
-                .is_none_or(|switches| switches.allows(feature))
+                .iter()
+                .filter(|(address, _)| address.trim().eq_ignore_ascii_case(account))
+                .all(|(_, switches)| switches.allows(feature))
     }
 
     pub fn usable(&self) -> Result<ModelSource<'_>, ModelProblem> {

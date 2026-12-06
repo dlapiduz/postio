@@ -862,11 +862,12 @@ fn thread_summary_is_on_with_the_section_and_an_account_can_turn_it_off() {
     assert!(
         config
             .focus
-            .model_for_account(ThreadSummary, "work")
+            .model_for_account(ThreadSummary, "ada@example.com")
             .is_some()
     );
 
-    let text = format!("{MODEL}\n[focus.model.accounts.work]\nthread_summary = false\n");
+    let text =
+        format!("{MODEL}\n[focus.model.accounts.\"Ada@Example.com\"]\nthread_summary = false\n");
     let checked = check(&text);
     assert!(
         checked.validation.is_valid(),
@@ -878,19 +879,19 @@ fn thread_summary_is_on_with_the_section_and_an_account_can_turn_it_off() {
     assert!(
         config
             .focus
-            .model_for_account(ThreadSummary, "work")
+            .model_for_account(ThreadSummary, "ada@example.com")
             .is_none()
     );
     assert!(
         config
             .focus
-            .model_for_account(ThreadSummary, "home")
+            .model_for_account(ThreadSummary, "grace@example.com")
             .is_some()
     );
     assert!(
         config
             .focus
-            .model_for_account(DigestSummary, "work")
+            .model_for_account(DigestSummary, "ada@example.com")
             .is_some(),
         "an account's override names only the feature it writes"
     );
@@ -900,13 +901,13 @@ fn thread_summary_is_on_with_the_section_and_an_account_can_turn_it_off() {
 fn an_account_cannot_turn_on_what_the_section_turns_off() {
     use postio_config::ModelFeature::ThreadSummary;
     let text = format!(
-        "{MODEL}thread_summary = false\n\n[focus.model.accounts.work]\nthread_summary = true\n"
+        "{MODEL}thread_summary = false\n\n[focus.model.accounts.\"Ada@Example.com\"]\nthread_summary = true\n"
     );
     let config = check(&text).config.expect("a config");
     assert!(
         config
             .focus
-            .model_for_account(ThreadSummary, "work")
+            .model_for_account(ThreadSummary, "ada@example.com")
             .is_none()
     );
 }
