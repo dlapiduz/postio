@@ -174,6 +174,13 @@ content.
 - **Spike S1**: the scan's statements and wall time at 100,000 and 250,000
   messages with 768-dimension `vector8`. It also checks whether
   `vector_distance_cos` over `vector8` is exact enough for ranking.
+  **Verdict (release build, 768-dimension `vector8`, top 20):** ranking is
+  exact enough (top-10 matched exact f64 cosine, 200 of 200). The scan is about
+  180 ms at 100,000 messages and 1.0 to 1.5 s at 250,000, so it misses the
+  100 ms search budget from 100,000 up. Brute force therefore runs only while
+  an account's embedded count is at or under 50,000 (about 90 ms by the
+  100,000 figure); above it the search stays full text, and an index becomes
+  its own issue carrying these numbers.
 
 ### R4. Reply suggestion (slice B)
 
