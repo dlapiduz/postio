@@ -95,6 +95,7 @@ command from inside a text field.
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
+| `=` | Dismiss order | List, thread, reader | Undoable | `dismiss_order` |
 | `.` | More actions | Reader |  | `more_actions` |
 | `F8` | Read beside the list or over it | List |  | `toggle_reading_pane` |
 | `/` or `alt+ctrl+f` | Search | List, thread, reader, search, folder list, search results, thread outline, calendar, calendar window |  | `search` |
