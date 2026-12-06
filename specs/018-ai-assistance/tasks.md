@@ -36,7 +36,7 @@ M"). Every other slice is held until the maintainer schedules it.
 - [x] T002 `postio-ai`: a `Model` trait that `Client` implements, the
   features (`Summariser`, `LikeThis`, `NeedsActionModel`) taking
   `Arc<dyn Model>`, and `AiError::Declined` (R9).
-- [ ] T003 `postio-ai`: `System`, a `Model` over the `SystemModel` the app
+- [x] T003 `postio-ai`: `System`, a `Model` over the `SystemModel` the app
   provides. The same instructions, fence and schema check as `Client`; a
   decline starts no back-off, an unavailable model does; every call is an
   egress row with the target `system`; a fake for tests (FR-053, FR-054,

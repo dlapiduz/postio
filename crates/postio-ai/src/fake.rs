@@ -231,3 +231,84 @@ fn response(reply: &Reply) -> Vec<u8> {
     )
     .into_bytes()
 }
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct SystemAsk {
+    pub instructions: String,
+    pub data: String,
+    pub schema: Value,
+}
+
+#[derive(Debug, Clone)]
+pub struct FakeSystemModel {
+    available: Arc<std::sync::atomic::AtomicBool>,
+    state: Arc<Mutex<SystemState>>,
+}
+
+#[derive(Debug, Default)]
+struct SystemState {
+    asks: Vec<SystemAsk>,
+    queued: VecDeque<Result<String, crate::SystemRefusal>>,
+    rest: Option<Result<String, crate::SystemRefusal>>,
+}
+
+impl FakeSystemModel {
+    pub fn always(reply: Result<String, crate::SystemRefusal>) -> Self {
+        let model = Self {
+            available: Arc::new(std::sync::atomic::AtomicBool::new(true)),
+            state: Arc::default(),
+        };
+        model.state.lock().expect("never poisoned").rest = Some(reply);
+        model
+    }
+
+    pub fn replying(
+        replies: impl IntoIterator<Item = Result<String, crate::SystemRefusal>>,
+    ) -> Self {
+        let model = Self::always(Err(crate::SystemRefusal::Unavailable));
+        model
+            .state
+            .lock()
+            .expect("never poisoned")
+            .queued
+            .extend(replies);
+        model
+    }
+
+    pub fn set_available(&self, available: bool) {
+        self.available
+            .store(available, std::sync::atomic::Ordering::SeqCst);
+    }
+
+    pub fn asks(&self) -> Vec<SystemAsk> {
+        self.state.lock().expect("never poisoned").asks.clone()
+    }
+}
+
+impl crate::SystemModel for FakeSystemModel {
+    fn ask(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &Value,
+        _: std::time::Duration,
+    ) -> Result<String, crate::SystemRefusal> {
+        let mut state = self.state.lock().expect("never poisoned");
+        state.asks.push(SystemAsk {
+            instructions: instructions.to_owned(),
+            data: data.to_owned(),
+            schema: schema.clone(),
+        });
+        match state.queued.pop_front() {
+            Some(reply) => reply,
+            None => state
+                .rest
+                .clone()
+                .unwrap_or(Err(crate::SystemRefusal::Unavailable)),
+        }
+    }
+
+    fn is_available(&self) -> bool {
+        self.available.load(std::sync::atomic::Ordering::SeqCst)
+    }
+}
