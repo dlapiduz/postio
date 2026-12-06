@@ -572,6 +572,29 @@ struct MessageWindowModelTests {
         #expect(handed == [URL(string: "https://example.com/report?q=1")!])
     }
 
+    @Test func aPassageSaidBeforeItsMessageIsDrawnIsArrivedAtOnceItIs() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.showPassage("Can you send the slides by Thursday noon?", in: 7)
+        model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        for _ in 0..<200 where model.find.request == nil {
+            try? await Task.sleep(for: .milliseconds(10))
+        }
+        #expect(model.find.request?.query == "Can you send the slides by Thursday noon?")
+        #expect(!model.find.isOpen, "the passage is selected; no find bar opens")
+    }
+
+    @Test func aPassageForAnotherMessageIsNotLookedFor() async {
+        let source = Source()
+        let (model, _) = Self.model(source)
+        model.showPassage("Can you send the slides by Thursday noon?", in: 8)
+        model.open(message: 7, index: 0, total: 1, mainWidth: 1440)
+        await model.settled()
+        try? await Task.sleep(for: MessageWindowModel.drawPatience * 2)
+        #expect(model.find.request == nil)
+    }
+
     @Test func savingAPartWritesItWhereThePersonSaidAndSaysSo() async {
         let source = Source()
         let (model, _) = Self.model(source)

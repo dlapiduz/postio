@@ -83,6 +83,7 @@ public final class MessageWindowModel {
     @ObservationIgnored private let matchEdge: (Bool) -> Void
     /// The next message shows its first match going forward, its last going back.
     @ObservationIgnored private var arriving: Bool?
+    @ObservationIgnored private var passage: (message: Int64, quote: String)?
     /// The one place a chosen attachment leaves Postio.
     @ObservationIgnored private let handOff: (URL) -> Void
     public private(set) var notice: String?
@@ -456,9 +457,25 @@ public final class MessageWindowModel {
         arrive(at: screen.message)
     }
 
+    /// Today opened `message` for the sentence its why line quotes: select it once it is drawn.
+    public func showPassage(_ quote: String, in message: Int64) {
+        passage = (message, quote)
+        if displayed == message { arrive(at: message) }
+    }
+
     private func arrive(at message: Int64) {
         let backwards = arriving.map { !$0 } ?? false
         arriving = nil
+        if let passage, passage.message == message {
+            self.passage = nil
+            pending.append(
+                Task { [weak self] in
+                    try? await Task.sleep(for: Self.drawPatience)
+                    guard let self, self.displayed == message else { return }
+                    self.find.select(passage.quote)
+                })
+            return
+        }
         guard !searchWords.isEmpty else { return }
         pending.append(
             Task { [weak self] in

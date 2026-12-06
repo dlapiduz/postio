@@ -59,8 +59,7 @@ the maintainer chooses them.
 - [x] T016 `postio-storage`: `today_why`, deleted with its switch.
 - [x] T017 Host: ask for rows without a cached "why", off the UI path; rows
   fill in; `today_why` switch.
-- [ ] T018 Frontends: the "why" line, opening the message at its passage.
-  Left: the Mac opening the message at its passage (`Intent::Passage`).
+- [x] T018 Frontends: the "why" line, opening the message at its passage.
 
 ## Slice E: the model's reading and order
 

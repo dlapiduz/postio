@@ -1358,6 +1358,10 @@ final class Engine {
             return
         }
         if today?.apply(event) == true { return }
+        if case let .focusPassage(message, quote) = event {
+            messageWindow?.showPassage(quote, in: message)
+            return
+        }
         if let calendar, calendar.apply(event) {
             if case .focusSection = event { sectionsChanged?() }
             if case let .focusCalendarWindow(open) = event { calendarWindow(open, calendar) }
