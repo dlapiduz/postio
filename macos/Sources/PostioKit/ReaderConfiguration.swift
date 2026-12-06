@@ -29,6 +29,9 @@ public enum ReaderConfiguration {
         configuration.defaultWebpagePreferences.allowsContentJavaScript = false
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
 
+        // Writing Tools may send text to Apple's servers, and mail being read is the sender's.
+        if #available(macOS 15.0, *) { configuration.writingToolsBehavior = .none }
+
         // Media never plays on its own.
         configuration.mediaTypesRequiringUserActionForPlayback = .all
         configuration.allowsAirPlayForMediaPlayback = false

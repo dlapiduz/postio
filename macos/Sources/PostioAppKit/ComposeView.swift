@@ -441,7 +441,7 @@ public struct ComposeView: View {
                     .font(.system(size: Metrics.bodySize))
                     .lineSpacing(Metrics.bodyLeading)
                     .scrollContentBackground(.hidden)
-                    .modifier(NoWritingToolsAffordance())
+                    .modifier(WritingToolsInFull())
                     .focused($focus, equals: .body)
                     .onKeyPress(keys: [.tab]) { press in
                         press.modifiers.contains(.shift) ? stepBack(from: .body) : .ignored
@@ -725,12 +725,10 @@ public struct ComposeView: View {
     }
 }
 
-/// `.limited` Writing Tools: AppKit's affordance straddled the window border at an empty body's
-/// first line, and it is a model reading the message being written, which Postio does not bring in.
-private struct NoWritingToolsAffordance: ViewModifier {
+private struct WritingToolsInFull: ViewModifier {
     func body(content: Content) -> some View {
         if #available(macOS 15.0, *) {
-            content.writingToolsBehavior(.disabled)
+            content.writingToolsBehavior(.complete)
         } else {
             content
         }
