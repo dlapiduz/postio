@@ -4,21 +4,24 @@ import ImageIO
 import PostioFFI
 import Vision
 
-/// Text the operating system reads where Postio's own readers find none: an image, or a PDF that
-/// is a scan. On this Mac, by Vision, and nothing leaves it.
+/// Text the operating system reads where Postio's own readers find none: an image, a scanned PDF,
+/// or speech in a language whose model is installed. On this Mac, and nothing leaves it.
 public enum SystemReading {
     public struct Unit: Equatable, Sendable {
-        /// The PDF page, counted from 1; `nil` for an image.
+        /// The PDF page, counted from 1; `nil` for an image or audio.
         public let page: Int?
         public let text: String
     }
 
-    /// Empty when nothing is found, or the bytes are not an image or a PDF. A PDF is read up to
-    /// `pageLimit` pages.
+    /// Empty when nothing is found, or the bytes are not an image, a PDF or audio. A PDF is read
+    /// up to `pageLimit` pages.
     public static func recognise(_ data: Data, mimeType: String, pageLimit: Int = 20) -> [Unit] {
         let type = mimeType.lowercased()
         if type == "application/pdf" {
             return pages(of: data, limit: pageLimit)
+        }
+        if let text = transcribed(data, mimeType: type) {
+            return [Unit(page: nil, text: text)]
         }
         guard type.hasPrefix("image/"),
             let source = CGImageSourceCreateWithData(data as CFData, nil),
@@ -28,6 +31,17 @@ public enum SystemReading {
         }
         let text = recognise(image)
         return text.isEmpty ? [] : [Unit(page: nil, text: text)]
+    }
+
+    private static func transcribed(_ data: Data, mimeType: String) -> String? {
+        let heard = Heard()
+        let done = DispatchSemaphore(value: 0)
+        Task.detached {
+            heard.text = await SystemTranscription.transcribe(data, mimeType: mimeType)
+            done.signal()
+        }
+        done.wait()
+        return heard.text
     }
 
     private static func pages(of data: Data, limit: Int) -> [Unit] {
@@ -86,7 +100,10 @@ public enum SystemReading {
     }
 }
 
-/// Vision behind the engine's attachment reader: the words in an image or a scanned PDF.
+private final class Heard: @unchecked Sendable {
+    var text: String?
+}
+
 public final class AppleSystemReader: SystemReaderFfi {
     public init() {}
 
