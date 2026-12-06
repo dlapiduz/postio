@@ -50,7 +50,7 @@ the maintainer chooses them.
 
 - [x] T012 The part: one row per order, status, arrival, latest message.
 - [ ] T013 `dismiss_order` (`x`) with undo; leaving a day after delivery.
-- [ ] T014 The tracking link opens only on a click, with its
+- [x] T014 The tracking link opens only on a click, with its
   `POSTIO-CONSENT:` line; a test that drawing Today connects nowhere.
 
 ## Slice D: the why (US4)

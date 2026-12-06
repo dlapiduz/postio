@@ -802,3 +802,50 @@ fn with_the_switch_off_no_why_is_asked_and_the_kept_ones_are_forgotten() {
     );
     assert_eq!(off.connections(), 0);
 }
+
+#[test]
+fn drawing_today_connects_to_nothing_whatever_the_mail_links_to() {
+    let world = World::new();
+    let shipped = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Your order 4821 has shipped. Track it: https://carrier.example.test/track/4821",
+        |message| message.subject = Some("Order 4821 has shipped".to_owned()),
+    );
+    let runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, saying_why(false), &runtime);
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::OrderRepository::new(&connection)
+            .record(&postio_model::OrderEvent {
+                account: postio_model::AccountId::new(1),
+                message: shipped,
+                thread: None,
+                domain: "shop.example.test".to_owned(),
+                sent_at: saturday_noon(),
+                status: postio_model::OrderStatus::Shipped,
+                status_at: postio_model::Found {
+                    part: postio_model::Part::Subject,
+                    span: 17..24,
+                },
+                number: None,
+            })
+            .await
+            .expect("an order");
+    });
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let now = saturday_noon();
+    let on_the_way = world.rt.block_on(client.on_the_way(now)).expect("a read");
+    world.rt.block_on(client.needs_you(now)).expect("a read");
+    world
+        .rt
+        .block_on(client.today_why(vec![shipped]))
+        .expect("a read");
+
+    assert_eq!(on_the_way.len(), 1, "the order is on the way");
+    assert_eq!(runtime.connections(), 0, "no model was reached");
+    assert!(egress(&world).is_empty(), "{:?}", egress(&world));
+}
