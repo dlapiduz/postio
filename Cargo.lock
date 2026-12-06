@@ -5721,6 +5721,7 @@ dependencies = [
  "postio-contact-sync",
  "postio-core",
  "postio-demo",
+ "postio-extract",
  "postio-ffi",
  "postio-focus",
  "postio-host",

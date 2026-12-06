@@ -70,6 +70,7 @@ pub struct SessionOptions {
     bridge: Option<(tokio::runtime::Handle, CommandSender)>,
     secrets: Option<Arc<dyn postio_account::secret::SecretStore>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    system_reader: Option<Arc<dyn postio_extract::SystemReader>>,
     #[cfg(feature = "testing")]
     in_memory: bool,
     #[cfg(feature = "testing")]
@@ -112,6 +113,7 @@ impl SessionOptions {
             bridge: None,
             secrets: None,
             system_model: None,
+            system_reader: None,
             #[cfg(feature = "testing")]
             in_memory: false,
             #[cfg(feature = "testing")]
@@ -138,6 +140,11 @@ impl SessionOptions {
 
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
+        self
+    }
+
+    pub fn with_system_reader(mut self, reader: Arc<dyn postio_extract::SystemReader>) -> Self {
+        self.system_reader = Some(reader);
         self
     }
 
@@ -614,17 +621,19 @@ impl Session {
     pub fn open_at(
         store_path: Option<String>,
         system_model: Option<Arc<dyn crate::SystemModelFfi>>,
+        system_reader: Option<Arc<dyn crate::SystemReaderFfi>>,
     ) -> Result<Arc<Self>, SessionError> {
-        let options = match store_path {
+        let mut options = match store_path {
             Some(path) => SessionOptions::at(path),
             None => SessionOptions::at_default_path(),
         };
-        Self::open(match system_model {
-            Some(model) => {
-                options.with_system_model(Arc::new(crate::system_model::Provided(model)))
-            }
-            None => options,
-        })
+        if let Some(model) = system_model {
+            options = options.with_system_model(Arc::new(crate::system_model::Provided(model)));
+        }
+        if let Some(reader) = system_reader {
+            options = options.with_system_reader(Arc::new(crate::system_reader::Provided(reader)));
+        }
+        Self::open(options)
     }
 
     /// The next event, or `None` once the session has stopped. Swift drives it as
@@ -1503,6 +1512,7 @@ impl Session {
         let seams = seams(&options);
         let caller = options.bridge;
         let system_model = options.system_model;
+        let system_reader = options.system_reader;
 
         #[cfg(feature = "testing")]
         if options.in_memory {
@@ -1583,6 +1593,9 @@ impl Session {
                 wiring.blobs.clone(),
                 wiring.events.subscribe("attachment-indexer"),
                 &wiring.runtime,
+                system_reader
+                    .clone()
+                    .filter(|_| config.focus.text_recognition()),
             );
             // A file of its own per session: an in-memory store has no directory, and one shared
             // path made a grant from one test true for the next.
@@ -1696,6 +1709,7 @@ impl Session {
             wiring.blobs.clone(),
             wiring.events.subscribe("attachment-indexer"),
             &wiring.runtime,
+            system_reader.filter(|_| focus_config.text_recognition()),
         );
         let allow_list_at = store_at
             .parent()
