@@ -53,7 +53,7 @@ M"). Every other slice is held until the maintainer schedules it.
   `DynamicGenerationSchema`, availability and the error map; the app passes
   it at start on macOS 26 and later. Pure-function tests, and one live check
   skipped without Apple Intelligence (FR-052 to FR-056).
-- [ ] T007 [P] `scripts/checks/check-system-model-stays-local.py`: the build
+- [x] T007 [P] `scripts/checks/check-system-model-stays-local.py`: the build
   fails if `macos/Sources` names Private Cloud Compute or declares a `Tool`
   (FR-052, FR-053).
 - [ ] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
