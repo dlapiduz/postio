@@ -75,16 +75,40 @@ import Testing
         #expect(store.composing == nil)
     }
 
-    @Test func theNavIsFocusSTenSectionsUnderTheSameTwoHeadings() {
+    @Test func theNavIsFocusSElevenSectionsUnderTheSameTwoHeadings() {
         let store = SettingsStore(path: tempPath("nav"))
         #expect(store.sections.map(\.label) == [
             "Accounts", "Contacts", "Filtering", "Saved searches", "Composing",
-            "Shortcuts", "Sync & storage", "Privacy", "Agents", "Config file",
+            "Shortcuts", "Sync & storage", "Privacy", "Model", "Agents", "Config file",
         ])
         #expect(
             store.sections(in: .mail).map(\.label)
                 == ["Accounts", "Contacts", "Filtering", "Saved searches", "Composing"])
         #expect(store.selected == "accounts", "the window opens on the nav's first pane")
+    }
+
+    @Test func eachModelChoiceIsWrittenToTheFileAndReadBack() throws {
+        let path = tempPath("model")
+        try "[focus]\nfiltering = true\n".write(toFile: path, atomically: true, encoding: .utf8)
+        let store = SettingsStore(path: path)
+        #expect(store.model?.kind == ModelKindFfi.none)
+
+        store.applyModel(ModelFfi(kind: .system, endpoint: "", model: ""))
+        #expect(store.model?.kind == .system)
+        #expect(try String(contentsOfFile: path, encoding: .utf8).contains("endpoint = \"system\""))
+
+        store.applyModel(
+            ModelFfi(kind: .runtime, endpoint: "http://127.0.0.1:11434/v1", model: "a-small-model"))
+        #expect(store.model == ModelFfi(
+            kind: .runtime, endpoint: "http://127.0.0.1:11434/v1", model: "a-small-model"))
+
+        store.applyModel(ModelFfi(kind: .runtime, endpoint: "http://192.0.2.7/v1", model: "x"))
+        #expect(store.model?.endpoint == "http://127.0.0.1:11434/v1", "another computer is refused")
+        #expect(store.failure != nil)
+
+        store.applyModel(ModelFfi(kind: .none, endpoint: "", model: ""))
+        #expect(store.model?.kind == ModelKindFfi.none)
+        #expect(try String(contentsOfFile: path, encoding: .utf8).contains("filtering = true"))
     }
 
     @Test func thePaneNamesTheTableItWrites() {
@@ -181,7 +205,7 @@ import Testing
     @Test func noSectionFallsThroughToTheUnbuiltPane() {
         // Kept beside the switch so this fails when the core grows a section the frontend has not
         // caught up with.
-        let drawn: Set<String> = ["accounts", "focus", "saved_searches", "compose", "keys", "sync", "privacy", "mcp", "contacts", ""]
+        let drawn: Set<String> = ["accounts", "focus", "saved_searches", "compose", "keys", "sync", "privacy", "focus.model", "mcp", "contacts", ""]
 
         let sections = Set(settingsSections().map(\.key))
 

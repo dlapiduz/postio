@@ -322,9 +322,11 @@ about mail it cannot point to in the mail."
   0.78 to 0.96), and "lease renewal" came out nearer "lunch plans" (0.80)
   than the contract (0.78).
 - **One model per language.** The model id stored with a vector is
-  `macos-sentence-<language>-<revision>`; vectors are compared only within
-  one model id, so a query finds meaning in mail of its own language, and a
-  new revision recomputes what the old one wrote.
+  `macos<major>-sentence-<language>`; vectors are compared only within one
+  model id, so a query finds meaning in mail of its own language. Stale
+  vectors are judged by the family `macos<major>-sentence-`, so a new macOS
+  recomputes everything and other languages are kept; a message in a
+  language macOS has no embedding for is skipped, not retried.
 - The text is the subject and the start of the own text. 512 dimensions is
   under the 768 that S1 measures, so S1's budget holds.
 

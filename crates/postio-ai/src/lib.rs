@@ -6,6 +6,7 @@
 //! whose switch in that section is on. With no section, no client exists
 //! and nothing connects anywhere.
 
+mod attachment_summary;
 mod client;
 pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
@@ -15,6 +16,7 @@ mod follow_up;
 mod gist;
 mod like_this;
 mod needs_action;
+mod reply_suggester;
 mod scam;
 mod schema;
 mod summary;
@@ -22,12 +24,14 @@ mod system;
 mod translate;
 mod transport;
 
+pub use attachment_summary::{AttachmentSummariser, MAX_PASSAGES, PASSAGE_CHARS, Passage};
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
 pub use filing::FilingModel;
 pub use follow_up::{FollowUps, WAIT as FOLLOW_UP_WAIT, is_due as follow_up_is_due};
 pub use gist::{Gist, Gists, LONG as GIST_LONG, MAX_CHARS as GIST_MAX_CHARS};
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
+pub use reply_suggester::{MAX_PARAGRAPHS, ReplySuggester, Thread};
 pub use scam::ScamWarnings;
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
