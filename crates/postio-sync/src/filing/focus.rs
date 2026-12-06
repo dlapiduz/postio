@@ -4,7 +4,9 @@
 //! the inbox so the decision and the list agree.
 //! At most four statements per arrival; a message no rule would act on costs no read.
 
-use postio_classify::{Digests, Facts, Layer, Orders, Outcome, ReasonKind, Rules, Senders};
+use postio_classify::{
+    Digests, Facts, Layer, ModelLayer, Orders, Outcome, ReasonKind, Rules, Senders,
+};
 use postio_config::{FocusConfig, FocusFilter};
 use postio_model::{
     AccountId, EmailAddress, MailboxId, MailboxRole, MessageId, OrderEvent, ThreadId,
@@ -62,6 +64,23 @@ impl Rules for BuiltIn {
 
     fn digests(&self) -> &Digests {
         &self.digests
+    }
+}
+
+struct WithModel {
+    rules: BuiltIn,
+    model: Arc<dyn ModelLayer + Send + Sync>,
+}
+
+impl std::fmt::Debug for WithModel {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("WithModel").finish_non_exhaustive()
+    }
+}
+
+impl Classifier for WithModel {
+    fn at_filing(&self, message: &FiledMessage<'_>, facts: &dyn Facts) -> Outcome {
+        postio_classify::at_filing_with(message, facts, &self.rules, Some(&*self.model))
     }
 }
 
@@ -222,6 +241,19 @@ impl FocusFiling {
         let mut pass = FocusFiling::from_config(&config);
         pass.blocked.clear();
         pass.filtered_out.clear();
+        pass
+    }
+
+    /// A sweep's guards and rules, then `model` for what they leave open: the pass the model's
+    /// queue is drained through.
+    pub fn asking(config: &FocusConfig, model: Arc<dyn ModelLayer + Send + Sync>) -> Self {
+        let mut config = config.clone();
+        config.digests.clear();
+        let mut pass = FocusFiling::sweeping(&config);
+        pass.classifier = Arc::new(WithModel {
+            rules: BuiltIn::from_config(&config),
+            model,
+        });
         pass
     }
 
