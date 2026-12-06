@@ -153,7 +153,7 @@ impl Chrome {
                 "Calendar",
                 "x-office-calendar-symbolic",
             ),
-            (CommandId::GoToToday, "Today", "appointment-soon-symbolic"),
+            (CommandId::GoToToday, "Today", "weather-clear-symbolic"),
         ]
         .map(|(command, label, icon)| {
             let button = if command == CommandId::GoToToday {

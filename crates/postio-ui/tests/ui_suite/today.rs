@@ -178,6 +178,12 @@ fn the_calendar_part_holds_what_is_left_of_today_and_tomorrow_s_first() {
         .collect();
 
     assert_eq!(titles, ["Design review", "Vendor call", "Planning"]);
+    let planning = &part(&screen, PartKind::Calendar).rows[2];
+    assert!(
+        planning.detail.starts_with("Tomorrow "),
+        "{}",
+        planning.detail
+    );
 }
 
 #[test]

@@ -229,6 +229,13 @@ fn event_rows(events: &[AgendaEntry], now: jiff::Timestamp, zone: &TimeZone) -> 
                 let clock = |at: jiff::Timestamp| at.to_zoned_datetime(zone.clone()).time();
                 times::span(clock(entry.start), clock(entry.end))
             };
+            let later = entry.start.to_zoned_datetime(zone.clone()).date()
+                > now.to_zoned_datetime(zone.clone()).date();
+            let when = if later {
+                format!("Tomorrow {when}")
+            } else {
+                when
+            };
             TodayRow {
                 key: RowKey::Event(entry.event, entry.start),
                 title: entry.title.clone(),
