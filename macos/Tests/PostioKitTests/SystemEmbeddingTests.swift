@@ -27,8 +27,18 @@ private func cosine(_ left: [Float], _ right: [Float]) -> Float {
         let other = try #require(SystemEmbedding.embed("Ada sent the bill on Friday."))
         #expect(first == again)
         #expect(first.model == other.model)
-        #expect(first.model.hasPrefix("macos-sentence-en-"))
+        #expect(first.model == "\(SystemEmbedding.family)en")
         #expect(first.values.count == 512)
+    }
+
+    @Test func everyVectorRustIsHandedCarriesTheReleasesFamily() throws {
+        let embedder = AppleSystemEmbedder()
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        #expect(embedder.family() == "macos\(major)-sentence-")
+        let vector = try #require(embedder.embed(text: "The invoice for the venue deposit."))
+        #expect(vector.model.hasPrefix(embedder.family()), "\(vector.model)")
+        #expect(vector.values.count == 512)
+        #expect(embedder.embed(text: "") == nil)
     }
 
     @Test func nothingIsEmbeddedFromNoText() {

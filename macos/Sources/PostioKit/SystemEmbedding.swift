@@ -1,13 +1,19 @@
 import Foundation
 import NaturalLanguage
+import PostioFFI
 
 /// A text's meaning as numbers, by the sentence embedding macOS has for its language. Vectors are
 /// comparable only within one `model`: each language has its own.
 public enum SystemEmbedding {
     public struct Vector: Equatable, Sendable {
         public let values: [Float]
-        /// The language's embedding and its revision, so a new revision recomputes what it wrote.
+        /// `family` and the language: vectors compare only within one model.
         public let model: String
+    }
+
+    /// Every model id begins with it, so another release's vectors are recomputed.
+    public static var family: String {
+        "macos\(ProcessInfo.processInfo.operatingSystemVersion.majorVersion)-sentence-"
     }
 
     /// `nil` when the text is empty, its language cannot be told, or macOS has no sentence
@@ -21,6 +27,14 @@ public enum SystemEmbedding {
         }
         return Vector(
             values: vector.map(Float.init),
-            model: "macos-sentence-\(language.rawValue)-\(embedding.revision)")
+            model: "\(family)\(language.rawValue)")
     }
+}
+
+final class AppleSystemEmbedder: SystemEmbedderFfi {
+    func embed(text: String) -> EmbeddingFfi? {
+        SystemEmbedding.embed(text).map { EmbeddingFfi(values: $0.values, model: $0.model) }
+    }
+
+    func family() -> String { SystemEmbedding.family }
 }
