@@ -85,7 +85,6 @@ crates/postio-core/tests/correlation.rs 1
 crates/postio-demo/src/files.rs 1
 crates/postio-demo/src/search.rs 1
 crates/postio-demo/src/threads.rs 1
-crates/postio-extract/src/lib.rs 2
 crates/postio-extract/src/pdf.rs 1
 crates/postio-ffi/src/cost.rs 1
 crates/postio-ffi/src/event.rs 3

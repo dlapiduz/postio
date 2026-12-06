@@ -12,19 +12,23 @@ pub mod evaluation;
 pub mod fake;
 mod like_this;
 mod needs_action;
+mod query_suggestion;
 mod schema;
 mod summary;
 mod system;
 mod thread_summary;
+mod translate;
 mod transport;
 
 pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
+pub use query_suggestion::{QuerySuggester, Vocabulary};
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemModel, SystemRefusal};
 pub use thread_summary::{THREAD_CHARS, ThreadSource, ThreadSummariser};
+pub use translate::{Translation, Translator, Untranslated, translate};
 pub use transport::{LocalTransport, Stream, TIMEOUT, Transport};
 
 #[cfg(test)]
