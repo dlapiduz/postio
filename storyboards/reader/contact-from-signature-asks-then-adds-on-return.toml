@@ -6,6 +6,26 @@ apps   = ["focus"]
 preset = "reader/model"
 
 [[step]]
+wait    = { until = { cursor.index = 0 } }
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+check   = { cursor.index = 8 }
+
+[[step]]
 command = "open_message"
 settle  = { until = { view = "reader" } }
 check   = { view = "reader", app.focus.reader.offer = "" }

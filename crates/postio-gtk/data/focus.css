@@ -2647,7 +2647,7 @@ button.focus-filtered-tab.focus-filtered-tab-on {
   border-radius: 8px;
 }
 
-.focus-offer-banner label {
+.focus-offer-banner label.dim-label {
   color: var(--postio-ink);
 }
 

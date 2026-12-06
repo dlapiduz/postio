@@ -446,20 +446,36 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
         }
         .unwrap_or_default()
     };
+    let signed: Vec<&str> = text
+        .lines()
+        .map(str::trim)
+        .skip_while(|line| *line != "Best,")
+        .skip(1)
+        .take_while(|line| !line.starts_with("DATA-"))
+        .collect();
+    let rows: Vec<serde_json::Value> = ["name", "title", "phone", "website"]
+        .iter()
+        .zip(
+            signed
+                .iter()
+                .map(|line| line.split(" \u{b7} ").next().unwrap_or(line)),
+        )
+        .map(|(kind, value)| serde_json::json!({"kind": kind, "value": value}))
+        .collect();
     let schema = &request.body["response_format"]["json_schema"]["name"];
     postio_ai::fake::Reply::content(
         match schema.as_str() {
             Some("event_from_prose") => serde_json::json!({
                 "kind": "event",
                 "title": "Harbor design review",
-                "day": "2026-06-04",
+                "day": "2026-06-05",
                 "start": "10:00",
-                "end": "",
-                "location": "",
+                "end": "10:45",
+                "location": "Room 3B",
                 "quote": line(false),
             }),
             Some("contact_from_signature") => serde_json::json!({
-                "details": [{"kind": "name", "value": line(true)}],
+                "details": rows,
             }),
             _ => serde_json::json!({}),
         }
