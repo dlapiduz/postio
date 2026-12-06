@@ -7,7 +7,9 @@ use postio_ui::today::{TodayPart, TodayRow, TodayScreen};
 type Point = Rc<dyn Fn(u32)>;
 
 pub struct TodayView {
-    root: gtk::ScrolledWindow,
+    root: gtk::Box,
+    scroller: gtk::ScrolledWindow,
+    footer: crate::scope_footer::ScopeFooter,
     content: gtk::Box,
     point: Point,
     rows: RefCell<Vec<gtk::Widget>>,
@@ -19,22 +21,28 @@ impl TodayView {
         content.add_css_class("focus-today");
         content.set_halign(gtk::Align::Center);
         content.set_width_request(640);
-        let root = gtk::ScrolledWindow::new();
-        root.set_child(Some(&content));
-        root.set_hexpand(true);
-        root.set_vexpand(true);
-        root.set_focusable(true);
-        root.set_widget_name("today");
-        root.update_property(&[gtk::accessible::Property::Label("Today")]);
+        let scroller = gtk::ScrolledWindow::new();
+        scroller.set_child(Some(&content));
+        scroller.set_hexpand(true);
+        scroller.set_vexpand(true);
+        scroller.set_focusable(true);
+        scroller.set_widget_name("today");
+        scroller.update_property(&[gtk::accessible::Property::Label("Today")]);
+        let footer = crate::scope_footer::ScopeFooter::new();
+        let root = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        root.append(&scroller);
+        root.append(footer.widget());
         Rc::new(TodayView {
             root,
+            scroller,
+            footer,
             content,
             point,
             rows: RefCell::new(Vec::new()),
         })
     }
 
-    pub fn widget(&self) -> &gtk::ScrolledWindow {
+    pub fn widget(&self) -> &gtk::Box {
         &self.root
     }
 
@@ -55,10 +63,19 @@ impl TodayView {
     }
 
     pub fn focus(&self) {
-        self.root.grab_focus();
+        self.scroller.grab_focus();
     }
 
     pub fn show(self: &Rc<Self>, screen: &TodayScreen) {
+        self.footer.set(&postio_ui::scope::FooterView {
+            title: "Today".to_owned(),
+            keys: screen
+                .footer
+                .iter()
+                .map(|hint| (hint.key.clone(), hint.label.clone()))
+                .collect(),
+            note: None,
+        });
         while let Some(child) = self.content.first_child() {
             self.content.remove(&child);
         }

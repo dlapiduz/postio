@@ -425,3 +425,17 @@ fn a_why_that_arrives_after_the_screen_was_read_again_is_ignored() {
     );
     assert!(drawn(&stale).is_none());
 }
+
+#[test]
+fn today_teaches_its_keys_in_a_footer_like_the_other_sections() {
+    let (_, screen) = opened_with(vec![mail(1, MarkerKind::Question, 0)]);
+    let labels: Vec<&str> = screen
+        .footer
+        .iter()
+        .map(|hint| hint.label.as_str())
+        .collect();
+    assert_eq!(
+        labels,
+        ["move", "open", "reply", "archive", "snooze", "back"]
+    );
+}

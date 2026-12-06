@@ -59,6 +59,22 @@ pub fn body(frame: &mut Frame, area: Rect, screen: &TodayScreen, theme: &Theme, 
             place += 1;
         }
     }
+    let keys: Vec<String> = screen
+        .footer
+        .iter()
+        .map(|hint| format!("{} {}", hint.key, hint.label))
+        .collect();
+    if area.height > 1 {
+        let footer = Rect::new(area.x, area.y + area.height - 1, area.width, 1);
+        frame.render_widget(
+            Line::styled(
+                format!(" {}", fit(&keys.join(" \u{b7} "), width.saturating_sub(1))),
+                theme.style(Role::Dim),
+            ),
+            footer,
+        );
+    }
+    let area = Rect::new(area.x, area.y, area.width, area.height.saturating_sub(1));
     let height = usize::from(area.height);
     let ringed = lines.iter().position(|(_, ringed, _)| *ringed).unwrap_or(0);
     let top = ringed.saturating_sub(height.saturating_sub(1) / 2);

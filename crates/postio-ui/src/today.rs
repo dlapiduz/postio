@@ -55,6 +55,28 @@ pub struct TodayPart {
 pub struct TodayScreen {
     pub parts: Vec<TodayPart>,
     pub loaded: bool,
+    pub footer: Vec<crate::hints::Hint>,
+}
+
+pub fn footer(keymap: &postio_core::Keymap) -> Vec<crate::hints::Hint> {
+    use crate::hints::{hint, pair};
+    use postio_core::CommandId;
+    [
+        pair(
+            keymap,
+            CommandId::NextMessage,
+            CommandId::PrevMessage,
+            "move",
+        ),
+        hint(keymap, CommandId::OpenMessage, "open"),
+        hint(keymap, CommandId::Reply, "reply"),
+        hint(keymap, CommandId::Archive, "archive"),
+        hint(keymap, CommandId::Snooze, "snooze"),
+        hint(keymap, CommandId::Back, "back"),
+    ]
+    .into_iter()
+    .flatten()
+    .collect()
 }
 
 pub struct Inputs<'a> {
@@ -122,6 +144,7 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
             },
         ],
         loaded: inputs.loaded,
+        footer: Vec::new(),
     }
 }
 

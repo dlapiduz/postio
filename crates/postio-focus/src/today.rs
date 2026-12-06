@@ -191,7 +191,7 @@ impl FocusController {
         let Some(today) = self.today.as_ref() else {
             return Vec::new();
         };
-        let screen = today::screen(&today::Inputs {
+        let mut screen = today::screen(&today::Inputs {
             needs: &today.needs,
             events: &today.events,
             now: self.now().timestamp(),
@@ -200,6 +200,7 @@ impl FocusController {
             loaded: today.loaded,
             whys: &today.whys,
         });
+        screen.footer = today::footer(self.bar.keymap());
         vec![Step::Show(Intent::Today(Box::new(screen)))]
     }
 
