@@ -16,6 +16,21 @@ pub fn at_filing(message: &FiledMessage<'_>, facts: &dyn Facts, rules: &dyn Rule
     Pipeline::built_in().at_filing(message, facts, rules)
 }
 
+/// The model answers the filter question only when every guard and rule left it open, and an
+/// unanswered question stays open. With `None`, exactly [`at_filing`].
+pub fn at_filing_with(
+    message: &FiledMessage<'_>,
+    facts: &dyn Facts,
+    rules: &dyn Rules,
+    model: Option<&dyn ModelLayer>,
+) -> Outcome {
+    Pipeline {
+        stages: BUILT_IN,
+        model,
+    }
+    .at_filing(message, facts, rules)
+}
+
 /// With no model connected, the built-in detector answers: only for mail sent directly to the user,
 /// with at most one question or to-do quoting a clause of `text` by character offsets.
 pub fn at_body(

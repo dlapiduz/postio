@@ -94,9 +94,34 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
             "E1 needs_action on \(model.identity()): \(measured.messages) messages; model",
             "right \(measured.model.right), wrong marks \(measured.model.wrongMarks),",
             "missed \(measured.model.missed), fell back \(measured.fellBack); detector",
-            "right \(measured.detector.right), wrong marks \(measured.detector.wrongMarks),",
-            "missed \(measured.detector.missed); passes \(measured.passes)")
+            "right \(measured.withoutModel.right), wrong marks \(measured.withoutModel.wrongMarks),",
+            "missed \(measured.withoutModel.missed); passes \(measured.passes)")
         #expect(measured.messages == 30)
+    }
+
+    @Test(.enabled(if: appleIntelligenceIsOn()))
+    func theMacsModelIsMeasuredAgainstTheRulesOnFiling() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let model = try #require(SystemModels.provided())
+        let measured = evaluateFiling(model: model)
+        print(
+            "E1 filing on \(model.identity()): \(measured.messages) messages; model",
+            "right \(measured.model.right), wrongly filed \(measured.model.wrongMarks),",
+            "left in the inbox \(measured.model.missed), fell back \(measured.fellBack); rules",
+            "right \(measured.withoutModel.right), wrongly filed \(measured.withoutModel.wrongMarks),",
+            "left in the inbox \(measured.withoutModel.missed); passes \(measured.passes)")
+        #expect(measured.messages == 30)
+    }
+
+    @Test(.enabled(if: appleIntelligenceIsOn()))
+    func contentTaggingIsMeasuredAgainstTheGeneralModelOnFiling() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let tagging = evaluateFiling(model: AppleSystemModel(useCase: .contentTagging))
+        print(
+            "E1 filing with content tagging: model right \(tagging.model.right), wrongly filed",
+            "\(tagging.model.wrongMarks), left in the inbox \(tagging.model.missed), fell back",
+            "\(tagging.fellBack); passes \(tagging.passes)")
+        #expect(tagging.messages == 30)
     }
 }
 
