@@ -39,6 +39,8 @@ mod sweeps;
 mod sync_state;
 mod threading;
 mod threads;
+mod today_cache;
+mod today_why;
 mod unsubscribe;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
@@ -81,6 +83,7 @@ pub use mailboxes::{DraftCounts, MailboxRepository};
 pub use markers::{InviteIdentity, InviteState, Marker, MarkerRepository, MarkerSource};
 pub use operations::{OperationQueueRepository, QueuedOperation};
 pub use orders::OrderRepository;
+pub use postio_model::today::WhyLine;
 pub use proposals::ProposalRepository;
 pub use reminders::{Reminder, ReminderRepository};
 pub use settings::SettingsRepository;
@@ -88,9 +91,11 @@ pub use sweeps::{Found, ListMail, SweepRepository};
 pub use sync_state::SyncStateRepository;
 pub use threading::{Threaded, ThreadingRepository};
 pub use threads::{
-    DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, ThreadCursor, ThreadGroup, ThreadListQuery,
-    ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
+    DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, NeedsYou, ThreadCursor, ThreadGroup,
+    ThreadListQuery, ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
 };
+pub use today_cache::{OrderWords, TodayCacheRepository};
+pub use today_why::TodayWhyRepository;
 pub use unsubscribe::UnsubscribeRepository;
 
 pub use messages::{

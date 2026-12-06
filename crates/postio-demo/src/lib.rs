@@ -2167,6 +2167,7 @@ pub fn marker(message: MessageId, ask: &Ask, today: jiff::Timestamp) -> Marker {
                 source: MarkerSource::Calendar,
                 starts_at: Some(starts),
                 ends_at: Some(starts + jiff::SignedDuration::from_mins(*minutes)),
+                invite_state: Some(postio_storage::repository::InviteState::Open),
                 ..blank
             }
         }
@@ -2246,6 +2247,21 @@ mod tests {
             "a sighting dated {:?}, after {today}",
             jiff::Timestamp::from_millisecond(latest)
         );
+    }
+
+    #[tokio::test]
+    async fn a_seeded_invitation_is_open_so_it_needs_the_person() {
+        use postio_storage::sql::scalar;
+        let (database, _) = super::seeded(super::Seed::Small).await;
+        let connection = database.connect().await.expect("a connection");
+        let stateless: i64 = scalar(
+            &connection,
+            "SELECT count(*) FROM markers WHERE kind = 'invite' AND invite_state IS NULL",
+            (),
+        )
+        .await
+        .expect("a count");
+        assert_eq!(stateless, 0);
     }
 
     #[tokio::test]

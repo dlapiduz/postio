@@ -1340,6 +1340,9 @@ impl Inner {
                 Some(entry) => Resp::UndoTop(entry.actions.peek_description()),
                 None => Resp::Stopped,
             },
+            Req::NeedsYou { now } => compose::needs_you(&self.wiring.database, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::NeedsYou),
             Req::FocusCounts => compose::focus_counts(&self.wiring.database)
                 .await
                 .map_or_else(Resp::Failed, Resp::FocusCounts),
@@ -1924,6 +1927,18 @@ impl Inner {
                     }
                 },
             },
+            Req::OnTheWay { now } => compose::on_the_way(&self.wiring.database, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::OnTheWay),
+            Req::TodayWhy(messages) => focus::today_why(self, messages)
+                .await
+                .map_or_else(Resp::Failed, Resp::TodayWhy),
+            Req::TodayOrder(messages) => focus::today_order(self, messages)
+                .await
+                .map_or_else(Resp::Failed, Resp::TodayOrder),
+            Req::OrderReading(orders) => focus::order_reading(self, orders)
+                .await
+                .map_or_else(Resp::Failed, Resp::OrderReading),
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),

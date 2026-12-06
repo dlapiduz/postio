@@ -31,6 +31,8 @@ pub enum UndoKind {
     Tentative,
     DismissMarker,
     UndismissMarker,
+    DismissOrder,
+    UndismissOrder,
     Restore,
     Refilter,
     Sweep,
@@ -142,6 +144,8 @@ impl UndoKind {
             UndoKind::Decline => "Declined".to_owned(),
             UndoKind::Tentative => "Accepted tentatively".to_owned(),
             UndoKind::DismissMarker => format!("Dismissed {count} {}", markers(count)),
+            UndoKind::DismissOrder => format!("Dismissed {count} {}", orders(count)),
+            UndoKind::UndismissOrder => format!("Brought back {count} {}", orders(count)),
             UndoKind::UndismissMarker => format!("Brought back {count} {}", markers(count)),
             UndoKind::Restore => format!("Restored {messages}"),
             UndoKind::Refilter => format!("Filtered {messages} again"),
@@ -158,6 +162,10 @@ fn threads(count: usize) -> &'static str {
 
 fn senders(count: usize) -> &'static str {
     if count == 1 { "sender" } else { "senders" }
+}
+
+fn orders(count: usize) -> &'static str {
+    if count == 1 { "order" } else { "orders" }
 }
 
 fn markers(count: usize) -> &'static str {

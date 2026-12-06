@@ -682,6 +682,51 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::TodayWhy { stamp, messages } => Reply::TodayWhy {
+            stamp,
+            lines: client
+                .today_why(messages)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::TodayOrder { stamp, messages } => Reply::TodayOrder {
+            stamp,
+            order: client
+                .today_order(messages)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::OrderReading { stamp, orders } => Reply::OrderReading {
+            stamp,
+            lines: client
+                .order_reading(orders)
+                .await
+                .map_err(|error| error.to_string()),
+        },
+        Request::Today { now, stamp } => {
+            let day_start = now
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .start_of_day()
+                .map_or(now, |start| start.timestamp());
+            Reply::Today {
+                stamp,
+                needs: client
+                    .needs_you(now)
+                    .await
+                    .map_err(|error| error.to_string()),
+                events: client
+                    .agenda_page(
+                        postio_model::calendar::AgendaAnchor::From(day_start),
+                        crate::today::EVENTS_READ,
+                    )
+                    .await
+                    .map_err(|error| error.to_string()),
+                orders: client
+                    .on_the_way(now)
+                    .await
+                    .map_err(|error| error.to_string()),
+            }
+        }
         Request::AgendaPage {
             anchor,
             limit,

@@ -925,3 +925,283 @@ fn with_its_switch_off_or_no_model_nothing_is_summarised_and_nothing_connects() 
         assert_eq!(runtime.connections(), 0);
     }
 }
+
+fn saying_why(today_why: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\ntoday_why = {today_why}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn a_why_is_asked_once_kept_and_quotes_the_message() {
+    let world = World::new();
+    let question = the_question(&world);
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"why":"Asks for approval by Friday","quote":"{APPROVE}"}}"#
+    )));
+    focus_with(&world, saying_why(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let first = world
+        .rt
+        .block_on(client.today_why(vec![question]))
+        .expect("a read");
+    let second = world
+        .rt
+        .block_on(client.today_why(vec![question]))
+        .expect("a read");
+
+    assert_eq!(first.len(), 1);
+    assert_eq!(first[0].1.why, "Asks for approval by Friday");
+    assert_eq!(first, second);
+    assert_eq!(runtime.requests().len(), 1, "the second time asks nothing");
+}
+
+#[test]
+fn with_the_switch_off_no_why_is_asked_and_the_kept_ones_are_forgotten() {
+    let world = World::new();
+    let question = the_question(&world);
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"why":"Asks for approval","quote":"{APPROVE}"}}"#
+    )));
+    focus_with(&world, saying_why(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.today_why(vec![question]))
+        .expect("a read");
+
+    let off = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, saying_why(false), &off);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert!(
+        world
+            .rt
+            .block_on(client.today_why(vec![question]))
+            .expect("a read")
+            .is_empty()
+    );
+    assert_eq!(off.connections(), 0);
+}
+
+#[test]
+fn drawing_today_connects_to_nothing_whatever_the_mail_links_to() {
+    let world = World::new();
+    let shipped = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Your order 4821 has shipped. Track it: https://carrier.example.test/track/4821",
+        |message| message.subject = Some("Order 4821 has shipped".to_owned()),
+    );
+    let runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, saying_why(false), &runtime);
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::OrderRepository::new(&connection)
+            .record(&postio_model::OrderEvent {
+                account: postio_model::AccountId::new(1),
+                message: shipped,
+                thread: None,
+                domain: "shop.example.test".to_owned(),
+                sent_at: saturday_noon(),
+                status: postio_model::OrderStatus::Shipped,
+                status_at: postio_model::Found {
+                    part: postio_model::Part::Subject,
+                    span: 17..24,
+                },
+                number: None,
+            })
+            .await
+            .expect("an order");
+    });
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let now = saturday_noon();
+    let on_the_way = world.rt.block_on(client.on_the_way(now)).expect("a read");
+    world.rt.block_on(client.needs_you(now)).expect("a read");
+    world
+        .rt
+        .block_on(client.today_why(vec![shipped]))
+        .expect("a read");
+
+    assert_eq!(on_the_way.len(), 1, "the order is on the way");
+    assert_eq!(runtime.connections(), 0, "no model was reached");
+    assert!(egress(&world).is_empty(), "{:?}", egress(&world));
+}
+
+fn ordering(today_order: bool, orders: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\n\
+         today_why = false\ntoday_order = {today_order}\norders = {orders}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+fn two_questions(world: &World) -> Vec<postio_model::MessageId> {
+    vec![the_question(world), the_question(world)]
+}
+
+fn assert_both_marked(world: &World) {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let marked = world
+        .rt
+        .block_on(client.needs_you(saturday_noon()))
+        .expect("a read");
+    assert_eq!(marked.len(), 2, "the detector marked both");
+}
+
+#[test]
+fn the_model_s_order_is_asked_once_and_kept() {
+    let world = World::new();
+    let ids = two_questions(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"ranked":[{"number":2},{"number":1}]}"#));
+    focus_with(&world, ordering(true, false), &runtime);
+    assert_both_marked(&world);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let first = world
+        .rt
+        .block_on(client.today_order(ids.clone()))
+        .expect("a read");
+    let again = world
+        .rt
+        .block_on(client.today_order(ids.clone()))
+        .expect("a read");
+
+    assert_eq!(first, vec![ids[1], ids[0]]);
+    assert_eq!(first, again);
+    assert_eq!(runtime.requests().len(), 1, "the second time asks nothing");
+}
+
+#[test]
+fn with_the_switch_off_the_order_is_not_asked_and_the_kept_one_is_forgotten() {
+    let world = World::new();
+    let ids = two_questions(&world);
+    let runtime = FakeRuntime::always(Reply::content(r#"{"ranked":[{"number":2},{"number":1}]}"#));
+    focus_with(&world, ordering(true, false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.today_order(ids.clone()))
+        .expect("a read");
+
+    let off = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, ordering(false, false), &off);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert!(
+        world
+            .rt
+            .block_on(client.today_order(ids))
+            .expect("a read")
+            .is_empty()
+    );
+    assert_eq!(off.connections(), 0);
+}
+
+fn a_shipped_order(world: &World) -> (postio_model::OrderId, postio_model::MessageId) {
+    let shipped = letter_from_tove(
+        world,
+        saturday_noon(),
+        "Your lamp has shipped and should arrive on Friday 12 June.",
+        |message| message.subject = Some("Order 4821 has shipped".to_owned()),
+    );
+    let order = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::OrderRepository::new(&connection)
+            .record(&postio_model::OrderEvent {
+                account: postio_model::AccountId::new(1),
+                message: shipped,
+                thread: None,
+                domain: "shop.example.test".to_owned(),
+                sent_at: saturday_noon(),
+                status: postio_model::OrderStatus::Shipped,
+                status_at: postio_model::Found {
+                    part: postio_model::Part::Subject,
+                    span: 17..24,
+                },
+                number: None,
+            })
+            .await
+            .expect("an order")
+    });
+    (order, shipped)
+}
+
+#[test]
+fn what_an_order_says_is_read_once_kept_and_only_when_the_mail_says_it() {
+    let world = World::new();
+    let (order, shipped) = a_shipped_order(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"arrival":"arrive on Friday 12 June","items":"a desk"}"#,
+    ));
+    focus_with(&world, ordering(false, true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let first = world
+        .rt
+        .block_on(client.order_reading(vec![(order, shipped)]))
+        .expect("a read");
+    let again = world
+        .rt
+        .block_on(client.order_reading(vec![(order, shipped)]))
+        .expect("a read");
+
+    assert_eq!(
+        first,
+        vec![(
+            order,
+            postio_model::OrderWords {
+                arrival: "arrive on Friday 12 June".to_owned(),
+                items: String::new(),
+            }
+        )],
+        "the items the mail never names are dropped"
+    );
+    assert_eq!(first, again);
+    assert_eq!(runtime.requests().len(), 1, "the second time asks nothing");
+}
+
+#[test]
+fn with_the_orders_switch_off_nothing_is_read() {
+    let world = World::new();
+    let (order, shipped) = a_shipped_order(&world);
+    let runtime = FakeRuntime::always(Reply::content("{}"));
+    focus_with(&world, ordering(false, false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert!(
+        world
+            .rt
+            .block_on(client.order_reading(vec![(order, shipped)]))
+            .expect("a read")
+            .is_empty()
+    );
+    assert_eq!(runtime.connections(), 0);
+}

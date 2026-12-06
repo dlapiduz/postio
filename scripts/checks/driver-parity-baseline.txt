@@ -8,6 +8,7 @@ postio-ffi Input::EditRule
 postio-ffi Input::Follow
 postio-ffi Input::Shown
 postio-ffi Input::Verb
+postio-ffi Input::TodayPoint # the Mac's Today is specs/020 T010, built on a Mac
 postio-ffi Intent::CalendarTrouble # PostioKit's toolbar line is specs/017 T050, built on a Mac
 postio-ffi Intent::ComposerWindow # the Mac composes in a window of its own, so `pop_out` is withheld in its composer and the controller never pops one out (#2410)
 postio-ffi Intent::Counts
@@ -15,6 +16,7 @@ postio-ffi Intent::DraftReminder
 postio-ffi Intent::Mailto # the Mac's E is PostioKit work (specs/017 T052), built on a Mac
 postio-ffi Intent::Print # the Mac prints through NSPrintOperation, its own half (#2490)
 postio-ffi Intent::Quit
+postio-ffi Intent::Today # the Mac's third toolbar segment is specs/020 T010, built on a Mac
 postio-gtk Input::CaptureDue
 postio-gtk Input::CaptureFilter
 postio-gtk Input::CaptureProject
@@ -148,3 +150,5 @@ postio-tui Input::ConflictPick # the terminal has no pointer
 postio-tui Input::ReminderOpened # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::ReminderSnoozed # a terminal's desktop notification carries no buttons, so it says the reminder only
 postio-tui Input::EventEditorNextOffer # the terminal has Agenda's editor, not the grids' move prompt (spec 017 Q9)
+postio-tui Intent::Passage # the terminal reader has no passage to scroll to (spec 020 T018)
+postio-ffi Intent::Passage # the Mac reads Today in specs/020 T010, built on a Mac

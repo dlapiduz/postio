@@ -566,6 +566,55 @@ impl Actions {
 }
 
 impl Actions {
+    pub(super) async fn dismiss_order(
+        &self,
+        order: postio_model::OrderId,
+        dismissed: bool,
+    ) -> Result<Applied, CommandError> {
+        use postio_storage::repository::OrderRepository;
+        let (connection, _permit) = self.connect().await?;
+        let orders = OrderRepository::new(&connection);
+        let events = orders.events(order).await.map_err(store_failure)?;
+        let Some(newest) = events.first() else {
+            return Err(CommandError::rejected("There is no such order"));
+        };
+        let (account, latest) = (newest.account, newest.message);
+        if dismissed {
+            orders
+                .dismiss(order, Timestamp::now())
+                .await
+                .map_err(store_failure)?;
+        } else {
+            orders.restore(order).await.map_err(store_failure)?;
+        }
+        Ok(Applied {
+            folder: None,
+            contacts_changed: None,
+            rows: None,
+            lasts: None,
+            surfaced: false,
+            account,
+            kind: if dismissed {
+                UndoKind::DismissOrder
+            } else {
+                UndoKind::UndismissOrder
+            },
+            count: 1,
+            messages: vec![latest],
+            removed: Vec::new(),
+            arrived: None,
+            reloaded: Vec::new(),
+            changed: Vec::new(),
+            mailboxes_changed: false,
+            inverse: vec![Command::DismissOrder {
+                order,
+                dismissed: !dismissed,
+            }],
+        })
+    }
+}
+
+impl Actions {
     /// Put filtered messages back in the inbox and never filter their senders again, or with
     /// `restored` false file them away again.
     ///

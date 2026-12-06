@@ -346,3 +346,257 @@ async fn recent(
         found.hits.iter().map(|hit| hit.message_id).collect(),
     ))
 }
+
+pub(crate) async fn today_why(
+    inner: &Inner,
+    messages: Vec<MessageId>,
+) -> Result<Vec<(MessageId, postio_model::today::WhyLine)>, StoreError> {
+    use postio_storage::repository::{MessageRepository, TodayWhyRepository};
+
+    let config = inner.wiring.focus.config();
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models));
+    let named = config
+        .as_ref()
+        .and_then(|config| model_name(config, postio_config::ModelFeature::TodayWhy));
+    let (Some(name), Some(config), Some(models)) = (named, config, models) else {
+        let writer = inner.wiring.database.connect().await?;
+        TodayWhyRepository::new(&writer).clear().await?;
+        return Ok(Vec::new());
+    };
+    let missing = {
+        let reader = inner.wiring.database.read().await?;
+        TodayWhyRepository::new(&reader)
+            .missing(&messages, &name)
+            .await?
+    };
+    if !missing.is_empty()
+        && let Some(client) = models.client(&config, postio_config::ModelFeature::TodayWhy)
+    {
+        let pressing = postio_ai::Pressing::new(client);
+        for message in missing {
+            let (row, body) = {
+                let reader = inner.wiring.database.read().await?;
+                let repository = MessageRepository::new(&reader);
+                let Some(row) = repository.get(message).await? else {
+                    continue;
+                };
+                (row, repository.body(message).await?)
+            };
+            let Some(body) = body else { continue };
+            let body = postio_model::MessageBody {
+                text: body.text,
+                html: body.html,
+            };
+            let pressing = pressing.clone();
+            let asked = tokio::task::spawn_blocking(move || {
+                let own = postio_body::own_text(&body);
+                let sender = row.from.first().and_then(|from| from.name.clone());
+                pressing
+                    .why(&postio_ai::Pressed {
+                        text: &own,
+                        sender: sender.as_deref(),
+                        subject: row.subject.as_deref(),
+                        account: Some(row.account_id),
+                    })
+                    .map(|why| {
+                        why.map(|why| postio_model::today::WhyLine {
+                            why: why.why,
+                            quote: why.quote,
+                        })
+                    })
+            })
+            .await;
+            if let Ok(Ok(Some(line))) = asked {
+                let writer = inner.wiring.database.connect().await?;
+                TodayWhyRepository::new(&writer)
+                    .record(message, &name, &line)
+                    .await?;
+            }
+        }
+    }
+    let reader = inner.wiring.database.read().await?;
+    Ok(TodayWhyRepository::new(&reader)
+        .found(&messages, &name)
+        .await?)
+}
+
+fn model_name(
+    config: &postio_config::FocusConfig,
+    feature: postio_config::ModelFeature,
+) -> Option<String> {
+    config.model_for(feature).map(|source| match source {
+        postio_config::ModelSource::Runtime { model, .. } => model.to_owned(),
+        postio_config::ModelSource::System => postio_config::model::SYSTEM.to_owned(),
+    })
+}
+
+pub(crate) async fn today_order(
+    inner: &Inner,
+    messages: Vec<MessageId>,
+) -> Result<Vec<MessageId>, StoreError> {
+    use postio_ai::{Pressing, Ranked};
+    use postio_storage::repository::TodayCacheRepository;
+
+    let feature = postio_config::ModelFeature::TodayOrder;
+    let config = inner.wiring.focus.config();
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models));
+    let name = config
+        .as_ref()
+        .and_then(|config| model_name(config, feature));
+    let (Some(name), Some(config), Some(models)) = (name, config, models) else {
+        let writer = inner.wiring.database.connect().await?;
+        TodayCacheRepository::new(&writer).forget_rankings().await?;
+        return Ok(Vec::new());
+    };
+    let kept = {
+        let reader = inner.wiring.database.read().await?;
+        TodayCacheRepository::new(&reader)
+            .ranking(&name, &messages)
+            .await?
+    };
+    if let Some(kept) = kept {
+        return Ok(kept);
+    }
+    let Some(client) = models.client(&config, feature) else {
+        return Ok(Vec::new());
+    };
+    let rows: Vec<_> = crate::compose::needs_you(&inner.wiring.database, jiff::Timestamp::now())
+        .await?
+        .into_iter()
+        .filter(|row| messages.contains(&row.message))
+        .collect();
+    let asked: Vec<_> = messages
+        .iter()
+        .filter_map(|message| rows.iter().find(|row| row.message == *message))
+        .collect();
+    if asked.len() != messages.len() {
+        return Ok(Vec::new());
+    }
+    let zone = jiff::tz::TimeZone::system();
+    let account = asked.first().map(|row| row.account);
+    let owned: Vec<[Option<String>; 4]> = asked
+        .iter()
+        .map(|row| {
+            [
+                row.sender.clone(),
+                row.subject.clone(),
+                row.excerpt.clone(),
+                row.due_at
+                    .map(|due| due.to_zoned_datetime(zone.clone()).date().to_string()),
+            ]
+        })
+        .collect();
+    let pressing = Pressing::new(client);
+    let order = tokio::task::spawn_blocking(move || {
+        let shown: Vec<Ranked<'_>> = owned
+            .iter()
+            .map(|[sender, subject, excerpt, due]| Ranked {
+                sender: sender.as_deref(),
+                subject: subject.as_deref(),
+                excerpt: excerpt.as_deref(),
+                due: due.as_deref(),
+            })
+            .collect();
+        pressing.order(&shown, account)
+    })
+    .await;
+    let Ok(Ok(Some(order))) = order else {
+        return Ok(Vec::new());
+    };
+    let ordered: Vec<MessageId> = order.into_iter().map(|at| messages[at]).collect();
+    let writer = inner.wiring.database.connect().await?;
+    TodayCacheRepository::new(&writer)
+        .record_ranking(&name, &ordered)
+        .await?;
+    Ok(ordered)
+}
+
+pub(crate) async fn order_reading(
+    inner: &Inner,
+    orders: Vec<(postio_model::OrderId, MessageId)>,
+) -> Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, StoreError> {
+    use postio_storage::repository::{MessageRepository, TodayCacheRepository};
+
+    let feature = postio_config::ModelFeature::Orders;
+    let config = inner.wiring.focus.config();
+    let models = inner
+        .focus
+        .lock()
+        .expect("never poisoned")
+        .as_ref()
+        .map(|focus| std::sync::Arc::clone(&focus.models));
+    let name = config
+        .as_ref()
+        .and_then(|config| model_name(config, feature));
+    let (Some(name), Some(config), Some(models)) = (name, config, models) else {
+        let writer = inner.wiring.database.connect().await?;
+        TodayCacheRepository::new(&writer).forget_readings().await?;
+        return Ok(Vec::new());
+    };
+    let kept = {
+        let reader = inner.wiring.database.read().await?;
+        TodayCacheRepository::new(&reader)
+            .readings(&orders, &name)
+            .await?
+    };
+    let missing: Vec<_> = orders
+        .iter()
+        .filter(|(order, _)| !kept.iter().any(|(read, _)| read == order))
+        .copied()
+        .collect();
+    if !missing.is_empty()
+        && let Some(reader) = models.order_reader(&config)
+    {
+        for (order, message) in missing {
+            let (row, body) = {
+                let connection = inner.wiring.database.read().await?;
+                let repository = MessageRepository::new(&connection);
+                let Some(row) = repository.get(message).await? else {
+                    continue;
+                };
+                (row, repository.body(message).await?)
+            };
+            let Some(body) = body else { continue };
+            let body = postio_model::MessageBody {
+                text: body.text,
+                html: body.html,
+            };
+            let reader = reader.clone();
+            let asked = tokio::task::spawn_blocking(move || {
+                let own: String = postio_body::own_text(&body).chars().take(4000).collect();
+                reader.read(&postio_ai::OrderMail {
+                    subject: row.subject.as_deref(),
+                    text: &own,
+                    account: Some(row.account_id),
+                })
+            })
+            .await;
+            let Ok(Ok(reading)) = asked else { continue };
+            let said =
+                |words: Option<postio_ai::Said>| words.map(|said| said.words).unwrap_or_default();
+            let reading = reading.unwrap_or_default();
+            let words = postio_model::OrderWords {
+                arrival: said(reading.arrival),
+                items: said(reading.items),
+            };
+            let writer = inner.wiring.database.connect().await?;
+            TodayCacheRepository::new(&writer)
+                .record_reading(order, message, &name, &words)
+                .await?;
+        }
+    }
+    let reader = inner.wiring.database.read().await?;
+    Ok(TodayCacheRepository::new(&reader)
+        .readings(&orders, &name)
+        .await?)
+}

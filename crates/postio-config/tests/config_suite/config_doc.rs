@@ -304,6 +304,24 @@ const ENTRIES: &[Entry] = &[
         description: "Offer \"Digest mail like this\", which asks the model for a rule.",
     },
     Entry {
+        path: "focus.model.today_why",
+        kind: "boolean",
+        default: "true",
+        description: "Say why a row waits on you.",
+    },
+    Entry {
+        path: "focus.model.today_order",
+        kind: "boolean",
+        default: "false",
+        description: "Order Needs you.",
+    },
+    Entry {
+        path: "focus.model.orders",
+        kind: "boolean",
+        default: "false",
+        description: "Read orders' arrival and items.",
+    },
+    Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
@@ -463,35 +481,32 @@ const PROSE: &[(&str, &str)] = &[
          \n\
          **When a rule comes due.** The next delivery is the first time the \
          cadence, day and `at` name after the previous delivery, or after the \
-         rule was made, in the local time zone. Days are counted on the \
-         calendar, not as 24-hour spans, so a weekly digest keeps its time \
-         across a change of the clocks. A time the clocks skip is pushed \
-         forward by the gap, and a time they repeat comes due once, at its \
-         first occurrence. Monthly days stop at 28, so every month has one. A \
+         rule was made, in the local time zone. Days are calendar days, so a weekly digest \
+         keeps its time across a change of the clocks. A time the clocks skip is pushed \
+         forward by the gap; one they repeat comes due once, at its first \
+         occurrence. Monthly days stop at 28, so every month has one. A \
          delivery that came due while Focus was closed is made once when it \
          next opens, and a delivery with nothing held is not made at all.\n\
          \n\
          A rule that does not validate is not applied, and the other rules \
-         still are. Validation reports a missing or repeated name, a rule with \
-         no query, an empty query or one the search language cannot read, an \
-         unknown cadence, a day that does not fit the cadence, and a time that \
-         is not one.\n",
+         still are. Validation reports a missing or repeated name, an empty \
+         or unreadable query, an unknown cadence, and a day or time that does \
+         not fit.\n",
     ),
     (
         "focus.model",
         "**Absent means off.** Without this section nothing connects to a \
-         model: the built-in detector marks questions and to-dos. Postio ships no model. It uses \
-         the one you run, through the OpenAI-compatible `/chat/completions`, \
-         or with `system` Apple Intelligence in the Mac app. A section that names no \
-         usable model is reported and used for nothing.\n",
+         model: the built-in detector marks questions and to-dos. It uses the model you \
+         run, through the OpenAI-compatible `/chat/completions`, or with \
+         `system` Apple Intelligence in the Mac app. A section naming no \
+         usable model is reported and unused.\n",
     ),
     (
         "focus.vault",
         "Where Focus captures a message as a task or a note. A task is one \
          Obsidian Tasks line whose link opens the message in Focus, as \
-         `postio://message/<id>`. A vault that is not a folder on this \
-         computer, or a note or folder named outside it, is reported, and \
-         nothing is captured until it is fixed.\n",
+         `postio://message/<id>`. A vault that is not a folder here, or a \
+         note named outside it, is reported, and nothing is captured.\n",
     ),
 ];
 

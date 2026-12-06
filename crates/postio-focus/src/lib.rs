@@ -47,6 +47,7 @@ mod surface_host;
 mod surfaces;
 mod thread_expand;
 mod thread_menu;
+mod today;
 mod verbs;
 mod walk;
 
@@ -105,6 +106,7 @@ pub struct Capabilities {
     pub contacts_view: bool,
     pub calendar: bool,
     pub calendar_grids: bool,
+    pub today: bool,
     pub rules_list: bool,
 }
 
@@ -119,6 +121,7 @@ impl Policy {
                 contacts_view: true,
                 calendar: linux,
                 calendar_grids: true,
+                today: linux,
                 rules_list: !linux,
             },
         }
@@ -142,6 +145,7 @@ pub enum Input {
     /// Where the list goes back to after an undo brings rows in above.
     AtTop(bool),
     Point(u32),
+    TodayPoint(u32),
     Pick {
         position: u32,
         range: bool,
@@ -457,6 +461,10 @@ pub enum Intent {
         total: u32,
         host: Host,
     },
+    Passage {
+        message: MessageId,
+        quote: String,
+    },
     OpenDigest {
         row: MessageId,
     },
@@ -572,6 +580,7 @@ pub enum Intent {
     Contacts(Box<contacts::ContactsView>),
     Calendar(Box<calendar::CalendarView>),
     CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),
+    Today(Box<postio_ui::today::TodayScreen>),
     Section(Section),
     CalendarWindow(bool),
     ComposerWindow(bool),
@@ -815,6 +824,22 @@ pub enum Request {
         stamp: u64,
     },
     ContactsOverview,
+    Today {
+        now: jiff::Timestamp,
+        stamp: u64,
+    },
+    TodayWhy {
+        stamp: u64,
+        messages: Vec<postio_model::MessageId>,
+    },
+    TodayOrder {
+        stamp: u64,
+        messages: Vec<postio_model::MessageId>,
+    },
+    OrderReading {
+        stamp: u64,
+        orders: Vec<(postio_model::OrderId, postio_model::MessageId)>,
+    },
     AgendaPage {
         anchor: postio_model::calendar::AgendaAnchor,
         limit: u32,
@@ -1109,6 +1134,24 @@ pub enum Reply {
         answer: Result<(), String>,
     },
     ContactsOverview(Result<postio_model::ContactsOverview, String>),
+    TodayWhy {
+        stamp: u64,
+        lines: Result<Vec<(postio_model::MessageId, postio_model::today::WhyLine)>, String>,
+    },
+    TodayOrder {
+        stamp: u64,
+        order: Result<Vec<postio_model::MessageId>, String>,
+    },
+    OrderReading {
+        stamp: u64,
+        lines: Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, String>,
+    },
+    Today {
+        stamp: u64,
+        needs: Result<Vec<postio_model::today::NeedsYou>, String>,
+        events: Result<Vec<postio_model::calendar::AgendaEntry>, String>,
+        orders: Result<Vec<postio_model::Order>, String>,
+    },
     AgendaPage {
         stamp: u64,
         placement: Placement,
@@ -1234,6 +1277,7 @@ pub struct FocusController {
     contacts: Option<contacts::Contacts>,
     source: Option<source::Source>,
     calendar: Option<calendar::Calendar>,
+    today: Option<today::Today>,
     grids: calendar_grid::Grids,
     focused: Window,
     awaiting_activation: Vec<Window>,
@@ -1290,6 +1334,7 @@ impl FocusController {
             contacts: None,
             source: None,
             calendar: None,
+            today: None,
             grids: calendar_grid::Grids::default(),
             focused: Window::Main,
             awaiting_activation: Vec::new(),
@@ -1543,6 +1588,10 @@ impl FocusController {
                 | Reply::Captured { .. }
                 | Reply::ContactGlance { .. }
                 | Reply::ContactsOverview(_)
+                | Reply::Today { .. }
+                | Reply::TodayWhy { .. }
+                | Reply::TodayOrder { .. }
+                | Reply::OrderReading { .. }
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
@@ -1672,6 +1721,7 @@ impl FocusController {
                 steps.extend(self.filtered_event(&event));
                 steps.extend(self.contacts_heard(&event));
                 steps.extend(self.calendar_heard(&event));
+                steps.extend(self.today_heard(&event));
                 steps.extend(self.calendar_sync_heard(&event));
                 steps.extend(self.contact_popover_heard(&event));
                 steps.extend(self.picker_heard(&event));
@@ -1695,7 +1745,8 @@ impl FocusController {
                 } else {
                     Vec::new()
                 };
-                let steps = self.throttle_tick();
+                let mut steps = self.throttle_tick();
+                steps.extend(self.today_ticked(&now));
                 effects.extend(self.effects(steps));
                 effects
             }
@@ -1752,6 +1803,10 @@ impl FocusController {
             }
             Input::Keymap(keymap) => {
                 let steps = self.set_keymap(keymap);
+                self.effects(steps)
+            }
+            Input::TodayPoint(index) => {
+                let steps = self.today_point(index);
                 self.effects(steps)
             }
             Input::FilteredPoint(index) => {
@@ -2269,6 +2324,7 @@ impl FocusController {
             }
             CommandId::ContactPopover => return self.open_contact_popover(None, rows),
             CommandId::GoToCalendar => return self.open_calendar(),
+            CommandId::GoToToday => return self.open_today(),
             CommandId::GoToMail => return Vec::new(),
             CommandId::RenameFolder | CommandId::DeleteFolder => {
                 return self.folder_verb_in_view(id);
@@ -2403,6 +2459,9 @@ impl FocusController {
             }
             Some(SurfaceKind::Calendar) if self.calendar.is_some() => {
                 return self.calendar_command(id, rows);
+            }
+            Some(SurfaceKind::Today) if self.today.is_some() => {
+                return self.today_command(id, rows);
             }
             Some(SurfaceKind::ThreadMenu | SurfaceKind::Outline) => {
                 return self.thread_surface_command(id, rows);
@@ -2577,6 +2636,7 @@ impl FocusController {
             Some(SurfaceKind::ContactPopover) => Self::contact_popover_answers(id),
             Some(SurfaceKind::Contacts) => Self::contacts_answers(id),
             Some(SurfaceKind::Calendar) => Self::calendar_answers(id),
+            Some(SurfaceKind::Today) => Self::today_answers(id),
             Some(SurfaceKind::ThreadMenu | SurfaceKind::Outline) => {
                 Self::thread_surface_answers(id)
             }
@@ -2873,6 +2933,9 @@ impl FocusController {
         if !self.surfaces.has(SurfaceKind::Calendar) && !self.calendar_popped() {
             self.calendar = None;
         }
+        if !self.surfaces.has(SurfaceKind::Today) {
+            self.today = None;
+        }
         self.forget_thread_surfaces();
     }
 
@@ -2919,6 +2982,15 @@ impl FocusController {
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }
+            Reply::Today {
+                stamp,
+                needs,
+                events,
+                orders,
+            } => self.today_read(stamp, needs, events, orders),
+            Reply::TodayWhy { stamp, lines } => self.today_why_read(stamp, lines),
+            Reply::TodayOrder { stamp, order } => self.today_order_read(stamp, order),
+            Reply::OrderReading { stamp, lines } => self.order_reading_read(stamp, lines),
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),
             Reply::ThreadOf { message, thread } => self.walk_followed(message, thread),

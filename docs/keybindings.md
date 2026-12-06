@@ -95,6 +95,7 @@ command from inside a text field.
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
+| `=` | Dismiss order | List, thread, reader | Undoable | `dismiss_order` |
 | `.` | More actions | Reader |  | `more_actions` |
 | `F8` | Read beside the list or over it | List |  | `toggle_reading_pane` |
 | `/` or `alt+ctrl+f` | Search | List, thread, reader, search, folder list, search results, thread outline, calendar, calendar window |  | `search` |
@@ -312,6 +313,7 @@ command from inside a text field.
 | `]` | Later | Calendar, calendar window |  | `calendar_next` |
 | `.` | Today | Calendar, calendar window |  | `calendar_today` |
 | `ctrl+1` | Mail | List, thread, reader, search, folder list, search results, calendar, calendar window (not the terminal) |  | `go_to_mail` |
+| `g y` or `ctrl+3` | Today | List, thread, reader, search, folder list, search results, calendar, calendar window |  | `go_to_today` |
 | `1` | Day | Calendar, calendar window (not the terminal) |  | `calendar_day` |
 | `2` | Plan | Calendar, calendar window (not the terminal) |  | `calendar_plan` |
 | `3` | Week | Calendar, calendar window (not the terminal) |  | `calendar_week` |

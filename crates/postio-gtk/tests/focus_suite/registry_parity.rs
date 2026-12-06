@@ -15,6 +15,8 @@ use crate::support;
 const NOT_YET: &[&str] = &[
     "go_to_calendar",
     "go_to_mail",
+    "go_to_today",
+    "dismiss_order",
     "calendar_previous",
     "calendar_next",
     "calendar_today",

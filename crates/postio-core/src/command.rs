@@ -212,6 +212,10 @@ commands! {
         target: MessageTarget = MessageTarget::Selection,
         dismissed: bool = true,
     } => "dismiss_marker",
+    DismissOrder {
+        order: postio_model::OrderId = postio_model::OrderId::new(0),
+        dismissed: bool = true,
+    } => "dismiss_order",
     MoreActions => "more_actions",
     ToggleReadingPane => "toggle_reading_pane",
 
@@ -575,6 +579,7 @@ commands! {
     CalendarNext => "calendar_next",
     CalendarToday => "calendar_today",
     GoToMail => "go_to_mail",
+    GoToToday => "go_to_today",
     CalendarDay => "calendar_day",
     CalendarPlan => "calendar_plan",
     CalendarWeek => "calendar_week",

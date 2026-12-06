@@ -75,7 +75,9 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         C::SavedSearch1 | C::SavedSearch2 | C::SavedSearch3 | C::SavedSearch4 => Some(M::Go),
         C::NextScope => Some(M::Go),
         // Its own commands act on a focused row, and a global menu cannot say which person.
-        C::OpenContacts | C::GoToCalendar | C::GoToMail | C::GoToProposals => Some(M::Go),
+        C::OpenContacts | C::GoToCalendar | C::GoToMail | C::GoToToday | C::GoToProposals => {
+            Some(M::Go)
+        }
         C::CalendarDay
         | C::CalendarPlan
         | C::CalendarWeek
@@ -214,6 +216,7 @@ pub fn section_for(command: CommandId) -> Option<MenuSection> {
         | C::Print
         | C::OpenAttachmentOrLink
         | C::DismissMarker
+        | C::DismissOrder
         | C::MoreActions
         | C::ToggleReadingPane
         | C::BackToWords

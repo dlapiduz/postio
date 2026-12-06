@@ -27,6 +27,7 @@ impl App {
             Part::ThreadChip => self.chip_clicked(index),
             Part::ForwardCard => self.forward_card_clicked(index),
             Part::CalendarRow => self.tell(Told::CalendarPoint(index)),
+            Part::TodayRow => self.tell(Told::TodayPoint(u32::try_from(index).unwrap_or(u32::MAX))),
             Part::ProposalButton => self.proposal_click(index),
         }
     }
@@ -40,6 +41,10 @@ impl App {
             done => return done,
         };
         let intent = match self.show_calendar_intent(intent) {
+            Err(intent) => *intent,
+            done => return done,
+        };
+        let intent = match self.show_today_intent(intent) {
             Err(intent) => *intent,
             done => return done,
         };

@@ -48,5 +48,6 @@ pub mod startup;
 pub mod style;
 pub mod thread_bar;
 pub mod thread_popovers;
+pub mod today;
 pub mod verbs;
 pub mod window;

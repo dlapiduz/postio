@@ -49,6 +49,7 @@ pub mod test_corpus;
 pub mod thread;
 pub mod thread_view;
 pub mod threading;
+pub mod today;
 pub mod unsubscribe;
 
 pub use account::{
@@ -89,7 +90,7 @@ pub use message::{
 };
 pub use mime::{ParsedMessage, ParsedPart};
 pub use operation::{Operation, OperationRange, OperationState, OperationTarget};
-pub use order::{Found, Order, OrderEvent, OrderNumber, OrderStatus, Part};
+pub use order::{Found, Order, OrderEvent, OrderNumber, OrderStatus, OrderWords, Part};
 pub use outgoing::{BuiltMessage, CalendarMethod, CalendarPart, OutgoingAttachment};
 pub use scope::{Arrival, FocusScope, LastPlace, ListScope, Reaction, Resumed};
 pub use subject::{is_reply, normalize_subject};

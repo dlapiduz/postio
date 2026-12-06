@@ -149,6 +149,11 @@ impl Req {
             Req::CreateLabel { .. } => "CreateLabel",
             Req::ThreadLabels(_) => "ThreadLabels",
             Req::FocusCounts => "FocusCounts",
+            Req::NeedsYou { .. } => "NeedsYou",
+            Req::TodayWhy(_) => "TodayWhy",
+            Req::TodayOrder(_) => "TodayOrder",
+            Req::OrderReading(_) => "OrderReading",
+            Req::OnTheWay { .. } => "OnTheWay",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -1204,6 +1209,70 @@ impl Client {
             Req::ThreadLabels(threads),
             "labels",
             only!(Resp::ThreadLabels),
+        )
+        .await
+    }
+
+    pub async fn needs_you(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::today::NeedsYou>, StoreError> {
+        self.read(
+            Req::NeedsYou { now },
+            "what needs you",
+            only!(Resp::NeedsYou),
+        )
+        .await
+    }
+
+    pub async fn on_the_way(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::Order>, StoreError> {
+        self.read(
+            Req::OnTheWay { now },
+            "what is on the way",
+            only!(Resp::OnTheWay),
+        )
+        .await
+    }
+
+    /// Asks the model for any message without a cached line; empty with the switch off.
+    pub async fn today_why(
+        &self,
+        messages: Vec<MessageId>,
+    ) -> Result<Vec<(MessageId, postio_model::today::WhyLine)>, StoreError> {
+        self.read(
+            Req::TodayWhy(messages),
+            "why these need you",
+            only!(Resp::TodayWhy),
+        )
+        .await
+    }
+
+    /// The model's order of these messages, most pressing first; empty until it has one, or with
+    /// the switch off.
+    pub async fn today_order(
+        &self,
+        messages: Vec<MessageId>,
+    ) -> Result<Vec<MessageId>, StoreError> {
+        self.read(
+            Req::TodayOrder(messages),
+            "the order of what needs you",
+            only!(Resp::TodayOrder),
+        )
+        .await
+    }
+
+    /// What the model reads in each order's latest mail; reads what is not yet kept.
+    pub async fn order_reading(
+        &self,
+        orders: Vec<(postio_model::OrderId, MessageId)>,
+    ) -> Result<Vec<(postio_model::OrderId, postio_model::OrderWords)>, StoreError> {
+        self.read(
+            Req::OrderReading(orders),
+            "what the orders say",
+            only!(Resp::OrderReading),
         )
         .await
     }
@@ -2439,6 +2508,24 @@ mod tests {
             vec![Req::ThreadLabels(vec![thread])]
         );
         assert_eq!(client.counts().of("ThreadLabels"), 1);
+    }
+
+    #[tokio::test]
+    async fn what_needs_the_person_is_one_request_carrying_the_callers_clock() {
+        let now = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+        let (client, fake) = client(vec![Ok(Resp::NeedsYou(Vec::new()))]);
+        assert_eq!(client.needs_you(now).await, Ok(Vec::new()));
+        assert_eq!(*fake.asked.lock().unwrap(), vec![Req::NeedsYou { now }]);
+        assert_eq!(client.counts().of("NeedsYou"), 1);
+    }
+
+    #[tokio::test]
+    async fn what_is_on_the_way_is_one_request_carrying_the_callers_clock() {
+        let now = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+        let (client, fake) = client(vec![Ok(Resp::OnTheWay(Vec::new()))]);
+        assert_eq!(client.on_the_way(now).await, Ok(Vec::new()));
+        assert_eq!(*fake.asked.lock().unwrap(), vec![Req::OnTheWay { now }]);
+        assert_eq!(client.counts().of("OnTheWay"), 1);
     }
 
     #[tokio::test]

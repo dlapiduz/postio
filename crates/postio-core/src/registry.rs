@@ -746,6 +746,15 @@ static SPECS: &[CommandSpec] = &[
         ..BASE
     },
     CommandSpec {
+        id: CommandId::DismissOrder,
+        title: "Dismiss order",
+        default_binding: "=",
+        contexts: ctx(MESSAGE_SURFACES),
+        recovery: Recovery::Undo,
+        requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
         id: CommandId::MoreActions,
         title: "More actions",
         default_binding: ".",
@@ -2623,6 +2632,15 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+1",
         contexts: ctx(SECTIONED),
         requires: FOCUS_GRAPHICAL_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::GoToToday,
+        title: "Today",
+        default_binding: "g y",
+        alternate_bindings: &["mod+3"],
+        contexts: ctx(SECTIONED),
+        requires: FOCUS_MAIL,
         ..BASE
     },
     CommandSpec {

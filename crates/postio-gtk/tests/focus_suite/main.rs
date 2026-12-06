@@ -116,6 +116,7 @@ mod support;
 mod surfaced;
 mod threads;
 mod times;
+mod today;
 mod treatments;
 mod unsubscribe;
 mod view_source;
@@ -331,6 +332,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
+    ),
+    (
+        "today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail",
+        today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail as fn(),
     ),
     (
         "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",
@@ -889,6 +894,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "marker_card::a_notice_s_card_draws_its_chip_in_the_secondary_ink",
         marker_card::a_notice_s_card_draws_its_chip_in_the_secondary_ink as fn(),
+    ),
+    (
+        "marker_card::a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker",
+        marker_card::a_passage_the_model_quotes_is_highlighted_in_a_message_with_no_marker as fn(),
     ),
     (
         "marker_card::the_card_dismisses_its_marker",

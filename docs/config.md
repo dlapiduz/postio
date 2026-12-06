@@ -144,9 +144,9 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 
 One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
-**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are counted on the calendar, not as 24-hour spans, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap, and a time they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
+**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap; one they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
 
-A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, a rule with no query, an empty query or one the search language cannot read, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
+A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, an empty or unreadable query, an unknown cadence, and a day or time that does not fit.
 
 ## `[focus.model]`
 
@@ -157,6 +157,9 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `needs_action` | boolean | `true` | Mark questions and to-dos with the model; the detector answers when it cannot. |
 | `digest_summary` | boolean | `true` | Have the model summarise each digest, every statement citing its mail. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `today_why` | boolean | `true` | Say why a row waits on you. |
+| `today_order` | boolean | `false` | Order Needs you. |
+| `orders` | boolean | `false` | Read orders' arrival and items. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
@@ -164,7 +167,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. It uses the model you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section naming no usable model is reported and unused.
 
 ## `[focus.vault]`
 
@@ -174,7 +177,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, relative to the vault and inside it. |
 | `projects` | string | `unset` | A folder of project notes, relative to the vault and inside it, besides the notes whose frontmatter says `type: project`. |
 
-Where Focus captures a message as a task or a note. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder on this computer, or a note or folder named outside it, is reported, and nothing is captured until it is fixed.
+Where Focus captures a message as a task or a note. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder here, or a note named outside it, is reported, and nothing is captured.
 
 ## `[signatures]`
 

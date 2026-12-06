@@ -876,13 +876,40 @@ CREATE TABLE message_embeddings (
     },
     Migration {
         from: stamp(0xd2ca_3758),
-        to: FINGERPRINT,
+        to: stamp(0x396e_70f0),
         statements: "
 CREATE TABLE filing_model_queue (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     queued_at   INTEGER NOT NULL
 );
 CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
+",
+    },
+    Migration {
+        from: stamp(0x396e_70f0),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE today_why (
+    message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model        TEXT    NOT NULL,
+    why          TEXT    NOT NULL,
+    quote        TEXT    NOT NULL,
+    PRIMARY KEY (message_id, model)
+);
+CREATE TABLE today_order (
+    model     TEXT NOT NULL,
+    signature TEXT NOT NULL,
+    ranking   TEXT NOT NULL,
+    PRIMARY KEY (model, signature)
+);
+CREATE TABLE order_reading (
+    order_id   INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    message_id INTEGER NOT NULL,
+    model      TEXT    NOT NULL,
+    arrival    TEXT    NOT NULL,
+    items      TEXT    NOT NULL,
+    PRIMARY KEY (order_id, message_id, model)
+);
 ",
     },
 ];
@@ -2425,7 +2452,9 @@ END;
     include_str!("schema/footprint.sql"),
     include_str!("schema/calendar.sql"),
     include_str!("schema/signatures.sql"),
-    include_str!("schema/orders.sql")
+    include_str!("schema/orders.sql"),
+    include_str!("schema/today_why.sql"),
+    include_str!("schema/today_cache.sql")
 );
 
 #[cfg(test)]

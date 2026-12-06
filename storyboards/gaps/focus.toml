@@ -218,3 +218,8 @@ reason  = "an empty draft has no recipient: nothing is sent, and nothing is said
 command = "settings"
 context = "composer"
 reason  = "bound, and the composer's dialog has no arm for it; Focus has no settings surface yet"
+
+[[gap]]
+command = "dismiss_order"
+context = "list"
+reason  = "acts on an order row in Today; the list has no order"
