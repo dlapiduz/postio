@@ -1507,7 +1507,7 @@ impl OpenMessage {
                     if current.get() != generation {
                         return;
                     }
-                    let open: Rc<dyn Fn(MessageId, &str)> = Rc::new(move |message, subject| {
+                    let open: crate::earlier::Open = Rc::new(move |message, subject| {
                         if let Some(page) = weak.upgrade() {
                             page.open_other(message, subject);
                         }

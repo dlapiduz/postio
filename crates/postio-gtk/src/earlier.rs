@@ -4,7 +4,9 @@ use gtk::prelude::*;
 use postio_model::MessageId;
 use postio_ui::earlier::EarlierView;
 
-pub fn section(view: &EarlierView, open: Rc<dyn Fn(MessageId, &str)>) -> gtk::Box {
+pub type Open = Rc<dyn Fn(MessageId, &str)>;
+
+pub fn section(view: &EarlierView, open: Open) -> gtk::Box {
     let section = gtk::Box::new(
         gtk::Orientation::Vertical,
         postio_widgets::widgets::space::S1,
