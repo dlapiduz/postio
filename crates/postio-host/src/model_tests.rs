@@ -823,6 +823,109 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
     );
 }
 
+fn summarising_attachments(attachment_summary: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\n\
+         attachment_summary = {attachment_summary}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+const TERMS: &str = "The term is twelve months from 1 March.";
+
+fn a_lease(world: &World) -> postio_model::AttachmentId {
+    letter_from_tove(world, saturday_noon(), "The lease.", |message| {
+        let mut lease = postio_model::Attachment::new(
+            postio_model::MessageId::UNASSIGNED,
+            "application/pdf",
+            9,
+        );
+        lease.filename = Some("lease.pdf".to_owned());
+        lease.part_id = Some("2".to_owned());
+        message.attachments.push(lease);
+    });
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+        let id = postio_storage::sql::all(&connection, "SELECT id FROM attachments", (), |row| {
+            use postio_storage::sql::RowExt as _;
+            Ok(postio_model::AttachmentId::new(row.col(0)?))
+        })
+        .await
+        .expect("its parts")[0];
+        let read = postio_extract::Extracted {
+            units: vec![
+                postio_extract::Unit {
+                    location: postio_extract::Location::Page(1),
+                    text: "Lease agreement between Ada Norwood and Harbor Court Ltd.".to_owned(),
+                },
+                postio_extract::Unit {
+                    location: postio_extract::Location::Page(3),
+                    text: TERMS.to_owned(),
+                },
+            ],
+            outcome: postio_extract::Outcome::Complete,
+        };
+        postio_index::index::index_attachment_text(&connection, id, &read)
+            .await
+            .expect("indexed");
+        id
+    })
+}
+
+#[test]
+fn whats_in_this_attachment_keeps_only_statements_that_resolve_and_names_their_page() {
+    let world = World::new();
+    let lease = a_lease(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        serde_json::json!({ "statements": [
+            { "text": "It runs for a year.", "passage": 2, "excerpt": "twelve months from 1 March" },
+            { "text": "Invented.", "passage": 2, "excerpt": "free parking" },
+        ] })
+        .to_string(),
+    ));
+    focus_with(&world, summarising_attachments(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let summary = world
+        .rt
+        .block_on(client.attachment_summary(lease))
+        .expect("a read")
+        .expect("a summary");
+
+    assert_eq!(summary.statements.len(), 1);
+    assert_eq!(summary.statements[0].place, "Page 3");
+    assert!(runtime.requests()[0].data().contains("[2] Page 3"));
+}
+
+#[test]
+fn with_its_switch_off_or_no_model_nothing_is_summarised_and_nothing_connects() {
+    for config in [FocusConfig::default(), summarising_attachments(false)] {
+        let world = World::new();
+        let lease = a_lease(&world);
+        let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+        focus_with(&world, config, &runtime);
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        assert_eq!(
+            world
+                .rt
+                .block_on(client.attachment_summary(lease))
+                .expect("a read"),
+            None
+        );
+        assert_eq!(runtime.connections(), 0);
+    }
+}
+
 fn seeing(vision: bool, image_description: bool) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-vision-model\"\n\

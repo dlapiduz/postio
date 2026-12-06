@@ -350,6 +350,20 @@ pub fn nothing_to_describe(name: &str) -> String {
     format!("Nothing to say about {name}")
 }
 
+pub const WHATS_IN_IT: &str = "What's in it?";
+
+pub fn whats_in(name: &str) -> String {
+    format!("What's in {name}")
+}
+
+pub fn reading(name: &str) -> String {
+    format!("Reading {name}\u{2026}")
+}
+
+pub fn nothing_to_say(name: &str) -> String {
+    format!("Nothing to say about {name}")
+}
+
 pub fn saved(name: &str) -> String {
     format!("Saved {name}")
 }

@@ -103,6 +103,10 @@ pub enum Input {
         name: String,
         found: Result<Option<String>, String>,
     },
+    Summarised {
+        name: String,
+        found: Result<Option<postio_model::summary::AttachmentSummary>, String>,
+    },
     Source {
         message: postio_model::MessageId,
         view: Result<postio_ui::source::SourceView, String>,
@@ -172,6 +176,10 @@ pub enum Effect {
         body: String,
     },
     Describe {
+        attachment: postio_model::ids::AttachmentId,
+        name: String,
+    },
+    Summarise {
         attachment: postio_model::ids::AttachmentId,
         name: String,
     },
@@ -1017,8 +1025,10 @@ impl App {
         &mut self,
         part: postio_model::Attachment,
         describes: bool,
+        summaries: bool,
     ) {
         self.features.describe_images = describes;
+        self.features.attachment_summary = summaries;
         if let Some(reading) = self.reading.as_mut() {
             reading.shown.parts.push(part);
         }
@@ -1260,6 +1270,15 @@ impl App {
         });
         self.focus = Focus::Palette;
         vec![Effect::Redraw]
+    }
+
+    pub fn model_choice(&self) -> postio_config::ModelChoice {
+        self.features
+            .section
+            .0
+            .model
+            .as_ref()
+            .map_or(postio_config::ModelChoice::None, |model| model.choice())
     }
 
     pub fn filtering(&self) -> (bool, Option<u32>) {
@@ -2951,6 +2970,7 @@ pub fn update(app: &mut App, input: Input) -> Vec<Effect> {
             Err(reason) => app.say(&reason),
         },
         Input::Described { name, found } => app.described(&name, found.ok().flatten()),
+        Input::Summarised { name, found } => app.summarised(&name, found.ok().flatten()),
         Input::ListMail { name, found, .. } => app.confirm_unsubscribed(&name, found.ok()),
         Input::Addressed {
             message,

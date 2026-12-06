@@ -27,6 +27,7 @@ pub struct Features {
     pub capture: bool,
     pub like_this: bool,
     pub describe_images: bool,
+    pub attachment_summary: bool,
     pub section: Section,
 }
 

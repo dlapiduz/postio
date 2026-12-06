@@ -224,6 +224,7 @@ impl Req {
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
             Req::DescribeImage(_) => "DescribeImage",
+            Req::AttachmentSummary(_) => "AttachmentSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
@@ -2128,6 +2129,18 @@ impl Client {
             Req::DescribeImage(attachment),
             "a description of an image",
             only!(Resp::ImageDescription),
+        )
+        .await
+    }
+
+    pub async fn attachment_summary(
+        &self,
+        attachment: postio_model::ids::AttachmentId,
+    ) -> Result<Option<postio_model::summary::AttachmentSummary>, StoreError> {
+        self.read(
+            Req::AttachmentSummary(attachment),
+            "what is in an attachment",
+            only!(Resp::AttachmentSummary),
         )
         .await
     }

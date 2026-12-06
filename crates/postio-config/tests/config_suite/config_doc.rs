@@ -322,6 +322,12 @@ const ENTRIES: &[Entry] = &[
         description: "The runtime's model takes images.",
     },
     Entry {
+        path: "focus.model.attachment_summary",
+        kind: "boolean",
+        default: "true",
+        description: "Offer \"What's in this attachment\", a summary with page references.",
+    },
+    Entry {
         path: "focus.model.embedding_model",
         kind: "string",
         default: "none",
@@ -332,6 +338,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "Read the words in images and scanned PDFs, for search.",
+    },
+    Entry {
+        path: "focus.model.transcription",
+        kind: "boolean",
+        default: "false",
+        description: "Hear voice messages and audio attachments, for search.",
     },
     Entry {
         path: "focus.model.filing",
@@ -416,7 +428,9 @@ digest_summary = true
 like_this = true
 image_description = true
 vision = false
+attachment_summary = true
 text_recognition = false
+transcription = false
 
 [focus.vault]
 path = \"~/Notes\"

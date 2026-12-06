@@ -58,7 +58,7 @@ maintainer's decision (FR-071).
 - [x] T007 [P] `scripts/checks/check-system-model-stays-local.py`: the build
   fails if `macos/Sources` names Private Cloud Compute or declares a `Tool`
   (FR-052, FR-053).
-- [ ] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
+- [x] T008 Settings: "This Mac's model (Apple Intelligence)" beside the
   person's own runtime, writing `endpoint = "system"`, with US6's notices
   (FR-050, FR-055).
 
@@ -140,7 +140,7 @@ maintainer's decision (FR-071).
 
 ## Slice B: reply suggestion (US2; FR-021; waits on spec 015)
 
-- [ ] T032 `postio-ai`: `ReplySuggester` (R4).
+- [x] T032 `postio-ai`: `ReplySuggester` (R4).
 - [ ] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
   step, never saved or synced before `Tab`.
 
@@ -160,7 +160,9 @@ maintainer's decision (FR-071).
   as units with a page). Done: the `SystemReader` seam, `SystemReaderFfi`,
   the indexer, the `text_recognition` switch and source-marked text
   (FR-065). Left: `SystemReading` conforming to `SystemReaderFfi`.
-- [ ] T039 "What's in this attachment": a summary with page references.
+- [x] T039 "What's in this attachment": a summary with page references.
+  Done: `AttachmentSummariser` (D4), the request, its switch, `W` in the
+  terminal's attachment menu and a button in GTK's chooser. Left: the Mac's drawing.
 - [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
@@ -168,6 +170,9 @@ maintainer's decision (FR-071).
   and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
   (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
+  Done: the Rust half, audio read through the `SystemReader` seam as
+  `Transcript` units behind `[focus.model] transcription`. Left: the Mac's
+  Speech reader conforming, which tells an audio file by its type.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070). Done: the shared part (`Question` carries an image, `Client` sends it
   to a runtime that takes images, `SystemModelFfi.ask_with_image`, `describe_image`,

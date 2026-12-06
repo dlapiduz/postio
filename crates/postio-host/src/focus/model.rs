@@ -100,6 +100,7 @@ impl Models {
             ModelFeature::DigestSummary
             | ModelFeature::LikeThis
             | ModelFeature::ImageDescription => None,
+            ModelFeature::AttachmentSummary => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())

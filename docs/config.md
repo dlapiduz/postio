@@ -115,7 +115,9 @@ digest_summary = true
 like_this = true
 image_description = true
 vision = false
+attachment_summary = true
 text_recognition = false
+transcription = false
 
 [focus.vault]
 path = "~/Notes"
@@ -160,8 +162,10 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `image_description` | boolean | `true` | Offer a description of an image attachment. |
 | `vision` | boolean | `false` | The runtime's model takes images. |
+| `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.

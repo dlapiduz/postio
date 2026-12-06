@@ -841,6 +841,17 @@ fn perform(
                     let _ = inputs.send(Input::Described { name, found }).await;
                 });
             }
+            Effect::Summarise { attachment, name } => {
+                let client = client.clone();
+                let inputs = inputs.clone();
+                tokio::spawn(async move {
+                    let found = client
+                        .attachment_summary(attachment)
+                        .await
+                        .map_err(|error| error.message().to_owned());
+                    let _ = inputs.send(Input::Summarised { name, found }).await;
+                });
+            }
             Effect::SavePart {
                 message,
                 attachment,

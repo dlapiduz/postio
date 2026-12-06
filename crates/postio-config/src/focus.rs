@@ -349,6 +349,10 @@ impl FocusConfig {
         self.model.as_ref().is_some_and(|model| model.vision)
     }
 
+    pub fn transcription(&self) -> bool {
+        self.model.as_ref().is_some_and(|model| model.transcription)
+    }
+
     /// Reading it connects to nothing and looks nothing up.
     pub fn model_for(
         &self,

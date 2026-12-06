@@ -6,7 +6,8 @@ import NaturalLanguage
 public enum SystemEmbedding {
     public struct Vector: Equatable, Sendable {
         public let values: [Float]
-        /// The language's embedding and its revision, so a new revision recomputes what it wrote.
+        /// `macos<major>-sentence-<language>`: a new macOS recomputes what an older one wrote, and
+        /// vectors are compared only within one language.
         public let model: String
     }
 
@@ -19,8 +20,8 @@ public enum SystemEmbedding {
         else {
             return nil
         }
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
         return Vector(
-            values: vector.map(Float.init),
-            model: "macos-sentence-\(language.rawValue)-\(embedding.revision)")
+            values: vector.map(Float.init), model: "macos\(major)-sentence-\(language.rawValue)")
     }
 }

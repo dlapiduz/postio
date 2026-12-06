@@ -778,6 +778,49 @@ mod tests {
     }
 
     #[test]
+    fn the_model_section_offers_none_and_your_own_runtime_and_never_the_macs() {
+        use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
+        let mut app = with_places((200, 30));
+        let config = postio_config::Config::from_toml_str(
+            "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"llama\"\n",
+        )
+        .expect("a config");
+        let accounts = app.accounts().to_vec();
+        update(
+            &mut app,
+            Input::Places(crate::places::Places {
+                accounts,
+                features: crate::config_file::Read::of(&config).features,
+                ..Default::default()
+            }),
+        );
+        update(
+            &mut app,
+            Input::Key(KeyEvent::new(KeyCode::Char(','), KeyModifiers::ALT)),
+        );
+        while app.settings().expect("open").current() != postio_ui::settings::Section::Model {
+            update(
+                &mut app,
+                Input::Key(KeyEvent::new(KeyCode::Down, KeyModifiers::NONE)),
+            );
+        }
+        let screen = screen(200, 30, &app);
+        for wanted in [
+            "None",
+            "\u{25cf} Your own runtime",
+            "http://127.0.0.1:11434/v1",
+            "llama",
+            "Lives in config.toml, [focus.model]",
+        ] {
+            assert!(screen.contains(wanted), "{wanted} missing:\n{screen}");
+        }
+        assert!(
+            !screen.contains("This Mac's model (Apple"),
+            "the terminal cannot reach it:\n{screen}"
+        );
+    }
+
+    #[test]
     fn the_privacy_section_shows_what_left_this_machine() {
         use crossterm::event::{KeyCode, KeyEvent, KeyModifiers};
         let mut app = with_places((160, 30));
