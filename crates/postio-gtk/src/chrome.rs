@@ -58,7 +58,7 @@ pub struct Chrome {
     proposals_label: gtk::Label,
     proposals_key: gtk::Box,
     handler: RefCell<Option<Handler>>,
-    sections: [(CommandId, gtk::Button); 2],
+    sections: [(CommandId, gtk::Button); 3],
 }
 
 fn caps_for(holder: &gtk::Box, keymap: &Keymap, command: CommandId) {
@@ -153,13 +153,19 @@ impl Chrome {
                 "Calendar",
                 "x-office-calendar-symbolic",
             ),
+            (CommandId::GoToToday, "Today", "appointment-soon-symbolic"),
         ]
         .map(|(command, label, icon)| {
-            let content = adw::ButtonContent::builder()
-                .label(label)
-                .icon_name(icon)
-                .build();
-            let button = gtk::Button::builder().child(&content).build();
+            let button = if command == CommandId::GoToToday {
+                postio_widgets::widgets::button::icon_button(icon, label)
+            } else {
+                let content = adw::ButtonContent::builder()
+                    .label(label)
+                    .icon_name(icon)
+                    .build();
+                gtk::Button::builder().child(&content).build()
+            };
+            button.update_property(&[gtk::accessible::Property::Label(label)]);
             button.add_css_class("focus-section");
             button.set_widget_name(label);
             (command, button)
@@ -372,7 +378,7 @@ impl Chrome {
                 }
             });
         }
-        chrome.show_section(false);
+        chrome.show_section(postio_focus::Section::Mail);
         let weak = Rc::downgrade(&chrome);
         has_action.connect_clicked(move |_| {
             if let Some(chrome) = weak.upgrade() {
@@ -382,8 +388,14 @@ impl Chrome {
         chrome
     }
 
-    pub fn show_section(&self, calendar: bool) {
-        for ((_, widget), on) in self.sections.iter().zip([!calendar, calendar]) {
+    pub fn show_section(&self, section: postio_focus::Section) {
+        use postio_focus::Section;
+        let on = [
+            section == Section::Mail,
+            section == Section::Calendar,
+            section == Section::Today,
+        ];
+        for ((_, widget), on) in self.sections.iter().zip(on) {
             if on {
                 widget.add_css_class("focus-section-active");
             } else {
@@ -484,6 +496,13 @@ impl Chrome {
             let tip = match &tab.key {
                 Some(key) => format!("{} ({})", tab.label, hints::shortcut(key)),
                 None => tab.label.clone(),
+            };
+            button.set_tooltip_text(Some(&tip));
+        }
+        if let Some((_, button)) = self.sections.last() {
+            let tip = match hints::key(keymap, CommandId::GoToToday) {
+                Some(key) => format!("Today ({})", hints::shortcut(&key)),
+                None => "Today".to_owned(),
             };
             button.set_tooltip_text(Some(&tip));
         }

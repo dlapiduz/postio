@@ -115,6 +115,7 @@ mod support;
 mod surfaced;
 mod threads;
 mod times;
+mod today;
 mod treatments;
 mod unsubscribe;
 mod view_source;
@@ -330,6 +331,10 @@ const CASES: &[(&str, fn())] = &[
     (
         "calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back",
         calendar::hash_deletes_the_ringed_event_and_undo_brings_it_back as fn(),
+    ),
+    (
+        "today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail",
+        today::mod_3_shows_today_with_its_parts_and_escape_goes_back_to_mail as fn(),
     ),
     (
         "calendar::g_e_opens_plan_on_the_next_event_and_return_and_escape_walk_back_home",

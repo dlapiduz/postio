@@ -42,9 +42,9 @@ the maintainer chooses them.
 - [x] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
   row verbs reusing Mail's commands.
 - [x] T008 `postio-ui`: `today.rs`: rows, parts, empty states, strings.
-- [ ] T009 GTK: the third view in the switcher, and the surface.
+- [x] T009 GTK: the third view in the switcher, and the surface.
 - [ ] T010 Mac: the third toolbar segment, and the surface.
-- [ ] T011 Terminal: the `g y` mode.
+- [x] T011 Terminal: the `g y` mode.
 
 ## Slice C: On the way (US2)
 

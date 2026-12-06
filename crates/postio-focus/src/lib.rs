@@ -145,6 +145,7 @@ pub enum Input {
     /// Where the list goes back to after an undo brings rows in above.
     AtTop(bool),
     Point(u32),
+    TodayPoint(u32),
     Pick {
         position: u32,
         range: bool,
@@ -1770,6 +1771,10 @@ impl FocusController {
             }
             Input::Keymap(keymap) => {
                 let steps = self.set_keymap(keymap);
+                self.effects(steps)
+            }
+            Input::TodayPoint(index) => {
+                let steps = self.today_point(index);
                 self.effects(steps)
             }
             Input::FilteredPoint(index) => {

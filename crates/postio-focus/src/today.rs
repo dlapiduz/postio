@@ -256,6 +256,15 @@ impl FocusController {
         }
     }
 
+    pub(crate) fn today_point(&mut self, index: u32) -> Vec<Step> {
+        let total = self.today_rows();
+        match self.today.as_mut() {
+            Some(today) if (index as usize) < total => today.position = Some(index as usize),
+            _ => return Vec::new(),
+        }
+        self.draw_today()
+    }
+
     fn today_step(&mut self, by: i64, total: i64) -> Vec<Step> {
         let Some(today) = self.today.as_mut() else {
             return Vec::new();

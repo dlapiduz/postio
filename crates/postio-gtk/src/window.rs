@@ -67,6 +67,7 @@ const CONTACTS_IO_DIALOG: &str = "focus-contacts-io";
 
 const CONTACTS: &str = "contacts";
 const CALENDAR: &str = "calendar";
+const TODAY: &str = "today";
 const RESULTS: &str = "results";
 const MAIL: &str = "mail";
 const LIST: &str = "list";
@@ -178,6 +179,7 @@ mod imp {
         pub told_shown: Cell<Option<MessageId>>,
         pub adding_account: RefCell<Option<adw::Dialog>>,
         pub in_calendar: Cell<bool>,
+        pub today: RefCell<Option<Rc<crate::today::TodayView>>>,
         pub start_syncing: RefCell<Option<Rc<dyn Fn()>>>,
         pub settings: RefCell<Option<Rc<crate::settings::Settings>>>,
         pub settings_seams: RefCell<Option<crate::settings::Seams>>,
@@ -280,6 +282,7 @@ mod imp {
                 told_shown: Cell::default(),
                 adding_account: RefCell::default(),
                 in_calendar: Cell::default(),
+                today: RefCell::default(),
                 start_syncing: RefCell::default(),
                 settings: RefCell::default(),
                 settings_seams: RefCell::default(),
@@ -1042,7 +1045,7 @@ impl FocusWindow {
             }
             SurfaceKind::Filtered => self.hide_filtered(),
             SurfaceKind::Contacts => self.show_mail(),
-            SurfaceKind::Calendar => self.show_mail(),
+            SurfaceKind::Calendar | SurfaceKind::Today => self.show_mail(),
             SurfaceKind::ContactPopover => self.close_contact_popover(),
             SurfaceKind::Composer => {
                 if let Some(compose) = self
@@ -1924,6 +1927,7 @@ impl FocusWindow {
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
             | CommandId::GoToCalendar
+            | CommandId::GoToToday
             | CommandId::CalendarPrevious
             | CommandId::CalendarNext
             | CommandId::CalendarToday => {
@@ -2361,12 +2365,13 @@ impl FocusWindow {
             }
             Intent::Calendar(view) => self.show_calendar(view),
             Intent::CalendarScreen(screen) => self.show_calendar_screen(screen),
+            Intent::Today(screen) => self.show_today(screen),
             Intent::Section(section) => {
                 self.imp()
                     .in_calendar
                     .set(*section == postio_focus::Section::Calendar);
                 if let Some(chrome) = self.imp().chrome.borrow().as_ref() {
-                    chrome.show_section(*section == postio_focus::Section::Calendar);
+                    chrome.show_section(*section);
                 }
             }
             Intent::CalendarWindow(open) => self.calendar_window(*open),
@@ -4413,6 +4418,39 @@ impl FocusWindow {
         if imp.body.visible_child_name().as_deref() != Some(CALENDAR) {
             imp.body.set_visible_child_name(CALENDAR);
             view.focus_list();
+        }
+    }
+
+    pub fn today(&self) -> Option<Rc<crate::today::TodayView>> {
+        let imp = self.imp();
+        if imp.body.visible_child_name().as_deref() != Some(TODAY) {
+            return None;
+        }
+        imp.today.borrow().clone()
+    }
+
+    fn show_today(&self, screen: &postio_ui::today::TodayScreen) {
+        let imp = self.imp();
+        let view = imp.today.borrow().clone();
+        let view = view.unwrap_or_else(|| {
+            let view = crate::today::TodayView::new(Rc::new(glib::clone!(
+                #[weak(rename_to = window)]
+                self,
+                move |place| {
+                    if let Some(pane) = window.pane() {
+                        pane.feed().input(postio_focus::Input::TodayPoint(place));
+                    }
+                    window.press_command(CommandId::OpenMessage);
+                }
+            )));
+            imp.body.add_named(view.widget(), Some(TODAY));
+            imp.today.replace(Some(Rc::clone(&view)));
+            view
+        });
+        view.show(screen);
+        if imp.body.visible_child_name().as_deref() != Some(TODAY) {
+            imp.body.set_visible_child_name(TODAY);
+            view.focus();
         }
     }
 
@@ -6875,6 +6913,8 @@ impl FocusWindow {
             View::Filtered
         } else if bar.is_some() {
             View::Search
+        } else if self.today().is_some() {
+            View::Today
         } else if self.calendar().is_some() {
             View::Calendar
         } else {

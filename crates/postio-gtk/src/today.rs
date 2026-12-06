@@ -1,0 +1,127 @@
+use std::cell::RefCell;
+use std::rc::Rc;
+
+use gtk::prelude::*;
+use postio_ui::today::{TodayPart, TodayRow, TodayScreen};
+
+type Point = Rc<dyn Fn(u32)>;
+
+pub struct TodayView {
+    root: gtk::ScrolledWindow,
+    content: gtk::Box,
+    point: Point,
+    rows: RefCell<Vec<gtk::Widget>>,
+}
+
+impl TodayView {
+    pub fn new(point: Point) -> Rc<Self> {
+        let content = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        content.add_css_class("focus-today");
+        content.set_halign(gtk::Align::Center);
+        content.set_width_request(640);
+        let root = gtk::ScrolledWindow::new();
+        root.set_child(Some(&content));
+        root.set_hexpand(true);
+        root.set_vexpand(true);
+        root.set_focusable(true);
+        root.set_widget_name("today");
+        root.update_property(&[gtk::accessible::Property::Label("Today")]);
+        Rc::new(TodayView {
+            root,
+            content,
+            point,
+            rows: RefCell::new(Vec::new()),
+        })
+    }
+
+    pub fn widget(&self) -> &gtk::ScrolledWindow {
+        &self.root
+    }
+
+    pub fn said(&self) -> Vec<String> {
+        fn words(widget: &gtk::Widget, out: &mut Vec<String>) {
+            if let Some(label) = widget.downcast_ref::<gtk::Label>() {
+                out.push(label.text().to_string());
+            }
+            let mut child = widget.first_child();
+            while let Some(next) = child {
+                words(&next, out);
+                child = next.next_sibling();
+            }
+        }
+        let mut said = Vec::new();
+        words(self.content.upcast_ref(), &mut said);
+        said
+    }
+
+    pub fn focus(&self) {
+        self.root.grab_focus();
+    }
+
+    pub fn show(self: &Rc<Self>, screen: &TodayScreen) {
+        while let Some(child) = self.content.first_child() {
+            self.content.remove(&child);
+        }
+        self.rows.borrow_mut().clear();
+        let mut place = 0u32;
+        for part in &screen.parts {
+            self.content.append(&heading(part));
+            if part.rows.is_empty() {
+                if screen.loaded {
+                    let empty = gtk::Label::new(Some(part.empty));
+                    empty.add_css_class("focus-today-empty");
+                    empty.set_xalign(0.0);
+                    self.content.append(&empty);
+                }
+                continue;
+            }
+            for row in &part.rows {
+                let widget = self.row(row, place);
+                self.content.append(&widget);
+                self.rows.borrow_mut().push(widget.upcast());
+                place += 1;
+            }
+        }
+    }
+
+    fn row(self: &Rc<Self>, row: &TodayRow, place: u32) -> gtk::Box {
+        let line = gtk::Box::new(gtk::Orientation::Vertical, 0);
+        line.add_css_class("focus-today-row");
+        if row.cursor {
+            line.add_css_class("focus-today-cursor");
+        }
+        let title = gtk::Label::new(Some(&row.title));
+        title.add_css_class("focus-today-title");
+        title.set_xalign(0.0);
+        title.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        line.append(&title);
+        let detail = if row.mark.is_empty() {
+            row.detail.clone()
+        } else {
+            format!("{} · {}", row.mark, row.detail)
+        };
+        let detail = gtk::Label::new(Some(&detail));
+        detail.add_css_class("focus-today-detail");
+        detail.set_xalign(0.0);
+        detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
+        line.append(&detail);
+        line.update_property(&[gtk::accessible::Property::Label(&format!(
+            "{}, {}",
+            row.title,
+            detail.text()
+        ))]);
+        let click = gtk::GestureClick::new();
+        let point = Rc::clone(&self.point);
+        click.connect_pressed(move |_, _, _, _| point(place));
+        line.add_controller(click);
+        line
+    }
+}
+
+fn heading(part: &TodayPart) -> gtk::Label {
+    let heading = gtk::Label::new(Some(part.kind.title()));
+    heading.add_css_class("focus-today-heading");
+    heading.set_xalign(0.0);
+    heading.set_accessible_role(gtk::AccessibleRole::Heading);
+    heading
+}

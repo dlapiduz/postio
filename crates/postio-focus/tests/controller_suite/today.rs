@@ -342,3 +342,15 @@ fn a_new_day_reads_again_without_a_restart() {
     let rolled = focus.handle(Input::ClockTick(at));
     assert!(asked_today(&rolled).is_some(), "{rolled:?}");
 }
+
+#[test]
+fn pointing_at_a_row_moves_the_ring_there() {
+    let (mut focus, _) = opened_with(vec![
+        mail(1, MarkerKind::Question, 0),
+        mail(2, MarkerKind::Question, 0),
+    ]);
+    let pointed = drawn(&focus.handle_on(Input::TodayPoint(1), &NoRows)).expect("redrawn");
+    assert_eq!(ringed(&pointed).as_deref(), Some("Subject 2"));
+    let past = focus.handle_on(Input::TodayPoint(9), &NoRows);
+    assert!(drawn(&past).is_none());
+}
