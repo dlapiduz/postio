@@ -276,7 +276,7 @@ const ENTRIES: &[Entry] = &[
         default: "none (required)",
         description: "Where the model runs, on this computer only: \
                        `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or \
+                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
                        `system`, the operating system's model. Anything else is refused.",
     },
     Entry {
@@ -289,15 +289,13 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Ask the model which mail asks a question or sets a to-do; the \
-                       detector answers when it does not.",
+        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model write each digest's summary, citing the mail each \
-                       statement came from.",
+        description: "Have the model summarise each digest, every statement citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
@@ -315,7 +313,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.today_order",
         kind: "boolean",
         default: "false",
-        description: "Order Needs you, once measured.",
+        description: "Order Needs you.",
     },
     Entry {
         path: "focus.model.orders",
@@ -340,6 +338,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "false",
         description: "Read the words in images and scanned PDFs, for search.",
+    },
+    Entry {
+        path: "focus.model.filing",
+        kind: "boolean",
+        default: "false",
+        description: "File new mail no rule decides; unsure mail stays put.",
     },
     Entry {
         path: "focus.vault.path",

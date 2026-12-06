@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use postio_ai::{
-    Client, Embedder, Model, NeedsActionModel, OrderReader, System, SystemModel, Transport,
+    Client, Embedder, FilingModel, Model, NeedsActionModel, OrderReader, System, SystemModel,
+    Transport,
 };
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
@@ -88,14 +89,17 @@ impl Models {
             .system
             .as_ref()
             .filter(|system| system.is_available())?;
-        // Markers land on mail nobody pointed at, so the detector keeps writing them until this
-        // model has been measured against it on this system.
+        // Markers and filing act on mail nobody pointed at, so the path without the model keeps
+        // doing it until this model has been measured against that path on this system.
         let measured = match feature {
             ModelFeature::NeedsAction => Some("needs_action"),
+            ModelFeature::Filing => Some("filing"),
             ModelFeature::TodayOrder => Some("today_order"),
             _ => None,
         };
-        if measured.is_some_and(|name| !postio_ai::evaluation::passed(name, &provided.identity())) {
+        if let Some(feature) = measured
+            && !postio_ai::evaluation::passed(feature, &provided.identity())
+        {
             return None;
         }
         let mut asked = self.asked_of_system.lock().expect("never poisoned");
@@ -108,6 +112,11 @@ impl Models {
     pub(crate) fn order_reader(&self, config: &FocusConfig) -> Option<Arc<OrderReader>> {
         self.client(config, ModelFeature::Orders)
             .map(|client| Arc::new(OrderReader::new(client)))
+    }
+
+    pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {
+        self.client(config, ModelFeature::Filing)
+            .map(|model| Arc::new(FilingModel::new(model)))
     }
 
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
