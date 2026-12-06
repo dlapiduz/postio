@@ -30,10 +30,11 @@ pub enum Seed {
     Proposal,
     FirstSync,
     LeftInFlagged,
+    Watched,
 }
 
 impl Seed {
-    pub const ALL: [Seed; 17] = [
+    pub const ALL: [Seed; 18] = [
         Seed::Small,
         Seed::Empty,
         Seed::LongNewsletter,
@@ -51,6 +52,7 @@ impl Seed {
         Seed::Proposal,
         Seed::FirstSync,
         Seed::LeftInFlagged,
+        Seed::Watched,
     ];
 
     pub fn id(self) -> &'static str {
@@ -72,6 +74,7 @@ impl Seed {
             Seed::Proposal => "proposal",
             Seed::FirstSync => "first-sync",
             Seed::LeftInFlagged => "left-in-flagged",
+            Seed::Watched => "watched",
         }
     }
 
@@ -114,9 +117,11 @@ pub async fn seeded(seed: Seed) -> (Store, AccountId) {
         | Seed::Source
         | Seed::Signed
         | Seed::Proposal
-        | Seed::LeftInFlagged => {
+        | Seed::LeftInFlagged
+        | Seed::Watched => {
             let (database, account) = demo().await;
             match seed {
+                Seed::Watched => watched_demo(&database, account).await,
                 Seed::LeftInFlagged => {
                     let connection = database.connect().await.expect("a connection");
                     let place = postio_model::LastPlace::Scope(postio_model::ListScope::Focus(
@@ -1253,6 +1258,33 @@ pub fn store_source_blobs(blobs: &postio_storage::BlobStore) -> postio_storage::
     blobs.put(SOURCE)?;
     blobs.put(SIGNED)?;
     Ok(())
+}
+
+/// The opened message carries what a model would have kept for it, so a storyboard needs no model.
+pub const WATCHED_ASKED: &str = "Send me the code from your phone today.";
+pub const WATCHED_GIST: &str = "Wants the code from your phone today.";
+
+async fn watched_demo(database: &Store, account: AccountId) {
+    let connection = database.connect().await.expect("a connection");
+    let newest = RfcMessageId::new(format!(
+        "<demo.{OPENED}.{}@example.test>",
+        TODAY[OPENED].messages - 1
+    ));
+    let watch = postio_storage::repository::WatchRepository::new(&connection);
+    for id in MessageRepository::new(&connection)
+        .ids_by_rfc_message_id(account, &newest)
+        .await
+        .expect("the opened message")
+    {
+        watch
+            .warn(id, WATCHED_ASKED, today())
+            .await
+            .expect("a warning");
+        watch
+            .keep_gist(id, WATCHED_GIST, WATCHED_ASKED, today())
+            .await
+            .expect("a gist");
+    }
 }
 
 pub async fn signed_demo(database: &Store, account: AccountId) {
