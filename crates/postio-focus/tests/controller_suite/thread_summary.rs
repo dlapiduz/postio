@@ -243,3 +243,69 @@ fn an_answer_for_a_card_that_was_closed_is_ignored() {
     );
     assert_eq!(drawn(&late), None);
 }
+
+fn asked_what_was_sent(focus: &mut FocusController, text: Option<&str>) -> Vec<Effect> {
+    let asking = run(focus, CommandId::ShowModelInput);
+    let (ticket, request) = asks(&asking)
+        .into_iter()
+        .find(|(_, request)| matches!(request, Request::ModelInput { .. }))
+        .expect("the host is asked what the model was sent");
+    let Request::ModelInput { stamp } = request else {
+        unreachable!()
+    };
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ModelInput {
+                stamp,
+                text: text.map(str::to_owned),
+            },
+        ),
+        &List,
+    )
+}
+
+#[test]
+fn what_was_sent_reads_as_the_exact_text_and_back_returns_to_the_summary() {
+    let mut focus = on_row_two(config(MODEL));
+    let _ = summarised(&mut focus, written());
+
+    let shown_text = asked_what_was_sent(
+        &mut focus,
+        Some("You summarise one thread.\n\n[1] From: Ada"),
+    );
+    let view = drawn(&shown_text).flatten().expect("a card");
+    assert_eq!(
+        view.body,
+        ThreadSummaryBody::Passage {
+            title: "What was sent to the model".to_owned(),
+            quote: "You summarise one thread.\n\n[1] From: Ada".to_owned(),
+        }
+    );
+
+    let back = drawn(&run(&mut focus, CommandId::Back))
+        .flatten()
+        .expect("the summary again");
+    assert!(
+        matches!(back.body, ThreadSummaryBody::Sections { .. }),
+        "{back:?}"
+    );
+}
+
+#[test]
+fn with_nothing_sent_yet_it_says_so_and_back_puts_the_card_away() {
+    let mut focus = on_row_two(config(MODEL));
+    let said = asked_what_was_sent(&mut focus, None);
+    let view = drawn(&said).flatten().expect("a card");
+    assert_eq!(
+        view.body,
+        ThreadSummaryBody::Notice("Nothing has been sent to the model yet.".to_owned())
+    );
+    assert_eq!(drawn(&run(&mut focus, CommandId::Back)), Some(None));
+}
+
+#[test]
+fn with_no_model_what_was_sent_does_nothing() {
+    let mut focus = on_row_two(FocusConfig::default());
+    assert!(asks(&run(&mut focus, CommandId::ShowModelInput)).is_empty());
+}

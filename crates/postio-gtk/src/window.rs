@@ -1465,6 +1465,9 @@ impl FocusWindow {
             return glib::Propagation::Proceed;
         };
         match id.parse::<CommandId>() {
+            Ok(id @ CommandId::OpenMessage) if !reading.thread_summary_said().is_empty() => {
+                self.run_in_controller(id);
+            }
             // Back, find, More, the treatment, the source and the thread's steps are the
             // controller's. A message the window showed itself
             // is no list row of the controller's, so the cursor's row is asked for after.
@@ -1919,9 +1922,10 @@ impl FocusWindow {
                 None => self.open_message(),
             },
             CommandId::NextScope => self.next_scope(),
-            CommandId::ViewSource | CommandId::Print | CommandId::SummariseThread => {
-                self.run_in_controller(id)
-            }
+            CommandId::ViewSource
+            | CommandId::Print
+            | CommandId::SummariseThread
+            | CommandId::ShowModelInput => self.run_in_controller(id),
             CommandId::OpenContacts
             | CommandId::ContactsSuggestions
             | CommandId::ContactPopover
@@ -7284,6 +7288,15 @@ impl FocusWindow {
             let (chip, chips) = reading.thread_bar_state();
             app.insert("focus.reading.chip".to_owned(), serde_json::json!(chip));
             app.insert("focus.reading.chips".to_owned(), serde_json::json!(chips));
+            let said = reading.thread_summary_said();
+            app.insert(
+                "focus.summary.first".to_owned(),
+                serde_json::json!(said.first().cloned().unwrap_or_default()),
+            );
+            app.insert(
+                "focus.summary.said".to_owned(),
+                serde_json::json!(said.join(" | ")),
+            );
             app.insert(
                 "focus.reading.kicker".to_owned(),
                 serde_json::json!(reading.thread_chip_said()),

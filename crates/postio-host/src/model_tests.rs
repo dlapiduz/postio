@@ -698,3 +698,24 @@ fn a_summary_with_no_statement_left_says_so() {
         }
     );
 }
+
+#[test]
+fn what_was_sent_is_the_last_request_from_memory_and_nothing_before_one() {
+    let world = World::new();
+    let ids = a_launch_thread(&world);
+    let runtime = FakeRuntime::always(launch_answer());
+    focus_with(&world, summarising_threads(""), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let sent = || world.rt.block_on(client.model_input()).expect("a read");
+
+    assert_eq!(sent(), None, "nothing has been asked yet");
+    let _ = asked_for_a_summary(&world, ids[1]);
+    let text = sent().expect("the request");
+    assert!(
+        text.contains("May works for me"),
+        "the thread's words: {text}"
+    );
+    assert!(text.contains("You summarise one email thread"), "{text}");
+}

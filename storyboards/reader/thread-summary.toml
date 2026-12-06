@@ -1,0 +1,62 @@
+# Summarise thread (specs/018-ai-assistance US1; FR-001 to FR-006, FR-041).
+#
+# The defect: `S` is not bound on `main`, so the first step fails there.
+# The demo's model answers from the thread it is shown, so no runtime runs.
+#
+# Harbor opens at message 5. `S` draws a card over the message at once with
+# a wait line, then the answer: statements under headings, each ending in the
+# number of the message it quotes, and a footer naming the model. Down moves
+# the focus along the statements, Return shows the quoted passage with who
+# wrote it, Escape comes back to the statements and a second Escape puts the
+# card away with the window on the same message. "Show what was sent" shows
+# the exact text the model was given, and Escape returns to the summary.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance US1" }
+seed   = "threads"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+check   = { keyboard.region = "list", cursor.subject = "Re: Harbor API draft v3" }
+
+[[step]]
+id      = "open"
+key     = "Return"
+check   = { view = "reader", keyboard.region = "reader", app.focus.reading.chip = 4 }
+expect  = "Harbor opens on message 5 of 6."
+
+[[step]]
+id      = "summarise"
+command = "summarise_thread"
+settle  = { until = { app.focus.summary.said = { present = true } } }
+check   = { view = "reader", app.focus.summary.said = "Asked of you | The newest message has a question for you. [6] | Context | The thread opens with the draft. [1] | Written by demo on this computer · All 6 messages" }
+expect  = "A card over the message lists what the thread says under headings, each statement ending in the number of the message it quotes, with a footer naming the model and how many messages it read. The message itself has not moved."
+
+[[step]]
+id      = "reference"
+key     = "Return"
+check   = { view = "reader", app.focus.summary.first = "[6] Ben Adeyemi · 16:02" }
+expect  = "The card shows the quoted passage and who wrote it and when, the words exactly as the message has them."
+
+[[step]]
+id      = "back"
+key     = "Escape"
+check   = { view = "reader", app.focus.summary.said = "Asked of you | The newest message has a question for you. [6] | Context | The thread opens with the draft. [1] | Written by demo on this computer · All 6 messages" }
+expect  = "The statements are back, the same one focused."
+
+[[step]]
+id      = "sent"
+key     = "g m"
+check   = { view = "reader", app.focus.summary.first = "What was sent to the model" }
+expect  = "The card shows the exact text the model was given, the instructions then the numbered messages, and nothing else."
+
+[[step]]
+id      = "away"
+key     = "Escape"
+check   = { view = "reader", app.focus.summary.said = "Asked of you | The newest message has a question for you. [6] | Context | The thread opens with the draft. [1] | Written by demo on this computer · All 6 messages" }
+expect  = "Escape returns to the summary."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { view = "reader", reading.id = { unchanged = true }, app.focus.summary.said = "" }
+expect  = "The card is gone and the window is on the same message."

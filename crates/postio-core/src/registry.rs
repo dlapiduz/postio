@@ -349,13 +349,18 @@ static SPECS: &[CommandSpec] = &[
         // lists.
         default_binding: "Return",
         alternate_bindings: &["o"],
-        contexts: ctx(&[Context::List, Context::Conversation, Context::Search])
-            .with(Context::Filtered)
-            .with(Context::Digest)
-            .with(Context::Results)
-            .with(Context::Outline)
-            .with(Context::Calendar)
-            .with(Context::CalendarWindow),
+        contexts: ctx(&[
+            Context::List,
+            Context::Conversation,
+            Context::Search,
+            Context::Reader,
+        ])
+        .with(Context::Filtered)
+        .with(Context::Digest)
+        .with(Context::Results)
+        .with(Context::Outline)
+        .with(Context::Calendar)
+        .with(Context::CalendarWindow),
         ..BASE
     },
     CommandSpec {
@@ -737,6 +742,18 @@ static SPECS: &[CommandSpec] = &[
         id: CommandId::SummariseThread,
         title: "Summarise thread",
         default_binding: "S",
+        contexts: ctx(MESSAGE_SURFACES),
+        requires: needs(&[
+            Requirement::StoreOpen,
+            Requirement::Focus,
+            Requirement::ThreadSummary,
+        ]),
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::ShowModelInput,
+        title: "Show what was sent",
+        default_binding: "g m",
         contexts: ctx(MESSAGE_SURFACES),
         requires: needs(&[
             Requirement::StoreOpen,

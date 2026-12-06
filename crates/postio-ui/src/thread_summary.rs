@@ -3,6 +3,8 @@ use postio_model::summary::{ThreadKind, ThreadStatement, ThreadSynopsis};
 
 pub const WAITING: &str = "Summarising\u{2026}";
 
+pub const SENT: &str = "What was sent to the model";
+pub const NOTHING_SENT: &str = "Nothing has been sent to the model yet.";
 pub const NOTHING: &str = "Nothing in this thread could be summarised with a quote to back it";
 
 #[derive(Debug, Clone, PartialEq, Eq)]

@@ -518,6 +518,7 @@ async fn acting(
         ),
         None => super::config(),
     };
+    let config = format!("{config}{}", super::DEMO_MODEL);
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
     } else {

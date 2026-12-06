@@ -224,6 +224,7 @@ impl Req {
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
             Req::ThreadSummary(_) => "ThreadSummary",
+            Req::ModelInput => "ModelInput",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
@@ -2138,6 +2139,15 @@ impl Client {
             Req::ThreadSummary(message),
             "a thread's summary",
             only!(Resp::ThreadSummary),
+        )
+        .await
+    }
+
+    pub async fn model_input(&self) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::ModelInput,
+            "what the model was sent",
+            only!(Resp::ModelInput),
         )
         .await
     }

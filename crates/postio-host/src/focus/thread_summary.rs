@@ -222,3 +222,8 @@ async fn read_all(
     }
     Ok(reads)
 }
+
+pub(crate) fn last_model_input(inner: &Inner) -> Option<String> {
+    let focus = inner.focus.lock().expect("never poisoned");
+    focus.as_ref()?.models.last_sent()
+}

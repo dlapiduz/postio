@@ -39,10 +39,18 @@ pub(crate) struct Window {
     state: State,
     focused: usize,
     passage: bool,
+    sent: Option<Sent>,
+}
+
+#[derive(Debug)]
+enum Sent {
+    Asked(u64),
+    Said(Option<String>),
 }
 
 #[derive(Debug)]
 enum State {
+    Unasked,
     Waiting,
     Notice(String),
     Ready {
@@ -66,8 +74,32 @@ impl FocusController {
         rows: &dyn Rows,
     ) -> Option<Vec<Step>> {
         let Some(window) = self.thread_summary.as_mut() else {
-            return (id == CommandId::SummariseThread).then(|| self.summarise(rows));
+            return match id {
+                CommandId::SummariseThread => Some(self.summarise(rows, false)),
+                CommandId::ShowModelInput => Some(self.summarise(rows, true)),
+                _ => None,
+            };
         };
+        if id == CommandId::ShowModelInput {
+            let stamp = self.stamp();
+            if let Some(window) = self.thread_summary.as_mut() {
+                window.sent = Some(Sent::Asked(stamp));
+            }
+            let mut steps = self.draw_thread_summary();
+            steps.push(Step::Ask(Request::ModelInput { stamp }));
+            return Some(steps);
+        }
+        if window.sent.is_some() && id == CommandId::Back {
+            window.sent = None;
+            if matches!(window.state, State::Unasked) {
+                self.thread_summary = None;
+                return Some(vec![Step::Show(Intent::ThreadSummary(None))]);
+            }
+            return Some(self.draw_thread_summary());
+        }
+        if window.sent.is_some() && id != CommandId::SummariseThread {
+            return None;
+        }
         let ready = matches!(window.state, State::Ready { .. });
         let count = match &window.state {
             State::Ready { synopsis, .. } => synopsis.statements.len(),
@@ -101,7 +133,7 @@ impl FocusController {
             .map(|_| Step::Show(Intent::ThreadSummary(None)))
     }
 
-    fn summarise(&mut self, rows: &dyn Rows) -> Vec<Step> {
+    fn summarise(&mut self, rows: &dyn Rows, only_sent: bool) -> Vec<Step> {
         if !self.summarising() {
             return Vec::new();
         }
@@ -126,18 +158,40 @@ impl FocusController {
         self.thread_summary = Some(Window {
             message,
             stamp,
-            state: State::Waiting,
+            state: if only_sent {
+                State::Unasked
+            } else {
+                State::Waiting
+            },
             focused: 0,
             passage: false,
+            sent: None,
         });
+        if only_sent {
+            steps.extend(
+                self.thread_summary_command(CommandId::ShowModelInput, rows)
+                    .unwrap_or_default(),
+            );
+            return steps;
+        }
         steps.extend(self.draw_thread_summary());
         steps.push(Step::Ask(Request::ThreadSummary { message, stamp }));
         steps
     }
 
     pub(crate) fn thread_summary_reply(&mut self, reply: Reply) -> Vec<Step> {
-        let Reply::ThreadSummary { stamp, answer } = reply else {
-            return Vec::new();
+        let (stamp, answer) = match reply {
+            Reply::ThreadSummary { stamp, answer } => (stamp, answer),
+            Reply::ModelInput { stamp, text } => {
+                if let Some(window) = self.thread_summary.as_mut()
+                    && matches!(window.sent, Some(Sent::Asked(asked)) if asked == stamp)
+                {
+                    window.sent = Some(Sent::Said(text));
+                    return self.draw_thread_summary();
+                }
+                return Vec::new();
+            }
+            _ => return Vec::new(),
         };
         let Some(window) = self
             .thread_summary
@@ -172,6 +226,20 @@ impl FocusController {
         };
         let keymap = self.keymap();
         let (body, footer) = match &window.state {
+            _ if window.sent.is_some() => (
+                match &window.sent {
+                    Some(Sent::Said(Some(text))) => ThreadSummaryBody::Passage {
+                        title: words::SENT.to_owned(),
+                        quote: text.clone(),
+                    },
+                    Some(Sent::Said(None)) => {
+                        ThreadSummaryBody::Notice(words::NOTHING_SENT.to_owned())
+                    }
+                    _ => ThreadSummaryBody::Waiting(words::WAITING.to_owned()),
+                },
+                None,
+            ),
+            State::Unasked => (ThreadSummaryBody::Waiting(words::WAITING.to_owned()), None),
             State::Waiting => (ThreadSummaryBody::Waiting(words::WAITING.to_owned()), None),
             State::Notice(said) => (ThreadSummaryBody::Notice(said.clone()), None),
             State::Ready {

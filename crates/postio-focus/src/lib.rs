@@ -783,6 +783,9 @@ pub enum Request {
         message: MessageId,
         stamp: u64,
     },
+    ModelInput {
+        stamp: u64,
+    },
     Unsubscribe(MessageId),
     DigestPreview {
         queries: Vec<String>,
@@ -1088,6 +1091,10 @@ pub enum Reply {
     ThreadSummary {
         stamp: u64,
         answer: Result<postio_client::protocol::ThreadSummaryReply, String>,
+    },
+    ModelInput {
+        stamp: u64,
+        text: Option<String>,
     },
     Unsubscribed(Result<String, String>),
     DigestPreview {
@@ -1557,6 +1564,7 @@ impl FocusController {
                 | Reply::SweepPreview(_)
                 | Reply::DigestRead { .. }
                 | Reply::ThreadSummary { .. }
+                | Reply::ModelInput { .. }
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
@@ -2911,7 +2919,9 @@ impl FocusController {
                 self.filtered_reply(reply)
             }
             reply @ (Reply::DigestRead { .. } | Reply::Unsubscribed(_)) => self.digest_reply(reply),
-            reply @ Reply::ThreadSummary { .. } => self.thread_summary_reply(reply),
+            reply @ (Reply::ThreadSummary { .. } | Reply::ModelInput { .. }) => {
+                self.thread_summary_reply(reply)
+            }
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),

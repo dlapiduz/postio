@@ -204,6 +204,7 @@ commands! {
     } => "view_source",
     Print => "print",
     SummariseThread => "summarise_thread",
+    ShowModelInput => "show_model_input",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",

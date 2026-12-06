@@ -469,6 +469,7 @@ pub enum Req {
     },
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
+    ModelInput,
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     DigestPreview {
@@ -702,6 +703,7 @@ pub enum Resp {
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     ThreadSummary(ThreadSummaryReply),
+    ModelInput(Option<String>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),

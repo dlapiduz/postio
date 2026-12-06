@@ -499,6 +499,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::ModelInput { stamp } => Reply::ModelInput {
+            stamp,
+            text: client.model_input().await.ok().flatten(),
+        },
         Request::Unsubscribe(message) => Reply::Unsubscribed(
             client
                 .unsubscribe(message)
