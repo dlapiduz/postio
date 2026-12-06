@@ -1,4 +1,28 @@
+use postio_core::CommandId;
+
 pub const TRANSLATED_NOTE: &str = "Translated on this computer";
+
+/// What the open message's Translate button says and does.
+#[derive(Debug, PartialEq, Eq)]
+pub struct TranslateButton {
+    pub label: &'static str,
+    pub command: CommandId,
+}
+
+/// While the words are translated the button is the way back, and runs what Esc runs.
+pub fn translate_button(translated: bool) -> TranslateButton {
+    if translated {
+        TranslateButton {
+            label: "Original",
+            command: CommandId::Back,
+        }
+    } else {
+        TranslateButton {
+            label: "Translate",
+            command: CommandId::TranslateMessage,
+        }
+    }
+}
 
 /// The person's language as a BCP 47 tag, `en` when the locale names none.
 pub fn language_from_environment(var: impl Fn(&str) -> Option<String>) -> String {
@@ -32,5 +56,28 @@ mod language_tests {
         assert_eq!(from(&[("LC_ALL", "C"), ("LANG", "fr_CA@euro")]), "fr-CA");
         assert_eq!(from(&[]), "en");
         assert_eq!(from(&[("LANG", "POSIX")]), "en");
+    }
+}
+
+#[cfg(test)]
+mod button_tests {
+    use super::*;
+
+    #[test]
+    fn the_button_offers_the_original_while_translated_and_esc_is_its_command() {
+        assert_eq!(
+            translate_button(false),
+            TranslateButton {
+                label: "Translate",
+                command: CommandId::TranslateMessage
+            }
+        );
+        assert_eq!(
+            translate_button(true),
+            TranslateButton {
+                label: "Original",
+                command: CommandId::Back
+            }
+        );
     }
 }

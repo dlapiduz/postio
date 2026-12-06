@@ -63,6 +63,24 @@ fn shown_button(reading: &postio_gtk::open::OpenMessage) -> Vec<gtk::Widget> {
         .collect()
 }
 
+fn button_says(reading: &postio_gtk::open::OpenMessage) -> (String, Vec<String>) {
+    let button = shown_button(reading).remove(0);
+    let words = support::descendants(&button)
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(|label| !label.has_css_class("postio-keyhint"))
+        .map(|label| label.label().to_string())
+        .collect::<Vec<_>>()
+        .join("");
+    let keys = support::with_class(&button, "postio-keyhint")
+        .iter()
+        .flat_map(support::descendants)
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .map(|label| label.label().to_string())
+        .collect();
+    (words, keys)
+}
+
 pub fn translate_shows_the_words_marked_and_escape_gives_the_original_back() {
     crate::gtk_case(async {
         let (window, reading) = reading_german(true).await;
@@ -94,6 +112,25 @@ pub fn translate_shows_the_words_marked_and_escape_gives_the_original_back() {
             reading.translated_said().as_deref(),
             Some("Translated on this computer")
         );
+        assert_eq!(
+            button_says(&reading),
+            ("Original".to_owned(), vec!["Esc".to_owned()]),
+            "the way back is on the button, with its key"
+        );
+        let original = shown_button(&reading).remove(0);
+        support::click(&window, &original, 1);
+        assert!(
+            crate::settle_until(async || reading.body_text().contains(GERMAN)).await,
+            "clicking Original did not give the original back: {:?}",
+            reading.body_text()
+        );
+        assert!(reading.is_open(), "Original undid the translation only");
+        assert_eq!(
+            button_says(&reading),
+            ("Translate".to_owned(), vec!["t".to_owned()])
+        );
+        support::keys(&window, &["t"]);
+        assert!(crate::settle_until(async || reading.translated_said().is_some()).await);
 
         support::press(&window, "Escape", gtk::gdk::ModifierType::empty());
         assert!(

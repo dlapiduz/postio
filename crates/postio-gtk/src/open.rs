@@ -17,6 +17,7 @@ use postio_core::{CommandId, Keymap};
 use postio_model::{Attachment, MessageBody, MessageId};
 use postio_ui::focus_dialog::{self, rhythm};
 use postio_ui::hints;
+use postio_ui::translation;
 use postio_widgets::reader::{Reader, RemoteImageAllowList};
 use postio_widgets::widgets::keyhint;
 use postio_widgets::widgets::space::S3;
@@ -972,10 +973,36 @@ impl OpenMessage {
         self.run(CommandId::ViewSource);
     }
 
+    fn shown_command(&self, command: CommandId) -> CommandId {
+        if command == CommandId::TranslateMessage {
+            translation::translate_button(self.translated.borrow().is_some()).command
+        } else {
+            command
+        }
+    }
+
+    /// Esc's own command while translated, so the button and the key cannot disagree.
     fn run(&self, command: CommandId) {
+        let command = self.shown_command(command);
         let handler = self.handler.borrow().clone();
         if let Some(handler) = handler {
             handler(command);
+        }
+    }
+
+    fn dress_translate_button(&self) {
+        let Some(button) = self.toolbar.button(CommandId::TranslateMessage) else {
+            return;
+        };
+        let shown = translation::translate_button(self.translated.borrow().is_some());
+        button.set_label(shown.label);
+        let keymap = self.keymap.borrow().clone();
+        let key = hints::key(&keymap, shown.command).map(|key| hints::short(&key));
+        button.set_key(key.as_deref());
+        self.row_width.set(None);
+        if self.toolbar.widget().is_mapped() {
+            let (width, height) = self.window.get();
+            self.fit(width, height);
         }
     }
 
@@ -984,7 +1011,8 @@ impl OpenMessage {
         self.toolbar.set_keymap(keymap);
         for action in toolbar() {
             if let Some(button) = self.toolbar.button(action.command) {
-                let key = hints::key(keymap, action.command).map(|key| hints::short(&key));
+                let command = self.shown_command(action.command);
+                let key = hints::key(keymap, command).map(|key| hints::short(&key));
                 button.set_key(key.as_deref());
             }
         }
@@ -1114,6 +1142,7 @@ impl OpenMessage {
         self.revealed.set(None);
         self.body.replace(None);
         self.translated.replace(None);
+        self.dress_translate_button();
         self.show_marker_card(message);
         self.header_card.clear();
         self.account_said.replace(None);
@@ -1966,6 +1995,7 @@ impl OpenMessage {
         self.reader
             .set_under_header(Some(note.upcast_ref::<gtk::Widget>()));
         self.translated.replace(Some(note));
+        self.dress_translate_button();
         let words = MessageBody {
             text: Some(text.to_owned()),
             html: None,
@@ -1981,6 +2011,7 @@ impl OpenMessage {
         if self.translated.take().is_none() || self.shown.get() != Some(message) {
             return;
         }
+        self.dress_translate_button();
         self.show_marker_card(message);
         self.body.replace(None);
         self.load(message, self.generation.get());
