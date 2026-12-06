@@ -1925,6 +1925,7 @@ impl FocusWindow {
             CommandId::ViewSource
             | CommandId::Print
             | CommandId::SummariseThread
+            | CommandId::CatchMeUp
             | CommandId::ShowModelInput => self.run_in_controller(id),
             CommandId::OpenContacts
             | CommandId::ContactsSuggestions

@@ -43,16 +43,18 @@ pub enum Requirement {
     /// only Focus offers them.
     Focus,
     ThreadSummary,
+    CatchUp,
 }
 
 impl Requirement {
-    pub const ALL: [Requirement; 6] = [
+    pub const ALL: [Requirement; 7] = [
         Requirement::SingleAccount,
         Requirement::StoreOpen,
         Requirement::Terminal,
         Requirement::Graphical,
         Requirement::Focus,
         Requirement::ThreadSummary,
+        Requirement::CatchUp,
     ];
 
     const fn bit(self) -> u8 {
@@ -134,6 +136,7 @@ pub struct Availability {
     pub store_open: bool,
     pub frontend: Frontend,
     pub thread_summary: bool,
+    pub catch_up: bool,
 }
 
 impl Availability {
@@ -143,6 +146,7 @@ impl Availability {
             store_open: true,
             frontend: Frontend::Focus,
             thread_summary: false,
+            catch_up: false,
         }
     }
 }
@@ -156,6 +160,7 @@ impl Requirement {
             Requirement::Graphical => state.frontend != Frontend::Terminal,
             Requirement::Focus => matches!(state.frontend, Frontend::Focus | Frontend::Terminal),
             Requirement::ThreadSummary => state.thread_summary,
+            Requirement::CatchUp => state.catch_up,
         }
     }
 }
@@ -747,6 +752,18 @@ static SPECS: &[CommandSpec] = &[
             Requirement::StoreOpen,
             Requirement::Focus,
             Requirement::ThreadSummary,
+        ]),
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::CatchMeUp,
+        title: "Catch me up",
+        default_binding: "g h",
+        contexts: ctx(LIST_SURFACES),
+        requires: needs(&[
+            Requirement::StoreOpen,
+            Requirement::Focus,
+            Requirement::CatchUp,
         ]),
         ..BASE
     },

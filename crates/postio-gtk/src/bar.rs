@@ -706,6 +706,7 @@ impl Bar {
             store_open: true,
             frontend: Frontend::Focus,
             thread_summary: false,
+            catch_up: false,
         };
         let keymap = self.keymap.borrow();
         let mut entries = postio_ui::palette::entries(&keymap, Context::List, state, "");

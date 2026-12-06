@@ -499,6 +499,10 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::CatchUp { stamp } => Reply::CaughtUp {
+            stamp,
+            answer: client.catch_up().await.map_err(|error| error.to_string()),
+        },
         Request::SuggestQuery {
             words,
             saved,

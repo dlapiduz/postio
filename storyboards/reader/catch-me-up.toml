@@ -1,0 +1,25 @@
+# Catch me up writes one brief over the threads that changed since the last
+# one (specs/018-ai-assistance US7; FR-062). Each line ends in the number of
+# the message it quotes, and the footer says how many threads it covered.
+#
+# The defect: `g h` is not bound on `main`, so the first step fails there.
+# The demo's mark is older than its mail, so every thread is new.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance US7" }
+seed   = "threads"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+id      = "brief"
+command = "catch_me_up"
+settle  = { until = { app.focus.summary.said = "Asked of you | The newest message has a question for you. [2] | The newest message has a question for you. [6] | The newest message has a question for you. [8] | The newest message has a question for you. [14] | Context | The thread opens with the draft. [1] | The thread opens with the draft. [3] | The thread opens with the draft. [4] | The thread opens with the draft. [5] | The thread opens with the draft. [7] | The thread opens with the draft. [9] | The thread opens with the draft. [10] | The thread opens with the draft. [11] | The thread opens with the draft. [12] | The thread opens with the draft. [13] | Written by demo on this computer · Since 1 Jan · All 10 threads" } }
+check   = { view = "reader", app.focus.summary.said = "Asked of you | The newest message has a question for you. [2] | The newest message has a question for you. [6] | The newest message has a question for you. [8] | The newest message has a question for you. [14] | Context | The thread opens with the draft. [1] | The thread opens with the draft. [3] | The thread opens with the draft. [4] | The thread opens with the draft. [5] | The thread opens with the draft. [7] | The thread opens with the draft. [9] | The thread opens with the draft. [10] | The thread opens with the draft. [11] | The thread opens with the draft. [12] | The thread opens with the draft. [13] | Written by demo on this computer · Since 1 Jan · All 10 threads" }
+expect  = "A card over the message lists what changed across the threads under headings, each line ending in the number of the message it quotes, with a footer naming the model, since when, and how many threads it covered."
+
+[[step]]
+id      = "closed"
+key     = "Escape"
+check   = { view = "reader", app.focus.summary.said = "" }
+expect  = "The card is gone."

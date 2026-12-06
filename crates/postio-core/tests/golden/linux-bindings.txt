@@ -43,6 +43,7 @@ stop_digesting_sender	D
 view_source	V
 print	ctrl+p
 summarise_thread	S
+catch_me_up	g h
 show_model_input	g m
 open_attachment_or_link	A
 dismiss_marker	-

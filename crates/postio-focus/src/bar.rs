@@ -102,6 +102,7 @@ pub(crate) struct Bar {
     places_stale: bool,
     filtering: bool,
     summarising: bool,
+    catching_up: bool,
     suggesting: bool,
     asking: bool,
     clock: Option<jiff::ZonedDateTime>,
@@ -204,6 +205,7 @@ impl Bar {
             places_stale: false,
             filtering: false,
             summarising: false,
+            catching_up: false,
             suggesting: false,
             asking: false,
             clock: None,
@@ -338,6 +340,10 @@ impl Bar {
 
     pub(crate) fn set_suggesting(&mut self, suggesting: bool) {
         self.suggesting = suggesting;
+    }
+
+    pub(crate) fn set_catching_up(&mut self, catching_up: bool) {
+        self.catching_up = catching_up;
     }
 
     pub(crate) fn set_summarising(&mut self, summarising: bool) {
@@ -482,7 +488,7 @@ impl Bar {
     }
 
     fn commands(&self, typed: &str) -> Vec<Line> {
-        let state = availability(self.summarising);
+        let state = availability(self.summarising, self.catching_up);
         let mut blend = finder::blend(
             typed,
             &self.places.places,
@@ -752,12 +758,13 @@ fn plain(kind: BarLineKind, token: u64, title: String) -> BarLine {
     }
 }
 
-fn availability(summarising: bool) -> postio_core::Availability {
+fn availability(summarising: bool, catching_up: bool) -> postio_core::Availability {
     postio_core::Availability {
         scope: postio_core::Scope::Unified,
         store_open: true,
         frontend: Frontend::Focus,
         thread_summary: summarising,
+        catch_up: catching_up,
     }
 }
 

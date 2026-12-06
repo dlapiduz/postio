@@ -68,6 +68,19 @@ pub fn footer(model: &str, synopsis: &ThreadSynopsis) -> String {
     )
 }
 
+pub fn catch_up_footer(model: &str, since: &str, covered: u32, total: u32) -> String {
+    let coverage = match total {
+        1 => "The 1 thread".to_owned(),
+        _ if covered >= total => format!("All {total} threads"),
+        _ => format!("From {covered} of {total} threads"),
+    };
+    format!("Written by {model} on this computer \u{b7} Since {since} \u{b7} {coverage}")
+}
+
+pub fn nothing_new(since: &str) -> String {
+    format!("Nothing new since {since}")
+}
+
 pub fn not_answering(at: &str) -> String {
     match at.strip_prefix("this ") {
         Some(place) => format!("Your model on this {place} isn't answering"),

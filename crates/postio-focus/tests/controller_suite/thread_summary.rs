@@ -312,3 +312,123 @@ fn with_no_model_what_was_sent_does_nothing() {
     let mut focus = on_row_two(FocusConfig::default());
     assert!(asks(&run(&mut focus, CommandId::ShowModelInput)).is_empty());
 }
+
+fn caught_up_written(covered: u32, total: u32) -> postio_client::protocol::CatchUpReply {
+    postio_client::protocol::CatchUpReply::Written {
+        synopsis: ThreadSynopsis {
+            statements: vec![
+                statement(ThreadKind::AskedOfYou, "Confirm the caterer.", 2, 101),
+                statement(ThreadKind::Decided, "The launch moves to May.", 1, 100),
+            ],
+            newest: MessageId::new(102),
+            used: covered,
+            messages: total,
+        },
+        model: "a-small-model".to_owned(),
+        sources: vec![ThreadSummarySource {
+            message: MessageId::new(100),
+            sender: "Grace".to_owned(),
+            sent: None,
+        }],
+        since: "2026-12-03T09:00:00Z".parse().expect("a time"),
+        covered,
+        total,
+    }
+}
+
+fn catching_up(
+    focus: &mut FocusController,
+    reply: postio_client::protocol::CatchUpReply,
+) -> Vec<Effect> {
+    let asking = run(focus, CommandId::CatchMeUp);
+    answered(focus, &asking, reply)
+}
+
+fn answered(
+    focus: &mut FocusController,
+    asking: &[Effect],
+    reply: postio_client::protocol::CatchUpReply,
+) -> Vec<Effect> {
+    let (ticket, request) = asks(asking)
+        .into_iter()
+        .find(|(_, request)| matches!(request, Request::CatchUp { .. }))
+        .expect("the brief is asked for");
+    let Request::CatchUp { stamp } = request else {
+        unreachable!()
+    };
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::CaughtUp {
+                stamp,
+                answer: Ok(reply),
+            },
+        ),
+        &List,
+    )
+}
+
+#[test]
+fn catch_me_up_is_absent_without_a_model() {
+    let mut focus = on_row_two(config(""));
+    let effects = run(&mut focus, CommandId::CatchMeUp);
+    assert!(
+        asks(&effects).is_empty() && drawn(&effects).is_none(),
+        "{effects:?}"
+    );
+}
+
+#[test]
+fn the_brief_says_how_many_threads_it_covered_when_it_cut() {
+    let mut focus = on_row_two(config(MODEL));
+    let waiting = run(&mut focus, CommandId::CatchMeUp);
+    let view = drawn(&waiting).flatten().expect("the card");
+    assert!(
+        matches!(view.body, ThreadSummaryBody::Waiting(_)),
+        "{view:?}"
+    );
+
+    let effects = answered(&mut focus, &waiting, caught_up_written(25, 40));
+    let view = drawn(&effects).flatten().expect("the brief");
+    let footer = view.footer.expect("a footer");
+    assert!(footer.contains("From 25 of 40 threads"), "{footer}");
+    let ThreadSummaryBody::Sections { sections, .. } = view.body else {
+        panic!("sections: {:?}", view.body);
+    };
+    let lines: Vec<&str> = sections
+        .iter()
+        .flat_map(|section| section.lines.iter().map(|line| line.text.as_str()))
+        .collect();
+    assert_eq!(lines, ["The launch moves to May.", "Confirm the caterer."]);
+    assert!(
+        view.keys.iter().all(|(words, _)| *words != "What was sent"),
+        "the last thread's request is not the brief's: {:?}",
+        view.keys
+    );
+}
+
+#[test]
+fn a_brief_over_every_thread_says_so_and_nothing_new_says_since_when() {
+    let mut focus = on_row_two(config(MODEL));
+    let effects = catching_up(&mut focus, caught_up_written(12, 12));
+    let footer = drawn(&effects)
+        .flatten()
+        .expect("the brief")
+        .footer
+        .expect("footer");
+    assert!(footer.contains("All 12 threads"), "{footer}");
+
+    let mut focus = on_row_two(config(MODEL));
+    let effects = catching_up(
+        &mut focus,
+        postio_client::protocol::CatchUpReply::Nothing {
+            since: "2026-12-03T09:00:00Z".parse().expect("a time"),
+            total: 0,
+        },
+    );
+    let view = drawn(&effects).flatten().expect("the notice");
+    let ThreadSummaryBody::Notice(said) = view.body else {
+        panic!("a notice: {:?}", view.body);
+    };
+    assert!(said.starts_with("Nothing new since"), "{said}");
+}

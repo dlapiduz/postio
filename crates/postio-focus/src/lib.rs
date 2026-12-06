@@ -793,6 +793,9 @@ pub enum Request {
         message: MessageId,
         stamp: u64,
     },
+    CatchUp {
+        stamp: u64,
+    },
     ModelInput {
         stamp: u64,
     },
@@ -1111,6 +1114,10 @@ pub enum Reply {
     ThreadSummary {
         stamp: u64,
         answer: Result<postio_client::protocol::ThreadSummaryReply, String>,
+    },
+    CaughtUp {
+        stamp: u64,
+        answer: Result<postio_client::protocol::CatchUpReply, String>,
     },
     ModelInput {
         stamp: u64,
@@ -1584,6 +1591,7 @@ impl FocusController {
                 | Reply::SweepPreview(_)
                 | Reply::DigestRead { .. }
                 | Reply::ThreadSummary { .. }
+                | Reply::CaughtUp { .. }
                 | Reply::ModelInput { .. }
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
@@ -1734,6 +1742,12 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Config(config) => {
+                self.bar.set_catching_up(
+                    config
+                        .model_for(postio_config::ModelFeature::CatchUp)
+                        .zip(config.model_for(postio_config::ModelFeature::ThreadSummary))
+                        .is_some(),
+                );
                 self.bar.set_asking(
                     config
                         .model_for(postio_config::ModelFeature::AskMail)
@@ -2951,9 +2965,9 @@ impl FocusController {
                 self.filtered_reply(reply)
             }
             reply @ (Reply::DigestRead { .. } | Reply::Unsubscribed(_)) => self.digest_reply(reply),
-            reply @ (Reply::ThreadSummary { .. } | Reply::ModelInput { .. }) => {
-                self.thread_summary_reply(reply)
-            }
+            reply @ (Reply::ThreadSummary { .. }
+            | Reply::CaughtUp { .. }
+            | Reply::ModelInput { .. }) => self.thread_summary_reply(reply),
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),

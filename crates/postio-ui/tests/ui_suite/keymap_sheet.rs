@@ -6,6 +6,7 @@ fn focus() -> Availability {
     Availability {
         frontend: Frontend::Focus,
         thread_summary: true,
+        catch_up: true,
         ..Availability::open(Scope::Account(AccountId::new(1)))
     }
 }
