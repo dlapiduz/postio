@@ -100,7 +100,7 @@ maintainer's decision (FR-071).
 - [x] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
   768 dimensions; verdict appended to R3.
 - [x] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
-- [ ] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
+- [x] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
 - [ ] T023 Host: the embedding backfill job, throttled like body backfill,
   with progress in Settings; deletion with the switch or a new model.
 - [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
