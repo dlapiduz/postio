@@ -51,6 +51,9 @@ impl SummaryCard {
             self.root.set_visible(false);
             return;
         };
+        if let Some(title) = &view.title {
+            self.line(title, Some("focus-thread-summary-heading"));
+        }
         match &view.body {
             ThreadSummaryBody::Waiting(text) | ThreadSummaryBody::Notice(text) => {
                 self.line(text, Some("dim-label"));

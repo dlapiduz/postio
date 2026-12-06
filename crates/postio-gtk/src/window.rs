@@ -124,6 +124,7 @@ mod imp {
         pub facts: RefCell<Vec<postio_ui::focus_state::AccountFacts>>,
         pub last_synced: Cell<Option<jiff::Timestamp>>,
         pub state_banner: RefCell<Option<Rc<crate::banner::StateBanner>>>,
+        pub brief: crate::thread_summary::SummaryCard,
         pub focus_config: RefCell<postio_config::FocusConfig>,
         pub list_or_empty: RefCell<Option<gtk::Stack>>,
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
@@ -230,6 +231,7 @@ mod imp {
                 facts: RefCell::default(),
                 last_synced: Cell::default(),
                 state_banner: RefCell::default(),
+                brief: crate::thread_summary::SummaryCard::new(),
                 focus_config: RefCell::default(),
                 list_or_empty: RefCell::default(),
                 empty: RefCell::default(),
@@ -2252,6 +2254,7 @@ impl FocusWindow {
                     reading.set_kicker(kicker);
                 }
             }
+            Intent::CatchUp(view) => self.imp().brief.set(view.as_deref()),
             Intent::ThreadSummary(view) => {
                 if let Some(reading) = self.reading() {
                     reading.set_thread_summary(view.as_deref());
@@ -2896,6 +2899,7 @@ impl FocusWindow {
             move |action| window.act(banner_command(action))
         ));
         imp.mail.append(state_banner.widget());
+        imp.mail.append(imp.brief.widget());
         imp.state_banner.replace(Some(state_banner));
         self.show_state();
         self.set_keymap(keymap);
@@ -7293,6 +7297,14 @@ impl FocusWindow {
                 serde_json::json!(bar.dropdown_rows().join(" | ")),
             );
         }
+        app.insert(
+            "focus.brief.keys".to_owned(),
+            serde_json::json!(self.imp().brief.keys_said()),
+        );
+        app.insert(
+            "focus.brief.said".to_owned(),
+            serde_json::json!(self.imp().brief.said().join(" | ")),
+        );
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {

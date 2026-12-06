@@ -1313,6 +1313,7 @@ mod tests {
         let view = |body, footer: Option<&str>| {
             Intent::ThreadSummary(Some(Box::new(ThreadSummaryView {
                 message: MessageId::new(6),
+                title: None,
                 body,
                 footer: footer.map(str::to_owned),
                 keys: vec![("Back", "Escape".to_owned())],

@@ -36,6 +36,36 @@ pub fn ordered(synopsis: &ThreadSynopsis) -> Vec<&ThreadStatement> {
 }
 
 pub fn sections(synopsis: &ThreadSynopsis) -> Vec<Section> {
+    sections_under(synopsis, ThreadKind::heading)
+}
+
+pub fn brief_sections(synopsis: &ThreadSynopsis) -> Vec<Section> {
+    sections_under(synopsis, arrived)
+}
+
+fn arrived(kind: ThreadKind) -> &'static str {
+    match kind {
+        ThreadKind::Context => "Arrived",
+        other => other.heading(),
+    }
+}
+
+/// "Since Tuesday: 3 decided, 2 asked of you, 4 arrived"; a group with no line is left out.
+pub fn brief_title(since: &str, synopsis: &ThreadSynopsis) -> String {
+    let counts: Vec<String> = ORDER
+        .into_iter()
+        .filter_map(|kind| {
+            let count = synopsis.of_kind(kind).count();
+            (count > 0).then(|| format!("{count} {}", arrived(kind).to_lowercase()))
+        })
+        .collect();
+    format!("Since {since}: {}", counts.join(", "))
+}
+
+fn sections_under(
+    synopsis: &ThreadSynopsis,
+    heading: fn(ThreadKind) -> &'static str,
+) -> Vec<Section> {
     let mut index = 0;
     ORDER
         .into_iter()
@@ -54,7 +84,7 @@ pub fn sections(synopsis: &ThreadSynopsis) -> Vec<Section> {
                 })
                 .collect();
             (!lines.is_empty()).then_some(Section {
-                heading: kind.heading(),
+                heading: heading(kind),
                 lines,
             })
         })
@@ -68,13 +98,13 @@ pub fn footer(model: &str, synopsis: &ThreadSynopsis) -> String {
     )
 }
 
-pub fn catch_up_footer(model: &str, since: &str, covered: u32, total: u32) -> String {
+pub fn catch_up_footer(model: &str, covered: u32, total: u32) -> String {
     let coverage = match total {
         1 => "The 1 thread".to_owned(),
         _ if covered >= total => format!("All {total} threads"),
         _ => format!("From {covered} of {total} threads"),
     };
-    format!("Written by {model} on this computer \u{b7} Since {since} \u{b7} {coverage}")
+    format!("Written by {model} on this computer \u{b7} {coverage}")
 }
 
 pub fn nothing_new(since: &str) -> String {

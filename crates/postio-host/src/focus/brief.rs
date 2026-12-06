@@ -30,12 +30,13 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
         .await?
         .unwrap_or_else(|| now - jiff::SignedDuration::from_hours(24));
     let (newest, total) = changed_since(inner, since).await?;
+    let newest_ids: Vec<MessageId> = newest.iter().map(|(message, _)| *message).collect();
 
     let mut statements: Vec<ThreadStatement> = Vec::new();
     let mut sources: Vec<ThreadSummarySource> = Vec::new();
     let mut model = None;
     let mut covered = 0u32;
-    for message in &newest {
+    for (message, subject) in &newest {
         match thread_summary(inner, *message).await? {
             ThreadSummaryReply::Written {
                 synopsis,
@@ -45,12 +46,14 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
                 covered += 1;
                 model.get_or_insert(written_by);
                 let named = |statement: &ThreadStatement| {
-                    read.iter()
+                    let who = read
+                        .iter()
                         .find(|source| source.message == statement.reference.message)
-                        .map_or_else(
-                            || statement.text.clone(),
-                            |source| format!("{}: {}", source.sender, statement.text),
-                        )
+                        .map(|source| source.sender.as_str());
+                    match who {
+                        Some(who) => format!("{subject} \u{b7} {who}: {}", statement.text),
+                        None => format!("{subject}: {}", statement.text),
+                    }
                 };
                 statements.extend(synopsis.statements.iter().map(|statement| {
                     let mut named_line = statement.clone();
@@ -82,7 +85,7 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
     Ok(CatchUpReply::Written {
         synopsis: ThreadSynopsis {
             statements,
-            newest: newest.first().copied().unwrap_or(MessageId::new(0)),
+            newest: newest_ids.first().copied().unwrap_or(MessageId::new(0)),
             used: covered,
             messages: total,
         },
@@ -97,7 +100,7 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
 async fn changed_since(
     inner: &Inner,
     since: jiff::Timestamp,
-) -> Result<(Vec<MessageId>, u32), StoreError> {
+) -> Result<(Vec<(MessageId, String)>, u32), StoreError> {
     let reader = inner.wiring.database.read().await?;
     let threads = ThreadRepository::new(&reader);
     let (mut newest, mut total) = (Vec::new(), 0usize);
@@ -121,7 +124,14 @@ async fn changed_since(
             if newest.len() < THREADS
                 && let Some(latest) = &group.row.latest
             {
-                newest.push(latest.id);
+                newest.push((
+                    latest.id,
+                    group
+                        .row
+                        .subject
+                        .clone()
+                        .unwrap_or_else(|| "(no subject)".to_owned()),
+                ));
             }
         }
     }

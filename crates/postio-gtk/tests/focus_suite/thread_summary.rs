@@ -7,6 +7,7 @@ use postio_ui::thread_summary::{Line, Section};
 fn view(body: ThreadSummaryBody, footer: Option<&str>) -> ThreadSummaryView {
     ThreadSummaryView {
         message: MessageId::new(7),
+        title: None,
         body,
         footer: footer.map(str::to_owned),
         keys: vec![("Back", "Escape".to_owned())],

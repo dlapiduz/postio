@@ -444,7 +444,7 @@ static SPECS: &[CommandSpec] = &[
         // and `n`/`p` still work.
         default_binding: "]",
         alternate_bindings: &["n", "alt+Down"],
-        contexts: ctx(&[Context::Conversation, Context::Reader]),
+        contexts: ctx(&[Context::List, Context::Conversation, Context::Reader]),
         ..BASE
     },
     CommandSpec {
@@ -452,7 +452,7 @@ static SPECS: &[CommandSpec] = &[
         title: "Previous message in thread",
         default_binding: "[",
         alternate_bindings: &["p", "alt+Up"],
-        contexts: ctx(&[Context::Conversation, Context::Reader]),
+        contexts: ctx(&[Context::List, Context::Conversation, Context::Reader]),
         ..BASE
     },
     CommandSpec {
@@ -3457,13 +3457,13 @@ mod tests {
             "next_in_thread",
             "]",
             &["n", "alt+Down"],
-            &[Context::Conversation, Context::Reader],
+            &[Context::List, Context::Conversation, Context::Reader],
         ),
         (
             "prev_in_thread",
             "[",
             &["p", "alt+Up"],
-            &[Context::Conversation, Context::Reader],
+            &[Context::List, Context::Conversation, Context::Reader],
         ),
         ("first_in_thread", "{", &[], &[Context::Reader]),
         ("latest_in_thread", "}", &[], &[Context::Reader]),

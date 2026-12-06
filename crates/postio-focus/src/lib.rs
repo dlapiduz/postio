@@ -17,6 +17,7 @@ mod calendar;
 mod calendar_accounts;
 mod calendar_grid;
 mod capture;
+mod catch_up;
 mod compose;
 mod confirm;
 mod contact_edit;
@@ -557,6 +558,7 @@ pub enum Intent {
     },
     Digest(Box<DigestView>),
     ThreadSummary(Option<Box<ThreadSummaryView>>),
+    CatchUp(Option<Box<ThreadSummaryView>>),
     Confirm(Confirm),
     OpenRule(Box<RuleView>),
     RulesList(Option<Box<RulesListView>>),
@@ -1272,6 +1274,7 @@ pub struct FocusController {
     filtered: Option<filtered::Filtered>,
     digest: Option<digest::DigestWindow>,
     thread_summary: Option<thread_summary::Window>,
+    brief: Option<catch_up::Brief>,
     rule: Option<digest::RuleDialog>,
     rules_list: Option<rules::RulesList>,
     proposals: proposals::Proposals,
@@ -1329,6 +1332,7 @@ impl FocusController {
             filtered: None,
             digest: None,
             thread_summary: None,
+            brief: None,
             rule: None,
             rules_list: None,
             proposals: proposals::Proposals::default(),
@@ -1429,6 +1433,9 @@ impl FocusController {
 
     fn handle_input(&mut self, input: Input, rows: &dyn Rows) -> Vec<Effect> {
         if let Input::Command(id) = &input {
+            if let Some(steps) = self.brief_command(*id, rows) {
+                return self.effects(steps);
+            }
             if let Some(steps) = self.thread_summary_command(*id, rows) {
                 return self.effects(steps);
             }
@@ -2965,9 +2972,10 @@ impl FocusController {
                 self.filtered_reply(reply)
             }
             reply @ (Reply::DigestRead { .. } | Reply::Unsubscribed(_)) => self.digest_reply(reply),
-            reply @ (Reply::ThreadSummary { .. }
-            | Reply::CaughtUp { .. }
-            | Reply::ModelInput { .. }) => self.thread_summary_reply(reply),
+            Reply::CaughtUp { stamp, answer } => self.caught_up(stamp, answer),
+            reply @ (Reply::ThreadSummary { .. } | Reply::ModelInput { .. }) => {
+                self.thread_summary_reply(reply)
+            }
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),

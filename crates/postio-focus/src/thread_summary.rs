@@ -1,4 +1,4 @@
-use postio_client::protocol::{CatchUpReply, ThreadSummaryReply, ThreadSummarySource};
+use postio_client::protocol::{ThreadSummaryReply, ThreadSummarySource};
 use postio_core::CommandId;
 use postio_model::MessageId;
 use postio_model::summary::ThreadSynopsis;
@@ -12,6 +12,7 @@ use crate::{FocusController, Intent, Reply, Request};
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadSummaryView {
     pub message: MessageId,
+    pub title: Option<String>,
     pub body: ThreadSummaryBody,
     pub footer: Option<String>,
     /// What each key does here, as the registry binds it.
@@ -41,14 +42,7 @@ pub(crate) struct Window {
     focused: usize,
     passage: bool,
     sent: Option<Sent>,
-    brief: Option<Brief>,
-}
-
-#[derive(Debug, Clone, Copy)]
-struct Brief {
-    since: Option<jiff::Timestamp>,
-    covered: u32,
-    total: u32,
+    from_brief: bool,
 }
 
 #[derive(Debug)]
@@ -85,7 +79,6 @@ impl FocusController {
         let Some(window) = self.thread_summary.as_mut() else {
             return match id {
                 CommandId::SummariseThread => Some(self.summarise(rows, false)),
-                CommandId::CatchMeUp => Some(self.catch_up(rows)),
                 CommandId::ShowModelInput => Some(self.summarise(rows, true)),
                 _ => None,
             };
@@ -131,12 +124,13 @@ impl FocusController {
                 window.passage = true;
                 cited = true;
             }
+            // A passage opened from the brief has nothing behind it: Back leaves the message too.
+            CommandId::Back if window.from_brief => return None,
             CommandId::Back if window.passage => {
                 window.passage = false;
                 returning = Some(window.message);
             }
-            CommandId::Back if window.brief.is_some() => return None,
-            CommandId::Back | CommandId::SummariseThread | CommandId::CatchMeUp => {
+            CommandId::Back | CommandId::SummariseThread => {
                 self.thread_summary = None;
                 return Some(vec![Step::Show(Intent::ThreadSummary(None))]);
             }
@@ -153,6 +147,30 @@ impl FocusController {
         }
         steps.extend(self.draw_thread_summary());
         Some(steps)
+    }
+
+    pub(crate) fn passage_over(
+        &mut self,
+        message: MessageId,
+        synopsis: ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+    ) -> Vec<Step> {
+        let stamp = self.stamp();
+        self.thread_summary = Some(Window {
+            message,
+            stamp,
+            state: State::Ready {
+                synopsis,
+                model,
+                sources,
+            },
+            focused: 0,
+            passage: true,
+            sent: None,
+            from_brief: true,
+        });
+        self.draw_thread_summary()
     }
 
     fn cited_message(&self) -> Option<MessageId> {
@@ -204,7 +222,7 @@ impl FocusController {
             focused: 0,
             passage: false,
             sent: None,
-            brief: None,
+            from_brief: false,
         });
         if only_sent {
             steps.extend(
@@ -218,102 +236,8 @@ impl FocusController {
         steps
     }
 
-    fn catching_up(&self) -> bool {
-        self.summarising()
-            && self
-                .states
-                .config
-                .model_for(postio_config::ModelFeature::CatchUp)
-                .is_some()
-    }
-
-    fn catch_up(&mut self, rows: &dyn Rows) -> Vec<Step> {
-        if !self.catching_up() {
-            return Vec::new();
-        }
-        let mut steps = Vec::new();
-        let message = match self.surfaces.reading() {
-            Some(message) => message,
-            None => {
-                let Some(position) = self.cursor.position() else {
-                    return Vec::new();
-                };
-                let Some(row) = rows.facts(position) else {
-                    return Vec::new();
-                };
-                if row.digest || row.writes {
-                    return Vec::new();
-                }
-                steps.extend(self.open_at(position, rows));
-                row.id
-            }
-        };
-        let stamp = self.stamp();
-        self.thread_summary = Some(Window {
-            message,
-            stamp,
-            state: State::Waiting,
-            focused: 0,
-            passage: false,
-            sent: None,
-            brief: Some(Brief {
-                since: None,
-                covered: 0,
-                total: 0,
-            }),
-        });
-        steps.extend(self.draw_thread_summary());
-        steps.push(Step::Ask(Request::CatchUp { stamp }));
-        steps
-    }
-
-    fn caught_up(&mut self, stamp: u64, answer: Result<CatchUpReply, String>) -> Vec<Step> {
-        let now = self.now();
-        let Some(window) = self
-            .thread_summary
-            .as_mut()
-            .filter(|window| window.stamp == stamp && window.brief.is_some())
-        else {
-            return Vec::new();
-        };
-        match answer {
-            Ok(CatchUpReply::Written {
-                synopsis,
-                model,
-                sources,
-                since,
-                covered,
-                total,
-            }) => {
-                window.brief = Some(Brief {
-                    since: Some(since),
-                    covered,
-                    total,
-                });
-                window.state = State::Ready {
-                    synopsis,
-                    model,
-                    sources,
-                };
-            }
-            Ok(CatchUpReply::Nothing { since, .. }) => {
-                let when = postio_ui::row::timestamp(since, now);
-                window.state = State::Notice(words::nothing_new(&when));
-            }
-            Ok(CatchUpReply::NotAnswering { at }) => {
-                window.state = State::Notice(words::not_answering(&at));
-            }
-            Ok(CatchUpReply::Off) | Err(_) => {
-                self.thread_summary = None;
-                return vec![Step::Show(Intent::ThreadSummary(None))];
-            }
-        }
-        self.draw_thread_summary()
-    }
-
     pub(crate) fn thread_summary_reply(&mut self, reply: Reply) -> Vec<Step> {
         let (stamp, answer) = match reply {
-            Reply::CaughtUp { stamp, answer } => return self.caught_up(stamp, answer),
             Reply::ThreadSummary { stamp, answer } => (stamp, answer),
             Reply::ModelInput { stamp, text } => {
                 if let Some(window) = self.thread_summary.as_mut()
@@ -403,39 +327,21 @@ impl FocusController {
                         focused: u32::try_from(window.focused).ok(),
                     },
                 };
-                let footer = match window.brief {
-                    Some(brief) => {
-                        let since = brief
-                            .since
-                            .map(|since| postio_ui::row::timestamp(since, self.now()))
-                            .unwrap_or_default();
-                        words::catch_up_footer(model, &since, brief.covered, brief.total)
-                    }
-                    None => words::footer(model, synopsis),
-                };
-                (body, Some(footer))
+                (body, Some(words::footer(model, synopsis)))
             }
         };
         let ready = matches!(window.state, State::Ready { .. }) && window.sent.is_none();
-        let wanted: &[(&'static str, CommandId)] =
-            if ready && window.brief.is_some() && !window.passage {
-                &[
-                    ("Open", CommandId::OpenMessage),
-                    ("Next statement", CommandId::NextInConversation),
-                    ("Previous statement", CommandId::PrevInConversation),
-                    ("Close", CommandId::Back),
-                ]
-            } else if ready && !window.passage {
-                &[
-                    ("Open", CommandId::OpenMessage),
-                    ("Next statement", CommandId::NextInConversation),
-                    ("Previous statement", CommandId::PrevInConversation),
-                    ("What was sent", CommandId::ShowModelInput),
-                    ("Close", CommandId::Back),
-                ]
-            } else {
-                &[("Back", CommandId::Back)]
-            };
+        let wanted: &[(&'static str, CommandId)] = if ready && !window.passage {
+            &[
+                ("Open", CommandId::OpenMessage),
+                ("Next statement", CommandId::NextInConversation),
+                ("Previous statement", CommandId::PrevInConversation),
+                ("What was sent", CommandId::ShowModelInput),
+                ("Close", CommandId::Back),
+            ]
+        } else {
+            &[("Back", CommandId::Back)]
+        };
         let keys = wanted
             .iter()
             .filter_map(|(words, id)| Some((*words, hints::key(keymap, *id)?)))
@@ -453,6 +359,7 @@ impl FocusController {
         };
         vec![Step::Show(Intent::ThreadSummary(Some(Box::new(
             ThreadSummaryView {
+                title: None,
                 reference,
                 message: window.message,
                 body,

@@ -69,9 +69,9 @@ struct Item {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-struct Hit {
-    message: MessageId,
-    thread: Option<ThreadId>,
+pub(crate) struct Hit {
+    pub(crate) message: MessageId,
+    pub(crate) thread: Option<ThreadId>,
 }
 
 #[derive(Debug)]
@@ -85,8 +85,8 @@ pub(crate) struct Bar {
     chips: Vec<String>,
     pending: Option<MessageId>,
     aim: Option<MessageId>,
-    held: Option<(String, MessageId)>,
-    found: Vec<Hit>,
+    pub(crate) held: Option<(String, MessageId)>,
+    pub(crate) found: Vec<Hit>,
     saved: Vec<SavedSearch>,
     saving: Option<crate::SaveSearch>,
     keymap: Keymap,

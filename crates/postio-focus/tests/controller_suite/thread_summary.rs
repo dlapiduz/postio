@@ -336,12 +336,14 @@ fn caught_up_written(covered: u32, total: u32) -> postio_client::protocol::Catch
     }
 }
 
-fn catching_up(
-    focus: &mut FocusController,
-    reply: postio_client::protocol::CatchUpReply,
-) -> Vec<Effect> {
-    let asking = run(focus, CommandId::CatchMeUp);
-    answered(focus, &asking, reply)
+fn brief_drawn(effects: &[Effect]) -> Option<Option<ThreadSummaryView>> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::CatchUp(view) => Some(view.map(|view| *view)),
+            _ => None,
+        })
 }
 
 fn answered(
@@ -368,65 +370,131 @@ fn answered(
     )
 }
 
+fn sections_of(view: &ThreadSummaryView) -> Vec<(&'static str, Vec<String>)> {
+    let ThreadSummaryBody::Sections { sections, .. } = &view.body else {
+        panic!("sections: {:?}", view.body);
+    };
+    sections
+        .iter()
+        .map(|section| {
+            (
+                section.heading,
+                section.lines.iter().map(|line| line.text.clone()).collect(),
+            )
+        })
+        .collect()
+}
+
 #[test]
 fn catch_me_up_is_absent_without_a_model() {
     let mut focus = on_row_two(config(""));
     let effects = run(&mut focus, CommandId::CatchMeUp);
     assert!(
-        asks(&effects).is_empty() && drawn(&effects).is_none(),
+        asks(&effects).is_empty() && brief_drawn(&effects).is_none(),
         "{effects:?}"
     );
 }
 
 #[test]
-fn the_brief_says_how_many_threads_it_covered_when_it_cut() {
+fn the_brief_sits_over_the_list_and_opens_no_message() {
     let mut focus = on_row_two(config(MODEL));
     let waiting = run(&mut focus, CommandId::CatchMeUp);
-    let view = drawn(&waiting).flatten().expect("the card");
+    let view = brief_drawn(&waiting).flatten().expect("the brief");
     assert!(
         matches!(view.body, ThreadSummaryBody::Waiting(_)),
         "{view:?}"
     );
+    assert!(
+        drawn(&waiting).is_none(),
+        "no card over a message: {waiting:?}"
+    );
 
     let effects = answered(&mut focus, &waiting, caught_up_written(25, 40));
-    let view = drawn(&effects).flatten().expect("the brief");
-    let footer = view.footer.expect("a footer");
-    assert!(footer.contains("From 25 of 40 threads"), "{footer}");
-    let ThreadSummaryBody::Sections { sections, .. } = view.body else {
-        panic!("sections: {:?}", view.body);
-    };
-    let lines: Vec<&str> = sections
-        .iter()
-        .flat_map(|section| section.lines.iter().map(|line| line.text.as_str()))
-        .collect();
-    assert_eq!(lines, ["The launch moves to May.", "Confirm the caterer."]);
+    let view = brief_drawn(&effects).flatten().expect("the brief");
+    let title = view.title.clone().expect("a heading");
     assert!(
-        view.keys.iter().all(|(words, _)| *words != "What was sent"),
-        "the last thread's request is not the brief's: {:?}",
-        view.keys
+        title.starts_with("Since ") && title.ends_with(": 1 decided, 1 asked of you"),
+        "{title}"
+    );
+    assert!(
+        view.footer
+            .as_deref()
+            .is_some_and(|footer| footer.contains("From 25 of 40 threads")),
+        "{:?}",
+        view.footer
+    );
+    assert_eq!(
+        sections_of(&view),
+        [
+            ("Decided", vec!["The launch moves to May.".to_owned()]),
+            ("Asked of you", vec!["Confirm the caterer.".to_owned()]),
+        ]
+    );
+}
+
+#[test]
+fn the_list_stays_usable_and_a_line_opens_its_message_at_the_passage() {
+    let mut focus = on_row_two(config(MODEL));
+    let waiting = run(&mut focus, CommandId::CatchMeUp);
+    let _ = answered(&mut focus, &waiting, caught_up_written(2, 2));
+
+    let moved = run(&mut focus, CommandId::PrevMessage);
+    assert_ne!(brief_drawn(&moved), Some(None), "moving does not close it");
+
+    let first = run(&mut focus, CommandId::NextInConversation);
+    let view = brief_drawn(&first).flatten().expect("the brief");
+    assert!(matches!(
+        view.body,
+        ThreadSummaryBody::Sections {
+            focused: Some(0),
+            ..
+        }
+    ));
+
+    let opened = run(&mut focus, CommandId::OpenMessage);
+    let card = drawn(&opened).flatten().expect("the passage");
+    assert!(
+        matches!(card.body, ThreadSummaryBody::Passage { .. }),
+        "{card:?}"
+    );
+    assert_eq!(card.message, MessageId::new(100));
+    assert_eq!(
+        card.reference.map(|(message, _)| message),
+        Some(MessageId::new(100))
+    );
+
+    let closed = run(&mut focus, CommandId::Back);
+    assert_eq!(drawn(&closed), Some(None), "one Escape leaves the message");
+    let back = run(&mut focus, CommandId::Back);
+    assert_eq!(
+        brief_drawn(&back),
+        Some(None),
+        "and the next puts the brief away"
     );
 }
 
 #[test]
 fn a_brief_over_every_thread_says_so_and_nothing_new_says_since_when() {
     let mut focus = on_row_two(config(MODEL));
-    let effects = catching_up(&mut focus, caught_up_written(12, 12));
-    let footer = drawn(&effects)
+    let waiting = run(&mut focus, CommandId::CatchMeUp);
+    let effects = answered(&mut focus, &waiting, caught_up_written(12, 12));
+    let footer = brief_drawn(&effects)
         .flatten()
-        .expect("the brief")
-        .footer
-        .expect("footer");
+        .and_then(|view| view.footer)
+        .expect("a footer");
     assert!(footer.contains("All 12 threads"), "{footer}");
 
     let mut focus = on_row_two(config(MODEL));
-    let effects = catching_up(
+    let waiting = run(&mut focus, CommandId::CatchMeUp);
+    let effects = answered(
         &mut focus,
+        &waiting,
         postio_client::protocol::CatchUpReply::Nothing {
             since: "2026-12-03T09:00:00Z".parse().expect("a time"),
             total: 0,
         },
     );
-    let view = drawn(&effects).flatten().expect("the notice");
+    let view = brief_drawn(&effects).flatten().expect("the notice");
     let ThreadSummaryBody::Notice(said) = view.body else {
         panic!("a notice: {:?}", view.body);
     };

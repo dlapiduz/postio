@@ -61,8 +61,8 @@ command from inside a text field.
 | `u` | Previous view | List, thread, reader |  | `prev_view` |
 | `Escape` | Back | Everywhere |  | `back` |
 | `alt+o` | Toggle result order | Search, search results |  | `toggle_result_order` |
-| `]` or `n` or `alt+Down` | Next message in thread | Thread, reader |  | `next_in_thread` |
-| `[` or `p` or `alt+Up` | Previous message in thread | Thread, reader |  | `prev_in_thread` |
+| `]` or `n` or `alt+Down` | Next message in thread | List, thread, reader |  | `next_in_thread` |
+| `[` or `p` or `alt+Up` | Previous message in thread | List, thread, reader |  | `prev_in_thread` |
 | `Z` | Fold or unfold this message | Thread |  | `toggle_fold` |
 | `ctrl+o` | View original | List, thread, reader |  | `view_original` |
 | `ctrl+shift+o` or `alt+o` | Reader view | List, thread, reader |  | `toggle_reader_view` |
