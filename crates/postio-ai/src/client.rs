@@ -53,7 +53,7 @@ pub struct Question<'a> {
     pub image: Option<Image<'a>>,
 }
 
-/// An attachment already on this machine, never remote content (FR-070).
+/// An attachment already on this machine, never remote content.
 #[derive(Debug, Clone, Copy)]
 pub struct Image<'a> {
     pub mime: &'a str,

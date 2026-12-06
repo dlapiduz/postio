@@ -21,8 +21,8 @@ impl ImageDescriber {
         self.client.takes_images()
     }
 
-    /// Only an attachment already on this machine is ever given here (FR-070). A model that takes
-    /// no images declines without being asked.
+    /// Only an attachment already on this machine is given here; a model that takes no images
+    /// declines without being asked.
     pub fn describe(
         &self,
         image: Image<'_>,

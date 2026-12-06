@@ -125,7 +125,7 @@ pub async fn raw_blob(database: &Store, message: MessageId) -> Result<Option<Blo
 }
 
 /// Never fetched: `None` when the bytes are not here, so an image is described only from this
-/// machine (FR-070).
+/// machine.
 pub async fn local_bytes(
     database: &Store,
     blobs: &BlobStore,
