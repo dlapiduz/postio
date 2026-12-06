@@ -836,7 +836,7 @@ CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
     },
     Migration {
         from: stamp(0xabc1_c795),
-        to: FINGERPRINT,
+        to: stamp(0xce57_7a68),
         statements: "
 CREATE TABLE orders (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -861,6 +861,17 @@ CREATE TABLE order_events (
     number_end    INTEGER
 );
 CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
+",
+    },
+    Migration {
+        from: stamp(0xce57_7a68),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE filing_model_queue (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    queued_at   INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
 ",
     },
 ];
@@ -1449,6 +1460,16 @@ CREATE TABLE filing_waits (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     due_at      INTEGER NOT NULL
 );
+
+-- New mail the rules left in the inbox, waiting for the person's model
+-- (spec 018 C8) when its filing switch is on. A background pass asks the
+-- model with every guard and rule applied again, so a row only says
+-- "ask", never "file"; it goes once asked, or with its message.
+CREATE TABLE filing_model_queue (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    queued_at   INTEGER NOT NULL
+);
+CREATE INDEX idx_filing_model_queue_at ON filing_model_queue (queued_at);
 
 -- What Focus has classified (spec 007): one record per message and stage,
 -- at the version of the classifier that did it. The catch-up at Focus's
