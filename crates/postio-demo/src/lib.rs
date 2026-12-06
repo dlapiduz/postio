@@ -576,12 +576,22 @@ pub async fn embed_demo(database: &Store) {
     let vectors = postio_storage::repository::EmbeddingRepository::new(&connection);
     for id in 1..=200_i64 {
         let id = MessageId::new(id);
-        if messages.get(id).await.ok().flatten().is_some() {
-            vectors
-                .store(id, EARLIER_MODEL, &[1.0, id.get() as f32 * 0.01])
-                .await
-                .expect("a vector");
-        }
+        let Some(message) = messages.get(id).await.ok().flatten() else {
+            continue;
+        };
+        let subject = message.subject.unwrap_or_default().to_lowercase();
+        let near = |words: &[&str]| words.iter().any(|word| subject.contains(word));
+        let topic = if near(&["harbor", "design", "api", "review"]) {
+            [1.0, 0.0, 0.1]
+        } else if near(&["atlas", "budget", "staffing"]) {
+            [0.0, 1.0, 0.1]
+        } else {
+            [0.0, 0.1, 1.0]
+        };
+        vectors
+            .store(id, EARLIER_MODEL, &topic)
+            .await
+            .expect("a vector");
     }
 }
 

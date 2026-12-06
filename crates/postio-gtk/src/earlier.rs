@@ -28,6 +28,7 @@ pub fn section(view: &EarlierView, open: Rc<dyn Fn(MessageId, &str)>) -> gtk::Bo
         line.set_ellipsize(gtk::pango::EllipsizeMode::End);
         let button = gtk::Button::new();
         button.set_child(Some(&line));
+        button.set_halign(gtk::Align::Start);
         button.add_css_class("flat");
         button.add_css_class("focus-earlier-row");
         let (message, subject, open) = (row.message, row.subject.clone(), Rc::clone(&open));

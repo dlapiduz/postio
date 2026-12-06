@@ -3216,5 +3216,12 @@ button.focus-open-mark {
 .focus-earlier-row {
   font-family: var(--postio-font-ui);
   font-size: var(--postio-text-label);
+  font-weight: 400;
   color: var(--postio-ink-secondary);
+  padding: 0;
+  min-height: 0;
+}
+
+.focus-earlier-row label {
+  font-weight: 400;
 }
