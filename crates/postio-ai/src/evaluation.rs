@@ -10,10 +10,12 @@ use serde_json::Value;
 
 use crate::client::Model;
 use crate::filing::FilingModel;
+use crate::follow_up::FollowUps;
 use crate::needs_action::NeedsActionModel;
 
 const NEEDS_ACTION_SET: &str = include_str!("../data/needs-action-set.json");
 const FILING_SET: &str = include_str!("../data/filing-set.json");
+const FOLLOW_UP_SET: &str = include_str!("../data/follow-up-set.json");
 const RECORD: &str = include_str!("../data/evaluations.json");
 
 /// Over one labelled set: a mark on a message that asks counts as right, as does no mark on one
@@ -142,6 +144,37 @@ pub fn filing(model: Arc<dyn Model>) -> Evaluation {
         evaluation.messages += 1;
     }
     evaluation.fell_back = asked.fell_back.load(Ordering::Relaxed);
+    evaluation
+}
+
+pub fn follow_ups(model: Arc<dyn Model>) -> Evaluation {
+    let asked = FollowUps::new(model);
+    judged(FOLLOW_UP_SET, |labelled| {
+        let text = labelled["text"].as_str().unwrap_or_default();
+        asked
+            .asked(&OwnText::new(text), None)
+            .map(|found| found.is_some())
+    })
+}
+
+fn judged(set: &str, ask: impl Fn(&Value) -> Result<bool, Unavailable>) -> Evaluation {
+    let set: Value = serde_json::from_str(set).expect("the set is JSON");
+    let mut evaluation = Evaluation {
+        messages: 0,
+        model: Tally::default(),
+        without_model: Tally::default(),
+        fell_back: 0,
+    };
+    for labelled in set["messages"].as_array().into_iter().flatten() {
+        let asks = labelled["asks"].as_bool().unwrap_or(false);
+        let marked = ask(labelled).unwrap_or_else(|Unavailable| {
+            evaluation.fell_back += 1;
+            false
+        });
+        count(&mut evaluation.without_model, asks, false);
+        count(&mut evaluation.model, asks, marked);
+        evaluation.messages += 1;
+    }
     evaluation
 }
 
@@ -284,6 +317,69 @@ mod tests {
             evaluation.model, evaluation.without_model,
             "the detector answered"
         );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    fn followed(answer: &str) -> Evaluation {
+        let model = FakeSystemModel::always(Ok(answer.to_owned()));
+        follow_ups(Arc::new(System::new(Arc::new(model))))
+    }
+
+    #[derive(Debug)]
+    struct QuotesEverything;
+
+    impl Model for QuotesEverything {
+        fn ask(
+            &self,
+            question: &crate::Question<'_>,
+        ) -> Result<serde_json::Map<String, Value>, crate::AiError> {
+            let line = question
+                .data
+                .lines()
+                .max_by_key(|line| line.len())
+                .unwrap_or_default();
+            Ok(serde_json::json!({"kind": "question", "quote": line})
+                .as_object()
+                .cloned()
+                .expect("an object"))
+        }
+    }
+
+    #[test]
+    fn a_model_that_brings_nothing_back_matches_the_path_without_it() {
+        let evaluation = followed(r#"{"kind":"none","quote":""}"#);
+        assert_eq!(evaluation.messages, 20);
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 12,
+                wrong_marks: 0,
+                missed: 8
+            }
+        );
+        assert_eq!(evaluation.model, evaluation.without_model);
+        assert!(evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_brings_everything_back_fails_on_its_false_alarms() {
+        let evaluation = follow_ups(Arc::new(QuotesEverything));
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 8,
+                wrong_marks: 12,
+                missed: 0
+            }
+        );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn follow_ups_are_not_measured_as_good_when_the_model_is_not_there() {
+        let model = FakeSystemModel::always(Err(SystemRefusal::Unavailable));
+        let evaluation = follow_ups(Arc::new(System::new(Arc::new(model))));
+        assert_eq!(evaluation.fell_back, 20);
         assert!(!evaluation.passes(), "{evaluation:?}");
     }
 

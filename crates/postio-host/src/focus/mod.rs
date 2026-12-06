@@ -9,7 +9,7 @@ pub(crate) mod contacts_move;
 pub(crate) mod digests;
 mod due;
 pub(crate) mod filtered;
-mod model;
+pub(crate) mod model;
 mod mute;
 mod reply_wakes;
 pub(crate) mod rules;

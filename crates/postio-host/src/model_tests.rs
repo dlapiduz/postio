@@ -498,3 +498,62 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert_eq!(marker.source, MarkerSource::Detector);
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
+
+struct Silent;
+
+impl postio_model::egress::EgressSink for Silent {
+    fn record(&self, _: postio_model::egress::EgressEvent) {}
+}
+
+fn models_with(system: Option<FakeSystemModel>) -> crate::focus::model::Models {
+    crate::focus::model::Models::new(
+        None,
+        Arc::new(Silent),
+        system.map(|system| Arc::new(system) as Arc<dyn postio_ai::SystemModel>),
+    )
+}
+
+fn watching(endpoint: &str, switch: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n{switch}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn follow_ups_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "follow_ups = true"), FollowUps)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
+}
+
+#[test]
+fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "follow_ups = true"), FollowUps)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching(url, ""), FollowUps).is_none(),
+        "off until switched on"
+    );
+}
+
+#[test]
+fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
+    use crate::focus::model::recorded_as;
+    use postio_config::ModelFeature::{DigestSummary, FollowUps, NeedsAction};
+    assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
+    assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
+    assert_eq!(recorded_as(DigestSummary), None);
+}

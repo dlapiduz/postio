@@ -28,6 +28,8 @@ pub struct FocusModel {
     pub like_this: bool,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub follow_ups: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -37,14 +39,19 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    FollowUps,
 }
 
 impl ModelFeature {
+    /// The features that are on until the person switches them off.
     pub const ALL: [ModelFeature; 3] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
     ];
+
+    /// Background features over mail nobody pointed at: off until the person switches them on.
+    pub const WATCHING: [ModelFeature; 1] = [ModelFeature::FollowUps];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +67,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::FollowUps => self.follow_ups,
         }
     }
 
@@ -263,10 +271,28 @@ mod tests {
     }
 
     #[test]
+    fn follow_ups_are_off_until_switched_on() {
+        use crate::model::ModelFeature::FollowUps;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").follow_ups);
+        assert!(section("follow_ups = true").follow_ups);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(FollowUps)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\nfollow_ups = true").model_for(FollowUps),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
     fn the_switch_is_kept_when_the_section_is_written_back() {
-        let on = section("text_recognition = true");
+        let on = section("text_recognition = true\nfollow_ups = true");
         let written = toml::to_string(&on).expect("written");
-        assert!(section(&written).text_recognition, "{written}");
+        let back = section(&written);
+        assert!(back.text_recognition && back.follow_ups, "{written}");
     }
 
     fn loopback(endpoint: &ModelEndpoint) -> Vec<SocketAddr> {

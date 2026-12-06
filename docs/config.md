@@ -114,6 +114,7 @@ needs_action = true
 digest_summary = true
 like_this = true
 text_recognition = false
+follow_ups = false
 
 [focus.vault]
 path = "~/Notes"
@@ -142,7 +143,7 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 
 One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
-**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are counted on the calendar, not as 24-hour spans, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap, and a time they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
+**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.
 
 A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, a rule with no query, an empty query or one the search language cannot read, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
 
@@ -156,6 +157,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `follow_ups` | boolean | `false` | Bring back a question you sent that got no answer, with a line saying so. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
 

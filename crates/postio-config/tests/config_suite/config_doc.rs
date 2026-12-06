@@ -312,6 +312,12 @@ const ENTRIES: &[Entry] = &[
         description: "Read the words in images and scanned PDFs, for search.",
     },
     Entry {
+        path: "focus.model.follow_ups",
+        kind: "boolean",
+        default: "false",
+        description: "Bring back a question you sent that got no answer, with a line saying so.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -387,6 +393,7 @@ needs_action = true
 digest_summary = true
 like_this = true
 text_recognition = false
+follow_ups = false
 
 [focus.vault]
 path = \"~/Notes\"
