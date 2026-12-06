@@ -310,7 +310,6 @@ fn emit_filed(inner: &Inner, filed: Vec<postio_session::focus::WaitedFiling>) {
     }
 }
 
-/// Host tests watch the timer across several ticks; the timer's own clock is the host runtime's.
 const TICK: std::time::Duration = if cfg!(test) {
     std::time::Duration::from_millis(100)
 } else {
