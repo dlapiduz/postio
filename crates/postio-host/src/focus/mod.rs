@@ -453,15 +453,21 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
         .skip(1)
         .take_while(|line| !line.starts_with("DATA-"))
         .collect();
-    let rows: Vec<serde_json::Value> = ["name", "title", "phone", "website"]
-        .iter()
-        .zip(
-            signed
-                .iter()
-                .map(|line| line.split(" \u{b7} ").next().unwrap_or(line)),
-        )
-        .map(|(kind, value)| serde_json::json!({"kind": kind, "value": value}))
-        .collect();
+    let mut rows = Vec::new();
+    if let [name, role, phone, site, ..] = signed.as_slice() {
+        let (title, company) = role.split_once(" \u{b7} ").unwrap_or((role, ""));
+        for (kind, value) in [
+            ("name", *name),
+            ("title", title),
+            ("company", company),
+            ("phone", phone),
+            ("website", site),
+        ] {
+            if !value.is_empty() {
+                rows.push(serde_json::json!({"kind": kind, "value": value}));
+            }
+        }
+    }
     let schema = &request.body["response_format"]["json_schema"]["name"];
     postio_ai::fake::Reply::content(
         match schema.as_str() {
