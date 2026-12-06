@@ -894,3 +894,21 @@ fn a_vault_path_that_is_not_a_folder_on_this_computer_or_a_note_outside_it_is_re
         assert_eq!(found[0].0, path, "{text}");
     }
 }
+
+#[test]
+fn reading_orders_and_ordering_today_are_off_until_switched_on() {
+    use postio_config::ModelFeature::{Orders, TodayOrder, TodayWhy};
+    let default = check(MODEL).config.expect("a config");
+    assert!(
+        default.focus.model_for(TodayWhy).is_some(),
+        "on demand, on by default"
+    );
+    assert!(default.focus.model_for(Orders).is_none());
+    assert!(default.focus.model_for(TodayOrder).is_none());
+
+    let on = check(&format!("{MODEL}orders = true\ntoday_order = true\n"))
+        .config
+        .expect("a config");
+    assert!(on.focus.model_for(Orders).is_some());
+    assert!(on.focus.model_for(TodayOrder).is_some());
+}

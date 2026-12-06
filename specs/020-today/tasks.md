@@ -63,7 +63,7 @@ the maintainer chooses them.
 
 ## Slice E: the model's reading and order
 
-- [ ] T019 `postio-ai`: `OrderReader` behind the `orders` switch (off by
+- [x] T019 `postio-ai`: `OrderReader` behind the `orders` switch (off by
   default), spans verified.
 - [ ] T020 E1 gains pressingness labels; `today_order` uses the model's
   order only with a passing record.

@@ -29,6 +29,10 @@ pub struct FocusModel {
     #[serde(default = "crate::yes")]
     pub today_why: bool,
     #[serde(default)]
+    pub today_order: bool,
+    #[serde(default)]
+    pub orders: bool,
+    #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
     pub embedding_model: String,
@@ -44,6 +48,8 @@ pub enum ModelFeature {
     DigestSummary,
     LikeThis,
     TodayWhy,
+    TodayOrder,
+    Orders,
 }
 
 impl ModelFeature {
@@ -69,6 +75,8 @@ impl FocusModel {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::TodayWhy => self.today_why,
+            ModelFeature::TodayOrder => self.today_order,
+            ModelFeature::Orders => self.orders,
         }
     }
 
