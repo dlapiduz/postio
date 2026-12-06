@@ -135,7 +135,7 @@ maintainer's decision (FR-071).
 
 ## Slice B: reply suggestion (US2; FR-021; waits on spec 015)
 
-- [ ] T032 `postio-ai`: `ReplySuggester` (R4).
+- [x] T032 `postio-ai`: `ReplySuggester` (R4).
 - [ ] T033 The composer's suggestion block, `mod+j`, `Tab`, `Esc`, one undo
   step, never saved or synced before `Tab`.
 
