@@ -23,6 +23,7 @@ use crate::transport::{Bounded, LocalTransport, TIMEOUT, Transport};
 pub const RETRY_AFTER: Duration = Duration::from_secs(60);
 
 const COMPLETIONS: &str = "chat/completions";
+const EMBEDDINGS: &str = "embeddings";
 
 #[derive(Debug, Clone, PartialEq, Eq, thiserror::Error)]
 pub enum AiError {
@@ -104,16 +105,29 @@ impl Client {
     }
 
     fn exchange(&self, question: &Question<'_>) -> Result<String, AiError> {
+        let reply = self.post(COMPLETIONS, &self.body(question), question.account)?;
+        reply["choices"][0]["message"]["content"]
+            .as_str()
+            .map(str::to_owned)
+            .ok_or_else(|| AiError::Malformed("the reply carries no message".to_owned()))
+    }
+
+    fn post(
+        &self,
+        route: &str,
+        body: &Value,
+        account: Option<AccountId>,
+    ) -> Result<Value, AiError> {
         let deadline = Instant::now() + self.timeout;
-        let body = serde_json::to_vec(&self.body(question))
+        let body = serde_json::to_vec(body)
             .map_err(|_| AiError::Malformed("the request would not encode".to_owned()))?;
         let connected = self.transport.connect(&self.endpoint, deadline);
-        self.record(question.account, connected.is_ok());
+        self.record(account, connected.is_ok());
         let stream = connected.map_err(|_| AiError::Down)?;
         let url = url::Url::parse(&format!(
             "http://{}{}",
             self.endpoint.authority(),
-            self.endpoint.path(COMPLETIONS)
+            self.endpoint.path(route)
         ))
         .map_err(|_| AiError::Down)?;
         let request = HttpRequest {
@@ -133,12 +147,8 @@ impl Client {
         if !reply.response.status.is_success() {
             return Err(AiError::Status(status));
         }
-        let reply: Value = serde_json::from_slice(&reply.response.body)
-            .map_err(|_| AiError::Malformed("the reply is not JSON".to_owned()))?;
-        reply["choices"][0]["message"]["content"]
-            .as_str()
-            .map(str::to_owned)
-            .ok_or_else(|| AiError::Malformed("the reply carries no message".to_owned()))
+        serde_json::from_slice(&reply.response.body)
+            .map_err(|_| AiError::Malformed("the reply is not JSON".to_owned()))
     }
 
     /// No tools and no stream, so nothing in the data can call anything.
@@ -207,6 +217,51 @@ impl Model for Client {
             }
             Err(error) => {
                 tracing::debug!(schema = question.schema.name, %error, "the model did not answer: {error}");
+                if error == AiError::Down || matches!(error, AiError::Status(_)) {
+                    self.rest.begin();
+                }
+                Err(error)
+            }
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq)]
+pub struct Embedding {
+    pub vector: Vec<f32>,
+    pub model: String,
+}
+
+pub trait Embedder: Send + Sync + std::fmt::Debug {
+    fn embed(&self, text: &str, account: Option<AccountId>) -> Result<Embedding, AiError>;
+}
+
+impl Embedder for Client {
+    fn embed(&self, text: &str, account: Option<AccountId>) -> Result<Embedding, AiError> {
+        if self.rest.resting() {
+            return Err(AiError::Down);
+        }
+        let asked = json!({ "model": self.model, "input": text });
+        match self.post(EMBEDDINGS, &asked, account) {
+            Ok(reply) => {
+                let vector: Option<Vec<f32>> =
+                    reply["data"][0]["embedding"]
+                        .as_array()
+                        .and_then(|numbers| {
+                            numbers
+                                .iter()
+                                .map(|n| n.as_f64().map(|n| n as f32))
+                                .collect()
+                        });
+                match vector {
+                    Some(vector) if !vector.is_empty() => Ok(Embedding {
+                        vector,
+                        model: self.model.clone(),
+                    }),
+                    _ => Err(AiError::Malformed("the reply carries no vector".to_owned())),
+                }
+            }
+            Err(error) => {
                 if error == AiError::Down || matches!(error, AiError::Status(_)) {
                     self.rest.begin();
                 }
@@ -400,6 +455,54 @@ mod tests {
         }
         assert_eq!(events[0].outcome, EgressOutcome::Connected);
         assert_eq!(events[1].outcome, EgressOutcome::Failed);
+    }
+
+    #[test]
+    fn an_embedding_is_asked_of_the_runtimes_embeddings_route_and_keeps_the_models_name() {
+        let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, -0.25, 1.0]));
+        let embedded = client(&runtime)
+            .embed(
+                "Lease renewal\nthe contract is up in March",
+                Some(AccountId::new(7)),
+            )
+            .expect("a vector");
+        assert_eq!(embedded.vector, [0.5, -0.25, 1.0]);
+        assert_eq!(embedded.model, "a-local-model");
+
+        let request = &runtime.requests()[0];
+        assert_eq!(request.path, "/v1/embeddings");
+        assert_eq!(request.body["model"], "a-local-model");
+        assert_eq!(
+            request.body["input"],
+            "Lease renewal\nthe contract is up in March"
+        );
+        assert!(request.body.get("tools").is_none());
+    }
+
+    #[test]
+    fn an_embedding_reply_without_numbers_is_no_embedding() {
+        for reply in [
+            Reply::content("not a vector"),
+            Reply::Embedding(vec![]),
+            Reply::Status(404),
+        ] {
+            let runtime = FakeRuntime::always(reply.clone());
+            assert!(client(&runtime).embed("text", None).is_err(), "{reply:?}");
+        }
+    }
+
+    #[test]
+    fn an_embedding_connection_is_recorded_like_a_question() {
+        let log = Arc::new(Log::default());
+        let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0]));
+        client(&runtime)
+            .with_egress(log.clone())
+            .embed("text", Some(AccountId::new(7)))
+            .expect("a vector");
+        let events = log.0.lock().unwrap();
+        assert_eq!(events.len(), 1);
+        assert_eq!(events[0].account, Some(AccountId::new(7)));
+        assert_eq!(events[0].outcome, EgressOutcome::Connected);
     }
 
     #[test]

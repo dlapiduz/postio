@@ -11,9 +11,10 @@ use serde_json::{Value, json};
 
 use crate::transport::{Stream, Transport};
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq)]
 pub enum Reply {
     Content(String),
+    Embedding(Vec<f32>),
     Status(u16),
     Refused,
 }
@@ -218,6 +219,10 @@ fn response(reply: &Reply) -> Vec<u8> {
                 }],
             })
             .to_string(),
+        ),
+        Reply::Embedding(vector) => (
+            "200 OK".to_owned(),
+            json!({ "object": "list", "data": [{ "index": 0, "embedding": vector }] }).to_string(),
         ),
         Reply::Status(code) => (
             format!("{code} Refused"),

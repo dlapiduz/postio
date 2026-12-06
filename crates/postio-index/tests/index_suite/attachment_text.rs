@@ -774,3 +774,157 @@ async fn a_skip_for_want_of_the_helper_can_be_put_back_in_the_queue() {
     );
     assert_owed_is_queued(&connection, "putting it back", 1).await;
 }
+
+fn recognised(location: Location, text: &str) -> Extracted {
+    Extracted {
+        units: vec![Unit {
+            location,
+            text: text.to_owned(),
+        }],
+        outcome: Outcome::Complete,
+    }
+}
+
+async fn sources(connection: &Checkout) -> (Vec<String>, Vec<String>) {
+    let mut found = Vec::new();
+    for table in ["attachment_passages", "attachment_extraction"] {
+        found.push(
+            sql::all_unbounded(
+                connection,
+                &format!("SELECT source FROM {table} ORDER BY content_id, position"),
+                (),
+                |row| row.col::<String>(0),
+            )
+            .await
+            .expect("sources"),
+        );
+    }
+    let rows = found.pop().expect("rows");
+    (found.pop().expect("passages"), rows)
+}
+
+#[tokio::test]
+async fn recognised_text_is_kept_with_its_source_beside_the_text_read_from_files() {
+    let (_store, connection, account, inbox) = world().await;
+    let (_, ids) = message_with(
+        &connection,
+        account,
+        inbox,
+        None,
+        &[
+            ("notes.txt", "text/plain", true),
+            ("receipt.png", "image/png", true),
+        ],
+    )
+    .await;
+    index::index_attachment_text(&connection, ids[0], &read("harbor"))
+        .await
+        .expect("read from the file");
+    index::index_recognised_text(
+        &connection,
+        ids[1],
+        &recognised(Location::ImageText, "Total 42"),
+    )
+    .await
+    .expect("recognised");
+    let both = vec!["text".to_owned(), "recognised".to_owned()];
+    assert_eq!(sources(&connection).await, (both.clone(), both));
+    assert_eq!(
+        index::attachment_text(&connection, ids[1])
+            .await
+            .expect("text"),
+        [(Location::ImageText, "Total 42".to_owned())]
+    );
+}
+
+#[tokio::test]
+async fn switching_recognition_off_deletes_what_it_read_and_owes_those_parts_again() {
+    let (_store, connection, account, inbox) = world().await;
+    let (_, ids) = message_with(
+        &connection,
+        account,
+        inbox,
+        None,
+        &[
+            ("notes.txt", "text/plain", true),
+            ("receipt.png", "image/png", true),
+        ],
+    )
+    .await;
+    index::index_attachment_text(&connection, ids[0], &read("harbor"))
+        .await
+        .expect("read from the file");
+    index::index_recognised_text(
+        &connection,
+        ids[1],
+        &recognised(Location::ImageText, "Total 42"),
+    )
+    .await
+    .expect("recognised");
+
+    assert_eq!(
+        index::forget_recognised_text(&connection)
+            .await
+            .expect("forgotten"),
+        1
+    );
+    assert_eq!(
+        sources(&connection).await,
+        (vec!["text".to_owned()], vec!["text".to_owned()])
+    );
+    let queue = index::attachments_missing_text(&connection, 10)
+        .await
+        .expect("the queue");
+    assert_eq!(
+        queue.iter().map(|part| part.attachment).collect::<Vec<_>>(),
+        [ids[1]]
+    );
+    assert_owed_is_queued(&connection, "forgetting", 1).await;
+}
+
+#[tokio::test]
+async fn switching_recognition_on_offers_the_images_and_scans_skipped_before() {
+    let (_store, connection, account, inbox) = world().await;
+    let (_, ids) = message_with(
+        &connection,
+        account,
+        inbox,
+        None,
+        &[
+            ("receipt.png", "image/png", true),
+            ("scan.pdf", "application/pdf", true),
+            ("sheet.xlsx", "application/zip", true),
+            ("photo.jpg", "image/jpeg", true),
+        ],
+    )
+    .await;
+    let skipped = |skip| Extracted {
+        units: Vec::new(),
+        outcome: Outcome::Skipped(skip),
+    };
+    for (id, skip) in [
+        (ids[0], postio_extract::Skip::Unsupported),
+        (ids[1], postio_extract::Skip::Empty),
+        (ids[2], postio_extract::Skip::Encrypted),
+    ] {
+        index::index_attachment_text(&connection, id, &skipped(skip))
+            .await
+            .expect("skipped");
+    }
+    index::index_recognised_text(&connection, ids[3], &skipped(postio_extract::Skip::Empty))
+        .await
+        .expect("already tried by the Mac");
+
+    assert_eq!(
+        index::requeue_unrecognised(&connection)
+            .await
+            .expect("requeued"),
+        2
+    );
+    let queue = index::attachments_missing_text(&connection, 10)
+        .await
+        .expect("the queue");
+    let mut offered: Vec<_> = queue.iter().map(|part| part.attachment).collect();
+    offered.sort();
+    assert_eq!(offered, [ids[0], ids[1]]);
+}

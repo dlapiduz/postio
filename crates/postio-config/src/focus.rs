@@ -330,6 +330,12 @@ impl DigestRule {
 }
 
 impl FocusConfig {
+    pub fn text_recognition(&self) -> bool {
+        self.model
+            .as_ref()
+            .is_some_and(|model| model.text_recognition)
+    }
+
     /// Reading it connects to nothing and looks nothing up.
     pub fn model_for(
         &self,

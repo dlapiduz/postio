@@ -825,13 +825,42 @@ CREATE INDEX idx_filter_decisions_standing
     },
     Migration {
         from: stamp(0xe72d_e6b4),
-        to: FINGERPRINT,
+        to: stamp(0xabc1_c795),
         statements: "
 CREATE TABLE filing_waits (
     message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
     due_at      INTEGER NOT NULL
 );
 CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
+",
+    },
+    Migration {
+        from: stamp(0xabc1_c795),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE orders (
+    id            INTEGER PRIMARY KEY AUTOINCREMENT,
+    account_id    INTEGER NOT NULL REFERENCES accounts(id) ON DELETE CASCADE,
+    domain        TEXT    NOT NULL,
+    number        TEXT,
+    dismissed_at  INTEGER
+);
+CREATE INDEX idx_orders_number ON orders (account_id, domain, number);
+CREATE TABLE order_events (
+    message_id    INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    order_id      INTEGER NOT NULL REFERENCES orders(id) ON DELETE CASCADE,
+    status        TEXT    NOT NULL
+                          CHECK (status IN ('ordered', 'shipped', 'out-for-delivery',
+                                            'delivered', 'cancelled', 'returned')),
+    sent_at       INTEGER NOT NULL,
+    status_part   TEXT    NOT NULL CHECK (status_part IN ('subject', 'text')),
+    status_start  INTEGER NOT NULL,
+    status_end    INTEGER NOT NULL,
+    number_part   TEXT    CHECK (number_part IN ('subject', 'text')),
+    number_start  INTEGER,
+    number_end    INTEGER
+);
+CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
 ",
     },
 ];
@@ -2354,7 +2383,8 @@ END;
     include_str!("schema/walk-columns.sql"),
     include_str!("schema/footprint.sql"),
     include_str!("schema/calendar.sql"),
-    include_str!("schema/signatures.sql")
+    include_str!("schema/signatures.sql"),
+    include_str!("schema/orders.sql")
 );
 
 #[cfg(test)]

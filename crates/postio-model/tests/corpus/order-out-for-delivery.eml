@@ -1,0 +1,15 @@
+From: Harbor Goods <orders@harbor.example.test>
+To: Ada Norwood <ada@example.com>
+Subject: Your order #100482 is out for delivery
+Date: Thu, 11 Jun 2026 06:15:00 +0000
+Message-ID: <out-100482@harbor.example.test>
+In-Reply-To: <ship-100482@harbor.example.test>
+References: <conf-100482@harbor.example.test> <ship-100482@harbor.example.test>
+MIME-Version: 1.0
+Content-Type: text/plain; charset=utf-8
+Content-Transfer-Encoding: 7bit
+
+Your parcel is out for delivery.
+
+Order number: 100482
+It should arrive today before 8 pm.

@@ -286,6 +286,7 @@ async fn an_attachment_that_was_never_downloaded_is_never_fetched() {
         blobs.clone(),
         Some(hub.subscribe("attachments")),
         &tokio::runtime::Handle::current(),
+        None,
     );
     for message in [MessageId::new(remote_message), local_message] {
         sink.emit(postio_core::Event::BodyLoaded {
@@ -434,6 +435,7 @@ async fn bytes_stored_later_are_indexed_on_the_event_that_says_so() {
         blobs.clone(),
         Some(hub.subscribe("attachments")),
         &tokio::runtime::Handle::current(),
+        None,
     );
 
     let blob = blobs

@@ -4,6 +4,7 @@
 //! so a bad file costs one attachment.
 //! It logs ids, outcomes and counts, never a file name or content (FR-051).
 
+use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use postio_extract::{Extracted, Outcome};
@@ -28,9 +29,13 @@ pub fn spawn_attachment_indexer(
     blobs: BlobStore,
     events: Option<postio_core::bridge::EventStream>,
     runtime: &tokio::runtime::Handle,
+    reader: Option<Arc<dyn postio_extract::SystemReader>>,
 ) -> tokio::task::JoinHandle<()> {
     runtime.spawn(async move {
-        let extractor = Extractor::locate();
+        let extractor = match reader {
+            Some(reader) => Extractor::locate().with_reader(reader),
+            None => Extractor::locate(),
+        };
         if let Err(error) = index_local_attachments_with(&database, &blobs, &extractor).await {
             tracing::warn!(%error, "the attachment indexer's pass failed: {error}");
         }
@@ -95,6 +100,7 @@ pub async fn index_local_attachments_with(
     if extractor.helper_present() {
         requeue_unavailable(database).await?;
     }
+    settle_recognition(database, extractor).await?;
     let mut indexed = 0usize;
     let mut last: Vec<postio_model::AttachmentId> = Vec::new();
     loop {
@@ -132,6 +138,26 @@ pub async fn index_local_attachments_with(
         );
     }
     Ok(indexed)
+}
+
+async fn settle_recognition(
+    database: &Store,
+    extractor: &Extractor,
+) -> Result<(), Box<dyn std::error::Error>> {
+    let connection = database.connect_background().await?;
+    let _permit = connection
+        .write_gate()
+        .acquire(postio_storage::WritePriority::Background)
+        .await;
+    let changed = if extractor.reads_scans() {
+        postio_index::index::requeue_unrecognised(&connection).await?
+    } else {
+        postio_index::index::forget_recognised_text(&connection).await?
+    };
+    if changed > 0 {
+        tracing::info!(changed, "text recognition settled with its switch");
+    }
+    Ok(())
 }
 
 /// Put the PDFs skipped while the helper was missing back in the queue.
@@ -229,7 +255,7 @@ async fn index_batch(
             elapsed_ms = started.elapsed().as_millis() as u64,
             "extracted an attachment"
         );
-        extracted.push((attachment, result));
+        extracted.push((attachment, result, via));
     }
 
     let connection = database.connect_background().await?;
@@ -239,8 +265,13 @@ async fn index_batch(
         .await;
     connection.execute_batch("BEGIN IMMEDIATE").await?;
     let mut indexed = 0usize;
-    for (attachment, result) in &extracted {
-        match postio_index::index::index_attachment_text(&connection, *attachment, result).await {
+    for (attachment, result, via) in &extracted {
+        let written = if via == &Via::Recognised {
+            postio_index::index::index_recognised_text(&connection, *attachment, result).await
+        } else {
+            postio_index::index::index_attachment_text(&connection, *attachment, result).await
+        };
+        match written {
             Ok(true) => indexed += 1,
             Ok(false) => {}
             Err(error) => {

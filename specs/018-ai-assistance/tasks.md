@@ -97,16 +97,20 @@ maintainer's decision (FR-071).
 
 ## S1 and slice D: semantic search (US3; FR-022, FR-023)
 
-- [ ] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
+- [x] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
   768 dimensions; verdict appended to R3.
-- [ ] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
+- [x] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
 - [ ] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
 - [ ] T023 Host: the embedding backfill job, throttled like body backfill,
   with progress in Settings; deletion with the switch or a new model.
 - [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
-- [ ] T025 `postio-ffi`, Mac: `SystemEmbedder` over `NLContextualEmbedding`,
-  installed assets only, model id with its revision.
+- [ ] T025 The Mac's embeddings. Done: `PostioKit.SystemEmbedding` over
+  `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
+  language and revision. Left: a `SystemEmbedder` behind the `Embedder` seam
+  and its foreign trait, handed to the backfill job (T023) when
+  `[focus.model]` names `system`; the merge compares a query only with
+  vectors of its own model id.
 
 ## Slice E: ask your mail (US5; FR-025)
 
@@ -146,13 +150,18 @@ maintainer's decision (FR-071).
 
 ## Slice I: attachments and media (US9, US12; C4 to C6, C16, C17, C22)
 
-- [ ] T038 `postio-ffi`, Mac: `TextRecognizer` over Vision; the attachment
-  indexer calls it for images and PDFs without text; text kept with its
-  source (FR-065).
+- [ ] T038 Text in images and scans. Done: the Mac's reading,
+  `PostioKit.SystemReading` over Vision (an image, or each page of a PDF,
+  as units with a page). Done: the `SystemReader` seam, `SystemReaderFfi`,
+  the indexer, the `text_recognition` switch and source-marked text
+  (FR-065). Left: `SystemReading` conforming to `SystemReaderFfi`.
 - [ ] T039 "What's in this attachment": a summary with page references.
-- [ ] T040 `Translator` over Translation: "Translate" a message, and a reply
-  in the thread's language; downloads only through macOS's sheet on a
-  gesture (FR-058).
+- [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
+  (a text's language by NaturalLanguage; translation over installed pairs
+  only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
+  `translate_message`. Left: `SystemTranslation` conforming, the command
+  and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
+  (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).

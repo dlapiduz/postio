@@ -26,6 +26,8 @@ pub struct FocusModel {
     pub digest_summary: bool,
     #[serde(default = "crate::yes")]
     pub like_this: bool,
+    #[serde(default)]
+    pub text_recognition: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -342,6 +344,29 @@ pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    fn section(text: &str) -> FocusModel {
+        toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn reading_the_words_in_images_is_off_until_it_is_switched_on() {
+        assert!(!section("endpoint = \"system\"").text_recognition);
+        assert!(section("text_recognition = true").text_recognition);
+
+        let none: crate::FocusConfig = toml::from_str("").expect("no section");
+        assert!(!none.text_recognition());
+        let on: crate::FocusConfig =
+            toml::from_str("[model]\ntext_recognition = true").expect("a section");
+        assert!(on.text_recognition());
+    }
+
+    #[test]
+    fn the_switch_is_kept_when_the_section_is_written_back() {
+        let on = section("text_recognition = true");
+        let written = toml::to_string(&on).expect("written");
+        assert!(section(&written).text_recognition, "{written}");
+    }
 
     fn loopback(endpoint: &ModelEndpoint) -> Vec<SocketAddr> {
         match endpoint.reach() {
