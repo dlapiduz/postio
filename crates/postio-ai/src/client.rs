@@ -226,7 +226,6 @@ impl Model for Client {
     }
 }
 
-/// One text's vector and the model that made it; vectors of different models never compare.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Embedding {
     pub vector: Vec<f32>,
@@ -462,7 +461,7 @@ mod tests {
 
     #[test]
     fn an_embedding_is_asked_of_the_runtimes_embeddings_route_and_keeps_the_models_name() {
-        let runtime = FakeRuntime::always(Reply::embedding([0.5, -0.25, 1.0]));
+        let runtime = FakeRuntime::always(Reply::Embedding(vec![0.5, -0.25, 1.0]));
         let embedded = client(&runtime)
             .embed(
                 "Lease renewal\nthe contract is up in March",
@@ -486,7 +485,7 @@ mod tests {
     fn an_embedding_reply_without_numbers_is_no_embedding() {
         for reply in [
             Reply::content("not a vector"),
-            Reply::embedding([]),
+            Reply::Embedding(vec![]),
             Reply::Status(404),
         ] {
             let runtime = FakeRuntime::always(reply.clone());
@@ -497,7 +496,7 @@ mod tests {
     #[test]
     fn an_embedding_connection_is_recorded_like_a_question() {
         let log = Arc::new(Log::default());
-        let runtime = FakeRuntime::always(Reply::embedding([1.0]));
+        let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0]));
         client(&runtime)
             .with_egress(log.clone())
             .embed("text", Some(AccountId::new(7)))

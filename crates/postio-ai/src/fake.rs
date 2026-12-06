@@ -23,10 +23,6 @@ impl Reply {
     pub fn content(content: impl Into<String>) -> Self {
         Reply::Content(content.into())
     }
-
-    pub fn embedding(vector: impl IntoIterator<Item = f32>) -> Self {
-        Reply::Embedding(vector.into_iter().collect())
-    }
 }
 
 #[derive(Debug, Clone, PartialEq)]
