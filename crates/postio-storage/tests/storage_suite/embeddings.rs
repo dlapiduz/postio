@@ -169,7 +169,6 @@ async fn the_nearest_threads_leave_out_the_messages_own_thread_and_name_each_onc
             .await
             .expect("a thread");
     }
-    // ids[0] is the open message; ids[1] shares its thread; ids[2] and ids[3] share thread 2.
     for (id, thread) in [(0, 1), (1, 1), (2, 2), (3, 2), (4, 3)] {
         messages
             .set_thread(ids[id], Some(postio_model::ThreadId::new(thread)))

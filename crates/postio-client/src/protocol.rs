@@ -469,7 +469,6 @@ pub enum Req {
     },
     DigestSummary(postio_model::DeliveryId),
     EmbeddingProgress,
-    /// Empty when semantic search is off or the message has no embedding.
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
