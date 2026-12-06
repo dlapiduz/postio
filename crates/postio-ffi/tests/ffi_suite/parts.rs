@@ -32,6 +32,14 @@ impl<'a> Seed<'a> {
 }
 
 async fn with_parts(content_type: &str, seeds: &[Seed<'_>]) -> (std::sync::Arc<Session>, i64) {
+    with_parts_and_config(content_type, seeds, "").await
+}
+
+async fn with_parts_and_config(
+    content_type: &str,
+    seeds: &[Seed<'_>],
+    config: &str,
+) -> (std::sync::Arc<Session>, i64) {
     let database = test_support::memory().await;
     let scratch = tempfile::tempdir().expect("a scratch directory");
     let blobs =
@@ -63,9 +71,12 @@ async fn with_parts(content_type: &str, seeds: &[Seed<'_>]) -> (std::sync::Arc<S
             .expect("a message")
     };
 
-    let session =
-        Session::open(SessionOptions::in_memory_with(database).with_blobs_for_test(blobs, scratch))
-            .expect("a session");
+    let session = Session::open(
+        SessionOptions::in_memory_with(database)
+            .with_blobs_for_test(blobs, scratch)
+            .with_config_for_test(config),
+    )
+    .expect("a session");
     (session, id.into())
 }
 
@@ -505,5 +516,55 @@ async fn a_part_of_the_second_account_comes_from_the_second_accounts_server() {
         .await
         .expect("an attachment of the second account opens");
     assert_eq!(std::fs::read(path).unwrap(), b"%PDF second account");
+    session.shutdown();
+}
+
+const A_MODEL: &str =
+    "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+#[tokio::test(flavor = "multi_thread")]
+async fn whats_in_an_attachment_is_offered_only_where_a_model_can_say() {
+    let report = [Seed::new("2", "application/pdf")
+        .named("report.pdf")
+        .downloaded(b"%PDF-1.4")];
+    let (without, message) = with_parts("multipart/mixed", &report).await;
+    assert_eq!(
+        offered(&without, message).whats_in_it,
+        None,
+        "no model, no offer"
+    );
+    without.shutdown();
+
+    let (with, message) = with_parts_and_config("multipart/mixed", &report, A_MODEL).await;
+    assert_eq!(
+        offered(&with, message).whats_in_it.as_deref(),
+        Some(postio_ui::reader::parts::WHATS_IN_IT)
+    );
+    with.shutdown();
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn asking_whats_in_an_attachment_with_no_model_says_there_is_nothing_to_say() {
+    let (session, message) = with_parts(
+        "multipart/mixed",
+        &[Seed::new("2", "application/pdf")
+            .named("report.pdf")
+            .downloaded(b"%PDF-1.4")],
+    )
+    .await;
+    let part = offered(&session, message).parts[0].id;
+
+    assert_eq!(
+        session.reading_attachment("report.pdf".to_owned()),
+        "Reading report.pdf\u{2026}"
+    );
+    assert_eq!(
+        session
+            .attachment_summary(part, "report.pdf".to_owned())
+            .await,
+        postio_ffi::AttachmentSaidFfi::Notice {
+            words: "Nothing to say about report.pdf".to_owned()
+        }
+    );
     session.shutdown();
 }

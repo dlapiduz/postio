@@ -147,8 +147,8 @@ pub use focus_list::{
     ReaderVerbFfi, SurfaceKindFfi,
 };
 pub use focus_message::{
-    FocusAttachmentFfi, FocusFieldFfi, FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi,
-    OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
+    AttachmentSaidFfi, AttachmentStatementFfi, FocusAttachmentFfi, FocusFieldFfi,
+    FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi, OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
 };
 pub use focus_pickers::{
     PickerAnchorFfi, PickerFieldFfi, PickerKindFfi, PickerRowFfi, PickerViewFfi,
