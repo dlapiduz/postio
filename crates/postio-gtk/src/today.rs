@@ -105,10 +105,17 @@ impl TodayView {
         detail.set_xalign(0.0);
         detail.set_ellipsize(gtk::pango::EllipsizeMode::End);
         line.append(&detail);
+        if let Some(why) = &row.why {
+            let why = gtk::Label::new(Some(why));
+            why.add_css_class("focus-today-why");
+            why.set_xalign(0.0);
+            why.set_ellipsize(gtk::pango::EllipsizeMode::End);
+            line.append(&why);
+        }
         line.update_property(&[gtk::accessible::Property::Label(&format!(
             "{}, {}",
             row.title,
-            detail.text()
+            row.why.clone().unwrap_or_else(|| detail.text().to_string())
         ))]);
         let click = gtk::GestureClick::new();
         let point = Rc::clone(&self.point);

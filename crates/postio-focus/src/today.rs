@@ -17,6 +17,7 @@ pub(crate) struct Today {
     position: Option<usize>,
     stamp: u64,
     loaded: bool,
+    whys: std::collections::HashMap<postio_model::MessageId, String>,
     day: jiff::civil::Date,
 }
 
@@ -57,6 +58,7 @@ impl FocusController {
             position: None,
             stamp: 0,
             loaded: false,
+            whys: std::collections::HashMap::new(),
             day: self.now().date(),
         });
         steps.extend(
@@ -106,6 +108,40 @@ impl FocusController {
         if let Some(today) = self.today.as_mut() {
             today.position = position;
         }
+        let mut steps = self.draw_today();
+        let messages: Vec<_> = self
+            .today
+            .as_ref()
+            .map(|today| {
+                today
+                    .needs
+                    .iter()
+                    .take(today::NEEDS_YOU_SHOWN)
+                    .map(|row| row.message)
+                    .collect()
+            })
+            .unwrap_or_default();
+        if !messages.is_empty() {
+            steps.push(Step::Ask(Request::TodayWhy { stamp, messages }));
+        }
+        steps
+    }
+
+    pub(crate) fn today_why_read(
+        &mut self,
+        stamp: u64,
+        lines: Result<Vec<(postio_model::MessageId, postio_model::today::WhyLine)>, String>,
+    ) -> Vec<Step> {
+        let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
+            return Vec::new();
+        };
+        let Ok(lines) = lines else {
+            return Vec::new();
+        };
+        today.whys = lines
+            .into_iter()
+            .map(|(message, line)| (message, line.why))
+            .collect();
         self.draw_today()
     }
 
@@ -135,6 +171,7 @@ impl FocusController {
             zone: &Self::zone(),
             cursor: None,
             loaded: today.loaded,
+            whys: &today.whys,
         })
         .parts
         .into_iter()
@@ -161,6 +198,7 @@ impl FocusController {
             zone: &Self::zone(),
             cursor: today.position,
             loaded: today.loaded,
+            whys: &today.whys,
         });
         vec![Step::Show(Intent::Today(Box::new(screen)))]
     }

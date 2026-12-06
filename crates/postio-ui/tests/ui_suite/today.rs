@@ -110,6 +110,7 @@ fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
         zone: &TimeZone::UTC,
         cursor: None,
         loaded: true,
+        whys: &Default::default(),
     })
 }
 
@@ -212,6 +213,7 @@ fn the_cursor_is_one_row_across_both_parts() {
         now: now(),
         zone: &TimeZone::UTC,
         cursor: Some(2),
+        whys: &Default::default(),
         loaded: true,
     });
     let ringed: Vec<&str> = screen
@@ -222,4 +224,25 @@ fn the_cursor_is_one_row_across_both_parts() {
         .map(|row| row.title.as_str())
         .collect();
     assert_eq!(ringed, ["Vendor call"]);
+}
+
+#[test]
+fn a_row_carries_the_models_why_only_when_it_has_one() {
+    let rows = vec![mail(1, MarkerKind::Question), mail(2, MarkerKind::Question)];
+    let whys = std::collections::HashMap::from([(
+        postio_model::MessageId::new(2),
+        "Asks for the slides before Thursday".to_owned(),
+    )]);
+    let screen = today::screen(&today::Inputs {
+        needs: &rows,
+        events: &[],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &whys,
+    });
+    let shown = &part(&screen, PartKind::NeedsYou).rows;
+    let said: Vec<Option<&str>> = shown.iter().map(|row| row.why.as_deref()).collect();
+    assert_eq!(said, [None, Some("Asks for the slides before Thursday")]);
 }

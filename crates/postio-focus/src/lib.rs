@@ -824,6 +824,10 @@ pub enum Request {
         now: jiff::Timestamp,
         stamp: u64,
     },
+    TodayWhy {
+        stamp: u64,
+        messages: Vec<postio_model::MessageId>,
+    },
     AgendaPage {
         anchor: postio_model::calendar::AgendaAnchor,
         limit: u32,
@@ -1118,6 +1122,10 @@ pub enum Reply {
         answer: Result<(), String>,
     },
     ContactsOverview(Result<postio_model::ContactsOverview, String>),
+    TodayWhy {
+        stamp: u64,
+        lines: Result<Vec<(postio_model::MessageId, postio_model::today::WhyLine)>, String>,
+    },
     Today {
         stamp: u64,
         needs: Result<Vec<postio_model::today::NeedsYou>, String>,
@@ -1560,6 +1568,7 @@ impl FocusController {
                 | Reply::ContactGlance { .. }
                 | Reply::ContactsOverview(_)
                 | Reply::Today { .. }
+                | Reply::TodayWhy { .. }
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
@@ -2955,6 +2964,7 @@ impl FocusController {
                 needs,
                 events,
             } => self.today_read(stamp, needs, events),
+            Reply::TodayWhy { stamp, lines } => self.today_why_read(stamp, lines),
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),
             Reply::ThreadOf { message, thread } => self.walk_followed(message, thread),

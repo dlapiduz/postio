@@ -41,7 +41,10 @@ pub fn body(frame: &mut Frame, area: Rect, screen: &TodayScreen, theme: &Theme, 
             ));
         }
         for row in &part.rows {
-            let text = format!("   {}  {}", row.title, row.detail);
+            let text = match &row.why {
+                Some(why) => format!("   {}  {} \u{b7} {why}", row.title, row.detail),
+                None => format!("   {}  {}", row.title, row.detail),
+            };
             let text = fit(SafeText::new(&text).as_str(), width);
             let role = if row.cursor {
                 Role::Selection

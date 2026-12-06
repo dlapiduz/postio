@@ -40,6 +40,7 @@ pub struct TodayRow {
     pub detail: String,
     /// What the row asks (a question, a to-do) or is (an invitation); empty on an event.
     pub mark: String,
+    pub why: Option<String>,
     pub cursor: bool,
 }
 
@@ -63,6 +64,7 @@ pub struct Inputs<'a> {
     pub zone: &'a TimeZone,
     pub cursor: Option<usize>,
     pub loaded: bool,
+    pub whys: &'a std::collections::HashMap<MessageId, String>,
 }
 
 /// Due date first, soonest first; then questions before to-dos; then the people the person writes
@@ -95,11 +97,11 @@ pub fn row_count(
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> usize {
-    needs_rows(needs, now, zone).len() + todays_events(events, now, zone).len()
+    needs_rows(needs, &Default::default(), now, zone).len() + todays_events(events, now, zone).len()
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
-    let mut needs = needs_rows(inputs.needs, inputs.now, inputs.zone);
+    let mut needs = needs_rows(inputs.needs, inputs.whys, inputs.now, inputs.zone);
     let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
     if let Some(at) = inputs.cursor {
         for (place, row) in needs.iter_mut().chain(events.iter_mut()).enumerate() {
@@ -123,7 +125,12 @@ pub fn screen(inputs: &Inputs) -> TodayScreen {
     }
 }
 
-fn needs_rows(needs: &[NeedsYou], now: jiff::Timestamp, zone: &TimeZone) -> Vec<TodayRow> {
+fn needs_rows(
+    needs: &[NeedsYou],
+    whys: &std::collections::HashMap<MessageId, String>,
+    now: jiff::Timestamp,
+    zone: &TimeZone,
+) -> Vec<TodayRow> {
     let mut rows: Vec<TodayRow> = needs
         .iter()
         .take(NEEDS_YOU_SHOWN)
@@ -135,6 +142,7 @@ fn needs_rows(needs: &[NeedsYou], now: jiff::Timestamp, zone: &TimeZone) -> Vec<
                 .unwrap_or_else(|| "(no subject)".to_owned()),
             detail: needs_detail(row, now, zone),
             mark: mark_of(row.kind).to_owned(),
+            why: whys.get(&row.message).cloned(),
             cursor: false,
         })
         .collect();
@@ -144,6 +152,7 @@ fn needs_rows(needs: &[NeedsYou], now: jiff::Timestamp, zone: &TimeZone) -> Vec<
             title: format!("{} more are waiting on you", needs.len() - NEEDS_YOU_SHOWN),
             detail: "Show all".to_owned(),
             mark: String::new(),
+            why: None,
             cursor: false,
         });
     }
@@ -245,6 +254,7 @@ fn event_rows(events: &[AgendaEntry], now: jiff::Timestamp, zone: &TimeZone) -> 
                     when
                 },
                 mark: String::new(),
+                why: None,
                 cursor: false,
             }
         })

@@ -354,3 +354,74 @@ fn pointing_at_a_row_moves_the_ring_there() {
     let past = focus.handle_on(Input::TodayPoint(9), &NoRows);
     assert!(drawn(&past).is_none());
 }
+
+fn asked_why(effects: &[Effect]) -> Option<(Ticket, u64, Vec<MessageId>)> {
+    asks(effects)
+        .into_iter()
+        .find_map(|(ticket, request)| match request {
+            Request::TodayWhy { stamp, messages } => Some((ticket, stamp, messages)),
+            _ => None,
+        })
+}
+
+#[test]
+fn once_the_rows_are_read_the_why_is_asked_for_them_and_fills_in_when_it_arrives() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
+                events: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    let first = drawn(&read).expect("the rows draw without waiting for the model");
+    assert!(first.parts[0].rows[0].why.is_none());
+    let (ticket, stamp, messages) = asked_why(&read).expect("the why is asked after the read");
+    assert_eq!(messages, [MessageId::new(1)]);
+
+    let filled = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::TodayWhy {
+                stamp,
+                lines: Ok(vec![(
+                    MessageId::new(1),
+                    postio_model::today::WhyLine {
+                        why: "Asks for the slides".to_owned(),
+                        quote: 0..5,
+                    },
+                )]),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&filled).expect("redrawn");
+    assert_eq!(
+        screen.parts[0].rows[0].why.as_deref(),
+        Some("Asks for the slides")
+    );
+}
+
+#[test]
+fn a_why_that_arrives_after_the_screen_was_read_again_is_ignored() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let stale = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::TodayWhy {
+                stamp: stamp + 1,
+                lines: Ok(Vec::new()),
+            },
+        ),
+        &NoRows,
+    );
+    assert!(drawn(&stale).is_none());
+}

@@ -75,6 +75,16 @@ mod tests {
                 needs: Ok(vec![waiting()]),
                 events: Ok(Vec::new()),
             }),
+            Request::TodayWhy { stamp, messages } => Some(Reply::TodayWhy {
+                stamp: *stamp,
+                lines: Ok(vec![(
+                    messages[0],
+                    postio_model::today::WhyLine {
+                        why: "Asks for the slides".to_owned(),
+                        quote: 0..5,
+                    },
+                )]),
+            }),
             _ => None,
         });
         assert_eq!(app.focus(), Focus::Today);
@@ -82,6 +92,7 @@ mod tests {
         assert!(shown.contains("Needs you"), "{shown}");
         assert!(shown.contains("Slides for Thursday"), "{shown}");
         assert!(shown.contains("Nothing else today."), "{shown}");
+        assert!(shown.contains("Asks for the slides"), "{shown}");
 
         update(
             &mut app,

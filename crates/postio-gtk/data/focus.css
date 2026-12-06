@@ -3210,6 +3210,7 @@ button.focus-open-mark {
 }
 
 .focus-today-empty,
+.focus-today-why,
 .focus-today-detail {
   color: var(--postio-ink-secondary);
 }
