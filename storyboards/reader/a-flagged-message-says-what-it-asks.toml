@@ -23,6 +23,10 @@ check   = { keyboard.region = "list", cursor.index = 2 }
 [[step]]
 command = "next_message"
 check   = { keyboard.region = "list", cursor.index = 3 }
+
+[[step]]
+command = "next_message"
+check   = { keyboard.region = "list", cursor.index = 4 }
 expect  = "The row under the cursor shows a one-line gist where its snippet was."
 
 [[step]]
