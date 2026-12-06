@@ -100,7 +100,7 @@ satisfy them rather than argue with them. The crate-level rules are in
 - `postio-core` and `postio-session` take no GTK; `postio-search`,
   `postio-body` and `postio-calendar` are pure leaves; `postio-sync` talks to
   the `MailBackend` trait, never to `io-imap` types.
-- No app links an inference engine, directly or transitively.
+- No crate links an inference engine, directly or transitively.
 - **Providers are data, not code.** Server settings live in the preset table.
   No provider-named constants or branches.
 - **Pimalaya first.** Survey the Pimalaya crates before writing wire code; a
@@ -115,10 +115,10 @@ satisfy them rather than argue with them. The crate-level rules are in
   first, and the terminal) with IMAP, SMTP, OAuth and one provider preset
   table (ADR 0006). Work outside scope belongs on the roadmap.
 - **No AI in Postio itself.** Postio embeds, bundles, downloads and starts no
-  model or inference engine. It may use a model the user runs on this machine
-  and names in `config.toml`: off until named, local only, never required.
-  Its uses (spec 007 FR-165 to FR-170, specs/018-ai-assistance) each have a
-  switch and a path that works without it.
+  model or inference engine. It may use a model on this machine, the user's or
+  the operating system's, named in `config.toml`: off until named, local only,
+  never required. Its uses (spec 007 FR-165 to FR-170, specs/018-ai-assistance)
+  each have a switch and a path without the model.
 - **No backwards compatibility.** There are no installs to protect: no shims
   or deprecation paths. Migrations are still written.
 - **One fact, one home.** Cite a rule recorded elsewhere. Decisions go in
@@ -170,4 +170,4 @@ satisfy them rather than argue with them. The crate-level rules are in
   only the maintainer can make is labelled `needs-maintainer`; one an agent
   can make, `needs-architecture`.
 
-**Version**: 1.5.0 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-11-30
+**Version**: 1.6.0 | **Ratified**: 2026-09-08 | **Last Amended**: 2026-12-05
