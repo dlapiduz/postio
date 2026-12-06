@@ -572,6 +572,7 @@ impl DigestRuleDraft {
 /// Details of the sender's signature, each quoted from the message and saved only on Return.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ContactProposal {
+    pub sender: String,
     pub details: postio_model::contact_form::SignatureDetails,
     pub quotes: Vec<String>,
 }
@@ -581,7 +582,7 @@ pub struct ContactProposal {
 pub struct EventProposal {
     pub title: String,
     pub day: jiff::civil::Date,
-    pub start: Option<jiff::civil::Time>,
+    pub start: jiff::civil::Time,
     pub end: Option<jiff::civil::Time>,
     pub location: String,
     pub quote: String,

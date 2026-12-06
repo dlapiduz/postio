@@ -138,8 +138,18 @@ fn app_setup(
     focus: postio_config::FocusConfig,
     config_path: Option<&std::path::Path>,
 ) -> FocusSetup {
-    FocusSetup::from_config(focus, config_path)
-        .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path())
+    let setup = FocusSetup::from_config(focus, config_path)
+        .with_remote_images_path(postio_ui::allowlist::RemoteImageAllowList::path());
+    #[cfg(feature = "demo")]
+    if CANNED_MODEL.get() {
+        return setup.with_canned_model();
+    }
+    setup
+}
+
+#[cfg(feature = "demo")]
+thread_local! {
+    pub static CANNED_MODEL: std::cell::Cell<bool> = const { std::cell::Cell::new(false) };
 }
 
 fn keep_treatments_in_the_store(host: &Host, client: &postio_client::Client) {

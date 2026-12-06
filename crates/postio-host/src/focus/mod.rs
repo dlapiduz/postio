@@ -72,6 +72,13 @@ impl FocusSetup {
     }
 
     /// What a test does, so nothing it runs opens a connection.
+    #[cfg(feature = "storyboard-model")]
+    pub fn with_canned_model(self) -> Self {
+        self.with_model_transport(std::sync::Arc::new(postio_ai::fake::FakeRuntime::new(
+            canned_answer,
+        )))
+    }
+
     pub fn with_model_transport(mut self, transport: Arc<dyn postio_ai::Transport>) -> Self {
         self.model_transport = Some(transport);
         self
@@ -423,4 +430,39 @@ async fn standing_reminders(
         .into_iter()
         .map(|reminder| reminder.id)
         .collect())
+}
+
+#[cfg(feature = "storyboard-model")]
+fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
+    let text = request.data();
+    let line = |last: bool| {
+        let mut lines = text.lines().map(str::trim).filter(|line| {
+            !line.is_empty() && !line.starts_with("<<<DATA-") && !line.starts_with("DATA-")
+        });
+        if last {
+            lines.next_back()
+        } else {
+            lines.next()
+        }
+        .unwrap_or_default()
+    };
+    let schema = &request.body["response_format"]["json_schema"]["name"];
+    postio_ai::fake::Reply::content(
+        match schema.as_str() {
+            Some("event_from_prose") => serde_json::json!({
+                "kind": "event",
+                "title": "Harbor design review",
+                "day": "2026-06-04",
+                "start": "10:00",
+                "end": "",
+                "location": "",
+                "quote": line(false),
+            }),
+            Some("contact_from_signature") => serde_json::json!({
+                "details": [{"kind": "name", "value": line(true)}],
+            }),
+            _ => serde_json::json!({}),
+        }
+        .to_string(),
+    )
 }

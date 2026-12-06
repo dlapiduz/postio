@@ -937,7 +937,7 @@ fn a_meeting_in_the_prose_is_offered_as_an_event_with_the_words_it_came_from() {
 
     assert_eq!(proposal.title, "Coffee with Tove");
     assert_eq!(proposal.day, day);
-    assert_eq!(proposal.start, Some(jiff::civil::time(15, 0, 0, 0)));
+    assert_eq!(proposal.start, jiff::civil::time(15, 0, 0, 0));
     assert_eq!(proposal.quote, MEETING, "the message's own words");
     assert!(runtime.requests()[0].data().contains(MEETING));
 }
@@ -978,13 +978,11 @@ fn without_the_switch_or_a_model_no_event_is_offered_and_nothing_connects() {
             .host()
             .connect(postio_client::protocol::ClientKind::Test);
 
-        assert_eq!(
-            world
-                .rt
-                .block_on(client.event_from_prose(message))
-                .expect("a read"),
-            None
-        );
+        let refused = world
+            .rt
+            .block_on(client.event_from_prose(message))
+            .expect_err("no model to ask");
+        assert!(refused.to_string().contains("needs a model"), "{refused}");
         assert_eq!(runtime.connections(), 0);
     }
 }
@@ -1059,12 +1057,10 @@ fn without_the_switch_no_details_are_offered_and_nothing_connects() {
         .host()
         .connect(postio_client::protocol::ClientKind::Test);
 
-    assert_eq!(
-        world
-            .rt
-            .block_on(client.contact_from_signature(message))
-            .expect("a read"),
-        None
-    );
+    let refused = world
+        .rt
+        .block_on(client.contact_from_signature(message))
+        .expect_err("no model to ask");
+    assert!(refused.to_string().contains("needs a model"), "{refused}");
     assert_eq!(runtime.connections(), 0);
 }

@@ -2039,6 +2039,9 @@ impl FocusWindow {
             | CommandId::PrevInConversation
             | CommandId::FirstInConversation
             | CommandId::LatestInConversation
+            | CommandId::EventFromMessage
+            | CommandId::ContactFromSignature
+            | CommandId::AcceptOffer
             | CommandId::FirstUnreadInConversation
             | CommandId::OutlineFirstUnread
             | CommandId::MoveThisMessage
@@ -2253,6 +2256,11 @@ impl FocusWindow {
             Intent::ReplyTo(text) => {
                 if let Some(reading) = self.reading() {
                     reading.set_reply_to(text.as_deref());
+                }
+            }
+            Intent::Offer(banner) => {
+                if let Some(reading) = self.reading() {
+                    reading.set_offer(banner.as_ref());
                 }
             }
             Intent::NewReply(banner) => {
@@ -7274,6 +7282,10 @@ impl FocusWindow {
         if let Some(reading) = reading.as_ref()
             && view == View::Reader
         {
+            app.insert(
+                "focus.reader.offer".to_owned(),
+                serde_json::json!(reading.offer_said().unwrap_or_default()),
+            );
             let (chip, chips) = reading.thread_bar_state();
             app.insert("focus.reading.chip".to_owned(), serde_json::json!(chip));
             app.insert("focus.reading.chips".to_owned(), serde_json::json!(chips));

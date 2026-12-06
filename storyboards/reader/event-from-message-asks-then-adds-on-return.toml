@@ -1,0 +1,27 @@
+# `E` on an open message asks the model whether its author proposes a meeting,
+# and a notice on the message says what it found: when, what, where and the
+# author's own words. Nothing is saved until Return; Return adds the event
+# to the calendar and the notice goes (spec 018 US12, FR-069; spec 007 US8's
+# marker). The demo's model finds the first line of the message to be a
+# Thursday meeting at 10:00.
+source = { kind = "design", ref = "specs/018-ai-assistance US12" }
+apps   = ["focus"]
+preset = "reader/model"
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader" } }
+check   = { view = "reader", app.focus.reader.offer = "" }
+expect  = "The message is open and nothing is offered on it."
+
+[[step]]
+command = "event_from_message"
+settle  = { watch_ms = 800 }
+check   = { view = "reader" }
+expect  = "A notice sits between the header and the text: Thursday 4 June, 10:00, the event's title and the author's own words in quotes, with Add event and its key, Return. The message itself has not moved and nothing is in the calendar yet."
+
+[[step]]
+command = "accept_offer"
+settle  = { watch_ms = 600 }
+check   = { view = "reader", app.focus.reader.offer = "", notice.undo = true }
+expect  = "The notice is gone and a toast says the event was added, with Undo."

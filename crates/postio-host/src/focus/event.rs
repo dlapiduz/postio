@@ -12,6 +12,7 @@ struct Prose {
     client: Arc<dyn Model>,
     text: String,
     sent: jiff::civil::Date,
+    sender: Option<String>,
 }
 
 async fn prose(
@@ -20,8 +21,9 @@ async fn prose(
     feature: ModelFeature,
     own_words_only: bool,
 ) -> Result<Option<Prose>, StoreError> {
+    let no_model = || StoreError::new(postio_ui::offer::NEEDS_A_MODEL);
     let Some(config) = inner.wiring.focus.config() else {
-        return Ok(None);
+        return Err(no_model());
     };
     let models = inner
         .focus
@@ -30,7 +32,7 @@ async fn prose(
         .as_ref()
         .map(|focus| Arc::clone(&focus.models));
     let Some(client) = models.and_then(|models| models.client(&config, feature)) else {
-        return Ok(None);
+        return Err(no_model());
     };
     let (row, body) = {
         let reader = inner.wiring.database.read().await?;
@@ -43,6 +45,7 @@ async fn prose(
     let Some(body) = body else {
         return Ok(None);
     };
+    let sender = row.from.first().map(|from| from.address.clone());
     let sent = row
         .date
         .unwrap_or(row.received_at)
@@ -60,7 +63,12 @@ async fn prose(
     } else {
         body.text.unwrap_or_default()
     };
-    Ok(Some(Prose { client, text, sent }))
+    Ok(Some(Prose {
+        client,
+        text,
+        sent,
+        sender,
+    }))
 }
 
 pub(crate) async fn from_prose(
@@ -96,11 +104,15 @@ pub(crate) async fn contact_from_signature(
     else {
         return Ok(None);
     };
+    let Some(sender) = prose.sender.clone() else {
+        return Ok(None);
+    };
     let asked = tokio::task::spawn_blocking(move || {
         postio_ai::ContactFromSignature::new(prose.client)
             .propose(&prose.text)
             .map(|found| {
                 found.map(|found| ContactProposal {
+                    sender,
                     quotes: found
                         .spans
                         .iter()

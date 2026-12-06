@@ -172,8 +172,8 @@ maintainer's decision (FR-071).
   on Return (FR-068).
 - [ ] T044 Commands from a sentence: a query and a command, shown, run on
   Return with their usual undo.
-- [ ] T045 An event from prose on the message (spec 017), saved on Return.
-- [ ] T046 Contact details from a signature, saved on Return (spec 011).
+- [x] T045 An event from prose on the message (spec 017), saved on Return.
+- [x] T046 Contact details from a signature, saved on Return (spec 011).
 
 ## Slice K: watching (C3, C9, C10)
 

@@ -67,6 +67,7 @@ pub struct OpenMessage {
     thread_bar: Rc<crate::thread_bar::ThreadBar>,
     banner: Rc<crate::thread_bar::OlderBanner>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
+    offer: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
     subject: gtk::Label,
     labels: gtk::Box,
@@ -269,6 +270,9 @@ impl OpenMessage {
             .widget()
             .set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         banner.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
+        let offer = crate::thread_bar::OlderBanner::with_class("focus-offer-banner");
+        offer.widget().set_margin_top(rhythm::MARKER_TO_SUBJECT);
+        offer.widget().set_margin_bottom(rhythm::MARKER_TO_SUBJECT);
         let subject = gtk::Label::new(None);
         subject.add_css_class("focus-open-subject");
         subject.set_xalign(0.0);
@@ -303,6 +307,7 @@ impl OpenMessage {
         column.append(&subject);
         column.append(&labels);
         column.append(&header_widget);
+        column.append(offer.widget());
         column.append(&reader_widget);
         column.append(&fold_line);
         // One column for everything inside the message: width from the dialog's and the body's
@@ -399,6 +404,7 @@ impl OpenMessage {
             thread_bar,
             banner,
             new_reply,
+            offer,
             match_banner,
             subject,
             labels,
@@ -476,6 +482,14 @@ impl OpenMessage {
             move || {
                 if let Some(page) = weak.upgrade() {
                     page.run(CommandId::LatestInConversation);
+                }
+            }
+        });
+        page.offer.connect_press({
+            let weak = weak.clone();
+            move || {
+                if let Some(page) = weak.upgrade() {
+                    page.run(CommandId::AcceptOffer);
                 }
             }
         });
@@ -1301,6 +1315,7 @@ impl OpenMessage {
         self.kicker_said.replace(String::new());
         self.banner.set(None);
         self.new_reply.set(None);
+        self.offer.set(None);
         self.match_banner.set(None);
         self.header_card.set_reply_to(None);
     }
@@ -1329,6 +1344,14 @@ impl OpenMessage {
 
     pub fn set_older_banner(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
         self.banner.set(banner);
+    }
+
+    pub fn offer_said(&self) -> Option<String> {
+        self.offer.said()
+    }
+
+    pub fn set_offer(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {
+        self.offer.set(banner);
     }
 
     pub fn set_new_reply(&self, banner: Option<&postio_ui::thread_bar::BannerView>) {

@@ -12,7 +12,7 @@ const MAX_TEXT_CHARS: usize = 6000;
 pub struct ProposedEvent {
     pub title: String,
     pub day: jiff::civil::Date,
-    pub start: Option<jiff::civil::Time>,
+    pub start: jiff::civil::Time,
     pub end: Option<jiff::civil::Time>,
     pub location: String,
     /// Bytes of the text asked about, where the model's quote sits verbatim.
@@ -95,7 +95,8 @@ const ASKED: &str = "You help one person with their calendar. The email you are 
     some time. When unsure, answer \"none\".\n\
     - title: a short name for the event. Empty when kind is \"none\".\n\
     - day: the day as YYYY-MM-DD, counted from the day the email was sent.\n\
-    - start, end: 24-hour HH:MM, or empty when the email gives none.\n\
+    - start: 24-hour HH:MM. An event with no stated time is \"none\".\n\
+    - end: 24-hour HH:MM, or empty when the email gives none.\n\
     - location: where, or empty.\n\
     - quote: the one sentence that proposes it, copied exactly as it is written in the \
     email, character for character, with nothing added, left out or changed.";
@@ -135,8 +136,9 @@ fn read(
     if day < sent {
         return Err(refused("an event before the email was sent"));
     }
-    let (start, end) = (clock(answer, "start")?, clock(answer, "end")?);
-    if end.is_some() && start.is_none_or(|start| end.is_some_and(|end| end <= start)) {
+    let start = clock(answer, "start")?.ok_or_else(|| refused("an event with no time"))?;
+    let end = clock(answer, "end")?;
+    if end.is_some_and(|end| end <= start) {
         return Err(refused("an end that is not after a start"));
     }
     let quote = text(answer, "quote");
@@ -194,7 +196,7 @@ mod tests {
 
         assert_eq!(found.title, "Coffee with Tove");
         assert_eq!(found.day, jiff::civil::date(2026, 6, 4));
-        assert_eq!(found.start, Some(jiff::civil::time(15, 0, 0, 0)));
+        assert_eq!(found.start, jiff::civil::time(15, 0, 0, 0));
         assert_eq!(found.end, None);
         assert_eq!(found.location, "the harbour cafe");
         assert_eq!(&MAIL[found.span], ASK);
@@ -222,6 +224,7 @@ mod tests {
             event("2026-06-04", "3pm", "", ASK),
             event("2026-06-04", "15:00", "14:00", ASK),
             event("2026-06-04", "", "16:00", ASK),
+            event("2026-06-04", "", "", ASK),
         ] {
             let (found, _) = asked(&answer);
 

@@ -466,6 +466,9 @@ commands! {
         message: Option<MessageId> = None,
     } => "digest_like_this",
 
+    EventFromMessage => "event_from_message",
+    ContactFromSignature => "contact_from_signature",
+    AcceptOffer => "accept_offer",
     OpenContacts => "open_contacts",
     ContactPopover {
         address: Option<String> = None,
