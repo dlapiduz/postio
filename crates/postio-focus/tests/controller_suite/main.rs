@@ -44,4 +44,5 @@ mod thread_compose;
 mod thread_menu;
 mod threads;
 mod times;
+mod translate;
 mod verbs;

@@ -524,11 +524,13 @@ fn the_vocabulary_before_the_store_is_the_chrome_and_nothing_else() {
         scope: account,
         store_open: false,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
     };
     let open = Availability {
         scope: account,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
     };
 
     let before: Vec<CommandId> = registry::reachable_in(Context::List, closed)
@@ -585,11 +587,13 @@ fn a_command_can_need_more_than_one_thing_at_once() {
         scope: Scope::Unified,
         store_open: true,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
     };
     let account_and_closed = Availability {
         scope: Scope::Account(AccountId::new(1)),
         store_open: false,
         frontend: postio_core::Frontend::Focus,
+        translator: false,
     };
     for unmet in [unified_and_open, account_and_closed] {
         assert!(
@@ -926,4 +930,24 @@ fn view_source_opens_source_and_verification() {
     ] {
         assert_eq!(titles.get(&id), Some(&title), "{id}'s command-bar row");
     }
+}
+
+#[test]
+fn translate_message_is_offered_only_where_the_app_provides_a_translator() {
+    let spec = registry::get(CommandId::TranslateMessage);
+    assert_eq!(spec.default_binding, "t");
+    assert_eq!(spec.contexts, Context::Reader.as_set());
+    assert!(spec.requires.contains(Requirement::Translator));
+
+    let without = Availability::open(Scope::Unified);
+    let with = Availability {
+        translator: true,
+        ..without
+    };
+    assert!(!spec.requires.met_by(without));
+    assert!(spec.requires.met_by(with));
+    assert!(
+        !Requirement::Translator.is_about_the_app(),
+        "the keymap is shared by every Focus app; the session says whether one is wired"
+    );
 }

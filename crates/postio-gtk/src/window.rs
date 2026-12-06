@@ -129,6 +129,7 @@ mod imp {
         pub empty: RefCell<Option<Rc<crate::empty::EmptyInbox>>>,
         pub reading: RefCell<Option<Rc<crate::open::OpenMessage>>>,
         pub last_heard_active: Cell<bool>,
+        pub can_translate: Cell<bool>,
         pub reading_pane: RefCell<Option<Rc<crate::reading_pane::ReadingPane>>>,
         pub split: RefCell<Option<gtk::Box>>,
         pub placement: Cell<postio_ui::focus_dialog::Placement>,
@@ -235,6 +236,7 @@ mod imp {
                 empty: RefCell::default(),
                 reading: RefCell::default(),
                 last_heard_active: Cell::new(true),
+                can_translate: Cell::new(false),
                 reading_pane: RefCell::default(),
                 split: RefCell::default(),
                 placement: Cell::default(),
@@ -2047,6 +2049,7 @@ impl FocusWindow {
             | CommandId::ForwardWhat2
             | CommandId::ForwardWhat3
             | CommandId::ShowNewer
+            | CommandId::TranslateMessage
             | CommandId::ExpandQuoted => self.run_in_controller(id),
             CommandId::AddAccount if self.imp().in_calendar.get() => self.run_in_controller(id),
             CommandId::AddAccount => self.open_add_account(),
@@ -2201,6 +2204,23 @@ impl FocusWindow {
         }
     }
 
+    fn translate(&self, message: MessageId) {
+        let (Some(pane), Some(reading)) = (self.pane(), self.reading()) else {
+            return;
+        };
+        let feed = pane.feed().clone();
+        let client = feed.client();
+        let target =
+            postio_ui::translation::language_from_environment(|name| std::env::var(name).ok());
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+            match client.translate_message(message, target).await {
+                Ok(Some(Ok(shown))) => reading.show_translation(message, &shown.text),
+                _ => feed.stop_translating(message),
+            }
+        });
+    }
+
     fn show_intent(&self, intent: &postio_focus::Intent) {
         use postio_focus::Intent;
         match intent {
@@ -2342,6 +2362,12 @@ impl FocusWindow {
                     compose.composer().resume(draft.as_ref().clone());
                     compose.sync_forwarded(self.expand_quoted_cap().as_deref());
                     self.note_replying_to(in_reply_to);
+                }
+            }
+            Intent::Translate { message } => self.translate(*message),
+            Intent::TranslationCleared { message } => {
+                if let Some(reading) = self.reading() {
+                    reading.show_original(*message);
                 }
             }
             Intent::CloseSurface(kind) => self.close_surface(*kind),
@@ -2897,6 +2923,24 @@ impl FocusWindow {
             #[weak(rename_to = window)]
             self,
             move |intent| window.show_intent(intent)
+        ));
+        glib::spawn_future_local(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            #[strong]
+            feed,
+            #[strong]
+            client,
+            async move {
+                // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+                if client.can_translate().await == Ok(true) {
+                    feed.offer_translation();
+                    window.imp().can_translate.set(true);
+                    if let Some(reading) = window.reading() {
+                        reading.set_can_translate(true);
+                    }
+                }
+            }
         ));
         feed.input(postio_focus::Input::Keymap(self.keymap()));
         feed.input(postio_focus::Input::Config(
@@ -5159,6 +5203,7 @@ impl FocusWindow {
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
                 reading.set_window_active(self.imp().last_heard_active.get());
+                reading.set_can_translate(self.imp().can_translate.get());
                 reading.set_accounts(
                     self.imp()
                         .facts

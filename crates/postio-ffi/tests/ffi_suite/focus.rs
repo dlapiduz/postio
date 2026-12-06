@@ -691,11 +691,12 @@ async fn the_message_window_s_chrome_is_composed_in_rust() {
         .iter()
         .map(|verb| verb.command.as_str())
         .collect();
-    let expected: Vec<String> = focus_dialog::OPEN_TOOLBAR
+    let expected: Vec<String> = focus_dialog::open_toolbar(session.can_translate())
         .iter()
         .filter(|verb| verb.command != CommandId::MoreActions)
         .map(|verb| verb.command.to_string())
         .collect();
+    assert!(!session.can_translate(), "this session has no translator");
     assert_eq!(commands, expected, "screen 04's row, in its order");
     let folded: Vec<String> = view
         .actions

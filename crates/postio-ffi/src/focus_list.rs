@@ -453,6 +453,8 @@ pub(crate) struct FocusDriver {
     /// The account's own addresses: what "you" in a thread row is decided
     /// by (`focus_row::participants`). Read once the driver starts.
     me: Mutex<Vec<postio_model::EmailAddress>>,
+    session: std::sync::OnceLock<std::sync::Weak<crate::Session>>,
+    translate_into: Mutex<String>,
 }
 
 struct Expanded {
@@ -465,11 +467,14 @@ impl FocusDriver {
         client: Client,
         runtime: tokio::runtime::Handle,
         local: async_channel::Sender<UiEvent>,
+        can_translate: bool,
     ) -> Arc<Self> {
+        let mut policy = Policy::for_platform(crate::PLATFORM);
+        policy.caps.translate = can_translate;
         let calendar_popped =
             Self::one_writer_saves_calendar_popped_in_order(client.clone(), &runtime);
         Arc::new(FocusDriver {
-            focus: Mutex::new(FocusController::new(Policy::for_platform(crate::PLATFORM))),
+            focus: Mutex::new(FocusController::new(policy)),
             list: Mutex::new(ListWindow::new()),
             client,
             runtime,
@@ -481,6 +486,10 @@ impl FocusDriver {
             config_path: Mutex::new(None),
             expanded: Mutex::new(None),
             me: Mutex::new(Vec::new()),
+            session: std::sync::OnceLock::new(),
+            translate_into: Mutex::new(postio_ui::translation::language_from_environment(|name| {
+                std::env::var(name).ok()
+            })),
         })
         .started()
     }
@@ -684,6 +693,40 @@ impl FocusDriver {
 
     pub(crate) fn places(&self, filter: &str) -> Vec<(u64, postio_ui::places::Entry)> {
         self.focus.lock().expect("focus lock").places(filter)
+    }
+
+    pub(crate) fn route_translation(&self, session: std::sync::Weak<crate::Session>) {
+        let _ = self.session.set(session);
+    }
+
+    pub(crate) fn set_translation_language(&self, tag: String) {
+        *self.translate_into.lock().expect("translate lock") = tag;
+    }
+
+    fn translate(self: &Arc<Self>, message: postio_model::MessageId) {
+        let Some(session) = self.session.get().and_then(std::sync::Weak::upgrade) else {
+            self.focus
+                .lock()
+                .expect("focus lock")
+                .stop_translating(message);
+            return;
+        };
+        let target = self.translate_into.lock().expect("translate lock").clone();
+        let driver = Arc::clone(self);
+        self.runtime.spawn(async move {
+            let shown = session.translate_message(message.get(), target).await;
+            let mut focus = driver.focus.lock().expect("focus lock");
+            if !focus.is_translating(message) {
+                return;
+            }
+            if !matches!(shown, crate::TranslationFfi::Translated { .. }) {
+                focus.stop_translating(message);
+            }
+            driver.say(UiEvent::FocusTranslation {
+                message: message.get(),
+                shown: Some(shown),
+            });
+        });
     }
 
     pub(crate) fn set_config_path(&self, path: Option<std::path::PathBuf>) {
@@ -1031,6 +1074,11 @@ impl FocusDriver {
                     self.say(UiEvent::FocusSource { verb });
                 }
             }
+            Intent::Translate { message } => self.translate(message),
+            Intent::TranslationCleared { message } => self.say(UiEvent::FocusTranslation {
+                message: message.get(),
+                shown: None,
+            }),
             Intent::ThreadBar(view) => self.say(UiEvent::FocusThreadBar { view: view.into() }),
             Intent::Kicker(text) => self.say(UiEvent::FocusKicker { text }),
             Intent::OlderBanner(banner) => self.say(UiEvent::FocusOlderBanner {

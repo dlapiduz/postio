@@ -257,7 +257,21 @@ const fn verb(command: CommandId, label: &'static str, slug: &'static str) -> Ve
     }
 }
 
-pub const OPEN_TOOLBAR: &[Verb] = &[
+const OPEN_TOOLBAR_TRANSLATING: &[Verb] = &[
+    verb(CommandId::Reply, "Reply", "reply"),
+    verb(CommandId::ReplyAll, "Reply all", "reply-all"),
+    verb(CommandId::Forward, "Forward", "forward"),
+    verb(CommandId::Archive, "Archive", "archive"),
+    verb(CommandId::Snooze, "Snooze", "snooze"),
+    verb(CommandId::RemindIfNoReply, "Remind", "remind"),
+    verb(CommandId::TranslateMessage, "Translate", "translate"),
+    verb(CommandId::AddLabel, "Label", "label"),
+    verb(CommandId::Move, "Move", "move"),
+    verb(CommandId::Delete, "Delete", "delete"),
+    verb(CommandId::MoreActions, "More", "more"),
+];
+
+const OPEN_TOOLBAR: &[Verb] = &[
     verb(CommandId::Reply, "Reply", "reply"),
     verb(CommandId::ReplyAll, "Reply all", "reply-all"),
     verb(CommandId::Forward, "Forward", "forward"),
@@ -276,6 +290,15 @@ pub const SEND_TOOLBAR: &[Verb] = &[
     verb(CommandId::MarkSent, "Mark as sent", "mark-sent"),
     verb(CommandId::OpenMessage, "Edit", "edit"),
 ];
+
+/// The open message's action row; Translate only where a translator exists.
+pub fn open_toolbar(can_translate: bool) -> &'static [Verb] {
+    if can_translate {
+        OPEN_TOOLBAR_TRANSLATING
+    } else {
+        OPEN_TOOLBAR
+    }
+}
 
 pub const FOLDED: [CommandId; 3] = [CommandId::AddLabel, CommandId::Move, CommandId::Delete];
 
@@ -602,7 +625,7 @@ mod tests {
 
     #[test]
     fn a_draft_from_another_client_is_offered_no_reply_or_forward() {
-        for verb in OPEN_TOOLBAR {
+        for verb in open_toolbar(true) {
             let answers = matches!(
                 verb.command,
                 CommandId::Reply | CommandId::ReplyAll | CommandId::Forward
@@ -625,9 +648,40 @@ mod tests {
 
     #[test]
     fn what_a_narrow_dialog_folds_is_in_the_toolbar() {
-        for command in FOLDED {
-            assert!(OPEN_TOOLBAR.iter().any(|verb| verb.command == command));
+        for can_translate in [false, true] {
+            for command in FOLDED {
+                assert!(
+                    open_toolbar(can_translate)
+                        .iter()
+                        .any(|verb| verb.command == command)
+                );
+            }
         }
+    }
+
+    #[test]
+    fn translate_sits_between_remind_and_label_only_with_a_translator() {
+        let commands = |can_translate| -> Vec<CommandId> {
+            open_toolbar(can_translate)
+                .iter()
+                .map(|verb| verb.command)
+                .collect()
+        };
+        let without = commands(false);
+        assert!(!without.contains(&CommandId::TranslateMessage));
+        let with = commands(true);
+        let at = with
+            .iter()
+            .position(|command| *command == CommandId::TranslateMessage)
+            .expect("Translate is offered with a translator");
+        assert_eq!(with[at - 1], CommandId::RemindIfNoReply);
+        assert_eq!(with[at + 1], CommandId::AddLabel);
+        let mut rest = with.clone();
+        rest.remove(at);
+        assert_eq!(rest, without, "nothing else about the row changes");
+        assert!(!FOLDED.contains(&CommandId::TranslateMessage));
+        let verb = open_toolbar(true)[at];
+        assert_eq!((verb.label, verb.slug), ("Translate", "translate"));
     }
 
     #[test]

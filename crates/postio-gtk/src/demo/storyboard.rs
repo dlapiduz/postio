@@ -146,10 +146,11 @@ pub enum Preset {
     Locked,
     AgentsShared,
     Vault,
+    Translate,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 23] = [
+    pub const ALL: [Preset; 24] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -173,6 +174,7 @@ impl Preset {
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
+        Preset::Translate,
     ];
 
     /// Settings' Appearance section is not a preset: Focus does not show it.
@@ -201,6 +203,7 @@ impl Preset {
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
+            Preset::Translate => "reader/translate",
         }
     }
 
@@ -211,7 +214,7 @@ impl Preset {
     fn apply(self, started: &Started) -> Result<(), String> {
         let window = &started.window;
         match self {
-            Preset::Vault => Ok(()),
+            Preset::Vault | Preset::Translate => Ok(()),
             Preset::Settings(Section::Sync) | Preset::SyncBackfill => {
                 let panel = open_settings(window, Section::Sync)?;
                 show_mail_weight(&panel, started.account);
@@ -493,15 +496,18 @@ fn config_path(name: &str) -> PathBuf {
 
 /// `hold_body` takes one seeded body away before the window opens, for a `body_arrived` step to
 /// bring back.
+#[allow(clippy::too_many_arguments)]
 async fn acting(
     seed: Seed,
     size: (i32, i32),
     name: &str,
     hold_body: bool,
     vault: bool,
+    translate: bool,
     reuse_seed: bool,
     summaries: bool,
 ) -> Result<Started, String> {
+    crate::startup::CANNED_TRANSLATOR.set(translate);
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
     } else {
@@ -534,6 +540,15 @@ async fn acting(
     } else {
         config
     };
+    if translate {
+        postio_demo::give_first_body(
+            &database,
+            account,
+            "Pim Aldana",
+            "Die Mannschaft kommt am Montag um 8 Uhr zum Abriss der alten Oberschr\u{e4}nke.",
+        )
+        .await?;
+    }
     let mut started = super::start(database, account, &config, &config_path(name), size, seed)?;
     if seed == Seed::Proposal {
         started
@@ -1229,11 +1244,23 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
+    let translate = board.preset.as_deref() == Some(Preset::Translate.id());
     let summaries = options
         .variant
         .get("summaries")
         .is_some_and(|on| on == "on");
-    let started = match acting(base, size, &board.name, hold_body, vault, false, summaries).await {
+    let started = match acting(
+        base,
+        size,
+        &board.name,
+        hold_body,
+        vault,
+        translate,
+        false,
+        summaries,
+    )
+    .await
+    {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1616,9 +1643,18 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true, false)
-        .await
-        .ok()?;
+    let started = acting(
+        seed,
+        size,
+        "every-command",
+        false,
+        false,
+        false,
+        true,
+        false,
+    )
+    .await
+    .ok()?;
     deliver::drain();
     for command in setup {
         let _ = deliver_input(

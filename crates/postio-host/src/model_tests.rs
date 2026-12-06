@@ -924,6 +924,91 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
     );
 }
 
+#[derive(Debug)]
+struct Fixed;
+
+impl postio_ai::Translator for Fixed {
+    fn language_of(&self, _: &str) -> Option<String> {
+        Some("de".to_owned())
+    }
+
+    fn installed(&self, _: &str, _: &str) -> bool {
+        true
+    }
+
+    fn translate(&self, _: &str, _: &str, to: &str) -> Option<String> {
+        Some(format!("in {to}: the lease is signed"))
+    }
+}
+
+#[test]
+fn a_message_is_translated_for_the_asker_and_never_written_back() {
+    let world = World::new();
+    let letter = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Der Mietvertrag ist unterschrieben",
+        |_| {},
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .host()
+        .enable_focus(crate::FocusSetup::default().with_translator(Arc::new(Fixed)));
+
+    assert_eq!(world.rt.block_on(client.can_translate()), Ok(true));
+    let shown = world
+        .rt
+        .block_on(client.translate_message(letter, "en".to_owned()))
+        .expect("an answer");
+
+    assert_eq!(
+        shown,
+        Some(Ok(postio_ai::Translation {
+            text: "in en: the lease is signed".to_owned(),
+            from: "de".to_owned(),
+            to: "en".to_owned(),
+        }))
+    );
+    let stored = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::MessageRepository::new(&connection)
+            .body(letter)
+            .await
+            .expect("a body")
+            .expect("stored")
+            .text
+    });
+    assert_eq!(
+        stored.as_deref(),
+        Some("Der Mietvertrag ist unterschrieben")
+    );
+}
+
+#[test]
+fn without_a_translator_nothing_is_offered_or_translated() {
+    let world = World::new();
+    let letter = letter_from_tove(
+        &world,
+        saturday_noon(),
+        "Der Mietvertrag ist unterschrieben",
+        |_| {},
+    );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world.host().enable_focus(crate::FocusSetup::default());
+
+    assert_eq!(world.rt.block_on(client.can_translate()), Ok(false));
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.translate_message(letter, "en".to_owned())),
+        Ok(None)
+    );
+}
+
 fn summarising_attachments(attachment_summary: bool) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\

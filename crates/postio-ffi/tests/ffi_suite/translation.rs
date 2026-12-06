@@ -1,6 +1,10 @@
 use std::sync::{Arc, Mutex};
 
-use postio_ffi::{Session, SessionOptions, TranslationFfi, TranslatorFfi};
+use std::time::Duration;
+
+use postio_ffi::{Session, SessionOptions, TranslationFfi, TranslatorFfi, UiEvent};
+
+use crate::focus::heard;
 use postio_model::{EmailAddress, Message};
 use postio_storage::repository::{MessageRepository, StoredBody};
 use postio_storage::test_support;
@@ -86,6 +90,16 @@ async fn a_message_in_german_is_translated_to_plain_text_and_the_stored_body_is_
     )
     .await;
     assert!(session.can_translate());
+    let row: Vec<String> = session
+        .focus_message_view(message, 0, 1)
+        .actions
+        .into_iter()
+        .map(|verb| verb.command)
+        .collect();
+    assert!(
+        row.contains(&postio_core::CommandId::TranslateMessage.to_string()),
+        "the open message offers Translate: {row:?}"
+    );
     assert_eq!(
         session.translate_message(message, "en".to_owned()).await,
         TranslationFfi::Translated {
@@ -152,4 +166,52 @@ async fn with_no_translator_translate_is_not_offered() {
         session.translate_message(message, "en".to_owned()).await,
         TranslationFfi::Unavailable
     );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn translate_on_the_open_message_draws_the_translation_and_escape_puts_the_original_back() {
+    let mac = Arc::new(Mac {
+        installed: true,
+        asked: Mutex::default(),
+    });
+    let (session, message, _) = a_store_with(
+        Some("Hallo, die Rechnung ist angehängt."),
+        None,
+        Some(mac.clone()),
+    )
+    .await;
+    session.set_translation_language("en".to_owned());
+    session.open_focus(postio_ffi::FocusScopeFfi::Inbox);
+    let deadline = std::time::Instant::now() + postio_test_support::scaled(Duration::from_secs(10));
+    while session.focus_row_at(0).is_none() {
+        assert!(std::time::Instant::now() < deadline, "the row never landed");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    session.focus_activate(0);
+    session.focus_surface_opened(postio_ffi::SurfaceKindFfi::Message);
+
+    session.invoke("translate_message");
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            UiEvent::FocusTranslation { message: shown, shown: Some(TranslationFfi::Translated { text, from, to }) }
+                if *shown == message
+                    && text == "Hello, the invoice is attached."
+                    && from == "de"
+                    && to == "en"
+        ))
+        .await,
+        "the translation is handed to the app to draw"
+    );
+
+    session.invoke("back");
+    assert!(
+        heard(&session, 10, |event| matches!(
+            event,
+            UiEvent::FocusTranslation { message: shown, shown: None } if *shown == message
+        ))
+        .await,
+        "Esc shows the original"
+    );
+    session.shutdown();
 }

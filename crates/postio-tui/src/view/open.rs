@@ -670,7 +670,7 @@ fn action_verbs(app: &App, folded: bool) -> Vec<focus_dialog::Verb> {
             .filter(|item| allowed.contains(&item.command))
             .copied()
             .collect(),
-        None => focus_dialog::OPEN_TOOLBAR
+        None => focus_dialog::open_toolbar(false)
             .iter()
             .filter(|item| {
                 if folded {
@@ -695,7 +695,7 @@ pub fn folded(app: &App, width: u16, inside: u16) -> bool {
         return true;
     }
     let theme = crate::theme::Theme::plain();
-    let all: Vec<focus_dialog::Verb> = focus_dialog::OPEN_TOOLBAR
+    let all: Vec<focus_dialog::Verb> = focus_dialog::open_toolbar(false)
         .iter()
         .filter(|item| item.command != CommandId::MoreActions)
         .copied()

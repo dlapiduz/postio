@@ -463,7 +463,7 @@ fn a_window_opened_from_the_results_says_escape_goes_back_to_them() {
     );
     assert_eq!(
         footer.keys.last().map(|(cap, _)| cap.as_str()),
-        Some("Escape"),
+        Some("Esc"),
         "{:?}",
         footer.keys
     );

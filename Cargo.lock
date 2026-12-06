@@ -5589,6 +5589,7 @@ version = "0.8.4"
 dependencies = [
  "async-channel",
  "jiff 1.0.2",
+ "postio-ai",
  "postio-config",
  "postio-contact-sync",
  "postio-core",
@@ -5797,6 +5798,7 @@ dependencies = [
  "mimalloc",
  "pango",
  "postio-account",
+ "postio-ai",
  "postio-body",
  "postio-client",
  "postio-config",

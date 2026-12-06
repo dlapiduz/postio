@@ -68,6 +68,14 @@ impl Feed {
         }
     }
 
+    pub fn offer_translation(&self) {
+        self.inner.focus.borrow_mut().offer_translation();
+    }
+
+    pub fn stop_translating(&self, message: MessageId) {
+        self.inner.focus.borrow_mut().stop_translating(message);
+    }
+
     pub fn client(&self) -> Client {
         self.inner.client.clone()
     }

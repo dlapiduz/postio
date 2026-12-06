@@ -203,6 +203,7 @@ commands! {
         message: Option<MessageId> = None,
     } => "view_source",
     Print => "print",
+    TranslateMessage => "translate_message",
     OpenAttachmentOrLink {
         message: Option<MessageId> = None,
     } => "open_attachment_or_link",

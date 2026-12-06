@@ -93,6 +93,7 @@ command from inside a text field.
 | `D` | Stop digesting this sender | Reader, digest | Undoable | `stop_digesting_sender` |
 | `V` | Source and verification | List, thread, reader |  | `view_source` |
 | `ctrl+p` | Print… | List, thread, reader |  | `print` |
+| `t` | Translate | Reader |  | `translate_message` |
 | `A` | Open attachment or link… | List, thread, reader |  | `open_attachment_or_link` |
 | `-` | Dismiss marker | List, thread, reader | Undoable | `dismiss_marker` |
 | `.` | More actions | Reader |  | `more_actions` |

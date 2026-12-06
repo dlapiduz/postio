@@ -16,6 +16,7 @@ mod reply_wakes;
 pub(crate) mod rules;
 mod summary;
 mod surfaced;
+mod translate;
 pub(crate) mod vault;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -28,6 +29,7 @@ pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_prog
 pub(crate) use rules::like_this;
 pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;
+pub(crate) use translate::{can_translate, translate_message};
 
 use postio_config::FocusConfig;
 use postio_sync::{FilingPass, FocusFiling};
@@ -42,6 +44,7 @@ pub struct FocusSetup {
     filing: Option<Arc<dyn FilingPass>>,
     model_transport: Option<Arc<dyn postio_ai::Transport>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
     /// Nothing is moved without it, so a test never reads the machine's own.
     remote_images: Option<std::path::PathBuf>,
 }
@@ -80,6 +83,16 @@ impl FocusSetup {
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
         self
+    }
+
+    pub fn with_translator(mut self, translator: Arc<dyn postio_ai::Translator>) -> Self {
+        self.translator = Some(translator);
+        self
+    }
+
+    #[cfg(feature = "storyboard-model")]
+    pub fn with_canned_translator(self) -> Self {
+        self.with_translator(Arc::new(CannedTranslator))
     }
 
     pub fn filing(mut self, pass: Arc<dyn FilingPass>) -> Self {
@@ -135,6 +148,7 @@ pub struct FocusHandle {
     config: Arc<RwLock<FocusConfig>>,
     pub(crate) models: Arc<model::Models>,
     pub(crate) meanings: Arc<embedding::QueryVectors>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
 }
 
 impl FocusHandle {
@@ -254,6 +268,7 @@ impl Host {
                     config,
                     models,
                     meanings: Arc::default(),
+                    translator: setup.translator.clone(),
                 };
                 *focus = Some(handle.clone());
                 handle
@@ -468,4 +483,24 @@ async fn standing_reminders(
         .into_iter()
         .map(|reminder| reminder.id)
         .collect())
+}
+
+#[cfg(feature = "storyboard-model")]
+#[derive(Debug)]
+struct CannedTranslator;
+
+#[cfg(feature = "storyboard-model")]
+impl postio_ai::Translator for CannedTranslator {
+    fn language_of(&self, text: &str) -> Option<String> {
+        text.contains("Die Mannschaft kommt")
+            .then(|| "de".to_owned())
+    }
+
+    fn installed(&self, _: &str, _: &str) -> bool {
+        true
+    }
+
+    fn translate(&self, _: &str, _: &str, _: &str) -> Option<String> {
+        Some("The crew arrives Monday at 8 am to take down the old upper cabinets.".to_owned())
+    }
 }

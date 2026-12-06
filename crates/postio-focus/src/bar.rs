@@ -728,6 +728,7 @@ fn availability() -> postio_core::Availability {
         scope: postio_core::Scope::Unified,
         store_open: true,
         frontend: Frontend::Focus,
+        translator: false,
     }
 }
 

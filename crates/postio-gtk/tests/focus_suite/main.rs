@@ -116,6 +116,7 @@ mod support;
 mod surfaced;
 mod threads;
 mod times;
+mod translate;
 mod treatments;
 mod unsubscribe;
 mod view_source;
@@ -481,6 +482,14 @@ const CASES: &[(&str, fn())] = &[
     (
         "hit_composer::replying_from_a_hit_leaves_the_composer_clear_of_the_search_bar",
         hit_composer::replying_from_a_hit_leaves_the_composer_clear_of_the_search_bar as fn(),
+    ),
+    (
+        "translate::translate_shows_the_words_marked_and_escape_gives_the_original_back",
+        translate::translate_shows_the_words_marked_and_escape_gives_the_original_back as fn(),
+    ),
+    (
+        "translate::without_a_translator_t_does_nothing",
+        translate::without_a_translator_t_does_nothing as fn(),
     ),
     (
         "body_lands::a_body_that_lands_while_its_message_is_open_is_drawn_in_place",

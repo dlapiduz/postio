@@ -84,4 +84,5 @@ pub mod thread_list;
 pub mod thread_outline;
 pub mod times;
 pub mod tokens;
+pub mod translation;
 pub mod unsubscribe;
