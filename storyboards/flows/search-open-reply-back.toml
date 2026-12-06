@@ -37,8 +37,8 @@ expect  = "The ringed result is open over the results."
 
 [[step]]
 command = "reply"
-check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quoted = true }
-expect  = "The reply opens, quoting the hit."
+check   = { composer.open = true, keyboard.field = "body", app.focus.composer.quoted = true, app.focus.composer.quote_notice = "10 more quoted lines" }
+expect  = "The reply opens, quoting the hit: its first lines, and a notice that says how many more are folded away."
 
 [[step]]
 command = "back"

@@ -3493,6 +3493,12 @@ impl Composer {
             .then(|| format!("text box: {}", native::a11y::BODY))
     }
 
+    pub fn quote_fold_notice(&self) -> Option<String> {
+        native::fold_notice(&self.imp().body.widget())
+            .and_then(|notice| notice.label())
+            .map(Into::into)
+    }
+
     pub fn toolbar_caps(&self) -> Vec<String> {
         self.toolbar_buttons()
             .iter()

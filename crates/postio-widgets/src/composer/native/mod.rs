@@ -26,6 +26,7 @@ use super::surface::{ComposerSurface, Format, FormatState};
 use crate::reader::BlobSource;
 
 pub use patch::PatchStats;
+pub use quoted::fold_notice;
 
 type ChangedHandler = Box<dyn Fn(&Document)>;
 

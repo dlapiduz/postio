@@ -1010,6 +1010,19 @@ mod frame_tests {
     }
 
     #[test]
+    fn a_reply_to_a_long_message_counts_none_of_the_quote_as_written() {
+        let source = postio_body::quote_of(
+            None,
+            "Hi Grace,\n\nTwo open points.\n\n1. The timeout is 40 s.\n2. Spares are on order.\n\nFinal answer needs (2).",
+            "q1",
+        );
+        let reply = postio_body::quoted_reply(&source, "On Monday, Ada wrote:");
+        let mut draft = Draft::new(AccountId::UNASSIGNED);
+        draft.body = postio_body::message_body(&reply);
+        assert_eq!(summary(&draft), "Rich text \u{b7} 0 words");
+    }
+
+    #[test]
     fn a_message_without_its_body_says_it_is_not_quoted() {
         use postio_model::{BodyState, Message};
         let mut source = Message::new(

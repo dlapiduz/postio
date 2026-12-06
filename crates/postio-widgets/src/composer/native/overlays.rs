@@ -1,10 +1,12 @@
 use gtk::glib;
 use gtk::prelude::*;
-use postio_body::{Block, LineKind};
+use postio_body::projection::AtomicKind;
+use postio_body::{Block, LineKind, Run};
 
 use super::Inner;
 
 const RULE_STEP: i32 = 24;
+pub(super) const FOLD_NOTICE_ROOM: i32 = 36;
 
 pub(super) fn wire(inner: &Inner) {
     let me = inner.me.clone();
@@ -29,7 +31,8 @@ pub(super) fn queue(inner: &Inner) {
         || inner.session.borrow().projection().lines().any(|line| {
             line.style.kind == LineKind::Code
                 || line.style.quote_depth > 0 && line.style.list_depth == 0
-        });
+        })
+        || inner.quote_folded.get();
     if !wanted && inner.overlays.borrow().is_empty() || inner.overlays_queued.replace(true) {
         return;
     }
@@ -51,6 +54,7 @@ fn place(inner: &Inner) {
     code_labels(&mut overlays);
     empty_code_grounds(&mut overlays);
     quote_rules(&mut overlays);
+    quote_fold_notices(&mut overlays);
     table_grids(&mut overlays);
     for spare in &overlays.spare {
         spare.set_visible(false);
@@ -196,6 +200,61 @@ fn quote_rules(overlays: &mut Overlays) {
         });
         rule.set_size_request(-1, bottom - top);
         overlays.show(&rule, RULE_STEP * (depth as i32 - 1) + RULE_STEP / 2, top);
+    }
+}
+
+fn quote_fold_notices(overlays: &mut Overlays) {
+    let inner = overlays.inner;
+    if !inner.quote_folded.get() {
+        return;
+    }
+    let buffer = &inner.buffer;
+    let held: Vec<(u32, usize)> = inner
+        .session
+        .borrow()
+        .projection()
+        .runs()
+        .filter(|(_, run)| {
+            matches!(
+                run,
+                Run::Atomic {
+                    kind: AtomicKind::Quoted,
+                    ..
+                }
+            )
+        })
+        .map(|(at, run)| (at, at + run.len()))
+        .filter_map(|(at, to)| {
+            let text: String = buffer
+                .slice(
+                    &buffer.iter_at_offset(at as i32),
+                    &buffer.iter_at_offset(to as i32),
+                    true,
+                )
+                .into();
+            super::quoted::held_back(&text).map(|(from, count)| (at + from, count))
+        })
+        .collect();
+    for (at, count) in held {
+        let start = buffer.iter_at_offset(at as i32);
+        let (y, height) = inner.view.line_yrange(&start);
+        let notice = overlays.reuse("postio-quote-fold", || {
+            let button = gtk::Button::new();
+            button.add_css_class("flat");
+            button.set_halign(gtk::Align::Start);
+            let me = inner.me.clone();
+            button.connect_clicked(move |_| {
+                if let Some(inner) = me.upgrade() {
+                    inner.fold(false);
+                }
+            });
+            button
+        });
+        notice.set_label(&super::quoted::notice(count));
+        let mut line_start = start;
+        line_start.set_line_offset(0);
+        let x = inner.view.iter_location(&line_start).x();
+        overlays.show(&notice, x, y + height - FOLD_NOTICE_ROOM);
     }
 }
 
