@@ -5,7 +5,6 @@ use serde_json::{Map, Value};
 use crate::client::{AiError, Model, Question};
 use crate::schema::{Field, Kind, Schema};
 
-/// What the suggester may be told besides the person's words (D6): names, never message content.
 #[derive(Debug, Clone, Copy, Default)]
 pub struct Vocabulary<'a> {
     pub folders: &'a [String],
@@ -23,7 +22,6 @@ impl QuerySuggester {
         Self { client }
     }
 
-    /// `None` when the model's query is not one the search language reads as written.
     pub fn suggest(
         &self,
         words: &str,

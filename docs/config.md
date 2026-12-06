@@ -155,7 +155,7 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
-| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`): decided, open and asked-of-you statements, each citing its message. |
+| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`), each statement citing its message. |
 | `accounts` | table | `none` | `[focus.model.accounts."<address>"]` switches features off for one account, never on. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 

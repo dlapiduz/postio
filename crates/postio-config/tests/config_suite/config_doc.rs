@@ -309,8 +309,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.thread_summary",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Summarise thread\" (`S`): decided, open and asked-of-you \
-                       statements, each citing its message.",
+        description: "Offer \"Summarise thread\" (`S`), each statement citing its message.",
     },
     Entry {
         path: "focus.model.accounts",
