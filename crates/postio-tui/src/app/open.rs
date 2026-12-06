@@ -27,6 +27,7 @@ pub enum MenuAction {
     Link(String),
     Part(MessageId, AttachmentId),
     Earlier(MessageId),
+    Said,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -691,8 +692,19 @@ impl App {
         if items.is_empty() {
             return self.say(postio_ui::focus_target::NOTHING_TO_OPEN);
         }
+        let says = self.features.attachment_summary
+            && items
+                .iter()
+                .any(|item| matches!(item.action, MenuAction::Part(..)));
         self.open.menu = Some(Menu {
-            title: "Open attachment or link".to_owned(),
+            title: if says {
+                format!(
+                    "Open attachment or link (w: {})",
+                    postio_ui::reader::parts::WHATS_IN_IT.to_lowercase()
+                )
+            } else {
+                "Open attachment or link".to_owned()
+            },
             items,
             at: 0,
         });
@@ -775,6 +787,30 @@ impl App {
         vec![Effect::Redraw]
     }
 
+    pub(super) fn summarised(
+        &mut self,
+        name: &str,
+        found: Option<postio_model::summary::AttachmentSummary>,
+    ) -> Vec<Effect> {
+        let Some(summary) = found.filter(|summary| !summary.is_empty()) else {
+            return self.say(&postio_ui::reader::parts::nothing_to_say(name));
+        };
+        self.open.menu = Some(Menu {
+            title: postio_ui::reader::parts::whats_in(name),
+            items: summary
+                .statements
+                .into_iter()
+                .map(|statement| MenuItem {
+                    words: statement.text,
+                    detail: statement.place,
+                    action: MenuAction::Said,
+                })
+                .collect(),
+            at: 0,
+        });
+        vec![Effect::Redraw]
+    }
+
     pub(super) fn menu_key(&mut self, key: &crossterm::event::KeyEvent) -> Vec<Effect> {
         use crossterm::event::KeyCode;
         let Some(menu) = self.open.menu.as_mut() else {
@@ -790,6 +826,18 @@ impl App {
             KeyCode::Enter => {
                 let at = menu.at;
                 return self.choose(at);
+            }
+            KeyCode::Char('w') if self.features.attachment_summary => {
+                let Some(MenuAction::Part(_, attachment)) =
+                    menu.items.get(menu.at).map(|item| &item.action)
+                else {
+                    return Vec::new();
+                };
+                let (attachment, name) = (*attachment, menu.items[menu.at].words.clone());
+                self.open.menu = None;
+                let mut effects = self.say(&postio_ui::reader::parts::reading(&name));
+                effects.push(Effect::Summarise { attachment, name });
+                return effects;
             }
             _ => {
                 let Outcome::Command(id) = self.keys.press(key, self.key_context(), false) else {
@@ -826,6 +874,7 @@ impl App {
                 effects
             }
             MenuAction::Earlier(message) => self.open_earlier_row(message),
+            MenuAction::Said => Vec::new(),
             MenuAction::Part(message, attachment) => vec![
                 Effect::SavePart {
                     message,

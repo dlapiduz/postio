@@ -499,6 +499,29 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
 
+struct Silent;
+
+impl postio_model::egress::EgressSink for Silent {
+    fn record(&self, _: postio_model::egress::EgressEvent) {}
+}
+
+fn models_with(system: Option<FakeSystemModel>) -> crate::focus::model::Models {
+    crate::focus::model::Models::new(
+        None,
+        Arc::new(Silent),
+        system.map(|system| Arc::new(system) as Arc<dyn postio_ai::SystemModel>),
+        None,
+    )
+}
+
+fn watching(endpoint: &str, switch: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n{switch}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
 fn filing_on(endpoint: &str) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
@@ -516,6 +539,57 @@ fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
     ))
     .expect("a config")
     .focus
+}
+
+#[test]
+fn follow_ups_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "follow_ups = true"), FollowUps)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
+}
+
+#[test]
+fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "follow_ups = true"), FollowUps)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching(url, ""), FollowUps).is_none(),
+        "off until switched on"
+    );
+}
+
+#[test]
+fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
+    use crate::focus::model::recorded_as;
+    use postio_config::ModelFeature::{DigestSummary, FollowUps, Gist, NeedsAction, ScamWarnings};
+    assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
+    assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
+    assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
+    assert_eq!(recorded_as(DigestSummary), None);
+    assert_eq!(recorded_as(Gist), None);
+}
+
+#[test]
+fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "scam_warnings = true"), ScamWarnings)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
 }
 
 fn a_stranger_queued_for_the_model(world: &World) -> postio_model::MessageId {
@@ -574,6 +648,34 @@ fn with_filing_on_the_person_s_runtime_files_what_the_rules_left() {
     assert_eq!(
         decision.reason,
         postio_storage::repository::FilterReason::Promotion
+    );
+}
+
+#[test]
+fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "scam_warnings = true"), ScamWarnings)
+            .is_some()
+    );
+    assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
+}
+
+#[test]
+fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
+    use postio_config::ModelFeature::Gist;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "gist = true"), Gist)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching("system", ""), Gist).is_none(),
+        "off until switched on"
     );
 }
 
@@ -882,6 +984,60 @@ fn one_model_per_language(text: &str) -> Option<postio_ai::Embedding> {
     })
 }
 
+fn summarising_attachments(attachment_summary: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\n\
+         attachment_summary = {attachment_summary}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+const TERMS: &str = "The term is twelve months from 1 March.";
+
+fn a_lease(world: &World) -> postio_model::AttachmentId {
+    letter_from_tove(world, saturday_noon(), "The lease.", |message| {
+        let mut lease = postio_model::Attachment::new(
+            postio_model::MessageId::UNASSIGNED,
+            "application/pdf",
+            9,
+        );
+        lease.filename = Some("lease.pdf".to_owned());
+        lease.part_id = Some("2".to_owned());
+        message.attachments.push(lease);
+    });
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+        let id = postio_storage::sql::all(&connection, "SELECT id FROM attachments", (), |row| {
+            use postio_storage::sql::RowExt as _;
+            Ok(postio_model::AttachmentId::new(row.col(0)?))
+        })
+        .await
+        .expect("its parts")[0];
+        let read = postio_extract::Extracted {
+            units: vec![
+                postio_extract::Unit {
+                    location: postio_extract::Location::Page(1),
+                    text: "Lease agreement between Ada Norwood and Harbor Court Ltd.".to_owned(),
+                },
+                postio_extract::Unit {
+                    location: postio_extract::Location::Page(3),
+                    text: TERMS.to_owned(),
+                },
+            ],
+            outcome: postio_extract::Outcome::Complete,
+        };
+        postio_index::index::index_attachment_text(&connection, id, &read)
+            .await
+            .expect("indexed");
+        id
+    })
+}
+
 #[test]
 fn the_systems_embedder_embeds_each_language_and_a_message_it_declines_does_not_stall_the_rest() {
     let world = World::new();
@@ -959,4 +1115,53 @@ fn a_runtime_that_is_down_ends_the_pass_and_skips_nothing() {
             .expect("owed")
     });
     assert_eq!(owed, vec![note], "still owed, not skipped");
+}
+
+#[test]
+fn whats_in_this_attachment_keeps_only_statements_that_resolve_and_names_their_page() {
+    let world = World::new();
+    let lease = a_lease(&world);
+    let runtime = FakeRuntime::always(Reply::content(
+        serde_json::json!({ "statements": [
+            { "text": "It runs for a year.", "passage": 2, "excerpt": "twelve months from 1 March" },
+            { "text": "Invented.", "passage": 2, "excerpt": "free parking" },
+        ] })
+        .to_string(),
+    ));
+    focus_with(&world, summarising_attachments(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let summary = world
+        .rt
+        .block_on(client.attachment_summary(lease))
+        .expect("a read")
+        .expect("a summary");
+
+    assert_eq!(summary.statements.len(), 1);
+    assert_eq!(summary.statements[0].place, "Page 3");
+    assert!(runtime.requests()[0].data().contains("[2] Page 3"));
+}
+
+#[test]
+fn with_its_switch_off_or_no_model_nothing_is_summarised_and_nothing_connects() {
+    for config in [FocusConfig::default(), summarising_attachments(false)] {
+        let world = World::new();
+        let lease = a_lease(&world);
+        let runtime = FakeRuntime::always(Reply::content(r#"{"statements":[]}"#));
+        focus_with(&world, config, &runtime);
+        let client = world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test);
+
+        assert_eq!(
+            world
+                .rt
+                .block_on(client.attachment_summary(lease))
+                .expect("a read"),
+            None
+        );
+        assert_eq!(runtime.connections(), 0);
+    }
 }

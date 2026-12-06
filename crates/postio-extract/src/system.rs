@@ -1,7 +1,7 @@
 use std::time::Instant;
 
 use crate::limits::Budget;
-use crate::{Extracted, Format, Limits, Outcome, Skip, Unit, parse_mime};
+use crate::{Extracted, Format, Limits, Location, Outcome, Skip, Unit, parse_mime};
 
 pub trait SystemReader: Send + Sync + std::fmt::Debug {
     /// Blocks. An image is one unit at `ImageText`; a PDF has one per page with words, at `Page`.
@@ -13,6 +13,40 @@ pub fn is_scan_candidate(mime_type: &str, name: Option<&str>, bytes: &[u8]) -> b
     essence.starts_with("image/") || Format::of(&essence, name, bytes) == Some(Format::Pdf)
 }
 
+pub fn is_audio(mime_type: &str, name: Option<&str>) -> bool {
+    let (essence, _) = parse_mime(mime_type);
+    essence.starts_with("audio/")
+        || name
+            .and_then(|name| name.rsplit_once('.'))
+            .is_some_and(|(_, extension)| {
+                ["m4a", "mp3", "wav", "aac", "caf", "ogg", "opus", "amr"]
+                    .iter()
+                    .any(|known| extension.eq_ignore_ascii_case(known))
+            })
+}
+
+/// What a spoken attachment says, one unit at [`Location::Transcript`] whatever place the reader
+/// gave it.
+pub fn read_transcript(
+    reader: &dyn SystemReader,
+    bytes: &[u8],
+    mime_type: &str,
+    name: Option<&str>,
+    limits: &Limits,
+) -> Extracted {
+    if !is_audio(mime_type, name) {
+        return Extracted {
+            units: Vec::new(),
+            outcome: Outcome::Skipped(Skip::Unsupported),
+        };
+    }
+    let mut read = read_bounded(reader, bytes, mime_type, limits);
+    for unit in &mut read.units {
+        unit.location = Location::Transcript;
+    }
+    read
+}
+
 pub fn read_scan(
     reader: &dyn SystemReader,
     bytes: &[u8],
@@ -20,15 +54,26 @@ pub fn read_scan(
     name: Option<&str>,
     limits: &Limits,
 ) -> Extracted {
-    let skipped = |skip| Extracted {
-        units: Vec::new(),
-        outcome: Outcome::Skipped(skip),
-    };
-    if bytes.len() as u64 > limits.max_input {
-        return skipped(Skip::TooLarge);
+    if bytes.len() as u64 <= limits.max_input && !is_scan_candidate(mime_type, name, bytes) {
+        return Extracted {
+            units: Vec::new(),
+            outcome: Outcome::Skipped(Skip::Unsupported),
+        };
     }
-    if !is_scan_candidate(mime_type, name, bytes) {
-        return skipped(Skip::Unsupported);
+    read_bounded(reader, bytes, mime_type, limits)
+}
+
+fn read_bounded(
+    reader: &dyn SystemReader,
+    bytes: &[u8],
+    mime_type: &str,
+    limits: &Limits,
+) -> Extracted {
+    if bytes.len() as u64 > limits.max_input {
+        return Extracted {
+            units: Vec::new(),
+            outcome: Outcome::Skipped(Skip::TooLarge),
+        };
     }
     let read = reader.read(bytes, mime_type);
     if matches!(
@@ -82,6 +127,26 @@ mod tests {
                 .collect(),
             outcome: Outcome::Complete,
         })
+    }
+
+    #[test]
+    fn spoken_attachments_are_audio_by_type_or_by_extension_and_read_as_a_transcript() {
+        assert!(is_audio("audio/mp4", None));
+        assert!(is_audio("application/octet-stream", Some("Voice 3.M4A")));
+        assert!(!is_audio("image/png", Some("a.png")));
+
+        let reader = found(&[(Location::ImageText, "Meet at nine")]);
+        let read = read_transcript(&reader, b"aac", "audio/mp4", None, &Limits::default());
+        assert_eq!(read.outcome, Outcome::Complete);
+        assert_eq!(
+            read.units,
+            vec![Unit {
+                location: Location::Transcript,
+                text: "Meet at nine".to_owned()
+            }]
+        );
+        let not_audio = read_transcript(&reader, b"png", "image/png", None, &Limits::default());
+        assert_eq!(not_audio.outcome, Outcome::Skipped(Skip::Unsupported));
     }
 
     #[test]

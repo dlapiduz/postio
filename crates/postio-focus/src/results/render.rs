@@ -964,6 +964,6 @@ pub(super) fn marked_line(location: &Location) -> u32 {
     match location {
         Location::Sheet { row, .. } | Location::Table { row, .. } => row.saturating_sub(1) % DRAWN,
         Location::Line(n) | Location::Paragraph(n) => n.saturating_sub(1) % DRAWN,
-        Location::Page(_) | Location::Slide(_) | Location::ImageText => 3,
+        Location::Page(_) | Location::Slide(_) | Location::ImageText | Location::Transcript => 3,
     }
 }

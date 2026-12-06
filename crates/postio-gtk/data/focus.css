@@ -1734,10 +1734,16 @@ popover.focus-row-menu-popover separator.focus-row-menu-rule {
   color: var(--postio-ink);
 }
 
+/* The fill alone is 1.6:1; the outline carries the choice at 3:1 (WCAG
+   1.4.11). Borders collapse, so the next segment closes it. */
 .postio-segmented button.postio-segment:checked {
   background-color: var(--postio-selected-strong-bg);
-  border-color: var(--postio-selected-border);
+  border-color: var(--postio-dim);
   color: var(--postio-selected-fg);
+}
+
+.postio-segmented button.postio-segment:checked + button.postio-segment {
+  border-left-color: var(--postio-dim);
 }
 
 .postio-segmented button.postio-segment:checked:hover {

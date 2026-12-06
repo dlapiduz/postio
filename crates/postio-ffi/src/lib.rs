@@ -148,8 +148,8 @@ pub use focus_list::{
     ReaderVerbFfi, SurfaceKindFfi,
 };
 pub use focus_message::{
-    FocusAttachmentFfi, FocusFieldFfi, FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi,
-    OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
+    AttachmentSaidFfi, AttachmentStatementFfi, FocusAttachmentFfi, FocusFieldFfi,
+    FocusMessageViewFfi, FocusPersonFfi, FocusVerbFfi, OpenChoicesFfi, OpenLinkFfi, SignedMarkFfi,
 };
 pub use focus_pickers::{
     PickerAnchorFfi, PickerFieldFfi, PickerKindFfi, PickerRowFfi, PickerViewFfi,
@@ -228,21 +228,23 @@ pub use session::{Session, SessionError, SessionOptions, StartedOverFfi, start_o
 pub use settings::{
     AfterUnsubscribeFfi, AppearanceFfi, AttachmentFetchFfi, AutoEmptyChoiceFfi, BodyFetchFfi,
     CheckForMailFfi, ComposingFfi, DensityFfi, FilterFfi, FilteringEntryFfi, FilteringPageFfi,
-    FilteringUndoFfi, FoundEditorFfi, GroupFfi, HandoffTargetFfi, KeyHintFfi, RowActionFfi,
-    RowMetricsFfi, SettingsError, SettingsSectionFfi, SettingsStatusFfi, ShortcutRecorderFfi,
-    ShortcutRecordingFfi, ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi,
-    SignaturePlacementFfi, SyncingFfi, ThemeFfi, row_actions, row_metrics, settings_add_filter,
+    FilteringUndoFfi, FoundEditorFfi, GroupFfi, HandoffTargetFfi, KeyHintFfi, ModelChoiceFfi,
+    ModelFfi, ModelKindFfi, ModelWordsFfi, RowActionFfi, RowMetricsFfi, SettingsError,
+    SettingsSectionFfi, SettingsStatusFfi, ShortcutRecorderFfi, ShortcutRecordingFfi,
+    ShortcutRowFfi, ShortcutSectionFfi, ShortcutVerdictFfi, SignaturePlacementFfi, SyncingFfi,
+    SystemModelStateFfi, ThemeFfi, row_actions, row_metrics, settings_add_filter,
     settings_after_unsubscribe, settings_appearance, settings_auto_empty_choices,
     settings_auto_empty_words, settings_composing, settings_filtering, settings_filters,
     settings_group_label, settings_handoff_label, settings_handoff_target,
-    settings_humanize_interval, settings_load, settings_patch_after_unsubscribe,
+    settings_humanize_interval, settings_load, settings_model, settings_model_choices,
+    settings_model_notice, settings_model_words, settings_patch_after_unsubscribe,
     settings_patch_appearance, settings_patch_composing, settings_patch_filter,
-    settings_patch_filtering, settings_patch_syncing, settings_path, settings_remove_filter,
-    settings_save, settings_sections, settings_shortcut_assign, settings_shortcut_check,
-    settings_shortcut_reset, settings_shortcuts, settings_shortcuts_cancel,
-    settings_shortcuts_move, settings_shortcuts_no_key, settings_shortcuts_no_matches,
-    settings_shortcuts_rebind_label, settings_shortcuts_record_hint, settings_shortcuts_recording,
-    settings_shortcuts_reset_all, settings_shortcuts_reset_all_word,
+    settings_patch_filtering, settings_patch_model, settings_patch_syncing, settings_path,
+    settings_remove_filter, settings_save, settings_sections, settings_shortcut_assign,
+    settings_shortcut_check, settings_shortcut_reset, settings_shortcuts,
+    settings_shortcuts_cancel, settings_shortcuts_move, settings_shortcuts_no_key,
+    settings_shortcuts_no_matches, settings_shortcuts_rebind_label, settings_shortcuts_record_hint,
+    settings_shortcuts_recording, settings_shortcuts_reset_all, settings_shortcuts_reset_all_word,
     settings_shortcuts_reset_label, settings_shortcuts_reset_word,
     settings_shortcuts_second_key_hint, settings_status, settings_syncing,
     settings_take_back_filter,
@@ -250,7 +252,9 @@ pub use settings::{
 pub use system_embedder::{EmbeddingFfi, SystemEmbedderFfi};
 pub use system_model::{EvaluationFfi, SystemModelError, SystemModelFfi, TallyFfi};
 #[cfg(feature = "testing")]
-pub use system_model::{evaluate_filing, evaluate_needs_action};
+pub use system_model::{
+    evaluate_filing, evaluate_follow_ups, evaluate_needs_action, evaluate_scam_warnings,
+};
 pub use system_reader::{RecognisedUnit, SystemReaderFfi};
 pub use translator::{TranslationFfi, TranslatorFfi};
 pub use trust::set_trust_anchors;

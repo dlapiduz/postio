@@ -36,6 +36,10 @@ impl Read {
                     .focus
                     .model_for(postio_config::model::ModelFeature::LikeThis)
                     .is_some(),
+                attachment_summary: config
+                    .focus
+                    .model_for(postio_config::model::ModelFeature::AttachmentSummary)
+                    .is_some(),
                 section: crate::places::Section::new(config.focus.clone()),
             },
         }

@@ -10,6 +10,19 @@ use postio_ai::{
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
+pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
+    match feature {
+        ModelFeature::NeedsAction => Some("needs_action"),
+        ModelFeature::Filing => Some("filing"),
+        ModelFeature::FollowUps => Some("follow_ups"),
+        ModelFeature::ScamWarnings => Some("scam_warnings"),
+        ModelFeature::DigestSummary
+        | ModelFeature::LikeThis
+        | ModelFeature::AttachmentSummary
+        | ModelFeature::Gist => None,
+    }
+}
+
 pub(crate) struct Models {
     transport: Option<Arc<dyn Transport>>,
     egress: Arc<dyn EgressSink>,
@@ -100,15 +113,10 @@ impl Models {
             .system
             .as_ref()
             .filter(|system| system.is_available())?;
-        // Markers and filing act on mail nobody pointed at, so the path without the model keeps
-        // doing it until this model has been measured against that path on this system.
-        let measured = match feature {
-            ModelFeature::NeedsAction => Some("needs_action"),
-            ModelFeature::Filing => Some("filing"),
-            ModelFeature::DigestSummary | ModelFeature::LikeThis => None,
-        };
-        if let Some(feature) = measured
-            && !postio_ai::evaluation::passed(feature, &provided.identity())
+        // Marks land on mail nobody pointed at, so the path without the model stands until this
+        // model has been measured against it on this system.
+        if recorded_as(feature)
+            .is_some_and(|row| !postio_ai::evaluation::passed(row, &provided.identity()))
         {
             return None;
         }

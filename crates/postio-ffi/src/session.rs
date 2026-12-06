@@ -1138,6 +1138,51 @@ impl Session {
             parts,
             save: postio_ui::reader::parts::SAVE.to_owned(),
             save_all: postio_ui::reader::parts::SAVE_ALL.to_owned(),
+            whats_in_it: self
+                .focus_config()
+                .model_for(postio_config::model::ModelFeature::AttachmentSummary)
+                .map(|_| postio_ui::reader::parts::WHATS_IN_IT.to_owned()),
+        }
+    }
+
+    #[uniffi::method(name = "readingAttachment")]
+    pub fn reading_attachment(&self, name: String) -> String {
+        postio_ui::reader::parts::reading(&name)
+    }
+
+    /// What a model says is in `attachment`, each statement with its place, read from the bytes
+    /// already on this machine. Waits on the model, so never from the main actor.
+    #[uniffi::method(name = "attachmentSummary")]
+    pub async fn attachment_summary(
+        &self,
+        attachment: i64,
+        name: String,
+    ) -> crate::AttachmentSaidFfi {
+        let nothing = || crate::AttachmentSaidFfi::Notice {
+            words: postio_ui::reader::parts::nothing_to_say(&name),
+        };
+        let Some(client) = self.client() else {
+            return nothing();
+        };
+        match client
+            .attachment_summary(postio_model::ids::AttachmentId::new(attachment))
+            .await
+        {
+            Ok(Some(summary)) if !summary.is_empty() => crate::AttachmentSaidFfi::Said {
+                title: postio_ui::reader::parts::whats_in(&name),
+                statements: summary
+                    .statements
+                    .into_iter()
+                    .map(|statement| crate::AttachmentStatementFfi {
+                        text: statement.text,
+                        place: statement.place,
+                    })
+                    .collect(),
+            },
+            Ok(_) => nothing(),
+            Err(error) => crate::AttachmentSaidFfi::Notice {
+                words: error.to_string(),
+            },
         }
     }
 
@@ -1619,7 +1664,7 @@ impl Session {
                 wiring.events.subscribe("indexer"),
                 &wiring.runtime,
             );
-            postio_session::spawn_attachment_indexer(
+            postio_session::spawn_attachment_indexer_hearing(
                 wiring.database.clone(),
                 wiring.blobs.clone(),
                 wiring.events.subscribe("attachment-indexer"),
@@ -1627,6 +1672,9 @@ impl Session {
                 system_reader
                     .clone()
                     .filter(|_| config.focus.text_recognition()),
+                system_reader
+                    .clone()
+                    .filter(|_| config.focus.transcription()),
             );
             // A file of its own per session: an in-memory store has no directory, and one shared
             // path made a grant from one test true for the next.
@@ -1737,12 +1785,15 @@ impl Session {
             wiring.events.subscribe("indexer"),
             &wiring.runtime,
         );
-        postio_session::spawn_attachment_indexer(
+        postio_session::spawn_attachment_indexer_hearing(
             wiring.database.clone(),
             wiring.blobs.clone(),
             wiring.events.subscribe("attachment-indexer"),
             &wiring.runtime,
-            system_reader.filter(|_| focus_config.text_recognition()),
+            system_reader
+                .clone()
+                .filter(|_| focus_config.text_recognition()),
+            system_reader.filter(|_| focus_config.transcription()),
         );
         let allow_list_at = store_at
             .parent()

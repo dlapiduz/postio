@@ -349,6 +349,12 @@ conformance (spec FR-052, FR-053).
   version. The host lets a background feature use the Mac's model only with
   a passing row for the running version (spec FR-057), so a newer macOS
   falls back to the non-AI path until E1 is re-run on it.
+- **Measured on macOS 27.2 (2026-12-06), the general model**: filing passes
+  (25 of 30 right, none wrongly filed; the rules 20). Needs-action fails (25
+  right, 5 wrong marks; the detector 29 and 1). Follow-ups fail (18 of 20
+  right but 2 wrong marks; the rules 12 and none). Scam warnings fail: the
+  model left 9 of 24 unanswered, with permissive guardrails as with the
+  default ones.
 - **Beyond needs-action**: the same set gains labels for filing (Inbox or
   Filtered, C8), for an unanswered question in sent mail (C9), and for scams
   (C10). Each feature has its own row and its own bar against its own path
