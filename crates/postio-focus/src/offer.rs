@@ -24,8 +24,7 @@ pub(crate) struct Offers {
 
 impl Offers {
     pub(crate) fn clear(&mut self) -> bool {
-        let had = self.asked.take().is_some() | self.held.take().is_some();
-        had
+        self.asked.take().is_some() | self.held.take().is_some()
     }
 }
 
