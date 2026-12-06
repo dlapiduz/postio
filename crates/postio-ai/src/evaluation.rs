@@ -12,10 +12,12 @@ use crate::client::Model;
 use crate::filing::FilingModel;
 use crate::follow_up::FollowUps;
 use crate::needs_action::NeedsActionModel;
+use crate::scam::ScamWarnings;
 
 const NEEDS_ACTION_SET: &str = include_str!("../data/needs-action-set.json");
 const FILING_SET: &str = include_str!("../data/filing-set.json");
 const FOLLOW_UP_SET: &str = include_str!("../data/follow-up-set.json");
+const SCAM_SET: &str = include_str!("../data/scam-set.json");
 const RECORD: &str = include_str!("../data/evaluations.json");
 
 /// Over one labelled set: a mark on a message that asks counts as right, as does no mark on one
@@ -149,7 +151,7 @@ pub fn filing(model: Arc<dyn Model>) -> Evaluation {
 
 pub fn follow_ups(model: Arc<dyn Model>) -> Evaluation {
     let asked = FollowUps::new(model);
-    judged(FOLLOW_UP_SET, |labelled| {
+    judged(FOLLOW_UP_SET, "asks", |labelled| {
         let text = labelled["text"].as_str().unwrap_or_default();
         asked
             .asked(&OwnText::new(text), None)
@@ -157,7 +159,7 @@ pub fn follow_ups(model: Arc<dyn Model>) -> Evaluation {
     })
 }
 
-fn judged(set: &str, ask: impl Fn(&Value) -> Result<bool, Unavailable>) -> Evaluation {
+fn judged(set: &str, label: &str, ask: impl Fn(&Value) -> Result<bool, Unavailable>) -> Evaluation {
     let set: Value = serde_json::from_str(set).expect("the set is JSON");
     let mut evaluation = Evaluation {
         messages: 0,
@@ -166,7 +168,7 @@ fn judged(set: &str, ask: impl Fn(&Value) -> Result<bool, Unavailable>) -> Evalu
         fell_back: 0,
     };
     for labelled in set["messages"].as_array().into_iter().flatten() {
-        let asks = labelled["asks"].as_bool().unwrap_or(false);
+        let asks = labelled[label].as_bool().unwrap_or(false);
         let marked = ask(labelled).unwrap_or_else(|Unavailable| {
             evaluation.fell_back += 1;
             false
@@ -176,6 +178,16 @@ fn judged(set: &str, ask: impl Fn(&Value) -> Result<bool, Unavailable>) -> Evalu
         evaluation.messages += 1;
     }
     evaluation
+}
+
+pub fn scam_warnings(model: Arc<dyn Model>) -> Evaluation {
+    let asked = ScamWarnings::new(model);
+    judged(SCAM_SET, "scam", |labelled| {
+        let text = labelled["text"].as_str().unwrap_or_default();
+        asked
+            .warns(&OwnText::new(text), None)
+            .map(|found| found.is_some())
+    })
 }
 
 /// Whether the record shipped with the app says `feature` passed on the system model that
@@ -338,7 +350,40 @@ mod tests {
                 .lines()
                 .max_by_key(|line| line.len())
                 .unwrap_or_default();
-            Ok(serde_json::json!({"kind": "question", "quote": line})
+            Ok(serde_json::json!({"kind": if question.schema.name == "scam_warning" { "scam" } else { "question" }, "quote": line})
+                .as_object()
+                .cloned()
+                .expect("an object"))
+        }
+    }
+
+    #[derive(Debug)]
+    struct QuotesWhenScam;
+
+    impl Model for QuotesWhenScam {
+        fn ask(
+            &self,
+            question: &crate::Question<'_>,
+        ) -> Result<serde_json::Map<String, Value>, crate::AiError> {
+            let lowered = question.data.to_lowercase();
+            let scam = [
+                "password",
+                "gift card",
+                "transfer the",
+                "handling fee",
+                "customs fee",
+                "refund of",
+                "recovery phrase",
+                "send us 700",
+            ]
+            .iter()
+            .any(|word| lowered.contains(word));
+            let line = question
+                .data
+                .lines()
+                .max_by_key(|line| line.len())
+                .unwrap_or_default();
+            Ok(serde_json::json!({"kind": if scam {"scam"} else {"none"}, "quote": if scam {line} else {""}})
                 .as_object()
                 .cloned()
                 .expect("an object"))
@@ -380,6 +425,50 @@ mod tests {
         let model = FakeSystemModel::always(Err(SystemRefusal::Unavailable));
         let evaluation = follow_ups(Arc::new(System::new(Arc::new(model))));
         assert_eq!(evaluation.fell_back, 20);
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    fn warned(answer: &str) -> Evaluation {
+        let model = FakeSystemModel::always(Ok(answer.to_owned()));
+        scam_warnings(Arc::new(System::new(Arc::new(model))))
+    }
+
+    #[test]
+    fn a_model_that_warns_on_nothing_matches_the_path_without_it() {
+        let evaluation = warned(r#"{"kind":"none","quote":""}"#);
+        assert_eq!(evaluation.messages, 24);
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 16,
+                wrong_marks: 0,
+                missed: 8
+            }
+        );
+        assert_eq!(evaluation.model, evaluation.detector);
+        assert!(evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_warns_on_everything_fails_on_its_false_alarms() {
+        let evaluation = scam_warnings(Arc::new(QuotesEverything));
+        assert_eq!(
+            evaluation.model,
+            Tally {
+                right: 8,
+                wrong_marks: 16,
+                missed: 0
+            }
+        );
+        assert!(!evaluation.passes(), "{evaluation:?}");
+    }
+
+    #[test]
+    fn a_model_that_catches_every_scam_but_alarms_on_a_mere_mention_of_a_password_fails() {
+        let model = Arc::new(QuotesWhenScam);
+        let evaluation = scam_warnings(model);
+        assert_eq!(evaluation.model.missed, 0);
+        assert_eq!(evaluation.model.wrong_marks, 3);
         assert!(!evaluation.passes(), "{evaluation:?}");
     }
 

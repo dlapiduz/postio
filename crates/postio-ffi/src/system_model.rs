@@ -140,6 +140,13 @@ pub fn evaluate_follow_ups(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
     measured(postio_ai::evaluation::follow_ups(system(model)))
 }
 
+/// E1 for the scam question: `model` against warning on nothing, judged mostly on false alarms.
+#[cfg(feature = "testing")]
+#[uniffi::export]
+pub fn evaluate_scam_warnings(model: Arc<dyn SystemModelFfi>) -> EvaluationFfi {
+    measured(postio_ai::evaluation::scam_warnings(system(model)))
+}
+
 #[cfg(test)]
 mod tests {
     use std::sync::Mutex;

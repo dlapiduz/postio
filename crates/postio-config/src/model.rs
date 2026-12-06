@@ -30,6 +30,8 @@ pub struct FocusModel {
     pub text_recognition: bool,
     #[serde(default)]
     pub follow_ups: bool,
+    #[serde(default)]
+    pub scam_warnings: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -40,6 +42,7 @@ pub enum ModelFeature {
     DigestSummary,
     LikeThis,
     FollowUps,
+    ScamWarnings,
 }
 
 impl ModelFeature {
@@ -51,7 +54,7 @@ impl ModelFeature {
     ];
 
     /// Background features over mail nobody pointed at: off until the person switches them on.
-    pub const WATCHING: [ModelFeature; 1] = [ModelFeature::FollowUps];
+    pub const WATCHING: [ModelFeature; 2] = [ModelFeature::FollowUps, ModelFeature::ScamWarnings];
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -68,6 +71,7 @@ impl FocusModel {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::FollowUps => self.follow_ups,
+            ModelFeature::ScamWarnings => self.scam_warnings,
         }
     }
 
@@ -288,11 +292,31 @@ mod tests {
     }
 
     #[test]
+    fn scam_warnings_are_off_until_switched_on() {
+        use crate::model::ModelFeature::ScamWarnings;
+        let config = |text: &str| -> crate::FocusConfig { toml::from_str(text).expect("a config") };
+        assert!(!section("endpoint = \"system\"").scam_warnings);
+        assert!(section("scam_warnings = true").scam_warnings);
+        assert!(
+            config("[model]\nendpoint = \"system\"")
+                .model_for(ScamWarnings)
+                .is_none()
+        );
+        assert_eq!(
+            config("[model]\nendpoint = \"system\"\nscam_warnings = true").model_for(ScamWarnings),
+            Some(ModelSource::System)
+        );
+    }
+
+    #[test]
     fn the_switch_is_kept_when_the_section_is_written_back() {
-        let on = section("text_recognition = true\nfollow_ups = true");
+        let on = section("text_recognition = true\nfollow_ups = true\nscam_warnings = true");
         let written = toml::to_string(&on).expect("written");
         let back = section(&written);
-        assert!(back.text_recognition && back.follow_ups, "{written}");
+        assert!(
+            back.text_recognition && back.follow_ups && back.scam_warnings,
+            "{written}"
+        );
     }
 
     fn loopback(endpoint: &ModelEndpoint) -> Vec<SocketAddr> {

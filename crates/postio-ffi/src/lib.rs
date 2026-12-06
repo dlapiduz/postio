@@ -248,7 +248,9 @@ pub use settings::{
 };
 pub use system_model::{EvaluationFfi, SystemModelError, SystemModelFfi, TallyFfi};
 #[cfg(feature = "testing")]
-pub use system_model::{evaluate_filing, evaluate_follow_ups, evaluate_needs_action};
+pub use system_model::{
+    evaluate_filing, evaluate_follow_ups, evaluate_needs_action, evaluate_scam_warnings,
+};
 pub use system_reader::{RecognisedUnit, SystemReaderFfi};
 pub use translator::{TranslationFfi, TranslatorFfi};
 pub use trust::set_trust_anchors;

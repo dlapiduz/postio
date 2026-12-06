@@ -552,8 +552,34 @@ fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
 #[test]
 fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
     use crate::focus::model::recorded_as;
-    use postio_config::ModelFeature::{DigestSummary, FollowUps, NeedsAction};
+    use postio_config::ModelFeature::{DigestSummary, FollowUps, NeedsAction, ScamWarnings};
     assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
     assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
+    assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
     assert_eq!(recorded_as(DigestSummary), None);
+}
+
+#[test]
+fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "scam_warnings = true"), ScamWarnings)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
+}
+
+#[test]
+fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "scam_warnings = true"), ScamWarnings)
+            .is_some()
+    );
+    assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
 }

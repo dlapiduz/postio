@@ -11,6 +11,7 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
     match feature {
         ModelFeature::NeedsAction => Some("needs_action"),
         ModelFeature::FollowUps => Some("follow_ups"),
+        ModelFeature::ScamWarnings => Some("scam_warnings"),
         ModelFeature::DigestSummary | ModelFeature::LikeThis => None,
     }
 }

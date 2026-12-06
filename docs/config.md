@@ -87,7 +87,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 Focus's settings: what it files away, what it holds into digests, and the model and vault it may use. The desktop app and the terminal are Focus and read them; the macOS app reads none of them. The contract they are built to is [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).
 
-Focus writes to this file itself, when a sender is restored, a marker kind is stopped, or a digest rule is made, stopped or removed. It writes the way the settings window saves: everything it does not own is kept as written, and the file is replaced whole. A running app picks the change up as it would an edit in `$EDITOR`.
+Focus writes to this file itself, when a sender is restored, a marker kind is stopped, or a digest rule changes. Everything it does not own is kept as written. A running app picks the change up as it would an edit in `$EDITOR`.
 
 Every table below, filled in:
 
@@ -115,6 +115,7 @@ digest_summary = true
 like_this = true
 text_recognition = false
 follow_ups = false
+scam_warnings = false
 
 [focus.vault]
 path = "~/Notes"
@@ -145,7 +146,7 @@ One table per rule. The file's order is the order the rules are matched in, and 
 
 **When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.
 
-A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, a rule with no query, an empty query or one the search language cannot read, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
+A rule that does not validate is not applied; the others still are. Validation reports a missing or repeated name, a missing, empty or unreadable query, an unknown cadence, a day that does not fit it, and a bad time.
 
 ## `[focus.model]`
 
@@ -158,6 +159,7 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `follow_ups` | boolean | `false` | Bring back a question you sent that got no answer, with a line saying so. |
+| `scam_warnings` | boolean | `false` | Warn on a message from a stranger that asks for a password or a payment. |
 
 **Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos, and digests open on their list of mail. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section that names no usable model is reported and used for nothing.
 

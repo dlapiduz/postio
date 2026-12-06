@@ -187,4 +187,10 @@ maintainer's decision (FR-071).
   measurement run, `evaluate_follow_ups`, and its row in the record.
 - [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
+  Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
+  sentence that asks, byte-exact; no way to say "safe"); the labelled set,
+  its measurement, and the host using the Mac's model for it only with a
+  passing record. Left: asking it of mail from a sender never written to
+  and the dismissable line on the message (FR-064); the Mac's measurement
+  run, `evaluate_scam_warnings`, and its row in the record.
 - [ ] T049 The gist line under a long message's subject (background, off).

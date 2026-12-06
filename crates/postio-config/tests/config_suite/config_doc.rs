@@ -318,6 +318,12 @@ const ENTRIES: &[Entry] = &[
         description: "Bring back a question you sent that got no answer, with a line saying so.",
     },
     Entry {
+        path: "focus.model.scam_warnings",
+        kind: "boolean",
+        default: "false",
+        description: "Warn on a message from a stranger that asks for a password or a payment.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -394,6 +400,7 @@ digest_summary = true
 like_this = true
 text_recognition = false
 follow_ups = false
+scam_warnings = false
 
 [focus.vault]
 path = \"~/Notes\"
@@ -417,10 +424,9 @@ const PROSE: &[(&str, &str)] = &[
          [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).\n\
          \n\
          Focus writes to this file itself, when a sender is restored, a marker \
-         kind is stopped, or a digest rule is made, stopped or removed. It \
-         writes the way the settings window saves: everything it does not own is \
-         kept as written, and the file is replaced whole. A running app picks \
-         the change up as it would an edit in `$EDITOR`.\n\
+         kind is stopped, or a digest rule changes. Everything it does not own \
+         is kept as written. A running app picks the change up as it would an \
+         edit in `$EDITOR`.\n\
          \n\
          Every table below, filled in:\n\
          \n\
@@ -441,19 +447,17 @@ const PROSE: &[(&str, &str)] = &[
          \n\
          **When a rule comes due.** The next delivery is the first time the \
          cadence, day and `at` name after the previous delivery, or after the \
-         rule was made, in the local time zone. Days are counted on the \
-         calendar, not as 24-hour spans, so a weekly digest keeps its time \
-         across a change of the clocks. A time the clocks skip is pushed \
-         forward by the gap, and a time they repeat comes due once, at its \
-         first occurrence. Monthly days stop at 28, so every month has one. A \
-         delivery that came due while Focus was closed is made once when it \
-         next opens, and a delivery with nothing held is not made at all.\n\
+         rule was made, in the local time zone. Days are calendar \
+         days, so a weekly digest keeps its time across clock changes. A \
+         skipped time is pushed forward by the gap; a repeated one comes due \
+         once. Monthly days stop at 28, so every month has one. A delivery \
+         due while Focus was closed is made once when it opens; one with \
+         nothing held is not made.\n\
          \n\
-         A rule that does not validate is not applied, and the other rules \
-         still are. Validation reports a missing or repeated name, a rule with \
-         no query, an empty query or one the search language cannot read, an \
-         unknown cadence, a day that does not fit the cadence, and a time that \
-         is not one.\n",
+         A rule that does not validate is not applied; the others still are. \
+         Validation reports a missing or repeated name, a missing, empty or \
+         unreadable query, an unknown cadence, a day that does not fit it, and \
+         a bad time.\n",
     ),
     (
         "focus.model",
