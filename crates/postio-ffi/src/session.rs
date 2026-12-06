@@ -1526,6 +1526,7 @@ impl Session {
         let system_model = options.system_model;
         let system_reader = options.system_reader;
         let translator = options.translator;
+        let can_translate = translator.is_some();
 
         #[cfg(feature = "testing")]
         if options.in_memory {
@@ -1666,6 +1667,7 @@ impl Session {
                     focus_client.clone(),
                     focus_runtime.clone(),
                     local.0.clone(),
+                    can_translate,
                 ),
                 _scratch: Some(scratch),
             });
@@ -1767,6 +1769,7 @@ impl Session {
                 focus_client.clone(),
                 focus_runtime.clone(),
                 local.0.clone(),
+                can_translate,
             ),
         });
         session.follow_config(&source);
@@ -1971,6 +1974,10 @@ impl Session {
         };
 
         crate::MessageFactsFfi { offer, recipients }
+    }
+
+    pub fn set_translation_language(&self, tag: String) {
+        self.focus_list.set_translation_language(tag);
     }
 
     /// Whether "Translate" is offered at all: the app provided a translator.
@@ -3481,8 +3488,13 @@ impl Session {
     /// Tell Focus's controller what the configuration says it needs: pinned saved searches, the
     /// keys in force, `[focus]`
     /// and the saved-search file; `follow_config` keeps them current.
-    fn prime_focus(&self, saved: Vec<postio_ui::saved_search::SavedSearch>, source: &ConfigSource) {
+    fn prime_focus(
+        self: &Arc<Self>,
+        saved: Vec<postio_ui::saved_search::SavedSearch>,
+        source: &ConfigSource,
+    ) {
         let driver = &self.focus_list;
+        driver.route_translation(Arc::downgrade(self));
         driver.set_config_path(source.path());
         driver.input(postio_focus::Input::SavedSearches(saved));
         driver.input(postio_focus::Input::Keymap(self.keymap()));
@@ -3531,6 +3543,7 @@ impl Session {
     fn availability(&self) -> postio_core::Availability {
         postio_core::Availability {
             frontend: crate::FRONTEND,
+            translator: self.can_translate(),
             // Focus's lists span every account, so the view is always the
             // unified one: a command needing a single account is not offered.
             ..postio_core::Availability::open(postio_core::Scope::Unified)

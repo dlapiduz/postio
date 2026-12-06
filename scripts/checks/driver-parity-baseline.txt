@@ -50,6 +50,8 @@ postio-gtk Intent::Rule
 postio-gtk Intent::RulesList # the rules list is the Mac's through the controller; GTK keeps its own window code until it adopts it
 postio-gtk Intent::SaveDraft
 postio-gtk Intent::SyncLabel
+postio-gtk Intent::Translate # no translator on Linux; the Mac supplies one (spec 018 T040)
+postio-gtk Intent::TranslationCleared # no translator on Linux; the Mac supplies one (spec 018 T040)
 postio-tui Input::Accounts
 postio-tui Input::ArchiveDigest
 postio-tui Input::AtTop
@@ -141,6 +143,8 @@ postio-tui Intent::Skeleton # the terminal draws neither the empty page nor the 
 postio-tui Intent::Splice
 postio-tui Intent::SyncLabel
 postio-tui Intent::ThreadMenu
+postio-tui Intent::Translate # no translator in the terminal (spec 018 T040)
+postio-tui Intent::TranslationCleared # no translator in the terminal (spec 018 T040)
 postio-tui Intent::Unsplice
 postio-tui Intent::WriteTo
 postio-tui Input::CalendarsTurnOff # the terminal has no Calendars pane (specs/017 T036)

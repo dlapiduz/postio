@@ -42,15 +42,17 @@ pub enum Requirement {
     /// Focus is the desktop app or the terminal. The one keymap reserves these keys in every app;
     /// only Focus offers them.
     Focus,
+    Translator,
 }
 
 impl Requirement {
-    pub const ALL: [Requirement; 5] = [
+    pub const ALL: [Requirement; 6] = [
         Requirement::SingleAccount,
         Requirement::StoreOpen,
         Requirement::Terminal,
         Requirement::Graphical,
         Requirement::Focus,
+        Requirement::Translator,
     ];
 
     const fn bit(self) -> u8 {
@@ -131,6 +133,7 @@ pub struct Availability {
     /// `false` only between the first frame and the store landing (#1114).
     pub store_open: bool,
     pub frontend: Frontend,
+    pub translator: bool,
 }
 
 impl Availability {
@@ -139,6 +142,7 @@ impl Availability {
             scope,
             store_open: true,
             frontend: Frontend::Focus,
+            translator: false,
         }
     }
 }
@@ -151,6 +155,7 @@ impl Requirement {
             Requirement::Terminal => state.frontend == Frontend::Terminal,
             Requirement::Graphical => state.frontend != Frontend::Terminal,
             Requirement::Focus => matches!(state.frontend, Frontend::Focus | Frontend::Terminal),
+            Requirement::Translator => state.translator,
         }
     }
 }
@@ -206,6 +211,12 @@ const FOCUS_GRAPHICAL_MAIL: RequirementSet = needs(&[
     Requirement::StoreOpen,
     Requirement::Focus,
     Requirement::Graphical,
+]);
+
+const TRANSLATOR_MAIL: RequirementSet = needs(&[
+    Requirement::StoreOpen,
+    Requirement::Focus,
+    Requirement::Translator,
 ]);
 
 const CHROME: RequirementSet = RequirementSet::NONE;
@@ -726,6 +737,14 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+p",
         contexts: ctx(MESSAGE_SURFACES),
         requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::TranslateMessage,
+        title: "Translate",
+        default_binding: "t",
+        contexts: Context::Reader.as_set(),
+        requires: TRANSLATOR_MAIL,
         ..BASE
     },
     CommandSpec {

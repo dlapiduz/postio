@@ -159,9 +159,12 @@ maintainer's decision (FR-071).
 - [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
   only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
-  `translate_message`. Left: `SystemTranslation` conforming, the command
-  and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
-  (FR-058).
+  `translate_message`. Done: the `translate_message` command (`t`, offered
+  where the session reports a translator), the controller asking for it with
+  Esc back, and `UiEvent::FocusTranslation`. Left: `SystemTranslation`
+  conforming, the Mac's drawing of the event, `set_translation_language` with
+  the person's language, and a reply in the thread's language; macOS's
+  download sheet only on the person's gesture (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
 - [ ] T042 Image descriptions through the Mac's model, attachments only
   (FR-070).

@@ -697,6 +697,7 @@ impl Bar {
             scope: AccountScope::Unified,
             store_open: true,
             frontend: Frontend::Focus,
+            translator: false,
         };
         let keymap = self.keymap.borrow();
         let mut entries = postio_ui::palette::entries(&keymap, Context::List, state, "");
