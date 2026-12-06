@@ -302,6 +302,7 @@ pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
                 needs_action: true,
                 digest_summary: true,
                 like_this: true,
+                text_recognition: false,
                 extras: Extras::new(),
             };
             match named.usable() {
@@ -499,6 +500,17 @@ theme = \"dark\"
         assert!(written.contains("# kept"), "{written}");
         assert!(written.contains("theme = \"dark\""), "{written}");
         assert_eq!(model_choice(&written).expect("read"), ModelChoice::System);
+    }
+
+    #[test]
+    fn text_recognition_survives_every_choice_but_none() {
+        let on = "[focus.model]\nendpoint = \"system\"\ntext_recognition = true\n";
+        assert_eq!(
+            patch_model(on, &runtime("http://localhost:8080/v1", "qwen")).expect("patch"),
+            "[focus.model]\nendpoint = \"http://localhost:8080/v1\"\ntext_recognition = true\nmodel = \"qwen\"\n"
+        );
+        assert_eq!(patch_model(on, &ModelChoice::System).expect("patch"), on);
+        assert_eq!(patch_model(on, &ModelChoice::None).expect("patch"), "");
     }
 
     #[test]
