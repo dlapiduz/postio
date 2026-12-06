@@ -26,10 +26,10 @@ pub fn a_sentence_shows_its_rules_in_words_and_only_return_saves_them() {
     let log = written.clone();
     panel.connect_rules_in_words(RulesInWords {
         ask: Box::new(|_, shown| {
-            shown(Some(RulesProposal {
+            shown(Ok(Some(RulesProposal {
                 rules: vec![ProposedRule::Keep("@shop.example.com".to_owned())],
                 matches: vec![None],
-            }));
+            })));
         }),
         save: Box::new(move |_, saving| log.borrow_mut().push(saving)),
     });

@@ -437,7 +437,7 @@ pub struct FilteringControls {
     pub words_saved: RefCell<Vec<postio_client::protocol::ProposedRule>>,
 }
 
-type Asked = Box<dyn FnOnce(Option<postio_client::protocol::RulesProposal>)>;
+type Asked = Box<dyn FnOnce(Result<Option<postio_client::protocol::RulesProposal>, String>)>;
 
 pub struct RulesInWords {
     pub ask: Box<dyn Fn(String, Asked)>,
@@ -3820,10 +3820,18 @@ impl SettingsPanel {
                 let controls = panel.ensure_filtering();
                 clear(&controls.words_rules);
                 controls.words_undo.set_visible(false);
-                let Some(proposal) = proposal else {
-                    controls.words_state.set_label(words::WORDS_NOTHING);
-                    return;
+                let proposal = match proposal {
+                    Ok(Some(proposal)) => proposal,
+                    Ok(None) => {
+                        controls.words_state.set_label(words::WORDS_NOTHING);
+                        return;
+                    }
+                    Err(says) => {
+                        controls.words_state.set_label(&says);
+                        return;
+                    }
                 };
+                controls.words_rules.set_visible(true);
                 for (rule, held) in proposal.rules.iter().zip(&proposal.matches) {
                     controls.words_rules.append(&note_with(
                         "postio-settings-filtering-words-rule",
@@ -3845,6 +3853,7 @@ impl SettingsPanel {
         };
         (seams.save)(rules.clone(), saving);
         clear(&controls.words_rules);
+        controls.words_rules.set_visible(false);
         controls.words.set_text("");
         controls.words_undo.set_visible(saving);
         controls.words_state.set_label(if saving {
@@ -3997,10 +4006,18 @@ impl SettingsPanel {
                 let controls = panel.ensure_filtering();
                 controls.words_pending.take();
                 clear(&controls.words_rules);
+                controls.words_rules.set_visible(false);
+                controls
+                    .words_state
+                    .set_label(postio_ui::filtering::WORDS_HINT);
             }
         ));
-        let words_state = note("postio-settings-filtering-words-state");
+        let words_state = note_with(
+            "postio-settings-filtering-words-state",
+            filtering::WORDS_HINT,
+        );
         let words_rules = gtk::Box::new(gtk::Orientation::Vertical, space::S1);
+        words_rules.set_visible(false);
         let words_undo = gtk::Button::with_label(filtering::WORDS_UNDO);
         words_undo.add_css_class("postio-settings-filtering-words-undo");
         words_undo.set_halign(gtk::Align::Start);

@@ -11,15 +11,15 @@ preset = "settings/filtering-words"
 [[step]]
 id     = "opened"
 wait   = { ms = 300 }
-check  = { keyboard.typing = true, app.focus.settings.section = "Filtering", app.focus.settings.words = "", app.focus.settings.words_says = "" }
-expect = "Settings is open on Filtering with a Write rules in words entry under the filtering switch, empty, its placeholder showing and the keyboard in it. The page says nothing about it yet."
+check  = { keyboard.typing = true, app.focus.settings.section = "Filtering", app.focus.settings.words = "", app.focus.settings.words_says = "Press Return to read it. Nothing is saved until you press Return again." }
+expect = "Settings is open on Filtering with a Write rules in words entry under the filtering checkbox, empty, its placeholder showing and the keyboard in it. A line under it says Return reads it and nothing is saved until Return again."
 
 [[step]]
 type   = "never filter my bank"
-check  = { keyboard.typing = true, app.focus.settings.words = "never filter my bank", app.focus.settings.words_says = "" }
-expect = "The sentence is in the entry and nothing else has changed: typing reads nothing, lists no rule and shows no message."
+check  = { keyboard.typing = true, app.focus.settings.words = "never filter my bank", app.focus.settings.words_says = "Press Return to read it. Nothing is saved until you press Return again." }
+expect = "The sentence is in the entry and nothing else has changed: typing reads nothing and lists no rule; the line under the entry still says what Return does."
 
 [[step]]
 key    = "Return"
-check  = { app.focus.settings.words = "never filter my bank", app.focus.settings.words_says = "No rule came of that. Say it another way, and check a model is running on this computer." }
-expect = "Return reads the sentence. With no model the page says no rule came of that and to check a model is running; the sentence stays for editing and Never filtered is unchanged."
+check  = { app.focus.settings.words = "never filter my bank", app.focus.settings.words_says = "Writing rules in words needs a model running on this computer." }
+expect = "Return reads the sentence. With no model the page says rules in words need a model running on this computer, and so rewording is not suggested; the sentence stays for editing and Never filtered is unchanged."

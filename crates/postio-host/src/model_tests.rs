@@ -654,12 +654,12 @@ fn without_the_switch_or_a_model_rules_from_words_is_absent_and_nothing_connects
     for config in ["", &format!("{WORDS}rules_from_words = false\n")] {
         let (world, runtime, _directory, client) = rules_world(SHOP_RULES, config);
 
-        let proposal = world
+        let refused = world
             .rt
             .block_on(client.rules_from_words("keep my shop"))
-            .expect("a read");
+            .expect_err("no model to ask");
 
-        assert_eq!(proposal, None, "{config}");
+        assert!(refused.to_string().contains("needs a model"), "{refused}");
         assert_eq!(runtime.connections(), 0);
     }
 }

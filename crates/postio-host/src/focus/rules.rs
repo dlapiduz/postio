@@ -339,8 +339,9 @@ pub(crate) async fn from_words(
 ) -> Result<Option<postio_client::protocol::RulesProposal>, StoreError> {
     use postio_client::protocol::{ProposedRule, RulesProposal};
 
+    let no_model = || StoreError::new(postio_ui::filtering::WORDS_NEEDS_A_MODEL);
     let Some(config) = inner.wiring.focus.config() else {
-        return Ok(None);
+        return Err(no_model());
     };
     let models = inner
         .focus
@@ -351,7 +352,7 @@ pub(crate) async fn from_words(
     let Some(client) = models
         .and_then(|models| models.client(&config, postio_config::ModelFeature::RulesFromWords))
     else {
-        return Ok(None);
+        return Err(no_model());
     };
     let asked = tokio::task::spawn_blocking(move || {
         postio_ai::RulesFromWords::new(client).propose(&sentence)

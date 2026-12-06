@@ -249,8 +249,13 @@ pub const WORDS_LABEL: &str = "Write rules in words";
 
 pub const WORDS_PLACEHOLDER: &str = "Never filter my bank, digest the shop's newsletters weekly";
 
-pub const WORDS_NOTHING: &str =
-    "No rule came of that. Say it another way, and check a model is running on this computer.";
+pub const WORDS_NOTHING: &str = "No rule came of that. Try saying it another way.";
+
+pub const WORDS_NEEDS_A_MODEL: &str =
+    "Writing rules in words needs a model running on this computer.";
+
+pub const WORDS_HINT: &str =
+    "Press Return to read it. Nothing is saved until you press Return again.";
 
 pub const WORDS_CONFIRM: &str = "Press Return to save these rules";
 

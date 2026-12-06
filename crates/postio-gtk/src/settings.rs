@@ -439,14 +439,16 @@ impl crate::window::FocusWindow {
                         let runtime = words_runtime.clone();
                         move |sentence, shown| {
                             let Some(runtime) = runtime.clone() else {
-                                shown(None);
+                                shown(Err(postio_ui::filtering::WORDS_NEEDS_A_MODEL.to_owned()));
                                 return;
                             };
                             let client = client.clone();
                             let (sender, receiver) = async_channel::bounded(1);
                             runtime.spawn(async move {
                                 let proposal = client.rules_from_words(&sentence).await;
-                                let _ = sender.send(proposal.unwrap_or(None)).await;
+                                let _ = sender
+                                    .send(proposal.map_err(|error| error.to_string()))
+                                    .await;
                             });
                             glib::spawn_future_local(async move {
                                 // POSTIO-GLIB-SAFE: a channel receive.
