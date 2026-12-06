@@ -32,6 +32,10 @@ pub struct FocusModel {
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
     #[serde(default)]
+    pub semantic_search: bool,
+    #[serde(default)]
+    pub embedding_model: String,
+    #[serde(default)]
     pub text_recognition: bool,
     #[serde(flatten)]
     pub extras: Extras,
@@ -102,6 +106,19 @@ impl FocusModel {
                 .iter()
                 .filter(|(address, _)| address.trim().eq_ignore_ascii_case(account))
                 .all(|(_, switches)| switches.allows(feature))
+    }
+
+    /// A background feature, so it stays off until switched on (D1). The Mac's own embedder is the
+    /// app's, so `system` names none here.
+    pub fn embedding(&self) -> Option<(ModelEndpoint, &str)> {
+        if !self.semantic_search {
+            return None;
+        }
+        let model = self.embedding_model.trim();
+        match self.usable().ok()? {
+            ModelSource::Runtime { endpoint, .. } if !model.is_empty() => Some((endpoint, model)),
+            _ => None,
+        }
     }
 
     pub fn usable(&self) -> Result<ModelSource<'_>, ModelProblem> {

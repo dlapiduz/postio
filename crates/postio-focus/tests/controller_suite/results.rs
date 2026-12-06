@@ -3165,3 +3165,37 @@ fn a_result_walks_each_conversation_once() {
     });
     assert_eq!(total, Some(once.len() as u32), "{:?}", shown(&effects));
 }
+
+#[test]
+fn the_results_are_asked_again_when_their_querys_meaning_is_ready_and_only_then() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let opened = search(&mut focus, "atlas budget", &rows);
+    let query = opened
+        .iter()
+        .find_map(|effect| match effect {
+            Effect::Ask(_, Request::ResultsPage { query, .. }) => Some(query.input().to_owned()),
+            _ => None,
+        })
+        .expect("the results were asked");
+
+    let elsewhere = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined {
+            query: "something else".to_owned(),
+        }),
+        &rows,
+    );
+    assert!(results_reads(&elsewhere).is_empty());
+
+    let effects = focus.handle_on(
+        Input::Event(postio_core::Event::SearchRefined { query }),
+        &rows,
+    );
+    assert_eq!(
+        results_reads(&effects),
+        [
+            (ConversationOrder::BestMatch, 0, 3),
+            (ConversationOrder::Newest, 0, 50)
+        ]
+    );
+}

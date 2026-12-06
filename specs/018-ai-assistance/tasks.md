@@ -100,10 +100,10 @@ maintainer's decision (FR-071).
 - [x] T020 S1 spike: the `vector8` scan at 100,000 and 250,000 messages at
   768 dimensions; verdict appended to R3.
 - [x] T021 `postio-ai`: the `Embedder` seam; the runtime's `/v1/embeddings`.
-- [ ] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
-- [ ] T023 Host: the embedding backfill job, throttled like body backfill,
+- [x] T022 `postio-storage`: `message_embeddings` (`vector8`, model id).
+- [x] T023 Host: the embedding backfill job, throttled like body backfill,
   with progress in Settings; deletion with the switch or a new model.
-- [ ] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
+- [x] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
 - [ ] T025 The Mac's embeddings. Done: `PostioKit.SystemEmbedding` over
   `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
@@ -121,7 +121,7 @@ maintainer's decision (FR-071).
 
 ## Slice F: filing by the model (US8; C8; FR-063)
 
-- [ ] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
+- [x] T028 `postio-ai`: the filing question behind `ModelLayer::filter`; a
   filing set (Inbox or Filtered) for E1, measured against the rules, and
   `.contentTagging` against `.general`.
 - [ ] T029 The `filing` switch (off); the reason names the layer; the
