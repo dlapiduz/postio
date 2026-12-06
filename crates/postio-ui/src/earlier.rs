@@ -1,5 +1,3 @@
-//! "Earlier about this": the nearest other threads under an open message, one line each.
-
 use postio_model::MessageId;
 use postio_model::listing::MessageSummary;
 

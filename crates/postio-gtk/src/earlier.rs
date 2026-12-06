@@ -1,10 +1,11 @@
-//! The "Earlier about this" section under an open message.
-
 use gtk::prelude::*;
 use postio_ui::earlier::EarlierView;
 
 pub fn section(view: &EarlierView) -> gtk::Box {
-    let section = gtk::Box::new(gtk::Orientation::Vertical, 2);
+    let section = gtk::Box::new(
+        gtk::Orientation::Vertical,
+        postio_widgets::widgets::space::S1,
+    );
     section.add_css_class("focus-earlier");
     let heading = gtk::Label::new(Some(view.heading));
     heading.add_css_class("focus-earlier-heading");
