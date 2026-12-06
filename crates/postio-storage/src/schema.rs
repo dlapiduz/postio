@@ -836,7 +836,7 @@ CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
     },
     Migration {
         from: stamp(0xabc1_c795),
-        to: FINGERPRINT,
+        to: stamp(0xce57_7a68),
         statements: "
 CREATE TABLE orders (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -861,6 +861,20 @@ CREATE TABLE order_events (
     number_end    INTEGER
 );
 CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
+",
+    },
+    Migration {
+        from: stamp(0xce57_7a68),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE today_why (
+    message_id   INTEGER NOT NULL REFERENCES messages(id) ON DELETE CASCADE,
+    model        TEXT    NOT NULL,
+    why          TEXT    NOT NULL,
+    quote_start  INTEGER NOT NULL,
+    quote_end    INTEGER NOT NULL,
+    PRIMARY KEY (message_id, model)
+);
 ",
     },
 ];
@@ -2384,7 +2398,8 @@ END;
     include_str!("schema/footprint.sql"),
     include_str!("schema/calendar.sql"),
     include_str!("schema/signatures.sql"),
-    include_str!("schema/orders.sql")
+    include_str!("schema/orders.sql"),
+    include_str!("schema/today_why.sql")
 );
 
 #[cfg(test)]

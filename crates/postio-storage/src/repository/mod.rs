@@ -37,6 +37,7 @@ mod sweeps;
 mod sync_state;
 mod threading;
 mod threads;
+mod today_why;
 mod unsubscribe;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
@@ -85,6 +86,7 @@ pub use threads::{
     DEFAULT_THREAD_PAGE_SIZE, FocusListQuery, Marked, NeedsYou, ThreadCursor, ThreadGroup,
     ThreadListQuery, ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
 };
+pub use today_why::{TodayWhyRepository, WhyLine};
 pub use unsubscribe::UnsubscribeRepository;
 
 pub use messages::{
