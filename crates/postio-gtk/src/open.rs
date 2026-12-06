@@ -28,7 +28,7 @@ use crate::open_header::HeaderCard;
 const WINDOW: (i32, i32) = (1440, 900);
 
 fn toolbar() -> &'static [Action] {
-    crate::verbs::actions("focus-open-", focus_dialog::OPEN_TOOLBAR)
+    crate::verbs::actions("focus-open-", focus_dialog::open_toolbar(true))
 }
 
 fn send_toolbar() -> &'static [Action] {
@@ -85,6 +85,7 @@ pub struct OpenMessage {
     window: Cell<(i32, i32)>,
     following: Cell<bool>,
     row_width: Cell<Option<i32>>,
+    can_translate: Cell<bool>,
     this: RefCell<std::rc::Weak<OpenMessage>>,
     header_card: Rc<HeaderCard>,
     reader: Reader,
@@ -415,6 +416,7 @@ impl OpenMessage {
             window: Cell::new(WINDOW),
             following: Cell::new(false),
             row_width: Cell::new(None),
+            can_translate: Cell::new(false),
             this: RefCell::default(),
             header_card,
             reader,
@@ -618,8 +620,10 @@ impl OpenMessage {
                 }
             }
         }
-        let (width, height) = self.window.get();
-        self.fit(width, height);
+        if self.toolbar.widget().is_mapped() {
+            let (width, height) = self.window.get();
+            self.fit(width, height);
+        }
     }
 
     pub fn in_pane(&self) -> bool {
@@ -1187,11 +1191,27 @@ impl OpenMessage {
     /// Reply, Reply all and Forward answer a correspondent a draft does not have.
     fn set_foreign_draft(&self, foreign: bool) {
         self.foreign_draft.set(foreign);
+        self.offer_verbs();
+    }
+
+    /// The row is built with Translate, and shows it only once the host has a translator.
+    pub fn set_can_translate(&self, can_translate: bool) {
+        self.can_translate.set(can_translate);
+        self.offer_verbs();
+        self.row_width.set(None);
+        if self.toolbar.widget().is_mapped() {
+            let (width, height) = self.window.get();
+            self.fit(width, height);
+        }
+    }
+
+    fn offer_verbs(&self) {
+        let foreign = self.foreign_draft.get();
         for action in toolbar() {
             if let Some(button) = self.toolbar.button(action.command) {
-                button
-                    .widget()
-                    .set_visible(focus_dialog::received_offers(action.command, foreign));
+                let offered = focus_dialog::received_offers(action.command, foreign)
+                    && (action.command != CommandId::TranslateMessage || self.can_translate.get());
+                button.widget().set_visible(offered);
             }
         }
     }

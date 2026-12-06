@@ -207,7 +207,7 @@ impl Session {
                 None,
             ),
             None => (
-                focus_dialog::OPEN_TOOLBAR
+                focus_dialog::open_toolbar(self.can_translate())
                     .iter()
                     .filter(|verb| verb.command != CommandId::MoreActions)
                     .map(|verb| FocusVerbFfi {
@@ -216,7 +216,7 @@ impl Session {
                         folds: focus_dialog::FOLDED.contains(&verb.command),
                     })
                     .collect(),
-                focus_dialog::OPEN_TOOLBAR
+                focus_dialog::open_toolbar(self.can_translate())
                     .iter()
                     .find(|verb| verb.command == CommandId::MoreActions)
                     .map(|verb| action(verb.command, verb.label)),

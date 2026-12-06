@@ -56,9 +56,34 @@ async fn reading_german(
 
 use std::rc::Rc;
 
+fn shown_button(reading: &postio_gtk::open::OpenMessage) -> Vec<gtk::Widget> {
+    support::with_class(&reading.dialog(), "focus-open-translate")
+        .into_iter()
+        .filter(|button| button.is_mapped() && button.height() > 1)
+        .collect()
+}
+
 pub fn translate_shows_the_words_marked_and_escape_gives_the_original_back() {
     crate::gtk_case(async {
         let (window, reading) = reading_german(true).await;
+        let button = crate::settle_until(async || !shown_button(&reading).is_empty()).await;
+        assert!(button, "the action row offers no Translate button");
+        let button = shown_button(&reading).remove(0);
+        let keys: Vec<String> = support::with_class(&button, "postio-keyhint")
+            .iter()
+            .flat_map(support::descendants)
+            .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+            .map(|label| label.label().to_string())
+            .collect();
+        assert_eq!(keys, ["t"], "the button teaches its key");
+        support::click(&window, &button, 1);
+        assert!(
+            crate::settle_until(async || reading.body_text() == "The lease is signed.").await,
+            "clicking Translate never drew the translation: {:?}",
+            reading.body_text()
+        );
+        support::press(&window, "Escape", gtk::gdk::ModifierType::empty());
+        assert!(crate::settle_until(async || reading.body_text().contains(GERMAN)).await);
         support::keys(&window, &["t"]);
         assert!(
             crate::settle_until(async || reading.body_text() == "The lease is signed.").await,
@@ -89,6 +114,10 @@ pub fn without_a_translator_t_does_nothing() {
         let (window, reading) = reading_german(false).await;
         support::keys(&window, &["t"]);
         crate::settle();
+        assert!(
+            shown_button(&reading).is_empty(),
+            "Translate is offered with nothing to translate with"
+        );
         assert!(
             reading.body_text().contains(GERMAN),
             "{:?}",

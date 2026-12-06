@@ -27,19 +27,19 @@ check   = { cursor.index = 6 }
 command = "open_message"
 settle  = { until = { view = "reader" } }
 check   = { view = "reader" }
-expect  = "The thread's newest message is open and nothing is offered on it."
+expect  = "The thread's newest message is open and the action row offers Translate, with its key t."
 
 [[step]]
 command = "first_in_thread"
 settle  = { watch_ms = 400 }
 check   = { view = "reader" }
-expect  = "The thread's first message is shown and its text is in German: the crew arrives Monday at 8 am, said in German. Nothing says it is translated."
+expect  = "The thread's first message is shown and its text is in German: the crew arrives Monday at 8 am, said in German. Nothing says it is translated. The action row offers Translate, with its key t, after Remind."
 
 [[step]]
 command = "translate_message"
 settle  = { watch_ms = 800 }
 check   = { view = "reader" }
-expect  = "The same message now reads in English: the crew arrives Monday at 8 am to take down the old upper cabinets, as plain text. A quiet line between the header and the text says Translated on this computer, in no accent colour. The header, the action row and the message's place are unchanged."
+expect  = "The same message now reads in English: the crew arrives Monday at 8 am to take down the old upper cabinets, as plain text. A quiet line between the header and the text says Translated on this computer, in no accent colour. The header and the message's place are unchanged, and the action row is otherwise unchanged."
 
 [[step]]
 key     = "Escape"

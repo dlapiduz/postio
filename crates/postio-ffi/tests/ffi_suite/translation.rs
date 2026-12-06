@@ -90,6 +90,16 @@ async fn a_message_in_german_is_translated_to_plain_text_and_the_stored_body_is_
     )
     .await;
     assert!(session.can_translate());
+    let row: Vec<String> = session
+        .focus_message_view(message, 0, 1)
+        .actions
+        .into_iter()
+        .map(|verb| verb.command)
+        .collect();
+    assert!(
+        row.contains(&postio_core::CommandId::TranslateMessage.to_string()),
+        "the open message offers Translate: {row:?}"
+    );
     assert_eq!(
         session.translate_message(message, "en".to_owned()).await,
         TranslationFfi::Translated {

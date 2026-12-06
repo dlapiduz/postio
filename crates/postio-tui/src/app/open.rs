@@ -719,7 +719,7 @@ impl App {
         let items = postio_ui::focus_dialog::FOLDED
             .iter()
             .filter_map(|command| {
-                let verb = postio_ui::focus_dialog::OPEN_TOOLBAR
+                let verb = postio_ui::focus_dialog::open_toolbar(false)
                     .iter()
                     .find(|verb| verb.command == *command)?;
                 Some(MenuItem {
