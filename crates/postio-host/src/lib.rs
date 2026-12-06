@@ -1931,6 +1931,10 @@ impl Inner {
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),
             Req::EarlierAbout(message) => self.earlier_about(message).await,
+            Req::CanTranslate => Resp::Translates(focus::can_translate(self)),
+            Req::TranslateMessage { message, target } => {
+                focus::translate_message(self, message, target).await
+            }
             Req::EmbeddingProgress => focus::embedding_progress(self)
                 .await
                 .map_or_else(Resp::Failed, Resp::EmbeddingProgress),

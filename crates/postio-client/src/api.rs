@@ -225,6 +225,8 @@ impl Req {
             Req::DigestSummary(_) => "DigestSummary",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
+            Req::CanTranslate => "CanTranslate",
+            Req::TranslateMessage { .. } => "TranslateMessage",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
@@ -2139,6 +2141,28 @@ impl Client {
             Req::EarlierAbout(message),
             "the threads nearest a message",
             only!(Resp::Rows),
+        )
+        .await
+    }
+
+    pub async fn can_translate(&self) -> Result<bool, StoreError> {
+        self.read(
+            Req::CanTranslate,
+            "whether a translator was given",
+            only!(Resp::Translates),
+        )
+        .await
+    }
+
+    pub async fn translate_message(
+        &self,
+        message: MessageId,
+        target: String,
+    ) -> Result<Option<Result<postio_ai::Translation, postio_ai::Untranslated>>, StoreError> {
+        self.read(
+            Req::TranslateMessage { message, target },
+            "a message's translation",
+            only!(Resp::Translation),
         )
         .await
     }

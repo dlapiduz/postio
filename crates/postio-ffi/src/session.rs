@@ -331,6 +331,7 @@ fn engage_focus(
     source: &ConfigSource,
     remote_images: &std::path::Path,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    translator: Option<Arc<dyn postio_ai::Translator>>,
 ) -> postio_host::FocusHandle {
     let path = source.path();
     // The Filtering pane reads a file and a person's pin is not in it: it
@@ -361,8 +362,12 @@ fn engage_focus(
     });
     let setup = postio_host::FocusSetup::from_config(focus.clone(), path.as_deref())
         .with_remote_images_path(remote_images.to_path_buf());
-    host.enable_focus(match system_model {
+    let setup = match system_model {
         Some(model) => setup.with_system_model(model),
+        None => setup,
+    };
+    host.enable_focus(match translator {
+        Some(translator) => setup.with_translator(translator),
         None => setup,
     })
 }
@@ -596,7 +601,7 @@ pub struct Session {
     link: Mutex<Option<Link>>,
     /// The verbs the host answers. A command outside them is not sent.
     wired: Vec<postio_core::CommandId>,
-    translator: Option<Arc<dyn postio_ai::Translator>>,
+    can_translate: bool,
     /// The store's owner, in this process (ADR 0041), kept alive as long as the session: dropping
     /// it stops the runtime,
     /// unless the caller supplied its own.
@@ -1651,13 +1656,14 @@ impl Session {
                 events,
                 link: Mutex::new(Some(link)),
                 wired: host.wired(),
-                translator: translator.clone(),
+                can_translate,
                 _focus: engage_focus(
                     &host,
                     &config.focus,
                     &source,
                     &allow_list_at,
                     system_model.clone(),
+                    translator.clone(),
                 ),
                 focus_config: Mutex::new(config.focus.clone()),
                 notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
@@ -1757,8 +1763,15 @@ impl Session {
             events,
             link: Mutex::new(Some(link)),
             wired: host.wired(),
-            translator,
-            _focus: engage_focus(&host, &focus_config, &source, &allow_list_at, system_model),
+            can_translate,
+            _focus: engage_focus(
+                &host,
+                &focus_config,
+                &source,
+                &allow_list_at,
+                system_model,
+                translator,
+            ),
             focus_config: Mutex::new(focus_config.clone()),
             notices: Mutex::new(crate::NoticesFfi::from(&sync_config)),
             _host: host,
@@ -1982,42 +1995,22 @@ impl Session {
 
     /// Whether "Translate" is offered at all: the app provided a translator.
     pub fn can_translate(&self) -> bool {
-        self.translator.is_some()
+        self.can_translate
     }
 
     /// `message`'s words in `target` (a BCP 47 tag), never written back. The translator blocks, so
     /// it runs off the runtime's threads.
     pub async fn translate_message(&self, message: i64, target: String) -> crate::TranslationFfi {
-        let Some(translator) = self.translator.clone() else {
+        let Some(client) = self.client() else {
             return crate::TranslationFfi::Unavailable;
         };
-        let Some((database, _)) = self.store_and_blobs() else {
-            return crate::TranslationFfi::Unavailable;
-        };
-        let id = postio_model::ids::MessageId::new(message);
-        let words = async {
-            let connection = database.connect().await.ok()?;
-            let stored = postio_storage::repository::MessageRepository::new(&connection)
-                .body(id)
-                .await
-                .ok()??;
-            stored
-                .text
-                .filter(|text| !text.trim().is_empty())
-                .or_else(|| {
-                    let html = stored.html?;
-                    Some(postio_body::parse(&html).to_search_text())
-                })
-                .filter(|text| !text.trim().is_empty())
-        };
-        let Some(words) = words.await else {
-            return crate::TranslationFfi::Unavailable;
-        };
-        tokio::task::spawn_blocking(move || {
-            postio_ai::translate(translator.as_ref(), &words, &target)
-        })
-        .await
-        .map_or(crate::TranslationFfi::Failed, crate::TranslationFfi::from)
+        match client
+            .translate_message(postio_model::ids::MessageId::new(message), target)
+            .await
+        {
+            Ok(Some(shown)) => shown.into(),
+            Ok(None) | Err(_) => crate::TranslationFfi::Unavailable,
+        }
     }
 
     /// What the reader is holding back for `message`. Rendered with images blocked whatever the

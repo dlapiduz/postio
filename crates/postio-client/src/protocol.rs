@@ -470,6 +470,12 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     EmbeddingProgress,
     EarlierAbout(MessageId),
+    CanTranslate,
+    /// Plain text in `target` (a BCP 47 tag); the stored message is left as it is.
+    TranslateMessage {
+        message: MessageId,
+        target: String,
+    },
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     DigestPreview {
@@ -680,6 +686,9 @@ pub enum Resp {
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
+    Translates(bool),
+    /// `None` when there is no translator or the message has no words.
+    Translation(Option<Result<postio_ai::Translation, postio_ai::Untranslated>>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),
