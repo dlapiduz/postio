@@ -74,8 +74,6 @@ fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 
-/// Kept only when every `operator:value` word parses as that operator and at least one does, so a
-/// guess the search would read as plain words never reaches the bar.
 fn readable(answer: &Map<String, Value>, today: jiff::civil::Date) -> Option<String> {
     use postio_search::query::TokenKind;
     let query = one_line(answer.get("query")?.as_str()?);
