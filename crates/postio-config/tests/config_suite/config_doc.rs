@@ -304,6 +304,18 @@ const ENTRIES: &[Entry] = &[
         description: "Offer \"Digest mail like this\", which asks the model for a rule.",
     },
     Entry {
+        path: "focus.model.semantic_search",
+        kind: "boolean",
+        default: "false",
+        description: "Also find mail by meaning. Off deletes the embeddings.",
+    },
+    Entry {
+        path: "focus.model.embedding_model",
+        kind: "string",
+        default: "none",
+        description: "The runtime's embedding model.",
+    },
+    Entry {
         path: "focus.model.text_recognition",
         kind: "boolean",
         default: "false",
@@ -313,7 +325,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.filing",
         kind: "boolean",
         default: "false",
-        description: "File new mail no rule decides; unsure mail stays in the inbox.",
+        description: "File new mail no rule decides; unsure mail stays put.",
     },
     Entry {
         path: "focus.vault.path",
@@ -409,14 +421,13 @@ const PROSE: &[(&str, &str)] = &[
         "focus",
         "Focus's settings: what it files away, what it holds into digests, \
          and the model and vault it may use. The desktop app and the terminal \
-         are Focus and read them; the macOS app reads none of them. The \
-         contract they are built to is \
+         read them; the macOS app reads none. The contract they are built to \
+         is \
          [`specs/007-postio-focus/contracts/config.md`](../specs/007-postio-focus/contracts/config.md).\n\
          \n\
-         Focus writes to this file itself, when a sender is restored, a marker \
-         kind is stopped, or a digest rule is made, stopped or removed. It \
-         writes the way the settings window saves: everything it does not own is \
-         kept as written, and the file is replaced whole. A running app picks \
+         Focus writes to this file itself (restoring a sender, stopping a marker \
+         kind, making or removing a digest rule), the way the settings window \
+         saves: what it does not own is kept as written. A running app picks \
          the change up as it would an edit in `$EDITOR`.\n\
          \n\
          Every table below, filled in:\n\
@@ -455,8 +466,7 @@ const PROSE: &[(&str, &str)] = &[
     (
         "focus.model",
         "**Absent means off.** Without this section nothing connects to a \
-         model: the built-in detector marks questions and to-dos, and \
-         digests open on their list of mail. Postio ships no model. It uses \
+         model: the built-in detector marks questions and to-dos. Postio ships no model. It uses \
          the one you run, through the OpenAI-compatible `/chat/completions`, \
          or with `system` Apple Intelligence in the Mac app. A section that names no \
          usable model is reported and used for nothing.\n",

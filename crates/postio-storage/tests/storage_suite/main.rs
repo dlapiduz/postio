@@ -39,6 +39,7 @@ mod correspondents;
 mod digests;
 mod draft_indexes;
 mod drafts;
+mod embeddings;
 mod encryption;
 mod expiry;
 mod filing_model_queue;

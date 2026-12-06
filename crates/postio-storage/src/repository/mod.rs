@@ -19,6 +19,7 @@ mod cross_account;
 mod digests;
 mod drafts;
 mod egress;
+mod embeddings;
 mod expiry;
 mod filing_model_queue;
 mod filing_waits;
@@ -65,6 +66,7 @@ pub use cross_account::{
 pub use digests::{DigestRepository, OpenDelivery};
 pub use drafts::{CancelSendOutcome, DraftRepository, ServerCopyLocation};
 pub use egress::EgressLogRepository;
+pub use embeddings::EmbeddingRepository;
 pub use expiry::{Expired, ExpiryRepository};
 pub use filing_model_queue::FilingModelQueueRepository;
 pub use filing_waits::FilingWaitRepository;

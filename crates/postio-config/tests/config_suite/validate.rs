@@ -742,6 +742,47 @@ fn filing_by_the_model_is_off_until_switched_on() {
 }
 
 #[test]
+fn semantic_search_is_off_until_switched_on_and_names_an_embedding_model() {
+    let embeds = |text: &str| {
+        let checked = check(text);
+        assert!(
+            checked.validation.is_valid(),
+            "{:?}",
+            checked.validation.errors()
+        );
+        checked
+            .config
+            .expect("a config")
+            .focus
+            .embedding()
+            .map(|(endpoint, model)| (endpoint, model.to_owned()))
+    };
+    assert!(embeds(MODEL).is_none(), "off by default (D1)");
+    assert!(
+        embeds(&format!("{MODEL}embedding_model = \"an-embedder\"\n")).is_none(),
+        "named, but not switched on"
+    );
+    assert!(
+        embeds(&format!("{MODEL}semantic_search = true\n")).is_none(),
+        "switched on, but no embedding model named"
+    );
+    let (endpoint, model) = embeds(&format!(
+        "{MODEL}semantic_search = true\nembedding_model = \"an-embedder\"\n"
+    ))
+    .expect("an embedder");
+    assert_eq!(model, "an-embedder");
+    assert_eq!(endpoint.authority(), "127.0.0.1:11434");
+    assert!(
+        embeds(
+            "[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n\
+                embedding_model = \"x\"\n"
+        )
+        .is_none(),
+        "the Mac's embedder is the app's, not a runtime's"
+    );
+}
+
+#[test]
 fn system_names_the_operating_systems_model_and_needs_no_model_name() {
     let checked = check("[focus.model]\nendpoint = \" system \"\n");
     assert!(
