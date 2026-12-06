@@ -116,6 +116,9 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme) {
     } else if section == Section::Calendars {
         calendars(&mut pane, app, columns, theme);
     } else {
+        if section == Section::Model {
+            model(&mut pane, app, columns, theme);
+        }
         if section == Section::Filtering {
             let (on, today) = app.filtering();
             let mut said = vec![postio_ui::filtering::state(on)];
@@ -142,6 +145,46 @@ pub fn draw(frame: &mut Frame, area: Rect, app: &App, theme: &Theme) {
         }
         frame.render_widget(line, Rect::new(x, row, width, 1));
     }
+}
+
+fn model(pane: &mut Vec<Line>, app: &App, columns: usize, theme: &Theme) {
+    use postio_ui::model_settings as words;
+    let current = app.model_choice();
+    let shown = words::choice_of(&current);
+    for choice in words::choices(false) {
+        let here = choice == shown;
+        pane.push(Line::styled(
+            fit(
+                &format!(
+                    "{} {}",
+                    if here { "\u{25cf}" } else { "\u{25cb}" },
+                    choice.label()
+                ),
+                columns,
+            ),
+            theme.style(Role::Text),
+        ));
+    }
+    match current {
+        postio_config::ModelChoice::Runtime { endpoint, model } => {
+            for (label, value) in [
+                (words::ENDPOINT_LABEL, endpoint),
+                (words::MODEL_LABEL, model),
+            ] {
+                let value = SafeText::new(&value);
+                pane.push(Line::styled(
+                    fit(&format!("  {label}: {}", value.as_str()), columns),
+                    theme.style(Role::Dim),
+                ));
+            }
+        }
+        postio_config::ModelChoice::System => pane.push(Line::styled(
+            fit(words::SYSTEM_ELSEWHERE, columns),
+            theme.style(Role::Warning),
+        )),
+        postio_config::ModelChoice::None => {}
+    }
+    pane.push(Line::default());
 }
 
 fn calendars(pane: &mut Vec<Line>, app: &App, columns: usize, theme: &Theme) {

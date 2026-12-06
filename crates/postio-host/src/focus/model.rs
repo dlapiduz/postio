@@ -95,6 +95,7 @@ impl Models {
             ModelFeature::Filing => Some("filing"),
             ModelFeature::DigestSummary
             | ModelFeature::LikeThis
+            | ModelFeature::AttachmentSummary
             | ModelFeature::ComposeSubject
             | ModelFeature::ComposeChecks => None,
         };
