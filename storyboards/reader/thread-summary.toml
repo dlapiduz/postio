@@ -29,7 +29,7 @@ id      = "summarise"
 command = "summarise_thread"
 settle  = { until = { app.focus.summary.said = { present = true } } }
 check   = { view = "reader", app.focus.summary.said = "Asked of you | The newest message has a question for you. [6] | Context | The thread opens with the draft. [1] | Written by demo on this computer · All 6 messages" }
-expect  = "A card over the message lists what the thread says under headings, each statement ending in the number of the message it quotes, with a footer naming the model and how many messages it read. The message itself has not moved."
+expect  = "A card over the message lists what the thread says under headings, each statement ending in the number of the message it quotes, with a footer naming the model and how many messages it read. The card sits above the message in its column, as the older-message banner does, and the message reads on beneath it."
 
 [[step]]
 id      = "reference"
