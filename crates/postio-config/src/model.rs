@@ -32,6 +32,8 @@ pub struct FocusModel {
     pub query_suggestion: bool,
     #[serde(default = "crate::yes")]
     pub ask_mail: bool,
+    #[serde(default = "crate::yes")]
+    pub catch_up: bool,
     /// Keyed by the account's address, as `[mcp.accounts]` is.
     #[serde(default)]
     pub accounts: std::collections::BTreeMap<String, AccountSwitches>,
@@ -68,7 +70,7 @@ impl AccountSwitches {
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::ThreadSummary => self.thread_summary,
             ModelFeature::Filing => self.filing,
-            ModelFeature::QuerySuggestion | ModelFeature::AskMail => None,
+            ModelFeature::QuerySuggestion | ModelFeature::AskMail | ModelFeature::CatchUp => None,
         }
         .unwrap_or(true)
     }
@@ -83,10 +85,11 @@ pub enum ModelFeature {
     ThreadSummary,
     QuerySuggestion,
     AskMail,
+    CatchUp,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 7] = [
+    pub const ALL: [ModelFeature; 8] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
@@ -94,6 +97,7 @@ impl ModelFeature {
         ModelFeature::ThreadSummary,
         ModelFeature::QuerySuggestion,
         ModelFeature::AskMail,
+        ModelFeature::CatchUp,
     ];
 }
 
@@ -114,6 +118,7 @@ impl FocusModel {
             ModelFeature::ThreadSummary => self.thread_summary,
             ModelFeature::QuerySuggestion => self.query_suggestion,
             ModelFeature::AskMail => self.ask_mail,
+            ModelFeature::CatchUp => self.catch_up,
         }
     }
 

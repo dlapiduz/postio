@@ -154,10 +154,11 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
 | `needs_action` | boolean | `true` | Mark questions and to-dos. |
 | `digest_summary` | boolean | `true` | Summarise each digest, citing its mail. |
-| `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
+| `like_this` | boolean | `true` | Digest mail like this. |
 | `thread_summary` | boolean | `true` | Summarise thread. |
 | `query_suggestion` | boolean | `true` | Suggested queries. |
 | `ask_mail` | boolean | `true` | Ask your mail. |
+| `catch_up` | boolean | `true` | Catch me up. |
 | `accounts` | table | `none` | Per-address, off only. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |

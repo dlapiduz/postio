@@ -5,6 +5,7 @@
 
 mod ask_mail;
 mod body;
+mod brief;
 mod catch_up;
 pub(crate) mod contacts_move;
 pub(crate) mod digests;
@@ -25,6 +26,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
 
 pub(crate) use ask_mail::ask_mail;
+pub(crate) use brief::catch_me_up;
 #[cfg(test)]
 pub(crate) use catch_up::FILED_THROUGH;
 pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied};

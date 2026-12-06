@@ -470,6 +470,7 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
     ModelInput,
+    CatchUp,
     AskMail {
         question: String,
         query: postio_search::ParsedQuery,
@@ -568,6 +569,26 @@ pub enum ThreadSummaryReply {
     },
     Nothing {
         model: String,
+    },
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CatchUpReply {
+    Off,
+    Written {
+        synopsis: postio_model::summary::ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+        since: jiff::Timestamp,
+        covered: u32,
+        total: u32,
+    },
+    NotAnswering {
+        at: String,
+    },
+    Nothing {
+        since: jiff::Timestamp,
+        total: u32,
     },
 }
 
@@ -733,6 +754,7 @@ pub enum Resp {
     ModelInput(Option<String>),
     SuggestedQuery(Option<String>),
     AskedMail(AskedMail),
+    CaughtUp(CatchUpReply),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

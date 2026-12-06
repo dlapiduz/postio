@@ -300,7 +300,7 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.like_this",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Digest mail like this\", which asks the model for a rule.",
+        description: "Digest mail like this.",
     },
     Entry {
         path: "focus.model.thread_summary",
@@ -319,6 +319,12 @@ const ENTRIES: &[Entry] = &[
         kind: "boolean",
         default: "true",
         description: "Ask your mail.",
+    },
+    Entry {
+        path: "focus.model.catch_up",
+        kind: "boolean",
+        default: "true",
+        description: "Catch me up.",
     },
     Entry {
         path: "focus.model.accounts",

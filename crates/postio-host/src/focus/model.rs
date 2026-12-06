@@ -111,7 +111,8 @@ impl Models {
             | ModelFeature::LikeThis
             | ModelFeature::ThreadSummary
             | ModelFeature::QuerySuggestion
-            | ModelFeature::AskMail => None,
+            | ModelFeature::AskMail
+            | ModelFeature::CatchUp => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())

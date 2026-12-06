@@ -1288,3 +1288,146 @@ fn the_answer_reads_what_meaning_added_to_the_shown_results() {
         "meaning's match is a source, as it is in the dropdown: {data}"
     );
 }
+
+const VENUE: &str = "Please confirm the venue by Friday.";
+
+fn catching_up(extra: &str) -> FocusConfig {
+    summarising_threads(extra)
+}
+
+fn venue_answer() -> Reply {
+    Reply::content(
+        serde_json::json!({ "statements": [
+            { "kind": "asked_of_you", "statement": "Confirm the venue.", "message": 1,
+              "passage": "Please confirm the venue by Friday" },
+            { "kind": "decided", "statement": "Made up.", "message": 1,
+              "passage": "The venue is booked" },
+        ] })
+        .to_string(),
+    )
+}
+
+fn set_mark(world: &World, mark: &str) {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::SettingsRepository::new(&connection)
+            .set("catch_up_mark", mark)
+            .await
+            .expect("a mark");
+    });
+}
+
+fn the_mark(world: &World) -> Option<String> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::SettingsRepository::new(&connection)
+            .get("catch_up_mark")
+            .await
+            .expect("a read")
+    })
+}
+
+fn caught_up(world: &World) -> postio_client::protocol::CatchUpReply {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world.rt.block_on(client.catch_up()).expect("a read")
+}
+
+fn threads_of_one(world: &World, count: usize) {
+    for at in 0..count {
+        a_thread(world, &[("Grace", "grace@example.org", VENUE)]);
+        let _ = at;
+    }
+}
+
+#[test]
+fn a_catch_up_covers_the_newest_threads_that_fit_and_says_how_many_it_cut() {
+    let world = World::new();
+    threads_of_one(&world, 27);
+    set_mark(&world, "2000-01-01T00:00:00Z");
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+
+    let postio_client::protocol::CatchUpReply::Written {
+        synopsis,
+        covered,
+        total,
+        ..
+    } = caught_up(&world)
+    else {
+        panic!("a brief");
+    };
+    assert_eq!(
+        (covered, total),
+        (25, 28),
+        "the 27 made here and the world's own"
+    );
+    assert_eq!(
+        synopsis.statements.len(),
+        24,
+        "a verified line a thread, bar the world's own, which quotes nothing"
+    );
+    let numbers: Vec<u32> = synopsis
+        .statements
+        .iter()
+        .map(|statement| statement.reference.number)
+        .collect();
+    assert_eq!(
+        numbers,
+        (1..=24).collect::<Vec<_>>(),
+        "numbered across threads"
+    );
+    assert_eq!(
+        runtime.requests().len(),
+        24,
+        "a thread with nothing to read asks nothing"
+    );
+}
+
+#[test]
+fn threads_not_changed_since_the_mark_are_left_out_and_the_mark_moves() {
+    let world = World::new();
+    threads_of_one(&world, 2);
+    set_mark(&world, "2999-01-01T00:00:00Z");
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+
+    assert!(matches!(
+        caught_up(&world),
+        postio_client::protocol::CatchUpReply::Nothing { total: 0, .. }
+    ));
+    assert_eq!(runtime.connections(), 0, "nothing to read, nothing asked");
+
+    set_mark(&world, "2000-01-01T00:00:00Z");
+    let _ = caught_up(&world);
+    let mark = the_mark(&world).expect("a mark");
+    assert!(
+        mark.as_str() > "2026-12-01T00:00:00Z",
+        "the mark is when the brief was written: {mark}"
+    );
+}
+
+#[test]
+fn with_no_mark_the_catch_up_covers_the_last_day_and_off_is_off() {
+    let world = World::new();
+    threads_of_one(&world, 1);
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up(""), &runtime);
+    let reply = caught_up(&world);
+    assert!(
+        matches!(
+            reply,
+            postio_client::protocol::CatchUpReply::Written { total: 2, .. }
+        ),
+        "threads from the last day are covered when there is no mark: {reply:?}"
+    );
+
+    let world = World::new();
+    let runtime = FakeRuntime::always(venue_answer());
+    focus_with(&world, catching_up("catch_up = false\n"), &runtime);
+    assert_eq!(
+        caught_up(&world),
+        postio_client::protocol::CatchUpReply::Off
+    );
+}

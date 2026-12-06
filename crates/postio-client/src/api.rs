@@ -226,6 +226,7 @@ impl Req {
             Req::ThreadSummary(_) => "ThreadSummary",
             Req::ModelInput => "ModelInput",
             Req::AskMail { .. } => "AskMail",
+            Req::CatchUp => "CatchUp",
             Req::SuggestQuery { .. } => "SuggestQuery",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
@@ -2145,6 +2146,11 @@ impl Client {
             only!(Resp::ThreadSummary),
         )
         .await
+    }
+
+    pub async fn catch_up(&self) -> Result<crate::protocol::CatchUpReply, StoreError> {
+        self.read(Req::CatchUp, "a catch-up", only!(Resp::CaughtUp))
+            .await
     }
 
     pub async fn ask_mail(
