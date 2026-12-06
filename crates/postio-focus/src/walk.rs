@@ -185,7 +185,10 @@ impl FocusController {
     }
 
     pub(crate) fn cursor_to_walk(&mut self, rows: &dyn Rows) -> Vec<Step> {
-        if !self.surfaces.has(SurfaceKind::Message) || self.surfaces.origin() != Origin::List {
+        if !self.surfaces.has(SurfaceKind::Message)
+            || self.surfaces.origin() != Origin::List
+            || self.results.is_some()
+        {
             return Vec::new();
         }
         let Some(thread) = self.walk.as_ref().map(|walk| walk.view.thread) else {
