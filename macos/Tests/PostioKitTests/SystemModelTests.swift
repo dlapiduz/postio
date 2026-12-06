@@ -19,6 +19,11 @@ private let summarySchema = """
            "due":{"type":"string","pattern":"^([0-9]{4}-[0-9]{2}-[0-9]{2})?$"}}}}}}
     """
 
+private let describeSchema = """
+    {"type":"object","additionalProperties":false,"required":["description"],
+     "properties":{"description":{"type":"string","maxLength":600}}}
+    """
+
 @available(macOS 26.0, *)
 private func json(_ schema: GenerationSchema) throws -> [String: Any] {
     let data = try JSONEncoder().encode(schema)
@@ -69,6 +74,43 @@ private func json(_ schema: GenerationSchema) throws -> [String: Any] {
             return
         }
         #endif
+    }
+
+    @Test func anErrorTheAdapterRaisesReachesRustAsItIs() {
+        guard #available(macOS 26.0, *) else { return }
+        let raised = SystemModelError.Malformed(message: "the image could not be read")
+        #expect(SystemRefusals.refusal(for: raised) == raised)
+    }
+
+    @Test func anImageThatCannotBeReadIsNeverShownToTheModel() {
+        guard #available(macOS 26.0, *) else { return }
+        let model = AppleSystemModel()
+        #expect(throws: SystemModelError.self) {
+            try model.askWithImage(
+                instructions: "Describe the picture.", data: "", schema: describeSchema,
+                mimeType: "image/png", image: Data("not a png".utf8), timeoutMs: 1_000)
+        }
+        if !model.takesImages() {
+            #expect(throws: SystemModelError.Unavailable) {
+                try model.askWithImage(
+                    instructions: "Describe the picture.", data: "", schema: describeSchema,
+                    mimeType: "image/png", image: try invoicePNG(), timeoutMs: 1_000)
+            }
+        }
+    }
+
+    @Test(.enabled(if: theMacsModelTakesImages()))
+    func theMacsModelDescribesAnImageItIsShown() throws {
+        guard #available(macOS 26.0, *) else { return }
+        let answer = try AppleSystemModel().askWithImage(
+            instructions: "Describe the picture in one sentence for someone who cannot see it.",
+            data: "", schema: describeSchema, mimeType: "image/png", image: try invoicePNG(),
+            timeoutMs: 60_000)
+        let parsed = try #require(
+            try JSONSerialization.jsonObject(with: Data(answer.utf8)) as? [String: Any])
+        let description = parsed["description"] as? String ?? ""
+        print("Image description:", description)
+        #expect(!description.isEmpty, "\(answer)")
     }
 
     @Test(.enabled(if: appleIntelligenceIsOn()))
@@ -150,5 +192,10 @@ private struct Leaves {
 private func appleIntelligenceIsOn() -> Bool {
     guard #available(macOS 26.0, *) else { return false }
     return SystemModels.provided()?.isAvailable() ?? false
+}
+
+private func theMacsModelTakesImages() -> Bool {
+    guard #available(macOS 26.0, *) else { return false }
+    return appleIntelligenceIsOn() && AppleSystemModel().takesImages()
 }
 #endif

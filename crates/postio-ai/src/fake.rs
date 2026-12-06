@@ -242,10 +242,12 @@ pub struct SystemAsk {
     pub instructions: String,
     pub data: String,
     pub schema: Value,
+    pub image: Option<(String, usize)>,
 }
 
 #[derive(Debug, Clone)]
 pub struct FakeSystemModel {
+    images: Arc<std::sync::atomic::AtomicBool>,
     available: Arc<std::sync::atomic::AtomicBool>,
     state: Arc<Mutex<SystemState>>,
 }
@@ -260,6 +262,7 @@ struct SystemState {
 impl FakeSystemModel {
     pub fn always(reply: Result<String, crate::SystemRefusal>) -> Self {
         let model = Self {
+            images: Arc::default(),
             available: Arc::new(std::sync::atomic::AtomicBool::new(true)),
             state: Arc::default(),
         };
@@ -280,6 +283,12 @@ impl FakeSystemModel {
         model
     }
 
+    pub fn taking_images(self, images: bool) -> Self {
+        self.images
+            .store(images, std::sync::atomic::Ordering::SeqCst);
+        self
+    }
+
     pub fn set_available(&self, available: bool) {
         self.available
             .store(available, std::sync::atomic::Ordering::SeqCst);
@@ -287,6 +296,31 @@ impl FakeSystemModel {
 
     pub fn asks(&self) -> Vec<SystemAsk> {
         self.state.lock().expect("never poisoned").asks.clone()
+    }
+}
+
+impl FakeSystemModel {
+    fn answer(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &Value,
+        image: Option<(String, usize)>,
+    ) -> Result<String, crate::SystemRefusal> {
+        let mut state = self.state.lock().expect("never poisoned");
+        state.asks.push(SystemAsk {
+            instructions: instructions.to_owned(),
+            data: data.to_owned(),
+            schema: schema.clone(),
+            image,
+        });
+        match state.queued.pop_front() {
+            Some(reply) => reply,
+            None => state
+                .rest
+                .clone()
+                .unwrap_or(Err(crate::SystemRefusal::Unavailable)),
+        }
     }
 }
 
@@ -298,19 +332,27 @@ impl crate::SystemModel for FakeSystemModel {
         schema: &Value,
         _: std::time::Duration,
     ) -> Result<String, crate::SystemRefusal> {
-        let mut state = self.state.lock().expect("never poisoned");
-        state.asks.push(SystemAsk {
-            instructions: instructions.to_owned(),
-            data: data.to_owned(),
-            schema: schema.clone(),
-        });
-        match state.queued.pop_front() {
-            Some(reply) => reply,
-            None => state
-                .rest
-                .clone()
-                .unwrap_or(Err(crate::SystemRefusal::Unavailable)),
-        }
+        self.answer(instructions, data, schema, None)
+    }
+
+    fn takes_images(&self) -> bool {
+        self.images.load(std::sync::atomic::Ordering::SeqCst)
+    }
+
+    fn ask_with_image(
+        &self,
+        instructions: &str,
+        data: &str,
+        schema: &Value,
+        image: crate::Image<'_>,
+        _: std::time::Duration,
+    ) -> Result<String, crate::SystemRefusal> {
+        self.answer(
+            instructions,
+            data,
+            schema,
+            Some((image.mime.to_owned(), image.bytes.len())),
+        )
     }
 
     fn is_available(&self) -> bool {

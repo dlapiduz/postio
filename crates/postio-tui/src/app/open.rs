@@ -26,6 +26,8 @@ pub enum MenuAction {
     Command(&'static str),
     Link(String),
     Part(MessageId, AttachmentId),
+    Picture(MessageId, AttachmentId),
+    Said,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -647,14 +649,30 @@ impl App {
             items.push(MenuItem {
                 words: name.as_str().to_owned(),
                 detail: postio_ui::format::human_size(part.size),
-                action: MenuAction::Part(member.id, part.id),
+                action: if self.features.describe_images
+                    && part.mime_type.to_ascii_lowercase().starts_with("image/")
+                {
+                    MenuAction::Picture(member.id, part.id)
+                } else {
+                    MenuAction::Part(member.id, part.id)
+                },
             });
         }
         if items.is_empty() {
             return self.say(postio_ui::focus_target::NOTHING_TO_OPEN);
         }
+        let says = items
+            .iter()
+            .any(|item| matches!(item.action, MenuAction::Picture(..)));
         self.open.menu = Some(Menu {
-            title: "Open attachment or link".to_owned(),
+            title: if says {
+                format!(
+                    "Open attachment or link (d: {})",
+                    postio_ui::reader::parts::DESCRIBE.to_lowercase()
+                )
+            } else {
+                "Open attachment or link".to_owned()
+            },
             items,
             at: 0,
         });
@@ -737,6 +755,22 @@ impl App {
         vec![Effect::Redraw]
     }
 
+    pub(super) fn described(&mut self, name: &str, found: Option<String>) -> Vec<Effect> {
+        let Some(text) = found.filter(|text| !text.is_empty()) else {
+            return self.say(&postio_ui::reader::parts::nothing_to_describe(name));
+        };
+        self.open.menu = Some(Menu {
+            title: postio_ui::reader::parts::about(name),
+            items: vec![MenuItem {
+                words: text,
+                detail: String::new(),
+                action: MenuAction::Said,
+            }],
+            at: 0,
+        });
+        vec![Effect::Redraw]
+    }
+
     pub(super) fn menu_key(&mut self, key: &crossterm::event::KeyEvent) -> Vec<Effect> {
         use crossterm::event::KeyCode;
         let Some(menu) = self.open.menu.as_mut() else {
@@ -752,6 +786,19 @@ impl App {
             KeyCode::Enter => {
                 let at = menu.at;
                 return self.choose(at);
+            }
+            KeyCode::Char('d') => {
+                let Some(item) = menu.items.get(menu.at) else {
+                    return Vec::new();
+                };
+                let MenuAction::Picture(_, attachment) = item.action else {
+                    return Vec::new();
+                };
+                let name = item.words.clone();
+                self.open.menu = None;
+                let mut effects = self.say(&postio_ui::reader::parts::describing(&name));
+                effects.push(Effect::Describe { attachment, name });
+                return effects;
             }
             _ => {
                 let Outcome::Command(id) = self.keys.press(key, self.key_context(), false) else {
@@ -787,14 +834,17 @@ impl App {
                 effects.push(Effect::OpenLink(target));
                 effects
             }
-            MenuAction::Part(message, attachment) => vec![
-                Effect::SavePart {
-                    message,
-                    attachment,
-                    to: None,
-                },
-                Effect::Redraw,
-            ],
+            MenuAction::Said => Vec::new(),
+            MenuAction::Part(message, attachment) | MenuAction::Picture(message, attachment) => {
+                vec![
+                    Effect::SavePart {
+                        message,
+                        attachment,
+                        to: None,
+                    },
+                    Effect::Redraw,
+                ]
+            }
         }
     }
 }

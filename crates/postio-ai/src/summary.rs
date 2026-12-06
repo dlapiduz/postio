@@ -62,6 +62,7 @@ impl Summariser {
             instructions: ASKED,
             data: &data,
             account: sources.first().map(|source| source.account),
+            image: None,
         })?;
         let statements = statements(&answer, sources);
         tracing::debug!(
@@ -154,7 +155,7 @@ pub fn resolve(excerpt: &str, text: &str) -> Option<String> {
 }
 
 /// Whitespace runs become one space and control characters go; markup stays characters.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     text.split_whitespace()
         .map(|word| word.chars().filter(|c| !c.is_control()).collect::<String>())
         .filter(|word| !word.is_empty())

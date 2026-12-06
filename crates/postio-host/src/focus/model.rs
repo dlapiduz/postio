@@ -49,14 +49,18 @@ impl Models {
             ModelSource::Runtime { endpoint, model } => (endpoint, model),
             ModelSource::System => return self.system(feature),
         };
+        let sees = config.vision();
         let mut kept = self.client.lock().expect("never poisoned");
         if let Some((kept_endpoint, kept_model, client)) = &*kept
             && *kept_endpoint == endpoint
             && kept_model == model
+            && client.takes_images() == sees
         {
             return Some(Arc::clone(client) as Arc<dyn Model>);
         }
-        let mut client = Client::new(endpoint.clone(), model).with_egress(Arc::clone(&self.egress));
+        let mut client = Client::new(endpoint.clone(), model)
+            .with_egress(Arc::clone(&self.egress))
+            .with_images(sees);
         if let Some(transport) = &self.transport {
             client = client.with_transport(Arc::clone(transport));
         }
@@ -93,7 +97,9 @@ impl Models {
         let measured = match feature {
             ModelFeature::NeedsAction => Some("needs_action"),
             ModelFeature::Filing => Some("filing"),
-            ModelFeature::DigestSummary | ModelFeature::LikeThis => None,
+            ModelFeature::DigestSummary
+            | ModelFeature::LikeThis
+            | ModelFeature::ImageDescription => None,
         };
         if let Some(feature) = measured
             && !postio_ai::evaluation::passed(feature, &provided.identity())

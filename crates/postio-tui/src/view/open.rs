@@ -1718,6 +1718,73 @@ mod tests {
         assert!(app.menu().is_none());
     }
 
+    fn with_a_picture(describes: bool) -> App {
+        let mut app = inbox((120, 36));
+        enter_thread(&mut app, &[6]);
+        let mut picture = postio_model::Attachment::new(MessageId::new(6), "image/png", 4_000);
+        picture.id = postio_model::ids::AttachmentId::new(9);
+        picture.filename = Some("harbor.png".to_owned());
+        app.hold_attachment_for_tests(picture, describes);
+        app
+    }
+
+    #[test]
+    fn d_on_a_picture_describes_it_in_plain_words_and_enter_leaves_it_alone() {
+        let mut app = with_a_picture(true);
+        update(&mut app, press('A'));
+        assert!(screen(120, 36, &app).contains("d: describe"));
+
+        let asked = update(&mut app, press('d'));
+        assert!(
+            asked.contains(&Effect::Describe {
+                attachment: postio_model::ids::AttachmentId::new(9),
+                name: "harbor.png".to_owned()
+            }),
+            "{asked:?}"
+        );
+        assert_eq!(app.notice(), Some("Looking at harbor.png\u{2026}"));
+
+        update(
+            &mut app,
+            Input::Described {
+                name: "harbor.png".to_owned(),
+                found: Ok(Some("A harbor at dawn, with <b>two</b> boats.".to_owned())),
+            },
+        );
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("About harbor.png"), "{drawn}");
+        assert!(
+            drawn.contains("A harbor at dawn, with <b>two</b> boats."),
+            "{drawn}"
+        );
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            !effects.iter().any(|e| matches!(e, Effect::SavePart { .. })),
+            "{effects:?}"
+        );
+    }
+
+    #[test]
+    fn without_the_switch_d_asks_nothing_and_with_no_answer_it_says_so() {
+        let mut off = with_a_picture(false);
+        update(&mut off, press('A'));
+        assert!(!screen(120, 36, &off).contains("d: describe"));
+        let asked = update(&mut off, press('d'));
+        assert!(!asked.iter().any(|e| matches!(e, Effect::Describe { .. })));
+
+        let mut on = with_a_picture(true);
+        update(&mut on, press('A'));
+        update(&mut on, press('d'));
+        update(
+            &mut on,
+            Input::Described {
+                name: "harbor.png".to_owned(),
+                found: Ok(None),
+            },
+        );
+        assert_eq!(on.notice(), Some("Nothing to say about harbor.png"));
+    }
+
     #[test]
     fn the_dot_opens_the_folded_verbs_and_a_choice_runs_its_command() {
         let mut app = opened((120, 36));

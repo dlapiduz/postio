@@ -11,6 +11,7 @@ pub mod evaluation;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 mod filing;
+mod image_description;
 mod like_this;
 mod needs_action;
 mod schema;
@@ -19,8 +20,9 @@ mod system;
 mod translate;
 mod transport;
 
-pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AFTER};
+pub use client::{AiError, Client, Embedder, Embedding, Image, Model, Question, RETRY_AFTER};
 pub use filing::FilingModel;
+pub use image_description::ImageDescriber;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
 pub use schema::{Field, Kind, Schema, SchemaError};

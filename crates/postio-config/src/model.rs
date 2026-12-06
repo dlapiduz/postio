@@ -26,6 +26,10 @@ pub struct FocusModel {
     pub digest_summary: bool,
     #[serde(default = "crate::yes")]
     pub like_this: bool,
+    #[serde(default = "crate::yes")]
+    pub image_description: bool,
+    #[serde(default)]
+    pub vision: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
@@ -43,14 +47,16 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    ImageDescription,
     Filing,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 4] = [
+    pub const ALL: [ModelFeature; 5] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::ImageDescription,
         ModelFeature::Filing,
     ];
 }
@@ -68,6 +74,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::ImageDescription => self.image_description,
             ModelFeature::Filing => self.filing,
         }
     }
@@ -270,6 +277,35 @@ mod tests {
 
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn describing_an_image_is_offered_where_the_model_can_see() {
+        let focus = |text: &str| -> crate::FocusConfig {
+            toml::from_str(&format!("[model]\n{text}")).expect("a section")
+        };
+        let runtime = "endpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"m\"\n";
+        assert!(
+            !focus(runtime).describes_images(),
+            "a runtime says so itself"
+        );
+        assert!(focus(&format!("{runtime}vision = true")).describes_images());
+        assert!(
+            !focus(&format!(
+                "{runtime}vision = true\nimage_description = false"
+            ))
+            .describes_images()
+        );
+        assert!(focus("endpoint = \"system\"").describes_images());
+        assert!(!crate::FocusConfig::default().describes_images());
+    }
+
+    #[test]
+    fn describing_images_is_on_but_the_runtime_takes_none_until_it_says_so() {
+        assert!(section("endpoint = \"system\"").image_description);
+        assert!(!section("image_description = false").image_description);
+        assert!(!section("endpoint = \"system\"").vision);
+        assert!(section("vision = true").vision);
     }
 
     #[test]

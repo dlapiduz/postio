@@ -10,6 +10,7 @@
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
+use base64::Engine as _;
 use io_http::client::{HttpClient, HttpClientStd};
 use io_http::rfc9110::request::HttpRequest;
 use postio_config::ModelEndpoint;
@@ -49,11 +50,23 @@ pub struct Question<'a> {
     pub instructions: &'a str,
     pub data: &'a str,
     pub account: Option<AccountId>,
+    pub image: Option<Image<'a>>,
+}
+
+/// An attachment already on this machine, never remote content.
+#[derive(Debug, Clone, Copy)]
+pub struct Image<'a> {
+    pub mime: &'a str,
+    pub bytes: &'a [u8],
 }
 
 /// The person's runtime or the operating system's model; an answer keeps to the question's schema.
 pub trait Model: Send + Sync + std::fmt::Debug {
     fn ask(&self, question: &Question<'_>) -> Result<Map<String, Value>, AiError>;
+
+    fn takes_images(&self) -> bool {
+        false
+    }
 }
 
 pub struct Client {
@@ -63,6 +76,7 @@ pub struct Client {
     egress: Option<Arc<dyn EgressSink>>,
     timeout: Duration,
     rest: Rest,
+    images: bool,
 }
 
 impl std::fmt::Debug for Client {
@@ -86,7 +100,13 @@ impl Client {
             egress: None,
             timeout: TIMEOUT,
             rest: Rest::default(),
+            images: false,
         }
+    }
+
+    pub fn with_images(mut self, images: bool) -> Self {
+        self.images = images;
+        self
     }
 
     pub fn with_transport(mut self, transport: Arc<dyn Transport>) -> Self {
@@ -159,7 +179,7 @@ impl Client {
             "temperature": 0,
             "messages": [
                 { "role": "system", "content": instructions(question.instructions) },
-                { "role": "user", "content": fence(question.data) },
+                { "role": "user", "content": Self::user_content(question) },
             ],
             "response_format": {
                 "type": "json_schema",
@@ -170,6 +190,21 @@ impl Client {
                 },
             },
         })
+    }
+
+    fn user_content(question: &Question<'_>) -> Value {
+        let text = fence(question.data);
+        let Some(image) = question.image else {
+            return Value::String(text);
+        };
+        json!([
+            { "type": "text", "text": text },
+            { "type": "image_url", "image_url": { "url": format!(
+                "data:{};base64,{}",
+                image.mime,
+                base64::engine::general_purpose::STANDARD.encode(image.bytes)
+            ) } },
+        ])
     }
 
     fn record(&self, account: Option<AccountId>, connected: bool) {
@@ -193,12 +228,19 @@ impl Client {
 }
 
 impl Model for Client {
+    fn takes_images(&self) -> bool {
+        self.images
+    }
+
     fn ask(&self, question: &Question<'_>) -> Result<Map<String, Value>, AiError> {
         // Schemas stay flat: small local models keep to that and `Schema::check` can hold it fully.
         if !question.schema.is_flat() {
             return Err(AiError::Malformed(
                 "the question's schema is not flat".to_owned(),
             ));
+        }
+        if question.image.is_some() && !self.images {
+            return Err(AiError::Declined);
         }
         if self.rest.resting() {
             return Err(AiError::Down);
@@ -333,6 +375,7 @@ mod tests {
             instructions: "Say whether the text asks a question.",
             data,
             account: Some(AccountId::new(7)),
+            image: None,
         }
     }
 

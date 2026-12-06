@@ -5421,7 +5421,8 @@ impl FocusWindow {
         });
         self.imp().choices.replace(choices.clone());
         let window = self.downgrade();
-        crate::chooser::dialog(&choices, at, move |pick| {
+        let describe = self.imp().focus_config.borrow().describes_images();
+        crate::chooser::dialog(&choices, at, describe, move |pick| {
             if let Some(window) = window.upgrade() {
                 window.pick_choice(pick);
             }
@@ -5544,7 +5545,48 @@ impl FocusWindow {
             Pick::Open(index) => self.open_choice(index),
             Pick::Save(index) => self.save_choice(index),
             Pick::SaveAll => self.save_all_parts(),
+            Pick::Describe(index) => self.describe_choice(index),
         }
+    }
+
+    pub fn show_image_description(&self, name: &str, text: &str) {
+        crate::chooser::described(name, text).present(Some(self));
+    }
+
+    fn describe_choice(&self, index: usize) {
+        let choice = self.imp().choices.borrow().get(index).cloned();
+        self.imp().choices.borrow_mut().clear();
+        let (Some(crate::chooser::Choice::Part { id, name, .. }), Some(client)) =
+            (choice, self.imp().client.borrow().clone())
+        else {
+            return;
+        };
+        self.imp()
+            .toast
+            .show_notice(&postio_ui::reader::parts::describing(&name));
+        self.follow_toast();
+        let window = self.downgrade();
+        glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
+            let said = client.describe_image(id).await;
+            let Some(window) = window.upgrade() else {
+                return;
+            };
+            match said {
+                Ok(Some(text)) if !text.is_empty() => window.show_image_description(&name, &text),
+                Ok(_) => {
+                    window
+                        .imp()
+                        .toast
+                        .show_notice(&postio_ui::reader::parts::nothing_to_describe(&name));
+                    window.follow_toast();
+                }
+                Err(error) => {
+                    window.imp().toast.show_notice(&error.to_string());
+                    window.follow_toast();
+                }
+            }
+        });
     }
 
     fn save_choice(&self, index: usize) {
@@ -5641,8 +5683,7 @@ impl FocusWindow {
                 };
                 let window = self.downgrade();
                 glib::spawn_future_local(async move {
-                    // POSTIO-GLIB-SAFE: a client call is a oneshot receive;
-                    // the host answers on its own runtime (ADR 0041).
+                    // POSTIO-GLIB-SAFE: a oneshot receive; the host answers on its runtime (ADR 0041).
                     let written = client.open_part(message, id).await;
                     let Some(window) = window.upgrade() else {
                         return;

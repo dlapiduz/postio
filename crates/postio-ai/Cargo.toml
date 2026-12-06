@@ -12,6 +12,7 @@ repository.workspace = true
 jiff = { workspace = true }
 # HTTP/1.1 framing over a loopback port or local socket (R16). `client` only, TLS off, so nothing
 # can speak to another machine.
+base64 = { workspace = true }
 io-http = { version = "0.9", default-features = false, features = ["std"] }
 postio-classify.workspace = true
 postio-config.workspace = true

@@ -609,6 +609,16 @@ impl Fixture {
     }
 
     pub async fn file_with_attachment(&self, subject: &str, name: &str) -> MessageId {
+        self.file_with_attachment_of(subject, name, "application/pdf")
+            .await
+    }
+
+    pub async fn file_with_attachment_of(
+        &self,
+        subject: &str,
+        name: &str,
+        mime: &str,
+    ) -> MessageId {
         let connection = self.database.connect().await.expect("a connection");
         let mut message = Message::new(
             self.account.id,
@@ -621,8 +631,7 @@ impl Fixture {
         message.rfc_message_id = Some(postio_model::RfcMessageId::new(format!(
             "<attached.{name}@example.test>"
         )));
-        let mut attachment =
-            postio_model::Attachment::new(MessageId::UNASSIGNED, "application/pdf", 48_000);
+        let mut attachment = postio_model::Attachment::new(MessageId::UNASSIGNED, mime, 48_000);
         attachment.filename = Some(name.to_owned());
         attachment.part_id = Some("2".to_owned());
         message.attachments.push(attachment);
@@ -638,14 +647,19 @@ impl Fixture {
     }
 
     pub async fn file_with_kept_attachment(&self, subject: &str) -> MessageId {
-        let message = self.file_with_attachment(subject, "report.pdf").await;
+        self.file_with_kept_part(subject, "report.pdf", "application/pdf")
+            .await
+    }
+
+    pub async fn file_with_kept_part(&self, subject: &str, name: &str, mime: &str) -> MessageId {
+        let message = self.file_with_attachment_of(subject, name, mime).await;
         self.write_body(message, "See attached.").await;
         let raw = format!(
             "From: Ada Moreno <ada@example.com>\r\nSubject: {subject}\r\n\
              MIME-Version: 1.0\r\nContent-Type: multipart/mixed; boundary=\"edge\"\r\n\r\n\
              --edge\r\nContent-Type: text/plain\r\n\r\nSee attached.\r\n\
-             --edge\r\nContent-Type: application/pdf; name=\"report.pdf\"\r\n\
-             Content-Disposition: attachment; filename=\"report.pdf\"\r\n\
+             --edge\r\nContent-Type: {mime}; name=\"{name}\"\r\n\
+             Content-Disposition: attachment; filename=\"{name}\"\r\n\
              Content-Transfer-Encoding: base64\r\n\r\n{ATTACHED_BASE64}\r\n--edge--\r\n"
         );
         self.write_raw(message, raw.as_bytes()).await;
