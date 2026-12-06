@@ -1317,6 +1317,10 @@ impl FocusDriver {
             Intent::Today(screen) => self.say(UiEvent::FocusToday {
                 screen: (*screen).into(),
             }),
+            Intent::Passage { message, quote } => self.say(UiEvent::FocusPassage {
+                message: message.get(),
+                quote,
+            }),
             Intent::CalendarWindow(open) => {
                 let _ = self.calendar_popped.send(open);
                 self.say(UiEvent::FocusCalendarWindow { open });

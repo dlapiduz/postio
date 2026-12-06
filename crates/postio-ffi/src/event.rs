@@ -569,6 +569,10 @@ pub enum UiEvent {
     FocusToday {
         screen: crate::focus_today::TodayScreenFfi,
     },
+    FocusPassage {
+        message: i64,
+        quote: String,
+    },
     FocusOpenInBrowser {
         url: String,
     },
