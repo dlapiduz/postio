@@ -1,6 +1,7 @@
 import CoreGraphics
 import Foundation
 import ImageIO
+import PostioFFI
 import Vision
 
 /// Text the operating system reads where Postio's own readers find none: an image, or a PDF that
@@ -82,5 +83,16 @@ public enum SystemReading {
                 : $0.boundingBox.minX < $1.boundingBox.minX
         }
         return lines.compactMap { $0.topCandidates(1).first?.string }.joined(separator: "\n")
+    }
+}
+
+/// Vision behind the engine's attachment reader: the words in an image or a scanned PDF.
+public final class AppleSystemReader: SystemReaderFfi {
+    public init() {}
+
+    public func recognise(data: Data, mimeType: String) -> [RecognisedUnit] {
+        SystemReading.recognise(data, mimeType: mimeType).map {
+            RecognisedUnit(page: $0.page.map { UInt32($0) }, text: $0.text)
+        }
     }
 }
