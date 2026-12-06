@@ -42,6 +42,7 @@ pub struct FocusSetup {
     filing: Option<Arc<dyn FilingPass>>,
     model_transport: Option<Arc<dyn postio_ai::Transport>>,
     system_model: Option<Arc<dyn postio_ai::SystemModel>>,
+    system_embedding: Option<Arc<dyn postio_ai::SystemEmbedding>>,
     /// Nothing is moved without it, so a test never reads the machine's own.
     remote_images: Option<std::path::PathBuf>,
 }
@@ -79,6 +80,12 @@ impl FocusSetup {
     /// What `endpoint = "system"` asks. Without it, `system` names no model.
     pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
         self.system_model = Some(model);
+        self
+    }
+
+    /// What `endpoint = "system"` embeds with. Without it, `system` names no embedder.
+    pub fn with_system_embedding(mut self, embedding: Arc<dyn postio_ai::SystemEmbedding>) -> Self {
+        self.system_embedding = Some(embedding);
         self
     }
 
@@ -233,6 +240,7 @@ impl Host {
                     setup.model_transport.clone(),
                     self.inner.wiring.egress.clone(),
                     setup.system_model.clone(),
+                    setup.system_embedding.clone(),
                 ));
                 let handle = FocusHandle {
                     body_stage: body::spawn(

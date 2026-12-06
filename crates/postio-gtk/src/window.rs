@@ -7059,6 +7059,17 @@ impl FocusWindow {
                 reading.body_text().trim().to_owned()
             };
             app.insert("focus.reading.body".to_owned(), serde_json::json!(body));
+            let earlier = reading.reader().below_said();
+            if !earlier.is_empty() {
+                app.insert(
+                    "focus.reading.earlier".to_owned(),
+                    serde_json::json!("shown"),
+                );
+                app.insert(
+                    "focus.reading.earlier_lines".to_owned(),
+                    serde_json::json!(earlier),
+                );
+            }
             if !self.choices_shown().is_empty()
                 && self
                     .imp()

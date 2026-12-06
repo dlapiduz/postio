@@ -321,3 +321,49 @@ impl crate::SystemModel for FakeSystemModel {
         "a fake system model".to_owned()
     }
 }
+
+type Embeds = dyn Fn(&str) -> Option<crate::Embedding> + Send + Sync;
+
+#[derive(Clone)]
+pub struct FakeSystemEmbedding {
+    family: String,
+    answer: Arc<Embeds>,
+    asked: Arc<Mutex<Vec<String>>>,
+}
+
+impl std::fmt::Debug for FakeSystemEmbedding {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.write_str("FakeSystemEmbedding")
+    }
+}
+
+impl FakeSystemEmbedding {
+    pub fn new(
+        family: &str,
+        answer: impl Fn(&str) -> Option<crate::Embedding> + Send + Sync + 'static,
+    ) -> Self {
+        Self {
+            family: family.to_owned(),
+            answer: Arc::new(answer),
+            asked: Arc::default(),
+        }
+    }
+
+    pub fn asked(&self) -> Vec<String> {
+        self.asked.lock().expect("never poisoned").clone()
+    }
+}
+
+impl crate::SystemEmbedding for FakeSystemEmbedding {
+    fn embed(&self, text: &str) -> Option<crate::Embedding> {
+        self.asked
+            .lock()
+            .expect("never poisoned")
+            .push(text.to_owned());
+        (self.answer)(text)
+    }
+
+    fn family(&self) -> String {
+        self.family.clone()
+    }
+}

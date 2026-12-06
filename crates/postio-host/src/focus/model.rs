@@ -4,7 +4,8 @@
 use std::sync::{Arc, Mutex};
 
 use postio_ai::{
-    Client, Embedder, FilingModel, Model, NeedsActionModel, System, SystemModel, Transport,
+    Client, Embedder, FilingModel, Model, NeedsActionModel, System, SystemEmbedder,
+    SystemEmbedding, SystemModel, Transport,
 };
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
@@ -28,6 +29,7 @@ pub(crate) struct Models {
     client: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
     embedder: Mutex<Option<(ModelEndpoint, String, Arc<Client>)>>,
     system: Option<Arc<dyn SystemModel>>,
+    system_embedding: Option<Arc<dyn SystemEmbedding>>,
     asked_of_system: Mutex<Option<Arc<System>>>,
 }
 
@@ -42,6 +44,7 @@ impl Models {
         transport: Option<Arc<dyn Transport>>,
         egress: Arc<dyn EgressSink>,
         system: Option<Arc<dyn SystemModel>>,
+        system_embedding: Option<Arc<dyn SystemEmbedding>>,
     ) -> Self {
         Self {
             transport,
@@ -49,6 +52,7 @@ impl Models {
             client: Mutex::new(None),
             embedder: Mutex::new(None),
             system,
+            system_embedding,
             asked_of_system: Mutex::new(None),
         }
     }
@@ -79,7 +83,15 @@ impl Models {
     }
 
     pub(crate) fn embedder(&self, config: &FocusConfig) -> Option<Arc<dyn Embedder>> {
-        let (endpoint, model) = config.embedding()?;
+        let Some((endpoint, model)) = config.embedding() else {
+            return self
+                .system_embedding
+                .as_ref()
+                .filter(|_| matches!(config.embedding_source(), Some(ModelSource::System)))
+                .map(|embedding| {
+                    Arc::new(SystemEmbedder(Arc::clone(embedding))) as Arc<dyn Embedder>
+                });
+        };
         let mut kept = self.embedder.lock().expect("never poisoned");
         if let Some((kept_endpoint, kept_model, client)) = &*kept
             && *kept_endpoint == endpoint

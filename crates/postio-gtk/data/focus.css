@@ -3205,3 +3205,29 @@ button.focus-open-mark {
   background-color: var(--postio-hover-bg);
   color: var(--postio-ink-secondary);
 }
+
+.focus-earlier {
+  margin-top: var(--postio-space-6);
+  padding-top: var(--postio-space-3);
+  border-top: 1px solid var(--postio-hairline);
+}
+
+.focus-earlier-heading {
+  font-family: var(--postio-font-ui);
+  font-size: var(--postio-text-label);
+  font-weight: 600;
+  color: var(--postio-ink-secondary);
+}
+
+.focus-earlier-row {
+  font-family: var(--postio-font-ui);
+  font-size: var(--postio-text-label);
+  font-weight: 400;
+  color: var(--postio-ink-secondary);
+  padding: 0;
+  min-height: 0;
+}
+
+.focus-earlier-row label {
+  font-weight: 400;
+}

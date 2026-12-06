@@ -105,12 +105,14 @@ maintainer's decision (FR-071).
   with progress in Settings; deletion with the switch or a new model.
 - [x] T024 `postio-index`: the hybrid merge (reciprocal rank fusion),
   keeping every full-text hit, under the counted budget.
-- [ ] T025 The Mac's embeddings. Done: `PostioKit.SystemEmbedding` over
+- [x] T025 The Mac's embeddings. `PostioKit.SystemEmbedding` over
   `NLEmbedding.sentenceEmbedding` (R3/R9's measurement), model id per
-  language and revision. Left: a `SystemEmbedder` behind the `Embedder` seam
-  and its foreign trait, handed to the backfill job (T023) when
-  `[focus.model]` names `system`; the merge compares a query only with
-  vectors of its own model id.
+  release and language (`macos27-sentence-en`); `SystemEmbedder` behind the `Embedder` seam and
+  `SystemEmbedderFfi`, handed through `Session.openAt` and `FocusSetup` when
+  `[focus.model]` names `system`. Stale vectors are judged by the family
+  (`macos<major>-sentence-`); a message the system has no model for is
+  skipped, not asked again; the merge compares a query only with vectors of
+  its own model id.
 
 ## Slice E: ask your mail (US5; FR-025)
 
