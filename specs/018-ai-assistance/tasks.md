@@ -48,7 +48,7 @@ M"). Every other slice is held until the maintainer schedules it.
   (FR-057, SC-009).
 - [x] T005 `postio-ffi`: the `SystemModelFfi` foreign trait, and
   `Session.openAt(storePath:systemModel:)` handing it to Focus (R9).
-- [ ] T006 `macos/`: PostioKit's `AppleSystemModel` over FoundationModels: a
+- [x] T006 `macos/`: PostioKit's `AppleSystemModel` over FoundationModels: a
   new session per question with no tools, the flat schema as a
   `DynamicGenerationSchema`, availability and the error map; the app passes
   it at start on macOS 26 and later. Pure-function tests, and one live check

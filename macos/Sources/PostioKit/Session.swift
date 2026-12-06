@@ -22,7 +22,7 @@ public final class PostioSession {
     /// Blocks: the keyring round trip can wait on a user prompt, so never call on the main actor. A
     /// locked keyring arrives as `.keyringLocked`, distinct from a broken store.
     public static func open() throws -> PostioSession {
-        PostioSession(inner: try Session.openAt(storePath: nil, systemModel: nil))
+        PostioSession(inner: try Session.openAt(storePath: nil, systemModel: SystemModels.provided()))
     }
 
     /// `false` for an unknown word, and always outside a demo build.
