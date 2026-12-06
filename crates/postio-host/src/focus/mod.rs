@@ -15,6 +15,7 @@ mod reply_wakes;
 pub(crate) mod rules;
 mod summary;
 mod surfaced;
+mod thread_summary;
 pub(crate) mod vault;
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -26,6 +27,7 @@ pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied
 pub(crate) use rules::like_this;
 pub(crate) use summary::digest_summary;
 pub(crate) use surfaced::surfaced;
+pub(crate) use thread_summary::thread_summary;
 
 use postio_config::FocusConfig;
 use postio_sync::{FilingPass, FocusFiling};

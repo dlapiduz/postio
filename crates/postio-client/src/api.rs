@@ -223,6 +223,7 @@ impl Req {
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
+            Req::ThreadSummary(_) => "ThreadSummary",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
@@ -2125,6 +2126,18 @@ impl Client {
             Req::DigestSummary(delivery),
             "a digest's summary",
             only!(Resp::DigestSummary),
+        )
+        .await
+    }
+
+    pub async fn thread_summary(
+        &self,
+        message: MessageId,
+    ) -> Result<crate::protocol::ThreadSummaryReply, StoreError> {
+        self.read(
+            Req::ThreadSummary(message),
+            "a thread's summary",
+            only!(Resp::ThreadSummary),
         )
         .await
     }

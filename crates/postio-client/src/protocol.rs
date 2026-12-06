@@ -468,6 +468,7 @@ pub enum Req {
         entry: postio_vault::NoteEntry,
     },
     DigestSummary(postio_model::DeliveryId),
+    ThreadSummary(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
     DigestPreview {
@@ -533,6 +534,29 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// Who wrote a message a statement cites, and when.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ThreadSummarySource {
+    pub message: MessageId,
+    pub sender: String,
+    pub sent: Option<jiff::Timestamp>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ThreadSummaryReply {
+    /// No model with `thread_summary` on is configured for the thread's account.
+    Off,
+    Written {
+        synopsis: postio_model::summary::ThreadSynopsis,
+        model: String,
+        sources: Vec<ThreadSummarySource>,
+    },
+    /// The model is configured but nothing answered at `at`.
+    NotAnswering { at: String },
+    /// The model answered and no statement kept its reference.
+    Nothing { model: String },
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -677,6 +701,7 @@ pub enum Resp {
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
+    ThreadSummary(ThreadSummaryReply),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
     GnupgKeyring(postio_ui::settings::GnupgKeyring),
