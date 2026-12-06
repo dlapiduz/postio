@@ -213,3 +213,9 @@ maintainer's decision (FR-071).
   byte for byte, D4); the host serves it on the Mac's model with no record,
   since it writes rather than marks. Left: asking it in the background and
   keeping the line; drawing it in place of the snippet.
+
+## Slice L: reaching Postio from macOS (C27; FR-071)
+
+- [ ] T050 Mac: Writing Tools in the composer. The native composer's text
+  view offers macOS's Writing Tools in full; the reader's never does
+  (`writingToolsBehavior` none there). A test of each view's setting.
