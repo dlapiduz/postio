@@ -142,6 +142,7 @@ pub enum Preset {
     AddAccountBrowser,
     AddAccountSyncWindow,
     SyncBackfill,
+    ModelFilingStopped,
     FilteringOff,
     FilteringLists,
     Locked,
@@ -150,7 +151,7 @@ pub enum Preset {
 }
 
 impl Preset {
-    pub const ALL: [Preset; 23] = [
+    pub const ALL: [Preset; 24] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -169,6 +170,7 @@ impl Preset {
         Preset::AddAccountBrowser,
         Preset::AddAccountSyncWindow,
         Preset::SyncBackfill,
+        Preset::ModelFilingStopped,
         Preset::FilteringOff,
         Preset::FilteringLists,
         Preset::Locked,
@@ -197,6 +199,7 @@ impl Preset {
             Preset::AddAccountBrowser => "add-account/browser",
             Preset::AddAccountSyncWindow => "add-account/syncwindow",
             Preset::SyncBackfill => "settings/storage-backfill",
+            Preset::ModelFilingStopped => "settings/model-filing-stopped",
             Preset::FilteringOff => "settings/filtering-off",
             Preset::FilteringLists => "settings/filtering-lists",
             Preset::Locked => "locked",
@@ -258,6 +261,7 @@ impl Preset {
                 Ok(())
             }
             Preset::Settings(section) => open_settings(window, section).map(drop),
+            Preset::ModelFilingStopped => open_settings(window, Section::Model).map(drop),
             Preset::FilteringOff | Preset::FilteringLists => {
                 let panel = open_settings(window, Section::Filtering)?;
                 let text = panel.text();
@@ -499,7 +503,7 @@ async fn acting(
     size: (i32, i32),
     name: &str,
     hold_body: bool,
-    vault: bool,
+    preset: Option<Preset>,
     reuse_seed: bool,
     (meaning, summaries): (bool, bool),
 ) -> Result<Started, String> {
@@ -514,7 +518,11 @@ async fn acting(
     if meaning {
         postio_demo::embed_demo(&database).await;
     }
-    let vault = vault
+    let filing_stopped = preset == Some(Preset::ModelFilingStopped);
+    if filing_stopped {
+        file_and_restore_by_model(&database, account).await?;
+    }
+    let vault = (preset == Some(Preset::Vault))
         .then(super::demo_vault)
         .transpose()
         .map_err(|error| format!("no vault: {error}"))?;
@@ -529,6 +537,13 @@ async fn acting(
     };
     let config = if summaries {
         format!("{config}{}", super::DEMO_MODEL)
+    } else {
+        config
+    };
+    let config = if filing_stopped {
+        format!(
+            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\nfiling = true\n"
+        )
     } else {
         config
     };
@@ -567,6 +582,56 @@ async fn acting(
         wait_for_attachment_text(&started.store).await?;
     }
     Ok(started)
+}
+
+async fn file_and_restore_by_model(
+    database: &postio_storage::Store,
+    account: postio_model::AccountId,
+) -> Result<(), String> {
+    use postio_storage::repository::{
+        FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason, MailboxRepository,
+        MessageRepository,
+    };
+    let failed = |error: postio_storage::Error| format!("the demo's filing history: {error}");
+    let now = jiff::Timestamp::now();
+    postio_session::focus::note_filing_switch(
+        database,
+        true,
+        now - jiff::SignedDuration::from_hours(48),
+    )
+    .await?;
+    let connection = database.connect().await.map_err(failed)?;
+    let mut filtered = postio_model::Mailbox::new(account, "Filtered", Some('/'));
+    MailboxRepository::new(&connection)
+        .create(&mut filtered)
+        .await
+        .map_err(failed)?;
+    for filed in 0..6_i64 {
+        let at = now - jiff::SignedDuration::from_hours(24 - filed);
+        let mut message = postio_model::Message::new(account, filtered.id, at);
+        MessageRepository::new(&connection)
+            .create(&mut message)
+            .await
+            .map_err(failed)?;
+        let decisions = FilterDecisionRepository::new(&connection);
+        decisions
+            .record(&FilterDecision {
+                message: message.id,
+                reason: FilterReason::Promotion,
+                source: None,
+                layer: FilterLayer::Model,
+                decided_at: at,
+            })
+            .await
+            .map_err(failed)?;
+        if filed < 4 {
+            decisions
+                .restore(message.id, Some(now))
+                .await
+                .map_err(failed)?;
+        }
+    }
+    Ok(())
 }
 
 async fn seeded_once_then_copied(seed: Seed) -> (postio_storage::Store, postio_model::AccountId) {
@@ -1231,7 +1296,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .steps
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
-    let vault = board.preset.as_deref() == Some(Preset::Vault.id());
+    let preset = board.preset.as_deref().and_then(Preset::from_id);
     let meaning = options.variant.get("meaning").is_some_and(|on| on == "on");
     let summaries = options
         .variant
@@ -1242,7 +1307,7 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         size,
         &board.name,
         hold_body,
-        vault,
+        preset,
         false,
         (meaning, summaries),
     )
@@ -1635,7 +1700,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
         size,
         "every-command",
         false,
-        false,
+        None,
         true,
         (false, false),
     )
