@@ -77,7 +77,7 @@ maintainer's decision (FR-071).
 
 ## Slice A: thread summary (US1; FR-020)
 
-- [ ] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
+- [x] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
   summariser's verified references, with "Asked of you" as byte-exact spans.
 - [ ] T013 `postio-storage`: `thread_summaries`, by thread, newest message
   and model, deleted with its switch.

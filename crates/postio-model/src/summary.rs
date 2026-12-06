@@ -29,6 +29,66 @@ pub struct SummaryReference {
     pub excerpt: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThreadKind {
+    Decided,
+    Open,
+    AskedOfYou,
+    Context,
+}
+
+impl ThreadKind {
+    pub fn heading(self) -> &'static str {
+        match self {
+            ThreadKind::Decided => "Decided",
+            ThreadKind::Open => "Open",
+            ThreadKind::AskedOfYou => "Asked of you",
+            ThreadKind::Context => "Context",
+        }
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadStatement {
+    pub kind: ThreadKind,
+    pub text: String,
+    pub reference: SummaryReference,
+}
+
+/// What the model made of one thread, written for the thread's newest message.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct ThreadSynopsis {
+    pub statements: Vec<ThreadStatement>,
+    pub newest: MessageId,
+    /// The messages the model was shown, newest first until its budget ran out.
+    pub used: u32,
+    pub messages: u32,
+}
+
+impl ThreadSynopsis {
+    pub fn is_empty(&self) -> bool {
+        self.statements.is_empty()
+    }
+
+    pub fn of_kind(&self, kind: ThreadKind) -> impl Iterator<Item = &ThreadStatement> {
+        self.statements
+            .iter()
+            .filter(move |statement| statement.kind == kind)
+    }
+
+    /// "Read from 3 of 23 messages", or "Read all 4 messages".
+    pub fn coverage(&self) -> String {
+        if self.messages == 1 {
+            "Read the 1 message".to_owned()
+        } else if self.used >= self.messages {
+            format!("Read all {} messages", self.messages)
+        } else {
+            format!("Read from {} of {} messages", self.used, self.messages)
+        }
+    }
+}
+
 impl DigestSummary {
     /// A summary with no statement left is no summary, and the digest opens on its plain list.
     pub fn is_empty(&self) -> bool {
@@ -113,6 +173,22 @@ mod tests {
             one.line().as_deref(),
             Some("Summary of 1 message from 1 sender: sync")
         );
+    }
+
+    #[test]
+    fn a_thread_summary_says_how_much_of_the_thread_it_read() {
+        let read = |used, messages| {
+            ThreadSynopsis {
+                statements: Vec::new(),
+                newest: MessageId::new(1),
+                used,
+                messages,
+            }
+            .coverage()
+        };
+        assert_eq!(read(3, 23), "Read from 3 of 23 messages");
+        assert_eq!(read(4, 4), "Read all 4 messages");
+        assert_eq!(read(1, 1), "Read the 1 message");
     }
 
     #[test]
