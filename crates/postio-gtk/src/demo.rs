@@ -150,8 +150,8 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
             .strip_prefix("Words: ")
             .and_then(|rest| rest.lines().next())
         {
-            let query = if words.contains("juno") {
-                "from:juno has:attachment"
+            let query = if words.contains("missed") {
+                "is:unread"
             } else {
                 ""
             };
@@ -179,7 +179,7 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
                 .unwrap_or((first, opening));
             return Reply::content(
                 serde_json::json!({ "statements": [
-                    { "kind": "context", "statement": opening_of(text), "message": cited, "passage": opening_of(text) },
+                    { "kind": "context", "statement": "The memo attaches the budget.", "message": cited, "passage": opening_of(text) },
                 ] })
                 .to_string(),
             );

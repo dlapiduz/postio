@@ -999,7 +999,7 @@ impl FocusController {
     }
 
     fn open_hit(&mut self, message: MessageId) -> Vec<Step> {
-        let found: Vec<Hit> = self
+        let mut found: Vec<Hit> = self
             .bar
             .drop
             .iter()
@@ -1024,6 +1024,12 @@ impl FocusController {
                     }),
             )
             .collect();
+        let mut seen = Vec::new();
+        found.retain(|hit| {
+            let fresh = !seen.contains(&hit.message);
+            seen.push(hit.message);
+            fresh
+        });
         let typed = self.bar.typed.clone();
         let mut steps = self.dismiss_bar(true);
         steps.extend(self.leave_calendar());

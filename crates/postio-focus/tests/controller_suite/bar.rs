@@ -3255,11 +3255,15 @@ mod dropdown {
         );
         let view = dropdown(&effects);
         let answered = section(&view, "Answer").expect("an Answer section");
-        assert_eq!(text(&answered.rows[0].title), "Thursday 3 Dec at 15:00.");
+        assert_eq!(
+            text(&answered.rows[0].title),
+            "Dr Okafor \u{b7} Thursday 3 Dec at 15:00.",
+            "sender and statement, as a Top hit reads"
+        );
         assert_eq!(answered.rows[0].right.as_deref(), Some("[1]"));
         assert_eq!(
             text(&answered.rows[0].detail),
-            "Dr Okafor \u{b7} confirmed for Thursday 3 Dec at 15:00"
+            "confirmed for Thursday 3 Dec at 15:00"
         );
         assert_eq!(
             view.select,

@@ -18,10 +18,10 @@ check   = { overlay.kind = "finder", keyboard.region = "search" }
 
 [[step]]
 id      = "typed"
-type    = "juno sent files"
-settle  = { until = { app.focus.dropdown.rows = "Nothing matches all three filters | from:juno has:attachment" } }
-check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true, app.focus.dropdown.rows = "Nothing matches all three filters | from:juno has:attachment" }
-expect  = "A Suggested row holds one row reading from:juno has:attachment, set like the Recent rows. The field still holds the person's own words."
+type    = "what i missed"
+settle  = { until = { app.focus.dropdown.rows = "Nothing matches both filters | is:unread" } }
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true, app.focus.dropdown.rows = "Nothing matches both filters | is:unread" }
+expect  = "A Suggested row holds one row reading is:unread, set like the Recent rows. The field still holds the person's own words."
 
 [[step]]
 id      = "move"
@@ -33,4 +33,4 @@ expect  = "Down takes the focus ring from the first row onto the suggested query
 id      = "run"
 key     = "Return"
 check   = { keyboard.region = "search" }
-expect  = "Return runs the suggested query: the bar now holds from:juno has:attachment and the dropdown shows what it finds."
+expect  = "Return runs the suggested query: the bar now holds is:unread and the dropdown shows what it finds."

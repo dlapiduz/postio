@@ -660,11 +660,11 @@ fn answer_section(ask: Option<&Asking>) -> Option<DropdownSection> {
             .map(|(token, statement)| DropdownRow {
                 token: *token,
                 kind: DropdownRowKind::Hit,
-                title: vec![Run::plain(statement.text.clone())],
-                detail: vec![Run::plain(format!(
+                title: vec![Run::plain(format!(
                     "{} \u{b7} {}",
-                    statement.sender, statement.excerpt
+                    statement.sender, statement.text
                 ))],
+                detail: vec![Run::plain(statement.excerpt.clone())],
                 folder: None,
                 right: Some(format!("[{}]", statement.number)),
                 key: None,
