@@ -1325,13 +1325,12 @@ impl OpenMessage {
             Rc::clone(&self.warned),
             Rc::clone(&self.warning),
         );
-        // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
         glib::spawn_future_local(async move {
+            // POSTIO-GLIB-SAFE: a client call is a oneshot receive (ADR 0041).
+            let watched = ask(&client, message, reading.is_some()).await;
             let Some(generation) = reading else {
-                let _ = client.dismiss_warning(message).await;
                 return;
             };
-            let watched = client.watched(message).await;
             if current.get() != generation {
                 return;
             }
@@ -2105,4 +2104,16 @@ fn step(icon: &str, name: &str) -> (gtk::Button, gtk::Box) {
     postio_widgets::widgets::button::dress_icon(&button, name);
     button.add_css_class("focus-open-step");
     (button, key)
+}
+
+async fn ask(
+    client: &postio_client::Client,
+    message: MessageId,
+    reading: bool,
+) -> Result<postio_client::protocol::Watched, postio_runtime::StoreError> {
+    if !reading {
+        client.dismiss_warning(message).await?;
+        return Ok(postio_client::protocol::Watched::default());
+    }
+    client.watched(message).await
 }
