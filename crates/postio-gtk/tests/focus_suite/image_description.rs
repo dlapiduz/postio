@@ -30,8 +30,12 @@ async fn chooser_over(
     window
 }
 
-fn offers(window: &postio_gtk::window::FocusWindow) -> bool {
+async fn offers(window: &postio_gtk::window::FocusWindow) -> bool {
     let dialog = window.visible_dialog().expect("the chooser is up");
+    assert!(
+        crate::settle_until(async || !support::texts(&dialog).is_empty()).await,
+        "the chooser drew its texts"
+    );
     support::texts(&dialog)
         .iter()
         .any(|text| text == postio_ui::reader::parts::DESCRIBE)
@@ -40,13 +44,16 @@ fn offers(window: &postio_gtk::window::FocusWindow) -> bool {
 pub fn the_chooser_offers_describe_on_a_picture_only_where_the_model_sees() {
     crate::gtk_case(async {
         let window = chooser_over("image/png", "harbor.png", seeing(true)).await;
-        assert!(offers(&window));
+        assert!(offers(&window).await);
         window.close();
         let window = chooser_over("image/png", "harbor.png", seeing(false)).await;
-        assert!(!offers(&window), "a model that sees nothing is not offered");
+        assert!(
+            !offers(&window).await,
+            "a model that sees nothing is not offered"
+        );
         window.close();
         let window = chooser_over("application/pdf", "lease.pdf", seeing(true)).await;
-        assert!(!offers(&window), "a document is not a picture");
+        assert!(!offers(&window).await, "a document is not a picture");
     });
 }
 
