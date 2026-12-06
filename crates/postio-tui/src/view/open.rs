@@ -628,10 +628,7 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
         for row in &earlier.rows {
             let line = format!("{} \u{b7} {} \u{b7} {}", row.subject, row.from, row.when);
             rows.plain(Line::styled(
-                fit(
-                    &SafeText::new(&line).as_str().to_owned(),
-                    usize::from(width),
-                ),
+                fit(SafeText::new(&line).as_str(), usize::from(width)),
                 text,
             ));
         }
