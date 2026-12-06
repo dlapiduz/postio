@@ -52,3 +52,18 @@ fn each_thread_is_a_line_of_who_what_and_when() {
     assert_eq!(shown.rows[1].from, "");
     assert!(!shown.rows[0].when.is_empty());
 }
+
+#[test]
+fn the_newest_conversation_is_first_and_a_long_one_carries_its_count() {
+    let mut older = summary(1, Some("Ada Lovelace"), Some("Lease renewal"));
+    older.received_at = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+    let mut newer = summary(2, Some("Ben Adeyemi"), Some("Atlas budget"));
+    newer.received_at = jiff::Timestamp::from_second(1_790_000_000).unwrap();
+    newer.thread_count = 4;
+
+    let shown = view(&[older, newer], now()).expect("a section");
+
+    assert_eq!(shown.rows[0].message, MessageId::new(2));
+    assert_eq!(shown.rows[0].count.as_deref(), Some("4"));
+    assert_eq!(shown.rows[1].count, None, "a single message has no badge");
+}

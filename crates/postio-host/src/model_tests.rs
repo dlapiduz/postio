@@ -665,6 +665,36 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
     assert_eq!(earlier(&world), vec![near, far]);
 }
 
+#[test]
+fn earlier_about_this_names_each_thread_by_its_newest_message() {
+    let world = World::new();
+    let open = letter_from_tove(&world, saturday_noon(), "the lease", |_| {});
+    let near = letter_from_tove(&world, saturday_noon(), "the apartment contract", |_| {});
+    let reply = letter_from_tove(&world, saturday_noon(), "a reply to it", |message| {
+        message.received_at = jiff::Timestamp::now();
+    });
+    in_threads(
+        &world,
+        &[
+            (open, 1, "an-embedder", [1.0, 0.0]),
+            (near, 3, "an-embedder", [0.9, 0.2]),
+            (reply, 3, "unscanned", [0.0, 1.0]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let rows = world.rt.block_on(client.earlier_about(open)).expect("rows");
+
+    assert_eq!(
+        rows.iter().map(|row| row.id).collect::<Vec<_>>(),
+        vec![reply]
+    );
+}
+
 fn found_by(
     world: &World,
     client: &postio_client::Client,

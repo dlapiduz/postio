@@ -1,7 +1,10 @@
+use std::rc::Rc;
+
 use gtk::prelude::*;
+use postio_model::MessageId;
 use postio_ui::earlier::EarlierView;
 
-pub fn section(view: &EarlierView) -> gtk::Box {
+pub fn section(view: &EarlierView, open: Rc<dyn Fn(MessageId, &str)>) -> gtk::Box {
     let section = gtk::Box::new(
         gtk::Orientation::Vertical,
         postio_widgets::widgets::space::S1,
@@ -12,14 +15,24 @@ pub fn section(view: &EarlierView) -> gtk::Box {
     heading.set_xalign(0.0);
     section.append(&heading);
     for row in &view.rows {
-        let line = gtk::Label::new(Some(&format!(
-            "{} \u{b7} {} \u{b7} {}",
+        let count = row
+            .count
+            .as_deref()
+            .map_or_else(String::new, |count| format!(" ({count})"));
+        let said = format!(
+            "{}{count} \u{b7} {} \u{b7} {}",
             row.subject, row.from, row.when
-        )));
+        );
+        let line = gtk::Label::new(Some(&said));
         line.set_xalign(0.0);
         line.set_ellipsize(gtk::pango::EllipsizeMode::End);
-        line.add_css_class("focus-earlier-row");
-        section.append(&line);
+        let button = gtk::Button::new();
+        button.set_child(Some(&line));
+        button.add_css_class("flat");
+        button.add_css_class("focus-earlier-row");
+        let (message, subject, open) = (row.message, row.subject.clone(), Rc::clone(&open));
+        button.connect_clicked(move |_| open(message, &subject));
+        section.append(&button);
     }
     section
 }

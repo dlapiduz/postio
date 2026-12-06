@@ -863,7 +863,11 @@ impl Reader {
         while let Some(section) = child {
             let mut line = section.first_child();
             while let Some(label) = line {
-                if let Some(label) = label.downcast_ref::<gtk::Label>() {
+                let shown = match label.downcast_ref::<gtk::Button>() {
+                    Some(button) => button.child(),
+                    None => Some(label.clone()),
+                };
+                if let Some(label) = shown.and_then(|shown| shown.downcast::<gtk::Label>().ok()) {
                     said.push(label.text().to_string());
                 }
                 line = label.next_sibling();

@@ -1,14 +1,16 @@
 # Other conversations about the same thing are listed under the open message
-# (specs/018-ai-assistance T030).
+# and open from there (specs/018-ai-assistance T030).
 #
-# The demo store holds a meaning for every message and semantic search is on,
-# so opening a message lists the nearest other threads beneath its words, a
-# line each, under a quiet heading. Nothing is pressed for it and the
-# keyboard stays on the message.
+# `meaning = "on"` gives the demo store a meaning for every message with
+# semantic search switched on, so opening a message lists the nearest other
+# conversations beneath its words, newest first, a line each with a heading
+# over them. Return on a row, or a click, opens that conversation. A build
+# without the feature ignores the axis and shows no section.
 apps   = ["focus"]
 source = { kind = "spec", ref = "specs/018-ai-assistance" }
 proof  = "base"
-seed   = "earlier"
+seed   = "small"
+vary   = { meaning = ["on"] }
 
 [[step]]
 wait    = { until = { cursor.index = 0 } }
@@ -17,4 +19,15 @@ wait    = { until = { cursor.index = 0 } }
 command = "open_message"
 settle  = { until = { view = "reader", app.focus.reading.earlier = "shown" } }
 check   = { view = "reader", keyboard.region = "reader", app.focus.reading.earlier = "shown" }
-expect  = "Under the open message's words a quiet heading, Earlier about this, lists a few other conversations, one line each with subject, sender and when; the message itself is unchanged and the keyboard is still on it."
+expect  = "Under the open message's words a quiet heading, Earlier about this, lists a few other conversations, newest first, one line each with subject, sender and when, set apart from the message by a hairline; the message itself is unchanged and the keyboard is still on it."
+
+[[step]]
+key     = "Tab"
+check   = { view = "reader" }
+expect  = "The first listed conversation takes the keyboard and shows it."
+
+[[step]]
+key     = "Return"
+settle  = { until = { view = "reader" } }
+check   = { view = "reader" }
+expect  = "That conversation is open in the reader, with its own subject, in place of the first message."

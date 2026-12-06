@@ -626,11 +626,19 @@ pub fn document(app: &App, theme: &Theme, width: u16, now: jiff::ZonedDateTime) 
         rows.blank();
         rows.plain(Line::styled(earlier.heading, theme.style(Role::Dim)));
         for row in &earlier.rows {
-            let line = format!("{} \u{b7} {} \u{b7} {}", row.subject, row.from, row.when);
-            rows.plain(Line::styled(
-                fit(SafeText::new(&line).as_str(), usize::from(width)),
-                text,
-            ));
+            let count = row
+                .count
+                .as_deref()
+                .map_or_else(String::new, |count| format!(" ({count})"));
+            let line = format!(
+                "{}{count} \u{b7} {} \u{b7} {}",
+                row.subject, row.from, row.when
+            );
+            rows.push(
+                Line::styled(fit(SafeText::new(&line).as_str(), usize::from(width)), text),
+                At::Earlier(row.message),
+                Vec::new(),
+            );
         }
     }
     if let Some(find) = app.find() {
@@ -1504,6 +1512,44 @@ mod tests {
                 .unwrap()
                 < heading,
             "under the body:\n{drawn}"
+        );
+    }
+
+    #[test]
+    fn an_earlier_row_opens_its_conversation_by_a_click_and_from_the_menu() {
+        let size = (120, 36);
+        let found = || {
+            let mut row = earlier_thread(41, "Harbor lease renewal");
+            row.thread_count = 3;
+            Input::Earlier {
+                message: MessageId::new(6),
+                found: vec![row],
+            }
+        };
+
+        let mut app = opened(size);
+        update(&mut app, found());
+        let drawn = screen(size.0, size.1, &app);
+        assert!(drawn.contains("Harbor lease renewal (3)"), "{drawn}");
+        let (x, y) = find(&app, size, "Harbor lease", 0);
+        let effects = click_at(&mut app, size, x, y);
+        assert!(
+            effects.contains(&Effect::ReadBody(MessageId::new(41))),
+            "a click opens it: {effects:?}"
+        );
+
+        let mut app = opened(size);
+        update(&mut app, found());
+        update(&mut app, press('A'));
+        let drawn = screen(size.0, size.1, &app);
+        assert!(
+            drawn.contains("Harbor lease renewal"),
+            "in the menu:\n{drawn}"
+        );
+        let effects = update(&mut app, key(KeyCode::Enter, KeyModifiers::NONE));
+        assert!(
+            effects.contains(&Effect::ReadBody(MessageId::new(41))),
+            "Return opens it: {effects:?}"
         );
     }
 

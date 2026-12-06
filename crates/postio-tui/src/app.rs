@@ -1197,6 +1197,7 @@ impl App {
         }
         match at {
             At::Nothing => vec![Effect::Redraw],
+            At::Earlier(message) => self.open_earlier_row(message),
             At::Fold(block) => {
                 reading.shown.toggle_fold(block);
                 vec![Effect::Redraw]

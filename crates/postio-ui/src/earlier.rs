@@ -9,6 +9,7 @@ pub struct EarlierRow {
     pub subject: String,
     pub from: String,
     pub when: String,
+    pub count: Option<String>,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -22,8 +23,10 @@ pub fn view(found: &[MessageSummary], now: jiff::ZonedDateTime) -> Option<Earlie
     if found.is_empty() {
         return None;
     }
-    let rows = found
-        .iter()
+    let mut newest_first: Vec<&MessageSummary> = found.iter().collect();
+    newest_first.sort_by_key(|message| std::cmp::Reverse(message.received_at));
+    let rows = newest_first
+        .into_iter()
         .map(|message| EarlierRow {
             message: message.id,
             subject: message
@@ -37,6 +40,7 @@ pub fn view(found: &[MessageSummary], now: jiff::ZonedDateTime) -> Option<Earlie
                 .map(|from| from.display().to_owned())
                 .unwrap_or_default(),
             when: crate::focus_row::message_date(message.received_at, now.clone()),
+            count: crate::focus_row::count_badge(message.thread_count),
         })
         .collect();
     Some(EarlierView {

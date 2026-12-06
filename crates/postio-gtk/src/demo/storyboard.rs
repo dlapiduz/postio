@@ -110,6 +110,7 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("meaning", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -497,6 +498,7 @@ async fn acting(
     hold_body: bool,
     vault: bool,
     reuse_seed: bool,
+    meaning: bool,
 ) -> Result<Started, String> {
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -505,6 +507,9 @@ async fn acting(
     };
     if hold_body {
         super::hold_back_body(&database, account).await?;
+    }
+    if meaning {
+        postio_demo::embed_demo(&database).await;
     }
     let vault = vault
         .then(super::demo_vault)
@@ -516,7 +521,7 @@ async fn acting(
             super::config(),
             vault.path().display()
         ),
-        None if seed == Seed::Earlier => postio_demo::earlier_config(),
+        None if meaning => postio_demo::earlier_config(),
         None => super::config(),
     };
     let config = if seed == Seed::Proposal {
@@ -1219,7 +1224,17 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
+    let started = match acting(
+        base,
+        size,
+        &board.name,
+        hold_body,
+        vault,
+        false,
+        options.variant.get("meaning").is_some_and(|on| on == "on"),
+    )
+    .await
+    {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1602,7 +1617,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true)
+    let started = acting(seed, size, "every-command", false, false, true, false)
         .await
         .ok()?;
     deliver::drain();
