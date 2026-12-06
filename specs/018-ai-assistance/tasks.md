@@ -85,7 +85,7 @@ maintainer's decision (FR-071).
   (FR-005).
 - [ ] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
   `show_model_input`, each `requires` its switch; storyboards seen red.
-- [ ] T016 `postio-ui`: summary rows, references, footers, notices.
+- [x] T016 `postio-ui`: summary rows, references, footers, notices.
 - [ ] T017 GTK, Mac and terminal: the summary over the thread; a reference
   opens its passage; `Esc` returns.
 

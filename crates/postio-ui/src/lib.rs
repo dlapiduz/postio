@@ -81,6 +81,7 @@ pub mod test_support;
 pub mod thread_bar;
 pub mod thread_list;
 pub mod thread_outline;
+pub mod thread_summary;
 pub mod times;
 pub mod tokens;
 pub mod unsubscribe;
