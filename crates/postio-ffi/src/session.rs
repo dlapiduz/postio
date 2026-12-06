@@ -1607,7 +1607,7 @@ impl Session {
                 wiring.events.subscribe("indexer"),
                 &wiring.runtime,
             );
-            postio_session::spawn_attachment_indexer(
+            postio_session::spawn_attachment_indexer_hearing(
                 wiring.database.clone(),
                 wiring.blobs.clone(),
                 wiring.events.subscribe("attachment-indexer"),
@@ -1615,6 +1615,9 @@ impl Session {
                 system_reader
                     .clone()
                     .filter(|_| config.focus.text_recognition()),
+                system_reader
+                    .clone()
+                    .filter(|_| config.focus.transcription()),
             );
             // A file of its own per session: an in-memory store has no directory, and one shared
             // path made a grant from one test true for the next.
@@ -1726,12 +1729,15 @@ impl Session {
             wiring.events.subscribe("indexer"),
             &wiring.runtime,
         );
-        postio_session::spawn_attachment_indexer(
+        postio_session::spawn_attachment_indexer_hearing(
             wiring.database.clone(),
             wiring.blobs.clone(),
             wiring.events.subscribe("attachment-indexer"),
             &wiring.runtime,
-            system_reader.filter(|_| focus_config.text_recognition()),
+            system_reader
+                .clone()
+                .filter(|_| focus_config.text_recognition()),
+            system_reader.filter(|_| focus_config.transcription()),
         );
         let allow_list_at = store_at
             .parent()

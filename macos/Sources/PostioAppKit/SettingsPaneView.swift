@@ -249,6 +249,7 @@ public struct SettingsPaneView: View {
         case "keys": shortcutsPane
         case "privacy": privacy
         case "mcp": agents
+        case "focus.model": modelPane
         case "contacts": contactsPane
         case "calendars": calendarsPane
         case "saved_searches": filters
@@ -1092,6 +1093,14 @@ public struct SettingsPaneView: View {
         )
     }
 
+    @ViewBuilder private var modelPane: some View {
+        if let current = store.model {
+            ModelSettingsPane(store: store, current: current)
+        } else {
+            unreadable
+        }
+    }
+
     @ViewBuilder private var composing: some View {
         if let current = store.composing {
             VStack(alignment: .leading, spacing: 20) {
@@ -1308,5 +1317,81 @@ extension View {
     /// width per picker, wide enough for its longest label, gives equal segments.
     fileprivate func equalSegments(_ count: Int, each: CGFloat) -> some View {
         frame(width: CGFloat(count) * each)
+    }
+}
+
+private struct ModelSettingsPane: View {
+    let store: SettingsStore
+    let current: ModelFfi
+    @State private var runtimeChosen = false
+    @State private var endpoint = ""
+    @State private var model = ""
+    @FocusState private var typing: Bool
+
+    private var shown: ModelKindFfi { runtimeChosen ? .runtime : current.kind }
+
+    var body: some View {
+        let choices = settingsModelChoices(offersSystem: SystemModels.offered)
+        let words = settingsModelWords()
+        VStack(alignment: .leading, spacing: 16) {
+            Picker("", selection: Binding(get: { shown }, set: { kind in choose(kind) })) {
+                ForEach(choices, id: \.kind) { choice in
+                    Text(choice.label).tag(choice.kind)
+                }
+            }
+            .pickerStyle(.segmented)
+            .labelsHidden()
+            .fixedSize()
+            if let chosen = choices.first(where: { $0.kind == shown }) {
+                Text(chosen.description)
+                    .font(.footnote)
+                    .foregroundStyle(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if shown == .system, let notice = settingsModelNotice(state: SystemModels.state()) {
+                Text(notice)
+                    .font(.footnote)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+            if shown == .runtime {
+                TextField(words.endpointLabel, text: $endpoint)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 320)
+                    .focused($typing)
+                    .onSubmit { useRuntime() }
+                TextField(words.modelLabel, text: $model)
+                    .textFieldStyle(.roundedBorder)
+                    .frame(width: 320)
+                    .focused($typing)
+                    .onSubmit { useRuntime() }
+            }
+            Spacer(minLength: 0)
+        }
+        .onAppear {
+            endpoint = current.endpoint
+            model = current.model
+        }
+        .onChange(of: typing) { _, now in
+            if !now { useRuntime() }
+        }
+    }
+
+    private func choose(_ kind: ModelKindFfi) {
+        switch kind {
+        case .runtime:
+            runtimeChosen = true
+            useRuntime()
+        case .none, .system:
+            runtimeChosen = false
+            store.applyModel(ModelFfi(kind: kind, endpoint: "", model: ""))
+        }
+    }
+
+    private func useRuntime() {
+        guard runtimeChosen || current.kind == .runtime, !endpoint.isEmpty, !model.isEmpty else {
+            return
+        }
+        store.applyModel(ModelFfi(kind: .runtime, endpoint: endpoint, model: model))
+        runtimeChosen = store.model?.kind != .runtime
     }
 }

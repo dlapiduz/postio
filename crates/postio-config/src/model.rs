@@ -26,12 +26,16 @@ pub struct FocusModel {
     pub digest_summary: bool,
     #[serde(default = "crate::yes")]
     pub like_this: bool,
+    #[serde(default = "crate::yes")]
+    pub attachment_summary: bool,
     #[serde(default)]
     pub semantic_search: bool,
     #[serde(default)]
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub transcription: bool,
     #[serde(default)]
     pub filing: bool,
     #[serde(flatten)]
@@ -43,14 +47,16 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    AttachmentSummary,
     Filing,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 4] = [
+    pub const ALL: [ModelFeature; 5] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
     ];
 }
@@ -68,6 +74,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::AttachmentSummary => self.attachment_summary,
             ModelFeature::Filing => self.filing,
         }
     }
@@ -264,12 +271,121 @@ impl ModelEndpoint {
     }
 }
 
+/// What Settings offers; `System` is the operating system's own model.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ModelChoice {
+    None,
+    System,
+    Runtime { endpoint: String, model: String },
+}
+
+impl FocusModel {
+    pub fn choice(&self) -> ModelChoice {
+        if self.endpoint.trim() == SYSTEM {
+            return ModelChoice::System;
+        }
+        ModelChoice::Runtime {
+            endpoint: self.endpoint.clone(),
+            model: self.model.clone(),
+        }
+    }
+}
+
+/// Reads the choice from `text` as it stands, so a change never starts from a remembered copy.
+pub fn model_choice(text: &str) -> crate::Result<ModelChoice> {
+    #[derive(Deserialize)]
+    struct Focus {
+        model: Option<FocusModel>,
+    }
+    #[derive(Deserialize)]
+    struct File {
+        focus: Option<Focus>,
+    }
+    let file: File = toml::from_str(text).map_err(|err| crate::ConfigError::parse(None, &err))?;
+    Ok(file
+        .focus
+        .and_then(|focus| focus.model)
+        .map_or(ModelChoice::None, |model| model.choice()))
+}
+
+/// Rewrites only `[focus.model]` and keeps its feature switches. A runtime that
+/// `FocusModel::usable` would refuse is an error and writes nothing.
+pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
+    use toml_edit::{DocumentMut, Item, Table};
+    let fail = |what: String| crate::ConfigError::Refused(what);
+    let mut doc = text
+        .parse::<DocumentMut>()
+        .map_err(|err| crate::ConfigError::parse(None, &err))?;
+    let (endpoint, model) = match choice {
+        ModelChoice::None => {
+            if let Some(focus) = doc.get_mut("focus").and_then(Item::as_table_mut) {
+                focus.remove("model");
+            }
+            return Ok(doc.to_string());
+        }
+        ModelChoice::System => (SYSTEM, None),
+        ModelChoice::Runtime { endpoint, model } => {
+            let named: FocusModel = toml::Value::Table(toml::Table::from_iter([
+                ("endpoint".to_owned(), toml::Value::from(endpoint.as_str())),
+                ("model".to_owned(), toml::Value::from(model.as_str())),
+            ]))
+            .try_into()
+            .map_err(|err: toml::de::Error| fail(err.to_string()))?;
+            match named.usable() {
+                Ok(_) => {}
+                Err(ModelProblem::NoEndpoint) => {
+                    return Err(fail("name the address the runtime listens on".to_owned()));
+                }
+                Err(ModelProblem::NoModel) => {
+                    return Err(fail("name the model the runtime serves".to_owned()));
+                }
+                Err(ModelProblem::Refused(refused)) => return Err(fail(refused.to_string())),
+            }
+            (endpoint.trim(), Some(model.trim()))
+        }
+    };
+    let focus = doc
+        .as_table_mut()
+        .entry("focus")
+        .or_insert_with(|| {
+            let mut table = Table::new();
+            table.set_implicit(true);
+            Item::Table(table)
+        })
+        .as_table_mut()
+        .ok_or_else(|| fail("[focus] is not a table, so Postio will not write to it".to_owned()))?;
+    let table = focus
+        .entry("model")
+        .or_insert_with(|| Item::Table(Table::new()))
+        .as_table_mut()
+        .ok_or_else(|| {
+            fail("[focus.model] is not a table, so Postio will not write to it".to_owned())
+        })?;
+    table.insert("endpoint", toml_edit::value(endpoint));
+    if let Some(model) = model {
+        table.insert("model", toml_edit::value(model));
+    }
+    Ok(doc.to_string())
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
 
     fn section(text: &str) -> FocusModel {
         toml::from_str(text).expect("a model section")
+    }
+
+    #[test]
+    fn hearing_voice_messages_is_off_until_it_is_switched_on() {
+        assert!(!section("endpoint = \"system\"").transcription);
+        assert!(section("transcription = true").transcription);
+
+        let none: crate::FocusConfig = toml::from_str("").expect("no section");
+        assert!(!none.transcription());
+        let on: crate::FocusConfig =
+            toml::from_str("[model]\ntranscription = true").expect("a section");
+        assert!(on.transcription());
     }
 
     #[test]
@@ -379,5 +495,97 @@ mod tests {
         assert_eq!(endpoint.log_target(), ("127.0.0.1".to_owned(), 11434));
         let socket = ModelEndpoint::parse("unix:/tmp/model.sock").expect("a socket");
         assert_eq!(socket.log_target(), ("unix:/tmp/model.sock".to_owned(), 0));
+    }
+
+    const SWITCHED: &str = "\
+[focus.model]
+endpoint = \"http://127.0.0.1:11434/v1\"
+model = \"llama\"
+needs_action = false
+digest_summary = true
+
+# kept
+[ui]
+theme = \"dark\"
+";
+
+    fn runtime(endpoint: &str, model: &str) -> ModelChoice {
+        ModelChoice::Runtime {
+            endpoint: endpoint.to_owned(),
+            model: model.to_owned(),
+        }
+    }
+
+    #[test]
+    fn the_choice_is_read_from_the_file_as_it_stands() {
+        assert_eq!(model_choice("").expect("empty"), ModelChoice::None);
+        assert_eq!(
+            model_choice(SWITCHED).expect("runtime"),
+            runtime("http://127.0.0.1:11434/v1", "llama")
+        );
+        assert_eq!(
+            model_choice("[focus.model]\nendpoint = \"system\"\n").expect("system"),
+            ModelChoice::System
+        );
+        assert!(model_choice("[focus.model\n").is_err());
+    }
+
+    #[test]
+    fn choosing_the_system_model_writes_the_endpoint_and_keeps_the_switches() {
+        let written = patch_model(SWITCHED, &ModelChoice::System).expect("patch");
+        assert!(written.contains("endpoint = \"system\""), "{written}");
+        assert!(written.contains("needs_action = false"), "{written}");
+        assert!(written.contains("# kept"), "{written}");
+        assert!(written.contains("theme = \"dark\""), "{written}");
+        assert_eq!(model_choice(&written).expect("read"), ModelChoice::System);
+    }
+
+    #[test]
+    fn text_recognition_survives_every_choice_but_none() {
+        let on = "[focus.model]\nendpoint = \"system\"\ntext_recognition = true\n";
+        assert_eq!(
+            patch_model(on, &runtime("http://localhost:8080/v1", "qwen")).expect("patch"),
+            "[focus.model]\nendpoint = \"http://localhost:8080/v1\"\ntext_recognition = true\nmodel = \"qwen\"\n"
+        );
+        assert_eq!(patch_model(on, &ModelChoice::System).expect("patch"), on);
+        assert_eq!(patch_model(on, &ModelChoice::None).expect("patch"), "");
+    }
+
+    #[test]
+    fn your_own_runtime_writes_both_fields_and_a_bad_one_writes_nothing() {
+        let written = patch_model("", &runtime("http://localhost:8080/v1", "qwen")).expect("patch");
+        assert_eq!(
+            model_choice(&written).expect("read"),
+            runtime("http://localhost:8080/v1", "qwen")
+        );
+        let refused = patch_model("", &runtime("http://model.example.com/v1", "qwen"))
+            .expect_err("another computer")
+            .to_string();
+        assert_eq!(
+            refused,
+            "the model must run on this computer: `model.example.com` is not this computer; use a \
+             loopback address (127.0.0.1 or [::1]), localhost, or a local socket"
+        );
+        let nameless = patch_model("", &runtime("http://localhost:8080/v1", " "))
+            .expect_err("no model")
+            .to_string();
+        assert_eq!(nameless, "name the model the runtime serves");
+        let nowhere = patch_model("", &runtime(" ", "qwen"))
+            .expect_err("no endpoint")
+            .to_string();
+        assert_eq!(nowhere, "name the address the runtime listens on");
+    }
+
+    #[test]
+    fn none_removes_only_the_model_table() {
+        let written = patch_model(SWITCHED, &ModelChoice::None).expect("patch");
+        assert!(!written.contains("focus.model"), "{written}");
+        assert!(!written.contains("needs_action"), "{written}");
+        assert!(written.contains("# kept") && written.contains("theme = \"dark\""));
+        assert_eq!(model_choice(&written).expect("read"), ModelChoice::None);
+        let other = "[focus]\nreading = \"pane\"\n\n[focus.model]\nendpoint = \"system\"\n";
+        let written = patch_model(other, &ModelChoice::None).expect("patch");
+        assert!(written.contains("reading = \"pane\""), "{written}");
+        assert!(!written.contains("system"), "{written}");
     }
 }
