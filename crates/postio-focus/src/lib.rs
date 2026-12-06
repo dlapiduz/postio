@@ -165,6 +165,9 @@ pub enum Input {
     ThreadMenuPick(CommandId),
     ForwardFormClicked(postio_model::ForwardForm),
     ComposerDraft(DraftEdit, Box<postio_model::Draft>),
+    SuggestReply {
+        draft: String,
+    },
     Outline(thread_menu::OutlineInput),
     ThreadBarChipClicked(u32),
     ThreadBarMoreClicked {
@@ -597,6 +600,9 @@ pub enum Intent {
     NewerMessages(Option<Vec<MessageId>>),
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
+    SuggestReplyWanted,
+    Suggestion(Option<Vec<String>>),
+    InsertSuggestion(Vec<String>),
     ComposerDraft(Box<postio_model::Draft>),
     ProposalsWaiting(Option<String>),
     ProposalReview(Option<Box<postio_ui::proposal::ReviewView>>),
@@ -784,6 +790,11 @@ pub enum Request {
     },
     DigestLikeThis {
         message: MessageId,
+        stamp: u64,
+    },
+    SuggestReply {
+        message: MessageId,
+        draft: String,
         stamp: u64,
     },
     DigestWaiting {
@@ -1084,6 +1095,10 @@ pub enum Reply {
         answer: Result<postio_client::protocol::DigestPreview, String>,
     },
     LikeThis {
+        stamp: u64,
+        answer: Result<Option<Vec<String>>, String>,
+    },
+    ReplySuggested {
         stamp: u64,
         answer: Result<Option<Vec<String>>, String>,
     },
@@ -1536,6 +1551,7 @@ impl FocusController {
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
+                | Reply::ReplySuggested { .. }
                 | Reply::RuleSaved { .. }
                 | Reply::DigestWaiting { .. }
                 | Reply::DigestRuleDeleted { .. }
@@ -1782,6 +1798,10 @@ impl FocusController {
             }
             Input::RulesPoint(index) => {
                 let steps = self.rules_point(index);
+                self.effects(steps)
+            }
+            Input::SuggestReply { draft } => {
+                let steps = self.suggestion_asked(draft);
                 self.effects(steps)
             }
             Input::EditRule { name } => {
@@ -2885,6 +2905,7 @@ impl FocusController {
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),
+            Reply::ReplySuggested { stamp, answer } => self.suggestion_reply(stamp, answer),
             reply @ (Reply::DigestWaiting { .. } | Reply::DigestRuleDeleted { .. }) => {
                 self.rules_reply(reply)
             }

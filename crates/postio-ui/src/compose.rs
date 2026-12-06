@@ -25,6 +25,11 @@ mod tests {
     }
 }
 
+pub const SUGGEST_NEEDS_A_MODEL: &str =
+    "A suggested reply needs a model: turn reply_suggestion on under [focus.model] in config.toml";
+
+pub const NO_SUGGESTION: &str = "No suggestion for this one";
+
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";
 
 pub const NOT_ATTACHED_YET: &str = "Not attached yet";

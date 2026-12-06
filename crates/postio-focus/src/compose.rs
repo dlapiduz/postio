@@ -74,6 +74,9 @@ pub(crate) struct Compose {
     begun: u64,
     timers: u64,
     ending: Vec<u64>,
+    replying: Option<MessageId>,
+    suggesting: Option<u64>,
+    suggestion: Option<Vec<String>>,
     no_account: bool,
     pub(crate) popped: bool,
 }
@@ -144,6 +147,9 @@ impl FocusController {
     }
 
     pub(crate) fn composer_command(&mut self, id: CommandId, rows: &dyn Rows) -> Vec<Step> {
+        if id == CommandId::Back && self.compose.suggestion.is_some() {
+            return self.suggestion_dismissed();
+        }
         if id == CommandId::Back {
             self.surfaces.dismiss(SurfaceKind::Composer);
             let mut steps = vec![Step::Show(Intent::CloseSurface(SurfaceKind::Composer))];
@@ -157,6 +163,9 @@ impl FocusController {
             CommandId::ForwardWhat1 => return self.forward_form_chosen(ForwardForm::This),
             CommandId::ForwardWhat2 => return self.forward_form_chosen(ForwardForm::Thread),
             CommandId::ForwardWhat3 => return self.forward_form_chosen(ForwardForm::Attachments),
+            CommandId::SuggestReply => return self.suggestion_wanted(),
+            CommandId::UseSuggestion => return self.suggestion_used(),
+            CommandId::DismissSuggestion => return self.suggestion_dismissed(),
             CommandId::ReplyToLatest => return self.reply_to_latest_asked(),
             CommandId::ShowNewer => return self.show_newer_toggled(),
             CommandId::ExpandQuoted => return self.quoted_toggled(),
@@ -175,6 +184,9 @@ impl FocusController {
                     | CommandId::ForwardWhat3
                     | CommandId::ShowNewer
                     | CommandId::ExpandQuoted
+                    | CommandId::SuggestReply
+                    | CommandId::UseSuggestion
+                    | CommandId::DismissSuggestion
             )
     }
 
@@ -252,6 +264,9 @@ impl FocusController {
                 .opened(SurfaceKind::Composer, self.policy.caps.stacking),
         );
         self.begin_composition();
+        if matches!(kind, ComposerKind::Reply | ComposerKind::ReplyAll) {
+            self.compose.replying = message;
+        }
         steps.push(Step::Show(Intent::Composer { kind, message }));
         if let Some(message) = message {
             match kind {
@@ -518,6 +533,9 @@ impl FocusController {
 
     fn begin_composition(&mut self) {
         self.compose.thread = ThreadCompose::default();
+        self.compose.replying = None;
+        self.compose.suggesting = None;
+        self.compose.suggestion = None;
         self.compose.begun += 1;
         self.compose.open = Some(Composition {
             number: self.compose.begun,
@@ -527,6 +545,8 @@ impl FocusController {
     }
 
     fn end_composition(&mut self) -> Vec<Step> {
+        self.compose.suggesting = None;
+        self.compose.suggestion = None;
         let Some(ending) = self.compose.open.take() else {
             return Vec::new();
         };
@@ -642,5 +662,80 @@ impl FocusController {
                 kind: ToastKind::Notice,
             })],
         }
+    }
+}
+
+impl FocusController {
+    fn suggestion_wanted(&mut self) -> Vec<Step> {
+        if self.compose.replying.is_none() {
+            return Vec::new();
+        }
+        if self
+            .states
+            .config
+            .model_for(postio_config::model::ModelFeature::ReplySuggestion)
+            .is_none()
+        {
+            return vec![Step::Show(Intent::Toast {
+                text: words::SUGGEST_NEEDS_A_MODEL.to_owned(),
+                kind: ToastKind::Notice,
+            })];
+        }
+        vec![Step::Show(Intent::SuggestReplyWanted)]
+    }
+
+    pub(crate) fn suggestion_asked(&mut self, draft: String) -> Vec<Step> {
+        let Some(message) = self.compose.replying else {
+            return Vec::new();
+        };
+        let stamp = self.stamp();
+        self.compose.suggesting = Some(stamp);
+        vec![Step::Ask(Request::SuggestReply {
+            message,
+            draft,
+            stamp,
+        })]
+    }
+
+    pub(crate) fn suggestion_reply(
+        &mut self,
+        stamp: u64,
+        answer: Result<Option<Vec<String>>, String>,
+    ) -> Vec<Step> {
+        if self.compose.suggesting != Some(stamp) {
+            return Vec::new();
+        }
+        self.compose.suggesting = None;
+        let notice = |text: String| {
+            vec![Step::Show(Intent::Toast {
+                text,
+                kind: ToastKind::Notice,
+            })]
+        };
+        match answer {
+            Ok(Some(paragraphs)) => {
+                self.compose.suggestion = Some(paragraphs.clone());
+                vec![Step::Show(Intent::Suggestion(Some(paragraphs)))]
+            }
+            Ok(None) => notice(words::NO_SUGGESTION.to_owned()),
+            Err(error) => notice(error),
+        }
+    }
+
+    fn suggestion_used(&mut self) -> Vec<Step> {
+        let Some(paragraphs) = self.compose.suggestion.take() else {
+            return Vec::new();
+        };
+        vec![
+            Step::Show(Intent::InsertSuggestion(paragraphs)),
+            Step::Show(Intent::Suggestion(None)),
+        ]
+    }
+
+    fn suggestion_dismissed(&mut self) -> Vec<Step> {
+        if self.compose.suggestion.take().is_none() {
+            return Vec::new();
+        }
+        vec![Step::Show(Intent::Suggestion(None))]
     }
 }

@@ -781,3 +781,206 @@ fn on_the_mac_pop_out_leaves_the_composer_where_it_is() {
     );
     assert_eq!(focus.key_context(), KeyContext::Composer);
 }
+
+const WORDED: &str =
+    "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+fn replying(model: &str) -> (FocusController, List) {
+    let rows = List::received(2);
+    let mut focus = mac();
+    let config = postio_config::Config::from_toml_str(model)
+        .expect("a config")
+        .focus;
+    let _ = focus.handle(Input::Config(config));
+    landed(&mut focus, &rows);
+    let _ = run(&mut focus, CommandId::Reply, &rows);
+    (focus, rows)
+}
+
+fn suggested(effects: &[Effect]) -> Vec<Option<Vec<String>>> {
+    shown(effects)
+        .into_iter()
+        .filter_map(|intent| match intent {
+            Intent::Suggestion(paragraphs) => Some(paragraphs),
+            _ => None,
+        })
+        .collect()
+}
+
+fn the_ask(effects: &[Effect]) -> Request {
+    let mut asks = asked(effects);
+    assert_eq!(asks.len(), 1, "one ask: {asks:?}");
+    asks.remove(0).1
+}
+
+fn offered(focus: &mut FocusController, rows: &List) -> Vec<Effect> {
+    let _ = run(focus, CommandId::SuggestReply, rows);
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: "Sounds good.".to_owned(),
+        },
+        rows,
+    );
+    let Request::SuggestReply { stamp, .. } = the_ask(&effects) else {
+        panic!("asked for something else");
+    };
+    focus.handle_on(
+        Input::Reply(
+            asked(&effects)[0].0,
+            Reply::ReplySuggested {
+                stamp,
+                answer: Ok(Some(vec!["Yes.".to_owned(), "Friday.".to_owned()])),
+            },
+        ),
+        rows,
+    )
+}
+
+#[test]
+fn mod_j_in_a_reply_wants_the_draft_and_then_asks_about_that_message() {
+    let (mut focus, rows) = replying(WORDED);
+
+    let wanted = run(&mut focus, CommandId::SuggestReply, &rows);
+    assert!(asked(&wanted).is_empty(), "the draft comes first");
+    assert!(shown(&wanted).contains(&Intent::SuggestReplyWanted));
+
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: "Sounds good.".to_owned(),
+        },
+        &rows,
+    );
+    assert!(matches!(
+        the_ask(&effects),
+        Request::SuggestReply { message, draft, .. }
+            if message == MessageId::new(100) && draft == "Sounds good."
+    ));
+}
+
+#[test]
+fn without_a_model_or_with_the_switch_off_it_says_so_and_asks_nothing() {
+    for config in ["", &format!("{WORDED}reply_suggestion = false\n")] {
+        let (mut focus, rows) = replying(config);
+        let effects = run(&mut focus, CommandId::SuggestReply, &rows);
+        assert!(asked(&effects).is_empty());
+        assert!(!shown(&effects).contains(&Intent::SuggestReplyWanted));
+        assert_eq!(
+            toasts(&effects),
+            vec![(
+                postio_ui::compose::SUGGEST_NEEDS_A_MODEL.to_owned(),
+                ToastKind::Notice
+            )]
+        );
+    }
+}
+
+#[test]
+fn a_new_message_has_nothing_to_reply_to_so_mod_j_does_nothing() {
+    let rows = List::received(2);
+    let mut focus = mac();
+    let _ = focus.handle(Input::Config(
+        postio_config::Config::from_toml_str(WORDED).unwrap().focus,
+    ));
+    let _ = composing(&mut focus, &rows);
+    let effects = run(&mut focus, CommandId::SuggestReply, &rows);
+    assert!(asked(&effects).is_empty() && !shown(&effects).contains(&Intent::SuggestReplyWanted));
+}
+
+#[test]
+fn the_answer_is_shown_beside_the_draft_and_tab_takes_it_in_one_step() {
+    let (mut focus, rows) = replying(WORDED);
+    let effects = offered(&mut focus, &rows);
+    assert_eq!(
+        suggested(&effects),
+        vec![Some(vec!["Yes.".to_owned(), "Friday.".to_owned()])]
+    );
+
+    let used = run(&mut focus, CommandId::UseSuggestion, &rows);
+    assert_eq!(
+        shown(&used),
+        vec![
+            Intent::InsertSuggestion(vec!["Yes.".to_owned(), "Friday.".to_owned()]),
+            Intent::Suggestion(None),
+        ]
+    );
+    assert!(
+        shown(&run(&mut focus, CommandId::UseSuggestion, &rows)).is_empty(),
+        "nothing left to use"
+    );
+}
+
+#[test]
+fn escape_while_one_is_shown_dismisses_it_and_keeps_the_composer_open() {
+    let (mut focus, rows) = replying(WORDED);
+    let _ = offered(&mut focus, &rows);
+
+    let effects = run(&mut focus, CommandId::Back, &rows);
+    assert_eq!(shown(&effects), vec![Intent::Suggestion(None)]);
+    assert_eq!(focus.key_context(), KeyContext::Composer, "still writing");
+
+    let again = run(&mut focus, CommandId::Back, &rows);
+    assert!(
+        shown(&again).contains(&Intent::CloseSurface(SurfaceKind::Composer)),
+        "the next Esc is the composer's own"
+    );
+}
+
+#[test]
+fn no_suggestion_and_a_failure_each_say_so_and_leave_the_draft_alone() {
+    for (answer, said) in [
+        (Ok(None), postio_ui::compose::NO_SUGGESTION.to_owned()),
+        (
+            Err("the model is down".to_owned()),
+            "the model is down".to_owned(),
+        ),
+    ] {
+        let (mut focus, rows) = replying(WORDED);
+        let _ = run(&mut focus, CommandId::SuggestReply, &rows);
+        let effects = focus.handle_on(
+            Input::SuggestReply {
+                draft: String::new(),
+            },
+            &rows,
+        );
+        let Request::SuggestReply { stamp, .. } = the_ask(&effects) else {
+            panic!()
+        };
+        let effects = focus.handle_on(
+            Input::Reply(
+                asked(&effects)[0].0,
+                Reply::ReplySuggested { stamp, answer },
+            ),
+            &rows,
+        );
+        assert_eq!(toasts(&effects), vec![(said, ToastKind::Notice)]);
+        assert!(suggested(&effects).is_empty());
+    }
+}
+
+#[test]
+fn an_answer_for_a_composition_that_has_ended_is_dropped() {
+    let (mut focus, rows) = replying(WORDED);
+    let _ = run(&mut focus, CommandId::SuggestReply, &rows);
+    let effects = focus.handle_on(
+        Input::SuggestReply {
+            draft: String::new(),
+        },
+        &rows,
+    );
+    let (ticket, Request::SuggestReply { stamp, .. }) = asked(&effects).remove(0) else {
+        panic!()
+    };
+    let _ = run(&mut focus, CommandId::Back, &rows);
+
+    let late = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ReplySuggested {
+                stamp,
+                answer: Ok(Some(vec!["Too late.".to_owned()])),
+            },
+        ),
+        &rows,
+    );
+    assert!(suggested(&late).is_empty() && toasts(&late).is_empty());
+}

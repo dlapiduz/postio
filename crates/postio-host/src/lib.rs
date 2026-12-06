@@ -1927,6 +1927,9 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::SuggestReply { message, draft } => focus::suggest_reply(self, message, draft)
+                .await
+                .map_or_else(Resp::Failed, Resp::SuggestReply),
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),

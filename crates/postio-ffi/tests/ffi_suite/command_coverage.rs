@@ -13,6 +13,9 @@ const KNOWN_ORPHANS: &[(CommandId, &str)] = &[
         "specs/009-focus-macos M4 (the reading pane beside the list comes after parity)",
     ),
     (CommandId::DigestLikeThis, "specs/009-focus-macos T115"),
+    (CommandId::SuggestReply, "specs/018-ai-assistance T033"),
+    (CommandId::UseSuggestion, "specs/018-ai-assistance T033"),
+    (CommandId::DismissSuggestion, "specs/018-ai-assistance T033"),
     (
         CommandId::ContactsToggleEveryone,
         "specs/011-focus-contacts",

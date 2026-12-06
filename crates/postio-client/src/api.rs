@@ -226,6 +226,7 @@ impl Req {
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::SuggestReply { .. } => "SuggestReply",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2115,6 +2116,19 @@ impl Client {
             Req::DigestLikeThis(message),
             "a rule for mail like this",
             only!(Resp::DigestLikeThis),
+        )
+        .await
+    }
+
+    pub async fn suggest_reply(
+        &self,
+        message: MessageId,
+        draft: String,
+    ) -> Result<Option<Vec<String>>, StoreError> {
+        self.read(
+            Req::SuggestReply { message, draft },
+            "a suggested reply",
+            only!(Resp::SuggestReply),
         )
         .await
     }

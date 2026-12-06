@@ -472,6 +472,11 @@ pub enum Req {
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
+    /// `None` when no model with `reply_suggestion` on is configured, or it offers none.
+    SuggestReply {
+        message: MessageId,
+        draft: String,
+    },
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -678,6 +683,7 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
+    SuggestReply(Option<Vec<String>>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),

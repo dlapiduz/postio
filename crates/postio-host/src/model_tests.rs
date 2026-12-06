@@ -734,3 +734,59 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         "the query was embedded once and then remembered"
     );
 }
+
+fn suggesting(on: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\nreply_suggestion = {on}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn a_suggested_reply_is_asked_of_the_thread_and_the_draft_and_comes_back_as_paragraphs() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"reply":"Yes, I will approve it.\n\nExpect it on Friday."}"#,
+    ));
+    focus_with(&world, suggesting(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let paragraphs = world
+        .rt
+        .block_on(client.suggest_reply(question, "Sounds".to_owned()))
+        .expect("a read")
+        .expect("a suggestion");
+
+    assert_eq!(
+        paragraphs,
+        ["Yes, I will approve it.", "Expect it on Friday."]
+    );
+    let requests = runtime.requests();
+    assert_eq!(requests.len(), 1);
+    let data = requests[0].data();
+    assert!(data.contains(APPROVE) && data.contains("Sounds"), "{data}");
+}
+
+#[test]
+fn with_the_switch_off_a_suggested_reply_is_none_and_nothing_connects() {
+    let world = World::new();
+    let question = letter_from_tove(&world, saturday_noon(), APPROVE, |_| {});
+    let runtime = FakeRuntime::always(Reply::content(r#"{"reply":"Yes."}"#));
+    focus_with(&world, suggesting(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let answer = world
+        .rt
+        .block_on(client.suggest_reply(question, String::new()))
+        .expect("a read");
+
+    assert_eq!(answer, None);
+    assert_eq!(runtime.connections(), 0);
+}
