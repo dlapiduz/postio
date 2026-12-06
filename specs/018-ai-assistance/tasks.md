@@ -79,9 +79,9 @@ maintainer's decision (FR-071).
 
 - [x] T012 `postio-ai`: `ThreadSummariser` and R2's schema, on the
   summariser's verified references, with "Asked of you" as byte-exact spans.
-- [ ] T013 `postio-storage`: `thread_summaries`, by thread, newest message
+- [x] T013 `postio-storage`: `thread_summaries`, by thread, newest message
   and model, deleted with its switch.
-- [ ] T014 `postio-config`: `thread_summary` (on); per-account overrides
+- [x] T014 `postio-config`: `thread_summary` (on); per-account overrides
   (FR-005).
 - [ ] T015 `postio-core`, `postio-focus`: `summarise_thread` (`S`) and
   `show_model_input`, each `requires` its switch; storyboards seen red.

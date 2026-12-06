@@ -836,7 +836,7 @@ CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
     },
     Migration {
         from: stamp(0xabc1_c795),
-        to: FINGERPRINT,
+        to: stamp(0xce57_7a68),
         statements: "
 CREATE TABLE orders (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -861,6 +861,19 @@ CREATE TABLE order_events (
     number_end    INTEGER
 );
 CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
+",
+    },
+    Migration {
+        from: stamp(0xce57_7a68),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
+);
 ",
     },
 ];
@@ -1971,6 +1984,14 @@ CREATE TABLE thread_splits (
     rfc_message_id TEXT    NOT NULL,
     split_at       INTEGER NOT NULL,
     PRIMARY KEY (account_id, rfc_message_id)
+);
+
+CREATE TABLE thread_summaries (
+    thread_id         INTEGER PRIMARY KEY REFERENCES threads(id) ON DELETE CASCADE,
+    newest_message_id INTEGER NOT NULL,
+    model             TEXT    NOT NULL,
+    statements        TEXT    NOT NULL,
+    written_at        INTEGER NOT NULL
 );
 
 CREATE TABLE threads (
