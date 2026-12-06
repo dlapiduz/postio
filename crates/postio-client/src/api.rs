@@ -225,6 +225,8 @@ impl Req {
             Req::Surfaced => "Surfaced",
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
+            Req::EmbeddingProgress => "EmbeddingProgress",
+            Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
@@ -2152,6 +2154,29 @@ impl Client {
             Req::DigestSummary(delivery),
             "a digest's summary",
             only!(Resp::DigestSummary),
+        )
+        .await
+    }
+
+    pub async fn earlier_about(
+        &self,
+        message: MessageId,
+    ) -> Result<Vec<MessageSummary>, StoreError> {
+        self.read(
+            Req::EarlierAbout(message),
+            "the threads nearest a message",
+            only!(Resp::Rows),
+        )
+        .await
+    }
+
+    pub async fn embedding_progress(
+        &self,
+    ) -> Result<postio_model::embedding::EmbeddingProgress, StoreError> {
+        self.read(
+            Req::EmbeddingProgress,
+            "the embedding progress",
+            only!(Resp::EmbeddingProgress),
         )
         .await
     }
