@@ -27,6 +27,10 @@ pub struct FocusModel {
     #[serde(default = "crate::yes")]
     pub like_this: bool,
     #[serde(default)]
+    pub semantic_search: bool,
+    #[serde(default)]
+    pub embedding_model: String,
+    #[serde(default)]
     pub text_recognition: bool,
     #[serde(default = "crate::yes")]
     pub rules_from_words: bool,
@@ -65,6 +69,19 @@ impl FocusModel {
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
             ModelFeature::RulesFromWords => self.rules_from_words,
+        }
+    }
+
+    /// A background feature, so it stays off until switched on (D1). The Mac's own embedder is the
+    /// app's, so `system` names none here.
+    pub fn embedding(&self) -> Option<(ModelEndpoint, &str)> {
+        if !self.semantic_search {
+            return None;
+        }
+        let model = self.embedding_model.trim();
+        match self.usable().ok()? {
+            ModelSource::Runtime { endpoint, .. } if !model.is_empty() => Some((endpoint, model)),
+            _ => None,
         }
     }
 

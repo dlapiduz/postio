@@ -836,7 +836,7 @@ CREATE INDEX idx_filing_waits_due ON filing_waits (due_at);
     },
     Migration {
         from: stamp(0xabc1_c795),
-        to: FINGERPRINT,
+        to: stamp(0xce57_7a68),
         statements: "
 CREATE TABLE orders (
     id            INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -861,6 +861,17 @@ CREATE TABLE order_events (
     number_end    INTEGER
 );
 CREATE INDEX idx_order_events_latest ON order_events (order_id, sent_at DESC, message_id DESC);
+",
+    },
+    Migration {
+        from: stamp(0xce57_7a68),
+        to: FINGERPRINT,
+        statements: "
+CREATE TABLE message_embeddings (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    model       TEXT NOT NULL,
+    embedding   BLOB NOT NULL
+);
 ",
     },
 ];
@@ -1593,6 +1604,15 @@ CREATE TABLE markers (
     dismissed_at     INTEGER,
     -- An update moved the event the person had answered: where it was.
     moved_from       INTEGER
+);
+
+-- What the person's embedding model made of a message, as `vector8`
+-- (specs/018-ai-assistance R3). Deleted with the switch or when the model
+-- changes, so every row is of the model the settings name.
+CREATE TABLE message_embeddings (
+    message_id  INTEGER PRIMARY KEY REFERENCES messages(id) ON DELETE CASCADE,
+    model       TEXT NOT NULL,
+    embedding   BLOB NOT NULL
 );
 
 CREATE TABLE message_labels (

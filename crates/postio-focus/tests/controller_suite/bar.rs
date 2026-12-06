@@ -3054,3 +3054,38 @@ fn a_save_writes_the_search_pinned_and_answers_with_every_pinned_one() {
     assert!(written.contains("theme = \"dark\""), "{written}");
     assert!(written.contains("from:ada"), "{written}");
 }
+
+#[test]
+fn the_dropdown_asks_its_search_again_when_the_querys_meaning_is_ready() {
+    let rows = List::of(3);
+    let mut focus = mac();
+    let _ = bar_open(&mut focus, CommandId::Search, &rows);
+    let effects = typed(&mut focus, "lease renewal", &rows);
+    let query = asked(&effects)
+        .into_iter()
+        .find_map(|request| match request {
+            Request::Conversations { query, .. } => Some(query),
+            _ => None,
+        })
+        .expect("the dropdown searched");
+
+    let elsewhere = focus.handle(Input::Event(postio_core::Event::SearchRefined {
+        query: "another query".to_owned(),
+    }));
+    assert!(
+        !asked(&elsewhere)
+            .iter()
+            .any(|request| matches!(request, Request::Conversations { .. })),
+        "a refinement of some other query changes nothing"
+    );
+
+    let again = focus.handle(Input::Event(postio_core::Event::SearchRefined {
+        query: query.input().to_owned(),
+    }));
+    assert!(
+        asked(&again)
+            .iter()
+            .any(|request| matches!(request, Request::Conversations { .. })),
+        "the same search is asked again: {again:?}"
+    );
+}
