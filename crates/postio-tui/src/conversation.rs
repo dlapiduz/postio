@@ -26,6 +26,7 @@ pub struct Member {
     /// Ordinary mail has none (#1928).
     pub warning: Option<SafeText>,
     pub mark: Option<postio_ui::reader::authenticity::Mark>,
+    pub asked: Option<SafeText>,
 }
 
 impl Member {
@@ -46,6 +47,7 @@ impl Member {
             cc: Vec::new(),
             warning: None,
             mark: None,
+            asked: None,
         }
     }
 
