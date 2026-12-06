@@ -34,6 +34,12 @@ pub struct FocusModel {
     pub embedding_model: String,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default = "crate::yes")]
+    pub rules_from_words: bool,
+    #[serde(default = "crate::yes")]
+    pub event_from_prose: bool,
+    #[serde(default = "crate::yes")]
+    pub contact_from_signature: bool,
     #[serde(default)]
     pub follow_ups: bool,
     #[serde(default)]
@@ -53,6 +59,9 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    RulesFromWords,
+    EventFromProse,
+    ContactFromSignature,
     AttachmentSummary,
     Filing,
     FollowUps,
@@ -61,10 +70,13 @@ pub enum ModelFeature {
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 5] = [
+    pub const ALL: [ModelFeature; 8] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::RulesFromWords,
+        ModelFeature::EventFromProse,
+        ModelFeature::ContactFromSignature,
         ModelFeature::AttachmentSummary,
         ModelFeature::Filing,
     ];
@@ -90,6 +102,9 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::RulesFromWords => self.rules_from_words,
+            ModelFeature::EventFromProse => self.event_from_prose,
+            ModelFeature::ContactFromSignature => self.contact_from_signature,
             ModelFeature::FollowUps => self.follow_ups,
             ModelFeature::ScamWarnings => self.scam_warnings,
             ModelFeature::Gist => self.gist,

@@ -18,6 +18,9 @@ pub(crate) fn recorded_as(feature: ModelFeature) -> Option<&'static str> {
         ModelFeature::DigestSummary
         | ModelFeature::LikeThis
         | ModelFeature::AttachmentSummary
+        | ModelFeature::RulesFromWords
+        | ModelFeature::EventFromProse
+        | ModelFeature::ContactFromSignature
         | ModelFeature::Gist => None,
     }
 }

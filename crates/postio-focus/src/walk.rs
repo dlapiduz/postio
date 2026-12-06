@@ -691,6 +691,7 @@ impl FocusController {
         };
         let (row, (index, total)) = (walk.row, walk.place);
         self.surfaces.show(message);
+        let dropped_offer = self.offers.clear();
         // The row the window came from stays the cursor's: it is not a
         // different message to follow.
         self.opened_from = Some((row, message));
@@ -701,6 +702,9 @@ impl FocusController {
             host: Host::Own,
         })];
         steps.extend(self.walk_intents());
+        if dropped_offer {
+            steps.push(Step::Show(Intent::Offer(None)));
+        }
         if let Some(banner) = banner {
             steps.push(Step::Show(Intent::NewReply(banner)));
         }

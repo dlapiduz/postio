@@ -55,3 +55,6 @@ postio-demo.workspace = true
 tempfile = { workspace = true }
 turso = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time"] }
+
+[features]
+storyboard-model = ["postio-ai/test-support"]

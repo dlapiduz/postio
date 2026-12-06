@@ -408,9 +408,10 @@ impl crate::window::FocusWindow {
             });
             let for_take_back = client.clone();
             let runtime = self.imp().runtime.borrow().clone();
+            let client_for_words = client.clone();
+            let runtime_for_words = runtime.clone();
             let settings = Settings::new(client, outside);
-            // A person's pin or marker is theirs, not the buffer's: the host takes it back, and the
-            // window hears of it as of any change.
+            // A person's pin or marker is theirs, not the buffer's: the host takes it back.
             settings.panel().connect_contact_take_back(move |undo| {
                 let client = for_take_back.clone();
                 let (entry, kind) = match undo {
@@ -428,6 +429,52 @@ impl crate::window::FocusWindow {
                     }
                 });
             });
+            let for_words = client_for_words;
+            let words_runtime = runtime_for_words;
+            settings
+                .panel()
+                .connect_rules_in_words(postio_widgets::settings::RulesInWords {
+                    ask: Box::new({
+                        let client = for_words.clone();
+                        let runtime = words_runtime.clone();
+                        move |sentence, shown| {
+                            let Some(runtime) = runtime.clone() else {
+                                shown(Err(postio_ui::filtering::WORDS_NEEDS_A_MODEL.to_owned()));
+                                return;
+                            };
+                            let client = client.clone();
+                            let (sender, receiver) = async_channel::bounded(1);
+                            runtime.spawn(async move {
+                                let proposal = client.rules_from_words(&sentence).await;
+                                let _ = sender
+                                    .send(proposal.map_err(|error| error.to_string()))
+                                    .await;
+                            });
+                            glib::spawn_future_local(async move {
+                                // POSTIO-GLIB-SAFE: a channel receive.
+                                if let Ok(proposal) = receiver.recv().await {
+                                    shown(proposal);
+                                }
+                            });
+                        }
+                    }),
+                    save: Box::new(move |rules, saving| {
+                        let client = for_words.clone();
+                        let Some(runtime) = words_runtime.clone() else {
+                            return;
+                        };
+                        runtime.spawn(async move {
+                            let done = if saving {
+                                client.save_filter_rules(rules).await
+                            } else {
+                                client.unsave_filter_rules(rules).await
+                            };
+                            if let Err(error) = done {
+                                tracing::warn!(%error, "could not write filter rules");
+                            }
+                        });
+                    }),
+                });
             settings.panel().connect_command({
                 let window = self.downgrade();
                 move |id| {

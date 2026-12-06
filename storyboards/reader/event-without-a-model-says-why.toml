@@ -1,0 +1,17 @@
+# `E` and `P` with no model running say what is needed and where to set it,
+# and ask nothing (spec 018 FR-068; the privacy rule that nothing leaves the
+# machine unasked).
+source = { kind = "design", ref = "specs/018-ai-assistance US12" }
+apps   = ["focus"]
+
+[[step]]
+command = "open_message"
+settle  = { until = { view = "reader" } }
+check   = { view = "reader", app.focus.reader.offer = "" }
+expect  = "The message is open and nothing is offered on it."
+
+[[step]]
+command = "event_from_message"
+settle  = { watch_ms = 600 }
+check   = { view = "reader", app.focus.reader.offer = "", notice.text = "This needs a model running on this computer. Set one under [focus.model] in the config file." }
+expect  = "A toast says this needs a model running on this computer and names the config section to set it in. No notice is on the message."

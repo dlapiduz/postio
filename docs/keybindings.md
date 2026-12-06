@@ -257,6 +257,9 @@ command from inside a text field.
 | `alt+s` | Use the subject instead | Capture sheet |  | `capture_use_subject` |
 | `ctrl+Return` or `alt+Return` | Add to the vault | Capture sheet |  | `capture_write` |
 | `L` | Digest mail like this | List |  | `digest_like_this` |
+| `E` | Event from this message | Reader (not the terminal) |  | `event_from_message` |
+| `P` | Contact from this signature | Reader (not the terminal) |  | `contact_from_signature` |
+| `Return` | Add what the notice offers | Reader (not the terminal) | Undoable | `accept_offer` |
 | `g c` | Contacts | List, thread, reader, search, folder list, calendar, calendar window (not the terminal) |  | `open_contacts` |
 | `i` | Contact popover | List, thread, reader, search results (not the terminal) |  | `contact_popover` |
 | `ctrl+i` | Open card |  (not the terminal) |  | `contact_open_card` |
