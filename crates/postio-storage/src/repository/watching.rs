@@ -156,6 +156,22 @@ impl<'a> WatchRepository<'a> {
         Ok(())
     }
 
+    /// Gone with the switch, so no row reads a line the person turned off. Returns how many went.
+    pub async fn forget_gists(&self) -> Result<u64> {
+        sql::execute(self.connection, "DELETE FROM message_gists", ()).await
+    }
+
+    pub async fn any_gist(&self) -> Result<bool> {
+        let found: Option<i64> = sql::first(
+            self.connection,
+            "SELECT message_id FROM message_gists LIMIT 1",
+            (),
+            |row| row.col(0),
+        )
+        .await?;
+        Ok(found.is_some())
+    }
+
     pub async fn gist(&self, message: MessageId) -> Result<Option<String>> {
         sql::first(
             self.connection,

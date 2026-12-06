@@ -15,12 +15,6 @@ use postio_storage::{Store, WritePriority};
 use super::model::Models;
 use crate::Inner;
 
-const WATCHED: [ModelFeature; 3] = [
-    ModelFeature::FollowUps,
-    ModelFeature::ScamWarnings,
-    ModelFeature::Gist,
-];
-
 const BATCH: u32 = 8;
 
 const REACH: jiff::SignedDuration = jiff::SignedDuration::from_hours(24 * 30);
@@ -33,12 +27,6 @@ pub(crate) fn watch_in_background(
     config: &FocusConfig,
     busy: &Arc<AtomicBool>,
 ) {
-    if !WATCHED
-        .iter()
-        .any(|feature| models.client(config, *feature).is_some())
-    {
-        return;
-    }
     if busy.swap(true, Ordering::AcqRel) {
         return;
     }
@@ -70,6 +58,9 @@ async fn watch_owed(
         (Watch::Gist, ModelFeature::Gist),
     ] {
         let Some(client) = models.client(config, feature) else {
+            if watch == Watch::Gist {
+                forget_gists(database).await?;
+            }
             continue;
         };
         let asking = Asking {
@@ -99,6 +90,22 @@ async fn watch_owed(
         }
     }
     Ok(kept)
+}
+
+async fn forget_gists(database: &Store) -> Result<(), postio_storage::Error> {
+    let any = {
+        let reader = database.read().await?;
+        WatchRepository::new(&reader).any_gist().await?
+    };
+    if any {
+        let connection = database.connect_background().await?;
+        let _permit = connection
+            .write_gate()
+            .acquire(WritePriority::Background)
+            .await;
+        WatchRepository::new(&connection).forget_gists().await?;
+    }
+    Ok(())
 }
 
 struct Asking {

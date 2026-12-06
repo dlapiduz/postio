@@ -1158,6 +1158,45 @@ fn a_long_message_gets_its_gist_and_a_short_one_is_not_asked() {
         eventually(&world, || gist_of(&world, message)).as_str(),
         "The venue is booked."
     );
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    let row = |id| {
+        use postio_model::listing::MailStore as _;
+        world
+            .rt
+            .block_on(client.message_rows(vec![id]))
+            .expect("rows")[0]
+            .preview
+            .clone()
+    };
+    assert_eq!(
+        row(message).as_deref(),
+        Some("The venue is booked."),
+        "the gist stands where the snippet did"
+    );
+    assert_ne!(row(short).as_deref(), Some("The venue is booked."));
     assert_eq!(gist_of(&world, short), None);
     assert_eq!(runtime.requests().len(), 1, "a short message is never sent");
+}
+
+#[test]
+fn switching_the_gist_off_takes_the_lines_away() {
+    let world = World::new();
+    let passage = "The venue is booked for Friday and the rooms are paid.";
+    let long = format!("Hi,\n\n{passage} {}\n", "More about the plans. ".repeat(40));
+    let message = received_from(&world, "bram@example.org", &long);
+    let runtime = FakeRuntime::always(Reply::content(format!(
+        r#"{{"gist":"The venue is booked.","quote":"{passage}"}}"#
+    )));
+    focus_with(&world, following_up("gist = true"), &runtime);
+    eventually(&world, || gist_of(&world, message));
+
+    let off = FakeRuntime::refusing();
+    world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(following_up("gist = false"))
+            .with_model_transport(Arc::new(off)),
+    );
+    eventually(&world, || gist_of(&world, message).is_none().then_some(()));
 }
