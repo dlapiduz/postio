@@ -1,0 +1,14 @@
+# Settings' Model section when the person's corrections have stopped the
+# model filing (spec 018 US8 scenario 4, T029): the `filing` switch in
+# [focus.model] is on, and they restored most of what the model filed since
+# it came on, so the pane says why nothing is being filed and how to start
+# it again. The pane has no control for the switch: it is a line in the config.
+source = { kind = "design", ref = "none" }
+apps   = ["focus"]
+preset = "settings/model-filing-stopped"
+
+[[step]]
+id     = "opened"
+wait   = { ms = 100 }
+check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Model" }
+expect = "Settings is open on Model with Your own runtime chosen and its endpoint and model name shown. Under them, as a plain sentence in the pane's own voice and not an error banner, a line says: Filing by the model stopped because you corrected its filing. Turn Filing off and on to start it again."
