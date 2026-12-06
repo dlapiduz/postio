@@ -202,9 +202,8 @@ const ENTRIES: &[Entry] = &[
         path: "focus.filtering",
         kind: "boolean",
         default: "true",
-        description: "Focus files spam and automated updates away as they arrive, each \
-                       with its reason and one key from restored. `false` stops filing new \
-                       mail away; what is already filtered stays where it is.",
+        description: "Focus files spam and automated updates away as they arrive. `false` \
+                       stops filing new mail; what is filtered stays.",
     },
     Entry {
         path: "focus.reading",
@@ -220,7 +219,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"archive\"",
         description: "What the notice after you unsubscribe (M) offers to do with the mail \
                        that list already sent: `archive` or `delete`. Either is one undoable \
-                       action, and nothing moves unless you press the notice's button.",
+                       action, run only when you press the notice's button.",
     },
     Entry {
         path: "focus.filter.never",
@@ -312,6 +311,12 @@ const ENTRIES: &[Entry] = &[
         description: "Read the words in images and scanned PDFs, for search.",
     },
     Entry {
+        path: "focus.model.rules_from_words",
+        kind: "boolean",
+        default: "true",
+        description: "Offer to turn a sentence into filter rules.",
+    },
+    Entry {
         path: "focus.vault.path",
         kind: "string",
         default: "none (required)",
@@ -387,6 +392,7 @@ needs_action = true
 digest_summary = true
 like_this = true
 text_recognition = false
+rules_from_words = true
 
 [focus.vault]
 path = \"~/Notes\"

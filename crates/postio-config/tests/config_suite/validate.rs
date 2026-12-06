@@ -728,6 +728,25 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
+fn rules_from_words_is_on_with_a_model_and_can_be_switched_off() {
+    let on = check(MODEL).config.expect("a config");
+    assert!(
+        on.focus
+            .model_for(postio_config::ModelFeature::RulesFromWords)
+            .is_some()
+    );
+
+    let off = check(&format!("{MODEL}rules_from_words = false\n"))
+        .config
+        .expect("a config");
+    assert!(
+        off.focus
+            .model_for(postio_config::ModelFeature::RulesFromWords)
+            .is_none()
+    );
+}
+
+#[test]
 fn system_names_the_operating_systems_model_and_needs_no_model_name() {
     let checked = check("[focus.model]\nendpoint = \" system \"\n");
     assert!(
