@@ -619,6 +619,22 @@ pub async fn focus_counts(
     })
 }
 
+pub async fn needs_you(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<Vec<postio_model::today::NeedsYou>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        let threads = postio_storage::repository::ThreadRepository::new(&connection);
+        let inboxes = threads.unified_inboxes().await?;
+        threads.needs_you(&inboxes, now).await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read what needs the person");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
 /// Ranked by `postio_ui::recipients::suggest`, the rule the desktop applies to its directory in
 /// memory.
 pub async fn recipients(

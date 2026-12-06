@@ -1340,6 +1340,9 @@ impl Inner {
                 Some(entry) => Resp::UndoTop(entry.actions.peek_description()),
                 None => Resp::Stopped,
             },
+            Req::NeedsYou { now } => compose::needs_you(&self.wiring.database, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::NeedsYou),
             Req::FocusCounts => compose::focus_counts(&self.wiring.database)
                 .await
                 .map_or_else(Resp::Failed, Resp::FocusCounts),

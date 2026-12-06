@@ -39,7 +39,7 @@ the maintainer chooses them.
   100,000 messages.
 - [x] T006 `postio-core`: `go_to_today` (`mod+3`, `g y`); a storyboard seen
   red on `main`.
-- [ ] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
+- [x] T007 `postio-focus`: the Today surface: parts, cursor, the rule order,
   row verbs reusing Mail's commands.
 - [x] T008 `postio-ui`: `today.rs`: rows, parts, empty states, strings.
 - [ ] T009 GTK: the third view in the switcher, and the surface.

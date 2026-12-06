@@ -1,11 +1,49 @@
+use jiff::tz::TimeZone;
 use postio_core::CommandId;
+use postio_model::calendar::AgendaEntry;
+use postio_model::today::NeedsYou;
+use postio_ui::today::{self, RowKey};
 
-use crate::cursor::Rows;
+use crate::cursor::{RowFacts, Rows};
 use crate::feed::Step;
-use crate::{FocusController, Intent, Section, SurfaceKind};
+use crate::{FocusController, Intent, Request, Section, SurfaceKind};
 
-#[derive(Debug, Default)]
-pub(crate) struct Today;
+pub(crate) const EVENTS_READ: u32 = 100;
+
+#[derive(Debug)]
+pub(crate) struct Today {
+    needs: Vec<NeedsYou>,
+    events: Vec<AgendaEntry>,
+    position: Option<usize>,
+    stamp: u64,
+    loaded: bool,
+    day: jiff::civil::Date,
+}
+
+struct NeedsRows<'a>(&'a [NeedsYou]);
+
+impl Rows for NeedsRows<'_> {
+    fn len(&self) -> u32 {
+        self.0.len() as u32
+    }
+
+    fn facts(&self, position: u32) -> Option<RowFacts> {
+        let row = self.0.get(position as usize)?;
+        Some(RowFacts {
+            id: row.message,
+            digest: false,
+            threads: row.thread.into_iter().collect(),
+            writes: false,
+        })
+    }
+
+    fn position_of(&self, message: postio_model::ids::MessageId) -> Option<u32> {
+        self.0
+            .iter()
+            .position(|row| row.message == message)
+            .map(|at| at as u32)
+    }
+}
 
 impl FocusController {
     pub(crate) fn open_today(&mut self) -> Vec<Step> {
@@ -13,23 +51,187 @@ impl FocusController {
             return Vec::new();
         }
         let mut steps = self.leave_calendar();
-        self.today = Some(Today);
+        self.today = Some(Today {
+            needs: Vec::new(),
+            events: Vec::new(),
+            position: None,
+            stamp: 0,
+            loaded: false,
+            day: self.now().date(),
+        });
         steps.extend(
             self.surfaces
                 .opened(SurfaceKind::Today, self.policy.caps.stacking),
         );
         steps.push(Step::Show(Intent::Section(Section::Today)));
+        steps.extend(self.draw_today());
+        steps.extend(self.ask_today());
+        steps
+    }
+
+    fn ask_today(&mut self) -> Vec<Step> {
+        let now = self.now().timestamp();
+        let Some(today) = self.today.as_mut() else {
+            return Vec::new();
+        };
+        today.stamp += 1;
+        vec![Step::Ask(Request::Today {
+            now,
+            stamp: today.stamp,
+        })]
+    }
+
+    pub(crate) fn today_read(
+        &mut self,
+        stamp: u64,
+        needs: Result<Vec<NeedsYou>, String>,
+        events: Result<Vec<AgendaEntry>, String>,
+    ) -> Vec<Step> {
+        let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
+            return Vec::new();
+        };
+        let held = today.position.and_then(|at| self.row_key(at));
+        let today = self.today.as_mut().expect("checked above");
+        if let Ok(mut found) = needs {
+            today::rule_order(&mut found);
+            today.needs = found;
+        }
+        if let Ok(found) = events {
+            today.events = found;
+        }
+        today.loaded = true;
+        let position = held
+            .and_then(|key| self.find_row(&key))
+            .or_else(|| (self.today_rows() > 0).then_some(0));
+        if let Some(today) = self.today.as_mut() {
+            today.position = position;
+        }
+        self.draw_today()
+    }
+
+    fn zone() -> TimeZone {
+        TimeZone::system()
+    }
+
+    fn today_rows(&self) -> usize {
+        self.today.as_ref().map_or(0, |today| {
+            today::row_count(
+                &today.needs,
+                &today.events,
+                self.now().timestamp(),
+                &Self::zone(),
+            )
+        })
+    }
+
+    fn shown_rows(&self) -> Vec<postio_ui::today::TodayRow> {
+        let Some(today) = self.today.as_ref() else {
+            return Vec::new();
+        };
+        today::screen(&today::Inputs {
+            needs: &today.needs,
+            events: &today.events,
+            now: self.now().timestamp(),
+            zone: &Self::zone(),
+            cursor: None,
+            loaded: today.loaded,
+        })
+        .parts
+        .into_iter()
+        .flat_map(|part| part.rows)
+        .collect()
+    }
+
+    fn row_key(&self, at: usize) -> Option<RowKey> {
+        self.shown_rows().into_iter().nth(at).map(|row| row.key)
+    }
+
+    fn find_row(&self, key: &RowKey) -> Option<usize> {
+        self.shown_rows().iter().position(|row| &row.key == key)
+    }
+
+    fn draw_today(&self) -> Vec<Step> {
+        let Some(today) = self.today.as_ref() else {
+            return Vec::new();
+        };
+        let screen = today::screen(&today::Inputs {
+            needs: &today.needs,
+            events: &today.events,
+            now: self.now().timestamp(),
+            zone: &Self::zone(),
+            cursor: today.position,
+            loaded: today.loaded,
+        });
+        vec![Step::Show(Intent::Today(Box::new(screen)))]
+    }
+
+    pub(crate) fn today_heard(&mut self, event: &postio_core::Event) -> Vec<Step> {
+        use postio_core::Event as E;
+        if self.today.is_some()
+            && matches!(
+                event,
+                E::MessageListChanged { .. }
+                    | E::MessagesChanged { .. }
+                    | E::MessagesRemoved { .. }
+                    | E::NewMail { .. }
+                    | E::ThreadChanged { .. }
+                    | E::CalendarChanged
+            )
+        {
+            return self.ask_today();
+        }
+        Vec::new()
+    }
+
+    pub(crate) fn today_ticked(&mut self, now: &jiff::ZonedDateTime) -> Vec<Step> {
+        let Some(today) = self.today.as_mut() else {
+            return Vec::new();
+        };
+        if today.day == now.date() {
+            return Vec::new();
+        }
+        today.day = now.date();
+        let mut steps = self.ask_today();
+        steps.extend(self.draw_today());
         steps
     }
 
     pub(crate) fn today_answers(id: CommandId) -> bool {
         matches!(
             id,
-            CommandId::Back | CommandId::GoToMail | CommandId::GoToCalendar
+            CommandId::Back
+                | CommandId::GoToMail
+                | CommandId::GoToCalendar
+                | CommandId::NextMessage
+                | CommandId::PrevMessage
+                | CommandId::FirstMessage
+                | CommandId::LastMessage
         ) || crate::calendar::is_destination(id)
+            || Self::is_row_verb(id)
+    }
+
+    fn is_row_verb(id: CommandId) -> bool {
+        matches!(
+            id,
+            CommandId::OpenMessage
+                | CommandId::Reply
+                | CommandId::ReplyAll
+                | CommandId::Forward
+                | CommandId::Archive
+                | CommandId::Delete
+                | CommandId::Flag
+                | CommandId::ToggleRead
+                | CommandId::Snooze
+                | CommandId::RemindIfNoReply
+                | CommandId::AddLabel
+                | CommandId::Move
+                | CommandId::ViewSource
+                | CommandId::Print
+        )
     }
 
     pub(crate) fn today_command(&mut self, id: CommandId, rows: &dyn Rows) -> Option<Vec<Step>> {
+        let total = self.today_rows() as i64;
         match id {
             CommandId::Back | CommandId::GoToMail => Some(self.close_today()),
             CommandId::GoToCalendar => {
@@ -37,15 +239,88 @@ impl FocusController {
                 steps.extend(self.open_calendar());
                 Some(steps)
             }
+            CommandId::NextMessage => Some(self.today_step(1, total)),
+            CommandId::PrevMessage => Some(self.today_step(-1, total)),
+            CommandId::FirstMessage => Some(self.today_step(i64::MIN / 2, total)),
+            CommandId::LastMessage => Some(self.today_step(i64::MAX / 2, total)),
+            CommandId::OpenMessage => Some(self.today_open(rows)),
+            id if Self::is_row_verb(id) => Some(self.today_verb(id)),
+            CommandId::Search | CommandId::CommandPalette => self.going(id, rows),
             id if crate::bar::goes(id) || crate::calendar::is_destination(id) => {
                 let mut steps = self.close_today();
                 steps.extend(self.list_steps(id, rows));
                 Some(steps)
             }
-            CommandId::GoToToday => Some(Vec::new()),
             CommandId::CheatSheet => None,
             _ => Some(Vec::new()),
         }
+    }
+
+    fn today_step(&mut self, by: i64, total: i64) -> Vec<Step> {
+        let Some(today) = self.today.as_mut() else {
+            return Vec::new();
+        };
+        if total == 0 {
+            return Vec::new();
+        }
+        let from = today.position.map_or(-1, |at| at as i64);
+        today.position = Some((from + by).clamp(0, total - 1) as usize);
+        self.draw_today()
+    }
+
+    fn today_open(&mut self, rows: &dyn Rows) -> Vec<Step> {
+        let Some(key) = self
+            .today
+            .as_ref()
+            .and_then(|today| today.position)
+            .and_then(|at| self.row_key(at))
+        else {
+            return Vec::new();
+        };
+        match key {
+            RowKey::Message(_) => self.today_verb(CommandId::OpenMessage),
+            RowKey::Event(event, start) => {
+                let entry = self.today.as_ref().and_then(|today| {
+                    today
+                        .events
+                        .iter()
+                        .find(|entry| entry.event == event && entry.start == start)
+                        .cloned()
+                });
+                let mut steps = self.leave_today();
+                steps.push(Step::Show(Intent::Section(Section::Mail)));
+                steps.extend(
+                    entry
+                        .map(|entry| self.calendar_show(&entry))
+                        .unwrap_or_default(),
+                );
+                steps
+            }
+            RowKey::More => {
+                let mut steps = self.close_today();
+                steps.extend(self.list_steps(CommandId::ToggleHasAction, rows));
+                steps
+            }
+        }
+    }
+
+    fn today_verb(&mut self, id: CommandId) -> Vec<Step> {
+        let Some(today) = self.today.as_ref() else {
+            return Vec::new();
+        };
+        let Some(at) = today
+            .position
+            .filter(|at| matches!(self.row_key(*at), Some(RowKey::Message(_))))
+        else {
+            return Vec::new();
+        };
+        let needs = today.needs.clone();
+        let mut held = crate::cursor::Cursor::default();
+        std::mem::swap(&mut self.cursor, &mut held);
+        self.cursor.moved_to(Some(at as u32));
+        let steps = self.list_steps(id, &NeedsRows(&needs));
+        std::mem::swap(&mut self.cursor, &mut held);
+        steps
     }
 
     pub(crate) fn leave_today(&mut self) -> Vec<Step> {

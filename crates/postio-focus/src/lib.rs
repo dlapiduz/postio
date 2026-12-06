@@ -575,6 +575,7 @@ pub enum Intent {
     Contacts(Box<contacts::ContactsView>),
     Calendar(Box<calendar::CalendarView>),
     CalendarScreen(Box<postio_ui::calendar::screen::CalendarScreen>),
+    Today(Box<postio_ui::today::TodayScreen>),
     Section(Section),
     CalendarWindow(bool),
     ComposerWindow(bool),
@@ -818,6 +819,10 @@ pub enum Request {
         stamp: u64,
     },
     ContactsOverview,
+    Today {
+        now: jiff::Timestamp,
+        stamp: u64,
+    },
     AgendaPage {
         anchor: postio_model::calendar::AgendaAnchor,
         limit: u32,
@@ -1112,6 +1117,11 @@ pub enum Reply {
         answer: Result<(), String>,
     },
     ContactsOverview(Result<postio_model::ContactsOverview, String>),
+    Today {
+        stamp: u64,
+        needs: Result<Vec<postio_model::today::NeedsYou>, String>,
+        events: Result<Vec<postio_model::calendar::AgendaEntry>, String>,
+    },
     AgendaPage {
         stamp: u64,
         placement: Placement,
@@ -1548,6 +1558,7 @@ impl FocusController {
                 | Reply::Captured { .. }
                 | Reply::ContactGlance { .. }
                 | Reply::ContactsOverview(_)
+                | Reply::Today { .. }
                 | Reply::AgendaPage { .. }
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
@@ -1677,6 +1688,7 @@ impl FocusController {
                 steps.extend(self.filtered_event(&event));
                 steps.extend(self.contacts_heard(&event));
                 steps.extend(self.calendar_heard(&event));
+                steps.extend(self.today_heard(&event));
                 steps.extend(self.calendar_sync_heard(&event));
                 steps.extend(self.contact_popover_heard(&event));
                 steps.extend(self.picker_heard(&event));
@@ -1700,7 +1712,8 @@ impl FocusController {
                 } else {
                     Vec::new()
                 };
-                let steps = self.throttle_tick();
+                let mut steps = self.throttle_tick();
+                steps.extend(self.today_ticked(&now));
                 effects.extend(self.effects(steps));
                 effects
             }
@@ -2932,6 +2945,11 @@ impl FocusController {
             reply @ (Reply::AgendaPage { .. } | Reply::EventDetail { .. }) => {
                 self.calendar_reply(reply)
             }
+            Reply::Today {
+                stamp,
+                needs,
+                events,
+            } => self.today_read(stamp, needs, events),
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),
             Reply::ThreadOf { message, thread } => self.walk_followed(message, thread),

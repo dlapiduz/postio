@@ -149,6 +149,7 @@ impl Req {
             Req::CreateLabel { .. } => "CreateLabel",
             Req::ThreadLabels(_) => "ThreadLabels",
             Req::FocusCounts => "FocusCounts",
+            Req::NeedsYou { .. } => "NeedsYou",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -1201,6 +1202,18 @@ impl Client {
             Req::ThreadLabels(threads),
             "labels",
             only!(Resp::ThreadLabels),
+        )
+        .await
+    }
+
+    pub async fn needs_you(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::today::NeedsYou>, StoreError> {
+        self.read(
+            Req::NeedsYou { now },
+            "what needs you",
+            only!(Resp::NeedsYou),
         )
         .await
     }
@@ -2401,6 +2414,15 @@ mod tests {
             vec![Req::ThreadLabels(vec![thread])]
         );
         assert_eq!(client.counts().of("ThreadLabels"), 1);
+    }
+
+    #[tokio::test]
+    async fn what_needs_the_person_is_one_request_carrying_the_callers_clock() {
+        let now = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+        let (client, fake) = client(vec![Ok(Resp::NeedsYou(Vec::new()))]);
+        assert_eq!(client.needs_you(now).await, Ok(Vec::new()));
+        assert_eq!(*fake.asked.lock().unwrap(), vec![Req::NeedsYou { now }]);
+        assert_eq!(client.counts().of("NeedsYou"), 1);
     }
 
     #[tokio::test]

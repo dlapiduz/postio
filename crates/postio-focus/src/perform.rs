@@ -682,6 +682,26 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::Today { now, stamp } => {
+            let day_start = now
+                .to_zoned_datetime(jiff::tz::TimeZone::system())
+                .start_of_day()
+                .map_or(now, |start| start.timestamp());
+            Reply::Today {
+                stamp,
+                needs: client
+                    .needs_you(now)
+                    .await
+                    .map_err(|error| error.to_string()),
+                events: client
+                    .agenda_page(
+                        postio_model::calendar::AgendaAnchor::From(day_start),
+                        crate::today::EVENTS_READ,
+                    )
+                    .await
+                    .map_err(|error| error.to_string()),
+            }
+        }
         Request::AgendaPage {
             anchor,
             limit,
