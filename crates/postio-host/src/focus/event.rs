@@ -45,6 +45,13 @@ async fn prose(
     let Some(body) = body else {
         return Ok(None);
     };
+    let invited = row
+        .attachments
+        .iter()
+        .any(|part| part.mime_type.eq_ignore_ascii_case("text/calendar"));
+    if invited && feature == ModelFeature::EventFromProse {
+        return Ok(None);
+    }
     let sender = row.from.first().map(|from| from.address.clone());
     let sent = row
         .date

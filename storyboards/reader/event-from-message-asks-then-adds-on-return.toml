@@ -3,22 +3,31 @@
 # author's own words. Nothing is saved until Return; Return adds the event
 # to the calendar and the notice goes (spec 018 US12, FR-069; spec 007 US8's
 # marker). The demo's model finds the first line of the message to be a
-# Friday meeting at 10:00 in Room 3B.
+# Friday meeting, 10:00 to 10:45. A message that carries a calendar
+# invitation is never offered: the invitation's own card is its offer.
 source = { kind = "design", ref = "specs/018-ai-assistance US12" }
 apps   = ["focus"]
 preset = "reader/model"
 
 [[step]]
+wait    = { until = { cursor.index = 0 } }
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+check   = { cursor.index = 2 }
+
+[[step]]
 command = "open_message"
 settle  = { until = { view = "reader" } }
 check   = { view = "reader", app.focus.reader.offer = "" }
-expect  = "The message is open and nothing is offered on it."
+expect  = "The message is open and nothing is offered on it. The action row ends with Event e and Contact p beside More."
 
 [[step]]
 command = "event_from_message"
 settle  = { watch_ms = 800 }
 check   = { view = "reader" }
-expect  = "A notice sits between the header and the text: Friday 5 June, 10:00, the event's title, Room 3B and the author's own words in quotes, with Add event and its key, Return. The message's text sits a little lower to make room and nothing is in the calendar yet."
+expect  = "A notice sits between the header and the text: Friday 5 June, 10:00–10:45, the event's title and the author's own words in quotes, with Add event and its key, Return. The message's text sits a little lower to make room and nothing is in the calendar yet."
 
 [[step]]
 command = "accept_offer"

@@ -473,11 +473,11 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
         match schema.as_str() {
             Some("event_from_prose") => serde_json::json!({
                 "kind": "event",
-                "title": "Harbor design review",
+                "title": "Finance close",
                 "day": "2026-06-05",
                 "start": "10:00",
                 "end": "10:45",
-                "location": "Room 3B",
+                "location": "",
                 "quote": line(false),
             }),
             Some("contact_from_signature") => serde_json::json!({

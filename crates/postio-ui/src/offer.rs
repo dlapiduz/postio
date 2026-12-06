@@ -17,15 +17,18 @@ pub fn event_banner(
     title: &str,
     day: jiff::civil::Date,
     start: jiff::civil::Time,
+    end: Option<jiff::civil::Time>,
     location: &str,
     quote: &str,
     keymap: &Keymap,
 ) -> BannerView {
     let mut parts = vec![
         format!(
-            "{}, {}",
+            "{}, {}{}",
             day.strftime("%A %-d %B"),
-            crate::times::time(start)
+            crate::times::time(start),
+            end.map(|end| format!("\u{2013}{}", crate::times::time(end)))
+                .unwrap_or_default()
         ),
         title.to_owned(),
     ];
@@ -79,6 +82,7 @@ mod tests {
             "Coffee with Tove",
             jiff::civil::date(2026, 6, 4),
             jiff::civil::time(15, 0, 0, 0),
+            None,
             "the harbour cafe",
             "Can we meet Thursday at 3\nat the harbour cafe?",
             Keymap::defaults(),
@@ -94,12 +98,34 @@ mod tests {
     }
 
     #[test]
+    fn an_end_the_message_gives_is_shown_with_the_start() {
+        let banner = event_banner(
+            "Review",
+            jiff::civil::date(2026, 6, 5),
+            jiff::civil::time(10, 0, 0, 0),
+            Some(jiff::civil::time(10, 45, 0, 0)),
+            "",
+            "Friday 10:00 to 10:45",
+            Keymap::defaults(),
+        );
+
+        assert!(
+            banner
+                .text
+                .starts_with("Friday 5 June, 10:00\u{2013}10:45 \u{b7} Review"),
+            "{}",
+            banner.text
+        );
+    }
+
+    #[test]
     fn a_long_quote_is_cut_on_a_word_and_says_so() {
         let quote = "word ".repeat(60);
         let banner = event_banner(
             "Meet",
             jiff::civil::date(2026, 6, 4),
             jiff::civil::time(9, 0, 0, 0),
+            None,
             "",
             &quote,
             Keymap::defaults(),

@@ -2648,6 +2648,7 @@ button.focus-filtered-tab.focus-filtered-tab-on {
 }
 
 .focus-offer-banner label.dim-label {
+  opacity: 1;
   color: var(--postio-ink);
 }
 

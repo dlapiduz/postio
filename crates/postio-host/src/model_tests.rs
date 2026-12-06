@@ -943,6 +943,37 @@ fn a_meeting_in_the_prose_is_offered_as_an_event_with_the_words_it_came_from() {
 }
 
 #[test]
+fn a_message_carrying_an_invitation_is_never_the_models_to_read() {
+    let world = World::new();
+    let start = crate::tests::ahead();
+    let message = crate::tests::invitation_mail(
+        &world,
+        jiff::SignedDuration::from_hours(1),
+        &crate::tests::calendar(
+            "REQUEST",
+            "review@example.org",
+            0,
+            jiff::Timestamp::now(),
+            &crate::tests::when(start, 45),
+        ),
+    );
+    let runtime = FakeRuntime::always(Reply::content(proposing("2099-01-01", "You are invited.")));
+    focus_with(&world, with_model(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(
+        world
+            .rt
+            .block_on(client.event_from_prose(message))
+            .expect("a read"),
+        None
+    );
+    assert_eq!(runtime.connections(), 0, "nothing was asked");
+}
+
+#[test]
 fn a_quote_the_message_never_said_offers_no_event() {
     let (world, message, day) = a_meeting();
     let runtime = FakeRuntime::always(Reply::content(proposing(

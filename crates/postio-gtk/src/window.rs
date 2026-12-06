@@ -3393,6 +3393,7 @@ impl FocusWindow {
         }
         if let Some(reading) = self.reading() {
             reading.set_capture(capture);
+            reading.set_model_verbs(&self.imp().focus_config.borrow());
         }
     }
 
@@ -5166,6 +5167,7 @@ impl FocusWindow {
                     move |_| window.focus_cursor_soon()
                 ));
                 reading.set_capture(self.imp().focus_config.borrow().vault.is_some());
+                reading.set_model_verbs(&self.imp().focus_config.borrow());
                 reading.set_window_active(self.imp().last_heard_active.get());
                 reading.set_accounts(
                     self.imp()

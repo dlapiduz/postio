@@ -61,6 +61,7 @@ pub struct OpenMessage {
     /// A draft another client wrote: the received row stands without the verbs that answer a
     /// correspondent (#1212).
     foreign_draft: Cell<bool>,
+    model_verbs: RefCell<postio_config::FocusConfig>,
     thread_chip: gtk::Box,
     kicker: gtk::Label,
     kicker_said: RefCell<String>,
@@ -398,6 +399,7 @@ impl OpenMessage {
             send_bar,
             send_state: Cell::new(None),
             foreign_draft: Cell::new(false),
+            model_verbs: RefCell::default(),
             thread_chip,
             kicker,
             kicker_said: RefCell::default(),
@@ -1199,11 +1201,23 @@ impl OpenMessage {
     /// Reply, Reply all and Forward answer a correspondent a draft does not have.
     fn set_foreign_draft(&self, foreign: bool) {
         self.foreign_draft.set(foreign);
+        self.show_offered_verbs();
+    }
+
+    pub fn set_model_verbs(&self, focus: &postio_config::FocusConfig) {
+        self.model_verbs.replace(focus.clone());
+        self.show_offered_verbs();
+    }
+
+    fn show_offered_verbs(&self) {
+        let foreign = self.foreign_draft.get();
+        let focus = self.model_verbs.borrow();
         for action in toolbar() {
             if let Some(button) = self.toolbar.button(action.command) {
-                button
-                    .widget()
-                    .set_visible(focus_dialog::received_offers(action.command, foreign));
+                button.widget().set_visible(
+                    focus_dialog::received_offers(action.command, foreign)
+                        && focus_dialog::model_offers(action.command, &focus),
+                );
             }
         }
     }

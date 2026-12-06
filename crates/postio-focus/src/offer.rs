@@ -126,6 +126,7 @@ impl FocusController {
                             &proposal.title,
                             proposal.day,
                             proposal.start,
+                            proposal.end,
                             &proposal.location,
                             &proposal.quote,
                             self.keymap(),
