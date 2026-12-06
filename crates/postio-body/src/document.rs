@@ -1408,9 +1408,10 @@ fn write_block_flowed_at(
         Block::Quoted(quoted) => {
             // Through `from_text` so the `> ` markers and wrapping come from one place.
             let inner = Document::from_text(quoted.text());
+            let blank = quote_prefix(depth + 1);
             for (index, block) in inner.blocks.iter().enumerate() {
                 if index > 0 {
-                    out.push_str("\n\n");
+                    let _ = write!(out, "\n{}\n", blank.trim_end());
                 }
                 write_block_flowed_at(out, block, depth + 1, indent, width);
             }
