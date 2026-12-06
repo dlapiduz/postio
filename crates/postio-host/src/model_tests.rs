@@ -1021,10 +1021,6 @@ fn with_the_switch_off_the_model_is_not_asked() {
     assert_eq!(runtime.connections(), 0);
 }
 
-fn asked_of_mail(world: &World, question: &str) -> postio_client::protocol::AskedMail {
-    asked_by(world, question, question)
-}
-
 fn asked_by(world: &World, question: &str, shown: &str) -> postio_client::protocol::AskedMail {
     let client = world
         .host()
