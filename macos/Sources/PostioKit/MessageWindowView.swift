@@ -307,6 +307,15 @@ public struct MessageWindowView<BodyView: View>: View {
         }
         .coordinateSpace(name: MessageVerbFrames.space)
         .onPreferenceChange(MessageVerbFrames.self) { frames in verbFrames(frames) }
+        .sheet(
+            isPresented: Binding(
+                get: { model.said != nil },
+                set: { shown in if !shown { model.dismissSaid() } })
+        ) {
+            if let said = model.said {
+                AttachmentSaidSheet(said: said, done: { model.dismissSaid() })
+            }
+        }
     }
 
     @ViewBuilder
@@ -428,5 +437,29 @@ public struct MessageWindowStepper: View {
             MessageStepperView(
                 words: MessageChromeWords(view: view, folds: false, place: model.walkPlace, binding: binding), run: run)
         }
+    }
+}
+
+struct AttachmentSaidSheet: View {
+    let said: MessageWindowModel.Said
+    let done: () -> Void
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(said.title).font(.headline)
+            List(said.statements, id: \.self) { statement in
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(statement.text).textSelection(.enabled)
+                    Text(statement.place).font(.caption).foregroundStyle(.secondary)
+                }
+                .accessibilityElement(children: .combine)
+            }
+            HStack {
+                Spacer()
+                Button("Done", action: done).keyboardShortcut(.defaultAction)
+            }
+        }
+        .padding(20)
+        .frame(width: 420, height: 360)
     }
 }
