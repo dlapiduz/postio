@@ -42,8 +42,11 @@ public enum SystemModels {
 final class AppleSystemModel: SystemModelFfi {
     private let model: SystemLanguageModel
 
-    init(useCase: SystemLanguageModel.UseCase = .general) {
-        model = SystemLanguageModel(useCase: useCase)
+    init(
+        useCase: SystemLanguageModel.UseCase = .general,
+        guardrails: SystemLanguageModel.Guardrails = .default
+    ) {
+        model = SystemLanguageModel(useCase: useCase, guardrails: guardrails)
     }
 
     func isAvailable() -> Bool {

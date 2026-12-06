@@ -14,10 +14,13 @@ mod event_from_prose;
 #[cfg(any(test, feature = "test-support"))]
 pub mod fake;
 mod filing;
+mod follow_up;
+mod gist;
 mod like_this;
 mod needs_action;
 mod reply_suggester;
 mod rules_from_words;
+mod scam;
 mod schema;
 mod summary;
 mod system;
@@ -29,10 +32,13 @@ pub use client::{AiError, Client, Embedder, Embedding, Model, Question, RETRY_AF
 pub use contact_from_signature::{ContactFromSignature, ProposedDetails};
 pub use event_from_prose::{EventFromProse, ProposedEvent};
 pub use filing::FilingModel;
+pub use follow_up::{FollowUps, WAIT as FOLLOW_UP_WAIT, is_due as follow_up_is_due};
+pub use gist::{Gist, Gists, LONG as GIST_LONG, MAX_CHARS as GIST_MAX_CHARS};
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
 pub use reply_suggester::{MAX_PARAGRAPHS, ReplySuggester, Thread};
 pub use rules_from_words::{MAX_RULES, Proposed, RulesFromWords};
+pub use scam::ScamWarnings;
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemModel, SystemRefusal};

@@ -664,6 +664,28 @@ fn without_the_switch_or_a_model_rules_from_words_is_absent_and_nothing_connects
     }
 }
 
+struct Silent;
+
+impl postio_model::egress::EgressSink for Silent {
+    fn record(&self, _: postio_model::egress::EgressEvent) {}
+}
+
+fn models_with(system: Option<FakeSystemModel>) -> crate::focus::model::Models {
+    crate::focus::model::Models::new(
+        None,
+        Arc::new(Silent),
+        system.map(|system| Arc::new(system) as Arc<dyn postio_ai::SystemModel>),
+    )
+}
+
+fn watching(endpoint: &str, switch: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n{switch}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
 fn filing_on(endpoint: &str) -> FocusConfig {
     postio_config::Config::from_toml_str(&format!(
         "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
@@ -681,6 +703,57 @@ fn searching(on: Option<bool>, embedder: &str) -> FocusConfig {
     ))
     .expect("a config")
     .focus
+}
+
+#[test]
+fn follow_ups_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "follow_ups = true"), FollowUps)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
+}
+
+#[test]
+fn follow_ups_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::FollowUps;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "follow_ups = true"), FollowUps)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching(url, ""), FollowUps).is_none(),
+        "off until switched on"
+    );
+}
+
+#[test]
+fn a_feature_that_marks_mail_has_a_record_name_and_one_that_writes_has_none() {
+    use crate::focus::model::recorded_as;
+    use postio_config::ModelFeature::{DigestSummary, FollowUps, Gist, NeedsAction, ScamWarnings};
+    assert_eq!(recorded_as(NeedsAction), Some("needs_action"));
+    assert_eq!(recorded_as(FollowUps), Some("follow_ups"));
+    assert_eq!(recorded_as(ScamWarnings), Some("scam_warnings"));
+    assert_eq!(recorded_as(DigestSummary), None);
+    assert_eq!(recorded_as(Gist), None);
+}
+
+#[test]
+fn scam_warnings_use_the_mac_s_model_only_with_a_passing_record() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "scam_warnings = true"), ScamWarnings)
+            .is_none(),
+        "nothing is recorded for this Mac yet"
+    );
 }
 
 fn a_stranger_queued_for_the_model(world: &World) -> postio_model::MessageId {
@@ -739,6 +812,34 @@ fn with_filing_on_the_person_s_runtime_files_what_the_rules_left() {
     assert_eq!(
         decision.reason,
         postio_storage::repository::FilterReason::Promotion
+    );
+}
+
+#[test]
+fn scam_warnings_use_the_person_s_runtime_when_its_switch_is_on() {
+    use postio_config::ModelFeature::ScamWarnings;
+    let models = models_with(None);
+    let url = "http://127.0.0.1:11434/v1";
+    assert!(
+        models
+            .client(&watching(url, "scam_warnings = true"), ScamWarnings)
+            .is_some()
+    );
+    assert!(models.client(&watching(url, ""), ScamWarnings).is_none());
+}
+
+#[test]
+fn the_gist_needs_no_record_because_it_must_point_into_its_message() {
+    use postio_config::ModelFeature::Gist;
+    let models = models_with(Some(FakeSystemModel::always(Ok(String::new()))));
+    assert!(
+        models
+            .client(&watching("system", "gist = true"), Gist)
+            .is_some()
+    );
+    assert!(
+        models.client(&watching("system", ""), Gist).is_none(),
+        "off until switched on"
     );
 }
 
