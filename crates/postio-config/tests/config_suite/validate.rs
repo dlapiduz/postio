@@ -801,6 +801,35 @@ fn semantic_search_is_off_until_switched_on_and_names_an_embedding_model() {
 }
 
 #[test]
+fn system_embeds_when_semantic_search_is_on_and_needs_no_embedding_model_name() {
+    use postio_config::ModelSource;
+    let source = |text: &str| {
+        check(text)
+            .config
+            .expect("a config")
+            .focus
+            .embedding_source()
+            .map(|source| matches!(source, ModelSource::System))
+    };
+    assert_eq!(
+        source("[focus.model]\nendpoint = \"system\"\nsemantic_search = true\n"),
+        Some(true)
+    );
+    assert_eq!(
+        source("[focus.model]\nendpoint = \"system\"\n"),
+        None,
+        "off until switched on"
+    );
+    assert_eq!(
+        source(&format!(
+            "{MODEL}semantic_search = true\nembedding_model = \"an-embedder\"\n"
+        )),
+        Some(false),
+        "a runtime is still a runtime"
+    );
+}
+
+#[test]
 fn system_names_the_operating_systems_model_and_needs_no_model_name() {
     let checked = check("[focus.model]\nendpoint = \" system \"\n");
     assert!(

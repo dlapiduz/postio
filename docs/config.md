@@ -115,6 +115,9 @@ digest_summary = true
 like_this = true
 attachment_summary = true
 text_recognition = false
+follow_ups = false
+scam_warnings = false
+gist = false
 transcription = false
 
 [focus.vault]
@@ -142,11 +145,11 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
 
-One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
+One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
-**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are counted on the calendar, not as 24-hour spans, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap, and a time they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
+**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.
 
-A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, a rule with no query, an empty query or one the search language cannot read, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
+A rule that does not validate is not applied; the others still are. Validation reports a missing or repeated name, a missing, empty or unreadable query, an unknown cadence, a day that does not fit it, and a bad time.
 
 ## `[focus.model]`
 
@@ -163,6 +166,9 @@ A rule that does not validate is not applied, and the other rules still are. Val
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
 | `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
+| `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
+| `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
+| `gist` | boolean | `false` | A one-line gist under a long message's subject. |
 | `compose_subject` | boolean | `true` | Suggest a subject from the body. |
 | `compose_checks` | boolean | `true` | Note a missing attachment or unanswered question. |
 
