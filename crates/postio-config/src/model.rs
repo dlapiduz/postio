@@ -38,6 +38,8 @@ pub struct FocusModel {
     pub event_from_prose: bool,
     #[serde(default = "crate::yes")]
     pub contact_from_signature: bool,
+    #[serde(default)]
+    pub filing: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -50,16 +52,18 @@ pub enum ModelFeature {
     RulesFromWords,
     EventFromProse,
     ContactFromSignature,
+    Filing,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 6] = [
+    pub const ALL: [ModelFeature; 7] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
         ModelFeature::RulesFromWords,
         ModelFeature::EventFromProse,
         ModelFeature::ContactFromSignature,
+        ModelFeature::Filing,
     ];
 }
 
@@ -79,6 +83,7 @@ impl FocusModel {
             ModelFeature::RulesFromWords => self.rules_from_words,
             ModelFeature::EventFromProse => self.event_from_prose,
             ModelFeature::ContactFromSignature => self.contact_from_signature,
+            ModelFeature::Filing => self.filing,
         }
     }
 

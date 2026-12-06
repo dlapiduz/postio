@@ -153,19 +153,20 @@ A rule that does not validate is not applied, and the other rules still are. Val
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket path, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:<socket path>`, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
-| `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
+| `needs_action` | boolean | `true` | Mark questions and to-dos with the model; the detector answers when it cannot. |
+| `digest_summary` | boolean | `true` | Have the model summarise each digest, every statement citing its mail. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 | `rules_from_words` | boolean | `true` | Turn a sentence into filter rules. |
-| `event_from_prose` | boolean | `true` | Offer an event from a message's prose. |
+| `event_from_prose` | boolean | `true` | Offer an event from prose. |
 | `contact_from_signature` | boolean | `true` | Offer contact details from a signature. |
+| `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
 
 ## `[focus.vault]`
 

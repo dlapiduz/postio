@@ -273,8 +273,8 @@ const ENTRIES: &[Entry] = &[
         default: "none (required)",
         description: "Where the model runs, on this computer only: \
                        `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, \
-                       `http://localhost:<port>/v1`, `unix:` and a socket path, or `system`, \
-                       the operating system's model. Anything else is refused.",
+                       `http://localhost:<port>/v1`, `unix:<socket path>`, or \
+                       `system`, the operating system's model. Anything else is refused.",
     },
     Entry {
         path: "focus.model.model",
@@ -286,15 +286,13 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Ask the model which mail asks a question or sets a to-do; the \
-                       detector answers when it does not.",
+        description: "Mark questions and to-dos with the model; the detector answers when it cannot.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model write each digest's summary, citing the mail each \
-                       statement came from.",
+        description: "Have the model summarise each digest, every statement citing its mail.",
     },
     Entry {
         path: "focus.model.like_this",
@@ -330,13 +328,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.event_from_prose",
         kind: "boolean",
         default: "true",
-        description: "Offer an event from a message's prose.",
+        description: "Offer an event from prose.",
     },
     Entry {
         path: "focus.model.contact_from_signature",
         kind: "boolean",
         default: "true",
         description: "Offer contact details from a signature.",
+    },
+    Entry {
+        path: "focus.model.filing",
+        kind: "boolean",
+        default: "false",
+        description: "File new mail no rule decides; unsure mail stays put.",
     },
     Entry {
         path: "focus.vault.path",
@@ -481,9 +485,8 @@ const PROSE: &[(&str, &str)] = &[
         "**Absent means off.** Without this section nothing connects to a \
          model: the built-in detector marks questions and to-dos. Postio ships no model. It uses \
          the one you run, through the OpenAI-compatible `/chat/completions`, \
-         or with `system` Apple Intelligence in the Mac app, where \
-         needs-action markers stay with the detector. A section naming no \
-         usable model is reported and unused.\n",
+         or with `system` Apple Intelligence in the Mac app. A section that names no \
+         usable model is reported and used for nothing.\n",
     ),
     (
         "focus.vault",

@@ -3,7 +3,9 @@
 
 use std::sync::{Arc, Mutex};
 
-use postio_ai::{Client, Embedder, Model, NeedsActionModel, System, SystemModel, Transport};
+use postio_ai::{
+    Client, Embedder, FilingModel, Model, NeedsActionModel, System, SystemModel, Transport,
+};
 use postio_config::{FocusConfig, ModelEndpoint, ModelFeature, ModelSource};
 use postio_model::egress::EgressSink;
 
@@ -86,10 +88,19 @@ impl Models {
             .system
             .as_ref()
             .filter(|system| system.is_available())?;
-        // Markers land on mail nobody pointed at, so the detector keeps writing them until this
-        // model has been measured against it on this system.
-        if feature == ModelFeature::NeedsAction
-            && !postio_ai::evaluation::passed("needs_action", &provided.identity())
+        // Markers and filing act on mail nobody pointed at, so the path without the model keeps
+        // doing it until this model has been measured against that path on this system.
+        let measured = match feature {
+            ModelFeature::NeedsAction => Some("needs_action"),
+            ModelFeature::Filing => Some("filing"),
+            ModelFeature::DigestSummary
+            | ModelFeature::LikeThis
+            | ModelFeature::RulesFromWords
+            | ModelFeature::EventFromProse
+            | ModelFeature::ContactFromSignature => None,
+        };
+        if let Some(feature) = measured
+            && !postio_ai::evaluation::passed(feature, &provided.identity())
         {
             return None;
         }
@@ -98,6 +109,11 @@ impl Models {
             Arc::new(System::new(Arc::clone(provided)).with_egress(Arc::clone(&self.egress)))
         });
         Some(Arc::clone(system) as Arc<dyn Model>)
+    }
+
+    pub(crate) fn filing(&self, config: &FocusConfig) -> Option<Arc<FilingModel>> {
+        self.client(config, ModelFeature::Filing)
+            .map(|model| Arc::new(FilingModel::new(model)))
     }
 
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
