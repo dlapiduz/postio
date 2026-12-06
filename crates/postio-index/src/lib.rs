@@ -9,4 +9,4 @@ pub mod executor;
 pub mod index;
 
 pub use error::{Error, Result};
-pub use executor::{SearchRequest, search};
+pub use executor::{SCAN_CAP, SearchRequest, Semantic, search, search_semantic};

@@ -1,0 +1,24 @@
+# Settings' Model section on Postio (spec 018 T008, FR-050, FR-051): the
+# app offers no model by default and the person's own runtime; the Mac's
+# model is offered only by the Mac app, which provides it, so it is not a
+# choice here. A person looking for where their runtime goes types its name
+# into Find a setting, not "Model".
+#
+# Settings opens with the keyboard in its find field (screens.md,
+# "Settings"), so the typing lands there. Moving into the pane by Tab needs
+# real input, which this runner does not deliver.
+source = { kind = "design", ref = "none" }
+apps   = ["focus"]
+preset = "settings/model"
+
+[[step]]
+id     = "opened"
+wait   = { ms = 100 }
+check  = { keyboard.region = "settings", keyboard.typing = true, app.focus.settings.section = "Model" }
+expect = "Settings is open on Model, listed under APPLICATION after Privacy. The pane offers two choices side by side, None and Your own runtime, with None chosen and a line under it saying there are no AI features and Postio connects to nothing. The Mac's model is not offered. No endpoint or model field shows while None is chosen."
+
+[[step]]
+id     = "found"
+type   = "ollama"
+check  = { keyboard.typing = true, app.focus.settings.listed = "Model" }
+expect = "The list narrows to Model alone: a person who types their runtime's name finds where it goes. The pane is unchanged."

@@ -472,6 +472,7 @@ fn a_location_survives_its_column() {
         Location::Line(1),
         Location::Table { index: 1, row: 4 },
         Location::ImageText,
+        Location::Transcript,
     ] {
         let encoded = index::encode_location(&location);
         assert_eq!(
