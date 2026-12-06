@@ -17,6 +17,7 @@ pub(crate) mod rules;
 mod summary;
 mod surfaced;
 pub(crate) mod vault;
+mod watching;
 
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, RwLock};
@@ -321,6 +322,7 @@ fn due_timer(
     let summarising = Arc::new(AtomicBool::new(false));
     let filing_by_model = Arc::new(AtomicBool::new(false));
     let embedding = Arc::new(AtomicBool::new(false));
+    let watching = Arc::new(AtomicBool::new(false));
     let runtime = inner.runtime().clone();
     runtime
         .spawn(async move {
@@ -437,6 +439,7 @@ fn due_timer(
                 // Written in the background so the row never waits for the model.
                 summary::summarise_in_background(&inner, &models, &config, &summarising);
                 embedding::embed_in_background(&inner, &models, &config, &embedding);
+                watching::watch_in_background(&inner, &models, &config, &watching);
                 match settle_answers(&database, jiff::Timestamp::now()).await {
                     Ok(settled) => {
                         for (account, message) in settled {

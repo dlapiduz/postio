@@ -923,3 +923,131 @@ fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_e
         "the query was embedded once and then remembered"
     );
 }
+
+fn following_up(switch: &str) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\n{switch}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+const VENUE: &str = "Could you confirm the venue by Friday so I can book the rooms?";
+
+fn sent_to_bram(
+    world: &World,
+    text: &str,
+    hours_ago: i64,
+) -> (postio_model::MessageId, postio_model::ThreadId) {
+    let sent = crate::tests::folder(world, postio_model::MailboxRole::Sent);
+    let thread = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        let mut thread = postio_model::Thread::new(world.account);
+        postio_storage::repository::ThreadRepository::new(&connection)
+            .create(&mut thread)
+            .await
+            .expect("a thread");
+        thread.id
+    });
+    let id = letter_from_tove(world, saturday_noon(), text, |message| {
+        message.mailbox_id = sent;
+        message.thread_id = Some(thread);
+        message.received_at = jiff::Timestamp::now() - jiff::SignedDuration::from_hours(hours_ago);
+        message.date = Some(message.received_at);
+        message.from = vec![postio_model::EmailAddress::new(
+            Some("Test User"),
+            "test@example.com",
+        )];
+        message.to = vec![postio_model::EmailAddress::new(
+            Some("Bram"),
+            "bram@example.org",
+        )];
+        message.subject = Some("The venue".to_owned());
+    });
+    (id, thread)
+}
+
+fn standing(
+    world: &World,
+    thread: postio_model::ThreadId,
+) -> Option<postio_storage::repository::Reminder> {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::ReminderRepository::new(&connection)
+            .standing(thread)
+            .await
+            .expect("a read")
+    })
+}
+
+fn looked_at(world: &World, message: postio_model::MessageId) -> bool {
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        !postio_storage::repository::WatchRepository::new(&connection)
+            .owed(
+                postio_storage::repository::Watch::FollowUp,
+                jiff::Timestamp::now() - jiff::SignedDuration::from_hours(24 * 30),
+                50,
+            )
+            .await
+            .expect("a read")
+            .contains(&message)
+    })
+}
+
+#[test]
+fn a_sent_question_brings_its_thread_back_after_three_days_without_an_answer() {
+    let world = World::new();
+    crate::verbs_tests::sending(&world);
+    let (question, thread) = sent_to_bram(&world, &format!("Hi Bram,\n\n{VENUE}\n\nAda"), 2);
+    let (statement, calm) = sent_to_bram(&world, "Thanks, see you Friday.", 3);
+    let runtime = FakeRuntime::replying([
+        Reply::content(format!(r#"{{"kind":"question","quote":"{VENUE}"}}"#)),
+        Reply::content(r#"{"kind":"none","quote":""}"#),
+    ]);
+
+    focus_with(&world, following_up("follow_ups = true"), &runtime);
+
+    let reminder = eventually(&world, || standing(&world, thread));
+    assert_eq!(reminder.anchor, question);
+    let sent_at = world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_storage::repository::MessageRepository::new(&connection)
+            .get(question)
+            .await
+            .expect("a read")
+            .expect("the message")
+            .received_at
+    });
+    assert_eq!(
+        reminder.due_at,
+        sent_at + jiff::SignedDuration::from_hours(72),
+        "three days after it was sent"
+    );
+    eventually(&world, || looked_at(&world, statement).then_some(()));
+    assert!(
+        standing(&world, calm).is_none(),
+        "a statement is left alone"
+    );
+    assert!(looked_at(&world, question));
+    assert_eq!(runtime.requests().len(), 2, "each message is asked once");
+}
+
+#[test]
+fn with_follow_ups_off_sent_mail_is_not_read_and_nothing_connects() {
+    for config in [FocusConfig::default(), following_up("")] {
+        let world = World::new();
+        crate::verbs_tests::sending(&world);
+        let (question, thread) = sent_to_bram(&world, &format!("Hi Bram,\n\n{VENUE}\n\nAda"), 2);
+        let runtime = FakeRuntime::always(Reply::content(format!(
+            r#"{{"kind":"question","quote":"{VENUE}"}}"#
+        )));
+        focus_with(&world, config, &runtime);
+        std::thread::sleep(std::time::Duration::from_millis(600));
+
+        assert!(standing(&world, thread).is_none());
+        assert!(!looked_at(&world, question));
+        assert_eq!(runtime.connections(), 0);
+    }
+}

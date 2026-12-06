@@ -40,6 +40,7 @@ mod sync_state;
 mod threading;
 mod threads;
 mod unsubscribe;
+mod watching;
 
 pub use accounts::{AccountRepository, IdentityRepository, SignatureRepository};
 pub use calendar::{
@@ -92,6 +93,7 @@ pub use threads::{
     ThreadListRow, ThreadOrder, ThreadRepository, UnifiedThreadListQuery,
 };
 pub use unsubscribe::UnsubscribeRepository;
+pub use watching::{Watch, WatchRepository};
 
 pub use messages::{
     BackfillCandidate, ColumnFlag, DEFAULT_PAGE_SIZE, FlagSource, ListCursor, ListQuery, ListScope,

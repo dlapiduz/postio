@@ -187,9 +187,12 @@ maintainer's decision (FR-071).
   Done: the `follow_ups` switch (off); `postio_ai::FollowUps` (the sent
   text's asking sentence, byte-exact) and the three days a question waits;
   the labelled set, its measurement beside needs-action, and the host using
-  the Mac's model for it only with a passing record. Left: the scan of sent
-  mail and the line that brings the thread back (FR-064); the Mac's
-  measurement run, `evaluate_follow_ups`, and its row in the record.
+  the Mac's model for it only with a passing record; the background scan of
+  sent mail (once each, off by default), which sets the "No reply since"
+  reminder three days after a question was sent unless someone has answered.
+  The Mac's measurement on macOS 27.2 fails (18 right and 2 wrong against the
+  rules' 12 and 0), so no row is recorded and the host keeps the Mac's model
+  off for it; a runtime the person runs is theirs.
 - [ ] T048 Scam warnings, warn only, never "safe"; behind E1, with a set
   labelled for scams and judged mostly on false alarms.
   Done: the `scam_warnings` switch (off); `postio_ai::ScamWarnings` (the
