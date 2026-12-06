@@ -27,7 +27,8 @@ private func cosine(_ left: [Float], _ right: [Float]) -> Float {
         let other = try #require(SystemEmbedding.embed("Ada sent the bill on Friday."))
         #expect(first == again)
         #expect(first.model == other.model)
-        #expect(first.model == "\(SystemEmbedding.family)en")
+        let major = ProcessInfo.processInfo.operatingSystemVersion.majorVersion
+        #expect(first.model == "macos\(major)-sentence-en")
         #expect(first.values.count == 512)
     }
 

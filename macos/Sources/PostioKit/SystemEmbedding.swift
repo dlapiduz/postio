@@ -7,7 +7,8 @@ import PostioFFI
 public enum SystemEmbedding {
     public struct Vector: Equatable, Sendable {
         public let values: [Float]
-        /// `family` and the language: vectors compare only within one model.
+        /// `family` and the language: a new macOS recomputes what an older one wrote, and vectors
+        /// are compared only within one language.
         public let model: String
     }
 
@@ -25,9 +26,7 @@ public enum SystemEmbedding {
         else {
             return nil
         }
-        return Vector(
-            values: vector.map(Float.init),
-            model: "\(family)\(language.rawValue)")
+        return Vector(values: vector.map(Float.init), model: "\(family)\(language.rawValue)")
     }
 }
 
