@@ -622,6 +622,17 @@ impl Composer {
         }
     }
 
+    /// False when the composer is closed or showing its Markdown source, which has no document to
+    /// paste into.
+    pub fn insert_suggestion(&self, paragraphs: &[String]) -> bool {
+        if !self.is_open() || self.imp().source.is_shown() {
+            return false;
+        }
+        self.imp()
+            .body
+            .apply(postio_ui::editor::session::suggestion_paste(paragraphs))
+    }
+
     pub fn is_open(&self) -> bool {
         self.is_visible()
     }

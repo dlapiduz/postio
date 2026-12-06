@@ -28,6 +28,12 @@ mod tests {
 pub const SUGGEST_NEEDS_A_MODEL: &str =
     "A suggested reply needs a model: turn reply_suggestion on under [focus.model] in config.toml";
 
+pub const SUGGESTION_TITLE: &str = "Suggested reply";
+
+pub const USE_SUGGESTION: &str = "Use it";
+
+pub const DISMISS_SUGGESTION: &str = "Dismiss";
+
 pub const NO_SUGGESTION: &str = "No suggestion for this one";
 
 pub const NO_REMOTE_IMAGE: &str = "There's no image to download in this message";

@@ -31,6 +31,17 @@ pub struct EditorSession {
     patches: Vec<BufferPatch>,
 }
 
+/// One paste: a leading empty paragraph keeps the suggestion apart from what is already written.
+pub fn suggestion_paste(paragraphs: &[String]) -> EditIntent {
+    let mut blocks = vec![Block::Paragraph(Vec::new())];
+    blocks.extend(
+        paragraphs
+            .iter()
+            .map(|text| Block::Paragraph(vec![Inline::Text(text.clone())])),
+    );
+    EditIntent::Paste(Document { blocks })
+}
+
 pub fn command_intent(id: CommandId) -> Option<EditIntent> {
     let heading = |level| EditIntent::ToggleBlock(BlockKind::Heading(level));
     Some(match id {
@@ -357,13 +368,7 @@ impl EditorSession {
     }
 
     pub fn insert_suggestion(&mut self, paragraphs: &[String], now: u64) {
-        let mut blocks = vec![Block::Paragraph(Vec::new())];
-        blocks.extend(
-            paragraphs
-                .iter()
-                .map(|text| Block::Paragraph(vec![Inline::Text(text.clone())])),
-        );
-        self.dispatch(EditIntent::Paste(Document { blocks }), now);
+        self.dispatch(suggestion_paste(paragraphs), now);
     }
 
     pub fn paste_markdown(&mut self, markdown: &str, now: u64) {

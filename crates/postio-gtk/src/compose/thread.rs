@@ -20,6 +20,10 @@ pub struct ThreadParts {
     older_detail: gtk::Label,
     older_buttons: [gtk::Button; 2],
     older_actions: RefCell<Vec<String>>,
+    pub suggestion: gtk::Box,
+    suggestion_words: gtk::Box,
+    suggestion_shown: RefCell<Option<Vec<String>>>,
+    on_suggestion: RefCell<Option<ActionHandler>>,
     pub chooser: gtk::Box,
     cards: gtk::Box,
     chooser_view: RefCell<Option<ChooserView>>,
@@ -60,6 +64,19 @@ impl ThreadParts {
         older.append(&older_buttons[0]);
         older.append(&older_buttons[1]);
 
+        let suggestion = gtk::Box::new(gtk::Orientation::Vertical, space::S2);
+        suggestion.add_css_class("focus-suggestion");
+        suggestion.set_visible(false);
+        suggestion.update_property(&[gtk::accessible::Property::Label(
+            postio_ui::compose::SUGGESTION_TITLE,
+        )]);
+        let suggestion_title = gtk::Label::new(Some(postio_ui::compose::SUGGESTION_TITLE));
+        suggestion_title.add_css_class("focus-suggestion-title");
+        suggestion_title.set_xalign(0.0);
+        let suggestion_words = gtk::Box::new(gtk::Orientation::Vertical, space::S2);
+        suggestion.append(&suggestion_title);
+        suggestion.append(&suggestion_words);
+
         let chooser = gtk::Box::new(gtk::Orientation::Vertical, space::S2);
         chooser.add_css_class("focus-forward-chooser");
         chooser.set_visible(false);
@@ -85,6 +102,10 @@ impl ThreadParts {
             older_detail,
             older_buttons,
             older_actions: RefCell::default(),
+            suggestion,
+            suggestion_words,
+            suggestion_shown: RefCell::default(),
+            on_suggestion: RefCell::default(),
             chooser,
             cards,
             chooser_view: RefCell::default(),
@@ -163,6 +184,63 @@ impl ThreadParts {
         }
         self.chooser_view.replace(Some(view.clone()));
         self.chooser.set_visible(true);
+    }
+
+    pub fn connect_suggestion(&self, handler: impl Fn(usize) + 'static) {
+        self.on_suggestion.replace(Some(Rc::new(handler)));
+    }
+
+    pub fn show_suggestion(
+        self: &Rc<Self>,
+        paragraphs: Option<&[String]>,
+        keys: [Option<&str>; 2],
+    ) {
+        while let Some(child) = self.suggestion_words.first_child() {
+            self.suggestion_words.remove(&child);
+        }
+        let Some(paragraphs) = paragraphs else {
+            self.suggestion_shown.replace(None);
+            self.suggestion.set_visible(false);
+            return;
+        };
+        for paragraph in paragraphs {
+            let text = gtk::Label::new(Some(paragraph));
+            text.set_xalign(0.0);
+            text.set_wrap(true);
+            text.set_selectable(false);
+            text.set_focusable(false);
+            self.suggestion_words.append(&text);
+        }
+        let hints = gtk::Box::new(gtk::Orientation::Horizontal, space::S3);
+        for (at, (label, key)) in [
+            postio_ui::compose::USE_SUGGESTION,
+            postio_ui::compose::DISMISS_SUGGESTION,
+        ]
+        .into_iter()
+        .zip(keys)
+        .enumerate()
+        {
+            let button = gtk::Button::new();
+            postio_widgets::widgets::button::style(&button, Kind::Ghost, Size::Regular);
+            button.set_child(Some(&keyhint::labelled(label, key)));
+            let weak = Rc::downgrade(self);
+            button.connect_clicked(move |_| {
+                if let Some(parts) = weak.upgrade() {
+                    let handler = parts.on_suggestion.borrow().clone();
+                    if let Some(handler) = handler {
+                        handler(at);
+                    }
+                }
+            });
+            hints.append(&button);
+        }
+        self.suggestion_words.append(&hints);
+        self.suggestion_shown.replace(Some(paragraphs.to_vec()));
+        self.suggestion.set_visible(true);
+    }
+
+    pub fn suggestion(&self) -> Option<Vec<String>> {
+        self.suggestion_shown.borrow().clone()
     }
 
     pub fn show_older(&self, view: Option<&OlderReplyView>) {

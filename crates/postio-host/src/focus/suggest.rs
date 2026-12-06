@@ -1,5 +1,3 @@
-//! A suggested reply: the thread being answered and the draft so far go to the model; plain
-//! paragraphs come back. Nothing here logs a word of either.
 use postio_model::MessageId;
 use postio_model::listing::StoreError;
 use postio_storage::repository::{

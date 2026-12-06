@@ -472,7 +472,6 @@ pub enum Req {
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
-    /// `None` when no model with `reply_suggestion` on is configured, or it offers none.
     SuggestReply {
         message: MessageId,
         draft: String,
