@@ -905,3 +905,14 @@ fn a_vault_path_that_is_not_a_folder_on_this_computer_or_a_note_outside_it_is_re
         assert_eq!(found[0].0, path, "{text}");
     }
 }
+
+#[test]
+fn rewrite_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::Rewrite;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(Rewrite).is_some());
+    let off = check(&format!("{MODEL}rewrite = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(Rewrite).is_none());
+}

@@ -52,7 +52,7 @@ const ENTRIES: &[Entry] = &[
         path: "sync.check_for_mail",
         kind: "string",
         default: "\"idle\"",
-        description: "How Postio learns about new mail: `idle` (hold an `IDLE` connection on INBOX for push delivery), `poll` (no `IDLE`, every mailbox reconciled on `poll_interval_secs`), or `manual` (never checks on its own).",
+        description: "How Postio learns of new mail: `idle` (an `IDLE` connection on INBOX, for push), `poll` (every mailbox each `poll_interval_secs`), or `manual` (never checks).",
     },
     Entry {
         path: "sync.poll_interval_secs",
@@ -150,8 +150,7 @@ const ENTRIES: &[Entry] = &[
         default: "\"\"",
         description: "The editor a draft is handed to: an application name (`\"BBEdit\"`), \
                       a bundle identifier (`\"com.apple.TextEdit\"`) or a path. Empty means \
-                      the desktop's text editor. A terminal program (`vim`) cannot be opened, \
-                      and Postio says so.",
+                      the desktop's text editor; a terminal program (`vim`) is refused.",
     },
     Entry {
         path: "tui.preview",
@@ -174,7 +173,7 @@ const ENTRIES: &[Entry] = &[
         description: "Terminal colours by role: `text`, `dim`, \
                        `accent`, `selection`, `focus`, `unread`, `flagged`, `link`, `quote`, \
                        `code`, `error`, `warning`, `success`. A value is a colour name, a \
-                       palette number or `#rrggbb`. `NO_COLOR` overrides every one.",
+                       palette number or `#rrggbb`. `NO_COLOR` overrides all.",
     },
     Entry {
         path: "logging.level",
@@ -310,6 +309,12 @@ const ENTRIES: &[Entry] = &[
         description: "Offer a suggested reply beside the draft on mod+j.",
     },
     Entry {
+        path: "focus.model.rewrite",
+        kind: "boolean",
+        default: "true",
+        description: "Offer a rewrite of the draft or selection.",
+    },
+    Entry {
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
@@ -403,6 +408,7 @@ needs_action = true
 digest_summary = true
 like_this = true
 reply_suggestion = true
+rewrite = true
 text_recognition = false
 
 [focus.vault]
