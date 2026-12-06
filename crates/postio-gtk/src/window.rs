@@ -1919,6 +1919,9 @@ impl FocusWindow {
                     self.open_draft(message);
                 }
             }
+            CommandId::OpenMessage if self.imp().brief.keys_said().starts_with("Open") => {
+                self.run_in_controller(id);
+            }
             CommandId::OpenMessage => match self.digest_at_cursor() {
                 Some(digest) => self.open_digest(digest),
                 None => self.open_message(),

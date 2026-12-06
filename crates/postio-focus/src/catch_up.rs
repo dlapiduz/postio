@@ -1,7 +1,7 @@
 use postio_client::protocol::{CatchUpReply, ThreadSummarySource};
 use postio_core::CommandId;
-use postio_model::MessageId;
 use postio_model::summary::ThreadSynopsis;
+use postio_model::{MessageId, ThreadId};
 use postio_ui::hints;
 use postio_ui::thread_summary as words;
 
@@ -26,6 +26,7 @@ enum State {
         synopsis: ThreadSynopsis,
         model: String,
         sources: Vec<ThreadSummarySource>,
+        threads: Vec<(MessageId, ThreadId)>,
         since: String,
         covered: u32,
         total: u32,
@@ -104,6 +105,7 @@ impl FocusController {
                 synopsis,
                 model,
                 sources,
+                threads,
                 since,
                 covered,
                 total,
@@ -112,6 +114,7 @@ impl FocusController {
                     synopsis,
                     model,
                     sources,
+                    threads,
                     since: postio_ui::row::timestamp(since, now),
                     covered,
                     total,
@@ -150,6 +153,7 @@ impl FocusController {
             synopsis,
             model,
             sources,
+            threads,
             ..
         } = &brief.state
         else {
@@ -165,7 +169,10 @@ impl FocusController {
             if !found.iter().any(|hit| hit.message == message) {
                 found.push(Hit {
                     message,
-                    thread: None,
+                    thread: threads
+                        .iter()
+                        .find(|(member, _)| *member == message)
+                        .map(|(_, thread)| *thread),
                 });
             }
         }

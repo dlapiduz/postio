@@ -579,6 +579,7 @@ pub enum CatchUpReply {
         synopsis: postio_model::summary::ThreadSynopsis,
         model: String,
         sources: Vec<ThreadSummarySource>,
+        threads: Vec<(MessageId, postio_model::ThreadId)>,
         since: jiff::Timestamp,
         covered: u32,
         total: u32,

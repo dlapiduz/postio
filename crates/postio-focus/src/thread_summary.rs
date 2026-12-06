@@ -327,7 +327,10 @@ impl FocusController {
                         focused: u32::try_from(window.focused).ok(),
                     },
                 };
-                (body, Some(words::footer(model, synopsis)))
+                (
+                    body,
+                    (!window.from_brief).then(|| words::footer(model, synopsis)),
+                )
             }
         };
         let ready = matches!(window.state, State::Ready { .. }) && window.sent.is_none();

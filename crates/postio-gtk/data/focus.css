@@ -2640,6 +2640,7 @@ button.focus-filtered-tab.focus-filtered-tab-on {
 .focus-thread-summary-focused {
   background-color: var(--postio-selected-bg);
   border-radius: var(--postio-radius-sm);
+  font-weight: 600;
 }
 
 .focus-thread-summary-quote {

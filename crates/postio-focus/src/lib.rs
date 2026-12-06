@@ -1380,6 +1380,11 @@ impl FocusController {
         let raw = rows;
         let through = self.through(raw);
         let rows: &dyn Rows = through.as_ref().map_or(raw, |through| through);
+        if let Input::Command(id) = &input
+            && let Some(steps) = self.brief_command(*id, rows)
+        {
+            return self.effects(steps);
+        }
         let mut stepped = self.filtered_thread_input(&input);
         if (stepped.is_none() || Self::also_for_the_rest(&input))
             && let Some(steps) = self.thread_input(&input, raw, rows)
@@ -1433,9 +1438,6 @@ impl FocusController {
 
     fn handle_input(&mut self, input: Input, rows: &dyn Rows) -> Vec<Effect> {
         if let Input::Command(id) = &input {
-            if let Some(steps) = self.brief_command(*id, rows) {
-                return self.effects(steps);
-            }
             if let Some(steps) = self.thread_summary_command(*id, rows) {
                 return self.effects(steps);
             }

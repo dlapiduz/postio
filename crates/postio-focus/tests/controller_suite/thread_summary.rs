@@ -330,6 +330,7 @@ fn caught_up_written(covered: u32, total: u32) -> postio_client::protocol::Catch
             sender: "Grace".to_owned(),
             sent: None,
         }],
+        threads: vec![(MessageId::new(100), ThreadId::new(500))],
         since: "2026-12-03T09:00:00Z".parse().expect("a time"),
         covered,
         total,

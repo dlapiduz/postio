@@ -1,8 +1,8 @@
 use postio_client::protocol::{CatchUpReply, ThreadSummaryReply, ThreadSummarySource};
 use postio_config::ModelFeature;
-use postio_model::MessageId;
 use postio_model::listing::StoreError;
 use postio_model::summary::{ThreadStatement, ThreadSynopsis};
+use postio_model::{MessageId, ThreadId};
 use postio_storage::WritePriority;
 use postio_storage::repository::{
     SettingsRepository, ThreadCursor, ThreadRepository, UnifiedThreadListQuery,
@@ -30,13 +30,14 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
         .await?
         .unwrap_or_else(|| now - jiff::SignedDuration::from_hours(24));
     let (newest, total) = changed_since(inner, since).await?;
-    let newest_ids: Vec<MessageId> = newest.iter().map(|(message, _)| *message).collect();
+    let newest_ids: Vec<MessageId> = newest.iter().map(|(message, _, _)| *message).collect();
 
     let mut statements: Vec<ThreadStatement> = Vec::new();
     let mut sources: Vec<ThreadSummarySource> = Vec::new();
+    let mut threads: Vec<(MessageId, ThreadId)> = Vec::new();
     let mut model = None;
     let mut covered = 0u32;
-    for (message, subject) in &newest {
+    for (message, subject, thread) in &newest {
         match thread_summary(inner, *message).await? {
             ThreadSummaryReply::Written {
                 synopsis,
@@ -60,6 +61,9 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
                     named_line.text = named(statement);
                     named_line
                 }));
+                if let Some(thread) = thread {
+                    threads.extend(read.iter().map(|source| (source.message, *thread)));
+                }
                 sources.extend(read);
             }
             ThreadSummaryReply::NotAnswering { at } => {
@@ -91,6 +95,7 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
         },
         model,
         sources,
+        threads,
         since,
         covered,
         total,
@@ -100,7 +105,7 @@ pub(crate) async fn catch_me_up(inner: &Inner) -> Result<CatchUpReply, StoreErro
 async fn changed_since(
     inner: &Inner,
     since: jiff::Timestamp,
-) -> Result<(Vec<(MessageId, String)>, u32), StoreError> {
+) -> Result<(Vec<(MessageId, String, Option<ThreadId>)>, u32), StoreError> {
     let reader = inner.wiring.database.read().await?;
     let threads = ThreadRepository::new(&reader);
     let (mut newest, mut total) = (Vec::new(), 0usize);
@@ -131,6 +136,10 @@ async fn changed_since(
                         .subject
                         .clone()
                         .unwrap_or_else(|| "(no subject)".to_owned()),
+                    group
+                        .row
+                        .id
+                        .or_else(|| group.members.first().map(|(_, thread)| *thread)),
                 ));
             }
         }
