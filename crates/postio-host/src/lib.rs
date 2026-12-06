@@ -1927,6 +1927,9 @@ impl Inner {
                     }
                 },
             },
+            Req::OnTheWay { now } => compose::on_the_way(&self.wiring.database, now)
+                .await
+                .map_or_else(Resp::Failed, Resp::OnTheWay),
             Req::TodayWhy(messages) => focus::today_why(self, messages)
                 .await
                 .map_or_else(Resp::Failed, Resp::TodayWhy),

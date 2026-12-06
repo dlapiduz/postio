@@ -149,6 +149,7 @@ fn opened_with(needs: Vec<NeedsYou>) -> (FocusController, TodayScreen) {
                 stamp,
                 needs: Ok(needs),
                 events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -212,6 +213,7 @@ fn a_change_in_the_mail_reads_again_and_an_old_answer_is_ignored() {
                 stamp: stamp - 1,
                 needs: Ok(Vec::new()),
                 events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -224,6 +226,7 @@ fn a_change_in_the_mail_reads_again_and_an_old_answer_is_ignored() {
                 stamp,
                 needs: Ok(Vec::new()),
                 events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -303,6 +306,7 @@ fn return_on_an_event_opens_it_in_calendar() {
                 stamp,
                 needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
                 events: Ok(vec![event]),
+                orders: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -376,6 +380,7 @@ fn once_the_rows_are_read_the_why_is_asked_for_them_and_fills_in_when_it_arrives
                 stamp,
                 needs: Ok(vec![mail(1, MarkerKind::Question, 0)]),
                 events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -452,6 +457,7 @@ fn pressing_a_row_with_a_why_opens_the_message_at_the_passage_it_quotes() {
                 stamp,
                 needs: Ok(vec![mail(7, MarkerKind::Question, 0)]),
                 events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
             },
         ),
         &NoRows,
@@ -487,5 +493,52 @@ fn pressing_a_row_with_a_why_opens_the_message_at_the_passage_it_quotes() {
             .iter()
             .any(|intent| matches!(intent, Intent::Passage { .. })),
         "a row with no why opens as any message does"
+    );
+}
+
+fn parcel() -> postio_model::Order {
+    postio_model::Order {
+        id: postio_model::OrderId::new(1),
+        account: AccountId::new(1),
+        domain: "lamp-shop.example.test".to_owned(),
+        number: Some("4821".to_owned()),
+        status: postio_model::OrderStatus::Shipped,
+        status_at: jiff::Timestamp::from_second(1_780_000_000).unwrap(),
+        latest: MessageId::new(55),
+        dismissed_at: None,
+    }
+}
+
+#[test]
+fn an_order_is_a_row_the_ring_reaches_and_opens_on_its_latest_message() {
+    let mut focus = linux();
+    let asked = press(&mut focus, CommandId::GoToToday);
+    let (ticket, stamp) = asked_today(&asked).expect("Today reads the store");
+    let read = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::Today {
+                stamp,
+                needs: Ok(Vec::new()),
+                events: Ok(Vec::new()),
+                orders: Ok(vec![parcel()]),
+            },
+        ),
+        &NoRows,
+    );
+    let screen = drawn(&read).expect("drawn");
+    let kinds: Vec<_> = screen.parts.iter().map(|part| part.kind).collect();
+    assert!(
+        kinds.contains(&postio_ui::today::PartKind::OnTheWay),
+        "{kinds:?}"
+    );
+
+    let opened = press(&mut focus, CommandId::OpenMessage);
+    assert!(
+        shown(&opened)
+            .iter()
+            .any(|intent| matches!(intent, Intent::OpenMessage { message, .. } if *message == MessageId::new(55))),
+        "{:?}",
+        shown(&opened)
     );
 }

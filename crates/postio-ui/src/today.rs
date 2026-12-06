@@ -3,6 +3,7 @@ use postio_model::calendar::AgendaEntry;
 use postio_model::ids::{EventId, MessageId};
 use postio_model::listing::MarkerKind;
 use postio_model::today::NeedsYou;
+use postio_model::{Order, OrderId, OrderStatus};
 
 use crate::times;
 
@@ -15,6 +16,7 @@ pub const CALENDAR_EMPTY: &str = "Nothing else today.";
 pub enum PartKind {
     NeedsYou,
     Calendar,
+    OnTheWay,
 }
 
 impl PartKind {
@@ -22,6 +24,7 @@ impl PartKind {
         match self {
             PartKind::NeedsYou => "Needs you",
             PartKind::Calendar => "Calendar",
+            PartKind::OnTheWay => "On the way",
         }
     }
 }
@@ -30,6 +33,7 @@ impl PartKind {
 pub enum RowKey {
     Message(MessageId),
     Event(EventId, jiff::Timestamp),
+    Order(OrderId, MessageId),
     More,
 }
 
@@ -87,6 +91,7 @@ pub struct Inputs<'a> {
     pub cursor: Option<usize>,
     pub loaded: bool,
     pub whys: &'a std::collections::HashMap<MessageId, String>,
+    pub orders: &'a [Order],
 }
 
 /// Due date first, soonest first; then questions before to-dos; then the people the person writes
@@ -116,35 +121,80 @@ fn kind_rank(kind: MarkerKind) -> u8 {
 pub fn row_count(
     needs: &[NeedsYou],
     events: &[AgendaEntry],
+    orders: &[Order],
     now: jiff::Timestamp,
     zone: &TimeZone,
 ) -> usize {
-    needs_rows(needs, &Default::default(), now, zone).len() + todays_events(events, now, zone).len()
+    needs_rows(needs, &Default::default(), now, zone).len()
+        + todays_events(events, now, zone).len()
+        + orders.len()
 }
 
 pub fn screen(inputs: &Inputs) -> TodayScreen {
     let mut needs = needs_rows(inputs.needs, inputs.whys, inputs.now, inputs.zone);
     let mut events = event_rows(inputs.events, inputs.now, inputs.zone);
+    let mut on_the_way = order_rows(inputs.orders);
     if let Some(at) = inputs.cursor {
-        for (place, row) in needs.iter_mut().chain(events.iter_mut()).enumerate() {
+        for (place, row) in needs
+            .iter_mut()
+            .chain(events.iter_mut())
+            .chain(on_the_way.iter_mut())
+            .enumerate()
+        {
             row.cursor = place == at;
         }
     }
+    let mut parts = vec![
+        TodayPart {
+            kind: PartKind::NeedsYou,
+            rows: needs,
+            empty: NEEDS_YOU_EMPTY,
+        },
+        TodayPart {
+            kind: PartKind::Calendar,
+            rows: events,
+            empty: CALENDAR_EMPTY,
+        },
+    ];
+    if !on_the_way.is_empty() {
+        parts.push(TodayPart {
+            kind: PartKind::OnTheWay,
+            rows: on_the_way,
+            empty: "",
+        });
+    }
     TodayScreen {
-        parts: vec![
-            TodayPart {
-                kind: PartKind::NeedsYou,
-                rows: needs,
-                empty: NEEDS_YOU_EMPTY,
-            },
-            TodayPart {
-                kind: PartKind::Calendar,
-                rows: events,
-                empty: CALENDAR_EMPTY,
-            },
-        ],
+        parts,
         loaded: inputs.loaded,
         footer: Vec::new(),
+    }
+}
+
+fn order_rows(orders: &[Order]) -> Vec<TodayRow> {
+    orders
+        .iter()
+        .map(|order| TodayRow {
+            key: RowKey::Order(order.id, order.latest),
+            title: match &order.number {
+                Some(number) => format!("{} \u{b7} order {number}", order.domain),
+                None => order.domain.clone(),
+            },
+            detail: status_words(order.status).to_owned(),
+            mark: String::new(),
+            why: None,
+            cursor: false,
+        })
+        .collect()
+}
+
+fn status_words(status: OrderStatus) -> &'static str {
+    match status {
+        OrderStatus::Ordered => "Ordered",
+        OrderStatus::Shipped => "Shipped",
+        OrderStatus::OutForDelivery => "Out for delivery",
+        OrderStatus::Delivered => "Delivered",
+        OrderStatus::Cancelled => "Cancelled",
+        OrderStatus::Returned => "Returned",
     }
 }
 

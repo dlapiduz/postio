@@ -48,7 +48,7 @@ the maintainer chooses them.
 
 ## Slice C: On the way (US2)
 
-- [ ] T012 The part: one row per order, status, arrival, latest message.
+- [x] T012 The part: one row per order, status, arrival, latest message.
 - [ ] T013 `dismiss_order` (`x`) with undo; leaving a day after delivery.
 - [ ] T014 The tracking link opens only on a click, with its
   `POSTIO-CONSENT:` line; a test that drawing Today connects nowhere.

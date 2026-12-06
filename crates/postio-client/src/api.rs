@@ -151,6 +151,7 @@ impl Req {
             Req::FocusCounts => "FocusCounts",
             Req::NeedsYou { .. } => "NeedsYou",
             Req::TodayWhy(_) => "TodayWhy",
+            Req::OnTheWay { .. } => "OnTheWay",
             Req::UndoTop => "UndoTop",
             Req::ReplySource(_) => "ReplySource",
             Req::DraftBehind(_) => "DraftBehind",
@@ -1217,6 +1218,18 @@ impl Client {
             Req::NeedsYou { now },
             "what needs you",
             only!(Resp::NeedsYou),
+        )
+        .await
+    }
+
+    pub async fn on_the_way(
+        &self,
+        now: jiff::Timestamp,
+    ) -> Result<Vec<postio_model::Order>, StoreError> {
+        self.read(
+            Req::OnTheWay { now },
+            "what is on the way",
+            only!(Resp::OnTheWay),
         )
         .await
     }
@@ -2462,6 +2475,15 @@ mod tests {
         assert_eq!(client.needs_you(now).await, Ok(Vec::new()));
         assert_eq!(*fake.asked.lock().unwrap(), vec![Req::NeedsYou { now }]);
         assert_eq!(client.counts().of("NeedsYou"), 1);
+    }
+
+    #[tokio::test]
+    async fn what_is_on_the_way_is_one_request_carrying_the_callers_clock() {
+        let now = jiff::Timestamp::from_second(1_780_000_000).unwrap();
+        let (client, fake) = client(vec![Ok(Resp::OnTheWay(Vec::new()))]);
+        assert_eq!(client.on_the_way(now).await, Ok(Vec::new()));
+        assert_eq!(*fake.asked.lock().unwrap(), vec![Req::OnTheWay { now }]);
+        assert_eq!(client.counts().of("OnTheWay"), 1);
     }
 
     #[tokio::test]

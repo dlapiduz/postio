@@ -14,12 +14,34 @@ pub(crate) const EVENTS_READ: u32 = 100;
 pub(crate) struct Today {
     needs: Vec<NeedsYou>,
     events: Vec<AgendaEntry>,
+    orders: Vec<postio_model::Order>,
     position: Option<usize>,
     stamp: u64,
     loaded: bool,
     whys: std::collections::HashMap<postio_model::MessageId, String>,
     quotes: std::collections::HashMap<postio_model::MessageId, String>,
     day: jiff::civil::Date,
+}
+
+struct OrderRows(postio_model::MessageId);
+
+impl Rows for OrderRows {
+    fn len(&self) -> u32 {
+        1
+    }
+
+    fn facts(&self, position: u32) -> Option<RowFacts> {
+        (position == 0).then_some(RowFacts {
+            id: self.0,
+            digest: false,
+            threads: Vec::new(),
+            writes: false,
+        })
+    }
+
+    fn position_of(&self, message: postio_model::ids::MessageId) -> Option<u32> {
+        (message == self.0).then_some(0)
+    }
 }
 
 struct NeedsRows<'a>(&'a [NeedsYou]);
@@ -56,6 +78,7 @@ impl FocusController {
         self.today = Some(Today {
             needs: Vec::new(),
             events: Vec::new(),
+            orders: Vec::new(),
             position: None,
             stamp: 0,
             loaded: false,
@@ -90,6 +113,7 @@ impl FocusController {
         stamp: u64,
         needs: Result<Vec<NeedsYou>, String>,
         events: Result<Vec<AgendaEntry>, String>,
+        orders: Result<Vec<postio_model::Order>, String>,
     ) -> Vec<Step> {
         let Some(today) = self.today.as_mut().filter(|today| today.stamp == stamp) else {
             return Vec::new();
@@ -102,6 +126,9 @@ impl FocusController {
         }
         if let Ok(found) = events {
             today.events = found;
+        }
+        if let Ok(found) = orders {
+            today.orders = found;
         }
         today.loaded = true;
         let position = held
@@ -160,6 +187,7 @@ impl FocusController {
             today::row_count(
                 &today.needs,
                 &today.events,
+                &today.orders,
                 self.now().timestamp(),
                 &Self::zone(),
             )
@@ -178,6 +206,7 @@ impl FocusController {
             cursor: None,
             loaded: today.loaded,
             whys: &today.whys,
+            orders: &today.orders,
         })
         .parts
         .into_iter()
@@ -205,6 +234,7 @@ impl FocusController {
             cursor: today.position,
             loaded: today.loaded,
             whys: &today.whys,
+            orders: &today.orders,
         });
         screen.footer = today::footer(self.bar.keymap());
         vec![Step::Show(Intent::Today(Box::new(screen)))]
@@ -341,6 +371,14 @@ impl FocusController {
                 {
                     steps.push(Step::Show(Intent::Passage { message, quote }));
                 }
+                steps
+            }
+            RowKey::Order(_, latest) => {
+                let mut held = crate::cursor::Cursor::default();
+                std::mem::swap(&mut self.cursor, &mut held);
+                self.cursor.moved_to(Some(0));
+                let steps = self.list_steps(CommandId::OpenMessage, &OrderRows(latest));
+                std::mem::swap(&mut self.cursor, &mut held);
                 steps
             }
             RowKey::Event(event, start) => {

@@ -1134,6 +1134,7 @@ pub enum Reply {
         stamp: u64,
         needs: Result<Vec<postio_model::today::NeedsYou>, String>,
         events: Result<Vec<postio_model::calendar::AgendaEntry>, String>,
+        orders: Result<Vec<postio_model::Order>, String>,
     },
     AgendaPage {
         stamp: u64,
@@ -2967,7 +2968,8 @@ impl FocusController {
                 stamp,
                 needs,
                 events,
-            } => self.today_read(stamp, needs, events),
+                orders,
+            } => self.today_read(stamp, needs, events, orders),
             Reply::TodayWhy { stamp, lines } => self.today_why_read(stamp, lines),
             Reply::ContactSuggestions(answer) => self.contacts_suggestions_read(answer),
             Reply::FoundMessage { message, row } => self.link_found(message, row, rows),

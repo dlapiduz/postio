@@ -111,6 +111,7 @@ fn screen(needs: &[NeedsYou], events: &[AgendaEntry]) -> today::TodayScreen {
         cursor: None,
         loaded: true,
         whys: &Default::default(),
+        orders: &[],
     })
 }
 
@@ -204,7 +205,7 @@ fn an_event_says_when_it_is_and_whether_it_overlaps_another() {
 fn the_cursor_is_one_row_across_both_parts() {
     let needs = [mail(1, MarkerKind::Question), mail(2, MarkerKind::Todo)];
     let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
-    let rows = today::row_count(&needs, &events, now(), &TimeZone::UTC);
+    let rows = today::row_count(&needs, &events, &[], now(), &TimeZone::UTC);
     assert_eq!(rows, 3);
 
     let screen = today::screen(&today::Inputs {
@@ -214,6 +215,7 @@ fn the_cursor_is_one_row_across_both_parts() {
         zone: &TimeZone::UTC,
         cursor: Some(2),
         whys: &Default::default(),
+        orders: &[],
         loaded: true,
     });
     let ringed: Vec<&str> = screen
@@ -241,8 +243,82 @@ fn a_row_carries_the_models_why_only_when_it_has_one() {
         cursor: None,
         loaded: true,
         whys: &whys,
+        orders: &[],
     });
     let shown = &part(&screen, PartKind::NeedsYou).rows;
     let said: Vec<Option<&str>> = shown.iter().map(|row| row.why.as_deref()).collect();
     assert_eq!(said, [None, Some("Asks for the slides before Thursday")]);
+}
+
+fn parcel(id: i64, status: postio_model::OrderStatus, number: Option<&str>) -> postio_model::Order {
+    postio_model::Order {
+        id: postio_model::OrderId::new(id),
+        account: postio_model::AccountId::new(1),
+        domain: "lamp-shop.example.test".to_owned(),
+        number: number.map(str::to_owned),
+        status,
+        status_at: at(6, 9, 0),
+        latest: postio_model::MessageId::new(100 + id),
+        dismissed_at: None,
+    }
+}
+
+fn with_orders(orders: &[postio_model::Order]) -> today::TodayScreen {
+    today::screen(&today::Inputs {
+        needs: &[],
+        events: &[],
+        now: now(),
+        zone: &TimeZone::UTC,
+        cursor: None,
+        loaded: true,
+        whys: &Default::default(),
+        orders,
+    })
+}
+
+#[test]
+fn on_the_way_is_a_part_only_while_an_order_is_on_its_way() {
+    assert!(
+        with_orders(&[])
+            .parts
+            .iter()
+            .all(|part| part.kind != PartKind::OnTheWay)
+    );
+    let screen = with_orders(&[parcel(1, postio_model::OrderStatus::Shipped, Some("4821"))]);
+    let kinds: Vec<PartKind> = screen.parts.iter().map(|part| part.kind).collect();
+    assert_eq!(
+        kinds,
+        [PartKind::NeedsYou, PartKind::Calendar, PartKind::OnTheWay]
+    );
+}
+
+#[test]
+fn an_order_is_one_row_with_its_merchant_number_and_status() {
+    let screen = with_orders(&[
+        parcel(1, postio_model::OrderStatus::OutForDelivery, Some("4821")),
+        parcel(2, postio_model::OrderStatus::Ordered, None),
+    ]);
+    let rows = &part(&screen, PartKind::OnTheWay).rows;
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0].title, "lamp-shop.example.test \u{b7} order 4821");
+    assert_eq!(rows[0].detail, "Out for delivery");
+    assert_eq!(rows[1].title, "lamp-shop.example.test");
+    assert_eq!(rows[1].detail, "Ordered");
+    assert_eq!(
+        rows[0].key,
+        today::RowKey::Order(
+            postio_model::OrderId::new(1),
+            postio_model::MessageId::new(101)
+        )
+    );
+}
+
+#[test]
+fn the_ring_walks_on_into_the_orders() {
+    let events = [event(3, "Vendor call", at(7, 15, 0), 45)];
+    let orders = [parcel(1, postio_model::OrderStatus::Shipped, Some("4821"))];
+    assert_eq!(
+        today::row_count(&[], &events, &orders, now(), &TimeZone::UTC),
+        2
+    );
 }

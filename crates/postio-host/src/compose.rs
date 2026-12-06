@@ -619,6 +619,24 @@ pub async fn focus_counts(
     })
 }
 
+pub async fn on_the_way(
+    database: &Store,
+    now: jiff::Timestamp,
+) -> Result<Vec<postio_model::Order>, postio_model::listing::StoreError> {
+    let read = async {
+        let connection = database.read().await?;
+        postio_storage::repository::OrderRepository::new(&connection)
+            .on_the_way(now, ORDERS_SHOWN)
+            .await
+    };
+    read.await.map_err(|error| {
+        tracing::warn!(%error, "could not read what is on the way");
+        postio_model::listing::StoreError::new(error.to_string())
+    })
+}
+
+const ORDERS_SHOWN: u32 = 20;
+
 pub async fn needs_you(
     database: &Store,
     now: jiff::Timestamp,

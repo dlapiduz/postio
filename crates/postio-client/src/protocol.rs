@@ -248,6 +248,9 @@ pub enum Req {
         now: jiff::Timestamp,
     },
     TodayWhy(Vec<MessageId>),
+    OnTheWay {
+        now: jiff::Timestamp,
+    },
     UndoTop,
     ReplySource(MessageId),
     DraftBehind(MessageId),
@@ -639,6 +642,7 @@ pub enum Resp {
     FocusCounts(FocusCounts),
     NeedsYou(Vec<postio_model::today::NeedsYou>),
     TodayWhy(Vec<(MessageId, postio_model::today::WhyLine)>),
+    OnTheWay(Vec<postio_model::Order>),
     UndoTop(Option<String>),
     ReplySource(Option<Box<(postio_model::Message, Account)>>),
     Draft(Option<Box<Draft>>),

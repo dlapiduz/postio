@@ -74,6 +74,7 @@ mod tests {
                 stamp: *stamp,
                 needs: Ok(vec![waiting()]),
                 events: Ok(Vec::new()),
+                orders: Ok(Vec::new()),
             }),
             Request::TodayWhy { stamp, messages } => Some(Reply::TodayWhy {
                 stamp: *stamp,
