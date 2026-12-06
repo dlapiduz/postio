@@ -85,14 +85,7 @@ async fn summaries_go_with_the_switch_and_with_their_thread() {
             .expect("kept");
     }
 
-    summaries.clear_account(account).await.expect("cleared");
-    assert_eq!(summaries.get(first).await.expect("a read"), None);
-    assert_eq!(summaries.get(second).await.expect("a read"), None);
-
-    summaries
-        .set(first, newest, "m", "{}", at(9))
-        .await
-        .expect("kept");
     summaries.clear().await.expect("cleared");
     assert_eq!(summaries.get(first).await.expect("a read"), None);
+    assert_eq!(summaries.get(second).await.expect("a read"), None);
 }

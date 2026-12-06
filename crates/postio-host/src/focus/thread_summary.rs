@@ -155,8 +155,6 @@ fn sources_of(reads: &[Read]) -> Vec<ThreadSummarySource> {
         .collect()
 }
 
-/// A kept summary is shown again only for the same newest message and model, and each statement
-/// must still resolve against the message's text as it is now.
 async fn kept(
     inner: &Inner,
     thread: postio_model::ThreadId,

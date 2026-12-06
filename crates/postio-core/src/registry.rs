@@ -42,7 +42,6 @@ pub enum Requirement {
     /// Focus is the desktop app or the terminal. The one keymap reserves these keys in every app;
     /// only Focus offers them.
     Focus,
-    /// A model with `thread_summary` on, for the open account (spec 018).
     ThreadSummary,
 }
 

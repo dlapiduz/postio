@@ -536,7 +536,6 @@ impl DigestRuleDraft {
     }
 }
 
-/// Who wrote a message a statement cites, and when.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ThreadSummarySource {
     pub message: MessageId,
@@ -546,17 +545,18 @@ pub struct ThreadSummarySource {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ThreadSummaryReply {
-    /// No model with `thread_summary` on is configured for the thread's account.
     Off,
     Written {
         synopsis: postio_model::summary::ThreadSynopsis,
         model: String,
         sources: Vec<ThreadSummarySource>,
     },
-    /// The model is configured but nothing answered at `at`.
-    NotAnswering { at: String },
-    /// The model answered and no statement kept its reference.
-    Nothing { model: String },
+    NotAnswering {
+        at: String,
+    },
+    Nothing {
+        model: String,
+    },
 }
 
 /// Queries in the one language, never text a model wrote.

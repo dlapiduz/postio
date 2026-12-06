@@ -1,4 +1,4 @@
-use postio_model::ids::{AccountId, MessageId, ThreadId};
+use postio_model::ids::{MessageId, ThreadId};
 
 use super::{from_millis, to_millis};
 
@@ -61,18 +61,6 @@ impl<'a> ThreadSummaryRepository<'a> {
             },
         )
         .await
-    }
-
-    /// The feature's switch went off for the account.
-    pub async fn clear_account(&self, account: AccountId) -> Result<()> {
-        sql::execute(
-            self.connection,
-            "DELETE FROM thread_summaries
-              WHERE thread_id IN (SELECT id FROM threads WHERE account_id = ?1)",
-            [account.get()],
-        )
-        .await?;
-        Ok(())
     }
 
     pub async fn clear(&self) -> Result<()> {
