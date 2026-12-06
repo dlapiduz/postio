@@ -83,7 +83,7 @@ impl ThreadSummariser {
     }
 }
 
-fn within_budget<'a>(sources: &[ThreadSource<'a>]) -> Vec<ThreadSource<'a>> {
+pub(crate) fn within_budget<'a>(sources: &[ThreadSource<'a>]) -> Vec<ThreadSource<'a>> {
     let mut spent = 0;
     let mut kept: Vec<ThreadSource<'a>> = Vec::new();
     for source in sources.iter().rev().take(MAX_SOURCES) {
@@ -140,7 +140,10 @@ const ASKED: &str = "You summarise one email thread for the person who is readin
     exactly as it is written, character for character.\n\
     Leave out greetings, signatures and quoted history.";
 
-fn statements(answer: &Map<String, Value>, shown: &[ThreadSource<'_>]) -> Vec<ThreadStatement> {
+pub(crate) fn statements(
+    answer: &Map<String, Value>,
+    shown: &[ThreadSource<'_>],
+) -> Vec<ThreadStatement> {
     let Some(rows) = answer.get("statements").and_then(Value::as_array) else {
         return Vec::new();
     };
@@ -178,7 +181,7 @@ fn statements(answer: &Map<String, Value>, shown: &[ThreadSource<'_>]) -> Vec<Th
         .collect()
 }
 
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

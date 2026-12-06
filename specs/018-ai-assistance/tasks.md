@@ -114,7 +114,7 @@ maintainer's decision (FR-071).
 
 ## Slice E: ask your mail (US5; FR-025)
 
-- [ ] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
+- [x] T026 `postio-ai`: `Answerer` over hybrid retrieval, R2's schema
   without `asked_of_you`, verified per statement.
 - [ ] T027 The command bar's "Ask your mail" row for a sentence ending in
   `?`; the answer and its fallback to search results.
