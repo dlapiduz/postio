@@ -68,7 +68,6 @@ pub struct OpenMessage {
     banner: Rc<crate::thread_bar::OlderBanner>,
     summary: crate::thread_summary::SummaryCard,
     reference: RefCell<Option<(MessageId, String)>>,
-    /// Only a mark this card drew is taken away: a marker's sentence is another feature's.
     reference_marked: Cell<bool>,
     new_reply: Rc<crate::thread_bar::OlderBanner>,
     match_banner: Rc<crate::thread_bar::MatchBanner>,
