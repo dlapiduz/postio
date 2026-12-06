@@ -121,7 +121,7 @@ impl FocusController {
         let held = today.position.and_then(|at| self.row_key(at));
         let today = self.today.as_mut().expect("checked above");
         if let Ok(mut found) = needs {
-            today::rule_order(&mut found);
+            postio_model::today::rule_order(&mut found);
             today.needs = found;
         }
         if let Ok(found) = events {

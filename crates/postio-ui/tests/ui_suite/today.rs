@@ -54,7 +54,7 @@ fn event(id: i64, title: &str, start: jiff::Timestamp, minutes: i64) -> AgendaEn
 }
 
 fn order(mut rows: Vec<NeedsYou>) -> Vec<i64> {
-    today::rule_order(&mut rows);
+    postio_model::today::rule_order(&mut rows);
     rows.iter().map(|row| row.message.get()).collect()
 }
 

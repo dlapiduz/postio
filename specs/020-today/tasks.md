@@ -67,3 +67,5 @@ the maintainer chooses them.
   default), spans verified.
 - [ ] T020 E1 gains pressingness labels; `today_order` uses the model's
   order only with a passing record.
+  Done: labelled set, `evaluation::pressing`, the gate. Left: applying the
+  model's order to Needs you (background, cached) and the Mac's run.

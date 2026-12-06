@@ -23,3 +23,27 @@ pub struct WhyLine {
     /// Found byte for byte in the message when the model answered.
     pub quote: String,
 }
+
+/// Due date first, soonest first; then questions before to-dos; then the people the person writes
+/// to most; then the oldest. The message id ends ties, so the same mail is in the same order
+/// tomorrow.
+pub fn rule_order(rows: &mut [NeedsYou]) {
+    rows.sort_by_key(|row| {
+        (
+            row.due_at.is_none(),
+            row.due_at,
+            kind_rank(row.kind),
+            std::cmp::Reverse(row.sender_sent_count),
+            row.received_at,
+            row.message,
+        )
+    });
+}
+
+fn kind_rank(kind: MarkerKind) -> u8 {
+    match kind {
+        MarkerKind::Question => 0,
+        MarkerKind::Invite | MarkerKind::NoReply => 1,
+        MarkerKind::Todo => 2,
+    }
+}

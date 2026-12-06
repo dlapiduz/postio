@@ -44,6 +44,7 @@ impl Models {
         feature: ModelFeature,
     ) -> Option<Arc<dyn Model>> {
         let (endpoint, model) = match config.model_for(feature)? {
+            ModelSource::Runtime { .. } if feature == ModelFeature::TodayOrder => return None,
             ModelSource::Runtime { endpoint, model } => (endpoint, model),
             ModelSource::System => return self.system(feature),
         };
@@ -88,9 +89,12 @@ impl Models {
             .filter(|system| system.is_available())?;
         // Markers land on mail nobody pointed at, so the detector keeps writing them until this
         // model has been measured against it on this system.
-        if feature == ModelFeature::NeedsAction
-            && !postio_ai::evaluation::passed("needs_action", &provided.identity())
-        {
+        let measured = match feature {
+            ModelFeature::NeedsAction => Some("needs_action"),
+            ModelFeature::TodayOrder => Some("today_order"),
+            _ => None,
+        };
+        if measured.is_some_and(|name| !postio_ai::evaluation::passed(name, &provided.identity())) {
             return None;
         }
         let mut asked = self.asked_of_system.lock().expect("never poisoned");
@@ -103,5 +107,52 @@ impl Models {
     pub(crate) fn needs_action(&self, config: &FocusConfig) -> Option<Arc<NeedsActionModel>> {
         self.client(config, ModelFeature::NeedsAction)
             .map(|client| Arc::new(NeedsActionModel::new(client)))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use postio_ai::fake::FakeSystemModel;
+    use postio_model::egress::EgressEvent;
+
+    use super::*;
+
+    struct Nowhere;
+
+    impl EgressSink for Nowhere {
+        fn record(&self, _: EgressEvent) {}
+    }
+
+    fn config(endpoint: &str) -> FocusConfig {
+        postio_config::Config::from_toml_str(&format!(
+            "[focus.model]\nendpoint = \"{endpoint}\"\nmodel = \"a-small-model\"\n\
+             today_order = true\n"
+        ))
+        .expect("a config")
+        .focus
+    }
+
+    #[test]
+    fn the_model_orders_needs_you_only_with_a_passing_record() {
+        let system: Arc<dyn SystemModel> = Arc::new(FakeSystemModel::always(Ok(String::new())));
+        let models = Models::new(None, Arc::new(Nowhere), Some(system));
+
+        let on_system = config("system");
+        assert!(models.client(&on_system, ModelFeature::TodayWhy).is_some());
+        assert!(
+            models
+                .client(&on_system, ModelFeature::TodayOrder)
+                .is_none(),
+            "no record for this system model"
+        );
+        assert!(
+            models
+                .client(
+                    &config("http://127.0.0.1:11434/v1"),
+                    ModelFeature::TodayOrder
+                )
+                .is_none(),
+            "a runtime has no record to pass"
+        );
     }
 }

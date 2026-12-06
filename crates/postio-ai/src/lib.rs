@@ -26,7 +26,7 @@ pub use filing::FilingModel;
 pub use like_this::{Candidate, Example, LikeThis, MAX_CANDIDATES};
 pub use needs_action::NeedsActionModel;
 pub use order_reader::{OrderMail, OrderReader, OrderReading, Said};
-pub use pressing::{Pressed, Pressing, Why};
+pub use pressing::{Pressed, Pressing, Ranked, Why};
 pub use schema::{Field, Kind, Schema, SchemaError};
 pub use summary::{MAX_SOURCES, SOURCE_CHARS, Source, Summariser, resolve};
 pub use system::{System, SystemModel, SystemRefusal};
