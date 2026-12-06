@@ -221,6 +221,7 @@ pub fn every_section_focus_shows_is_reachable_and_appearance_is_not() {
             "Shortcuts",
             "Sync & storage",
             "Privacy",
+            "Model",
             "Agents",
             "Config file",
         ];

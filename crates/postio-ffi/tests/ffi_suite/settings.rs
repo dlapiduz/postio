@@ -972,29 +972,41 @@ fn the_recorder_ignores_a_grapheme_cluster_it_cannot_name() {
 
 #[test]
 fn the_model_section_follows_privacy_and_the_mac_is_offered_the_system_model() {
-    let keys: Vec<String> = settings_sections().into_iter().map(|s| s.key).collect();
-    let at = |key: &str| keys.iter().position(|k| k == key).expect(key);
-    assert_eq!(at("focus.model"), at("privacy") + 1, "{keys:?}");
-    let model = settings_sections()
-        .into_iter()
-        .find(|s| s.key == "focus.model")
-        .expect("Model");
-    assert_eq!(model.label, "Model");
-    assert_eq!(model.table.as_deref(), Some("[focus.model]"));
-
-    let offered: Vec<String> = postio_ffi::settings_model_choices(true)
-        .into_iter()
-        .map(|choice| choice.label)
-        .collect();
+    use postio_ffi::ModelKindFfi;
+    let sections = settings_sections();
+    let at = |key: &str| sections.iter().position(|s| s.key == key).expect(key);
+    assert_eq!(at("focus.model"), at("privacy") + 1);
+    let model = &sections[at("focus.model")];
     assert_eq!(
-        offered,
+        (model.label.as_str(), model.table.as_deref(), model.group),
+        ("Model", Some("[focus.model]"), GroupFfi::Application)
+    );
+
+    let offered = |offers_system| -> Vec<(ModelKindFfi, String)> {
+        postio_ffi::settings_model_choices(offers_system)
+            .into_iter()
+            .map(|choice| (choice.kind, choice.label))
+            .collect()
+    };
+    assert_eq!(
+        offered(true),
         [
-            "None",
-            "This Mac's model (Apple Intelligence)",
-            "Your own runtime"
+            (ModelKindFfi::None, "None".to_owned()),
+            (
+                ModelKindFfi::System,
+                "This Mac's model (Apple Intelligence)".to_owned()
+            ),
+            (ModelKindFfi::Runtime, "Your own runtime".to_owned()),
         ]
     );
-    assert_eq!(postio_ffi::settings_model_choices(false).len(), 2);
+    assert_eq!(
+        offered(false),
+        [
+            (ModelKindFfi::None, "None".to_owned()),
+            (ModelKindFfi::Runtime, "Your own runtime".to_owned()),
+        ],
+        "a macOS too old for the model is not offered it"
+    );
 }
 
 #[test]
@@ -1016,8 +1028,10 @@ fn choosing_the_system_model_writes_the_endpoint_and_keeps_the_switches() {
         },
     )
     .expect("patch");
-    assert!(written.contains("endpoint = \"system\""), "{written}");
-    assert!(written.contains("like_this = false"), "{written}");
+    assert_eq!(
+        written,
+        "[focus.model]\nendpoint = \"system\"\nmodel = \"llama\"\nlike_this = false\n"
+    );
     assert_eq!(
         settings_model(written).expect("reads").kind,
         ModelKindFfi::System
@@ -1030,7 +1044,13 @@ fn choosing_the_system_model_writes_the_endpoint_and_keeps_the_switches() {
             model: "qwen".to_owned(),
         },
     );
-    assert!(refused.is_err());
+    let Err(postio_ffi::SettingsError::Invalid { message }) = refused else {
+        panic!("a runtime on another computer was written: {refused:?}");
+    };
+    assert_eq!(
+        message,
+        "the model must run on this computer: `model.example.com` is not this computer; use a loopback address (127.0.0.1 or [::1]), localhost, or a local socket"
+    );
     assert_eq!(
         settings_model(String::new()).expect("reads").kind,
         ModelKindFfi::None
@@ -1039,14 +1059,25 @@ fn choosing_the_system_model_writes_the_endpoint_and_keeps_the_switches() {
 
 #[test]
 fn the_macs_notices_are_the_shared_words() {
-    use postio_ffi::{SystemModelStateFfi, settings_model_notice};
-    assert_eq!(settings_model_notice(SystemModelStateFfi::Ready), None);
+    use postio_ffi::{SystemModelStateFfi as State, settings_model_notice};
+    let said: Vec<Option<String>> = [
+        State::Ready,
+        State::Off,
+        State::NotReady,
+        State::Unsupported,
+        State::NeedsNewerMacOs,
+    ]
+    .into_iter()
+    .map(settings_model_notice)
+    .collect();
     assert_eq!(
-        settings_model_notice(SystemModelStateFfi::Off).as_deref(),
-        Some("Apple Intelligence is off in System Settings")
-    );
-    assert_eq!(
-        settings_model_notice(SystemModelStateFfi::NeedsNewerMacOs).as_deref(),
-        Some("Needs macOS 26 or later")
+        said,
+        [
+            None,
+            Some("Apple Intelligence is off in System Settings".to_owned()),
+            Some("This Mac's model isn't ready yet".to_owned()),
+            Some("This Mac can't run Apple Intelligence".to_owned()),
+            Some("Needs macOS 26 or later".to_owned()),
+        ]
     );
 }

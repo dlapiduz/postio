@@ -281,7 +281,7 @@ pub fn model_choice(text: &str) -> crate::Result<ModelChoice> {
 /// `FocusModel::usable` would refuse is an error and writes nothing.
 pub fn patch_model(text: &str, choice: &ModelChoice) -> crate::Result<String> {
     use toml_edit::{DocumentMut, Item, Table};
-    let fail = |what: String| crate::ConfigError::Serialize(what);
+    let fail = |what: String| crate::ConfigError::Refused(what);
     let mut doc = text
         .parse::<DocumentMut>()
         .map_err(|err| crate::ConfigError::parse(None, &err))?;
@@ -486,11 +486,19 @@ theme = \"dark\"
         let refused = patch_model("", &runtime("http://model.example.com/v1", "qwen"))
             .expect_err("another computer")
             .to_string();
-        assert!(refused.contains("is not this computer"), "{refused}");
+        assert_eq!(
+            refused,
+            "the model must run on this computer: `model.example.com` is not this computer; use a \
+             loopback address (127.0.0.1 or [::1]), localhost, or a local socket"
+        );
         let nameless = patch_model("", &runtime("http://localhost:8080/v1", " "))
             .expect_err("no model")
             .to_string();
-        assert!(nameless.contains("model"), "{nameless}");
+        assert_eq!(nameless, "name the model the runtime serves");
+        let nowhere = patch_model("", &runtime(" ", "qwen"))
+            .expect_err("no endpoint")
+            .to_string();
+        assert_eq!(nowhere, "name the address the runtime listens on");
     }
 
     #[test]

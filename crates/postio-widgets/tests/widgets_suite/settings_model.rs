@@ -2,6 +2,7 @@ use crate::support_compose::{fonts, style};
 use crate::support_reader::collect;
 use gtk::gdk;
 use gtk::prelude::*;
+use postio_ui::model_settings as words;
 use postio_widgets::settings::{Section, SettingsPanel};
 
 const SAMPLE: &str = "\
@@ -65,6 +66,15 @@ fn entry(panel: &SettingsPanel, class: &str) -> gtk::Entry {
         .unwrap_or_else(|| panic!("no field {class}"))
 }
 
+fn shown(panel: &SettingsPanel, class: &str) -> Vec<String> {
+    collect(panel.upcast_ref::<gtk::Widget>(), class)
+        .into_iter()
+        .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
+        .filter(|label| label.is_visible() && !label.text().is_empty())
+        .map(|label| label.text().to_string())
+        .collect()
+}
+
 pub fn the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file() {
     let Some((window, panel)) = panel_with_text(SAMPLE) else {
         return;
@@ -75,6 +85,10 @@ pub fn the_gtk_app_offers_none_and_your_own_runtime_and_shows_the_file() {
         .collect();
     assert_eq!(labels, ["None", "Your own runtime"]);
     assert!(segments(&panel)[1].is_active());
+    assert_eq!(
+        shown(&panel, "postio-settings-model-said"),
+        [words::Choice::Runtime.description()]
+    );
     assert_eq!(
         entry(&panel, "postio-settings-model-endpoint").text(),
         "http://127.0.0.1:11434/v1"
@@ -89,9 +103,11 @@ pub fn choosing_none_removes_the_model_table_and_leaves_the_rest() {
     };
     segments(&panel)[0].set_active(true);
     pump();
-    let text = panel.text();
-    assert!(!text.contains("focus.model"), "{text}");
-    assert!(text.contains("notify = false"), "{text}");
+    assert_eq!(panel.text(), "\n[sync]\nnotify = false\n");
+    assert_eq!(
+        shown(&panel, "postio-settings-model-said"),
+        [words::Choice::None.description()]
+    );
     window.destroy();
 }
 
@@ -107,30 +123,30 @@ pub fn a_runtime_is_written_on_return_and_another_computer_is_refused_in_words()
     model.set_text("qwen");
     endpoint.emit_activate();
     pump();
-    assert!(!panel.text().contains("focus.model"), "{}", panel.text());
-    let said: Vec<String> = collect(
-        panel.upcast_ref::<gtk::Widget>(),
-        "postio-settings-model-problem",
-    )
-    .into_iter()
-    .filter_map(|widget| widget.downcast::<gtk::Label>().ok())
-    .map(|label| label.text().to_string())
-    .collect();
-    assert!(
-        said.iter()
-            .any(|line| line.contains("is not this computer")),
-        "{said:?}"
+    assert_eq!(
+        panel.text(),
+        "[sync]\nnotify = false\n",
+        "nothing is written"
+    );
+    assert_eq!(
+        shown(&panel, "postio-settings-model-problem"),
+        [
+            "the model must run on this computer: `model.example.com` is not this computer; use a \
+          loopback address (127.0.0.1 or [::1]), localhost, or a local socket"
+        ]
     );
 
     endpoint.set_text("http://localhost:8080/v1");
     endpoint.emit_activate();
     pump();
-    let text = panel.text();
-    assert!(
-        text.contains("endpoint = \"http://localhost:8080/v1\""),
-        "{text}"
+    assert_eq!(
+        panel.text(),
+        "[sync]\nnotify = false\n\n[focus.model]\nendpoint = \"http://localhost:8080/v1\"\nmodel = \"qwen\"\n"
     );
-    assert!(text.contains("model = \"qwen\""), "{text}");
+    assert_eq!(
+        shown(&panel, "postio-settings-model-problem"),
+        Vec::<String>::new()
+    );
     window.destroy();
 }
 
@@ -139,5 +155,9 @@ pub fn a_file_that_says_system_selects_nothing_and_says_why() {
         return;
     };
     assert!(segments(&panel).iter().all(|button| !button.is_active()));
+    assert_eq!(
+        shown(&panel, "postio-settings-model-said"),
+        [words::SYSTEM_ELSEWHERE]
+    );
     window.destroy();
 }

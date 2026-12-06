@@ -3395,6 +3395,7 @@ impl SettingsPanel {
             }
         ));
         let said = stat_line("");
+        said.add_css_class("postio-settings-model-said");
         said.set_ellipsize(pango::EllipsizeMode::None);
         said.set_wrap(true);
         let problem = stat_line("");

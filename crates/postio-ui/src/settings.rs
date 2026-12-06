@@ -395,8 +395,15 @@ mod tests {
         let text = "[focus]\nreading = \"pane\"\n\n[focus.filter]\nnever = []\n\n[focus.model]\nendpoint = \"system\"\n";
         assert_eq!(find_section(text, Section::Model), Some(6));
         assert_eq!(find_section(text, Section::Filtering), Some(0));
-        assert_eq!(section_at_line(text, 4), Some(Section::Filtering));
-        assert_eq!(section_at_line(text, 7), Some(Section::Model));
+        let owners: Vec<Option<Section>> = (0..8).map(|line| section_at_line(text, line)).collect();
+        assert_eq!(
+            owners,
+            [
+                [Some(Section::Filtering); 6].as_slice(),
+                [Some(Section::Model); 2].as_slice()
+            ]
+            .concat()
+        );
     }
 
     #[test]
@@ -533,15 +540,20 @@ idle = true
     }
 
     #[test]
-    fn a_dotted_header_is_matched_by_its_first_segment() {
+    fn a_dotted_header_is_matched_by_the_longest_key_it_starts_with() {
+        let matched = |path| section_of_header(path);
+        assert_eq!(matched("accounts.personal.imap"), Some(Section::Accounts));
+        assert_eq!(matched("saved_searches.urgent"), Some(Section::Filters));
+        assert_eq!(matched("focus"), Some(Section::Filtering));
+        assert_eq!(matched("focus.filter"), Some(Section::Filtering));
+        assert_eq!(matched("focus.model"), Some(Section::Model));
+        assert_eq!(matched("focus.model.extra"), Some(Section::Model));
         assert_eq!(
-            section_of_header("accounts.personal.imap"),
-            Some(Section::Accounts)
+            matched("focus.modelled"),
+            Some(Section::Filtering),
+            "a key matches whole segments only"
         );
-        assert_eq!(
-            section_of_header("saved_searches.urgent"),
-            Some(Section::Filters)
-        );
+        assert_eq!(matched("focused"), None);
     }
 
     #[test]

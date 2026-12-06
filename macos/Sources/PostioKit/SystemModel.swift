@@ -11,7 +11,7 @@ import FoundationModels
 public enum SystemModels {
     public static var offered: Bool { provided() != nil }
 
-    /// Asks macOS, so only once the person has chosen the Mac's model (FR-050).
+    /// Asks macOS, so only once the person has chosen the Mac's model.
     public static func state() -> SystemModelStateFfi {
         #if canImport(FoundationModels)
         if #available(macOS 26.0, *) {
