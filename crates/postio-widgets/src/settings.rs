@@ -3394,14 +3394,8 @@ impl SettingsPanel {
                 _ => {}
             }
         ));
-        let said = stat_line("");
-        said.add_css_class("postio-settings-model-said");
-        said.set_ellipsize(pango::EllipsizeMode::None);
-        said.set_wrap(true);
-        let problem = stat_line("");
-        problem.add_css_class("postio-settings-model-problem");
-        problem.set_ellipsize(pango::EllipsizeMode::None);
-        problem.set_wrap(true);
+        let said = note("postio-settings-model-said");
+        let problem = note("postio-settings-model-problem");
 
         let field = |css: &str, label: &str, placeholder: &str| {
             let heading = gtk::Label::new(Some(label));
@@ -3440,7 +3434,6 @@ impl SettingsPanel {
         }
 
         let group = SettingsGroup::on(&imp.model_pane);
-        group.section(words::TITLE);
         group.control(choice.widget()).note(&said);
         group.block(&endpoint_label);
         group.control(&endpoint);

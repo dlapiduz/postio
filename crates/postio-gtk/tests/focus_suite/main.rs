@@ -1595,6 +1595,10 @@ const CASES: &[(&str, fn())] = &[
         settings::every_section_focus_shows_is_reachable_and_appearance_is_not as fn(),
     ),
     (
+        "settings::the_model_pane_reads_at_a_glance",
+        settings::the_model_pane_reads_at_a_glance as fn(),
+    ),
+    (
         "settings::the_signature_editor_has_the_keyboard_and_says_what_it_is",
         settings::the_signature_editor_has_the_keyboard_and_says_what_it_is as fn(),
     ),
