@@ -7555,6 +7555,14 @@ impl FocusWindow {
                 "focus.settings.section".to_owned(),
                 serde_json::json!(panel.current_section().label()),
             );
+            if panel.current_section() == postio_ui::settings::Section::Filtering {
+                let (typed, says) = panel.words_shown();
+                app.insert("focus.settings.words".to_owned(), serde_json::json!(typed));
+                app.insert(
+                    "focus.settings.words_says".to_owned(),
+                    serde_json::json!(says),
+                );
+            }
             app.insert(
                 "focus.settings.listed".to_owned(),
                 serde_json::json!(

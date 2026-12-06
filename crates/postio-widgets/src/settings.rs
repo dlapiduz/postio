@@ -3783,6 +3783,20 @@ impl SettingsPanel {
         *self.imp().rules_in_words.borrow_mut() = Some(Rc::new(seams));
     }
 
+    /// The keyboard goes to the sentence entry, as a click in it would.
+    pub fn focus_words(&self) {
+        self.ensure_filtering().words.grab_focus();
+    }
+
+    /// What the sentence entry holds and what the page says of it.
+    pub fn words_shown(&self) -> (String, String) {
+        let controls = self.ensure_filtering();
+        (
+            controls.words.text().to_string(),
+            controls.words_state.label().to_string(),
+        )
+    }
+
     fn ask_in_words(&self) {
         use postio_ui::filtering as words;
         let controls = self.ensure_filtering();

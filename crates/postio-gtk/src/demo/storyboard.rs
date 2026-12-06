@@ -142,13 +142,14 @@ pub enum Preset {
     SyncBackfill,
     FilteringOff,
     FilteringLists,
+    FilteringWords,
     Locked,
     AgentsShared,
     Vault,
 }
 
 impl Preset {
-    pub const ALL: [Preset; 22] = [
+    pub const ALL: [Preset; 23] = [
         Preset::Settings(Section::Accounts),
         Preset::Settings(Section::Calendars),
         Preset::Settings(Section::Filtering),
@@ -168,6 +169,7 @@ impl Preset {
         Preset::SyncBackfill,
         Preset::FilteringOff,
         Preset::FilteringLists,
+        Preset::FilteringWords,
         Preset::Locked,
         Preset::AgentsShared,
         Preset::Vault,
@@ -195,6 +197,7 @@ impl Preset {
             Preset::SyncBackfill => "settings/storage-backfill",
             Preset::FilteringOff => "settings/filtering-off",
             Preset::FilteringLists => "settings/filtering-lists",
+            Preset::FilteringWords => "settings/filtering-words",
             Preset::Locked => "locked",
             Preset::AgentsShared => "settings/agents-shared",
             Preset::Vault => "vault",
@@ -254,6 +257,12 @@ impl Preset {
                 Ok(())
             }
             Preset::Settings(section) => open_settings(window, section).map(drop),
+            Preset::FilteringWords => {
+                let panel = open_settings(window, Section::Filtering)?;
+                panel.focus_words();
+                pump(Duration::from_millis(300));
+                Ok(())
+            }
             Preset::FilteringOff | Preset::FilteringLists => {
                 let panel = open_settings(window, Section::Filtering)?;
                 let text = panel.text();

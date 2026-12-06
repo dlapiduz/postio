@@ -2,33 +2,24 @@
 # Return is pressed in the entry, never while it is typed, and a sentence the
 # model cannot turn into rules says so and changes nothing (spec 018 US11,
 # FR-068). The demo runs no model, so the page answers as it does for a
-# person whose model is off: it says no rule came of it.
+# person whose model is off. The preset puts the keyboard in the entry, as a
+# click or a Tab would.
 source = { kind = "design", ref = "specs/018-ai-assistance US11" }
 apps   = ["focus"]
-preset = "settings"
+preset = "settings/filtering-words"
 
 [[step]]
 id     = "opened"
-type   = "spam"
-check  = { keyboard.region = "settings", app.focus.settings.listed = "Filtering" }
-expect = "Settings is open and the find field holds spam: Filtering is the one section listed."
-
-[[step]]
-key    = "Return"
-check  = { keyboard.region = "settings", app.focus.settings.section = "Filtering" }
-expect = "Return opens Filtering. A Write rules in words entry sits under the filtering switch, empty, with its placeholder showing."
-
-[[step]]
-key    = "Tab"
-check  = { keyboard.region = "settings" }
-expect = "The keyboard moves on from the find field."
+wait   = { ms = 300 }
+check  = { keyboard.typing = true, app.focus.settings.section = "Filtering", app.focus.settings.words = "", app.focus.settings.words_says = "" }
+expect = "Settings is open on Filtering with a Write rules in words entry under the filtering switch, empty, its placeholder showing and the keyboard in it. The page says nothing about it yet."
 
 [[step]]
 type   = "never filter my bank"
-check  = { keyboard.region = "settings" }
-expect = "The typing lands in the Write rules in words entry and nothing else changes: no rule is listed and no message appears while typing."
+check  = { keyboard.typing = true, app.focus.settings.words = "never filter my bank", app.focus.settings.words_says = "" }
+expect = "The sentence is in the entry and nothing else has changed: typing reads nothing, lists no rule and shows no message."
 
 [[step]]
 key    = "Return"
-check  = { keyboard.region = "settings" }
-expect = "Return reads the sentence. With no model it says no rule came of that and to check a model is running, and Never filtered is unchanged."
+check  = { app.focus.settings.words = "never filter my bank", app.focus.settings.words_says = "No rule came of that. Say it another way, and check a model is running on this computer." }
+expect = "Return reads the sentence. With no model the page says no rule came of that and to check a model is running; the sentence stays for editing and Never filtered is unchanged."

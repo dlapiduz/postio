@@ -55,6 +55,7 @@ specs/007-postio-focus T265).
 | `back_depth` | `None` (Back is a cascade) |
 | `app.focus.bulk` | Whether the bulk bar is shown, and its summary (`Bulk::summary`) |
 | `app.focus.cursor.unread` | How many messages of the cursor's conversation are unread, as the list row carries it: a message read by the dwell takes one off |
+| `app.focus.settings.words`, `.words_says` | On Filtering: what the write-rules-in-words entry holds, and the sentence the page says of it |
 | `app.focus.digest_page` | `digest().showing()` |
 | `app.focus.settings.section`, `.listed` | While Settings is open: the pane on screen (`current_section()`, its label), and the sections its list shows for what the find-a-setting field holds (`listed_sections()`), as one string joined by ", " |
 | `app.focus.bar.typed`, `.messages` | The bar's field and how many messages it lists: the hits, which the list behind it never shows |
