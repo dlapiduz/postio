@@ -113,6 +113,7 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+text_recognition = false
 
 [focus.vault]
 path = "~/Notes"
@@ -151,13 +152,14 @@ A rule that does not validate is not applied, and the other rules still are. Val
 |---|---|---|---|
 | `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Ask the model, not the built-in detector, which mail asks a question or sets a to-do. The detector answers whenever the model does not. |
-| `digest_summary` | boolean | `true` | Have the model write each digest's summary, every statement citing the mail it came from. |
+| `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
+| `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
-| `semantic_search` | boolean | `false` | Also find mail by meaning, from embeddings made in the background; off deletes them. |
-| `embedding_model` | string | `none` | The runtime's embedding model; changing it deletes the old embeddings. |
+| `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
+| `embedding_model` | string | `none` | The runtime's embedding model. |
+| `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
 
-**Absent means off.** Without this section nothing connects to a model and Postio looks for none: the built-in detector marks questions and to-dos. Postio ships and starts no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section naming no usable model is reported and used for nothing.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
 
 ## `[focus.vault]`
 

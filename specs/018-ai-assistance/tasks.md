@@ -152,17 +152,15 @@ maintainer's decision (FR-071).
 
 - [ ] T038 Text in images and scans. Done: the Mac's reading,
   `PostioKit.SystemReading` over Vision (an image, or each page of a PDF,
-  as units with a page). Left: a `SystemReader` seam in `postio-extract`
-  and its `postio-ffi` foreign trait, which `SystemReading` then conforms
-  to; the attachment indexer reading images (`Location::ImageText`) and
-  PDFs with no text through it; the `text_recognition` switch (off), and
-  the text kept with its source and deleted with the switch (FR-065).
+  as units with a page). Done: the `SystemReader` seam, `SystemReaderFfi`,
+  the indexer, the `text_recognition` switch and source-marked text
+  (FR-065). Left: `SystemReading` conforming to `SystemReaderFfi`.
 - [ ] T039 "What's in this attachment": a summary with page references.
 - [ ] T040 Translation. Done: the Mac's half, `PostioKit.SystemTranslation`
   (a text's language by NaturalLanguage; translation over installed pairs
-  only, never a download). Left: a `Translator` seam and its foreign trait;
-  "Translate" on a message and a reply in the thread's language, drawn as
-  plain text; macOS's download sheet only on the person's gesture
+  only, never a download). Done: `Translator`, `TranslatorFfi`, `Session.can_translate` and
+  `translate_message`. Left: `SystemTranslation` conforming, the command
+  and its drawing, and a reply in the thread's language; macOS's download sheet only on the person's gesture
   (FR-058).
 - [ ] T041 `Transcriber` over Speech: voice messages and audio attachments.
 - [ ] T042 Image descriptions through the Mac's model, attachments only

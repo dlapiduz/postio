@@ -289,15 +289,15 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.needs_action",
         kind: "boolean",
         default: "true",
-        description: "Ask the model, not the built-in detector, which mail asks a question or sets \
-                       a to-do. The detector answers whenever the model does not.",
+        description: "Ask the model which mail asks a question or sets a to-do; the \
+                       detector answers when it does not.",
     },
     Entry {
         path: "focus.model.digest_summary",
         kind: "boolean",
         default: "true",
-        description: "Have the model write each digest's summary, every statement citing the \
-                       mail it came from.",
+        description: "Have the model write each digest's summary, citing the mail each \
+                       statement came from.",
     },
     Entry {
         path: "focus.model.like_this",
@@ -309,14 +309,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.semantic_search",
         kind: "boolean",
         default: "false",
-        description: "Also find mail by meaning, from embeddings made in the background; off \
-                       deletes them.",
+        description: "Also find mail by meaning. Off deletes the embeddings.",
     },
     Entry {
         path: "focus.model.embedding_model",
         kind: "string",
         default: "none",
-        description: "The runtime's embedding model; changing it deletes the old embeddings.",
+        description: "The runtime's embedding model.",
+    },
+    Entry {
+        path: "focus.model.text_recognition",
+        kind: "boolean",
+        default: "false",
+        description: "Read the words in images and scanned PDFs, for search.",
     },
     Entry {
         path: "focus.vault.path",
@@ -393,6 +398,7 @@ model = \"a-small-model\"
 needs_action = true
 digest_summary = true
 like_this = true
+text_recognition = false
 
 [focus.vault]
 path = \"~/Notes\"
@@ -456,11 +462,11 @@ const PROSE: &[(&str, &str)] = &[
     (
         "focus.model",
         "**Absent means off.** Without this section nothing connects to a \
-         model and Postio looks for none: the built-in detector marks \
-         questions and to-dos. Postio ships and starts no model. It uses the \
-         one you run, through the OpenAI-compatible `/chat/completions`, or \
-         with `system` Apple Intelligence in the Mac app. A section naming no \
-         usable model is reported and used for nothing.\n",
+         model: the built-in detector marks questions and to-dos. Postio ships no model. It uses \
+         the one you run, through the OpenAI-compatible `/chat/completions`, \
+         or with `system` Apple Intelligence in the Mac app, where \
+         needs-action markers stay with the detector. A section naming no \
+         usable model is reported and unused.\n",
     ),
     (
         "focus.vault",
