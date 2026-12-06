@@ -41,7 +41,7 @@ M"). Every other slice is held until the maintainer schedules it.
   decline starts no back-off, an unavailable model does; every call is an
   egress row with the target `system`; a fake for tests (FR-053, FR-054,
   FR-056).
-- [ ] T004 `postio-host`: `FocusSetup::with_system_model`. `system` builds a
+- [x] T004 `postio-host`: `FocusSetup::with_system_model`. `system` builds a
   `System` only when the app provided one and says it is available;
   otherwise no feature has a model (FR-051, FR-055). Needs-action markers
   keep the built-in detector on the Mac's model until E1's record exists

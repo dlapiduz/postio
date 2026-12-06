@@ -39,6 +39,7 @@ pub struct FocusSetup {
     /// For a test that watches what the engines hand over.
     filing: Option<Arc<dyn FilingPass>>,
     model_transport: Option<Arc<dyn postio_ai::Transport>>,
+    system_model: Option<Arc<dyn postio_ai::SystemModel>>,
     /// Nothing is moved without it, so a test never reads the machine's own.
     remote_images: Option<std::path::PathBuf>,
 }
@@ -70,6 +71,12 @@ impl FocusSetup {
     /// What a test does, so nothing it runs opens a connection.
     pub fn with_model_transport(mut self, transport: Arc<dyn postio_ai::Transport>) -> Self {
         self.model_transport = Some(transport);
+        self
+    }
+
+    /// What `endpoint = "system"` asks. Without it, `system` names no model.
+    pub fn with_system_model(mut self, model: Arc<dyn postio_ai::SystemModel>) -> Self {
+        self.system_model = Some(model);
         self
     }
 
@@ -222,6 +229,7 @@ impl Host {
                 let models = Arc::new(model::Models::new(
                     setup.model_transport.clone(),
                     self.inner.wiring.egress.clone(),
+                    setup.system_model.clone(),
                 ));
                 let handle = FocusHandle {
                     body_stage: body::spawn(
