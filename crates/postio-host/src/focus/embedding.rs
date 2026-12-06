@@ -199,3 +199,80 @@ pub(crate) async fn earlier_about(
     }
     Ok(store.nearest_threads(message, EARLIER).await?)
 }
+
+#[derive(Debug, Clone)]
+pub(crate) struct Meaning {
+    pub vector: Vec<f32>,
+    pub model: String,
+}
+
+#[derive(Debug, Default)]
+pub(crate) struct QueryVectors {
+    known: std::sync::Mutex<std::collections::HashMap<(String, String), Meaning>>,
+    asking: std::sync::Mutex<std::collections::HashSet<(String, String)>>,
+}
+
+const REMEMBERED: usize = 64;
+
+pub(crate) fn meaning_of(inner: &Inner, query: &postio_search::ParsedQuery) -> Option<Meaning> {
+    let text = query
+        .searchable_terms()
+        .filter(|term| !term.negated)
+        .map(|term| term.value.as_str())
+        .collect::<Vec<_>>()
+        .join(" ");
+    if text.is_empty() {
+        return None;
+    }
+    let (config, models, meanings) = {
+        let focus = inner.focus.lock().expect("never poisoned");
+        let focus = focus.as_ref()?;
+        let config = focus.config.read().expect("never poisoned").clone();
+        (
+            config,
+            Arc::clone(&focus.models),
+            Arc::clone(&focus.meanings),
+        )
+    };
+    let (_, model) = config.embedding()?;
+    let key = (model.to_owned(), text.clone());
+    if let Some(known) = meanings.known.lock().expect("never poisoned").get(&key) {
+        return Some(known.clone());
+    }
+    if !meanings
+        .asking
+        .lock()
+        .expect("never poisoned")
+        .insert(key.clone())
+    {
+        return None;
+    }
+    let embedder = models.embedder(&config)?;
+    let (hub, input) = (inner.hub.clone(), query.input().to_owned());
+    inner.runtime().clone().spawn(async move {
+        let asked = text.clone();
+        let answered = tokio::task::spawn_blocking(move || embedder.embed(&asked, None))
+            .await
+            .ok()
+            .and_then(Result::ok);
+        meanings.asking.lock().expect("never poisoned").remove(&key);
+        let Some(embedded) = answered else {
+            return;
+        };
+        {
+            let mut known = meanings.known.lock().expect("never poisoned");
+            if known.len() >= REMEMBERED {
+                known.clear();
+            }
+            known.insert(
+                key,
+                Meaning {
+                    vector: embedded.vector,
+                    model: embedded.model,
+                },
+            );
+        }
+        hub.emit(postio_core::Event::SearchRefined { query: input });
+    });
+    None
+}

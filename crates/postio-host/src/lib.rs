@@ -1445,7 +1445,7 @@ impl Inner {
                 offset,
                 limit,
             } => Resp::Conversations(
-                search::conversations(&self.wiring.database, account, &query, order, offset, limit)
+                self.conversations(account, &query, order, offset, limit)
                     .await
                     .map(|found| Box::new(postio_client::protocol::Conversations(found))),
             ),
@@ -2630,6 +2630,32 @@ impl Inner {
         Resp::Body(reading::wire_body(
             postio_session::reading::load_body_or_reason(&connection, message, false).await,
         ))
+    }
+
+    async fn conversations(
+        &self,
+        account: postio_model::AccountScope,
+        query: &postio_search::ParsedQuery,
+        order: postio_search::results::ConversationOrder,
+        offset: u32,
+        limit: u32,
+    ) -> Option<postio_search::results::ConversationResults> {
+        let meaning = focus::meaning_of(self, query);
+        let semantic = meaning.as_ref().map(|meaning| postio_index::Semantic {
+            vector: &meaning.vector,
+            model: &meaning.model,
+            scan_cap: postio_index::SCAN_CAP,
+        });
+        search::conversations(
+            &self.wiring.database,
+            account,
+            query,
+            order,
+            offset,
+            limit,
+            semantic.as_ref(),
+        )
+        .await
     }
 
     async fn earlier_about(&self, message: postio_model::MessageId) -> Resp {

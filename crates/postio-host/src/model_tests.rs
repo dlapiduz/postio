@@ -664,3 +664,73 @@ fn earlier_about_this_lists_the_nearest_other_threads_and_is_empty_without_seman
 
     assert_eq!(earlier(&world), vec![near, far]);
 }
+
+fn found_by(
+    world: &World,
+    client: &postio_client::Client,
+    text: &str,
+) -> Vec<postio_model::MessageId> {
+    let query = postio_search::parse(text, jiff::civil::date(2026, 12, 6));
+    world
+        .rt
+        .block_on(client.conversations(
+            postio_model::AccountScope::Unified,
+            query,
+            postio_search::results::ConversationOrder::BestMatch,
+            0,
+            10,
+        ))
+        .expect("a read")
+        .expect("a search index")
+        .hits
+        .into_iter()
+        .map(|hit| hit.best)
+        .collect()
+}
+
+#[test]
+fn a_search_answers_with_its_words_at_once_and_meaning_joins_when_the_query_is_embedded() {
+    let world = World::new();
+    world.rt.block_on(async {
+        let connection = world.database.connect().await.expect("a connection");
+        postio_index::index::ensure_schema(&connection)
+            .await
+            .expect("the index");
+    });
+    let lease = letter_from_tove(&world, saturday_noon(), "the lease", |message| {
+        message.subject = Some("Lease renewal".to_owned());
+    });
+    let contract = letter_from_tove(&world, saturday_noon(), "the contract", |message| {
+        message.subject = Some("Apartment contract".to_owned());
+    });
+    in_threads(
+        &world,
+        &[
+            (lease, 1, "an-embedder", [1.0, 0.0]),
+            (contract, 2, "an-embedder", [0.9, 0.2]),
+        ],
+    );
+    let runtime = FakeRuntime::always(Reply::Embedding(vec![1.0, 0.0]));
+    focus_with(&world, searching(Some(true), "an-embedder"), &runtime);
+    let (client, events) = world.frontend(postio_client::protocol::ClientKind::Test);
+
+    assert_eq!(found_by(&world, &client, "lease"), vec![lease]);
+
+    world.hear(
+        &events,
+        |event| matches!(event, postio_core::Event::SearchRefined { query } if query == "lease"),
+    );
+    let refined = found_by(&world, &client, "lease");
+    assert_eq!(refined[0], lease, "the words stay first: {refined:?}");
+    assert!(refined.contains(&contract), "{refined:?}");
+    let asked: Vec<_> = runtime
+        .requests()
+        .into_iter()
+        .filter(|request| request.body["input"] == "lease")
+        .collect();
+    assert_eq!(
+        asked.len(),
+        1,
+        "the query was embedded once and then remembered"
+    );
+}

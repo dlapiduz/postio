@@ -108,8 +108,6 @@ pub async fn search_semantic(
     Ok(results)
 }
 
-/// `None` when meaning is not asked: the order is not relevance, no word is wanted, the scan would
-/// pass the cap, or nothing is near.
 pub(super) async fn neighbours(
     connection: &Connection,
     request: &SearchRequest<'_>,
