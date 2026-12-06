@@ -54,7 +54,7 @@ pub use bar::{BarLine, BarLineKind, BarMode, BarView, PlacesRead};
 pub use calendar::{AGENDA_PAGE, CalendarView, Placement};
 pub use calendar_grid::Section;
 pub use capture::{CaptureProject, CaptureView};
-pub use compose::{AUTOSAVE, ComposerKind};
+pub use compose::{AUTOSAVE, CHECK_AFTER, ComposerKind};
 pub use confirm::Confirm;
 pub use contact_edit::EditChange;
 pub use contacts::{ContactsView, FILTER_CAP};
@@ -597,6 +597,7 @@ pub enum Intent {
     NewerMessages(Option<Vec<MessageId>>),
     QuotedExpanded(bool),
     ComposerDraftWanted(DraftEdit),
+    DraftNote(Option<String>),
     SubjectSuggested {
         text: String,
         source: String,
@@ -612,6 +613,7 @@ pub enum DraftEdit {
     ForwardForm(postio_model::ForwardForm),
     ReplyToLatest,
     SuggestSubject,
+    CheckDraft,
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -834,6 +836,14 @@ pub enum Request {
         composition: u64,
         account: postio_model::AccountId,
         text: String,
+    },
+    ComposeCheck {
+        composition: u64,
+        token: u64,
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<postio_model::MessageId>,
+        attached: bool,
     },
     CalendarRange {
         from: jiff::Timestamp,
@@ -1135,6 +1145,11 @@ pub enum Reply {
     ComposeSubject {
         composition: u64,
         subject: Result<Option<String>, String>,
+    },
+    ComposeCheck {
+        composition: u64,
+        token: u64,
+        note: Result<Option<postio_client::protocol::ComposeNote>, String>,
     },
     EventConflict(Result<Option<Box<postio_model::calendar::EventConflict>>, String>),
     ConflictResolved(Result<(), String>),
@@ -1561,6 +1576,7 @@ impl FocusController {
                 | Reply::EventDetail { .. }
                 | Reply::CalendarRange { .. }
                 | Reply::ComposeSubject { .. }
+                | Reply::ComposeCheck { .. }
                 | Reply::EventConflict(_)
                 | Reply::ConflictResolved(_)
                 | Reply::Calendars { .. }
@@ -1739,6 +1755,7 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::SendQueued { draft, at } => {
+                self.compose.drop_checks();
                 let text = match at {
                     Some(_) => postio_ui::sending::SEND_SCHEDULED,
                     None => postio_ui::sending::QUEUED_TO_SEND,
@@ -2926,6 +2943,11 @@ impl FocusController {
                 composition,
                 subject,
             } => self.subject_read(composition, subject),
+            Reply::ComposeCheck {
+                composition,
+                token,
+                note,
+            } => self.check_read(composition, token, note),
             Reply::CalendarSync { stamp, answer } => self.calendar_sync_read(stamp, answer),
             Reply::CalendarOffers(answer) => self.calendar_offers_read(answer),
             Reply::TurnedOn(answer) => self.calendars_turned_on(answer),

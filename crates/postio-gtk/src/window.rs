@@ -1597,6 +1597,15 @@ impl FocusWindow {
             self,
             move || window.run_in_controller(CommandId::ExpandQuoted)
         ));
+        compose.composer().connect_changed(glib::clone!(
+            #[weak(rename_to = window)]
+            self,
+            move |_| {
+                if let Some(pane) = window.pane() {
+                    pane.feed().input(postio_focus::Input::ComposerEdited);
+                }
+            }
+        ));
         crate::settings::place_signatures(compose.composer(), &self.imp().compose_config.borrow());
         if let Some(pane) = self.imp().reading_pane.borrow().as_ref()
             && self.imp().placement.get() == postio_ui::focus_dialog::Placement::Pane
@@ -2334,6 +2343,11 @@ impl FocusWindow {
                         *edit,
                         Box::new(compose.composer().draft()),
                     ));
+                }
+            }
+            Intent::DraftNote(line) => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().note_draft(line.as_deref());
                 }
             }
             Intent::SubjectSuggested { text, source } => {

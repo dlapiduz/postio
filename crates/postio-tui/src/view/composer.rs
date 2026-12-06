@@ -355,7 +355,6 @@ pub fn draw(
             && let Some((text, source)) = composer.subject_offer()
             && y < area.y + area.height
         {
-            // The model's words came from the person's own draft, still not text we trust.
             let offer = SafeText::new(text);
             let width = usize::from(value_width);
             let lines = [
@@ -432,6 +431,16 @@ pub fn draw(
                 theme.style(Role::Dim),
             ),
         ]));
+    }
+    if let Some(note) = composer.note() {
+        let note = SafeText::new(note);
+        listed.insert(
+            0,
+            Line::styled(
+                fit(note.as_str(), usize::from(area.width)),
+                theme.style(Role::Dim),
+            ),
+        );
     }
     let needed = u16::try_from(listed.len()).unwrap_or(u16::MAX);
     if needed > 0 && height > needed {

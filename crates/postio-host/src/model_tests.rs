@@ -980,3 +980,65 @@ fn with_the_subject_switch_off_nothing_connects() {
     assert_eq!(subject, None);
     assert_eq!(runtime.connections(), 0);
 }
+
+fn checking_with(compose_checks: bool) -> FocusConfig {
+    postio_config::Config::from_toml_str(&format!(
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n\
+         needs_action = false\ndigest_summary = false\nlike_this = false\n\
+         compose_checks = {compose_checks}\n"
+    ))
+    .expect("a config")
+    .focus
+}
+
+#[test]
+fn a_draft_that_mentions_an_attachment_with_none_attached_is_noted_with_its_sentence() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(
+        r#"{"attachment":"The deck is enclosed.","unanswered":""}"#,
+    ));
+    focus_with(&world, checking_with(true), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let note = world
+        .rt
+        .block_on(client.compose_check(
+            world.account,
+            "Hi Quinn,\n\nThe deck is enclosed.".to_owned(),
+            None,
+            false,
+        ))
+        .expect("a read");
+
+    assert_eq!(
+        note,
+        Some(postio_client::protocol::ComposeNote::Attachment(
+            "The deck is enclosed.".to_owned()
+        ))
+    );
+}
+
+#[test]
+fn with_the_checks_switch_off_nothing_connects() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"attachment":"x","unanswered":""}"#));
+    focus_with(&world, checking_with(false), &runtime);
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+
+    let note = world
+        .rt
+        .block_on(client.compose_check(
+            world.account,
+            "The deck is enclosed.".to_owned(),
+            None,
+            false,
+        ))
+        .expect("a read");
+
+    assert_eq!(note, None);
+    assert_eq!(runtime.connections(), 0);
+}

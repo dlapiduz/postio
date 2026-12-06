@@ -331,6 +331,7 @@ mod imp {
         pub bcc: gtk::Entry,
         pub subject: gtk::Entry,
         pub subject_offer: gtk::Box,
+        pub draft_note: gtk::Label,
         pub subject_text: gtk::Label,
         pub subject_keys: gtk::Label,
         pub subject_suggestion: RefCell<Option<String>>,
@@ -443,7 +444,8 @@ mod imp {
                 cc: gtk::Entry::new(),
                 bcc: gtk::Entry::new(),
                 subject: gtk::Entry::new(),
-                subject_offer: gtk::Box::new(gtk::Orientation::Vertical, 2),
+                subject_offer: gtk::Box::new(gtk::Orientation::Vertical, crate::widgets::space::S1),
+                draft_note: gtk::Label::new(None),
                 subject_text: gtk::Label::new(None),
                 subject_keys: gtk::Label::new(None),
                 subject_suggestion: RefCell::new(None),
@@ -2942,6 +2944,13 @@ impl Composer {
         column.append(&self.build_source_notice());
         column.append(&imp.below_body);
         column.append(&imp.warning);
+        imp.draft_note.add_css_class("postio-compose-note");
+        imp.draft_note.set_xalign(0.0);
+        imp.draft_note.set_wrap(true);
+        imp.draft_note.set_visible(false);
+        imp.draft_note
+            .set_accessible_role(gtk::AccessibleRole::Status);
+        column.append(&imp.draft_note);
         column.append(&self.build_remote_rows());
         column.append(&self.build_attachments());
         imp.remote_warning.add_css_class("postio-compose-warning");
@@ -3324,8 +3333,6 @@ impl Composer {
         offer.clone()
     }
 
-    /// Shown under the subject and outside the draft: nothing is written until `Tab`, and the
-    /// field takes the keyboard so `Tab` and `Esc` mean this.
     pub fn suggest_subject(&self, text: &str, source: &str) {
         let imp = self.imp();
         imp.subject_suggestion.replace(Some(text.to_owned()));
@@ -3334,6 +3341,17 @@ impl Composer {
             .set_text(&postio_ui::compose::suggestion_keys(source));
         imp.subject_offer.set_visible(true);
         imp.subject.grab_focus();
+    }
+
+    pub fn note_draft(&self, line: Option<&str>) {
+        let note = &self.imp().draft_note;
+        note.set_text(line.unwrap_or_default());
+        note.set_visible(line.is_some());
+    }
+
+    pub fn test_draft_note(&self) -> Option<String> {
+        let note = &self.imp().draft_note;
+        note.is_visible().then(|| note.text().to_string())
     }
 
     fn take_subject_suggestion(&self) {
@@ -3348,7 +3366,6 @@ impl Composer {
         imp.subject_taken.replace(Some((before, text)));
     }
 
-    /// Taking a suggestion is one step: the entry's own history would hold it as two.
     fn untake_subject_suggestion(&self) -> bool {
         let imp = self.imp();
         let Some((before, after)) = imp.subject_taken.take() else {

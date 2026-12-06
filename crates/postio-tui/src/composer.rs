@@ -107,6 +107,7 @@ pub struct Composer {
     asking: Option<String>,
     subject_offer: Option<(String, String)>,
     subject_taken: Option<(String, String)>,
+    note: Option<String>,
 }
 
 impl std::fmt::Debug for Composer {
@@ -182,6 +183,7 @@ impl Composer {
             asking: None,
             subject_offer: None,
             subject_taken: None,
+            note: None,
             draft,
         }
     }
@@ -586,7 +588,14 @@ impl Composer {
         }
     }
 
-    /// Shown under the subject and outside the draft until `Tab` takes it.
+    pub fn set_note(&mut self, note: Option<String>) {
+        self.note = note;
+    }
+
+    pub fn note(&self) -> Option<&str> {
+        self.note.as_deref()
+    }
+
     pub fn offer_subject(&mut self, text: &str, source: &str) {
         self.subject_offer = Some((text.to_owned(), source.to_owned()));
         self.field = Field::Subject;

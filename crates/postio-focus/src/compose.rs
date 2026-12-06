@@ -17,6 +17,8 @@ use crate::{DraftEdit, FocusController, Intent, Request, SurfaceKind, ToastKind,
 /// A burst of keystrokes is one save; a crash loses at most this much of a sentence.
 pub const AUTOSAVE: Duration = Duration::from_millis(1500);
 
+pub const CHECK_AFTER: Duration = Duration::from_millis(2500);
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 #[non_exhaustive]
 pub enum ComposerKind {
@@ -39,6 +41,8 @@ struct Composition {
     number: u64,
     written: bool,
     pending: Option<u64>,
+    checking: Option<u64>,
+    asking: Option<u64>,
 }
 
 #[derive(Debug, Clone)]
@@ -79,6 +83,13 @@ pub(crate) struct Compose {
 }
 
 impl Compose {
+    pub(crate) fn drop_checks(&mut self) {
+        if let Some(open) = self.open.as_mut() {
+            open.checking = None;
+            open.asking = None;
+        }
+    }
+
     pub(crate) fn forward_as(&mut self, form: Option<ForwardForm>) {
         self.next_form = form;
     }
@@ -421,7 +432,61 @@ impl FocusController {
             DraftEdit::ForwardForm(form) => Request::SetForwardForm { draft, form },
             DraftEdit::ReplyToLatest => Request::ReplyToLatest { draft },
             DraftEdit::SuggestSubject => return self.subject_asked(&draft),
+            DraftEdit::CheckDraft => return self.check_asked(&draft),
         })]
+    }
+
+    fn check_asked(&mut self, draft: &postio_model::Draft) -> Vec<Step> {
+        let text = draft
+            .body
+            .text
+            .as_deref()
+            .or(draft.body_markdown.as_deref())
+            .unwrap_or_default();
+        if text.trim().is_empty() {
+            return vec![Step::Show(Intent::DraftNote(None))];
+        }
+        self.compose.timers += 1;
+        let token = self.compose.timers;
+        let Some(open) = self.compose.open.as_mut() else {
+            return Vec::new();
+        };
+        open.asking = Some(token);
+        vec![Step::Ask(Request::ComposeCheck {
+            composition: open.number,
+            token,
+            account: draft.account_id,
+            text: text.to_owned(),
+            answering: draft.in_reply_to,
+            attached: !draft.attachments.is_empty(),
+        })]
+    }
+
+    pub(crate) fn check_read(
+        &mut self,
+        composition: u64,
+        token: u64,
+        note: Result<Option<postio_client::protocol::ComposeNote>, String>,
+    ) -> Vec<Step> {
+        let Some(open) = self.compose.open.as_mut() else {
+            return Vec::new();
+        };
+        if open.number != composition || open.asking != Some(token) {
+            return Vec::new();
+        }
+        open.asking = None;
+        let Ok(note) = note else {
+            return Vec::new();
+        };
+        let line = note.map(|note| match note {
+            postio_client::protocol::ComposeNote::Attachment(sentence) => {
+                postio_ui::compose::attachment_missing(&sentence)
+            }
+            postio_client::protocol::ComposeNote::Unanswered(question) => {
+                postio_ui::compose::question_unanswered(&question)
+            }
+        });
+        vec![Step::Show(Intent::DraftNote(line))]
     }
 
     fn subject_wanted(&mut self) -> Vec<Step> {
@@ -590,6 +655,8 @@ impl FocusController {
             number: self.compose.begun,
             written: false,
             pending: None,
+            checking: None,
+            asking: None,
         });
     }
 
@@ -626,16 +693,38 @@ impl FocusController {
         self.compose.timers += 1;
         let token = self.compose.timers;
         open.pending = Some(token);
-        vec![Step::Timer {
+        open.asking = None;
+        let mut steps = vec![Step::Timer {
             token,
             after: AUTOSAVE,
-        }]
+        }];
+        if self
+            .states
+            .config
+            .model_for(postio_config::ModelFeature::ComposeChecks)
+            .is_some()
+            && let Some(open) = self.compose.open.as_mut()
+        {
+            self.compose.timers += 1;
+            open.checking = Some(self.compose.timers);
+            steps.push(Step::Timer {
+                token: self.compose.timers,
+                after: CHECK_AFTER,
+            });
+        }
+        steps
     }
 
     pub(crate) fn timer(&mut self, token: u64) -> Vec<Step> {
         let Some(open) = self.compose.open.as_mut() else {
             return Vec::new();
         };
+        if open.checking == Some(token) {
+            open.checking = None;
+            return vec![Step::Show(Intent::ComposerDraftWanted(
+                DraftEdit::CheckDraft,
+            ))];
+        }
         if open.pending != Some(token) {
             return Vec::new();
         }

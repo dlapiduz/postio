@@ -370,6 +370,11 @@ const CASES: &[(&str, fn())] = &[
             as fn(),
     ),
     (
+        "compose_subject::a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing",
+        compose_subject::a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing
+            as fn(),
+    ),
+    (
         "compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open",
         compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open as fn(),
     ),

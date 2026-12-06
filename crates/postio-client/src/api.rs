@@ -228,6 +228,7 @@ impl Req {
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
             Req::ComposeSubject { .. } => "ComposeSubject",
+            Req::ComposeCheck { .. } => "ComposeCheck",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2143,6 +2144,27 @@ impl Client {
             Req::AttachmentSummary(attachment),
             "what is in an attachment",
             only!(Resp::AttachmentSummary),
+        )
+        .await
+    }
+
+    /// `None` when nothing is wrong, no model answers, or the switch is off.
+    pub async fn compose_check(
+        &self,
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    ) -> Result<Option<crate::protocol::ComposeNote>, StoreError> {
+        self.read(
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            },
+            "a check of the draft",
+            only!(Resp::ComposeCheck),
         )
         .await
     }

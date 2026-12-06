@@ -1924,6 +1924,14 @@ impl Inner {
                     }
                 },
             },
+            Req::ComposeCheck {
+                account,
+                text,
+                answering,
+                attached,
+            } => Resp::ComposeCheck(
+                focus::compose_check(self, account, text, answering, attached).await,
+            ),
             Req::ComposeSubject { account, text } => {
                 Resp::ComposeSubject(focus::compose_subject(self, account, text).await)
             }

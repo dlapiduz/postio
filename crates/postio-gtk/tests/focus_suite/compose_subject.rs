@@ -95,3 +95,20 @@ pub fn a_suggestion_that_the_person_types_over_is_no_longer_offered() {
         assert_eq!(composer.test_subject(), "My own words");
     });
 }
+
+pub fn a_note_about_the_draft_is_a_quiet_line_that_goes_when_cleared_and_blocks_nothing() {
+    crate::gtk_case(async {
+        let (_window, composer) = composing("Slides").await;
+        assert_eq!(composer.test_draft_note(), None, "nothing is said unasked");
+
+        composer.note_draft(Some("Not yet answered: \u{201c}Can you come?\u{201d}"));
+        assert_eq!(
+            composer.test_draft_note().as_deref(),
+            Some("Not yet answered: \u{201c}Can you come?\u{201d}")
+        );
+        assert_eq!(composer.draft().subject, "Slides", "a note edits nothing");
+
+        composer.note_draft(None);
+        assert_eq!(composer.test_draft_note(), None);
+    });
+}

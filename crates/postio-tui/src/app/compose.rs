@@ -45,6 +45,11 @@ impl App {
                     None => Vec::new(),
                 };
             }
+            Intent::DraftNote(line) => {
+                if let Some(composer) = self.composer.as_mut() {
+                    composer.set_note(line);
+                }
+            }
             Intent::SubjectSuggested { text, source } => {
                 if let Some(composer) = self.composer.as_mut() {
                     composer.offer_subject(&text, &source);
@@ -255,6 +260,19 @@ mod tests {
             "Slides for Thursday"
         );
         assert!(!screen(120, 36, &app).contains("Tab use"));
+    }
+
+    #[test]
+    fn a_note_about_the_draft_is_drawn_under_the_editor_and_leaves_when_cleared() {
+        use crate::test_support::screen;
+        let mut app = app((120, 36));
+        app.compose(postio_model::Draft::new(postio_model::AccountId::new(1)));
+        let note = "Not yet answered: \u{201c}Can you come?\u{201d}".to_owned();
+        let _ = app.show_composer_intent(Intent::DraftNote(Some(note.clone())));
+        assert!(screen(120, 36, &app).contains(&note));
+
+        let _ = app.show_composer_intent(Intent::DraftNote(None));
+        assert!(!screen(120, 36, &app).contains("Not yet answered"));
     }
 
     #[test]

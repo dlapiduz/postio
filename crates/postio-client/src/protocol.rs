@@ -477,6 +477,12 @@ pub enum Req {
         account: postio_model::AccountId,
         text: String,
     },
+    ComposeCheck {
+        account: postio_model::AccountId,
+        text: String,
+        answering: Option<MessageId>,
+        attached: bool,
+    },
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -540,6 +546,13 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+/// Each with the sentence of the draft or the message that it rests on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ComposeNote {
+    Attachment(String),
+    Unanswered(String),
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -684,6 +697,7 @@ pub enum Resp {
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
     ComposeSubject(Option<String>),
+    ComposeCheck(Option<ComposeNote>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     AttachmentSummary(Option<postio_model::summary::AttachmentSummary>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
