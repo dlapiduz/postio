@@ -105,6 +105,8 @@ pub struct Composer {
     suggestion: usize,
     /// An answer for anything else is dropped.
     asking: Option<String>,
+    subject_offer: Option<(String, String)>,
+    subject_taken: Option<(String, String)>,
 }
 
 impl std::fmt::Debug for Composer {
@@ -178,6 +180,8 @@ impl Composer {
             suggestions: Vec::new(),
             suggestion: 0,
             asking: None,
+            subject_offer: None,
+            subject_taken: None,
             draft,
         }
     }
@@ -350,6 +354,12 @@ impl Composer {
 
     /// Answers whether anything changed.
     pub fn type_key(&mut self, key: KeyEvent) -> bool {
+        if matches!(
+            key.code,
+            KeyCode::Char(_) | KeyCode::Backspace | KeyCode::Delete
+        ) {
+            self.subject_offer = None;
+        }
         match key.code {
             KeyCode::Tab => {
                 self.field = self.step(1);
@@ -576,7 +586,51 @@ impl Composer {
         }
     }
 
+    /// Shown under the subject and outside the draft until `Tab` takes it.
+    pub fn offer_subject(&mut self, text: &str, source: &str) {
+        self.subject_offer = Some((text.to_owned(), source.to_owned()));
+        self.field = Field::Subject;
+    }
+
+    pub fn subject_offer(&self) -> Option<(&str, &str)> {
+        self.subject_offer
+            .as_ref()
+            .map(|(text, source)| (text.as_str(), source.as_str()))
+    }
+
+    fn subject_key(&mut self, key: KeyEvent) -> bool {
+        if key.code == KeyCode::Char('z')
+            && key.modifiers == crossterm::event::KeyModifiers::CONTROL
+            && let Some((before, after)) = self.subject_taken.take()
+            && self.subject.value() == after
+        {
+            self.subject = Input::default().with_value(before);
+            self.edits += 1;
+            return true;
+        }
+        if self.field != Field::Subject || !key.modifiers.is_empty() {
+            return false;
+        }
+        match key.code {
+            KeyCode::Tab => {
+                let Some((text, _)) = self.subject_offer.take() else {
+                    return false;
+                };
+                let before = self.subject.value().to_owned();
+                self.subject = Input::default().with_value(text.clone());
+                self.subject_taken = Some((before, text));
+                self.edits += 1;
+                true
+            }
+            KeyCode::Esc => self.subject_offer.take().is_some(),
+            _ => false,
+        }
+    }
+
     pub fn completion_key(&mut self, key: KeyEvent) -> bool {
+        if self.subject_key(key) {
+            return true;
+        }
         if self.suggestions.is_empty() {
             return false;
         }
@@ -1267,5 +1321,60 @@ pub(crate) mod tests {
         composer.type_key(key(KeyCode::Left, KeyModifiers::NONE));
         composer.insert("b ");
         assert_eq!(composer.markdown(), "a b c");
+    }
+
+    fn on_subject(subject: &str) -> Composer {
+        let mut composer = fresh();
+        tab(&mut composer);
+        assert_eq!(composer.field(), Field::Subject);
+        typed(&mut composer, subject);
+        composer
+    }
+
+    #[test]
+    fn a_suggested_subject_is_not_in_the_draft_until_tab_and_tab_is_one_undo_step() {
+        let mut composer = on_subject("Draft");
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+
+        assert_eq!(composer.value(Field::Subject), "Draft");
+        assert_eq!(composer.draft().subject, "Draft");
+        assert_eq!(
+            composer.subject_offer().map(|(text, _)| text),
+            Some("Slides for Thursday")
+        );
+
+        assert!(composer.completion_key(key(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(composer.value(Field::Subject), "Slides for Thursday");
+        assert_eq!(
+            composer.field(),
+            Field::Subject,
+            "Tab took it and did not move on"
+        );
+        assert!(composer.subject_offer().is_none());
+
+        assert!(composer.completion_key(key(KeyCode::Char('z'), KeyModifiers::CONTROL)));
+        assert_eq!(composer.value(Field::Subject), "Draft");
+    }
+
+    #[test]
+    fn escape_dismisses_a_suggested_subject_and_typing_over_it_does_too() {
+        let mut composer = on_subject("");
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+        assert!(composer.completion_key(key(KeyCode::Esc, KeyModifiers::NONE)));
+        assert!(composer.subject_offer().is_none());
+        assert_eq!(composer.value(Field::Subject), "");
+
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+        typed(&mut composer, "M");
+        assert!(composer.subject_offer().is_none());
+    }
+
+    #[test]
+    fn a_suggestion_is_taken_only_on_the_subject_field() {
+        let mut composer = on_subject("");
+        composer.offer_subject("Slides for Thursday", "a-small-model");
+        composer.type_key(key(KeyCode::BackTab, KeyModifiers::SHIFT));
+        assert!(!composer.completion_key(key(KeyCode::Tab, KeyModifiers::NONE)));
+        assert_eq!(composer.value(Field::Subject), "");
     }
 }

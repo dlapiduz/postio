@@ -45,6 +45,11 @@ impl App {
                     None => Vec::new(),
                 };
             }
+            Intent::SubjectSuggested { text, source } => {
+                if let Some(composer) = self.composer.as_mut() {
+                    composer.offer_subject(&text, &source);
+                }
+            }
             Intent::ComposerDraft(draft) => return self.redraft(*draft),
             Intent::NewerMessages(Some(ids)) => return vec![Effect::ReadNewer(ids)],
             Intent::ForwardChooser(view) => {
@@ -224,6 +229,33 @@ mod tests {
     use super::*;
     use crate::app::{Input, update};
     use crate::test_support::{app, key, type_text};
+
+    #[test]
+    fn a_suggested_subject_is_drawn_under_the_subject_and_tab_takes_it() {
+        use crate::test_support::screen;
+        let mut app = app((120, 36));
+        app.compose(postio_model::Draft::new(postio_model::AccountId::new(1)));
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        let _ = app.show_composer_intent(Intent::SubjectSuggested {
+            text: "Slides for Thursday".to_owned(),
+            source: "a-small-model".to_owned(),
+        });
+
+        let drawn = screen(120, 36, &app);
+        assert!(drawn.contains("Slides for Thursday"), "{drawn}");
+        assert!(
+            drawn.contains("Suggestion from a-small-model \u{b7} Tab use \u{b7} Esc dismiss"),
+            "{drawn}"
+        );
+        assert_eq!(app.composer().expect("open").draft().subject, "");
+
+        update(&mut app, key(KeyCode::Tab, KeyModifiers::NONE));
+        assert_eq!(
+            app.composer().expect("open").draft().subject,
+            "Slides for Thursday"
+        );
+        assert!(!screen(120, 36, &app).contains("Tab use"));
+    }
 
     #[test]
     fn escape_leaves_the_composer_and_saves_what_was_written() {

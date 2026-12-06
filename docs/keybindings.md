@@ -149,6 +149,7 @@ command from inside a text field.
 | `ctrl+shift+8` or `alt+8` | Bulleted list | Composer |  | `bullet_list` |
 | `ctrl+shift+7` or `alt+7` | Numbered list | Composer |  | `numbered_list` |
 | `ctrl+shift+k` or `alt+k` | Insert link… | Composer |  | `insert_link` |
+| `ctrl+shift+j` or `alt+j` | Suggest a subject | Composer |  | `suggest_subject` |
 | `ctrl+shift+9` or `alt+9` | Quote block | Composer |  | `quote_block` |
 | `ctrl+shift+s` or `alt+asciitilde` | Strikethrough | Composer |  | `strikethrough` |
 | `ctrl+e` or `alt+grave` | Inline code | Composer |  | `inline_code` |

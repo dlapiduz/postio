@@ -2336,6 +2336,11 @@ impl FocusWindow {
                     ));
                 }
             }
+            Intent::SubjectSuggested { text, source } => {
+                if let Some(compose) = self.compose() {
+                    compose.composer().suggest_subject(text, source);
+                }
+            }
             Intent::ComposerDraft(draft) => {
                 if let Some(compose) = self.compose() {
                     let in_reply_to = draft.in_reply_to;

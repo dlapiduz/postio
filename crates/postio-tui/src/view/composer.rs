@@ -351,6 +351,31 @@ pub fn draw(
         if here {
             y = draw_suggestions(frame, area, y, composer, theme);
         }
+        if field == Field::Subject
+            && let Some((text, source)) = composer.subject_offer()
+            && y < area.y + area.height
+        {
+            // The model's words came from the person's own draft, still not text we trust.
+            let offer = SafeText::new(text);
+            let width = usize::from(value_width);
+            let lines = [
+                (fit(&format!("› {offer}"), width), Role::Text),
+                (
+                    fit(&postio_ui::compose::suggestion_keys(source), width),
+                    Role::Dim,
+                ),
+            ];
+            for (line, role) in lines {
+                if y >= area.y + area.height {
+                    break;
+                }
+                frame.render_widget(
+                    Line::styled(line, theme.style(role)),
+                    Rect::new(area.x + LABEL, y, value_width, 1),
+                );
+                y += 1;
+            }
+        }
     }
     if y < area.y + area.height {
         frame.render_widget(

@@ -330,6 +330,11 @@ mod imp {
         pub cc: gtk::Entry,
         pub bcc: gtk::Entry,
         pub subject: gtk::Entry,
+        pub subject_offer: gtk::Box,
+        pub subject_text: gtk::Label,
+        pub subject_keys: gtk::Label,
+        pub subject_suggestion: RefCell<Option<String>>,
+        pub subject_taken: RefCell<Option<(String, String)>>,
         pub cc_row: gtk::Box,
         pub bcc_row: gtk::Box,
         pub more: gtk::Button,
@@ -438,6 +443,11 @@ mod imp {
                 cc: gtk::Entry::new(),
                 bcc: gtk::Entry::new(),
                 subject: gtk::Entry::new(),
+                subject_offer: gtk::Box::new(gtk::Orientation::Vertical, 2),
+                subject_text: gtk::Label::new(None),
+                subject_keys: gtk::Label::new(None),
+                subject_suggestion: RefCell::new(None),
+                subject_taken: RefCell::new(None),
                 cc_row: row(),
                 bcc_row: row(),
                 more: gtk::Button::new(),
@@ -1462,6 +1472,9 @@ impl Composer {
             CommandId::AttachFile if self.is_open() => self.open_file_chooser(),
             CommandId::InsertImage if self.is_open() => self.open_image_chooser(),
             CommandId::CopyFields if self.is_open() => self.toggle_copy_fields(),
+            CommandId::Back if self.imp().subject_suggestion.borrow().is_some() => {
+                self.dismiss_subject_suggestion();
+            }
             CommandId::Back if self.is_open() => {
                 self.close();
             }
@@ -2794,6 +2807,7 @@ impl Composer {
             "Subject",
             &imp.subject,
         ));
+        fields.append(&self.build_subject_offer());
         imp.cc_row.set_visible(false);
         imp.bcc_row.set_visible(false);
 
@@ -3236,6 +3250,128 @@ impl Composer {
         row.clone()
     }
 
+    fn build_subject_offer(&self) -> gtk::Box {
+        let imp = self.imp();
+        let offer = &imp.subject_offer;
+        offer.add_css_class("postio-compose-suggestion");
+        offer.set_visible(false);
+        imp.subject_text.set_xalign(0.0);
+        imp.subject_text.set_wrap(true);
+        imp.subject_text
+            .add_css_class("postio-compose-suggestion-text");
+        imp.subject_keys.set_xalign(0.0);
+        imp.subject_keys
+            .add_css_class("postio-compose-suggestion-keys");
+        offer.append(&imp.subject_text);
+        offer.append(&imp.subject_keys);
+
+        let keys = gtk::EventControllerKey::new();
+        keys.set_propagation_phase(gtk::PropagationPhase::Capture);
+        keys.connect_key_pressed(glib::clone!(
+            #[weak(rename_to = composer)]
+            self,
+            #[upgrade_or]
+            glib::Propagation::Proceed,
+            move |_, key, _, state| {
+                if key == gdk::Key::z
+                    && state == gdk::ModifierType::CONTROL_MASK
+                    && composer.untake_subject_suggestion()
+                {
+                    return glib::Propagation::Stop;
+                }
+                if composer.imp().subject_suggestion.borrow().is_none()
+                    || !state.difference(gdk::ModifierType::LOCK_MASK).is_empty()
+                {
+                    return glib::Propagation::Proceed;
+                }
+                match key {
+                    gdk::Key::Tab | gdk::Key::ISO_Left_Tab => {
+                        composer.take_subject_suggestion();
+                        glib::Propagation::Stop
+                    }
+                    gdk::Key::Escape => {
+                        composer.dismiss_subject_suggestion();
+                        glib::Propagation::Stop
+                    }
+                    _ => glib::Propagation::Proceed,
+                }
+            }
+        ));
+        imp.subject.add_controller(keys);
+        imp.subject.connect_changed(glib::clone!(
+            #[weak(rename_to = composer)]
+            self,
+            move |entry| {
+                composer.dismiss_subject_suggestion();
+                let imp = composer.imp();
+                let kept = imp
+                    .subject_taken
+                    .borrow()
+                    .as_ref()
+                    .is_some_and(|(_, after)| *after == entry.text());
+                if !kept {
+                    imp.subject_taken.take();
+                }
+            }
+        ));
+        let leaving = gtk::EventControllerFocus::new();
+        leaving.connect_leave(glib::clone!(
+            #[weak(rename_to = composer)]
+            self,
+            move |_| composer.dismiss_subject_suggestion()
+        ));
+        imp.subject.add_controller(leaving);
+        offer.clone()
+    }
+
+    /// Shown under the subject and outside the draft: nothing is written until `Tab`, and the
+    /// field takes the keyboard so `Tab` and `Esc` mean this.
+    pub fn suggest_subject(&self, text: &str, source: &str) {
+        let imp = self.imp();
+        imp.subject_suggestion.replace(Some(text.to_owned()));
+        imp.subject_text.set_text(text);
+        imp.subject_keys
+            .set_text(&postio_ui::compose::suggestion_keys(source));
+        imp.subject_offer.set_visible(true);
+        imp.subject.grab_focus();
+    }
+
+    fn take_subject_suggestion(&self) {
+        let imp = self.imp();
+        let Some(text) = imp.subject_suggestion.take() else {
+            return;
+        };
+        self.hide_subject_offer();
+        let before = imp.subject.text().to_string();
+        imp.subject.set_text(&text);
+        imp.subject.set_position(-1);
+        imp.subject_taken.replace(Some((before, text)));
+    }
+
+    /// Taking a suggestion is one step: the entry's own history would hold it as two.
+    fn untake_subject_suggestion(&self) -> bool {
+        let imp = self.imp();
+        let Some((before, after)) = imp.subject_taken.take() else {
+            return false;
+        };
+        if imp.subject.text() != after {
+            return false;
+        }
+        imp.subject.set_text(&before);
+        imp.subject.set_position(-1);
+        true
+    }
+
+    fn dismiss_subject_suggestion(&self) {
+        if self.imp().subject_suggestion.take().is_some() {
+            self.hide_subject_offer();
+        }
+    }
+
+    fn hide_subject_offer(&self) {
+        self.imp().subject_offer.set_visible(false);
+    }
+
     /// Discard is deliberately not here: a one-click destructive button beside Send is a misclick;
     /// `ctrl+d` and the palette reach it and both ask first.
     fn build_actions(&self) -> gtk::Box {
@@ -3383,6 +3519,14 @@ impl Composer {
     }
 
     #[doc(hidden)]
+    pub fn test_subject_suggestion(&self) -> Option<String> {
+        self.imp().subject_suggestion.borrow().clone()
+    }
+
+    pub fn test_subject_hint(&self) -> String {
+        self.imp().subject_keys.text().to_string()
+    }
+
     pub fn test_subject(&self) -> String {
         self.imp().subject.text().to_string()
     }

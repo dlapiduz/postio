@@ -23,6 +23,7 @@ mod compose;
 mod compose_counts;
 mod compose_detach;
 mod compose_layout;
+mod compose_subject;
 mod contacts;
 mod corrections;
 mod cursor;
@@ -362,6 +363,19 @@ const CASES: &[(&str, fn())] = &[
         "contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows",
         contacts::blocking_from_the_popover_moves_their_mail_to_blocked_at_once_and_marks_its_rows
             as fn(),
+    ),
+    (
+        "compose_subject::a_suggested_subject_stays_outside_the_draft_until_tab_and_tab_is_one_undo_step",
+        compose_subject::a_suggested_subject_stays_outside_the_draft_until_tab_and_tab_is_one_undo_step
+            as fn(),
+    ),
+    (
+        "compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open",
+        compose_subject::escape_dismisses_a_suggested_subject_and_leaves_the_composer_open as fn(),
+    ),
+    (
+        "compose_subject::a_suggestion_that_the_person_types_over_is_no_longer_offered",
+        compose_subject::a_suggestion_that_the_person_types_over_is_no_longer_offered as fn(),
     ),
     (
         "compose_counts::autosave_writes_off_the_main_thread_and_keeps_one_row",
