@@ -143,6 +143,7 @@ pub enum Lane {
     Relaxations,
     Facets,
     Suggest,
+    Suggested,
     Latest,
     Files,
     People,
@@ -517,6 +518,7 @@ pub(crate) fn words(
     landed: Option<&Landed>,
     terms: &[String],
     query: Option<&postio_search::ParsedQuery>,
+    suggested: Option<(u64, &str)>,
     keymap: &Keymap,
     now: jiff::ZonedDateTime,
 ) -> DropdownView {
@@ -527,7 +529,7 @@ pub(crate) fn words(
             ghost_hint: None,
             operator: None,
             understood: Vec::new(),
-            sections: Vec::new(),
+            sections: suggested_section(suggested).into_iter().collect(),
             highlight: None,
             select: None,
             hints: words::words_hints(keymap),
@@ -576,6 +578,7 @@ pub(crate) fn words(
                 .collect(),
         });
     }
+    sections.extend(suggested_section(suggested));
     if landed.found() > 0 {
         sections.push(show_all_section(landed, None, keymap));
     } else {
@@ -604,6 +607,24 @@ pub(crate) fn words(
             landed.found_capped(),
         )),
     }
+}
+
+fn suggested_section(suggested: Option<(u64, &str)>) -> Option<DropdownSection> {
+    let (token, query) = suggested?;
+    Some(DropdownSection {
+        title: words::SUGGESTED.to_owned(),
+        note: None,
+        note_key: None,
+        rows: Vec::new(),
+        pills: vec![DropdownPill {
+            token,
+            op: None,
+            label: query.to_owned(),
+            count: None,
+            fresh: None,
+            key: None,
+        }],
+    })
 }
 
 pub(crate) fn hit_row(

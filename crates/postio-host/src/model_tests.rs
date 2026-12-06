@@ -955,3 +955,68 @@ fn what_was_sent_is_the_last_request_from_memory_and_nothing_before_one() {
     );
     assert!(text.contains("You summarise one email thread"), "{text}");
 }
+
+fn suggesting(extra: &str) -> FocusConfig {
+    summarising_threads(extra)
+}
+
+fn asked_for_a_query(world: &World, words: &str, stamp: u64) -> Option<String> {
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    world
+        .rt
+        .block_on(client.suggest_query(
+            words.to_owned(),
+            vec!["Waiting on reply".to_owned()],
+            stamp,
+        ))
+        .expect("a read")
+}
+
+#[test]
+fn a_query_is_suggested_from_words_and_names_and_never_mail() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada has:attachment"}"#));
+    focus_with(&world, suggesting(""), &runtime);
+
+    let query = asked_for_a_query(&world, "files from ada", 1);
+    assert_eq!(query.as_deref(), Some("from:ada has:attachment"));
+    let sent = runtime.requests();
+    let data = sent[0].data();
+    assert!(data.contains("files from ada"), "{data}");
+    assert!(data.contains("Waiting on reply"), "{data}");
+    assert!(
+        data.contains("INBOX"),
+        "folder names come from the store: {data}"
+    );
+}
+
+#[test]
+fn a_newer_typing_leaves_the_older_words_unasked() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada"}"#));
+    focus_with(&world, suggesting(""), &runtime);
+    let client = std::sync::Arc::new(
+        world
+            .host()
+            .connect(postio_client::protocol::ClientKind::Test),
+    );
+    let (older, newer) = world.rt.block_on(async {
+        let first = client.suggest_query("ad".into(), Vec::new(), 1);
+        let second = client.suggest_query("ada".into(), Vec::new(), 2);
+        tokio::join!(first, second)
+    });
+    assert_eq!(older.expect("a read"), None, "superseded while it waited");
+    assert_eq!(newer.expect("a read").as_deref(), Some("from:ada"));
+    assert_eq!(runtime.requests().len(), 1);
+}
+
+#[test]
+fn with_the_switch_off_the_model_is_not_asked() {
+    let world = World::new();
+    let runtime = FakeRuntime::always(Reply::content(r#"{"query":"from:ada"}"#));
+    focus_with(&world, suggesting("query_suggestion = false\n"), &runtime);
+    assert_eq!(asked_for_a_query(&world, "files from ada", 1), None);
+    assert_eq!(runtime.connections(), 0);
+}

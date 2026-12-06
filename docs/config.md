@@ -155,8 +155,9 @@ A rule that does not validate is not applied; the others still are. Validation r
 | `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
 | `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
-| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`), each statement citing its message. |
-| `accounts` | table | `none` | `[focus.model.accounts."<address>"]` switches features off for one account, never on. |
+| `thread_summary` | boolean | `true` | Offer "Summarise thread" (`S`). |
+| `query_suggestion` | boolean | `true` | Suggest queries |
+| `accounts` | table | `none` | Per-address switches off. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |

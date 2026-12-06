@@ -3013,6 +3013,121 @@ mod dropdown {
         let _ = typed(&mut focus, "atlas budget", &rows);
         assert!(focus.answers(CommandId::ShowAllResults));
     }
+
+    const SUGGESTING: &str =
+        "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+    fn suggesting(focus: &mut FocusController) {
+        let config = postio_config::Config::from_toml_str(SUGGESTING)
+            .expect("a config")
+            .focus;
+        let _ = focus.handle(Input::Config(config));
+    }
+
+    fn is_suggestion(request: &Request) -> bool {
+        matches!(request, Request::SuggestQuery { .. })
+    }
+
+    fn suggested_for(
+        focus: &mut FocusController,
+        effects: &[Effect],
+        query: Option<&str>,
+        rows: &List,
+    ) -> Vec<Effect> {
+        answer(
+            focus,
+            effects,
+            is_suggestion,
+            |request| {
+                let Request::SuggestQuery { stamp, .. } = request else {
+                    unreachable!()
+                };
+                Reply::SuggestedQuery {
+                    stamp: *stamp,
+                    query: query.map(str::to_owned),
+                }
+            },
+            rows,
+        )
+    }
+
+    #[test]
+    fn words_the_bar_could_not_place_ask_for_a_suggested_query_only_with_a_model() {
+        let rows = List::of(3);
+        let mut plain = mac_search();
+        let _ = opened(&mut plain, &rows);
+        let effects = typed(&mut plain, "atlas budget", &rows);
+        assert!(
+            !asked(&effects).iter().any(is_suggestion),
+            "no model, no ask"
+        );
+
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "atlas budget", &rows);
+        let request = asked(&effects)
+            .into_iter()
+            .find(is_suggestion)
+            .expect("the words are offered to the model");
+        let Request::SuggestQuery { words, saved, .. } = &request else {
+            unreachable!()
+        };
+        assert_eq!(words, "atlas budget");
+        assert!(!saved.is_empty(), "the saved searches' names go with them");
+        assert_eq!(request.lane(), Some(Lane::Suggested));
+
+        let typed_query = typed(&mut focus, "from:ada budget", &rows);
+        assert!(
+            !asked(&typed_query).iter().any(is_suggestion),
+            "an operator the bar placed needs no model"
+        );
+    }
+
+    #[test]
+    fn a_suggested_query_joins_the_dropdown_as_one_chip_that_runs_it() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let effects = typed(&mut focus, "budget numbers ada sent", &rows);
+        let effects = suggested_for(&mut focus, &effects, Some("from:ada subject:budget"), &rows);
+        let view = dropdown(&effects);
+        let section = view
+            .sections
+            .iter()
+            .find(|section| section.title == "Suggested")
+            .unwrap_or_else(|| panic!("a Suggested section in {view:?}"));
+        assert_eq!(section.pills.len(), 1);
+        assert_eq!(section.pills[0].label, "from:ada subject:budget");
+
+        let run = focus.handle_on(Input::BarRun(section.pills[0].token), &rows);
+        let opened_text = shown(&run).into_iter().find_map(|intent| match intent {
+            Intent::OpenBar { text, .. } => Some(text),
+            _ => None,
+        });
+        assert_eq!(opened_text.as_deref(), Some("from:ada subject:budget"));
+    }
+
+    #[test]
+    fn a_suggestion_for_words_since_changed_is_dropped_and_none_draws_nothing() {
+        let rows = List::of(3);
+        let mut focus = mac_search();
+        suggesting(&mut focus);
+        let _ = opened(&mut focus, &rows);
+        let first = typed(&mut focus, "budget numbers", &rows);
+        let _ = typed(&mut focus, "budget numbers ada", &rows);
+        let late = suggested_for(&mut focus, &first, Some("from:ada"), &rows);
+        assert!(late.is_empty(), "a late answer is not drawn: {late:?}");
+
+        let second = typed(&mut focus, "budget numbers ada sent", &rows);
+        let none = suggested_for(&mut focus, &second, None, &rows);
+        assert!(
+            try_dropdown(&none)
+                .is_none_or(|view| view.sections.iter().all(|s| s.title != "Suggested")),
+            "nothing suggested, nothing drawn"
+        );
+    }
 }
 
 fn save(query: &str) -> postio_focus::SaveSearch {

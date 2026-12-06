@@ -470,6 +470,11 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     ThreadSummary(MessageId),
     ModelInput,
+    SuggestQuery {
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    },
     EmbeddingProgress,
     EarlierAbout(MessageId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
@@ -706,6 +711,7 @@ pub enum Resp {
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     ThreadSummary(ThreadSummaryReply),
     ModelInput(Option<String>),
+    SuggestedQuery(Option<String>),
     EmbeddingProgress(postio_model::embedding::EmbeddingProgress),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),

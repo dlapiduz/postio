@@ -424,6 +424,10 @@ impl Bar {
         }
     }
 
+    pub fn dropdown_pills(&self) -> Vec<String> {
+        self.dropdown.pills()
+    }
+
     pub fn show_dropdown(&self, view: &postio_focus::DropdownView) {
         self.drop_down(true);
         self.dropdown.show(view);

@@ -92,7 +92,7 @@ maintainer's decision (FR-071).
 ## Slice C: query suggestion (US4; FR-024)
 
 - [x] T018 `postio-ai`: `QuerySuggester` (R5), parsed by the one parser.
-- [ ] T019 The command bar: chips labelled "Suggested", after the rule-based
+- [x] T019 The command bar: chips labelled "Suggested", after the rule-based
   lowering leaves free words, debounced.
 
 ## S1 and slice D: semantic search (US3; FR-022, FR-023)

@@ -704,6 +704,11 @@ pub enum Request {
         field: Option<postio_search::query::Field>,
         stamp: u64,
     },
+    SuggestQuery {
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    },
     LatestFrom {
         address: String,
         stamp: u64,
@@ -956,6 +961,7 @@ impl Request {
             Request::Relaxations { .. } => Some(Lane::Relaxations),
             Request::Facets { .. } => Some(Lane::Facets),
             Request::Suggest { .. } => Some(Lane::Suggest),
+            Request::SuggestQuery { .. } => Some(Lane::Suggested),
             Request::LatestFrom { .. } => Some(Lane::Latest),
             _ => None,
         }
@@ -1036,6 +1042,10 @@ pub enum Reply {
     Suggest {
         stamp: u64,
         answer: Result<Box<postio_search::suggest::Suggestions>, String>,
+    },
+    SuggestedQuery {
+        stamp: u64,
+        query: Option<String>,
     },
     LatestFrom {
         stamp: u64,
@@ -1684,6 +1694,7 @@ impl FocusController {
                 | Reply::BarEvents { .. }
                 | Reply::Passages { .. }
                 | Reply::Suggest { .. }
+                | Reply::SuggestedQuery { .. }
                 | Reply::LatestFrom { .. }
                 | Reply::RecentSearches(_)
                 | Reply::SavedCounts(_)
@@ -1712,6 +1723,11 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Config(config) => {
+                self.bar.set_suggesting(
+                    config
+                        .model_for(postio_config::ModelFeature::QuerySuggestion)
+                        .is_some(),
+                );
                 self.bar.set_summarising(
                     config
                         .model_for(postio_config::ModelFeature::ThreadSummary)

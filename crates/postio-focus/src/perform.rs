@@ -499,6 +499,18 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 .await
                 .map_err(|error| error.to_string()),
         },
+        Request::SuggestQuery {
+            words,
+            saved,
+            stamp,
+        } => Reply::SuggestedQuery {
+            stamp,
+            query: client
+                .suggest_query(words, saved, stamp)
+                .await
+                .ok()
+                .flatten(),
+        },
         Request::ModelInput { stamp } => Reply::ModelInput {
             stamp,
             text: client.model_input().await.ok().flatten(),

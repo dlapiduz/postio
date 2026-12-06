@@ -1,0 +1,24 @@
+# Words the bar cannot place offer a model's query as one chip under
+# "Suggested" (specs/018-ai-assistance US4; FR-024).
+#
+# The defect: on `main` the dropdown has no Suggested section. The demo's
+# model answers from the words it is shown. The chip appears after the
+# search results, never before them, and Return on it types the query into
+# the bar as a person would, so the results are the query's own.
+apps   = ["focus"]
+source = { kind = "spec", ref = "specs/018-ai-assistance US4" }
+seed   = "search"
+
+[[step]]
+wait    = { until = { cursor.index = 0 } }
+
+[[step]]
+command = "search"
+check   = { overlay.kind = "finder", keyboard.region = "search" }
+
+[[step]]
+id      = "typed"
+type    = "juno sent files"
+settle  = { until = { app.focus.dropdown.pills = { present = true } } }
+check   = { overlay.kind = "finder", keyboard.region = "search", keyboard.typing = true, app.focus.dropdown.pills = "from:juno has:attachment" }
+expect  = "A Suggested row holds one chip reading from:juno has:attachment. The field still holds the person's own words."

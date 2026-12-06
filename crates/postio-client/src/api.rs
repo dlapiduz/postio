@@ -225,6 +225,7 @@ impl Req {
             Req::DigestSummary(_) => "DigestSummary",
             Req::ThreadSummary(_) => "ThreadSummary",
             Req::ModelInput => "ModelInput",
+            Req::SuggestQuery { .. } => "SuggestQuery",
             Req::EmbeddingProgress => "EmbeddingProgress",
             Req::EarlierAbout(_) => "EarlierAbout",
             Req::DigestLikeThis(_) => "DigestLikeThis",
@@ -2141,6 +2142,24 @@ impl Client {
             Req::ThreadSummary(message),
             "a thread's summary",
             only!(Resp::ThreadSummary),
+        )
+        .await
+    }
+
+    pub async fn suggest_query(
+        &self,
+        words: String,
+        saved: Vec<String>,
+        stamp: u64,
+    ) -> Result<Option<String>, StoreError> {
+        self.read(
+            Req::SuggestQuery {
+                words,
+                saved,
+                stamp,
+            },
+            "a suggested query",
+            only!(Resp::SuggestedQuery),
         )
         .await
     }

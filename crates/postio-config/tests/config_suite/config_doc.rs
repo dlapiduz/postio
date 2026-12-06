@@ -309,14 +309,19 @@ const ENTRIES: &[Entry] = &[
         path: "focus.model.thread_summary",
         kind: "boolean",
         default: "true",
-        description: "Offer \"Summarise thread\" (`S`), each statement citing its message.",
+        description: "Offer \"Summarise thread\" (`S`).",
+    },
+    Entry {
+        path: "focus.model.query_suggestion",
+        kind: "boolean",
+        default: "true",
+        description: "Suggest queries",
     },
     Entry {
         path: "focus.model.accounts",
         kind: "table",
         default: "none",
-        description: "`[focus.model.accounts.\"<address>\"]` switches features off for one account, \
-                       never on.",
+        description: "Per-address switches off.",
     },
     Entry {
         path: "focus.model.semantic_search",

@@ -138,6 +138,17 @@ fn scripted_model() -> postio_ai::fake::FakeRuntime {
             let inside = fenced.split_once('\n').map_or("", |(_, rest)| rest);
             inside.rsplit_once('\n').map_or(inside, |(body, _)| body)
         });
+        if let Some(words) = data
+            .strip_prefix("Words: ")
+            .and_then(|rest| rest.lines().next())
+        {
+            let query = if words.contains("juno") {
+                "from:juno has:attachment"
+            } else {
+                "is:unread"
+            };
+            return Reply::content(serde_json::json!({ "query": query }).to_string());
+        }
         let blocks: Vec<(usize, &str)> = data
             .split("\n\n[")
             .filter_map(|block| {

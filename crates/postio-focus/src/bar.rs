@@ -102,6 +102,7 @@ pub(crate) struct Bar {
     places_stale: bool,
     filtering: bool,
     summarising: bool,
+    suggesting: bool,
     clock: Option<jiff::ZonedDateTime>,
     drop: Option<Drop>,
     recents: Vec<(u64, postio_client::protocol::RecentSearch)>,
@@ -137,6 +138,7 @@ struct Drop {
     answered: bool,
     lowered: Option<String>,
     note: String,
+    suggested: Option<(u64, String)>,
 }
 
 impl Drop {
@@ -157,6 +159,7 @@ impl Drop {
             answered: false,
             lowered: None,
             note: String::new(),
+            suggested: None,
         }
     }
 }
@@ -191,6 +194,7 @@ impl Bar {
             places_stale: false,
             filtering: false,
             summarising: false,
+            suggesting: false,
             clock: None,
             drop: None,
             recents: Vec::new(),
@@ -315,6 +319,10 @@ impl Bar {
 
     pub(crate) fn set_keymap(&mut self, keymap: postio_core::Keymap) {
         self.keymap = keymap;
+    }
+
+    pub(crate) fn set_suggesting(&mut self, suggesting: bool) {
+        self.suggesting = suggesting;
     }
 
     pub(crate) fn set_summarising(&mut self, summarising: bool) {
@@ -1110,6 +1118,7 @@ impl FocusController {
             Reply::BarEvents { stamp, answer } => self.bar.events_counted(stamp, answer),
             Reply::Passages { stamp, answer } => self.bar.passages(stamp, answer),
             Reply::Suggest { stamp, answer } => self.bar.suggested(stamp, answer),
+            Reply::SuggestedQuery { stamp, query } => self.bar.query_suggested(stamp, query),
             Reply::LatestFrom {
                 stamp,
                 address,
@@ -1270,6 +1279,22 @@ impl Bar {
         let mut steps = Vec::new();
         if !was_words {
             steps.push(self.draw(None));
+        }
+        let words: Vec<&str> = parsed
+            .text_terms()
+            .filter(|term| !term.negated)
+            .map(|term| term.value.as_str())
+            .collect();
+        if self.suggesting && !words.is_empty() && parsed.filters().next().is_none() {
+            steps.push(Step::Ask(Request::SuggestQuery {
+                words: words.join(" "),
+                saved: self
+                    .saved
+                    .iter()
+                    .map(|search| search.name.clone())
+                    .collect(),
+                stamp: self.stamp,
+            }));
         }
         if searchable {
             steps.push(Step::Ask(Request::Conversations {
@@ -1454,6 +1479,9 @@ impl Bar {
                 drop.landed.as_ref(),
                 &drop.terms,
                 drop.query.as_ref(),
+                drop.suggested
+                    .as_ref()
+                    .map(|(token, query)| (*token, query.as_str())),
                 &self.keymap,
                 now,
             ),
@@ -1537,6 +1565,11 @@ impl Bar {
         let drop = self.drop.as_ref()?;
         if let Some((_, offer)) = drop.offers.iter().find(|(at, _)| *at == token) {
             return offer.action(drop.field);
+        }
+        if let Some((at, query)) = &drop.suggested
+            && *at == token
+        {
+            return Some(Action::Recent(query.clone()));
         }
         if let Some(shown) = drop
             .latest
@@ -1705,6 +1738,25 @@ impl Bar {
             {
                 shown.hit.matches = matches;
             }
+        }
+        vec![self.draw(None)]
+    }
+
+    fn query_suggested(&mut self, stamp: u64, query: Option<String>) -> Vec<Step> {
+        if !self.is_open() || stamp != self.stamp {
+            return Vec::new();
+        }
+        let token = self.token();
+        let Some(drop) = self
+            .drop
+            .as_mut()
+            .filter(|drop| drop.state == DropdownState::Words)
+        else {
+            return Vec::new();
+        };
+        drop.suggested = query.map(|query| (token, query));
+        if drop.suggested.is_none() {
+            return Vec::new();
         }
         vec![self.draw(None)]
     }

@@ -114,6 +114,7 @@ pub const EXAMPLE: &str = "invoices from ada last month";
 pub const TOP_HITS: &str = "Top hits";
 pub const TOP_HITS_NOTE: &str = "ranked by sender, recency and where the words matched";
 pub const NARROW_TO: &str = "Narrow to";
+pub const SUGGESTED: &str = "Suggested";
 pub const SHOW_ALL_DETAIL: &str = "in the main window, with filters, a timeline and Quick Look";
 pub const NOTHING_DETAIL: &str = "Return offers looser searches";
 
