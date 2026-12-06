@@ -233,3 +233,8 @@ reason  = "Absent without a model, and the generated pass configures none"
 command = "prev_in_thread"
 context = "list"
 reason  = "Steps the brief's lines, and no brief is up in the starting state"
+
+[[gap]]
+command = "show_model_input"
+context = "list"
+reason  = "Absent without a model, and the generated pass configures none"
