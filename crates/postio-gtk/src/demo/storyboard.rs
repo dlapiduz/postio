@@ -544,6 +544,15 @@ async fn acting(
     } else {
         config
     };
+    if model {
+        postio_demo::give_first_body(
+            &database,
+            account,
+            "Pim Aldana",
+            "Crew arrives Monday 8 am for the demo of the old uppers.",
+        )
+        .await?;
+    }
     let mut started = super::start(database, account, &config, &config_path(name), size, seed)?;
     if seed == Seed::Proposal {
         started

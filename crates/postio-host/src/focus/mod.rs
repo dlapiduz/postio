@@ -433,6 +433,9 @@ async fn standing_reminders(
 }
 
 #[cfg(feature = "storyboard-model")]
+const CREW: &str = "Crew arrives Monday 8 am for the demo of the old uppers.";
+
+#[cfg(feature = "storyboard-model")]
 fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
     let text = request.data();
     let line = |last: bool| {
@@ -471,15 +474,16 @@ fn canned_answer(request: &postio_ai::fake::Request) -> postio_ai::fake::Reply {
     let schema = &request.body["response_format"]["json_schema"]["name"];
     postio_ai::fake::Reply::content(
         match schema.as_str() {
-            Some("event_from_prose") => serde_json::json!({
+            Some("event_from_prose") if text.contains(CREW) => serde_json::json!({
                 "kind": "event",
-                "title": "Finance close",
-                "day": "2026-06-05",
-                "start": "10:00",
-                "end": "10:45",
+                "title": "Crew arrives",
+                "day": "2026-06-08",
+                "start": "08:00",
+                "end": "",
                 "location": "",
-                "quote": line(false),
+                "quote": CREW,
             }),
+            Some("event_from_prose") => serde_json::json!({"kind": "none"}),
             Some("contact_from_signature") => serde_json::json!({
                 "details": rows,
             }),

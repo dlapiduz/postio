@@ -3,7 +3,7 @@
 # author's own words. Nothing is saved until Return; Return adds the event
 # to the calendar and the notice goes (spec 018 US12, FR-069; spec 007 US8's
 # marker). The demo's model finds the first line of the message to be a
-# Friday meeting, 10:00 to 10:45. A message that carries a calendar
+# Monday 8 am crew arrival, a sentence the message really says. A message that carries a calendar
 # invitation is never offered: the invitation's own card is its offer.
 source = { kind = "design", ref = "specs/018-ai-assistance US12" }
 apps   = ["focus"]
@@ -15,7 +15,15 @@ wait    = { until = { cursor.index = 0 } }
 command = "next_message"
 [[step]]
 command = "next_message"
-check   = { cursor.index = 2 }
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+[[step]]
+command = "next_message"
+check   = { cursor.index = 6 }
 
 [[step]]
 command = "open_message"
@@ -24,10 +32,16 @@ check   = { view = "reader", app.focus.reader.offer = "" }
 expect  = "The message is open and nothing is offered on it. The action row ends with Event E and Contact P beside More."
 
 [[step]]
+command = "first_in_thread"
+settle  = { watch_ms = 400 }
+check   = { view = "reader" }
+expect  = "The thread's first message is shown, and it says the crew arrives Monday 8 am."
+
+[[step]]
 command = "event_from_message"
 settle  = { watch_ms = 800 }
 check   = { view = "reader" }
-expect  = "A notice sits between the header and the text: Friday 5 June, 10:00–10:45, the event's title and the author's own words in quotes, with Add event and its key, Return. The message's text sits a little lower to make room and nothing is in the calendar yet."
+expect  = "A notice sits between the header and the text: Monday 8 June, 08:00, the title Crew arrives and the author's own words in quotes, with Add event and its key, Return. The message's text sits a little lower to make room and nothing is in the calendar yet."
 
 [[step]]
 command = "accept_offer"
