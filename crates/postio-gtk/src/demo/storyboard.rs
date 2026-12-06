@@ -110,6 +110,7 @@ pub fn runner_info() -> RunnerInfo {
         ("scheme", &["light", "dark"][..]),
         ("width", &["normal", "wide", "narrow"][..]),
         ("text", &["100", "200"][..]),
+        ("summaries", &["off", "on"][..]),
     ]
     .into_iter()
     .map(|(axis, values)| {
@@ -497,6 +498,7 @@ async fn acting(
     hold_body: bool,
     vault: bool,
     reuse_seed: bool,
+    summaries: bool,
 ) -> Result<Started, String> {
     let (database, account) = if reuse_seed {
         seeded_once_then_copied(seed).await
@@ -517,6 +519,13 @@ async fn acting(
             vault.path().display()
         ),
         None => super::config(),
+    };
+    let config = if summaries {
+        format!(
+            "{config}\n[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"demo\"\n"
+        )
+    } else {
+        config
     };
     let config = if seed == Seed::Proposal {
         format!("{config}\n{}", proposal_sharing(&database, account).await?)
@@ -1218,7 +1227,11 @@ pub async fn run(board: &Storyboard, options: &Options) -> Run {
         .iter()
         .any(|step| step.input == Input::Event(EnvEvent::BodyArrived));
     let vault = board.preset.as_deref() == Some(Preset::Vault.id());
-    let started = match acting(base, size, &board.name, hold_body, vault, false).await {
+    let summaries = options
+        .variant
+        .get("summaries")
+        .is_some_and(|on| on == "on");
+    let started = match acting(base, size, &board.name, hold_body, vault, false, summaries).await {
         Ok(started) => started,
         Err(message) => {
             played.status = Status::Error { message };
@@ -1601,7 +1614,7 @@ async fn fresh_over(seed: Seed, setup: &[&str]) -> Option<Started> {
     );
     hold_still();
     let (size, _) = apply_variant(&BTreeMap::new());
-    let started = acting(seed, size, "every-command", false, false, true)
+    let started = acting(seed, size, "every-command", false, false, true, false)
         .await
         .ok()?;
     deliver::drain();

@@ -7056,6 +7056,19 @@ impl FocusWindow {
                 reading.body_text().trim().to_owned()
             };
             app.insert("focus.reading.body".to_owned(), serde_json::json!(body));
+            if !self.choices_shown().is_empty()
+                && self
+                    .imp()
+                    .focus_config
+                    .borrow()
+                    .model_for(postio_config::model::ModelFeature::AttachmentSummary)
+                    .is_some()
+            {
+                app.insert(
+                    "focus.chooser.summaries".to_owned(),
+                    serde_json::json!("offered"),
+                );
+            }
             if let Some(mark) = reading.mark_shown() {
                 app.insert("focus.reading.mark".to_owned(), serde_json::json!(mark));
             }
