@@ -58,6 +58,7 @@ mod search;
 mod session;
 mod settings;
 mod stack;
+mod system_embedder;
 mod system_model;
 mod system_reader;
 mod translator;
@@ -246,6 +247,7 @@ pub use settings::{
     settings_shortcuts_second_key_hint, settings_status, settings_syncing,
     settings_take_back_filter,
 };
+pub use system_embedder::{EmbeddingFfi, SystemEmbedderFfi};
 pub use system_model::{EvaluationFfi, SystemModelError, SystemModelFfi, TallyFfi};
 #[cfg(feature = "testing")]
 pub use system_model::{evaluate_filing, evaluate_needs_action};

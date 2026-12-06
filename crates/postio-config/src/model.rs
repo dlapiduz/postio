@@ -80,6 +80,16 @@ impl FocusModel {
         }
     }
 
+    pub fn embedding_source(&self) -> Option<ModelSource<'_>> {
+        if !self.semantic_search {
+            return None;
+        }
+        match self.usable().ok()? {
+            ModelSource::System => Some(ModelSource::System),
+            runtime => self.embedding().map(|_| runtime),
+        }
+    }
+
     pub fn usable(&self) -> Result<ModelSource<'_>, ModelProblem> {
         let named = self.endpoint.trim();
         if named.is_empty() {

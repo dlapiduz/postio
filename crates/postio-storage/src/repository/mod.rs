@@ -65,7 +65,7 @@ pub use cross_account::{
 pub use digests::{DigestRepository, OpenDelivery};
 pub use drafts::{CancelSendOutcome, DraftRepository, ServerCopyLocation};
 pub use egress::EgressLogRepository;
-pub use embeddings::EmbeddingRepository;
+pub use embeddings::{EmbeddingRepository, Kept};
 pub use expiry::{Expired, ExpiryRepository};
 pub use filing_waits::FilingWaitRepository;
 pub use filter_decisions::{FilterDecision, FilterDecisionRepository, FilterLayer, FilterReason};
