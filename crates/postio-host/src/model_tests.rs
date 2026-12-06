@@ -498,3 +498,168 @@ fn needs_action_markers_stay_with_the_detector_on_the_mac_s_model() {
     assert_eq!(marker.source, MarkerSource::Detector);
     assert!(system.asks().is_empty(), "the Mac's model was not asked");
 }
+
+const WORDS: &str = "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\n\
+                     model = \"a-small-model\"\nneeds_action = false\ndigest_summary = false\n\
+                     like_this = false\n";
+
+const SHOP_RULES: &str = r#"{"rules":[
+    {"kind":"keep","sender":"@shop.example.com","name":"","query":"","cadence":"","day":"","at":""},
+    {"kind":"digest","sender":"","name":"Shop news","query":"from:news@shop.example.com",
+     "cadence":"weekly","day":"saturday","at":"09:00"}]}"#;
+
+fn rules_world(
+    reply: &str,
+    config: &str,
+) -> (World, FakeRuntime, tempfile::TempDir, postio_client::Client) {
+    let world = World::new();
+    let directory = tempfile::tempdir().expect("a directory");
+    let path = directory.path().join("config.toml");
+    std::fs::write(&path, config).expect("the file");
+    let runtime = FakeRuntime::always(Reply::content(reply));
+    let focus = world.host().enable_focus(
+        crate::FocusSetup::default()
+            .with_config(
+                postio_config::Config::from_toml_str(config)
+                    .expect("a config")
+                    .focus,
+            )
+            .with_config_path(path)
+            .with_model_transport(Arc::new(runtime.clone())),
+    );
+    eventually(&world, || focus.caught_up().then_some(()));
+    let client = world
+        .host()
+        .connect(postio_client::protocol::ClientKind::Test);
+    (world, runtime, directory, client)
+}
+
+fn filter_rules(world: &World) -> (Vec<String>, Vec<String>) {
+    let config = world
+        .host()
+        .inner
+        .wiring
+        .focus
+        .config()
+        .expect("Focus mode is on");
+    (
+        config.filter.never,
+        config.digests.into_iter().map(|rule| rule.name).collect(),
+    )
+}
+
+#[test]
+fn a_sentence_proposes_rules_that_are_saved_only_on_return_and_undone_as_one() {
+    let (world, runtime, _directory, client) = rules_world(SHOP_RULES, WORDS);
+    let _ = issues(&world);
+
+    let proposal = world
+        .rt
+        .block_on(
+            client
+                .rules_from_words("keep order confirmations from the shop, digest its newsletters"),
+        )
+        .expect("a read")
+        .expect("a proposal");
+
+    assert_eq!(proposal.rules.len(), 2);
+    assert!(matches!(
+        &proposal.rules[0],
+        postio_client::protocol::ProposedRule::Keep(entry) if entry == "@shop.example.com"
+    ));
+    assert_eq!(proposal.matches, [None, Some(0)]);
+    assert_eq!(
+        filter_rules(&world),
+        (Vec::new(), Vec::new()),
+        "nothing is saved until Return"
+    );
+    let data = runtime.requests()[0].data().to_owned();
+    assert!(data.contains("digest its newsletters"), "{data}");
+    assert!(!data.contains("Issue 110"), "no mail is sent: {data}");
+
+    world
+        .rt
+        .block_on(client.save_filter_rules(proposal.rules.clone()))
+        .expect("saved");
+    assert_eq!(
+        filter_rules(&world),
+        (
+            vec!["@shop.example.com".to_owned()],
+            vec!["Shop news".to_owned()]
+        )
+    );
+
+    world
+        .rt
+        .block_on(client.unsave_filter_rules(proposal.rules))
+        .expect("undone");
+    assert_eq!(
+        filter_rules(&world),
+        (Vec::new(), Vec::new()),
+        "one undo takes back both"
+    );
+}
+
+#[test]
+fn what_the_loader_refuses_is_discarded_and_the_rules_stay_as_they_were() {
+    for refused in [
+        r#"{"rules":[{"kind":"keep","sender":"not an address","name":"","query":"","cadence":"","day":"","at":""}]}"#,
+        r#"{"rules":[{"kind":"digest","sender":"","name":"Bodies","query":"has:attachment invoice","cadence":"daily","day":"","at":"09:00"}]}"#,
+        r#"{"rules":[{"kind":"digest","sender":"","name":"Ledger","query":"from:a@example.com","cadence":"daily","day":"","at":"09:00"}]}"#,
+        r#"{"rules":[]}"#,
+    ] {
+        let (world, _, _directory, client) = rules_world(
+            refused,
+            &format!(
+                "{WORDS}\n[[focus.digests]]\nname = \"Ledger\"\nmatch = [\"from:l@example.com\"]\n\
+                 cadence = \"daily\"\nat = \"08:00\"\n"
+            ),
+        );
+
+        let proposal = world
+            .rt
+            .block_on(client.rules_from_words("anything"))
+            .expect("a read");
+
+        assert_eq!(proposal, None, "{refused}");
+        assert_eq!(
+            filter_rules(&world),
+            (Vec::new(), vec!["Ledger".to_owned()])
+        );
+    }
+}
+
+#[test]
+fn saving_a_proposal_the_loader_would_refuse_writes_none_of_it() {
+    let (world, _, _directory, client) = rules_world(SHOP_RULES, WORDS);
+    let digest = postio_client::protocol::DigestRuleDraft {
+        name: "Bodies".to_owned(),
+        queries: vec!["has:attachment invoice".to_owned()],
+        cadence: postio_model::listing::Cadence::Daily,
+        day: None,
+        at: jiff::civil::Time::new(9, 0, 0, 0).expect("a time"),
+    };
+
+    let refused = world.rt.block_on(client.save_filter_rules(vec![
+        postio_client::protocol::ProposedRule::Keep("@shop.example.com".to_owned()),
+        postio_client::protocol::ProposedRule::Digest(digest),
+    ]));
+
+    assert!(refused.is_err());
+    assert_eq!(filter_rules(&world), (Vec::new(), Vec::new()));
+}
+
+#[test]
+fn without_the_switch_or_a_model_rules_from_words_is_absent_and_nothing_connects() {
+    for config in ["", &format!("{WORDS}rules_from_words = false\n")] {
+        let (world, runtime, _directory, client) = rules_world(SHOP_RULES, config);
+
+        let proposal = world
+            .rt
+            .block_on(client.rules_from_words("keep my shop"))
+            .expect("a read");
+
+        assert_eq!(proposal, None, "{config}");
+        assert_eq!(runtime.connections(), 0);
+    }
+}

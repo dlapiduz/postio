@@ -224,6 +224,9 @@ impl Req {
             Req::DigestPreview { .. } => "DigestPreview",
             Req::DigestSummary(_) => "DigestSummary",
             Req::DigestLikeThis(_) => "DigestLikeThis",
+            Req::RulesFromWords(_) => "RulesFromWords",
+            Req::SaveFilterRules(_) => "SaveFilterRules",
+            Req::UnsaveFilterRules(_) => "UnsaveFilterRules",
             Req::SaveDigestRule { .. } => "SaveDigestRule",
             Req::DeleteDigestRule(_) => "DeleteDigestRule",
             Req::TakeBackFilter { .. } => "TakeBackFilter",
@@ -2115,6 +2118,34 @@ impl Client {
             only!(Resp::DigestLikeThis),
         )
         .await
+    }
+
+    pub async fn rules_from_words(
+        &self,
+        sentence: &str,
+    ) -> Result<Option<crate::protocol::RulesProposal>, StoreError> {
+        self.read(
+            Req::RulesFromWords(sentence.to_owned()),
+            "rules from a sentence",
+            only!(Resp::RulesFromWords),
+        )
+        .await
+    }
+
+    pub async fn save_filter_rules(
+        &self,
+        rules: Vec<crate::protocol::ProposedRule>,
+    ) -> Result<(), StoreError> {
+        self.done(Req::SaveFilterRules(rules), "saved filter rules")
+            .await
+    }
+
+    pub async fn unsave_filter_rules(
+        &self,
+        rules: Vec<crate::protocol::ProposedRule>,
+    ) -> Result<(), StoreError> {
+        self.done(Req::UnsaveFilterRules(rules), "taken back filter rules")
+            .await
     }
 
     pub async fn digest_summary(

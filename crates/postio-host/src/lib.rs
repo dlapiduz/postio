@@ -1927,6 +1927,13 @@ impl Inner {
             Req::DigestLikeThis(message) => focus::like_this(self, message)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestLikeThis),
+            Req::RulesFromWords(sentence) => focus::rules::from_words(self, sentence)
+                .await
+                .map_or_else(Resp::Failed, Resp::RulesFromWords),
+            Req::SaveFilterRules(rules) => done(focus::rules::save_filter_rules(self, rules).await),
+            Req::UnsaveFilterRules(rules) => {
+                done(focus::rules::unsave_filter_rules(self, rules).await)
+            }
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),

@@ -470,6 +470,9 @@ pub enum Req {
     DigestSummary(postio_model::DeliveryId),
     /// `None` when no model with `like_this` on is configured, or the model picked none.
     DigestLikeThis(MessageId),
+    RulesFromWords(String),
+    SaveFilterRules(Vec<ProposedRule>),
+    UnsaveFilterRules(Vec<ProposedRule>),
     DigestPreview {
         queries: Vec<String>,
         since: jiff::Timestamp,
@@ -533,6 +536,20 @@ impl DigestRuleDraft {
             at,
         })
     }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum ProposedRule {
+    Keep(String),
+    Digest(DigestRuleDraft),
+}
+
+/// Rules the config's own reading accepted, never text a model wrote; `matches` is, per rule, how
+/// much recent mail a digest would hold.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RulesProposal {
+    pub rules: Vec<ProposedRule>,
+    pub matches: Vec<Option<u32>>,
 }
 
 /// Queries in the one language, never text a model wrote.
@@ -676,6 +693,7 @@ pub enum Resp {
     Surfaced(Vec<postio_model::listing::Surfaced>),
     DigestPreview(DigestPreview),
     DigestLikeThis(Option<LikeThisRule>),
+    RulesFromWords(Option<RulesProposal>),
     DigestSummary(Option<postio_model::summary::DigestSummary>),
     RawSource(Vec<u8>),
     SourceView(Box<postio_ui::source::SourceView>),
