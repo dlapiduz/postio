@@ -295,6 +295,7 @@ impl App {
         self.counts = Some(counts);
     }
 
+    #[cfg(test)]
     pub(crate) fn intent_for_tests(&mut self, intent: Intent) {
         self.show_intent(intent);
     }

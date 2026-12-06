@@ -10,6 +10,12 @@ pub struct SummaryCard {
     said: RefCell<Vec<String>>,
 }
 
+impl Default for SummaryCard {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
 impl SummaryCard {
     pub fn new() -> Self {
         let root = gtk::Box::new(gtk::Orientation::Vertical, space::S2);
