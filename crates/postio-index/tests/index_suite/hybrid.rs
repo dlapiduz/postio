@@ -183,3 +183,55 @@ async fn meaning_costs_a_fixed_handful_of_statements_on_top_of_the_words() {
         words.statements
     );
 }
+
+async fn conversations_for(corpus: &Corpus, text: &str, cap: u64) -> Vec<MessageId> {
+    use postio_index::executor::{ConversationRequest, search_conversations_semantic};
+    let query = parse(text, jiff::civil::date(2026, 12, 6));
+    let request = ConversationRequest {
+        account: AccountScope::Account(corpus.account),
+        query: &query,
+        order: postio_search::results::ConversationOrder::BestMatch,
+        offset: 0,
+        limit: 25,
+        today: jiff::civil::date(2026, 12, 6),
+    };
+    let semantic = Semantic {
+        vector: &[1.0, 0.1, 0.0],
+        model: MODEL,
+        scan_cap: cap,
+    };
+    search_conversations_semantic(&corpus.connection, &request, now(), &semantic)
+        .await
+        .expect("results")
+        .hits
+        .into_iter()
+        .map(|hit| hit.best)
+        .collect()
+}
+
+#[tokio::test]
+async fn conversations_take_in_what_meaning_finds_and_keep_the_words_first() {
+    let store = test_support::memory().await;
+    let corpus = corpus(&store).await;
+
+    let found = conversations_for(&corpus, "lease", 1_000).await;
+
+    assert_eq!(found[0], corpus.lease, "{found:?}");
+    assert!(found.contains(&corpus.contract), "{found:?}");
+    assert!(found.contains(&corpus.strangers_contract), "{found:?}");
+    assert_eq!(
+        conversations_for(&corpus, "lease", 3).await,
+        vec![corpus.lease]
+    );
+}
+
+#[tokio::test]
+async fn conversations_by_meaning_still_obey_the_querys_filters() {
+    let store = test_support::memory().await;
+    let corpus = corpus(&store).await;
+
+    let found = conversations_for(&corpus, "from:ada lease", 1_000).await;
+
+    assert!(found.contains(&corpus.contract), "{found:?}");
+    assert!(!found.contains(&corpus.strangers_contract), "{found:?}");
+}

@@ -15,7 +15,7 @@ pub const SCAN_CAP: u64 = 50_000;
 
 const NEAREST: u32 = 50;
 
-const SEMANTIC_ONLY_AT_MOST: usize = 10;
+pub(super) const SEMANTIC_ONLY_AT_MOST: usize = 10;
 
 const RRF_K: f64 = 60.0;
 
@@ -62,11 +62,7 @@ pub async fn search_semantic(
         ..*request
     };
     let mut plan = Plan::build(&obeying);
-    let ids: Vec<String> = nearest.iter().map(|id| id.get().to_string()).collect();
-    plan.conditions
-        .push("m.id IN (SELECT value FROM json_each(?))".to_owned());
-    plan.params
-        .push(turso::Value::Text(format!("[{}]", ids.join(","))));
+    restrict_to(&mut plan, &nearest);
     let candidates = plan
         .fetch(connection, NEAREST, false, u64::from(NEAREST), now)
         .await?;
@@ -110,4 +106,37 @@ pub async fn search_semantic(
     });
     results.elapsed += start.elapsed();
     Ok(results)
+}
+
+/// `None` when meaning is not asked: the order is not relevance, no word is wanted, the scan would
+/// pass the cap, or nothing is near.
+pub(super) async fn neighbours(
+    connection: &Connection,
+    request: &SearchRequest<'_>,
+    semantic: &Semantic<'_>,
+) -> Result<Option<Vec<MessageId>>> {
+    if request.order != postio_search::ResultOrder::Relevance
+        || request.query.searchable_terms().all(|term| term.negated)
+    {
+        return Ok(None);
+    }
+    let store = EmbeddingRepository::new(connection);
+    if !store
+        .holds_at_most(semantic.model, semantic.scan_cap)
+        .await?
+    {
+        return Ok(None);
+    }
+    let nearest = store
+        .nearest(semantic.vector, semantic.model, NEAREST)
+        .await?;
+    Ok((!nearest.is_empty()).then_some(nearest))
+}
+
+pub(super) fn restrict_to(plan: &mut Plan, ids: &[MessageId]) {
+    let ids: Vec<String> = ids.iter().map(|id| id.get().to_string()).collect();
+    plan.conditions
+        .push("m.id IN (SELECT value FROM json_each(?))".to_owned());
+    plan.params
+        .push(turso::Value::Text(format!("[{}]", ids.join(","))));
 }
