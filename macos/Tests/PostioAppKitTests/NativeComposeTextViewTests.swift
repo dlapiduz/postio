@@ -7,6 +7,11 @@ import Testing
 
 @MainActor
 @Suite struct NativeComposeTextViewTests {
+    @Test func theComposerOffersWritingToolsInFull() {
+        guard #available(macOS 15.0, *) else { return }
+        #expect(NativeComposeTextView(frame: .zero).writingToolsBehavior == .complete)
+    }
+
     private func view(_ html: String) -> (NativeComposeTextView, ComposeSurfaceModel) {
         let draft = DraftFfi(
             id: 4, account: 1, kind: .new, from: "Ada <ada@example.com>", to: "", cc: "", bcc: "",

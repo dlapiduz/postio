@@ -232,6 +232,7 @@ public final class NativeComposeTextView: NSTextView, ComposeStorage {
     required init?(coder: NSCoder) { fatalError("not from a nib") }
 
     private func configure() {
+        if #available(macOS 15.0, *) { writingToolsBehavior = .complete }
         isRichText = true
         importsGraphics = false
         allowsImageEditing = false
