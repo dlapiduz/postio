@@ -492,6 +492,13 @@ pub async fn perform(client: &Client, request: Request) -> Reply {
                 summary,
             }
         }
+        Request::ThreadSummary { message, stamp } => Reply::ThreadSummary {
+            stamp,
+            answer: client
+                .thread_summary(message)
+                .await
+                .map_err(|error| error.to_string()),
+        },
         Request::Unsubscribe(message) => Reply::Unsubscribed(
             client
                 .unsubscribe(message)

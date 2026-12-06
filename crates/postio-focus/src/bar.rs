@@ -101,6 +101,7 @@ pub(crate) struct Bar {
     /// read follows.
     places_stale: bool,
     filtering: bool,
+    summarising: bool,
     clock: Option<jiff::ZonedDateTime>,
     drop: Option<Drop>,
     recents: Vec<(u64, postio_client::protocol::RecentSearch)>,
@@ -189,6 +190,7 @@ impl Bar {
             places_asked: false,
             places_stale: false,
             filtering: false,
+            summarising: false,
             clock: None,
             drop: None,
             recents: Vec::new(),
@@ -313,6 +315,10 @@ impl Bar {
 
     pub(crate) fn set_keymap(&mut self, keymap: postio_core::Keymap) {
         self.keymap = keymap;
+    }
+
+    pub(crate) fn set_summarising(&mut self, summarising: bool) {
+        self.summarising = summarising;
     }
 
     /// Filtered is listed only while filtering, so the popover reads the places again.
@@ -453,7 +459,7 @@ impl Bar {
     }
 
     fn commands(&self, typed: &str) -> Vec<Line> {
-        let state = availability();
+        let state = availability(self.summarising);
         let mut blend = finder::blend(
             typed,
             &self.places.places,
@@ -723,11 +729,12 @@ fn plain(kind: BarLineKind, token: u64, title: String) -> BarLine {
     }
 }
 
-fn availability() -> postio_core::Availability {
+fn availability(summarising: bool) -> postio_core::Availability {
     postio_core::Availability {
         scope: postio_core::Scope::Unified,
         store_open: true,
         frontend: Frontend::Focus,
+        thread_summary: summarising,
     }
 }
 

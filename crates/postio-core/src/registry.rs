@@ -42,15 +42,18 @@ pub enum Requirement {
     /// Focus is the desktop app or the terminal. The one keymap reserves these keys in every app;
     /// only Focus offers them.
     Focus,
+    /// A model with `thread_summary` on, for the open account (spec 018).
+    ThreadSummary,
 }
 
 impl Requirement {
-    pub const ALL: [Requirement; 5] = [
+    pub const ALL: [Requirement; 6] = [
         Requirement::SingleAccount,
         Requirement::StoreOpen,
         Requirement::Terminal,
         Requirement::Graphical,
         Requirement::Focus,
+        Requirement::ThreadSummary,
     ];
 
     const fn bit(self) -> u8 {
@@ -131,6 +134,7 @@ pub struct Availability {
     /// `false` only between the first frame and the store landing (#1114).
     pub store_open: bool,
     pub frontend: Frontend,
+    pub thread_summary: bool,
 }
 
 impl Availability {
@@ -139,6 +143,7 @@ impl Availability {
             scope,
             store_open: true,
             frontend: Frontend::Focus,
+            thread_summary: false,
         }
     }
 }
@@ -151,6 +156,7 @@ impl Requirement {
             Requirement::Terminal => state.frontend == Frontend::Terminal,
             Requirement::Graphical => state.frontend != Frontend::Terminal,
             Requirement::Focus => matches!(state.frontend, Frontend::Focus | Frontend::Terminal),
+            Requirement::ThreadSummary => state.thread_summary,
         }
     }
 }
@@ -726,6 +732,18 @@ static SPECS: &[CommandSpec] = &[
         default_binding: "mod+p",
         contexts: ctx(MESSAGE_SURFACES),
         requires: FOCUS_MAIL,
+        ..BASE
+    },
+    CommandSpec {
+        id: CommandId::SummariseThread,
+        title: "Summarise thread",
+        default_binding: "S",
+        contexts: ctx(MESSAGE_SURFACES),
+        requires: needs(&[
+            Requirement::StoreOpen,
+            Requirement::Focus,
+            Requirement::ThreadSummary,
+        ]),
         ..BASE
     },
     CommandSpec {

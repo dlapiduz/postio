@@ -1,0 +1,245 @@
+use crate::search_support::{asks, shown};
+use postio_client::protocol::{ThreadSummaryReply, ThreadSummarySource};
+use postio_config::paths::Platform;
+use postio_config::{Config, FocusConfig};
+use postio_core::CommandId;
+use postio_focus::{
+    Effect, FocusController, Input, Intent, Policy, Reply, Request, RowFacts, Rows,
+    ThreadSummaryBody, ThreadSummaryView,
+};
+use postio_model::summary::{SummaryReference, ThreadKind, ThreadStatement, ThreadSynopsis};
+use postio_model::{MessageId, ThreadId};
+
+struct List;
+
+impl Rows for List {
+    fn len(&self) -> u32 {
+        3
+    }
+    fn facts(&self, position: u32) -> Option<RowFacts> {
+        (position < 3).then(|| RowFacts {
+            id: MessageId::new(100 + i64::from(position)),
+            digest: false,
+            threads: vec![ThreadId::new(500 + i64::from(position))],
+            writes: false,
+        })
+    }
+    fn position_of(&self, message: MessageId) -> Option<u32> {
+        (0..3).find(|at| self.facts(*at).is_some_and(|row| row.id == message))
+    }
+}
+
+fn config(model: &str) -> FocusConfig {
+    Config::from_toml_str(model).expect("a config").focus
+}
+
+const MODEL: &str =
+    "[focus.model]\nendpoint = \"http://127.0.0.1:11434/v1\"\nmodel = \"a-small-model\"\n";
+
+fn on_row_two(config: FocusConfig) -> FocusController {
+    let mut focus = FocusController::new(Policy::for_platform(Platform::Freedesktop));
+    let _ = focus.handle(Input::Config(config));
+    let _ = focus.landed(&List, true);
+    let _ = focus.handle_on(Input::Command(CommandId::NextMessage), &List);
+    let _ = focus.handle_on(Input::Command(CommandId::NextMessage), &List);
+    focus
+}
+
+fn run(focus: &mut FocusController, command: CommandId) -> Vec<Effect> {
+    focus.handle_on(Input::Command(command), &List)
+}
+
+fn drawn(effects: &[Effect]) -> Option<Option<ThreadSummaryView>> {
+    shown(effects)
+        .into_iter()
+        .rev()
+        .find_map(|intent| match intent {
+            Intent::ThreadSummary(view) => Some(view.map(|view| *view)),
+            _ => None,
+        })
+}
+
+fn statement(kind: ThreadKind, text: &str, number: u32, message: i64) -> ThreadStatement {
+    ThreadStatement {
+        kind,
+        text: text.to_owned(),
+        reference: SummaryReference {
+            number,
+            message: MessageId::new(message),
+            excerpt: format!("passage {number}"),
+        },
+    }
+}
+
+fn written() -> ThreadSummaryReply {
+    ThreadSummaryReply::Written {
+        synopsis: ThreadSynopsis {
+            statements: vec![
+                statement(ThreadKind::Open, "The budget is not yet sent.", 2, 101),
+                statement(ThreadKind::Decided, "The launch moves to May.", 1, 100),
+            ],
+            newest: MessageId::new(102),
+            used: 2,
+            messages: 2,
+        },
+        model: "a-small-model".to_owned(),
+        sources: vec![
+            ThreadSummarySource {
+                message: MessageId::new(100),
+                sender: "Grace".to_owned(),
+                sent: None,
+            },
+            ThreadSummarySource {
+                message: MessageId::new(101),
+                sender: "Ada".to_owned(),
+                sent: None,
+            },
+        ],
+    }
+}
+
+fn summarised(focus: &mut FocusController, reply: ThreadSummaryReply) -> Vec<Effect> {
+    let asking = run(focus, CommandId::SummariseThread);
+    let (ticket, request) = asks(&asking)
+        .into_iter()
+        .find(|(_, request)| matches!(request, Request::ThreadSummary { .. }))
+        .expect("the model is asked");
+    let Request::ThreadSummary { stamp, .. } = request else {
+        unreachable!()
+    };
+    focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ThreadSummary {
+                stamp,
+                answer: Ok(reply),
+            },
+        ),
+        &List,
+    )
+}
+
+#[test]
+fn with_no_model_the_key_does_nothing_and_asks_nothing() {
+    let mut focus = on_row_two(FocusConfig::default());
+    let effects = run(&mut focus, CommandId::SummariseThread);
+    assert!(asks(&effects).is_empty(), "{effects:?}");
+    assert_eq!(drawn(&effects), None);
+
+    let mut off = on_row_two(config(&format!("{MODEL}thread_summary = false\n")));
+    assert!(asks(&run(&mut off, CommandId::SummariseThread)).is_empty());
+}
+
+#[test]
+fn the_key_asks_for_the_cursor_s_message_and_draws_the_wait_at_once() {
+    let mut focus = on_row_two(config(MODEL));
+    let effects = run(&mut focus, CommandId::SummariseThread);
+    let asked: Vec<MessageId> = asks(&effects)
+        .into_iter()
+        .filter_map(|(_, request)| match request {
+            Request::ThreadSummary { message, .. } => Some(message),
+            _ => None,
+        })
+        .collect();
+    assert_eq!(asked, [MessageId::new(102)]);
+    let view = drawn(&effects).flatten().expect("a card at once");
+    assert_eq!(
+        view.body,
+        ThreadSummaryBody::Waiting("Summarising\u{2026}".to_owned())
+    );
+}
+
+#[test]
+fn a_written_summary_reads_under_headings_with_its_footer() {
+    let mut focus = on_row_two(config(MODEL));
+    let landed = summarised(&mut focus, written());
+    let view = drawn(&landed).flatten().expect("the summary");
+    let ThreadSummaryBody::Sections { sections, focused } = &view.body else {
+        panic!("{view:?}");
+    };
+    let headings: Vec<&str> = sections.iter().map(|section| section.heading).collect();
+    assert_eq!(headings, ["Decided", "Open"]);
+    assert_eq!(*focused, Some(0));
+    assert_eq!(
+        view.footer.as_deref(),
+        Some("Written by a-small-model on this computer \u{b7} All 2 messages")
+    );
+}
+
+#[test]
+fn references_are_walked_opened_and_left_with_the_keys_the_reader_already_has() {
+    let mut focus = on_row_two(config(MODEL));
+    let _ = summarised(&mut focus, written());
+
+    let moved = run(&mut focus, CommandId::NextInConversation);
+    let ThreadSummaryBody::Sections { focused, .. } =
+        drawn(&moved).flatten().expect("redrawn").body
+    else {
+        panic!("sections")
+    };
+    assert_eq!(focused, Some(1));
+
+    let opened = run(&mut focus, CommandId::OpenMessage);
+    let ThreadSummaryBody::Passage { title, quote } =
+        drawn(&opened).flatten().expect("the passage").body
+    else {
+        panic!("a passage")
+    };
+    assert_eq!(title, "[2] Ada");
+    assert_eq!(quote, "passage 2");
+
+    let back = run(&mut focus, CommandId::Back);
+    assert!(matches!(
+        drawn(&back).flatten().expect("the summary again").body,
+        ThreadSummaryBody::Sections { .. }
+    ));
+    let closed = run(&mut focus, CommandId::Back);
+    assert_eq!(drawn(&closed), Some(None), "the card is gone");
+}
+
+#[test]
+fn a_model_that_is_not_answering_is_said_where_it_was_asked() {
+    let mut focus = on_row_two(config(MODEL));
+    let landed = summarised(
+        &mut focus,
+        ThreadSummaryReply::NotAnswering {
+            at: "127.0.0.1:11434".to_owned(),
+        },
+    );
+    let view = drawn(&landed).flatten().expect("a notice");
+    assert_eq!(
+        view.body,
+        ThreadSummaryBody::Notice("Your model at 127.0.0.1:11434 isn't answering".to_owned())
+    );
+    assert_eq!(view.footer, None);
+}
+
+#[test]
+fn any_other_command_puts_the_card_away_and_runs() {
+    let mut focus = on_row_two(config(MODEL));
+    let _ = summarised(&mut focus, written());
+    let moved = run(&mut focus, CommandId::NextMessage);
+    assert_eq!(drawn(&moved), Some(None));
+}
+
+#[test]
+fn an_answer_for_a_card_that_was_closed_is_ignored() {
+    let mut focus = on_row_two(config(MODEL));
+    let asking = run(&mut focus, CommandId::SummariseThread);
+    let (ticket, request) = asks(&asking).into_iter().next().expect("asked");
+    let Request::ThreadSummary { stamp, .. } = request else {
+        panic!("{request:?}")
+    };
+    let _ = run(&mut focus, CommandId::Back);
+    let late = focus.handle_on(
+        Input::Reply(
+            ticket,
+            Reply::ThreadSummary {
+                stamp,
+                answer: Ok(written()),
+            },
+        ),
+        &List,
+    );
+    assert_eq!(drawn(&late), None);
+}

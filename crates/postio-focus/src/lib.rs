@@ -47,6 +47,7 @@ mod surface_host;
 mod surfaces;
 mod thread_expand;
 mod thread_menu;
+mod thread_summary;
 mod verbs;
 mod walk;
 
@@ -90,6 +91,7 @@ pub use states::{AccountsRead, BannerButton, BannerView};
 pub use surface_host::Window;
 pub use surfaces::{Host, ReaderVerb, Route, SurfaceKind};
 pub use thread_menu::OutlineInput;
+pub use thread_summary::{ThreadSummaryBody, ThreadSummaryView};
 pub use verbs::{Aimed, Everything, ToastKind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -554,6 +556,7 @@ pub enum Intent {
         bar: Option<FilteredBar>,
     },
     Digest(Box<DigestView>),
+    ThreadSummary(Option<Box<ThreadSummaryView>>),
     Confirm(Confirm),
     OpenRule(Box<RuleView>),
     RulesList(Option<Box<RulesListView>>),
@@ -774,6 +777,10 @@ pub enum Request {
     DigestRead {
         delivery: postio_model::DeliveryId,
         summary: bool,
+        stamp: u64,
+    },
+    ThreadSummary {
+        message: MessageId,
         stamp: u64,
     },
     Unsubscribe(MessageId),
@@ -1078,6 +1085,10 @@ pub enum Reply {
         rows: Result<Vec<postio_model::listing::MessageSummary>, String>,
         summary: Option<postio_model::summary::DigestSummary>,
     },
+    ThreadSummary {
+        stamp: u64,
+        answer: Result<postio_client::protocol::ThreadSummaryReply, String>,
+    },
     Unsubscribed(Result<String, String>),
     DigestPreview {
         stamp: u64,
@@ -1226,6 +1237,7 @@ pub struct FocusController {
     keys: keys::Keys,
     filtered: Option<filtered::Filtered>,
     digest: Option<digest::DigestWindow>,
+    thread_summary: Option<thread_summary::Window>,
     rule: Option<digest::RuleDialog>,
     rules_list: Option<rules::RulesList>,
     proposals: proposals::Proposals,
@@ -1282,6 +1294,7 @@ impl FocusController {
             keys: keys::Keys::default(),
             filtered: None,
             digest: None,
+            thread_summary: None,
             rule: None,
             rules_list: None,
             proposals: proposals::Proposals::default(),
@@ -1381,6 +1394,16 @@ impl FocusController {
     }
 
     fn handle_input(&mut self, input: Input, rows: &dyn Rows) -> Vec<Effect> {
+        if let Input::Command(id) = &input {
+            if let Some(steps) = self.thread_summary_command(*id, rows) {
+                return self.effects(steps);
+            }
+            if let Some(away) = self.put_thread_summary_away() {
+                let mut effects = self.effects(vec![away]);
+                effects.extend(self.handle_input(input, rows));
+                return effects;
+            }
+        }
         if let Input::Command(id) = &input
             && let Some(steps) = self.picker_command(*id)
         {
@@ -1533,6 +1556,7 @@ impl FocusController {
                 | Reply::Filtered { .. }
                 | Reply::SweepPreview(_)
                 | Reply::DigestRead { .. }
+                | Reply::ThreadSummary { .. }
                 | Reply::Unsubscribed(_)
                 | Reply::DigestPreview { .. }
                 | Reply::LikeThis { .. }
@@ -1680,6 +1704,11 @@ impl FocusController {
                 self.effects(steps)
             }
             Input::Config(config) => {
+                self.bar.set_summarising(
+                    config
+                        .model_for(postio_config::ModelFeature::ThreadSummary)
+                        .is_some(),
+                );
                 let mut steps = self.bar_input(Input::Filtering(config.filtering), rows);
                 steps.extend(self.set_config(config));
                 self.effects(steps)
@@ -2882,6 +2911,7 @@ impl FocusController {
                 self.filtered_reply(reply)
             }
             reply @ (Reply::DigestRead { .. } | Reply::Unsubscribed(_)) => self.digest_reply(reply),
+            reply @ Reply::ThreadSummary { .. } => self.thread_summary_reply(reply),
             reply @ (Reply::DigestPreview { .. }
             | Reply::LikeThis { .. }
             | Reply::RuleSaved { .. }) => self.rule_reply(reply),
