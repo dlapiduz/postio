@@ -68,3 +68,8 @@ the maintainer chooses them.
 - [x] T020 E1 gains pressingness labels; `today_order` uses the model's
   order, from a cache so the read never waits; the Mac's model only with a
   passing record, a configured runtime without one.
+
+## Slice F: after the first read
+
+- [x] T021 An order with no news for 30 days leaves On the way (D5); its mail
+  stays where filtering put it; the same counted read.

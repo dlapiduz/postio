@@ -89,7 +89,9 @@ row.
   parcel is. A tracking link in the mail opens in the browser on the
   person's click only (`POSTIO-CONSENT:`), as every link does.
 - **It leaves "On the way"** a day after "delivered", at once when cancelled,
-  and when the person dismisses it (`e`, done as in Mail, undoable).
+  when the person dismisses it (`e`, done as in Mail, undoable), and when
+  nothing has been heard of it for 30 days. Its mail is never deleted and
+  stays where filtering put it; only the Today row goes.
 - **Filtered mail still counts.** A shipping notice is filtered a day after
   it arrives (FR-112), and its order stays in Today. This is where filtered
   delivery mail stays useful.
@@ -256,7 +258,8 @@ until E1's record exists, and markup in an answer is drawn as text.
   connect to a carrier or merchant for it (D5).
 - **FR-007**: Every field of an order MUST be a span of one of its messages.
 - **FR-008**: An order MUST leave On the way a day after delivery, at once on
-  cancellation, and on dismissal; dismissal MUST be undoable.
+  cancellation, on dismissal and after 30 days with no news; dismissal MUST
+  be undoable, and no mail is deleted by any of them.
 - **FR-009**: An order MUST stay in Today when its messages are filtered.
 - **FR-010**: Today MUST draw without waiting on a model, and MUST keep the
   interaction and local-read budgets (constitution V), with a counted read.
