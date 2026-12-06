@@ -1,3 +1,7 @@
+use std::ops::Range;
+
+use crate::{AccountId, MessageId, OrderId, ThreadId};
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum OrderStatus {
     Ordered,
@@ -32,6 +36,70 @@ impl OrderStatus {
     pub fn from_name(name: &str) -> Option<OrderStatus> {
         OrderStatus::ALL.into_iter().find(|s| s.as_str() == name)
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Part {
+    Subject,
+    Text,
+}
+
+impl Part {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Part::Subject => "subject",
+            Part::Text => "text",
+        }
+    }
+
+    pub fn from_name(name: &str) -> Option<Part> {
+        [Part::Subject, Part::Text]
+            .into_iter()
+            .find(|part| part.as_str() == name)
+    }
+}
+
+/// Characters of a message's subject or first lines, so what was read can be quoted byte for byte.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Found {
+    pub part: Part,
+    pub span: Range<usize>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderNumber {
+    /// Lowercased, so two spellings of one number gather together.
+    pub key: String,
+    pub at: Found,
+}
+
+/// One message's word on an order, with the spans it was read from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OrderEvent {
+    pub account: AccountId,
+    pub message: MessageId,
+    /// `None` while threading has not placed it; a message with no number then starts an order of
+    /// its own.
+    pub thread: Option<ThreadId>,
+    /// The sender's domain, lowercased: with the number it says whose order this is.
+    pub domain: String,
+    pub sent_at: jiff::Timestamp,
+    pub status: OrderStatus,
+    pub status_at: Found,
+    pub number: Option<OrderNumber>,
+}
+
+/// What its latest message says it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Order {
+    pub id: OrderId,
+    pub account: AccountId,
+    pub domain: String,
+    pub number: Option<String>,
+    pub status: OrderStatus,
+    pub status_at: jiff::Timestamp,
+    pub latest: MessageId,
+    pub dismissed_at: Option<jiff::Timestamp>,
 }
 
 #[cfg(test)]

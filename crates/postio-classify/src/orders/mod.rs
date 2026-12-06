@@ -3,7 +3,7 @@ mod table;
 use std::fmt;
 use std::sync::LazyLock;
 
-use postio_model::OrderStatus;
+use postio_model::{Found, OrderNumber as Number, OrderStatus, Part};
 
 use crate::outcome::Span;
 
@@ -11,25 +11,6 @@ static SHIPPED: LazyLock<Orders> = LazyLock::new(|| {
     Orders::parse(include_str!("../../data/orders.toml"))
         .expect("build.rs validated data/orders.toml")
 });
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Part {
-    Subject,
-    Text,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Found {
-    pub part: Part,
-    pub span: Span,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Number {
-    /// Lowercased, so two spellings of one number gather together.
-    pub key: String,
-    pub at: Found,
-}
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Mention {

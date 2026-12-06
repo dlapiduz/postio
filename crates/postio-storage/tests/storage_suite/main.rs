@@ -62,6 +62,7 @@ mod measurement;
 mod messages;
 mod migrations;
 mod operations;
+mod orders;
 mod paging_scale;
 mod promoted_headers;
 mod proposals;
