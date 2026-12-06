@@ -475,10 +475,8 @@ async fn record_orders(
         if from_the_person || blocked.contains(&mail.id) {
             continue;
         }
-        let Some(mention) = Orders::shipped().read(
-            mail.subject.as_deref().unwrap_or_default(),
-            mail.preview.as_deref().unwrap_or_default(),
-        ) else {
+        let Some(mention) = Orders::shipped().read(mail.subject.as_deref().unwrap_or_default(), "")
+        else {
             continue;
         };
         orders
