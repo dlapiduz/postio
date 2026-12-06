@@ -28,6 +28,8 @@ pub struct FocusModel {
     pub like_this: bool,
     #[serde(default)]
     pub text_recognition: bool,
+    #[serde(default)]
+    pub filing: bool,
     #[serde(flatten)]
     pub extras: Extras,
 }
@@ -37,14 +39,21 @@ pub enum ModelFeature {
     NeedsAction,
     DigestSummary,
     LikeThis,
+    Filing,
 }
 
 impl ModelFeature {
-    pub const ALL: [ModelFeature; 3] = [
+    pub const ALL: [ModelFeature; 4] = [
         ModelFeature::NeedsAction,
         ModelFeature::DigestSummary,
         ModelFeature::LikeThis,
+        ModelFeature::Filing,
     ];
+
+    /// Each feature's switch when the section does not say: on demand is on, background is off.
+    pub fn on_unless_switched_off(self) -> bool {
+        !matches!(self, ModelFeature::Filing)
+    }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,6 +69,7 @@ impl FocusModel {
             ModelFeature::NeedsAction => self.needs_action,
             ModelFeature::DigestSummary => self.digest_summary,
             ModelFeature::LikeThis => self.like_this,
+            ModelFeature::Filing => self.filing,
         }
     }
 
