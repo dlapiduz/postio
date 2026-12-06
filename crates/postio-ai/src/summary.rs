@@ -154,7 +154,7 @@ pub fn resolve(excerpt: &str, text: &str) -> Option<String> {
 }
 
 /// Whitespace runs become one space and control characters go; markup stays characters.
-fn plain(text: &str) -> String {
+pub(crate) fn plain(text: &str) -> String {
     text.split_whitespace()
         .map(|word| word.chars().filter(|c| !c.is_control()).collect::<String>())
         .filter(|word| !word.is_empty())
@@ -162,7 +162,7 @@ fn plain(text: &str) -> String {
         .join(" ")
 }
 
-fn one_line(text: &str) -> String {
+pub(crate) fn one_line(text: &str) -> String {
     text.split_whitespace().collect::<Vec<_>>().join(" ")
 }
 

@@ -1933,6 +1933,9 @@ impl Inner {
             Req::Rewrite { style, text } => focus::rewrite(self, style, text)
                 .await
                 .map_or_else(Resp::Failed, Resp::Rewrite),
+            Req::AttachmentSummary(attachment) => focus::attachment_summary(self, attachment)
+                .await
+                .map_or_else(Resp::Failed, Resp::AttachmentSummary),
             Req::DigestSummary(delivery) => focus::digest_summary(self, delivery)
                 .await
                 .map_or_else(Resp::Failed, Resp::DigestSummary),

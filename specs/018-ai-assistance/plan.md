@@ -322,9 +322,11 @@ about mail it cannot point to in the mail."
   0.78 to 0.96), and "lease renewal" came out nearer "lunch plans" (0.80)
   than the contract (0.78).
 - **One model per language.** The model id stored with a vector is
-  `macos-sentence-<language>-<revision>`; vectors are compared only within
-  one model id, so a query finds meaning in mail of its own language, and a
-  new revision recomputes what the old one wrote.
+  `macos<major>-sentence-<language>`; vectors are compared only within one
+  model id, so a query finds meaning in mail of its own language. Stale
+  vectors are judged by the family `macos<major>-sentence-`, so a new macOS
+  recomputes everything and other languages are kept; a message in a
+  language macOS has no embedding for is skipped, not retried.
 - The text is the subject and the start of the own text. 512 dimensions is
   under the 768 that S1 measures, so S1's budget holds.
 
@@ -347,6 +349,12 @@ conformance (spec FR-052, FR-053).
   version. The host lets a background feature use the Mac's model only with
   a passing row for the running version (spec FR-057), so a newer macOS
   falls back to the non-AI path until E1 is re-run on it.
+- **Measured on macOS 27.2 (2026-12-06), the general model**: filing passes
+  (25 of 30 right, none wrongly filed; the rules 20). Needs-action fails (25
+  right, 5 wrong marks; the detector 29 and 1). Follow-ups fail (18 of 20
+  right but 2 wrong marks; the rules 12 and none). Scam warnings fail: the
+  model left 9 of 24 unanswered, with permissive guardrails as with the
+  default ones.
 - **Beyond needs-action**: the same set gains labels for filing (Inbox or
   Filtered, C8), for an unanswered question in sent mail (C9), and for scams
   (C10). Each feature has its own row and its own bar against its own path

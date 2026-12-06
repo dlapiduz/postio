@@ -10,7 +10,7 @@ pub(crate) mod digests;
 mod due;
 mod embedding;
 pub(crate) mod filtered;
-mod model;
+pub(crate) mod model;
 mod mute;
 mod reply_wakes;
 pub(crate) mod rules;
@@ -28,7 +28,7 @@ pub(crate) use due::{deliver_due, fire_reminders, settle_answers, settle_replied
 pub(crate) use embedding::{earlier_about, meaning_of, progress as embedding_progress};
 pub(crate) use rules::like_this;
 pub(crate) use suggest::{rewrite, suggest_reply};
-pub(crate) use summary::digest_summary;
+pub(crate) use summary::{attachment_summary, digest_summary};
 pub(crate) use surfaced::surfaced;
 
 use postio_config::FocusConfig;
@@ -296,6 +296,22 @@ pub(crate) async fn yield_to_reads(database: &postio_storage::Store) {
 /// Before its first tick, once the body stage has caught up, it sorts what another app filed while
 /// Focus was closed ([`catch_up`]), so a digest due at once holds that mail too. The first tick is
 /// at once.
+fn emit_filed(inner: &Inner, filed: Vec<postio_session::focus::WaitedFiling>) {
+    for waited in filed {
+        if let Some(archive) = waited.archive {
+            inner.hub.emit(postio_core::Event::MessageListChanged {
+                account: waited.account,
+                mailbox: archive,
+            });
+        }
+        inner.hub.emit(postio_core::Event::MessagesRemoved {
+            account: waited.account,
+            mailbox: waited.inbox,
+            messages: waited.messages,
+        });
+    }
+}
+
 fn due_timer(
     inner: &Arc<Inner>,
     config: Arc<RwLock<FocusConfig>>,
@@ -305,6 +321,7 @@ fn due_timer(
 ) -> tokio::task::AbortHandle {
     let inner = Arc::clone(inner);
     let summarising = Arc::new(AtomicBool::new(false));
+    let filing_by_model = Arc::new(AtomicBool::new(false));
     let embedding = Arc::new(AtomicBool::new(false));
     let runtime = inner.runtime().clone();
     runtime
@@ -325,6 +342,7 @@ fn due_timer(
             let mut marked = None;
             let mut standing: Option<Vec<postio_model::ReminderId>> = None;
             let mut tick = tokio::time::interval(postio_runtime::POLL_INTERVAL);
+            let mut filing_was_on = false;
             tick.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Delay);
             loop {
                 tick.tick().await;
@@ -343,24 +361,52 @@ fn due_timer(
                 match postio_session::focus::file_waiting(&database, &config, jiff::Timestamp::now())
                     .await
                 {
-                    Ok(filed) => {
-                        for waited in filed {
-                            if let Some(archive) = waited.archive {
-                                inner.hub.emit(postio_core::Event::MessageListChanged {
-                                    account: waited.account,
-                                    mailbox: archive,
-                                });
-                            }
-                            inner.hub.emit(postio_core::Event::MessagesRemoved {
-                                account: waited.account,
-                                mailbox: waited.inbox,
-                                messages: waited.messages,
-                            });
-                        }
-                    }
+                    Ok(filed) => emit_filed(&inner, filed),
                     Err(error) => {
                         tracing::warn!(%error, "Focus could not file what had waited: {error}");
                     }
+                }
+                let filing_on = config
+                    .model
+                    .as_ref()
+                    .is_some_and(|model| model.switched_on(postio_config::ModelFeature::Filing));
+                if filing_was_on && !filing_on
+                    && let Err(error) = postio_session::focus::forget_model_queue(&database).await
+                {
+                    tracing::warn!(%error, "Focus could not empty the model's queue: {error}");
+                }
+                filing_was_on = filing_on;
+                if let Some(model) = models.filing(&config)
+                    && !filing_by_model.swap(true, Ordering::AcqRel)
+                {
+                    let (inner, database, config, busy) = (
+                        Arc::clone(&inner),
+                        database.clone(),
+                        config.clone(),
+                        Arc::clone(&filing_by_model),
+                    );
+                    inner.runtime().clone().spawn(async move {
+                        let now = jiff::Timestamp::now();
+                        let stopped =
+                            postio_session::focus::model_filing_stopped(&database, now).await;
+                        let filed = match stopped {
+                            Ok(false) => {
+                                postio_session::focus::file_by_model(&database, &config, model, now)
+                                    .await
+                            }
+                            Ok(true) => postio_session::focus::forget_model_queue(&database)
+                                .await
+                                .map(|()| Vec::new()),
+                            Err(error) => Err(error),
+                        };
+                        match filed {
+                            Ok(filed) => emit_filed(&inner, filed),
+                            Err(error) => {
+                                tracing::warn!(%error, "Focus's model could not file new mail: {error}");
+                            }
+                        }
+                        busy.store(false, Ordering::Release);
+                    });
                 }
                 match fire_reminders(&database, jiff::Timestamp::now()).await {
                     Ok(0) => {}

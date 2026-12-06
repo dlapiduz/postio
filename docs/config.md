@@ -27,31 +27,31 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `zoom` | integer | `100` | How large messages are drawn, in percent, from 50 to 300 in fixed steps. Another value loads as the nearest step. |
+| `zoom` | integer | `100` | Message size in percent, from 50 to 300; another value loads as the nearest step. |
 
 ## `[sync]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (an `IDLE` connection on INBOX, for push), `poll` (every mailbox each `poll_interval_secs`), or `manual` (never checks). |
+| `check_for_mail` | string | `"idle"` | How Postio learns of new mail: `idle` (push over `IDLE` on INBOX), `poll` (every mailbox each `poll_interval_secs`) or `manual` (never on its own). |
 | `poll_interval_secs` | integer | `300` | Polling interval for folders without `IDLE`, in seconds. |
 | `max_connections` | integer | `5` | Maximum simultaneous IMAP connections per account. |
 | `sync_on_startup` | boolean | `true` | Start a sync as soon as the app opens. |
 | `body_fetch` | string | `"lazy"` | When message bodies are downloaded: `lazy` (headers first, bodies backfilled) or `eager`. |
 | `attachment_fetch` | string | `"on_open"` | When an attachment's bytes are downloaded: `on_open`, `eager`, or `never`. |
-| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the message's text. A `cid:` image under this size arrives with the body, so HTML mail reads offline; `0` turns this off. |
+| `max_inline_bytes` | integer | `262144` | The largest inline part fetched with the text, so `cid:` images read offline; `0` turns this off. |
 | `initial_sync_messages` | integer or string | `5000` | How many messages the first sync reaches back for, newest first, or `"all"` for everything the server has. |
 | `notify` | boolean | `true` | Master switch for desktop notifications on new mail. |
 | `notify_roles` | array of strings | `["inbox"]` | Which mailbox roles produce a notification when mail arrives in them. |
 | `badge` | boolean | `true` | Show how many inbox threads are unread on the app's icon (the Dock, on the Mac). Nothing is shown at zero. |
-| `empty_junk_after_days` | integer | `0 (never)` | Permanently delete Junk older than this many days, here and on the server. Flagged mail is kept. 0 leaves Junk alone. |
-| `empty_trash_after_days` | integer | `0 (never)` | Permanently delete Trash older than this many days, here and on the server. Flagged mail is kept. 0 leaves Trash alone. |
+| `empty_junk_after_days` | integer | `0 (never)` | Delete Junk older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
+| `empty_trash_after_days` | integer | `0 (never)` | Delete Trash older than this many days, here and on the server. Flagged mail stays. 0 keeps all. |
 
 ## `[storage]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes; omit for no limit. Only refetchable mail is evicted, never text or drafts. |
+| `max_bytes` | integer | `unset (no limit)` | Ceiling on the local blob store, in bytes. Omit the key for no limit -- the store is a cache and may evict what is refetchable, never message text or drafts. |
 
 ## `[compose]`
 
@@ -59,7 +59,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 |---|---|---|---|
 | `signature_on_reply` | string | `"above_quote"` | Where the signature goes on a reply: `above_quote` or `below_quote`. |
 | `signature_on_forward` | string | `"above_quote"` | Where the signature goes on a forward. |
-| `editor` | string | `""` | The editor a draft is handed to: an application name (`"BBEdit"`), a bundle identifier (`"com.apple.TextEdit"`) or a path. Empty means the desktop's text editor; a terminal program (`vim`) is refused. |
+| `editor` | string | `""` | The editor a draft is handed to: an application name (`"BBEdit"`), a bundle identifier (`"com.apple.TextEdit"`) or a path. Empty means the desktop's text editor. A terminal program (`vim`) cannot be opened, and Postio says so. |
 
 ## `[tui]`
 
@@ -67,7 +67,7 @@ The macOS app's appearance. The desktop app and the terminal read none of these:
 |---|---|---|---|
 | `preview` | string | `"toggle"` | How the terminal composer shows the message it would send: `toggle` (one key swaps editor and preview) or `split` (side by side). |
 | `mouse` | boolean | `true` | Whether the terminal frontend takes the mouse. `false` leaves the terminal's own text selection; every key still works. |
-| `colors` | table | `{}` | Terminal colours by role: `text`, `dim`, `accent`, `selection`, `focus`, `unread`, `flagged`, `link`, `quote`, `code`, `error`, `warning`, `success`. A value is a colour name, a palette number or `#rrggbb`. `NO_COLOR` overrides all. |
+| `colors` | table | `{}` | Terminal colours by role: `text`, `dim`, `accent`, `selection`, `focus`, `unread`, `flagged`, `link`, `quote`, `code`, `error`, `warning`, `success`. A value is a colour name, a palette number or `#rrggbb`. `NO_COLOR` overrides every one. |
 
 ## `[logging]`
 
@@ -113,10 +113,15 @@ model = "a-small-model"
 needs_action = true
 digest_summary = true
 like_this = true
+attachment_summary = true
 reply_suggestion = true
 rewrite = true
 short_replies = true
 text_recognition = false
+follow_ups = false
+scam_warnings = false
+gist = false
+transcription = false
 
 [focus.vault]
 path = "~/Notes"
@@ -128,7 +133,7 @@ projects = "Projects"
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `never` | array of strings | `[]` | Senders Focus never files away: pinned, or restored from Filtered. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
+| `never` | array of strings | `[]` | Senders Focus never files away. An entry is an address (`ada@example.com`) or a whole domain (`@example.com`), which covers that domain only. |
 | `stop_markers` | array of tables | `[]` | Marker kinds stopped for a sender, each `{ sender, kind }` with `kind` `question` or `todo`. Focus writes one after three dismissals for the same sender; undo takes it back. |
 
 Validation reports an entry that is not an address or a whole domain, or a stopped marker with no sender or an unknown kind. It names the entry by its position, never by its content, and that entry is ignored.
@@ -138,41 +143,47 @@ Validation reports an entry that is not an address or a whole domain, or a stopp
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `name` | string | `none (required)` | What the digest row and the rules list call it. Unique among the rules. |
-| `match` | array of strings | `none (required)` | Queries in the one search language. The rule holds a message when any of them matches it. |
+| `match` | array of strings | `none (required)` | Queries in the one search language; any match holds the message. |
 | `cadence` | string | `none (required)` | `daily`, `weekly` or `monthly`. |
 | `day` | string or integer | `unset` | A weekday for a weekly rule (`saturday`), a day from 1 to 28 for a monthly one, and absent for a daily one. |
 | `at` | string | `none (required)` | The local time it comes due, as `HH:MM`. |
 
-One table per rule. The file's order is the order the rules are matched in, and the first rule that matches holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
+One table per rule, matched in file order; the first match holds the message. Mail with an invitation, a question or a to-do in it is never held, and neither is a thread you have written in.
 
-**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are counted on the calendar, not as 24-hour spans, so a weekly digest keeps its time across a change of the clocks. A time the clocks skip is pushed forward by the gap, and a time they repeat comes due once, at its first occurrence. Monthly days stop at 28, so every month has one. A delivery that came due while Focus was closed is made once when it next opens, and a delivery with nothing held is not made at all.
+**When a rule comes due.** The next delivery is the first time the cadence, day and `at` name after the previous delivery, or after the rule was made, in the local time zone. Days are calendar days, so a weekly digest keeps its time across clock changes. A skipped time is pushed forward by the gap; a repeated one comes due once. Monthly days stop at 28, so every month has one. A delivery due while Focus was closed is made once when it opens; one with nothing held is not made.
 
-A rule that does not validate is not applied, and the other rules still are. Validation reports a missing or repeated name, a rule with no query, an empty query or one the search language cannot read, an unknown cadence, a day that does not fit the cadence, and a time that is not one.
+A rule that does not validate is not applied; the others still are. Validation reports a missing or repeated name, a missing, empty or unreadable query, an unknown cadence, a day that does not fit it, and a bad time.
 
 ## `[focus.model]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
-| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:` and a socket's absolute path, or `system`, the operating system's model. Anything else is refused. |
+| `endpoint` | string | `none (required)` | Where the model runs, on this computer only: `http://127.0.0.1:<port>/v1`, `http://[::1]:<port>/v1`, `http://localhost:<port>/v1`, `unix:<socket path>`, or `system`, the operating system's model. Anything else is refused. |
 | `model` | string | `none (required)` | The model's name, as the runtime serves it; none for `system`. |
-| `needs_action` | boolean | `true` | Ask the model which mail asks a question or sets a to-do; the detector answers when it does not. |
-| `digest_summary` | boolean | `true` | Have the model write each digest's summary, citing the mail each statement came from. |
+| `needs_action` | boolean | `true` | Mark questions and to-dos with the model; the detector answers when it cannot. |
+| `digest_summary` | boolean | `true` | Have the model summarise each digest, every statement citing its mail. |
 | `like_this` | boolean | `true` | Offer "Digest mail like this", which asks the model for a rule. |
 | `reply_suggestion` | boolean | `true` | Offer a suggested reply beside the draft on mod+j. |
 | `rewrite` | boolean | `true` | Offer a rewrite of the draft or selection. |
 | `short_replies` | boolean | `true` | Offer short answers to a simple question. |
 | `semantic_search` | boolean | `false` | Also find mail by meaning. Off deletes the embeddings. |
+| `attachment_summary` | boolean | `true` | Offer "What's in this attachment", a summary with page references. |
 | `embedding_model` | string | `none` | The runtime's embedding model. |
 | `text_recognition` | boolean | `false` | Read the words in images and scanned PDFs, for search. |
+| `transcription` | boolean | `false` | Hear voice messages and audio attachments, for search. |
+| `filing` | boolean | `false` | File new mail no rule decides; unsure mail stays put. |
+| `follow_ups` | boolean | `false` | Bring back a sent question nobody answered. |
+| `scam_warnings` | boolean | `false` | Warn when a stranger asks for a password or payment. |
+| `gist` | boolean | `false` | A one-line gist under a long message's subject. |
 
-**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app, where needs-action markers stay with the detector. A section naming no usable model is reported and unused.
+**Absent means off.** Without this section nothing connects to a model: the built-in detector marks questions and to-dos. Postio ships no model. It uses the one you run, through the OpenAI-compatible `/chat/completions`, or with `system` Apple Intelligence in the Mac app. A section that names no usable model is reported and used for nothing.
 
 ## `[focus.vault]`
 
 | Key | Type | Default | Description |
 |---|---|---|---|
 | `path` | string | `none (required)` | The Obsidian vault's folder, written from `/` or `~/`. |
-| `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, relative to the vault and inside it. |
+| `tasks_note` | string | `"Tasks.md"` | Where a task goes when no project is chosen, inside the vault. |
 | `projects` | string | `unset` | A folder of project notes, relative to the vault and inside it, besides the notes whose frontmatter says `type: project`. |
 
 Where Focus captures a message as a task or a note. A task is one Obsidian Tasks line whose link opens the message in Focus, as `postio://message/<id>`. A vault that is not a folder on this computer, or a note or folder named outside it, is reported, and nothing is captured until it is fixed.

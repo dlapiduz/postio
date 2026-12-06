@@ -39,6 +39,7 @@ impl Choice {
 pub enum Pick {
     Open(usize),
     Save(usize),
+    Summarise(usize),
     SaveAll,
 }
 
@@ -57,6 +58,7 @@ pub enum SavePick {
 pub fn dialog(
     choices: &[Choice],
     at: Option<usize>,
+    summarise: bool,
     chosen: impl Fn(Pick) + 'static,
 ) -> adw::Dialog {
     let chosen = Rc::new(chosen);
@@ -87,12 +89,26 @@ pub fn dialog(
             save.add_css_class("flat");
             save.set_valign(gtk::Align::Center);
             save.set_tooltip_text(Some("Save this attachment"));
-            let (chosen, close) = (Rc::clone(&chosen), Rc::clone(&close));
-            save.connect_clicked(move |_| {
-                chosen(Pick::Save(index));
-                close();
+            save.connect_clicked({
+                let (chosen, close) = (Rc::clone(&chosen), Rc::clone(&close));
+                move |_| {
+                    chosen(Pick::Save(index));
+                    close();
+                }
             });
             row.add_suffix(&save);
+            if summarise {
+                let ask = gtk::Button::with_label(postio_ui::reader::parts::WHATS_IN_IT);
+                ask.add_css_class("flat");
+                ask.set_valign(gtk::Align::Center);
+                ask.set_tooltip_text(Some("Say what this attachment is about, with its pages"));
+                let (chosen, close) = (Rc::clone(&chosen), Rc::clone(&close));
+                ask.connect_clicked(move |_| {
+                    chosen(Pick::Summarise(index));
+                    close();
+                });
+                row.add_suffix(&ask);
+            }
         }
         list.append(&row);
     }
@@ -143,6 +159,36 @@ pub fn dialog(
         None => dialog.set_focus(Some(&list)),
     }
     dialog
+}
+
+pub fn said(name: &str, summary: &postio_model::summary::AttachmentSummary) -> adw::Dialog {
+    let list = gtk::ListBox::new();
+    list.add_css_class("boxed-list");
+    list.set_selection_mode(gtk::SelectionMode::None);
+    for statement in &summary.statements {
+        let row = adw::ActionRow::builder()
+            .title(glib::markup_escape_text(&statement.text))
+            .subtitle(glib::markup_escape_text(&statement.place))
+            .build();
+        row.set_title_lines(0);
+        row.set_subtitle_lines(1);
+        row.set_focusable(true);
+        list.append(&row);
+    }
+    let scrolled = gtk::ScrolledWindow::builder()
+        .child(&list)
+        .vexpand(true)
+        .hscrollbar_policy(gtk::PolicyType::Never)
+        .build();
+    let content = adw::ToolbarView::new();
+    content.add_top_bar(&adw::HeaderBar::new());
+    content.set_content(Some(&scrolled));
+    adw::Dialog::builder()
+        .title(postio_ui::reader::parts::whats_in(name))
+        .content_width(WIDTH)
+        .content_height(HEIGHT)
+        .child(&content)
+        .build()
 }
 
 pub fn selected(dialog: &adw::Dialog) -> Option<String> {

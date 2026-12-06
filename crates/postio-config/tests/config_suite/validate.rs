@@ -708,7 +708,10 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
         let Some(postio_config::ModelSource::Runtime { endpoint, model }) =
             config.focus.model_for(feature)
         else {
@@ -728,14 +731,14 @@ fn a_model_section_names_the_model_for_each_feature_it_leaves_on() {
 }
 
 #[test]
-fn reply_suggestion_is_on_by_default_and_has_its_own_switch() {
-    use postio_config::ModelFeature::ReplySuggestion;
-    let on = check(MODEL).config.expect("a config");
-    assert!(on.focus.model_for(ReplySuggestion).is_some());
-    let off = check(&format!("{MODEL}reply_suggestion = false\n"))
+fn filing_by_the_model_is_off_until_switched_on() {
+    use postio_config::ModelFeature::Filing;
+    let off = check(MODEL).config.expect("a config");
+    assert!(off.focus.model_for(Filing).is_none());
+    let on = check(&format!("{MODEL}filing = true\n"))
         .config
         .expect("a config");
-    assert!(off.focus.model_for(ReplySuggestion).is_none());
+    assert!(on.focus.model_for(Filing).is_some());
 }
 
 #[test]
@@ -788,7 +791,10 @@ fn system_names_the_operating_systems_model_and_needs_no_model_name() {
         checked.validation.errors()
     );
     let config = checked.config.expect("a config");
-    for feature in postio_config::ModelFeature::ALL {
+    for feature in postio_config::ModelFeature::ALL
+        .into_iter()
+        .filter(|feature| *feature != postio_config::ModelFeature::Filing)
+    {
         assert_eq!(
             config.focus.model_for(feature),
             Some(postio_config::ModelSource::System),
@@ -904,6 +910,17 @@ fn a_vault_path_that_is_not_a_folder_on_this_computer_or_a_note_outside_it_is_re
         assert_eq!(found.len(), 1, "{text}: {found:?}");
         assert_eq!(found[0].0, path, "{text}");
     }
+}
+
+#[test]
+fn reply_suggestion_is_on_by_default_and_has_its_own_switch() {
+    use postio_config::ModelFeature::ReplySuggestion;
+    let on = check(MODEL).config.expect("a config");
+    assert!(on.focus.model_for(ReplySuggestion).is_some());
+    let off = check(&format!("{MODEL}reply_suggestion = false\n"))
+        .config
+        .expect("a config");
+    assert!(off.focus.model_for(ReplySuggestion).is_none());
 }
 
 #[test]
